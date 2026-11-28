@@ -13,7 +13,9 @@ MBL provides an official **WiX-based MSI Installer** (`mbl-<version>-windows-x86
      - **Windows Background Service (Auto-Start):** Registers and starts `MblServer` as an automatic Windows background service. Uncheck this option if you prefer to start `mbl-server.exe` manually in a console window.
      - **Transcode Worker (`mbl-worker.exe`):** Distributed hardware transcode worker.
      - **Federated Library Node (`mbl-node.exe`):** Remote storage node.
-     - **MBL TV 10-foot Client (`mbl-tv.exe`):** Fullscreen TV interface.
+     - **MBL TV 10-foot Client (`mbl-tv.exe`):** an early TV client; its interface is not finished.
+
+FFmpeg (`ffmpeg.exe`, `ffprobe.exe`, GPL-3.0, with its licence and source notice) and `mbl-cli.exe` are installed next to the server.
 
 ## Managing the Windows Service via CLI
 

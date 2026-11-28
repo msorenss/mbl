@@ -25,7 +25,15 @@ MBL immediately launches background filesystem indexing, metadata matching, and 
 
 ## Step 3: Client Playback
 
-You can stream directly in your browser, or install:
-- **`mbl-tv`:** For Android TV, Apple TV, LG webOS, or Raspberry Pi HDMI 10-foot interfaces.
+You can stream directly in your browser, or:
+- **Install the web app:** on a phone or tablet, use the browser's *Add to Home screen* / *Install* to get MBL as an app.
+- **Cast to a TV:** press the Cast button in the player or **Cast to TV** on a title page (see [Chromecast](chromecast.md)).
 - **OpenSubsonic Clients:** Connect Symfonium, DSub, or Feishin to `http://<server-ip>:8420/rest/` using your user credentials.
 - **DLNA / UPnP Players:** Turn on **DLNA for TVs** in server settings and choose libraries; smart TVs on the home network can then browse and play them.
+
+## Next steps
+
+- Add the TMDB API key under **Server settings** for posters and descriptions.
+- Invite people from **Users** with a one-time link, or add managed profiles with a PIN and an age limit.
+- Turn on the [AI assistant](assistant.md) and the [watch companion](ai-companion.md).
+- Check [database maintenance](backups.md#scheduled-maintenance); it runs nightly and keeps automatic backups.

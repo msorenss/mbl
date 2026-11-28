@@ -21,7 +21,7 @@ MBL is a complete personal media platform spanning video, music, and photography
 - **Manual & Smart Collections:** Create rule-based dynamic collections (e.g., "Horror Movies from the 80s") or curated static collections.
 - **Metadata editing and locks:** administrators open **Edit metadata** on an item page to change title, sort title, original title, year, content rating, studio, genres, tagline and summary. Changed fields are locked so metadata refreshes keep them; a lock can be cleared to let the next refresh replace the value. Movies and shows can be matched to another TMDB entry, and a poster or backdrop can be chosen from TMDB's images (needs a TMDB API key).
 - **Lyrics:** music tracks with a sidecar `.lrc` file or embedded lyrics show them in the player; synced lyrics follow playback.
-- **OpenSubtitles Integration:** Automatic subtitle searching and downloading matching file hashes and IMDb/TMDB identifiers.
+- **Subtitle search:** with an OpenSubtitles API key, subtitles can be searched and downloaded from title pages and the player (see [Web player](playback.md#finding-subtitles)).
 - **DLNA / UPnP Media Server:** smart TVs on the home network can browse and play chosen libraries (see below).
 
 ## Movie night

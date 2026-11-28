@@ -1,6 +1,6 @@
 # Docker & Container Compose
 
-MBL publishes multi-architecture container images (`ghcr.io/msorenss/mbl:v1.0.0`) supporting both `linux/amd64` and `linux/arm64`.
+The repository has a `Dockerfile` and a `docker-compose.yml` (variants for NVIDIA, VAAPI and Tailscale are in `packaging/docker`) for `linux/amd64` and `linux/arm64`. Container images are not published with the releases yet, so build the image yourself (`docker build -t mbl .` from the repository root) and use `image: mbl` below.
 
 ## Basic `docker-compose.yml`
 

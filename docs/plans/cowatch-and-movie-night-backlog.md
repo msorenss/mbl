@@ -1,119 +1,116 @@
-# Senare: medtittande, NPU-kontext, undertexter, filmkväll och Arr-länkar
+# Later: co-watching, NPU context, subtitles, movie night and Arr links
 
-Önskemål från användaren 2026-11-19. Allt går till 1.4.0 (beslut 2026-11-21).
-Klart 2026-11-21: punkt 1 (skärmdumpar, även för assistenten), 2 (NPU-kontext, provad på Hailo-10H; Hailo-8 och VLM återstår), 2b (undertextsökning; autosynk återstår), 3 (gäster på filmkväll), 4 (Arr-länkar), 5 (schemalagd filmkväll; notiser i öppen flik, webbpush återstår) 6 (databasunderhåll; föräldralösa cachefiler återstår) och 7 (saknade avsnitt och filmer; grå rader i säsongslistan återstår), samt redigerbar
-meny (nytt önskemål). Se AGENTS.md.
+Requests from the user on 2026-11-19. Everything went into 1.4.0 (decision
+2026-11-21). Done on 2026-11-21: item 1 (screenshots, also for the assistant),
+2 (NPU context, tried on a Hailo-10H; Hailo-8 not tried), 2b (subtitle search;
+speech matching followed in 1.4.1), 3 (guests at movie night), 4 (Arr links),
+5 (scheduled movie night; notices in an open tab, web push not done), 6
+(database maintenance; orphaned cache files not done) and 7 (missing episodes
+and films; grey rows in the season list not done), plus an editable menu (a new
+request). See AGENTS.md.
 
-Grund som redan finns (2026-11-19, ej committad vid skrivandet): chatt mellan
-tittare och AI-sällskap, lägena på/bara svar/av, dialog från undertexter i
-`live_context`, MCP `read_companion_chat`. Se `docs/book/src/ai-companion.md`.
+The foundation (2026-11-19): chat between viewers and AI companions, the modes
+on / replies only / off, dialogue from subtitles in `live_context`, MCP
+`read_companion_chat`. See `docs/book/src/ai-companion.md`.
 
-## 1. Skärmdumpar till AI:n med inställbart intervall
+## Still open from this list
 
-- Servern tar en bildruta från den pågående sessionen vid aktuell position, med
-  ett intervall som tittaren väljer (till exempel av, 30 s, 1 min, 5 min).
-- Bilden ska kunna hämtas av sällskapet via MCP: en resurs eller ett verktyg som
-  ger senaste bildrutan, nedskalad (cirka 512–768 px) som JPEG.
-- Inga bildrutor efter aktuell position, samma spoilerregel som för dialogen.
-- Valet ska ligga i chattpanelen bredvid kommentarsläget. Standard är av, eftersom
-  bilden lämnar servern till en extern AI.
-- Återanvänd FFmpeg-extraktionen från `MediaIntelligenceService::index_item_scenes`
-  och trickplay. Trickplay-arken kan räcka som billig källa.
-- Kostnad: en FFmpeg-sökning per intervall och session. Begränsa på Pi:n och
-  hoppa över när kodaren är hårt belastad.
+- Web push (VAPID) for movie-night notices; today they need an open tab.
+- Grey "Missing" rows in a show's season list.
+- Removing orphaned cache files (images, trickplay, subtitles, downloads).
+- Re-timing a downloaded subtitle automatically (today the player's **Match
+  subtitles to speech** does it on demand).
+- Trying the NPU context on a Hailo-8.
 
-## 2. NPU-analys som kontext, verifierad på Hailo-8 och Hailo-10H
+## 1. Screenshots to the AI with a chosen interval (done)
 
-- Scenanalysen (taggar, objekt, ansikten, VLM-beskrivning) ska följa med i
-  `live_context`, så att AI:n kan få en textbeskrivning i stället för en bild.
-- Måste provas på riktig hårdvara: Hailo-10H finns på Pi:n. Hailo-8/8L har
-  inte provats fysiskt; GenAI/VLM finns bara på 10H. Hailo-8 behöver en egen
-  väg (vision-HEF, YOLO-taggar).
-- Acceptans: indexera ett riktigt avsnitt på varje kort och kontrollera att
-  beskrivningarna stämmer med bilden, inte bara att anropen lyckas. Frigate ska
-  kunna köra samtidigt.
-- Fallback utan NPU ska tydligt märkas som sämre (färgheuristik) och inte
-  presenteras som riktig analys.
+- The server takes a frame from the running session at the current position,
+  at an interval the viewer chooses (off, 30 s, 1 min, 5 min).
+- The companion can fetch it over MCP (`get_companion_frame`), scaled down to at
+  most 768 px, as JPEG.
+- Never a frame after the current position, the same spoiler rule as for
+  dialogue.
+- The choice is in the chat panel next to the comment mode. Off by default,
+  since the picture leaves the server for an external AI.
+- One FFmpeg seek per interval and session, one at a time, so a busy server
+  skips rather than piles up work.
 
-## 2b. Nedladdning av undertexter i MBL
+## 2. NPU analysis as context, on Hailo-8 and Hailo-10H (done on 10H)
 
-- Sök och ladda ned undertexter (OpenSubtitles) från titelsidan och spelaren,
-  med språkval och jobbstatus. Sparas som sidofil intill mediet och dyker upp
-  som spår utan omskanning.
-- Hör ihop med restlistans punkt 08 (sök/nedladdning, autosync, generering).
-- Valfritt: autosync (`mbl-subsync`) efter nedladdning när tiderna inte stämmer.
+- The scene analysis (objects, VLM description, colour guess) is part of
+  `live_context`, so the AI can get a text description instead of a picture.
+- Tried on real hardware: the Hailo-10H on the Pi. Hailo-8/8L has not been tried;
+  GenAI/VLM only exists on the 10H. A Hailo-8 uses detection only.
+- Acceptance: descriptions were compared with the pictures, not just checked
+  for successful calls. Frigate ran at the same time.
+- Without an NPU the colour heuristic is clearly marked as a guess.
 
-## 3. Filmkväll oavsett vem som är inloggad
+## 2b. Downloading subtitles in MBL (done)
 
-- Matchmaker kräver idag medlemskap per konto (migration 0009). Önskemål: vem
-  som helst i hushållet kan delta och skriva sitt namn, till exempel i en önskan.
-- Förslag: värden skapar en filmkväll och får en delningslänk eller kod. Gäster
-  anger ett namn och röstar utan konto. Gäströsten binds till en token i länken,
-  inte till ett självrapporterat namn (det var felet som 0009 rättade).
-- Gäster ser bara titlar som värdens profil får se (ACL och åldersgräns).
+- Search and download subtitles (OpenSubtitles) from the title page and the
+  player, with a language choice. Saved as a sidecar next to the media; appears
+  as a track without a rescan.
 
-## 4. Länkar till Sonarr, Radarr och Lidarr i gränssnittet
+## 3. Movie night whoever is signed in (done)
 
-- Visa en länk "Öppna i Radarr/Sonarr/Lidarr" på förfrågningar och titlar, men
-  bara för tjänster som är konfigurerade (`radarr_*`, `sonarr_*`, `lidarr_*` i
-  `settings`).
-- Länka direkt till titeln när `arr_id` finns, annars till tjänstens startsida.
-- Bara för admin, eftersom länken avslöjar intern adress.
+- Matchmaker requires membership per account (migration 0009). The request:
+  anyone in the household can join with a name.
+- The host creates a movie night and shares a link or code. Guests enter a name
+  and vote without an account. A guest's vote is bound to a token from the link,
+  not to a self-reported name (the mistake 0009 fixed).
+- Guests only see titles the host's profile may see (ACL and age limit).
 
-## 5. Schemalägga filmkväll med notis till alla
+## 4. Links to Sonarr, Radarr and Lidarr (done)
 
-- Från webben (och senare appen): välj tid för filmkväll. Alla deltagare får en
-  notis om att rösta.
-- Notiskanaler att välja mellan: webbens pushnotiser (PWA finns), WebSocket i
-  öppna flikar, Home Assistant/MQTT, webhooks. Android-appen när den finns.
-- Röstningen stänger vid vald tid och vinnaren kan startas på vald spelare.
+- An "Open in Radarr/Sonarr/Lidarr" link on requests and titles, only for
+  services that are configured.
+- Straight to the title when it is known, otherwise to the service's start page.
+- Administrators only, since the link reveals an internal address.
 
-## 6. Schemalagt databasunderhåll och rensning av övergivet material
+## 5. Scheduling a movie night with a notice to everyone (done, without push)
 
-- Återkommande jobb (till exempel nattligt, tid och intervall går att välja) som kör
-  `PRAGMA optimize`, `wal_checkpoint(TRUNCATE)`, `VACUUM` när fragmenteringen
-  är stor, och en säkerhetskopia med gallring (backup finns redan via
-  `create_backup`, men inte schemalagt).
-- Rensning av poster utan mediafiler: objekt vars alla delar saknas sedan en
-  viss tid, tomma serier och säsonger, bilder och trickplay-, undertext- och
-  nedladdningscache som inte hör till något objekt längre, gamla jobb.
-- Alltid med förhandsvisning (antal och exempel) och bekräftelse första gången,
-  eller en inställning "rensa automatiskt efter N dagar". Saknade filer på
-  frånkopplade diskar och nodbibliotek får inte tolkas som raderade. Kräv att
-  biblioteksroten är nåbar innan något tas bort.
-- Låsta metadatafält, tittarhistorik och betyg ska inte försvinna för objekt som
-  tillfälligt saknas. Historiken ska kunna kopplas tillbaka om filen återkommer.
-- MCP: förhandsvisning och körning med `dry_run`/`confirm`.
+- Choose a time for movie night; everyone invited gets a notice to vote.
+- Notice channels considered: web push (the PWA exists), WebSocket in open tabs,
+  Home Assistant/MQTT, webhooks, the Android app when it exists. Done: open tabs
+  and webhooks.
+- Voting closes at the chosen time and the most liked title wins.
 
-## 7. Saknade avsnitt och filmer
+## 6. Scheduled database maintenance and cleanup (done, without cache files)
 
-- Finns i dag: titelsidan för en serie visar hål inom en säsong
-  (`GET /api/v1/requests/missing-episodes/{showId}`, `MissingEpisodes.tsx`):
-  har man avsnitt 1–4 och 6–8 visas avsnitt 5 som saknat.
-- Saknas:
-  - avsnitt efter det sista man har, och hela säsonger. Kräver TMDB:s
-    avsnittslista; framtida, ännu inte sända avsnitt räknas inte.
-  - en översikt per bibliotek ("Saknas") i stället för bara per serie.
-  - filmer i samlingar, till exempel del 2 av en trilogi. TMDB:s samlingar.
-  - en knapp "Begär" som skickar saknade avsnitt eller filmer till Sonarr/Radarr
-    via befintliga förfrågningar.
-  - tydlig visning i säsongslistan: saknade avsnitt som grå rader med "Saknas".
-- Specialavsnitt (säsong 0) och dubbelavsnitt (`S01E05-E06`) får inte ge
-  falska hål.
+- A recurring job (time and interval can be chosen) runs `PRAGMA optimize`,
+  `wal_checkpoint(TRUNCATE)`, `VACUUM` when fragmentation is high, and an
+  automatic backup with pruning.
+- Removal of entries without media files: items whose parts have all been
+  missing for a chosen time, empty shows and seasons, old jobs. Not yet: image,
+  trickplay, subtitle and download caches that no longer belong to an item.
+- Always with a preview (count and examples) and confirmation, or the setting
+  "remove automatically after N days". Missing files on unplugged disks and node
+  libraries are not treated as deleted; a library root must be readable and not
+  empty before anything is removed.
+- MCP: preview and run with `dry_run`/`confirm` (`run_maintenance`).
 
-## Långtidslistan
+## 7. Missing episodes and films (done, without grey rows)
 
-### Röstchatt med sällskapet i apparna
+- Episodes after the last one you have, and whole seasons, from TMDB's episode
+  list; future, unaired episodes do not count.
+- An overview per library, not only per show.
+- Films in collections, for example part 2 of a trilogy.
+- A **Request** button that sends missing items to Sonarr/Radarr through the
+  existing requests.
+- Not done: missing episodes as grey rows in the season list.
+- Specials (season 0) and double episodes (`S01E05-E06`) do not give false gaps.
 
-- Gäller Android, Android TV, Quest och iOS, efter att respektive app finns.
-- Tittaren pratar i stället för att skriva: mikrofonåtkomst i appen,
-  tal till text (STT) och svar som tal (TTS). Paus eller sänkt volym på filmen
-  medan någon pratar.
-- STT kan köras lokalt: Hailo-10H har Whisper (`Speech2Text` i `mbl-hailo`).
-  Annars på enheten (Android SpeechRecognizer, Apple Speech) eller via servern.
-- TTS på enheten i första hand. Röstsvar ska kunna stängas av separat från
-  textchatten.
-- Mikrofonen bara medan tittaren håller in en knapp eller har slagit på det
-  uttryckligen. Aldrig ständig avlyssning, och tydlig indikator när den är på.
-- Bygger på chatten och lägena från 2026-11-19 (`POST …/messages`,
-  `read_companion_chat`).
+## Long-term list
+
+### Voice chat with the companion in the apps
+
+- For Android, Android TV, Quest and iOS, once each app exists.
+- The viewer talks instead of typing: microphone access in the app, speech to
+  text and spoken answers. The film is paused or turned down while someone
+  talks.
+- Speech to text can run locally: the Hailo-10H has Whisper (done in the web app
+  since 1.4.0). Otherwise on the device or through the server.
+- Text to speech on the device first (the server's Piper voices exist since
+  1.4.1). Spoken answers can be turned off separately from the text chat.
+- The microphone only while the viewer holds a button or has turned it on
+  explicitly. Never constant listening, and a clear indicator while it is on.

@@ -4,7 +4,7 @@ This document turns [PLAN.md](PLAN.md) into an ordered list of small, verifiable
 
 ---
 
-> **Verifieringsanmärkning 2026-10-27:** Genomgången av befintlig server och webb visar att flera `[x]` nedan endast har API-/hjälpfunktionsstöd och saknar kompletta användarflöden. Se [kod- och UI-granskningen](docs/audits/2026-10-27-web-and-service-audit.md) för konkret täckning och återstående arbete. M11-klienterna avvaktar enligt användarens instruktion.
+> **Verification note 2026-10-27:** the review of the server and web app showed that several `[x]` below only had API or helper support and lacked complete user flows. Most were completed in the following weeks; see the [code and UI review](docs/audits/2026-10-27-web-and-service-audit.md) and the current [remaining work](docs/audits/remaining-work.md). The M11 clients wait, per the user's instruction.
 
 ## 0. How to use this document
 
@@ -820,7 +820,7 @@ See PLAN.md §5. Create a crate **only when the first task that needs it starts*
   - Synchronized Watch Together rooms in VR with spatial voice chat and customized avatars.
   - Spatial AI Watch Companion (Hermes / AI avatar seated beside you in the virtual cinema, offering live commentary, trivia, and conversational reactions with spatialized voice audio).
 
-> **Cast-granskning 2026-10-27:** SDK-klient och registrering finns, men fysisk mottagaracceptans, Cast-specifik profil/MIME, receiver-spårval och genomgående fjärrkommandotransport återstår. `[x]` nedan beskriver implementerade delar, inte verifierad end-to-end-Cast. Se [fördjupad granskning av d05a03f](docs/audits/2026-10-27-web-and-service-audit.md).
+> **Cast review 2026-10-27:** the SDK client and registration existed, but physical receiver acceptance, a Cast-specific profile/MIME, receiver track choice and an end-to-end remote command transport were missing. These followed (ADR 0007, device profiles P1–P4, MBL's own receiver `4D0903C0`); see [the Cast plan](docs/plans/cast-device-profiles.md) and [the Cast runbook](docs/audits/cast-runbook.md). `[x]` below describes implemented parts, not every receiver verified end to end.
 
 - [x] **M12 Chromecast & Remote Playback Support:**
   - [x] **M12.1 Google Cast Web Sender SDK & Remote Playback:**
@@ -841,23 +841,23 @@ See PLAN.md §5. Create a crate **only when the first task that needs it starts*
     - Complete mdBook guide in `docs/book/src/chromecast.md`.
 
 ### M12+: Extended Ecosystem & Backlog
-Jellyfin API shim · **in-app AI assistant + natural-language search** (user-configured LLM endpoint, in-process MCP tools, PLAN §9.5.8) · WASM plugins (`wasmtime`) + catalog · OIDC SSO · smart collections/playlists · Watch Together (web/TV) · embedded Tailscale (`libtailscale`) · HTTP/3 · `mbl-relay` · Live TV time-shift · commercial detection · HEIC/RAW photos · Rockchip RKMPP tier-1.
+Jellyfin API shim · ~~in-app AI assistant + natural-language search~~ (done in 1.3.10, see docs/plans/built-in-assistant.md) · WASM plugins (`wasmtime`) + catalog · OIDC SSO · smart collections/playlists · Watch Together (web/TV) · embedded Tailscale (`libtailscale`) · HTTP/3 · `mbl-relay` · Live TV time-shift · commercial detection · HEIC/RAW photos · Rockchip RKMPP tier-1.
 
 ---
 
 ## 9. Progress Log
 
-2026-11-14 | Cast P4 lokal implementation | Profilbegränsade renditions, mätt kapacitetsgrind, kodningsplatser per nivå och faktisk nivådiagnostik; fysisk ABR/WAN-acceptans kvarstår; riktade Rust-/webbtester, Clippy, bygge och OpenAPI gröna | P4-checkpoint
+2026-11-14 | Cast P4 local implementation | Profile-limited renditions, a measured capacity gate, encode slots per level and real level diagnostics; physical ABR/WAN acceptance open; targeted Rust/web tests, Clippy, build and OpenAPI green | P4 checkpoint
 
-2026-11-13 | Cast fysisk Hub-checkpoint | e070192 installerad och binärhash verifierad; användaren bekräftar Auto från noll med bild/ljud på Bedroom display. Standardreceiver, en nivå; längre paus/resume och övrig matris återstår | dokumentationscheckpoint
+2026-11-13 | Cast physical Hub checkpoint | e070192 installed and binary hash verified; the user confirmed Auto from zero with picture and sound on Bedroom display. Default receiver, one level; longer pause/resume and the rest of the matrix open | documentation checkpoint
 
-2026-11-13 | Cast P3 receiver | CAF-app, explicita kapabilitetsprober, begränsad telemetri, app-ID-konfiguration och registreringsguide; extern registrering/hosting och fysisk acceptans kvarstår | e070192
+2026-11-13 | Cast P3 receiver | CAF app, explicit capability probes, limited telemetry, app id configuration and a registration guide; registration/hosting followed in 1.3.8 | e070192
 
-2026-11-13 | Cast P2 sender | Nonce-bundet capability-kontrakt, kombinationsbaserat profilval före förhandling och synligt 720p30-reservläge. P3 receiver/hosting och fysisk acceptans återstår | e070192
+2026-11-13 | Cast P2 sender | Nonce-bound capability contract, combination-based profile choice before negotiation and a visible 720p30 fallback | e070192
 
-2026-11-13 | Cast P1 geometri | SAR/rotation normaliseras inom profilens båda dimensionstak; 25 riktade tester passerade. Plan och AGENTS uppdaterade före P2; omförhandlingsacceptans och receiverklassificering kvarstår | e070192
+2026-11-13 | Cast P1 geometry | SAR/rotation normalised within both of the profile's dimension limits; 25 targeted tests passed | e070192
 
-2026-11-12 | Cast P1 servergrund | Namngivna serverprofiler, dimensions-/fps-gränser, låsta profilöverlagringar och faktisk AVC-mastermetadata; återstående geometri/receiverarbete i docs/plans/cast-device-profiles.md | e070192
+2026-11-12 | Cast P1 server base | Named server profiles, dimension/fps limits, locked profile overlays and real AVC master metadata (docs/plans/cast-device-profiles.md) | e070192
 Append one line per completed task: `YYYY-MM-DD | task | summary | commit`.
 
 ```
@@ -898,7 +898,7 @@ Append one line per completed task: `YYYY-MM-DD | task | summary | commit`.
 2026-10-26 | M9 | Live TV, channels and streaming plugins: HDHomeRun discovery & lineup, M3U & streaming XMLTV parsers, 2-axis EPG grid, live playback engine & concurrency control, DVR recording scheduler & series rules, 5 new MCP tools (72 admin tools, 100% parity), online media plugins (YouTube, Spotify, WebDrama), virtual 24/7 channels with zero-CPU live playhead calculation, SolidJS Live TV UI with EPG guide, tuners, DVR recordings and plugin browser | feat(livetv) M9
 2026-10-26 | M10 | Hardening → v1.0.0: Threat model doc & security hardening, property & libfuzzer targets (fuzz/), performance benchmark dashboard (docs/benchmarks.md), mdBook documentation site (docs/book/), Plex & Jellyfin watch history migration service & MCP tools (74 admin tools, 100% parity), 5-language i18n translations (en, sv, de, fr, es) with WCAG 2.2 AA accessibility, standalone mbl-worker & mbl-node release packaging, MCP evaluation scenarios & runner, v1.0.0 release preparation | feat(hardening) M10
 2026-10-27 | M12 | Chromecast & Remote Playback: Google Cast SDK sender, W3C Remote Playback fallback, Cast button in Player.tsx, active overlay, PlayerRegistry integration with DELETE unregistration, plugin toggle & re-enable bugfix, serde default last_seen_at hardening, m12 integration tests | feat(chromecast) M12
-2026-10-27 | M12 review | Granskning av d05a03f, Cast-livscykel/reglage/progress, media-CORS, dokumenterade kvarstående integrationshinder; 321 Rust- och 42 webbtester | working tree (base d05a03f)
+2026-10-27 | M12 review | Review of d05a03f: Cast lifecycle, controls and progress, media CORS, documented remaining obstacles; 321 Rust and 42 web tests | working tree (base d05a03f)
 2026-11-01 | v1.2.1 | Home Assistant MQTT bridge (auto-discovery, live player telemetry, remote controls), built-in HTTPS/TLS certificate manager (Local CA, Tailscale, Let's Encrypt), Chromecast HTTPS URL rewrite, and permissions documentation | release: v1.2.1
 2026-11-08 | Playback performance phase 1 | HLS prefetch and progressive loading, bounded player buffers, 128 KiB Direct Play and HLS file reads, Android AV1 capability regression coverage | perf(playback): prefetch HLS and stream media in larger chunks
 2026-11-08 | Playback performance phase 2 | Per-rendition HLS readiness tracking, async EVENT playlist checks, and seek, fallback and Cast regression coverage | perf(transcode): track published HLS segments in memory
@@ -908,6 +908,14 @@ Append one line per completed task: `YYYY-MM-DD | task | summary | commit`.
 2026-11-08 | v1.3.4 | Windows HLS cache throttling, Cast subtitle handoff and error diagnostics, NVENC driver warning | release: v1.3.4
 2026-11-09 | v1.3.5 | Adaptive browser and Cast playback, mobile player scaling, and Cast startup confirmation | release: v1.3.5
 2026-11-10 | v1.3.6 | FFmpeg-generated Cast remux segment timing and seek preparation | release: v1.3.6
+2026-11-14 | v1.3.7 | Cast device profiles P1–P4, own Cast receiver (test), Let's Encrypt ACME HTTP-01 | release: v1.3.7
+2026-11-17 | v1.3.8 | Cast receiver 4D0903C0 on GitHub Pages, subtitle style to Cast, home network as LAN, 2FA reasons; real worker offload and storage nodes | release: v1.3.8
+2026-11-19 | v1.3.9 | Feature audit fixes: Quick Connect, PIN switching, intro/credits jobs, webhooks, Radarr/Sonarr/Lidarr, DLNA server, metadata editing, remote control, music queue, Matchmaker and AI views, 22 languages | release: v1.3.9
+2026-11-20 | v1.3.10 | Built-in AI assistant A0–A5, co-watching chat, smaller first download, player command socket fix | release: v1.3.10
+2026-11-22 | v1.4.0 | Editable menu, Arr links, movie-night guests and scheduling, screenshots and NPU context for the AI, subtitle search, missing titles, database maintenance, speech, Hailo model installs | release: v1.4.0
+2026-11-22 | v1.4.1 | Hailo-Ollama, Piper voices, subtitles matched to speech, companion comments on the TV, receiver 4D0903C0 by default | release: v1.4.1
+2026-11-23 | v1.4.2 | Linked MBL servers, TV fetches comments itself, comments on the remote, Cast 720p on the Pi, quota fix | release: v1.4.2
+2026-11-26 | v1.4.3 | One show across folders with duplicate merging, show artwork on episodes, frame images, companion starts with playback, self-clearing notices, NPU backoff | release: v1.4.3
 ```
 
 ---
@@ -1343,89 +1351,8 @@ Trade-offs, follow-up work, what becomes easier/harder.
 - [ ] New capability exposed as an MCP tool (Appendix A.10) with scope, annotations, tests and an updated `tools/list` snapshot, or listed in `EXCLUSIONS.toml` with a reason (applies from M2.13 onward).
 - [ ] Checkbox ticked and Progress Log line added.
 
-### 2026-10-28 — Granskningsrapport, implementation pågår
-Ägarbundet spelarprotokoll (ADR 0007), Cast-omförhandling, Live TV-leases, atomisk DVR/FFmpeg-körning, Companion/Matchmaker-skydd, WAN-pacing och webbflödesrättningar implementerade. Se granskningsrapportens statussektion för kvarvarande arbete; ingen ny milstolpe/release markeras färdig.
-
-### 2026-10-28 — Granskningsrapport batch 2
-Webbflöden för medieförfrågningar och Plex/Jellyfin-historikimport kopplade till befintliga API:er. Renderade fel-/återförsökstester; 48 webbtester passerar. Arr-leverans, Matchmaker och övriga rapportpunkter kvarstår. Git/release avvaktar.
-
-### 2026-10-28 — Granskningsrapport batch 3
-Adminprofilens bibliotek/hanterad status/åldersgräns/PIN kan hanteras i webben. Läs-/sparfel testade i renderad dialog. API-null för borttagen åldersgräns rättat och regressionstestat. Inbjudningar och PIN-inloggning kvarstår.
-
-### 2026-10-28 — Granskningsrapport batch 4
-Inbjudningsadministration och publik registreringssida tillagda. Atomisk engångsinlösen rättar race mellan kontoskapande och förbrukning; rollback- och samtidighetstest tillagt. Inbjudningskoder tas bort ur loggar. Release avvaktar återstående rapportpunkter.
-
-### 2026-10-28 — Granskningsrapport batch 5
-API-tokennät i UI, korrekt återkallnings-/snippet-/clipboard-felhantering och visning av tillåtna nät. Rättat sparning av fr/es och lagt till persistensregression. Övriga rapportpunkter kvarstår före Git/release.
-
-### 2026-10-28 — Granskningsrapport batch 6
-Spelarkvalitet med omförhandling, aktuell position och cleanup; lokal WebAudio-fördröjning 0–5 s med sparning, samt aktivering av sparat nattläge. Renderade regressioner tillagda. Up Next, negativ ljudoffset, full statistik och atomisk kapacitetsöverlämning återstår. Numrerad restlista: docs/audits/remaining-work.md.
-
-### 2026-10-28 — Granskningsrapport batch 7
-Kapacitetskontroll och sessionsstart serialiserade. Full kapacitet avvisar nytt byte utan att döda tidigare HLS-sessioner. Falsk HLS-framgång utan manager/FFmpeg borttagen. Samtidighets-, spawn-fel- och HTTP-regressioner tillagda. Up Next och övriga spelarpunkter kvarstår.
-
-### 2026-10-28 — Granskningsrapport batch 8
-Up Next med avsnitts-/säsongsordning, behörighetsfiltrerade API:er, avbrutna sena uppslag och lokal opt-in-fortsättning. Nästa start väntar på delat stoppanrop; spelarshortcuts stör inte formulärkontroller. Sju regressioner tillagda, 66 webbtester passerar. Receiveracceptans och övrig spelarstatistik/ljudsynk återstår.
-
-### 2026-10-28 — Granskningsrapport batch 9
-Google Cast-fortsättning med explicit FINISHED efter PLAYING, laddningsbundet lyssnarskydd och stängning av gammal serversession före nästa. Fyra regressioner, 70 webbtester passerar. Fysisk receiveracceptans och native Remote Playback-automatik återstår.
-
-### 2026-10-28 — Granskningsrapport batch 10
-Fototidslinje, cursorbaserade månadssidor, bilddialog och bildspel implementerade. Dolda foton räknas inte i tidslinjen; rättade bild-MIME. 74 webbtester och HTTP-regression, server-Clippy, OpenAPI och MCP 145/145 passerar. Restlista 06 färdigimplementerad; manuell slutacceptans återstår.
-
-### 2026-10-28 — Granskningsrapport batch 11 (spelare/core först)
-Ägarbunden sessionsdiagnostik i REST/MCP med låst HLS-runtime-snapshot. Statistikpanel pollar bara när öppen, skiljer server-/lokal-/receiverinformation och räknar rätt buffertintervall. Playback 4/4, MCP/HLS-regressioner, Clippy, OpenAPI och paritet 146/146 passerar. Full signerad ljudsynk återstår som nästa core-steg.
-
-### 2026-10-28 — Granskningsrapport batch 12 (signerad ljudsynk)
-Serverjustering −10..+10 s i FFmpeg, återanvänd i playback/preview/diagnostik/MCP och webben. Kvalitetsbyte och Google Cast behåller inställningen; nekad omförhandling behåller session/preferens. Lokal DelayNode ersatt, tysta videor fungerar med sparad offset. Verkligt signaltest verifierar båda riktningar också vid seek. 85 webbtester, pipeline 5/5, playback 5/5, MCP-regression/snapshots, Clippy, OpenAPI och paritet 146/146 passerar. Fysisk receiveracceptans och övriga öppna core-punkter kvarstår; se granskningsrapporten och restlistan.
-
-### 2026-10-28 — Granskningsrapport batch 13 (trickplay/sökförhandsbilder)
-Verkliga nyckelbilder ersätter syntetiska fallbackbilder. Idle-generering efter videoskanning och vid cachemiss, versionsbunden publicering/invalidering, ACL/åldersgränser/root-kontroll samt autentiserad förhandsvisning på tidslinjen. Idle-pauser förbrukar inte felåterförsök; produktionssensorn för termisk last är inkopplad. Skannerns saknade time/parsing-feature rättad. Restlista 04 implementerad; manuellt slutprov återstår. 91 webbtester och 40 riktade Rust-tester, Clippy, OpenAPI och MCP-paritet 146/146 passerar. Detaljer i granskningsrapportens batch 13.
-
-### 2026-10-28 — Granskningsrapport batch 14 (spårval i spelaren)
-Ljudspår och befintliga text-/bildspår kan bytas under uppspelning, med spår-/Off-/pausbevarande genom kvalitet och Google Cast. Rättad ASS/VTT-leverans, inbyggd undertextordinal, externa textfiler med root-vakt och ljudlös HLS/kort duration. Felaktiga track-index avvisas i REST/MCP. Serverns val exponeras i playback/diagnostik; Cast-metadatafel blockerar inte laddning och Native Remote Playback kan inte avsluta föregående session för ett streambyte som den saknar stöd för. 99 webbtester, 20 riktade Rust-tester, Clippy, OpenAPI och paritet 146/146 passerar. Detaljer i granskningsrapporten. Övriga core-flöden och fysisk acceptans återstår.
-
-### 2026-10-28 — Granskningsrapport batch 15 (beredskap före källbyte)
-Webben väntar på läsbar direktkälla eller färdigt första HLS-fragment/init; API-flaggan är frivillig för äldre klienter. Fel/timeout/avbrott städar kandidaten och gammal session behålls. Stoppade HLS-sessioner kan inte återstartas via sena segmentanrop; misslyckade processers halvskrivna och gamla framtida fragment godkänns inte som nya färdiga data. Lokalt/Cast-byte bevarar senaste position, väntande starter aborteras vid stängning och obekräftade kandidater skriver ingen historik/watch state. 102 webbtester, 25 riktade Rust-tester, Clippy, OpenAPI och paritet 146/146 passerar. Nästa core-steg är produktionsinkopplat periodiskt HLS-underhåll med paus-heartbeat/resume/serveravslut. Detaljer och begränsningar i granskningsrapporten; 23 breda arbetsområden kvar.
-
-### 2026-10-28 — Granskningsrapport batch 16 (HLS-underhåll och paus)
-Periodiskt ägt underhåll i serverns livscykel, ägarbunden lease-förnyelse under paus/buffring, timeout-/kvotstädning av sessioner och WAN-andelar samt stängd admission/processstädning vid serverstopp. Stop behåller städägarskap vid avbrott och automatisk slutregistrering skriver inte över nyare tittarpositioner. Webbheartbeat var 5 s med timeout/städning, bekräftelse först vid faktisk playing och lokal återupptagning vid expiry med bibehållen position, spår och paus. 107 webbtester, TypeScript/Vite/budget 42,23 KB och 27 riktade Rust-tester samt Clippy/fmt, OpenAPI och MCP-paritet 146/146 passerar; se batch 16 i granskningsrapporten. Fortsatt core-prioritet: övriga HLS-/mediefel samt Live TV/DVR; fysisk/bakgrundsacceptans och de 23 breda återstående områdena är fortsatt öppna.
-
-### 2026-10-28 — Granskningsrapport batch 17 (begränsad HLS-återhämtning)
-Cargo clean utförd före batchen (3,4 GiB borttaget). Två appförsök per lokal HLS-källa med backoff/deadline, begränsade SDK-hämtningar, korrekt master-omladdning och inga obegränsade avkodaråterstarter. Manuell Retry efter terminalt/initialt/native mediafel bevarar position/spår/synk/kvalitet/paus och väntar på kapacitetsstädning, med tidsbegränsat stopp och dubblettskydd. Pausavsikt, synkrona startfel, gamla callbacks och stängning/Cast är skyddade. 124 webbtester, Biome, TypeScript/Vite och budget 42,23 KB samt fmt/diff-check passerar. Serverkod oförändrad och inga Rust-byggen efter clean. Se rapportens batch 17. Nästa core-steg Live TV/DVR; fysisk acceptans och 23 breda återstående områden kvarstår.
-
-### 2026-10-28 — Granskningsrapport batch 18 (Live TV-relä och DVR-bokning)
-Serverägt HLS/fMP4-relä ersätter rå tuner-URL, med konservativ software H.264/AAC-profil, deinterlacing, verifierad första media, ägd lease och process-/cache-/kvotstädning. Live/VOD delar encoderbudget och live/DVR delar tunerbokning. Kanalbyte väntar på städning; start/renewal/callbacks är avbrottssäkra och virtuella ospelbara kanalknappar spärras. DVR-barn håller en tunerlease och städar avbokade partiella filer. 136 webbtester, 32 unika riktade Rust-regressioner, Clippy/fmt, OpenAPI och paritet 147/147 passerar. Verifierat interlaced MPEG-2/AC-3 konverteras till progressiv H.264/AAC; faktisk inspelning, full expiry, cancel och delad kapacitet samt Range/HEAD/CORS/cache är testade. API-typer regenererade; initial JS-budget 42,24 KB. Färdig DVR-uppspelning/korrekt duration är nästa core-del; profil-/ratingkontroll och fysisk acceptans kvarstår. Se batch 18 i granskningsrapporten; inga M11-/Git-/releasesteg.
-
-
-### 2026-10-28 — Granskningsrapport batch 19 (DVR-uppspelning och riktig mediemetadata)
-Färdiga DVR-filer publiceras atomiskt som vanliga katalogposter i ett hanterat inspelningsbibliotek och öppnas i den befintliga spelaren. ffprobe ersätter wall-clock-duration med verklig längd och format/spår; schemaläggning bevarar EPG-rating/beskrivning. ACL/rating gäller listning och uppspelning; begränsade profiler ser endast publicerade tillåtna inspelningar. Migration 0010 och bakgrundsåterställning tar hand om äldre giltiga filer utan att blockera nya inspelningstider. Scanner importerar inte DVR-partialer; root/symlink/filändring kontrolleras, samtidiga publiceringar är idempotenta och radering städar fil/katalogpost. Webb-DVR har Play, längd, tydlig raderingsbekräftelse och uppdatering; live-release inväntas. 138 webbtester, 10 riktade Rust-regressioner, Clippy för fem crates/alla targets, fmt/diff, OpenAPI och paritet 147/147 passerar. Verklig femminutersfil verifierar HLS, 61 s resume/historik; API-typer regenererade och budgeten är 42,24 KB. Retention, fortsatt serieregelmatchning, profilmedveten schemaläggning och fysisk acceptans återstår. Se batch 19 i granskningsrapporten; inga M11-/Git-/releasesteg.
-
-
-### 2026-10-29 — Samlad regression och Git-kontrollpunkt (granskningsbatch 1–19)
-Hela den samlade arbetskopian är verifierad med `cargo nextest run --workspace --no-tests=pass --no-fail-fast --test-threads=2`: 371/371 tester passerar, inga överhoppade. `just web-check` passerar med 138 tester, TypeScript, produktionsbygge och 42,24 KB initial JS gzip. Full workspace-Clippy med alla targets och `-D warnings`, fmt/diff, OpenAPI, design tokens och MCP-paritet 147/147 passerar. Inga kodrättningar behövdes under regressionen. Användaren har godkänt en lokal kontrollpunktscommit med Signed-off-by på befintlig `main`; versionsnummer och taggar ändras inte. Restlistan skiljer denna verifiering från slutlig releaseacceptans: fysisk tuner/Cast/WAN-/workerprovning och 23 breda arbetsområden kvarstår. Nästa arbete är fortsatt spelarrelaterade DVR-/profil-/serieregel-/retentionfrågor; M11 avvaktar.
-
-### 2026-10-29 — Granskningsrapport batch 20 (DVR-profiler, serieregler och retention)
-Cargo clean utförd före batchen: 8370 filer/4,2 GiB borttaget. Inspelningar har ägare, bibliotek och auktoritativ programmetadata; aktuell ACL/rating, ändrad guide och borttagna ägare/källor kontrolleras före och under capture. Begränsade profiler använder guidens exakta programfönster. Bakgrundsmatchning var 15:e sekund med 14 dagars fönster, keyset-paginering, stabila guide-ID, deduplicering, avbokningsskydd, synliga konflikter och explicit Retry är inkopplad. KeepMax/ägarens watch-retention raderar verkliga filer med skydd för spelarens livscykel, inklusive samtidig startup/shutdown. Arkiv överlever tuner-/kanalborttagning och hanterade biblioteksroots skyddas. Webb/MCP har ägarstyrd radering och fullständiga filter-/retentionsval med tydlig information om filradering; katalogens PG-filter följer Actor-policy för okända ratingetiketter. 140 webbtester, TypeScript/Vite/42,23 KB-budget, 45 riktade Rust-regressioner, Clippy för sex berörda crates/alla targets, fmt/diff, OpenAPI och MCP-paritet 147/147 passerar. API-typer är regenererade. Full workspace-regression från kontrollpunkten är inte omkörd efter denna batch; se granskningsrapportens batch 20. Restlista 02/09 förblir öppna för Live TV-profiler/programövergångar, DVR-källors tidiga avslut/format/undertexter/lagringsbudget och normaliserad MCP-preview samt fysisk tuner-/browser-/mottagaracceptans. Ändringarna ligger efter kontrollpunkten `fcdd83b`; ingen ny commit, release eller M11-utökning.
-
-### 2026-10-29 — Granskningsrapport batch 21 (Live TV-profiler och programgränser)
-Aktuell inloggning, profil och guide kontrolleras vid live-start/beredskap/förnyelse/media/underhåll. Leases binds till token-hash så återanvända sessions-ID inte återupplivar äldre medielänkar. Åldersbegränsade profiler får en programbunden lease/encoder och webbdeadline; nästa program kräver nytt kanalval. Guide/MCP-sökning filtreras före resultatgränsen, källadresser och dolda kanaler skyddas och tunerupptäckt kräver admin. UI har serverstyrd canPlay, periodisk guideuppdatering och tömning av buffrad media vid terminalt fel. 35 riktade Rust-tester och 147 webbtester, TypeScript/Vite/budget 42,24 KB, Clippy för sex crates/alla targets, fmt/diff, OpenAPI och MCP-paritet 147/147 passerar. API-typer är regenererade; se granskningsrapportens batch 21 för detaljer och begränsningar. Nästa core-steg är DVR-källors fel/format/undertexter, lagringsbudget och normaliserad MCP-preview; fysisk tuner/EPG-klocksynk/browser/Cast/WAN och live-hårdvaruprofiler/timeshift kvarstår. Ingen ny commit/release/M11; batch 20 bevarad efter fcdd83b.
-
-### 2026-10-29 — Granskningsrapport batch 22 (DVR-källfel och delinspelningar)
-Ny Partial-status ersätter falsk Completed vid tidig EOF eller giltig fil efter encoderfel. Probad medieduration jämförs med hela det planerade fönstret; paket-/starttolerans är 5 procent, minst 100 ms och högst 2 s. Hängande capturer stoppas vid schemalagt slut och rättigheter/guide kontrolleras efter analysen. Ofullständiga filer märks i bibliotek och DVR, kan spelas via normal spelare och följer ACL/ägarskap/retention. Retry behåller den tidigare filen. MCP-listning/filter/raderingspreview och tre snapshots uppdaterade. 31 riktade Rust-regressioner, 148 webbtester, TypeScript/Vite/budget 42,24 KB, Clippy för sex crates/alla targets, fmt/diff, OpenAPI och MCP-paritet 147/147 passerar. API-typer är regenererade; se granskningsrapportens batch 22 för detaljer. Full workspace-/fysisk acceptans, DVR-format/undertexter/radio, lagringsbudget/städning/avbrottsåterställning och normaliserad MCP-preview återstår; ingen ny commit/release/M11.
-
-### 2026-10-29 — Granskningsrapport batch 23 (Retry-planering och diskvakt)
-Retry bevarar ursprunglig ägare, kvarvarande serieregel, marginaler och retention med aktuell profilkontroll och transaktionell återvalidering. Ny POST recordings/preview och MCP dry_run använder samma normalisering som schemaläggning, utan bibliotek/kataloger/jobb/tunerbokningar. UI granskar ärvd radering innan Retry och spärrar dubbla klick/sena svar. DVR har 512 MiB standardreserv, valfritt filstorlekstak, kontroller före/under capture och tidsbegränsad/avbrytbar inspektion. Sparade filer raderas inte för att frigöra plats; giltig del kan bevaras som Partial. TOML/env och MCP get_settings.dvr visar policyn. Verifierat: 41 riktade Rust-tester, 151 webbtester, TypeScript/Vite, JS-budget 42,24 KB gzip, berörda crates Clippy/fmt och OpenAPI/MCP-paritet 148/148; se granskningsrapporten för omfattning. Helarkivskvot/prognoser, Failed-städning/återställning, DVR-format/undertexter/radio och fysisk acceptans återstår. Ingen ny commit/release/M11; tidigare batcher bevarade efter fcdd83b.
-
-### 2026-10-29 — Granskningsrapport batch 24 (DVR-media och radio)
-Valfria undertextspår tas med vid capture; DVB-bitmaptext och två ljudspråk följer med till spelarens spårval/inbränning/Off. Radio publiceras som Track i det vanliga DVR-biblioteket med befintlig ACL/rating/historik/ägarradering, för Completed och Partial. Positiv duration utan audio/video räcker inte för publicering. Ny PlaybackResponse.hasVideo styr webbens ljudvy, tidslinje och spärr för onödiga videokvalitets-/trickplay-flöden. HLS deklarerar rätt audio-/videocodec; kopierat ADTS-AAC konverteras till MP4-huvuden och HEVC får hvc1 i både lista och fragment. MPEG-2/AC-3, MP2-radio och HEVC/AAC täcks av verklig FFmpeg. Verifierat: 51 riktade Rust-tester, 152 webbtester, TypeScript/Vite, JS-budget 42,24 KB gzip, Clippy/fmt och OpenAPI/MCP-paritet 148/148. Se granskningsrapportens batch 24 för omfattning och gränser. Generella undertext-/transportprofiler, Failed-städning/återställning, arkivbudget och fysisk acceptans återstår; M11/commit/release avvaktar.
-
-### 2026-10-29 — Git-kontrollpunkt efter batch 24
-Användaren har godkänt att batch 20–24 sparas som lokal commit med Signed-off-by ovanpå `fcdd83b`. Checkpointen omfattar implementation, migration, regressionstester, API-generering och rapporter. De verifierade resultaten från batch 24 återanvänds: 51 riktade Rust-tester, 152 webbtester, TypeScript/Vite, Clippy/fmt/OpenAPI och MCP-paritet 148/148. Full workspace-/release- och fysisk acceptans återstår enligt restlistan; versionsnummer, taggar och M11 ändras inte.
-
-### 2026-10-29 — Granskningsrapport batch 25 (DVR-återställning och beständig städning)
-Ägare/admin kan återställa Failed-filers sparade media via REST/MCP-preview och explicit bekräftelse i webben. En fryst prefixkopia skyddar uppspelningen från äldre capture-skribenter; resultatet är alltid Partial med samma ägare/regel/retention efter ny profil-/guidekontroll. Originalet behålls och kopiering kräver extra plats. Delete sparar tombstone före filstädning, återförsöker vid start/underhåll och prunar först efter lyckad städning och ett dygn efter capture-/programslut. Endast hanterade ID-filer omfattas. MCP har nu 75 adminverktyg (30 read, 35 read+library), en ny REST-path och uppdaterad snapshot. Full verifiering genomförd: 411/411 Rust-tester (0 skipped), 155 webbtester, TypeScript/Vite/42,24 KB, workspace-Clippy, SQLx offline-cachekontroll mot temporär migrerad DB, cargo deny offline, workspace-binärer, fmt/diff, OpenAPI, tokens och MCP-paritet 149/149. Doctestkommandot passerar (0 definierade doctester). Se granskningsrapportens batch 25 för omfattning. Bas a4efebb; användaren har därefter godkänt Git-checkpoint och GitHub-publicering. Ingen ny release/M11.
-
+### 2026-10-28 to 2026-10-29 — Review fix batches 1–25
+The fixes after the [code and UI review](docs/audits/2026-10-27-web-and-service-audit.md), in 25 batches: owner-bound player protocol (ADR 0007), Cast renegotiation, Live TV leases and a server-owned relay, a real DVR engine with playback, series rules, retention, partial recordings, retry previews, a disk guard, DVB subtitles, radio and recovery; requests and history import, profile permissions, invitations, token networks, quality and audio sync, admission control, Up Next, Cast auto-continue, photos, player statistics, trickplay, track changes, start readiness, session maintenance and bounded HLS recovery. The audit's table summarises each batch; the full notes (in Swedish) are in this file's Git history and in AGENTS.md. Checkpoints: `fcdd83b` (batches 1–19, 371/371 Rust and 138 web tests), `a4efebb` (20–24), and batch 25 with 411/411 Rust and 155 web tests, workspace Clippy, SQLx, cargo deny, OpenAPI, tokens and MCP parity 149/149. Physical tuner/Cast/WAN/Windows acceptance was not part of it.
 
 ### 2026-10-29 — Windows CI: Live TV HLS and DVR library roots
 CI #42 exposed mixed-separator DVR fixture roots and missing Windows live HLS initialization files. DVR fixtures now share the server's native root spelling, and live HLS uses the existing FFmpeg path normalizer for both playlist and segment output. The partial-capture test asserts library identity; Windows nextest runs through all tests with `--no-fail-fast`. All 53 focused DVR/Live TV regressions pass on Linux/ARM64 (0 skipped); Clippy for the three affected crates/all targets with -D warnings, formatting and diff checks pass; Windows CI verification is pending. The v1.1.0 tag is unchanged.
@@ -1503,7 +1430,7 @@ Added local bounded Cast event timeline in Stats with copied JSON, localized UI,
 
 ### 2026-11-01 — WebTV Embedded Playback, Direct Actions & Chromecast TV Casting
 - Evaluated WebTV search behavior across popular Korean dramas (*Crash Landing on You*, *Queen of Tears*, *Squid Game*, *The Glory*, *Vincenzo*); commercial K-dramas are Widevine-protected/paywalled on subscription services, and MBL's inspection engine reliably flags non-video/paywalled pages as `external_page` to prevent broken playback links.
-- Added direct "▶ Spela" and "Förhandsgranska" action buttons on verified source cards in `OnlineSearch.tsx`, fixed filtering for `external_player` sources (e.g. valid open HLS feeds), and preserved verified states on re-inspection.
+- Added direct "▶ Spela" (Play) and "Förhandsgranska" (Preview) action buttons on verified source cards in `OnlineSearch.tsx`, fixed filtering for `external_player` sources (e.g. valid open HLS feeds), and preserved verified states on re-inspection.
 - Added Google Chromecast and TV casting support to `OnlinePlayer.tsx` via `castManager`, displaying a dedicated "📺 Casta till TV" button, casting status banner, remote play/pause controls, and disconnect action.
 - Added URL token query authentication (`OnlineStreamQuery { token: Option<String> }`) to `/api/v1/online/playback/{id}/index.m3u8` and `/resource/{index}` in `mbl-api`, and propagated `?token=` parameters into `#EXT-X-MAP:URI` and segment URLs in `mbl-service`, enabling Chromecast Default Media Receiver to fetch authenticated streams without custom HTTP headers. Added CORS preflight and headers for Chromecast receiver origins.
 - Verification: 216/216 Vitest passed across 42 test files, Biome clean, `tsc -b` clean, bundle size 51.58 KB gzip (<= 150 KB budget), `cargo clippy --workspace --all-targets -- -D warnings` clean (0 warnings, 0 errors), 24/24 online tests passed, `cargo xtask openapi-check` up to date, and `cargo xtask mcp-parity` 100.0% (165/165 endpoints).

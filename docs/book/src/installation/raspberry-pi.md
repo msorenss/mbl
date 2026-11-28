@@ -16,8 +16,13 @@ MBL is engineered as the premier media server for the **Raspberry Pi 5**.
 - **Sharing the SD card:** if Frigate or another recorder writes to the same SD card, the card can stall for seconds and MBL waits with it. MBL keeps settings in memory and its database connections open, but the real fix is to put recordings, or MBL's `/var/lib/mbl`, on an NVMe or USB SSD.
 - **Thermal & Voltage Guard:** Built-in telemetry samples `/sys/class/thermal/thermal_zone0/temp` and `vcgencmd get_throttled`. If throttling is detected, background transcode jobs and metadata deep analysis are dynamically paused.
 
-## Pre-baked OS Image (`pi-gen`)
+## Installing
 
-Download the official MBL OS flash image from GitHub Releases:
-- Flash directly to an SD card or NVMe SSD using **Raspberry Pi Imager**.
-- Pre-configured with zero-telemetry, Hailo PCIe overlays, and auto-expanding root filesystem.
+Install Raspberry Pi OS (64-bit, Bookworm or later) and the `mbl_<version>-1_arm64.deb`
+package from the [latest release](https://github.com/msorenss/mbl/releases/latest),
+as described in [Debian & Ubuntu](linux.md). For a Hailo NPU, follow
+[Setting up a Hailo NPU](../hailo-setup.md).
+
+The repository also has a `pi-gen` stage (`packaging/pi-gen`) for building a
+ready-made OS image with MBL, but such images are not published with the
+releases yet.

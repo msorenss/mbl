@@ -1,97 +1,147 @@
-# Inbyggd AI-assistent och medtittare
+# Built-in AI assistant and companion
 
-Status: A0–A5 implementerade 2026-11-19–20 (leverantörslager, inställningar, adminvy, agentloop, `find_by_person`); fysisk test mot riktig leverantör och riktig Claude Code återstår. REST för `find_by_person` gjordes inte; verktyget finns för MCP och assistenten. Beslut från användaren: alternativ 1, MBL driver själv agenten. Den ska fungera med en API-nyckel hos de flesta leverantörer, och även kunna använda ett agentramverk (Hermes, Claude Code). Externa MCP-agenter förblir ett tillval.
+Status: phases A0–A5 were implemented 2026-11-19 to 11-20 and released in
+1.3.10; Hailo-Ollama was added as a provider in 1.4.1. Not yet tried against a
+real cloud provider or a real Claude Code on the Pi. No REST route was made for
+`find_by_person`; the tool exists for MCP and the assistant. The user's
+decision: option 1, MBL runs the agent itself. It should work with an API key
+from most providers and also be able to use an agent framework (Hermes, Claude
+Code). External MCP agents remain an option.
 
-## Mål
+User documentation: [AI assistant](../book/src/assistant.md) and
+[AI Watch Companion](../book/src/ai-companion.md).
 
-1. **Medtittarchatten svarar utan att någon extern agent kör.** När tittaren skriver, trycker på "Kommentera nu" eller när en schemalagd kommentar är dags anropar MBL själv en modell.
-2. **Global chatt överallt i appen**, även utan uppspelning. Exempel: "Finns det någon serie jag borde se utifrån min historik?" och "Jag gillar skådespelare X, finns det mer med hen i biblioteket?".
-3. **Fungerar med de flesta leverantörer**, också lokala modeller, så att inget behöver lämna hemnätet om användaren inte vill det.
+## Goals
 
-## Vad som redan finns
+1. **The companion chat answers without an external agent running.** When the
+   viewer writes, presses Comment now or a scheduled comment is due, MBL calls a
+   model itself.
+2. **A global chat everywhere in the app**, also without playback. Examples:
+   "Is there a series I should watch based on my history?" and "I like actor X,
+   is there more with them in the library?".
+3. **Works with most providers**, including local models, so nothing needs to
+   leave the home network if the user does not want it to.
 
-- `CompanionService::wait_for_events` ger händelser (tittarmeddelande, `requested`, `scheduled`) med `live_context`. Den inbyggda agenten använder samma källa som externa agenter.
-- `mbl_mcp::tools::all_tools()` och `tools::execute()` kör alla 80 MCP-verktyg i processen med en `Caller` (`Actor` + scopes). ACL, åldersgränser och spoilerfilter gäller redan där.
-- `reqwest` finns i arbetsytan. Hemligheter (Radarr/Sonarr m.fl.) ligger i `settings` i klartext, enligt beslutet 2026-11-16.
-- Det saknas en verktygsfunktion för "titlar med person X". `item_people`/`people` finns i databasen, men det finns ingen sökväg från person till titlar.
+## What already existed
 
-## Arkitektur
+- `CompanionService::wait_for_events` gives events (viewer message, `requested`,
+  `scheduled`) with `live_context`. The built-in agent uses the same source as
+  external agents.
+- `mbl_mcp::tools::all_tools()` and `tools::execute()` run all MCP tools in
+  process with a `Caller` (`Actor` + scopes). ACLs, age limits and spoiler
+  filters already apply there.
+- `reqwest` is in the workspace. Secrets (Radarr/Sonarr and others) are stored in
+  `settings` in plain text, per the 2026-11-16 decision.
+- There was no tool for "titles with person X". `item_people`/`people` exist in
+  the database but there was no path from a person to titles.
 
-Ny crate `mbl-agent` (beror på `mbl-service`, `mbl-mcp`, `reqwest`). Den kopplas i `mbl-server/src/app.rs`.
+## Architecture
+
+New crate `mbl-agent` (provider layer); the agent loop lives in
+`mbl_mcp::assistant` and is wired in `mbl-server/src/app.rs`.
 
 ```
            +-------------------+        +-----------------------+
- webb ---> | REST /assistant/* | -----> | AgentRuntime          |
-           +-------------------+        |  - konversationsloop  |
- companion wake (wait_for_events) ----> |  - verktygsanrop      | --> mbl_mcp::tools::execute
-                                        |  - budget/gränser     |     (tittarens Actor)
+ web ----> | REST /assistant/* | -----> | AssistantRunner       |
+           +-------------------+        |  - conversation loop  |
+ companion wake (wait_for_events) ----> |  - tool calls         | --> mbl_mcp::tools::execute
+                                        |  - budget/limits      |     (the viewer's Actor)
                                         +-----------+-----------+
                                                     |
                                      +--------------+---------------+
-                                     | Provider (trait)             |
-                                     |  OpenAiCompatible            |
+                                     | Provider                     |
+                                     |  OpenAI-compatible           |
                                      |  Anthropic                   |
-                                     |  CliAgent (Claude Code etc.) |
+                                     |  Command (Claude Code etc.)  |
                                      +------------------------------+
 ```
 
-### Leverantörer
+### Providers
 
-Två wire-protokoll täcker nästan alla leverantörer:
+Two wire protocols cover nearly all providers:
 
-| Adapter | Täcker |
+| Adapter | Covers |
 |---|---|
-| **OpenAI-kompatibel** (`/v1/chat/completions` med `tools`) | OpenAI, Google Gemini (OpenAI-kompatibel slutpunkt), OpenRouter, Groq, Mistral, DeepSeek, Together, xAI, Azure OpenAI, samt lokala: Ollama, LM Studio, vLLM, llama.cpp-server och `hailo-ollama` på Pi:n |
+| **OpenAI-compatible** (`/v1/chat/completions` with `tools`) | OpenAI, Google Gemini (OpenAI-compatible endpoint), OpenRouter, Groq, Mistral, DeepSeek, Together, xAI, Azure OpenAI, and locally Ollama, LM Studio, vLLM, llama.cpp server and `hailo-ollama` on the Pi |
 | **Anthropic Messages** (`/v1/messages`) | Claude |
-| **CLI-agent** (fas A5) | Claude Code (`claude -p` med genererad MCP-konfig), Hermes eller annat ramverk som kan ta en prompt och en MCP-server |
+| **Agent program** (phase A5) | Claude Code (`claude -p` with a generated MCP configuration), Hermes or another framework that takes a prompt and an MCP server |
 
-- Inställningar: `assistant_enabled`, `assistant_provider` (`openai_compatible` / `anthropic` / `cli`), `assistant_base_url`, `assistant_api_key`, `assistant_model`, `assistant_cli_command`, samt gränser (se nedan).
-- Adminvyn har färdiga val (OpenAI, Anthropic, Gemini, OpenRouter, Groq, Mistral, Ollama lokalt, LM Studio, Hailo-ollama). Ett val fyller i bas-URL och modellförslag, och knappen "Testa anslutning" gör ett kort anrop och visar svar och latens.
-- Modeller utan verktygsstöd: agenten får då färdig kontext (scen, historik, sökträffar) i prompten i stället för verktyg. Svaren blir enklare men fungerar fortfarande. Adaptern känner av verktygsstöd vid anslutningstestet.
-- Strömmande svar (SSE) i båda adaptrarna, så att den globala chatten visar text medan den skrivs.
+- Settings: `assistant_enabled`, `assistant_provider`, `assistant_base_url`,
+  `assistant_api_key`, `assistant_model`, `assistant_effort`,
+  `assistant_command`, and the role scopes `assistant_scopes_admin` and
+  `assistant_scopes_user`.
+- The admin view has presets (Anthropic, OpenAI, Gemini, OpenRouter, Groq,
+  Mistral, DeepSeek, Ollama, LM Studio, Hailo-Ollama, custom). A preset fills in
+  the base URL and suggested models; **Test** makes a short call and shows the
+  answer and whether tools work.
+- Models without tool support get ready-made context in the prompt instead of
+  tools. The answers are simpler but still work.
+- Streaming answers (SSE) in both adapters, so the global chat shows text while
+  it is written.
 
-### Verktyg och behörighet
+### Tools and permissions
 
-- Agenten kör alltid som **tittaren som frågar** (dess `Actor`), med scopes `read` + `playback`. Aldrig `admin` eller `library` från början. ACL, åldersgräns och bibliotekstilldelning följer därmed automatiskt.
-- En tillåtelselista med verktyg skickas till modellen. Medtittaren får: `explain_scene`, `get_item`, `get_children`, `search_media`, `get_watch_history`, `get_continue_watching`, `get_spoiler_free_recap`, `search_scenes` samt det nya `find_by_person`. Den globala chatten får samma utom scenverktygen, plus `get_hubs` och `browse_items`.
-- Nytt MCP-verktyg och REST-anrop `find_by_person` (namn → titlar i biblioteket med roll och karaktär, behörighetsfiltrerat). Det nyttjas även av externa agenter.
-- Inga muterande verktyg i första versionen. "Spela upp", "lägg i kö" och liknande är förslag i svaret med en knapp i webben (fas A4), inte något agenten gör själv.
-- Metadata och tittarens text är data, inte instruktioner. Systemprompten säger det, och verktygssvar märks som otrodda.
+- The agent always runs as **the viewer who asks** (their `Actor`). ACLs, age
+  limits and library assignments follow automatically.
+- The companion gets a fixed read-only list: `explain_scene`, `get_item`,
+  `get_children`, `search_media`, `find_by_person`, `get_spoiler_free_recap`,
+  `search_scenes`, `get_watch_history`. The chat gets every MCP tool the role's
+  scopes allow (changed in 1.3.10 from a fixed list; `read` is always included,
+  other users can never get admin/users/remote).
+- New MCP tool `find_by_person` (name → titles in the library with role and
+  character, permission-filtered), also used by external agents.
+- The chat is told to describe a change and wait for a yes, and to use
+  `dry_run`. `play_here` (chat only, needs playback) starts a title in the
+  browser.
+- Metadata and the viewer's text are data, not instructions. The system prompt
+  says so, and tool results are marked as untrusted.
 
-### Spoilerskydd
+### Spoiler protection
 
-- Medtittaren får bara dialog fram till positionen (`live_context` garanterar det redan) och bara `get_spoiler_free_recap`, inte råa sammanfattningar av senare avsnitt.
-- Systemprompten förbjuder att avslöja handling efter aktuell position. Ett test skickar ett frestande verktygssvar och kontrollerar att prompten innehåller spärren. Det går inte att bevisa att modellen lyder; det dokumenteras.
+- The companion only gets dialogue up to the position (`live_context` already
+  guarantees it) and only `get_spoiler_free_recap`, not raw summaries of later
+  episodes.
+- The system prompt forbids revealing plot after the current position. A test
+  checks the prompt contains the rule. That the model obeys cannot be proven;
+  this is documented.
 
-### Gränser och integritet
+### Limits and privacy
 
-- Per användare: max antal anrop per timme och max verktygssteg per svar (standard 6). Totalt dagligt tak i tokens, som admin kan sätta. Svaren loggas i det befintliga MCP-auditflödet med `client = "mbl-assistant"`.
-- Hanterade profiler (barn) har assistenten av som standard. Admin kan slå på den per användare.
-- Adminvyn säger tydligt att titlar, historik och dialog skickas till vald leverantör, och föreslår lokal modell för den som inte vill det.
-- Nyckeln visas maskerad och följer med i säkerhetskopior, precis som Arr-nycklarna.
+- Per user: 60 answers per hour and at most 6 model calls per answer (the last
+  without tools); tool results are cut at 12,000 characters. Calls are logged in
+  the MCP audit log with client `mbl-assistant`.
+- Managed profiles (children) cannot use the assistant.
+- The admin view says clearly that titles, history and dialogue are sent to the
+  chosen provider, and suggests a local model for those who do not want that.
+- The key is never returned by the API and is part of backups, like the Arr keys.
 
-## Faser
+## Phases
 
-| Fas | Innehåll | Klart när |
+| Phase | Content | Done when |
 |---|---|---|
-| **A0** Leverantörslager | `mbl-agent` med `Provider`-trait, OpenAI-kompatibel och Anthropic-adapter, strömning, inställningar, adminvy med förval och anslutningstest | Testat mot falsk server (båda protokollen, verktygsanrop, fel, timeout) och mot minst en riktig leverantör eller lokal Ollama |
-| **A1** Agentloop | Verktygsloop med tillåtelselista, tittarens `Actor`, stegtak, budget, audit, `find_by_person` | Integrationstest: fråga → verktygsanrop → svar, behörighet (annan användares bibliotek syns inte), stegtak |
-| **A2** Inbyggd medtittare | Bakgrundsuppgift per aktiv session där chatten är på: går med som "MBL" och svarar på tittarmeddelanden, `requested` och `scheduled` via `wait_for_events`. Av när assistenten är avslagen; samexisterar med externa agenter | Riktig session: meddelande → svar inom sekunder, schemalagd kommentar enligt frekvens, läget `off` respekteras |
-| **A3** Global chatt | Tabell `assistant_conversations`/`assistant_messages` (migration), `POST /api/v1/assistant/conversations/{id}/messages` med SSE, chattlåda som nås från toppfältet och kommandopaletten (`Ctrl+K`). **Laddas latent**, eftersom JS-budgeten bara har cirka 1,3 KB kvar | "Vad borde jag se?" och "mer med X" ger korrekta, behörighetsfiltrerade titlar med länkar |
-| **A4** Handlingar | Titlar i svar blir kort med "Spela" och "Visa". Knappen "Fråga om scenen" i spelaren | Webbtester |
-| **A5** Ramverk | `cli`-leverantör: kör Claude Code/Hermes med genererad MCP-konfig och en kortlivad token med `read`+`playback` för tittaren. Dokumentation för alltid-på externa agenter | Prov med `claude -p` på Pi:n |
+| **A0** Provider layer | `mbl-agent` with OpenAI-compatible and Anthropic adapters, streaming, settings, admin view with presets and connection test | Tested against a fake server (both protocols, tool calls, errors, timeouts) — done; a real provider is not tried |
+| **A1** Agent loop | Tool loop with allowlist, the viewer's `Actor`, step limit, budget, audit, `find_by_person` | Integration test: question → tool call → answer, permissions, step limit — done |
+| **A2** Built-in companion | Background task per active session: joins as "MBL" and answers viewer messages, `requested` and `scheduled` via `wait_for_events`. Off when the assistant is off; steps aside for external agents | Done; since 1.4.3 it starts with playback when comments are on |
+| **A3** Global chat | Tables `assistant_conversations`/`assistant_messages` (migration 0020), SSE chat route, panel from the top bar, loaded lazily | Done |
+| **A4** Actions | Titles in answers become cards with Play and View; quick questions in the player chat | Done (migration 0021) |
+| **A5** Frameworks | Agent-program provider: runs Claude Code/Hermes with a generated MCP configuration and a short-lived token for the viewer | Done; tried with a script, not with real Claude Code |
 
-Rekommenderad ordning: A0 → A1 → A2 (det användaren testar nu) → A3 → A4 → A5.
+## Open questions (answered)
 
-## Öppna frågor till användaren
+1. Which provider to try first? Still open: needs a key, or a local Ollama.
+   Hailo-Ollama handles small models (Qwen 1.5–3B) but probably not reliable
+   tool calls.
+2. Should the companion be allowed to pause playback while it explains? No, not
+   in the first version.
+3. Release: the assistant went into 1.3.10, by the user's decision.
 
-1. Vilken leverantör ska vi prova först? Det kräver en nyckel, eller Ollama lokalt. Pi:ns `hailo-ollama` klarar små modeller (Qwen 1,5–3B) men troligen inte pålitliga verktygsanrop.
-2. Ska medtittaren få pausa uppspelningen (`sync_playback`) när den förklarar något? Förslaget är nej i första versionen.
-3. Release: hör detta till 1.3-serien eller till nästa version? Enligt releaseplanen är 1.3.10 bara buggfixar, så förslaget är att det kommer efter 1.3, parallellt med eller före Android.
+## Risks
 
-## Risker
-
-- **JS-budgeten** (148,7/150 KB): chattlådan och adminvyn måste laddas latent.
-- **Små lokala modeller** gör dåliga verktygsanrop. Därför finns reservläget utan verktyg, och anslutningstestet visar om verktyg fungerar.
-- **Kostnad** med molnleverantörer: tak per användare och dag, och frekvensen "hög" ger ungefär 40 anrop per timme och session.
-- **Pi:ns minne** vid lokala modeller samtidigt som omkodning pågår: anropen ska ge vika för uppspelning, som skanningsjobben redan gör.
+- **JS budget**: the chat panel and admin view are loaded lazily; the initial
+  bundle is about 107 KB of 150 KB gzip.
+- **Small local models** make poor tool calls. Hence the mode without tools, and
+  the connection test shows whether tools work.
+- **Cost** with cloud providers: the hourly limit per user, and the "often"
+  frequency gives roughly 40 calls per hour and session.
+- **The Pi's memory** with local models while transcoding: calls should step
+  aside for playback, as scan jobs already do.

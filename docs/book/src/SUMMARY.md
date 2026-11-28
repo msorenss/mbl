@@ -12,6 +12,7 @@
 - [Quick Start Guide](quickstart.md)
 
 # Core Features
+- [Libraries & scanning](libraries.md)
 - [Web player & seek previews](playback.md)
 - [Hardware Acceleration](hardware-acceleration.md)
 - [Setting up a Hailo NPU](hailo-setup.md)
@@ -22,12 +23,17 @@
 - [WebDrama: internet discovery & source checks](online-discovery.md)
 - [Music, Photos & Media Breadth](media-breadth.md)
 - [Chromecast & Remote Playback](chromecast.md)
+- [Linked MBL servers](linked-servers.md)
+- [Requests, Radarr, Sonarr & Lidarr](requests.md)
 
 # AI & Automation
-- [Model Context Protocol (MCP)](mcp-ai-agents.md)
+- [AI assistant](assistant.md)
 - [AI Watch Companion & Hailo NPU](ai-companion.md)
+- [Speech and voices](speech.md)
+- [Model Context Protocol (MCP)](mcp-ai-agents.md)
 
 # Administration & Operations
+- [Users and profiles](users.md)
 - [Migrating from Plex & Jellyfin](migration.md)
 - [Backups & Disaster Recovery](backups.md)
 - [Troubleshooting & Logs](troubleshooting.md)

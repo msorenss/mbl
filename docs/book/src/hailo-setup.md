@@ -112,6 +112,10 @@ MBL is careful about this:
   session, not in the middle of a conversation, and keeps it while the companion uses it.
 - Running at the same time is fine: in the same test Frigate detected at its usual speed while
   MBL described scenes and transcribed speech.
+- When a connection or a description fails (for example `HAILO_DRIVER_OPERATION_FAILED` or
+  "vdma channels" because Frigate holds the board), MBL steps back instead of trying again for
+  every frame: detection waits 2 minutes, scene descriptions 5, 10, 20 and then 30 minutes, and
+  the description model is released. Turning **Let MBL use the NPU** off and on starts over.
 - **Let MBL use the NPU** on the Hardware page turns it off completely; MBL then releases
   everything at once and the companion works from dialogue and metadata only. Turn it off if
   Frigate needs the board to itself.
@@ -294,6 +298,7 @@ Upgrade everything together, in this order:
 | Scene sentences never appear | Check that the model shows **In use**, that `g++` is installed, and the MBL log (`journalctl -u mbl`) |
 | Frigate stops detecting after an upgrade | Frigate's image uses another HailoRT version than the driver; update the image |
 | Frigate says "Failed to connect to server" or "unsupported Hailo architecture: None" | The board has no free connections. Turn off **Let MBL use the NPU** for a moment, restart Frigate, and check that no test programs are left running |
+| `hailort.log` cannot be written ("Permission denied" in the MBL log) | HailoRT writes its log in the working directory. Since 1.4.3 the service runs in `/var/lib/mbl`; with an older unit add `WorkingDirectory=/var/lib/mbl` to `mbl.service` |
 | `hailort.service` restarts over and over (`journalctl -u hailort.service`) | It is a HailoRT 4 leftover. With HailoRT 5: `sudo systemctl disable --now hailort.service` |
 | Hardware page says "Hailo-Ollama is not installed" | Install `hailo-gen-ai-model-zoo` of your HailoRT version (see above); `hailo-ollama --help` must work |
 | **Start** says "MBL may not use the NPU" | Turn on **Let MBL use the NPU** first |

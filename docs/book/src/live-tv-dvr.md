@@ -1,249 +1,216 @@
-# Live TV, EPG och DVR
+# Live TV, EPG & DVR
 
-Administratörer kan upptäcka HDHomeRun-enheter och importera M3U-kanaler i
-fliken **Tuners & Sources**. XMLTV-text kopplar program till kanalernas EPG-ID.
-Guiden visar tidsfönster, nu/nästa och programsökning. Från ett program kan du
-välja direktvisning eller schemalägga en inspelning med start-/slutmarginal.
+Administrators can discover HDHomeRun tuners and import M3U channels on the
+**Tuners & Sources** tab. XMLTV text links programmes to the channels' EPG ids.
+The guide shows a time window, now/next and programme search. From a programme
+you can watch live or schedule a recording with start and end padding.
 
-## Direktvisning
+## Watching live
 
-Välj spelknappen vid en vanlig tunerkanal. **Preparing live playback…** visas
-medan servern förbereder den första färdiga videobiten. **Cancel** avbryter
-väntan. Käll- och kapacitetsfel visar serverns felorsak.
+Press play next to an ordinary tuner channel. **Preparing live playback…** is
+shown while the server prepares the first finished piece of video; **Cancel**
+stops waiting. Source and capacity errors show the server's reason.
 
-Servern hämtar HTTP/HTTPS-källan och skapar HLS med riktiga fMP4-fragment.
-Webbläsaren får en adress på MBL-servern och behöver ingen egen åtkomst till
-tunerns adress, inloggning eller CORS-inställningar. Basprofilen använder
-mjukvarukodad H.264, högst 1280 × 720 vid 25 fps, deinterlacing av märkta
-interlaced-bilder och AAC-stereo. Kodningen delar serverns videoencodergräns
-med vanlig VOD-uppspelning. Hårdvaruacceleration/HDR för liveflödet återstår.
+The server fetches the HTTP/HTTPS source and makes HLS with real fMP4
+fragments. The browser gets an address on the MBL server and needs no access of
+its own to the tuner's address, sign-in or CORS. The base profile is
+software-encoded H.264, at most 1280 × 720 at 25 fps, with deinterlacing of
+frames marked interlaced and AAC stereo. It shares the server's encoder limit
+with ordinary playback. Hardware acceleration and HDR for live streams are not
+done yet.
 
-Live-spelaren har vanliga videoreglage och begränsad nätåterhämtning. Vid
-bestående fel släpps reservationen och du kan välja kanalen igen. Stängning,
-kanalbyte eller naturligt slut släpper processen. Kanalbyte väntar på den
-gamla processen så att dess encoderplats kan återanvändas.
+The live player has the usual video controls and limited network recovery.
+After a lasting error the reservation is released and you can choose the
+channel again. Closing, changing channel or the stream ending releases the
+process; a channel change waits for the old process so its encoder slot can be
+reused.
 
-Klienten förnyar sin ägda reservation var 15:e sekund. Utan förnyelse löper den
-ut efter 45 sekunder, oberoende av mediehämtningar. Serverns periodiska städning
-stänger processen och tar bort cachen. Medieadressen är en kortlivad hemlig
-capability-länk; dela den inte. Diskkvot och serverstopp kan också stänga flödet.
-HLS-cachen är ett litet rullande fönster, inte beständig timeshift/inspelning.
-Vid lång paus eller browser-/OS-sömn kan kanalen behöva väljas igen.
+The client renews its reservation every 15 seconds. Without renewal it expires
+after 45 seconds, whatever media is fetched, and the server's periodic cleanup
+stops the process and removes the cache. The media address is a short-lived
+secret link; do not share it. Disk quota and server shutdown can also close the
+stream. The HLS cache is a small rolling window, not timeshift or recording;
+after a long pause or sleep you may need to choose the channel again.
 
-## Profiler och programgränser
+## Profiles and programme boundaries
 
-En profil med åldersgräns får bara starta ett pågående tillåtet program i
-TV-guiden. Utan aktuellt guideprogram nekas start. Okänd rating följer den
-befintliga ratingpolicyn; PG eller högre kan tillåta program utan rating.
-Guiden döljer otillåtna program och spärrar spelknappen när aktuell sändning
-inte är tillgänglig. Öppen guide uppdateras var 30:e sekund.
+A profile with an age limit may only start a programme that is on now and
+allowed by the guide. Without a current guide programme the start is refused.
+Unknown ratings follow the normal rating policy; PG or higher can allow
+programmes without a rating. The guide hides programmes that are not allowed and
+disables play when the current one is not. An open guide refreshes every 30
+seconds.
 
-Begränsade profiler spelar ett program i taget. Vid guidens programslut stängs
-både bokningen och webbspelaren. Välj kanalen på nytt för nästa tillåtna
-program. Detta gäller också när nästa program har samma tillåtna rating.
-Profiler utan åldersgräns kan fortsätta över programgränser.
+Limited profiles watch one programme at a time: at the programme's end in the
+guide, both the reservation and the player close, and the channel has to be
+chosen again for the next allowed programme. Profiles without an age limit can
+watch across programme boundaries.
 
-Inloggning och aktuell ratingpolicy kontrolleras också vid förnyelse,
-mediehämtning och serverunderhåll. Utloggning eller indragna rättigheter
-stänger flödet. Icke-administratörer får serverreläets adress vid uppspelning;
-råa kanal-/tuneradresser visas bara för administratörer. Kontrollen följer
-EPG-tider och rating från den konfigurerade källan.
+Sign-in and the current rating policy are also checked on renewal, media
+requests and server maintenance; signing out or losing rights closes the
+stream. Non-administrators only get the server relay's address; raw channel
+and tuner addresses are shown to administrators only.
 
-## Inspelning och tunergränser
+## Recording and tuner limits
 
-DVR använder samma tunerbokning som livevisning. En upptagen tuner överbokas
-inte. Aktiva reservationer behåller sin plats; en inspelning som inte kan få
-plats markeras **Failed** med orsaken. Det finns ännu ingen inställning för
-att automatiskt avbryta en tittares livevisning till förmån för DVR.
+The DVR uses the same tuner reservations as live viewing. A busy tuner is never
+overbooked: active reservations keep their place, and a recording that cannot
+get one is marked **Failed** with the reason. There is no setting yet to stop
+someone's live viewing in favour of a recording.
 
-Schemat och status sparas i databasen. En bakgrundsprocess hämtar kanalen med
-FFmpeg och skriver MPEG-TS under serverns datakatalog `recordings/`. Avbokning
-stoppar processen och städar dess partiella fil. Vid serverstopp/restart
-markeras avbrutna inspelningar som misslyckade; en missad inspelningsperiod
-markeras också som misslyckad.
+Schedule and status are kept in the database. A background process fetches the
+channel with FFmpeg and writes MPEG-TS under the server's `recordings/` data
+folder. Cancelling stops the process and removes its partial file. After a
+server stop or restart, interrupted recordings and missed recording windows are
+marked failed.
 
-## Spela en sparad inspelning
+## Playing a saved recording
 
-När filen är färdig kontrollerar servern den med ffprobe och sparar verklig
-medielängd, bild-/ljudspår och format. Inspelningen läggs automatiskt i
-biblioteket **TV recordings**. På fliken **DVR Recordings** väljer du **Play**.
-Den vanliga spelaren används, med återupptagning, kvalitet, ljudspår och
-uppspelningshistorik. Pågående och misslyckade inspelningar går inte att spela.
-Listan uppdateras var tionde sekund medan DVR-fliken är öppen.
+When a file is finished, the server checks it with ffprobe and stores the real
+duration, tracks and format. The recording is added to the **TV recordings**
+library automatically. On the **DVR Recordings** tab, choose **Play**; the
+normal player is used, with resume, quality, audio tracks and history.
+Recordings in progress and failed ones cannot be played. The list refreshes
+every ten seconds while the tab is open.
 
-Bibliotekets behörigheter och inspelningens åldersgräns gäller även här.
-Rating och beskrivning sparas vid schemaläggning, så de finns kvar när guiden
-rensas. Färdiga inspelningar delas genom bibliotekets behörigheter och ratingpolicy.
-Väntande och pågående inspelningar visas för ägaren och administratörer. Bara
-ägaren eller en administratör kan avboka eller radera en inspelning. Material
-med okänd rating följer serverns vanliga profilpolicy.
+Library permissions and the recording's age rating apply. Rating and
+description are stored when scheduling, so they remain after the guide is
+cleared. Pending and running recordings are shown to their owner and to
+administrators; only they can cancel or delete one. Older finished files in the
+recordings folder are catalogued when the server starts; missing, unreadable or
+misplaced files get no play button. An ordinary library scan never imports the
+DVR folder's partial files. **Delete** removes both the saved file and its
+library entry after you confirm.
 
-Äldre färdiga filer under samma inspelningskatalog katalogiseras vid
-serverstart. Saknade, oläsbara eller felplacerade filer får ingen spelknapp.
-En vanlig biblioteksskanning importerar inte DVR-katalogens partiella filer;
-inspelningstjänsten sköter dess innehåll. **Delete** tar bort både sparad fil
-och katalogpost efter bekräftelse. **Cancel** avbryter en väntande/pågående
-inspelning.
+## Formats, subtitles and radio
 
-## Inspelningsformat, undertexter och radio
+The recorder saves MPEG-TS with the video, audio and subtitle tracks copied.
+Several audio languages and DVB bitmap subtitles remain choices in the normal
+player; browsers get DVB subtitles burned in when the track is chosen, and
+**Off** shows the picture without them. MPEG-2/AC-3 and HEVC/AAC have been
+verified with synthetic sources. The player adapts delivery to the client, for
+example H.264/AAC in HLS.
 
-Inspelaren sparar MPEG-TS med kopierade bild-, ljud- och undertextspår. Flera
-ljudspråk och DVB-bitmaptext finns kvar som val i den vanliga spelaren.
-Webbläsare får DVB-text inbränd när spåret väljs; **Off** visar bilden utan
-text. MPEG-2/AC-3 och HEVC/AAC har verifierats med syntetiska källor. Spelaren
-anpassar leveransen till klienten, till exempel H.264/AAC i HLS.
+Audio-only radio can be recorded too. It appears as a track in the same DVR
+library and opens with **Play** or **Play partial** in an audio view with
+title, timeline, volume and audio tracks.
 
-Radio med enbart ljud kan också spelas in. Inspelningen visas som ett
-ljudspår i samma DVR-bibliotek och öppnas med **Play** eller **Play partial**.
-Spelaren visar en ljudvy med titel, tidslinje, volym och ljudspår. Videokvalitet
-och bildförhandsvisningar visas inte för ljud. Bibliotekets profilregler,
-historik och ägarstyrd radering gäller även radio. Kortare inspelningar
-följer spelarens vanliga gränser för att spara återupptagningsposition.
+Teletext, embedded CEA captions and general SRT/ASS conversion are not verified
+DVR flows. Physical tuner, browser and receiver acceptance is still open.
 
-DVB-stödet innebär inte att alla undertextformat kan sparas i MPEG-TS.
-Text-TV, inbäddad CEA-text och generell SRT/ASS-/formatkonvertering är ännu
-inte verifierade DVR-flöden. Fysisk tuner-/browser-/mottagaracceptans återstår.
+## Profiles and scheduling
 
-## Profiler och schemaläggning
+The recordings library is created the first time a recording or series rule is
+scheduled. The administrator can then give managed profiles access in the user
+settings. A profile with an age limit must pick an allowed programme from the
+guide; the server uses the guide's channel, title, time and rating, and ignores
+extra padding so the recording does not include another programme. Free time
+ranges can be used by profiles without an age limit. Programmes that have ended
+cannot be scheduled.
 
-Biblioteket skapas vid den första schemaläggningen av en inspelning eller
-serieregel. Administratören kan sedan ge hanterade profiler tillgång via
-användarinställningarna. En profil med åldersgräns måste välja ett tillåtet
-program från guiden. Servern använder guidens kanal, titel, tid och rating;
-extra start-/slutmarginal ignoreras för dessa profiler så att inspelningen
-inte omfattar ett annat program. Fria tider kan användas av profiler utan
-åldersgräns. Avslutade program går inte att schemalägga.
+Permissions are checked again before and during recording; revoked access or a
+deleted owner stops the job. The recordings library can be renamed, but its
+path and the library itself cannot be changed with the normal library
+controls. Finished recordings remain when their tuner or channel is removed;
+pending jobs get a source error.
 
-Behörigheterna kontrolleras på nytt innan inspelningen startar och under
-pågående inspelning. Återkallad åtkomst eller borttagen ägare stoppar jobbet.
-Det automatiskt hanterade inspelningsbiblioteket kan döpas om, men dess
-sökväg eller själva biblioteket ändras inte via vanliga biblioteksreglage.
-Använd DVR-fliken för att ta bort sparade filer. Färdiga inspelningar finns
-kvar även när deras tuner/kanal tas bort; väntande jobb får ett källfel.
+## Series rules and retention
 
-## Serieregler och lagringspolicy
+**New Series Rule** can be limited to a channel, a season, episodic programmes
+and the guide's "new" flag. The server matches the next 14 days every 15
+seconds, also after new guide imports. Overlapping rules do not make several
+copies for the same profile, and reimporting the guide does not make
+duplicates.
 
-**New Series Rule** kan begränsas till kanal, säsong, episodiska program och
-guidens markering för nya sändningar. Servern matchar de kommande 14 dagarna
-var 15:e sekund, även efter nya guideimporter. En tidigare schemalagd sändning
-behåller sin regel; överlappande regler gör inte flera kopior för samma
-profil. Återimport av guiden gör inte heller dubbletter.
+A schedule conflict is shown as **Failed** with the reason; when there is
+capacity, the owner can choose **Retry** before the programme ends. A
+cancelled airing is not added back by its rule. **Delete Rule** cancels pending
+jobs but keeps running and finished recordings.
 
-En schemakonflikt visas som **Failed** med orsaken. När kapacitet finns kan
-ägaren välja **Retry** före programmets slut. Om en sändning avbokas läggs den
-inte tillbaka av serieregeln. Ett uttryckligt nytt inspelningsförsök är
-möjligt från guiden. **Delete Rule** avbokar väntande jobb men behåller redan
-pågående och färdiga inspelningar.
+**Keep latest saved recordings** removes older saved Completed/Partial files
+for the rule; empty keeps all. **Delete after my profile watches** uses the
+rule owner's watch history. Both remove files automatically and are off by
+default. Players that are active or paused are protected; at most 16 deletions
+are tried per run.
 
-**Keep latest saved recordings** tar bort äldre sparade Completed/Partial-filer för
-regeln. Tomt värde behåller alla. **Delete after my profile watches** använder
-regelägarens tittarhistorik; en annan profil som tittar utlöser inte radering.
-Båda valen raderar sparade filer automatiskt och är avstängda från början.
-Aktiva och pausade spelarstarter skyddas under raderingen. Stora arkiv kan
-kräva flera bakgrundskörningar; högst 16 raderingar provas per körning.
+## Incomplete recordings
 
+**Partial** means a valid part was saved but not the whole window, or the
+source or encoder reported an error. The reason and the real length are shown,
+and **Play partial** opens the normal player. An empty or unreadable file
+becomes **Failed** and gets no playable entry.
 
-## Ofullständiga inspelningar
+The server compares the probed duration with the whole scheduled time, allowing
+5 % of the window for packet boundaries and start jitter (at least 100 ms, at
+most 2 s). This catches sources that end early, not packet loss inside the
+stream. Sources that hang are stopped at the scheduled end.
 
-**Partial** betyder att en giltig del sparades men att hela fönstret inte
-kunde spelas in, eller att källan/encodern rapporterade fel. Orsaken och den
-verkliga längden visas i DVR. **Play partial** öppnar den vanliga spelaren.
-Bibliotekets titel och beskrivning märker också att inspelningen är ofullständig.
-En tom eller oläsbar fil blir **Failed** och får ingen spelbar katalogpost.
+**Retry** can book a new attempt while the programme is still on. The old part
+is kept and the new attempt gets a new file id; parts are not joined. The new
+attempt keeps the owner, padding and a remaining series rule with its
+retention; if the rule was removed it becomes a manual recording with the same
+owner. When an inherited automatic deletion applies, the web asks you to
+confirm it.
 
-Servern jämför probad medielängd med hela den schemalagda tiden. Den tillåter
-5 procent av fönstret för paketgränser/startjitter, minst 100 ms och högst 2 s.
-Detta upptäcker korta källavslut men garanterar inte att en ström saknar interna
-paketförluster eller felaktiga tidsstämplar. Hängande källor stoppas vid
-schemalagt slut, även om deras medieklocka står stilla.
+## Recovering saved media after a failure
 
-**Retry** kan boka ett nytt försök så länge programmet fortfarande pågår.
-Den gamla delen behålls och det nya försöket får ett nytt fil-ID; delarna
-sammanfogas inte automatiskt. Nytt försök behåller ägaren, marginalerna och
-en kvarvarande serieregel med dess lagringspolicy. Har regeln tagits bort blir
-försöket manuellt med samma ägare. Vid ärvd automatisk radering visar webben
-policyn för bekräftelse. Admin-retry följer också ägarens aktuella rättigheter. Keep-latest och delete-after-watched gäller
-både Completed och Partial, med skydd för pågående/pausad uppspelning.
+A **Failed** recording can still have a file after a server stop or another
+error. The owner or an administrator can choose **Recover saved media**. The
+server checks the saved bytes and the free space before you confirm. Nothing is
+fetched from the source, so this works after the programme ended or the channel
+was removed; **Retry**, in contrast, records again and needs time left.
 
-Serverstopp och indragna rättigheter publicerar inte automatiskt delmedia.
-Filer som ännu inte publicerats efter ett serveravbrott visas fortsatt som
-Failed. Äldre Completed-arkiv omklassas inte retroaktivt.
+Recovery makes a separate snapshot of the saved media and checks it with
+ffprobe, so an old capture process cannot change the published copy. Valid
+media always becomes **Partial**, with the same owner, library, rule and
+retention. The copy needs extra space up to the saved file's size; the original
+stays until it is deleted.
 
-## Återställ sparat material efter ett fel
+Deletion is recorded in the database first. If the file is locked or cleanup is
+interrupted, the server tries again at start and during maintenance. Unknown
+files and misplaced or non-regular paths are never deleted automatically.
 
-En **Failed**-inspelning kan ha en fil kvar efter ett serveravbrott eller
-annat fel. Ägaren eller administratören kan välja **Recover saved media**.
-Servern kontrollerar sparade bytes och tillgängligt utrymme innan du bekräftar.
-Den hämtar ingen ny sändning; återställningen kan därför göras även efter
-programslut eller efter att en kanal tagits bort. **Retry** schemalägger däremot
-ett nytt försök från källan och kräver ett kvarvarande inspelningsfönster.
-
-Återställningen gör en separat ögonblicksbild av det sparade materialet och
-kontrollerar den med ffprobe. En gammal capture-process kan inte ändra den
-publicerade kopian. Giltigt material blir alltid **Partial**, med samma
-ägare, bibliotek, regel och lagringspolicy. Nuvarande profilregler gäller;
-återkallad åtkomst under analysen stoppar publicering. Tomma eller oläsbara
-filer får ingen spelknapp.
-
-Kopian behöver extra utrymme, upp till den sparade filens storlek. Originalet
-behålls tills **Delete** eller vald retention raderar inspelningen. Att
-återställa introducerar ingen ny automatisk raderingspolicy. Om ett tidigare
-återställningsförsök avbröts kan den redan frysta kopian användas igen.
-
-Radering sparas först i databasen. Om filen är låst eller städningen avbryts
-försöker servern igen vid start och underhåll. Okända filer och felplacerade
-eller icke-reguljära rå-/arkivvägar raderas inte automatiskt. Misslyckade
-inspelningar massraderas inte för att frigöra plats.
-
-MCP använder `recover_recording(recording_id, dry_run=true)` för förhandskontroll
-och `confirm=true` för faktisk återställning. REST använder GET/POST på
+MCP uses `recover_recording(recording_id, dry_run=true)` to preview and
+`confirm=true` to recover. REST uses GET/POST on
 `/api/v1/livetv/recordings/{id}/recovery`.
 
-## Förhandsvisning och diskgränser
+## Previews and disk limits
 
-Retry hämtar en kanonisk plan innan något skapas. Samma plan finns i
-`POST /api/v1/livetv/recordings/preview` och MCP `schedule_recording` med
-`dry_run: true`. Guidens titel och tider används när ett program-ID anges;
-klientens egna värden kan inte ersätta dem. `retryOf` (REST) eller `retry_of`
-(MCP) väljer ett tidigare misslyckat/ofullständigt försök och bevarar dess
-ägare och kvarvarande regel. Preview visar effektiv padding, retention,
-konflikt/befintlig bokning och diskstatus. Ett null libraryId betyder att
-biblioteket behöver skapas vid faktisk schemaläggning. Planen skapar inga
-kataloger eller bokningar och är ingen garanti för framtida kapacitet.
+Retry fetches a plan before anything is created. The same plan is available
+from `POST /api/v1/livetv/recordings/preview` and MCP `schedule_recording` with
+`dry_run: true`. With a programme id, the guide's title and times are used.
+`retryOf` (REST) or `retry_of` (MCP) picks an earlier failed or partial attempt
+and keeps its owner and rule. The preview shows the padding, retention,
+conflicts, an existing booking and the disk status. It creates nothing and does
+not guarantee future capacity.
 
-I serverns TOML-fil kan DVR-gränser anges:
+DVR limits can be set in the server's TOML file:
 
 ```toml
 [dvr]
 min_free_mb = 512
-# Valfritt tak per inspelning; utelämna för inget separat filstorlekstak:
+# Optional limit per recording; leave out for no separate size limit:
 # max_recording_mb = 8192
 ```
 
-Värdena anges i MiB. Motsvarande miljövariabler är
-`MBL_DVR__MIN_FREE_MB` och `MBL_DVR__MAX_RECORDING_MB`. Starta om servern efter
-konfigurationsändring. Noll min_free_mb stänger av reserven; noll filstorlekstak
-är ogiltigt. MCP `get_settings` visar den tillämpade policyn och aktuell ledig
-yta under `dvr`.
+Values are in MiB; the environment variables are `MBL_DVR__MIN_FREE_MB` and
+`MBL_DVR__MAX_RECORDING_MB`. Restart the server after a change. `min_free_mb = 0`
+turns the reserve off; a size limit of 0 is invalid. MCP `get_settings` shows
+the applied policy and the current free space under `dvr`.
 
-Diskvakten kontrollerar före start och varje sekund under inspelning.
-Gränsstopp kan lämna en spelbar Partial med tydlig orsak. En ny inspelning som
-inte kan starta får Failed och kan prövas igen efter att plats frigjorts.
-Framtida schemaläggning är fortfarande möjlig när disken är låg; den reserverar
-inte framtida utrymme. FFmpeg får också ett byte-tak baserat på startens lediga
-yta och eventuellt konfigurerat tak. Paketgränser kan ge ett mindre överskridande.
+The disk guard checks before the start and every second while recording.
+Stopping at a limit can leave a playable Partial with a clear reason. A new
+recording that cannot start is Failed and can be retried once space is free.
+No saved files are deleted to make room, beyond the retention you chose. The
+guard does not reserve space against other writers and is not a quota for the
+whole archive.
 
-Inga sparade filer raderas automatiskt för att lösa låg disk, utöver redan
-valda seriereglers retention. Vakten pollar och reserverar inte yta mot andra
-samtidiga skribenter. Den ersätter inte en helarkivskvot eller en prognos över
-alla framtida inspelningar.
+## Virtual channels
 
-## Virtuella kanaler och fortsatt verifiering
+Virtual channel entries and their calculated playhead and guide can be managed.
+Looping playback across library titles is not done yet, so their play buttons
+are disabled.
 
-Virtuella kanalobjekt och deras beräknade playhead/EPG kan hanteras. Faktisk
-loopande uppspelning och övergång mellan bibliotekstitlar återstår;
-spelknapparna är spärrade tills den kedjan finns.
-
-Lokala syntetiska MPEG-TS-källor verifierar relä, fragment, kapacitet och DVR.
-Fysisk HDHomeRun/IPTV-, EPG-klocksynk-, browser-, WAN- och receiveracceptans återstår i
-[restlistan](../../audits/remaining-work.md).
+Local synthetic MPEG-TS sources verify the relay, fragments, capacity and DVR.
+Physical HDHomeRun/IPTV, guide clock, browser, WAN and receiver acceptance is
+still open.

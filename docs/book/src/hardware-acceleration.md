@@ -15,21 +15,27 @@ MBL features the modular `mbl-hwaccel` hardware probing engine, dynamically disc
 
 MBL includes an automated self-test framework executing real micro-transcode tests on device nodes:
 
-```bash
-# Run self-test via CLI:
-mbl-server hw test
-
-# Or execute via MCP:
-# Tool: run_hw_selftest { "dry_run": false }
-```
+Run it with **Run self-test** on **Administration → Hardware**, `POST /api/v1/hw/test`
+or the MCP tool `run_hw_selftest`. A new run replaces earlier results. When an NVENC
+test fails because the NVIDIA driver is too old for the bundled FFmpeg, the page shows
+the installed and the required driver version.
 
 Results are persisted in the `hw_capabilities` table and visualized in the Web Admin dashboard (`/admin/hardware`).
 
-## ABR Ladder & Adaptive Bitrate Streaming
+## Quality levels
 
-When transcoding is necessary, MBL dynamically selects an Adaptive Bitrate (ABR) profile according to client device profile, network bandwidth, and hardware encoder constraints:
-- `1080p high`: 1080p @ 12 Mbps
-- `1080p med`: 1080p @ 6 Mbps
-- `720p`: 720p @ 3.5 Mbps
-- `480p`: 480p @ 1.5 Mbps
-- `360p`: 360p @ 800 kbps
+When a stream has to be re-encoded, MBL picks the quality from the client's
+profile, the bitrate you chose and the encoder:
+
+- In the web player, an H.264 software encode on an x86_64 server with at least
+  four logical CPUs offers two synchronised HLS levels (at most 720p), and the
+  player switches between them by bandwidth and dropped frames. Otherwise there
+  is one level.
+- Named Cast profiles can get two levels when the server has a GPU encoder that
+  passed the self-test and two free encode slots.
+- Without a GPU encoder (for example a Raspberry Pi 5, which has no H.264
+  encoder), a re-encode is at most 1280 px wide, and Cast at most 720p, so the
+  first segment is ready in time.
+
+Direct play and remuxing (copying the video into a new container) are always
+preferred when the client can play the codec.

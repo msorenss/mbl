@@ -1,169 +1,143 @@
-# Chromecast och Remote Playback
+# Chromecast & Remote Playback
 
-Webbspelaren använder Google Cast Web Sender SDK med Default Media Receiver
-(`CC1AD845`) och webbläsarens Remote Playback API som fallback. MBL har ingen
-egen receiver. För verifierade enheter, kända begränsningar och exakt
-felsökningsflöde, se [Cast-driftguiden](../../audits/cast-runbook.md).
+The web player casts with the Google Cast Web Sender SDK and falls back to the
+browser's Remote Playback API (AirPlay and similar, depending on the browser).
+Verified devices, known limits and the troubleshooting flow are in the
+[Cast runbook](../../audits/cast-runbook.md).
 
-**Läge 2026-11-12:** Bedroom display spelar den testade filen vid 2 Mbps,
-även efter textspårsbyte. Automatisk fungerar ännu inte enligt användaren.
-Använd 2 Mbps som tillfällig inställning för denna fil; det är ingen garanti
-för alla filer eller mottagare. Automatisk är inte samma sak som adaptiv HLS.
+## The MBL receiver
 
-## Användning
+Since 1.4.1 every installation casts to MBL's own receiver, app id `4D0903C0`,
+published at `https://msorenss.github.io/mbl/cast-receiver/index.html`. A
+browser that had saved the old test id `422EE6A6` is moved to the new one. The
+Google Default Media Receiver (`CC1AD845`) can still be chosen under
+**Server settings → Cast receiver application (advanced)**; it works, but gets
+the safe 720p30 profile and cannot show companion comments. The receiver
+itself is described in [the receiver notes](../../cast-receiver.md).
 
-Öppna MBL på en adress mottagaren kan nå, starta en titel och välj Cast-knappen.
-Avbrutet mottagarval återställer tidigare lokalt spelläge. Play/pause, sökning,
-volym och mute styr aktiv mottagare. Progress och avslut använder mottagartid.
+When a session starts, the sender asks the receiver what it can decode
+(resolution, frame rate and H.264 profile, probed with the device's own
+`canDisplayType`) and picks the matching server profile, for example
+`nest-hub` (720p) or `chromecast-gen3` (1080p). The model is never guessed from
+the device's name. A receiver that does not answer gets the safe 720p30
+profile. The player shows the chosen ceiling and whether it was verified.
 
-Google Cast omförhandlar med serverns konservativa `chromecast`-profil.
-Svar innehåller MIME-typ, medieversion och undertextlänkar. Externa textspår
-skickas till SDK:t och kan väljas i spelaren. Ljudspår hanteras genom serverns
-omförhandling. **Audio track** kan bytas under uppspelning på Google Cast och
-bevaras vid nästa ljudsynk-/spårbyte. Inbrända undertexter omförhandlas i videon
-och skickas inte som externa SDK-textspår. Ljudsynk mellan −10 och +10 sekunder justeras i serverns ljudström
-(negativt tidigarelägger, positivt fördröjer) och följer med till Google Cast.
-Ändring använder mottagarens position och bevarar pausläget; ljudet kodas om,
-medan kompatibel video kopieras. Vid uttryckligt kapacitetsfel frigör den aktuella arbetskopian tidigare
-session och provar en gång till. Misslyckad ersättning efter frigjord
-kapacitet återställer lokal uppspelning vid sparad position. Om en sparad ljudsynk hindrar den första starten kan
-du välja **Retry without audio sync** i felvyn; ditt val av återupptagning eller
-start från början bevaras. Native Remote Playback använder befintlig källa och
-reglaget för att ändra ljudsynk är därför spärrat under sådan uppspelning.
-Lokala reglage för hastighet och nattläge är spärrade under casting.
-Google Cast kan byta kvalitetsgräns genom ny serverförhandling.
+On a Raspberry Pi (no GPU encoder) Cast is encoded at most in 720p, since a
+1080p encode cannot keep up. Servers with a GPU encoder and spare capacity can
+offer two quality levels to a named Cast profile; the Pi stays at one.
 
-Google Cast väntar också på serverns första färdiga HLS-data före laddningen.
-Vid HLS-byte används serverns förberedda position.
-Utan kapacitetsöverlämning kan förhandlingsfel behålla tidigare session; detta verifierar inte mottagarens
-åtkomst till adressen eller dess avkodare.
+## Using it
 
-Webbspelaren förnyar också en pausad Cast-session med mottagarens position.
-Om webbläsaren eller enheten sover längre än serverns timeout kan sessionen
-ändå städas. Då visas ett meddelande om att koppla från och ansluta mottagaren
-igen. Fysisk bakgrunds-/sömnacceptans återstår.
+Open MBL on an address the receiver can reach, start a title and press the Cast
+button, or use **Cast to TV** on the title page to start on the TV without
+playing locally first. Your default subtitle and audio track go along.
+Play/pause, seeking, volume and mute control the receiver; progress and stop
+use the receiver's position. Cancelling the device picker returns to local
+playback.
 
-## Ljudsynk
+- **Audio track** can be changed while casting; the server renegotiates at the
+  receiver's position and keeps the pause state.
+- Text subtitles are sent to the receiver as tracks; burned-in subtitles are
+  renegotiated into the video. Your subtitle style (size, font, colour,
+  background) is sent as the receiver's text style and updated while casting.
+- **Audio sync** between −10 and +10 seconds is applied in the server's audio
+  stream (negative is earlier, positive later) and follows to the receiver.
+  Video is copied when compatible; only the audio is re-encoded.
+- **Quality** can be capped while casting through a new negotiation.
+- Speed and night mode are local controls and are disabled while casting.
 
-Ljudsynk kräver en ny serversession och kan ge en kort laddning vid bytet.
-Inställningen sparas efter accepterat byte och följer även lokala kvalitetsbyten.
-Videor utan ljud fortsätter spelas med effektiv ljudsynk 0 ms. Statistikpanelen
-visar serverns accepterade värde. Lokal WebAudio används för nattläge och lägger
-inte på ytterligare fördröjning.
+If the server reports full transcode capacity, the player releases its own
+earlier session and tries once more; if that fails it returns to local
+playback at the saved position. If a saved audio sync stops the first start,
+**Retry without audio sync** keeps your resume choice.
 
-Implementationen använder FFmpegs
-[atrim och asetpts](https://ffmpeg.org/ffmpeg-filters.html#atrim) för att bevara
-videons tidslinje också vid sökning och omstart av HLS-processen. Fysisk
-läppsynk på mottagare återstår att verifiera.
+The web player renews a paused Cast session with the receiver's position. If
+the browser or device sleeps longer than the server's timeout, the session can
+still be removed; the player then asks you to disconnect and connect again.
+
+A long Cast session no longer fills the transcode quota: segments already
+played (more than a minute behind) are removed, and a stream someone is
+watching is never stopped to make room.
+
+## Companion comments on the TV
+
+With MBL's receiver, the AI companion's comments appear on the TV (at most
+three bubbles for 15 seconds, namespace `urn:x-cast:com.mbl.companion`). Turn it
+on with **Show companion comments on the TV** in the player. When MBL is
+reached over HTTPS, the receiver fetches the comments itself with a token valid
+only for that session (8 hours), so they keep coming when the phone sleeps, and
+reads them aloud with the server's voice when reading aloud is on. On a plain
+HTTP LAN address the phone relays them instead.
 
 ## Up Next
 
-Native Remote Playback använder befintlig källa och kan inte starta nästa
-avsnitt genom serverförhandlingen. Nästa-reglaget är spärrat tills mottagaren
-kopplats från; aktuell session stängs inte av ett sådant försök.
+Near the end of an episode the next available episode is shown, also across
+seasons. **Play next episode** starts it on the connected receiver. Tick
+**Automatically play next episode** to continue on its own in the current
+chain; it is off by default and needs the web player to stay open.
 
-Under slutet av ett avsnitt visas nästa tillgängliga avsnitt, även över
-säsongsgränser. **Play next episode** startar det på ansluten Google-mottagare.
-Kryssa i **Automatically play next episode** för automatisk fortsättning i den
-aktuella uppspelningskedjan. Standard är avstängt; valet är inte en global
-kontoinställning och kräver att webbspelaren förblir öppen.
+Continuing on its own needs the receiver's current load to have reported
+playing and then `IDLE` with reason `FINISHED`. Pause, buffering, stop,
+interruptions and errors do not start the next episode, and late events from
+earlier loads are ignored. The finished server session is closed first so its
+transcode slot can be reused.
 
-Automatisk fortsättning kräver att mottagarens aktuella medieladdning först
-rapporterat uppspelning och sedan `IDLE` med orsaken `FINISHED`. Paus, buffring,
-stopp, avbrott och fel utlöser inte nästa avsnitt. Sena händelser från tidigare
-laddningar ignoreras. Den avslutade serversessionen stängs innan nästa startas,
-så dess transkodningsplats kan återanvändas. Ett misslyckat byte kräver återförsök
-från användaren; klienten gör ingen obegränsad automatisk retry.
+Native Remote Playback uses the existing source: it cannot start the next
+episode, change audio sync or burn in subtitles, so those controls are disabled
+until it is disconnected.
 
-Native Remote Playback har fortfarande manuell styrning och saknar automatisk
-receiverfortsättning i MBL. Dess disconnect-knapp öppnar webbläsarens väljare.
-Stöd för skärmtekniker beror på webbläsare/operativsystem.
+## Network and media
 
-## Nätverk och media
+- Google Cast uses the server's `public_url` when set, otherwise the browser's
+  origin. Loopback addresses are refused, since they point at the receiver.
+- The receiver must support the server address, certificate and codec.
+  Profiles are conservative but not a guarantee for every model.
+- Media routes answer CORS preflights for direct streams, HLS and text tracks.
+  Signed media links and hard-to-guess HLS paths are used; CORS does not change
+  API permissions.
 
-- Google Cast använder serverns `public_url` när den är konfigurerad, annars
-  webbläsarens origin. Loopback-adresser avvisas eftersom de pekar på mottagaren.
-- Serveradress, certifikat och codec måste stödjas av mottagaren. Konservativ
-  profil garanterar inte kompatibilitet med varje modell.
-- Mediarouter har CORS/preflight för direktström, HLS och textspår. Signerade
-  medielänkar och svårgissade HLS-adresser används; CORS ändrar inte API-behörigheter.
+When Chromecast can use the video codec but needs repackaging or other audio,
+MBL serves FFmpeg's real segment list, so segment lengths follow the source's
+keyframes. The init segment and timestamps stay the same for the whole
+session, also when the receiver first fetches the start and then resumes
+further in. A late start or seek can take longer, since the copied video before
+the target must be indexed; the preparation is limited to 60 seconds and
+counts against the transcode quota.
 
-## Spelarregister och kommandon
+## Player registry and commands
 
-Närvaron är bunden till användare och autentiseringssession. Webbläsaren öppnar
-en WebSocket-kommandokanal för sin registrerade spelare. Administratörer kan
-kontrollera spelare; vanliga användare ser sina egna. Offline-spelare ger fel.
-Ett accepterat kommando betyder köat till klienten, inte bekräftad effekt på TV:n.
+Presence is tied to the user and the sign-in session. The browser opens a
+WebSocket command channel for its registered player (authenticated with the
+`bearer.<token>` WebSocket subprotocol or the session cookie). Administrators
+can control any player; others see their own. An accepted command means it was
+queued for the client, not that the TV acted on it. Presence expires after 60
+seconds without an update.
 
-Frånkoppling städar prenumerationer och köar avregistrering efter heartbeat.
-Närvaro löper ut efter 60 sekunder utan uppdatering. MQTT-/webhookpublicering
-är separata integrationspunkter som inte följer automatiskt av Cast-stödet.
+## Cast diagnostics in the player
 
-## Verifiering
+Open **📊 → Cast diagnostics** (or press `s` for statistics) and choose **Copy
+Cast log**. If the clipboard is not available, select the text and copy it by
+hand. The view stays available after the receiver disconnects.
 
-SDK-dubblar och renderade tester täcker bland annat slutorsaker, dubbla/sena
-händelser, städning av medielyssnare, automatisk fortsättning, nollvolym,
-avbrutna anslutningar och korrekt progress/stop. HTTP-regressioner täcker
-ägarisolering, transport, kapacitet och media-CORS.
+The log shows the device choice, the server negotiation's HTTP status, media
+format, start position, the LOAD request and its acknowledgement, the
+receiver's `isConnected`, `isMediaLoaded`, `playerState`, position and
+duration, media updates and end reasons, commands, heartbeats and the command
+channel. With MBL's receiver it also shows `receiver.caf.*` events (errors,
+buffering, bitrate, video size). Times are given in UTC and as milliseconds
+from the start of the attempt.
 
-Vissa fysiska tester är bekräftade enligt Cast-driftguiden. Full acceptans
-med representativa filer, seek/resume, undertexter, ljudspår, nätavbrott
-och fortsättning över flera avsnitt återstår.
-Se [granskningsrapporten](../../audits/2026-10-27-web-and-service-audit.md).
+Media links have their query and fragment and the session capability ids
+masked. No cookies, tokens, passwords or titles are logged; the receiver's name
+is logged in `receiver.selected`. The log lives only in the current page's
+memory, at most 200 events (the beginning plus the latest). A new attempt
+replaces it and reloading the page clears it, so **copy it after the error and
+before the next attempt**. It still contains the server's host and item ids;
+check it before sharing.
 
-SDK-referenser: [Media och uppdateringslyssnare](https://developers.google.com/cast/docs/reference/web_sender/chrome.cast.media.Media),
-[slutorsaker](https://developers.google.com/cast/docs/media/messages),
-[mediestöd och CORS](https://developers.google.com/cast/docs/media).
+Administrators also find these events, together with the server's, under
+**Administration → Diagnostic logs**.
 
-## Cast-diagnostik i spelaren
-
-Öppna **📊 → Cast-diagnostik** (eller tryck `s` för statistik) och välj
-**Kopiera Cast-logg**. Om urklipp inte är tillgängligt kan textfältet markeras
-och kopieras manuellt. Vyn finns även när mottagaren kopplats ned.
-
-Loggen visar TV-val, serverförhandlingens HTTP-status, mediaformat, startposition,
-LOAD-begäran och kvittens, mottagarens `isConnected`, `isMediaLoaded`,
-`playerState`, position och längd, medieuppdateringar/slutorsaker, kommandon,
-heartbeat och kommandokanalens anslutning. SDK-fel visar tillgängliga felkoder
-utan att serialisera SDK-objekt. Ett försök som väntar i 20 sekunder får en
-särskild väntemarkering; detta ändrar inte uppspelningsbeteendet.
-
-Tiderna anges både som UTC och millisekunder från försökets början. En accepterad
-LOAD är separat från mottagarens PLAYING; även PLAYING kan behöva jämföras med
-om positionen faktiskt avancerar. Medielänkar maskerar query/fragment och HLS-/
-live-sessionernas capability-ID. Inga cookies, bearer tokens, lösenord, titlar
-loggas av diagnostiken. Mottagarens namn loggas i `receiver.selected`.
-
-Loggen ligger endast i den aktuella sidans minne, utan uppladdning eller
-beständig lagring. Den begränsas till 200 händelser: början bevaras tillsammans
-med de senaste händelserna. Ett nytt Cast-försök ersätter det gamla; omladdning
-av sidan tömmer loggen. **Kopiera därför efter felet och före nästa försök eller
-omladdning.** Rapporten innehåller fortfarande tekniska uppgifter som serverns
-värd/adress och item-ID; granska den innan du delar den.
-
-Detta är klientdiagnostik, inte fullständig HTTP-/FFmpeg-/mottagartelemetri.
-Serverns vanliga loggar och spelarstatistik kompletterar tidslinjen. MCP kan
-inte läsa en privat webbläsares minneslogg; delning sker genom explicit kopiering.
-
-## HLS med kopierad Cast-video
-
-När Chromecast kan använda videocodecen men behöver ompaketering eller annat
-ljud använder MBL FFmpegs verkliga segmentlista. Nyckelbilderna i originalfilen
-avgör segmentlängderna; servern anger därför inte en uppskattad 3/6-sekunderslista
-för det här flödet. Mottagarens init-fil och segmentens tidsstämplar behålls under
-hela sessionen, även om mottagaren först hämtar början och sedan återupptar längre
-in i avsnittet.
-
-Servern förbereder segment fram till återupptagningspunkten med en liten marginal.
-En sen start eller sökning kan därför ta längre tid och använda mer temporärt
-utrymme: den kopierade videon och det konverterade ljudet före målpunkten behöver
-indexeras. Förberedelsen begränsas till 60 sekunder och sessionerna omfattas av
-den ordinarie cachekvoten. Vid förhandlingsfel behålls normalt befintlig källa, men inte om den redan
-stängts för att frigöra transkodningskapacitet. Spelarens sökknappar förbereder en ny
-Cast-källa vid behov. Direkt uppspelning och native Remote Playback använder
-sina ordinarie sökflöden.
-
-Det här gäller kopierad Cast-video. Full videoomkodning, den vanliga webbspelarens
-HLS-flöde och en fullständig slumpmässigt sökbar segmentindexering har separata
-flöden och kräver fortsatt verifiering. Fysisk TV-acceptans krävs utöver server-
-och browsertester.
+SDK references: [Media](https://developers.google.com/cast/docs/reference/web_sender/chrome.cast.media.Media),
+[end reasons](https://developers.google.com/cast/docs/media/messages),
+[supported media and CORS](https://developers.google.com/cast/docs/media).

@@ -1,30 +1,23 @@
 # Installing on Debian & Ubuntu Linux
 
-## APT Repository Installation
+## Installing the `.deb` package
+
+Download the package for your architecture from the
+[latest GitHub release](https://github.com/msorenss/mbl/releases/latest) and
+install it with apt, which also installs FFmpeg:
 
 ```bash
-# 1. Add MBL signing key
-curl -fsSL https://pkg.mbl.media/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/mbl.gpg
+# x86_64:
+sudo apt install ./mbl_1.4.3-1_amd64.deb
 
-# 2. Add repository source
-echo "deb [signed-by=/etc/apt/keyrings/mbl.gpg] https://pkg.mbl.media/deb stable main" | sudo tee /etc/apt/sources.list.d/mbl.list
-
-# 3. Install MBL Server
-sudo apt update
-sudo apt install mbl-server
+# ARM64 (Raspberry Pi 5 and similar):
+sudo apt install ./mbl_1.4.3-1_arm64.deb
 ```
 
-## Manual `.deb` Package Installation
-
-Download the latest release package matching your architecture:
-
-```bash
-# For x86_64:
-sudo dpkg -i mbl-server_1.0.0_amd64.deb
-
-# For ARM64 (Raspberry Pi / Odroid):
-sudo dpkg -i mbl-server_1.0.0_arm64.deb
-```
+Upgrading works the same way with a newer package; the database is migrated
+when the server starts. `SHA256SUMS` in the release lists the checksums. The
+worker and storage node have their own packages (`mbl-worker_…`, `mbl-node_…`),
+and every program is also published as a `.tar.gz` archive.
 
 ## Systemd Service Management
 
@@ -38,7 +31,7 @@ sudo systemctl status mbl
 sudo journalctl -u mbl -f
 
 # Configuration file location:
-/etc/mbl/config.toml
+/etc/mbl/mbl.toml (optional; defaults are used without it)
 
 # Application data & SQLite database:
 /var/lib/mbl/

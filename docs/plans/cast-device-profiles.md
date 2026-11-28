@@ -1,354 +1,259 @@
-# Enhetsanpassad Google Cast och adaptiv Automatisk
+# Device-aware Google Cast and adaptive Auto
 
-Status: P1:s servergrund och geometrinormalisering implementerade lokalt 2026-11-13;
-full omförhandlingsacceptans återstår. P2:s senderdel och P3:s receiverkod är implementerade; registrering/hosting och fysisk acceptans återstår. P4:s begränsade tvånivåväg är implementerad; fysisk ABR/WAN-acceptans återstår, se P4 nedan.
-Checkpoint `e070192` är nu installerad på Pi:n. Kort fysisk Auto-uppspelning från noll på Bedroom display har bekräftats av användaren med bild och ljud (standardreceiver, säker 720p30-profil, en nivå). Full fysisk matris återstår; se driftguiden.
-Prioritet: spelarens kärnfunktion före övriga klienter. Baslinje och incidenter:
-[Cast-driftguiden](../audits/cast-runbook.md).
+Status 2026-11-26: P1–P3 are implemented and in use; P4's limited two-level
+path is implemented. MBL's own receiver (`4D0903C0`) is the default since 1.3.8,
+hosted on GitHub Pages and published. On 2026-11-17 a Nest Hub (Bedroom display)
+reported the `nest-hub` profile through the probe and played with subtitles and
+audio tracks. Since 1.4.2 a server without a GPU encoder (the Pi) caps Cast at
+720p, since `chromecast-gen3` (1080p) timed out preparing. Open: the full
+physical matrix (P5), physical ABR/WAN acceptance (P4), and a higher profile on
+Bedroom TV from a server with a GPU encoder (test list in
+[the Cast runbook](../audits/cast-runbook.md)).
 
-## Mål och definition av klart
+## Goal and definition of done
 
-Automatisk ska välja högsta rimliga kvalitet som både mottagaren, källan,
-nätverket och servern klarar. Nest Hub får aldrig originalvideo över sin
-verifierade gräns bara för att H.264-codecen stöds. Google TV ska inte sänkas
-till Hub-kvalitet. Manuellt bitrateval får inte kringgå enhetens hårda gränser.
+Auto must choose the highest reasonable quality that the receiver, the source,
+the network and the server can all handle. A Nest Hub must never get original
+video above its verified limit just because it supports H.264. A Google TV must
+not be lowered to Hub quality. A manual bitrate choice must not bypass the
+device's hard limits.
 
-Klart innebär fysisk verifiering på Bedroom display och Bedroom TV, separat
-verifiering på Kitchen display efter modellkontroll, maskinella regressioner,
-begripliga GUI-besked samt loggar som förklarar varje kvalitetsbeslut.
-En enda lyckad LOAD eller ett enstaka klipp räcker inte.
+Done means physical verification on Bedroom display and Bedroom TV, separate
+verification on Kitchen display after checking its model, automated
+regressions, understandable messages in the UI, and logs that explain every
+quality decision. One successful LOAD or one clip is not enough.
 
-## Nuläge och tekniska begränsningar
+## Starting point and technical limits (2026-11-12)
 
-- `DeviceProfile::builtin("chromecast")` återanvänder `generic-hls.toml`:
-  H.264 nivå 4.1, 1920×1080, stereo och HLS fMP4. Alla modeller behandlas lika.
-- Automatisk skickar ingen uttrycklig kvalitetsgräns. Den kan välja kopierad
-  1920×960-video från testfilen. 2 Mbps ger omkodad 1280×640 och fungerar nu
-  på Bedroom display. Auto-felets exakta orsak är fortfarande inte isolerad.
-- Browser-codecprober får inte användas som Cast-mottagarens kapabiliteter.
-- Sender SDK:s Receiver ger namn, label, receiverType och grova audio/video-
-  kapabiliteter, inte en komplett decoderprofil. Label är knuten till
-  browserprofil och origin; den är inte en global fysisk enhetsidentifierare.
-- `canDisplayType(mime, codecs, width, height, framerate)` finns på receiver-
-  sidan. Att anropa den i vår webbläsare är inte en mottagarprobe. Default
-  Media Receiver ger oss inte automatiskt en egen kanal för dessa svar.
+- `DeviceProfile::builtin("chromecast")` reused `generic-hls.toml`: H.264 level
+  4.1, 1920×1080, stereo and HLS fMP4. Every model was treated the same.
+- Auto sent no explicit quality limit and could pick copied 1920×960 video from
+  the test file; 2 Mbps gave re-encoded 1280×640 and worked on Bedroom display.
+- Browser codec probes must not be used as the Cast receiver's capabilities.
+- The sender SDK's Receiver gives a name, label, receiverType and coarse
+  audio/video capabilities, not a complete decoder profile. The label is bound
+  to the browser profile and origin; it is not a global device id.
+- `canDisplayType(mime, codecs, width, height, framerate)` exists on the
+  receiver side. Calling it in our browser is not a receiver probe, and the
+  Default Media Receiver gives us no channel for such answers.
 
-Beslut (uppdaterat efter användarens önskemål): automatisk kapabilitetsförhandling
-är huvudvägen och ett krav för första leveransen. Bygg egen CAF-receiver tidigt.
-Användaren ska inte behöva veta eller välja mottagarens modell. Vid okänt eller
-uteblivet stöd väljs en försiktig fallback automatiskt med tydligt besked.
-Receiverregistrering och HTTPS-hosting är därför faktiska leveransberoenden.
-Ett eventuellt avancerat kompatibilitetsval får endast sänka verifierade gränser;
-det får inte låta användaren välja en starkare modell och kringgå dem.
+Decision (after the user's wish): automatic capability negotiation is the main
+path and a requirement for the first delivery; build an own CAF receiver early.
+The user should not need to know or choose the receiver's model. Unknown or
+missing support gets a cautious fallback automatically, with a clear message.
+An advanced compatibility choice may only lower verified limits, never let the
+user pick a stronger model and bypass them.
 
-## Beslutsmodell
+## Decision model
 
-Skilj på fyra typer av uppgifter:
+Four kinds of information are kept apart:
 
-1. **Hårdvarustöd:** tillåtna codec/profile/level-kombinationer, dimensioner,
-   fps, bitdjup, HDR, ljudformat/kanaler samt transport/container.
-2. **Användarval:** önskad kvalitetsgräns och eventuell striktare profil.
-3. **Nätverk:** LAN/WAN-policy, serverns bandbreddsbudget och uppmätt mottagar-
-   genomströmning när sådan finns. Senderns nätverk är inte receiver-nätverket.
-4. **Server:** tillgänglig encoder, samtidighet, faktisk kodningshastighet och
-   cacheutrymme. Serverkapacitet får aldrig utvidga enhetens formatstöd.
+1. **Hardware support:** allowed codec/profile/level combinations, dimensions,
+   fps, bit depth, HDR, audio formats/channels, transport/container.
+2. **User choice:** the wanted quality limit and possibly a stricter profile.
+3. **Network:** LAN/WAN policy, the server's bandwidth budget and measured
+   receiver throughput when available. The sender's network is not the
+   receiver's.
+4. **Server:** available encoder, concurrency, real encoding speed and cache
+   space. Server capacity must never widen the device's format support.
 
-Kandidat väljs ur skärningen av tillåtna kombinationer. Använd inte enbart
-oberoende maxvärden: t.ex. 1080p30 och 720p60 är två olika tillåtna kombinationer.
-Behåll originalet endast när både bild, ljud, container och övriga villkor
-uppfylls. Ingen uppskalning. Bevara bildförhållande, beakta rotation/SAR och
-använd encoderkompatibla jämna dimensioner. Begränsa både bredd och höjd,
-inklusive stående och ovanliga format. Minska fps när nödvändigt; stöd för
-fps-begränsning måste implementeras hela vägen till FFmpeg.
+A candidate is chosen from the intersection of allowed combinations, not from
+independent maximums: 1080p30 and 720p60 are two different allowed
+combinations. The original is kept only when picture, audio, container and all
+other conditions are met. No upscaling; the aspect ratio is kept, rotation/SAR
+are respected and dimensions are even. Both width and height are limited,
+including portrait and unusual formats, and fps is lowered when needed.
 
-## Föreslaget datakontrakt
+## Data contract
 
-Inför versionssatt `CastCapabilityReport` och serverägd `CastProfileId`.
-Första profilkatalog: `cast-safe-720`, `nest-hub`, `nest-hub-max`,
-`chromecast-legacy`, `chromecast-gen3`, `chromecast-ultra`,
-`google-tv-hd`, `google-tv-4k`, `google-tv-streamer`.
-Exakta kombinationer verifieras mot modellens dokumentation; HD/4K får inte
-sammanblandas. Otestade codecs aktiveras inte enbart för att modellen nämns.
+A versioned capability report and a server-owned profile id. Profile catalogue:
+`cast-safe-720`, `nest-hub`, `nest-hub-max`, `chromecast-legacy`,
+`chromecast-gen3`, `chromecast-ultra`, `google-tv-hd`, `google-tv-4k`,
+`google-tv-streamer`. Exact combinations are checked against each model's
+documentation; HD and 4K are not mixed. Codecs are not enabled just because a
+model mentions them.
 
-Rapport/lagrat val innehåller:
+A report holds the schema version, profile id, source (`manual`,
+`receiver-probe`, `fallback`), capability revision and time, the allowed
+video/audio combinations and transports, a local receiver key (not a claimed
+global hardware id) and whether support is verified, stated or unknown.
 
-- schemaVersion, profil-ID, källa (`manual`, `receiver-probe`, `fallback`),
-  capability-revision och observationsdatum;
-- tillåtna video-/ljudkombinationer och transportstöd;
-- lokal mottagarnyckel, inte ett påstått globalt hårdvaru-ID;
-- stödets säkerhet: verifierat, uppgivet eller okänt.
+The server validates types, sizes and ranges. The report never controls FFmpeg
+arguments directly or bypasses ACLs, WAN policy, quotas or session ownership.
 
-Servern validerar typer, storlek och intervall. Rapporten får aldrig styra
-FFmpeg-argument direkt eller kringgå ACL, WAN-policy, kvoter eller sessionsägare.
-Skilj kompatibilitetsprofil från resursbehörighet.
+## Phase P0 — baseline and measurable regressions
 
-## Fas P0 — Baslinje och mätbara regressioner
+- [ ] Save the installed binary hash, commit, FFmpeg version and hardware model.
+- [ ] Capture Auto and 2 Mbps separately from zero on the same file and receiver.
+- [ ] Save master/media playlists, init, the first two fragments and a resume
+  fragment, without putting tokens or media in Git.
+- [ ] Check the real resolution, fps, codec profile, EXTINF and timestamps.
+- [ ] Integration tests for the Cast errors already fixed: scaled master height,
+  and no synthetic 3+3 segments when FFmpeg writes 6-second segments.
 
-- [ ] Spara installerad binärhash, commit, FFmpeg-version och hårdvarumodell.
-- [ ] Fånga separat Auto och 2 Mbps från noll på samma fil och mottagare.
-- [ ] Spara master/media-listor, init, första två fragment och ett resume-
-  fragment utan att lägga tokens/mediefiler i Git.
-- [ ] Kontrollera verklig upplösning, fps, codecprofil, EXTINF och tidsstämplar.
-- [ ] Lägg integrationstest för de redan rättade Cast-felen: skalad masterhöjd
-  och inga syntetiska 3+3-segment när FFmpeg skriver 6-sekunderssegment.
+## Phase P1 — server profiles and safe format choice (done)
 
-Acceptans: reproducerbar före/efter-baslinje. Markera Auto som olöst även om
-profilbegränsningen senare verkar hjälpa; skilj profilfel från EVENT-problem.
+- [x] A profile catalogue with documented combinations and a profile revision.
+- [x] The playback contract takes a validated Cast profile; `chromecast` keeps
+  working for existing clients.
+- [x] `decide.rs` handles dimension/fps limits and the right scale factor.
+- [ ] The profile is respected in Direct Play, remux, transcode, resume,
+  text/audio changes, next episode, quality and optimised versions (implemented;
+  not every path verified end to end).
+- [ ] An unknown video receiver starts conservatively: H.264 SDR 8-bit, at most
+  720p30 and AAC stereo. Audio-only receivers are not offered video.
+- [x] The master playlist describes the real output: resolution, CODECS and a
+  reasonable bandwidth including audio, read from the encoder/probe.
 
-## Fas P1 — Serverprofiler och säkert formatval
+Implementation notes (2026-11-12/13):
 
-- [x] Inför profilkatalog med dokumenterade kombinationer och profilrevision.
-- [x] Utöka playback-kontraktet med validerad Cast-profil; befintliga klienters
-  `chromecast` fortsätter fungera. Välj uttrycklig migrationspolicy så att
-  äldre Google TV-klienter inte oväntat försämras utan GUI-besked.
-- [x] Uppdatera `decide.rs` för dimensions-/fps-gränser och korrekt skalfaktor.
-- [ ] Respektera profilen i Direct Play, remux, transcode, resume, text-/ljud-
-  byte, nästa avsnitt, kvalitet och optimerade medieversioner.
-- [ ] Profil för okänd videomottagare börjar konservativt: H.264 SDR 8 bit,
-  högst 720p30 och AAC-stereo. Detta är en försiktig fallback, ingen universell
-  kompatibilitetsgaranti. Audio-only ska inte erbjudas video.
-- [x] Master beskriver faktisk utdata: upplösning, CODECS och rimlig bandwidth
-  inklusive ljud. Använd encoder-/probeinformation, inte fast avc1-sträng.
+- Catalogue revision 1 in `mbl-playback/src/cast_profiles.rs`, chosen with the
+  existing `profile` string field, for example `nest-hub`. No new endpoint.
+- Hardware is limited to H.264 SDR/stereo in revision 1; Google TV HD uses the
+  safe 720p30 until its profile is verified. HEVC/AV1/HDR are not enabled on
+  assumption.
+- A high bitrate, a full profile or an overlay cannot widen a named profile.
+  Missing dimensions fail a Cast HLS start; unknown fps or codec metadata does
+  not allow copying the video with the new profiles.
+- FFmpeg gets an fps limit when needed, also for interlaced/unknown fps. The
+  init segment is read after preparation; the master gets the real AVC CODECS
+  and dimensions. Output above the dimension limit is refused and the session
+  slot cleaned up.
+- Geometry normalisation (2026-11-13): the probe records whether pixels are
+  square and the video unrotated. Unknown older probes or odd geometry prevent
+  copying for new Cast profiles. FFmpeg normalises SAR to 1:1 after autorotation
+  and limits both axes. Real FFmpeg tests verify anamorphic 2:1, 90° rotation and
+  60→30 fps (the test file's rotation is written with `-display_rotation`; the
+  older `rotate` tag created no display matrix with FFmpeg 7.1.5).
 
-Berör: `mbl-playback` profile/decide, `mbl-core` där typer hör hemma,
-`mbl-service::playback`, `mbl-transcode` och HLS-rendering.
-Acceptans: Hub-profil kan aldrig få 1920×960 i Auto eller vid manuell 20 Mbps;
-Google TV-profil kan behålla kompatibel originalvideo.
+## Phase P2 — automatically chosen capability profile in the UI (done, physical QA partly)
 
-### P1 genomförande och avgränsningar (2026-11-12)
+- [x] Connect to MBL's receiver and wait for its capability report before
+  negotiating with the server. The SDK label is only used locally.
+- [x] Choose the effective profile automatically from verified format
+  combinations. The exact model name is not needed: correct decoding is the goal.
+- [x] No model picker in the normal flow. The player shows, for example, "up to
+  720p · receiver support verified", and the real format in the statistics.
+- [x] A missing or insufficient report gives the safe fallback with the text
+  that the receiver's support could not be verified. A model is never claimed
+  as identified when the fallback is used.
+- [x] No persistent cache; every Cast session asks again. Late answers from
+  another device cannot change the current profile.
+- [x] The profile follows every renegotiation and changes atomically when the
+  receiver changes.
+- [ ] Show whether the effective quality is limited by the device, bitrate,
+  server or network.
+- [ ] Mobile QA of loading, timeout, fallback, retries and long device names.
 
-- Katalog revision 1 i `mbl-playback/src/cast_profiles.rs`, vald via befintligt
-  `profile`-strängfält, exempelvis `nest-hub`. Inget nytt REST-endpoint eller
-  nya serialiserade playback-schemafält behövdes. Klientrapporten i P3 är separat.
-- `chromecast` är fortsatt bakåtkompatibel; nya modellnamn bevaras genom hela
-  serverflödet. Klienten skickar fortfarande gamla namnet tills P3/P2 införts.
-- Hårdvara begränsas till H.264 SDR/stereo i revision 1. Google TV HD använder
-  säker 720p30 tills dess specifika profil verifierats. HEVC/AV1/HDR aktiveras
-  inte på antagande. Detta är stödda delmängder, inte maximala modellbeskrivningar.
-- Hög bitrate, full profil och overlay får inte utvidga en namngiven
-  serverprofil. Saknade dimensioner ger fel vid Cast-HLS-start; okänd fps eller
-  codecmetadata tillåter inte direkt kopiering med de nya profilerna.
-- FFmpeg får fps-begränsning när den behövs, även för interlaced/okänd fps.
-  Init läses efter förberedelse; master får faktiskt AVC-CODECS och dimensioner.
-  Utdata över dimensionstaket avvisas och sessionsplatsen städas.
-- Geometrinormalisering tillagd 2026-11-13: probe registrerar om pixlarna är
-  kvadratiska och videon oroterad. Okänd äldre probe eller avvikande geometri
-  förhindrar videokopiering för nya Cast-profiler. FFmpeg normaliserar SAR till
-  1:1 efter autorotation och begränsar båda axlarna till profilens tak.
-  Riktiga FFmpeg-tester verifierar anamorf 2:1 och 90 graders rotation samt
-  60→30 fps. Testfilens rotation skrivs med `-display_rotation`; den äldre
-  `rotate`-metadatataggen skapade ingen display matrix med lokal FFmpeg 7.1.5.
-- Text-/ljudbyte och optimerade versioner använder samma serverprofil när
-  klienten skickar den. Att P2/P3 alltid skickar rätt profil är ännu inte verifierat.
-- Verifierat 2026-11-13: 25 riktade tester (9 playback, 7 probe, 2 HLS,
-  7 pipeline) passerade, liksom `cargo clippy --workspace --all-targets -- -D warnings`.
-  Geometritestet passerade även efter tillagd kontroll av testfilens metadata.
-  Fysisk Cast har inte körts med dessa nya profiler.
-- Följande kvarstår från P1-listan: audio-only receiverklassificering (kräver
-  receiverinformationen från P3) och end-to-end-verifiering av samtliga
-  omförhandlingar. P1 markeras därför inte fullständigt accepterad.
-- Inget installerat eller releasat. P1 dokumenterades före P2. Se P2-anteckningen nedan för efterföljande klientarbete.
+Sender contract (revision 1):
 
-## Fas P2 — GUI för automatiskt vald kapabilitetsprofil
+- Namespace `urn:x-cast:com.mbl.capabilities`.
+- Request: `{schemaVersion: 1, type: "probe", nonce: <UUID>}`.
+- Answer: `{schemaVersion: 1, revision: 1, nonce, video, hlsFmp4, mp4,
+  aacStereo, mp3Stereo, modes}`; booleans report real support.
+- `modes`: at most 16 entries `{width, height, fps, avcLevel, sdr8Bit}`. Each
+  positive entry means H.264 Baseline/Main/High up to that level, SDR 8-bit, in
+  both MP4 and HLS/fMP4, verified for that combination.
+- At most 8,192 characters, exact schema/revision and the current nonce. Unknown
+  fields are refused. Another session's answer never changes the profile.
+- A 3-second timeout or a missing channel gives `cast-safe-720` (at most
+  720p30). A valid current `video: false` stops the video attempt. Old answers,
+  positive or negative, are ignored.
 
-- [ ] Anslut till MBL:s receiver och invänta P3:s kapabilitetsrapport före
-  serverförhandling. SDK-label används endast för lokal korrelation.
-- [x] Välj effektiv profil automatiskt från verifierade formatkombinationer (sender; P3-rapport krävs i drift).
-  Exakt modellnamn är inte nödvändigt: korrekt avkodningsstöd är målet.
-- [ ] Ingen modellväljare i normalt uppspelningsflöde. Visa exempelvis
-  “Automatisk · upp till 720p · mottagarens stöd” och faktiskt format i stats.
-- [x] Saknad/otillräcklig rapport ger säker fallback och texten
-  “Begränsad kompatibilitet – mottagarens stöd kunde inte verifieras”.
-  Påstå inte att en modell har identifierats när vi bara använder fallback.
-- [x] Cache är en prestandaoptimering, aldrig ensam auktoritet för att höja
-  kvaliteten. Återvalidera på ny Cast-session och ändrad receiver-/protokollrevision.
-  Sena svar från annan enhet får inte påverka aktuell profil. Sendern använder ingen cache.
-- [x] Profilen följer alla omförhandlingar; byt atomärt när mottagaren byts (senderns gemensamma förhandlingsväg och sessionskontroller).
-- [ ] Visa om effektiv kvalitet begränsas av enhet, bitrate, server eller nätverk.
-- [ ] Ett avancerat kompatibilitetsläge kan vid behov sänka kvaliteten, men
-  ska inte krävas för normal användning och får inte utvidga verifierat stöd.
-- [ ] Mobiltesta laddning, timeout, fallback, återförsök och långa enhetsnamn.
+## Phase P3 — own receiver for real automatic discovery (done)
 
-Acceptans: Bedroom display och Bedroom TV får rätt effektiva gränser utan
-modellval. Okänd enhet hanteras automatiskt och ärligt. Rensad lagring,
-ny browser eller nytt konto får inte kräva att användaren kan hårdvarumodellen.
+- [x] A CAF receiver; app id registered, receiver hosted on GitHub Pages and
+  published (see [the receiver notes](../cast-receiver.md)).
+- [x] The receiver reports limited `canDisplayType` probes and available
+  capabilities over a versioned `urn:x-cast:` namespace.
+- [x] Chosen format combinations are tested with explicit CAF probes; a
+  positive MIME test is not taken as proof of performance or the HDR/audio chain.
+- [x] The report is bound to the current Cast session and a request nonce.
+- [x] A short handshake timeout (3 s); missing or negative answers use the safe
+  fallback with a visible reason.
+- [x] The profile is set before `POST /playback`. No admin token goes to the
+  receiver or the log.
+- [x] The Default Media Receiver remains an explicit compatibility mode.
+- [x] Limited receiver telemetry: demux/decode errors, buffering, format and
+  the real representation, without raw URLs, cookies or large SDK objects.
 
-## Fas P3 — Egen receiver för verklig automatisk upptäckt
+## Phase P4 — adaptive quality within the device's limits (implemented, not accepted)
 
-- [ ] Gör en separat teknisk prototyp med CAF. Registrera utvecklings-app-ID
-  och testmottagare; dokumentera ansvar för konto, HTTPS-hosting och drift.
-  Publicering/extern registrering hanteras som separat leveranssteg.
-- [x] Receivern rapporterar begränsade `canDisplayType`-prober och tillgängliga
-  kapabiliteter över ett versionssatt `urn:x-cast:`-namespace.
-- [x] Testa utvalda formatkombinationer med explicita CAF-prober (fysisk acceptans kvar); undvik okontrollerad probing och att
-  tolka ett positivt MIME-test som bevis på faktisk prestanda/HDR-ljudkedja.
-- [x] Koppla rapport till aktuell Cast-session och request-nonce. Ignorera
-  sena svar från tidigare enhet, för stora payloads och okända schemafält.
-- [x] Ge handskakningen en kort timeout (initialt 3 s, mät och justera).
-  Saknat/negativt besked använder säker fallback med synlig orsak.
-  En äldre cachad rapport får inte övertrumfa ett aktuellt negativt besked.
-- [x] Initiera rätt profil före POST playback. Kortlivade behörigheter gäller
-  mediahämtning; skicka inte administratörstoken till receiver eller logg.
-- [x] Behåll standardreceiver som explicit kompatibilitetsläge. Ett byte
-  mellan receiverappar kan kräva ny anslutning och ska inte döljas.
-- [x] Lägg begränsad receivertelemetri: demux/decode-fel, buffring, format och
-  faktisk representation. Undvik råa URL:er, cookies och stora SDK-objekt.
+- [x] At most two levels at first, for example up to 720p and 480p for a Hub.
+- [x] Each level is filtered by the device's codec/fps/HDR limits, with
+  compatible init, synchronised keyframes, audio and segment boundaries.
+- [x] Direct Play/remux with one level is labelled as original/one level, not
+  adaptive.
+- [x] The receiver's player does the ABR when two levels exist; no competing
+  sender loop.
+- [x] The Pi does not start two software encodes just because the client
+  supports ABR; one safe level with a clear message.
+- [x] With one level, a lasting problem can offer lower quality; position, text,
+  pause and audio are kept, with no ping-pong between qualities.
+- [ ] Verify the WAN budget and real receiver traffic, not browser bandwidth.
 
-Acceptans: två fysiskt olika mottagare får olika verifierade profiler utan
-namngissning; utebliven capability-kanal fungerar med tydlig fallback.
-P3 är ett leveranskrav för huvudflödet och genomförs före P2.
-Standardreceivern får inte beskrivas som automatiskt modellmedveten.
+Implemented 2026-11-14: named Cast profiles can use the two-level path for
+H.264 SDR, at most 720p and 30 fps, without burned-in text. Each FFmpeg branch
+normalises SAR/rotation separately; master metadata is read from each real init.
+It needs a self-test less than 24 hours old for the same FFmpeg and driver,
+encoding at least three times the source's fps, and two free encode slots.
+Each rendition takes a slot in the shared VOD/live budget. A failed admission or
+preparation tries one level; GPU ABR never silently falls back to two software
+encodes. The statistics panel shows the real number of levels.
 
+## Phase P5 — regressions, physical acceptance and release
 
-P3-kod och registreringsguide: [Custom Receiver](../cast-receiver.md).
-Lokalt implementerat 2026-11-13; registrering/hosting och fysisk acceptans återstår.
+Automated tests:
 
-## Fas P4 — Adaptiv kvalitet inom enhetens gränser
+- [ ] Decision tables for codec/level, 720/1080/4K, 24/30/60 fps, HDR, Dolby
+  audio, portrait/SAR video, unknown devices and every manual quality limit.
+- [ ] Real FFmpeg fragments: format, decoding, timeline, two levels, resume and
+  stable init; API ownership and validation.
+- [ ] Browser: change of device/account, timeout, wrong or late reports,
+  fallback, interruptions and kept playback choices.
+- [ ] One transcode slot: successful and failed replacement with recovery at the
+  right position; no leaked session or double local audio.
 
-- [x] Skapa högst två nivåer initialt, exempelvis upp till 720p och 480p för
-  Hub. Bitrate bestäms av källan, mätning och budget, inte en fast garanti.
-- [x] Filtrera varje nivå genom enhetens codec/fps/HDR-gränser. Nivåerna måste
-  ha kompatibel init, synkroniserade nyckelbilder, ljud och segmentgränser.
-- [x] Direct Play/remux med en nivå märks som original/en nivå, inte adaptiv.
-- [x] Låt mottagarspelaren göra ABR när två nivåer finns. Ingen konkurrerande
-  sender-loop som laddar om mediet vid varje tillfällig bandbreddssänkning.
-- [x] Pi: aktivera inte två mjukvarukodningar bara för att klienten stöder ABR.
-  Kräv hållbar uppmätt kodningskapacitet, annars en säker nivå med tydligt besked.
-  Utvärdera förkodade versioner/worker som separat kapacitetslösning.
-- [x] Med en nivå kan ett ihållande problem erbjuda lägre kvalitet eller en
-  begränsad omförhandling. Bevara position, text, paus och ljud; använd cooldown
-  och retry-tak så att uppspelningen inte pendlar mellan kvaliteter.
-- [ ] Verifiera WAN-budget och faktisk receivertrafik, inte browserbandbredd.
+Physical matrix per model (log the binary hash and the outcome):
 
-Implementerat lokalt 2026-11-14:
-- Namngivna Cast-profiler kan använda den befintliga tvånivåvägen för H.264 SDR,
-  högst 720p och 30 fps, utan inbränd text. Varje FFmpeg-gren normaliserar SAR/rotation
-  och begränsas separat; mastermetadata läses från respektive verklig init.
-- Kräver självtest yngre än 24 timmar för samma FFmpeg och drivrutinsfingeravtryck,
-  minst tre gånger källans fps samt två lediga kodningsplatser. Detta är konservativ
-  inträdeskontroll, inte bevis på hållbar prestanda under verklig belastning.
-  Pi/ARM behåller en nivå. Ingen namnheuristik eller ny receiverapp krävs.
-- Varje rendition tar en plats i den gemensamma VOD/live-budgeten. Misslyckad
-  inträdeskontroll eller förberedelse provar en nivå. GPU-ABR faller inte tyst vidare
-  till två mjukvarukodningar.
-- Statistikpanelen visar faktiskt antal nivåer och erbjuder rådet att sänka
-  kvalitet manuellt vid kvarstående buffring. Befintligt spår-/paus-/positionsbevarande
-  används; ingen automatisk omladdningsloop har lagts till.
-- WAN:s befintliga förhandlingsbudget används. Browserns nätklass är fortfarande
-  inte ett mätbevis för receiver-vägen. Fysisk bandbreddsbegränsning på mottagarens
-  väg, längre belastningstest och verifierad WAN-klassificering återstår.
-
-Acceptans: begränsat nät på receiver-vägen ger nivåbyte utan sessionsbyte när
-ABR är aktivt; aldrig nivå över enhetstaket. En Pi utan kapacitet är stabil med
-en nivå och visas korrekt. Ingen automatisk löfte om Netflix-lik ABR överallt.
-
-## Fas P5 — Regressioner, fysisk acceptans och release
-
-Maskinella tester:
-
-- [ ] Beslutstabeller för codec/level, 720/1080/4K, 24/30/60 fps, HDR, Dolby-
-  ljud, stående/SAR-video, okänd enhet och alla manuella kvalitetsgränser.
-- [ ] Riktiga FFmpeg-fragment: ffprobe-format, avkodning, tidslinje, två nivåer,
-  resume och init-stabilitet; API-ägarskap och validering.
-- [ ] Browser: kapabilitetscache, byte av enhet/konto, timeout, felaktig/sen
-  capability-rapport, fallback, avbrott och bevarade uppspelningsval.
-- [ ] En transkodningsplats: lyckad ersättning och misslyckad ersättning med
-  återställning på rätt position; ingen läckt session eller dubbelt lokalt ljud.
-
-Fysisk matris per modell (logga binärhash och utfall):
-
-| Scenario | Godkänt när |
+| Scenario | Passes when |
 |---|---|
-| Auto från noll och sparad position | Rätt profil, PLAYING och stigande position samt synlig bild/ljud |
-| 2/4/8/20 Mbps | Inget format över enhetstaket; tydlig effektiv kvalitet |
-| Text Av/på/byte, bildtext, ljudspår | Rätt text/ljud och bibehållen A/V-synk |
-| Paus 1 och 10 minuter, resume | Session förnyas och återupptas utan förlorad position |
-| Seek fram/bak och nära slut | Rätt segment, stabil init, ingen felaktig completion |
-| Minst 30 min sammanhängande uppspelning | Ingen cacheutslagning, drift eller oanmält stopp |
-| Begränsat nät och kort avbrott | Rimlig anpassning/återhämtning utan retry-loop |
-| Byte Hub ↔ Google TV, omstart av browser/server | Ingen kvarhängande profil/session; begripliga fel |
+| Auto from zero and from a saved position | Right profile, PLAYING with an advancing position, visible picture and sound |
+| 2/4/8/20 Mbps | No format above the device's limit; clear effective quality |
+| Subtitles off/on/changed, audio tracks | Right text and audio, A/V sync kept |
+| Pause 1 and 10 minutes, resume | The session is renewed and resumes without losing the position |
+| Seek forward/back and near the end | Right segment, stable init, no false completion |
+| At least 30 minutes of continuous playback | No cache eviction, drift or unannounced stop (the 1.4.2 quota fix) |
+| Limited network and short interruptions | Reasonable adaptation/recovery without a retry loop |
+| Switching Hub ↔ Google TV, restarting browser/server | No leftover profile/session; understandable errors |
 
-- [ ] OpenAPI: registrera nya typer/rutter, regenerera schema och TS, kör
-  openapi-check; MCP-paritet eller motiverad EXCLUSIONS enligt AGENTS.md.
-- [ ] Översätt nya GUI-strängar; kontrollera mobil och tillgänglighet.
-- [ ] Kör relevanta Rust-/webbtester och slutlig bred verifiering sekventiellt
-  med AGENTS-flaggor. På Pi: CARGO_BUILD_JOBS=1 när minnet är pressat.
-- [ ] Uppdatera driftguide, changelog och IMPLEMENTATION; dokumentera vad som
-  faktiskt testats. Separata commits per fas, release först efter acceptans.
-- [ ] Inför rollback för receiverapp/profilrevision. Rollback av enhetsdetektion
-  får inte återinföra felaktiga segmenttider eller masterdimensioner.
+- [ ] Translate new UI strings; check mobile and accessibility.
+- [ ] Update the runbook, changelog and IMPLEMENTATION with what was actually
+  tested.
+- [ ] A rollback for the receiver app/profile revision that does not bring back
+  wrong segment times or master dimensions.
 
-## Diagnostik och prioriterad ordning
+## Diagnostics and order
 
-Logga `receiver.profile_selected`, profilkälla/revision, tillåtna format,
-`playback.decision` med orsak, verklig utdata, antal nivåer och fallbackorsak.
-Korrelera session/attempt utan publika capability-token. Persistenta
-mottagarnycklar ska inte förekomma i delbara exportloggar.
+Log `receiver.profile`, the profile source/revision, allowed formats,
+`playback.decision` with its reason, the real output, the number of levels and
+any fallback reason. Correlate session/attempt without public capability tokens.
 
-Ordning: P0 → P3-prototyp → P1 → färdig P3 → P2 → fysisk första acceptans
-→ P4 → full P5. Fasnumren behålls för spårbarhet; ordningen ovan gäller.
-Receiverprototypen ska tidigt visa att tillräcklig kapabilitetsinformation
-kan hämtas på både Hub och Google TV innan kontrakt och GUI låses.
-Om Auto fortsätter misslyckas trots korrekt <=720p-utdata: återgå till
-EVENT/remux-analysen, inte ytterligare godtycklig sänkning av upplösningen.
+Order used: P0 → P3 prototype → P1 → finished P3 → P2 → first physical
+acceptance → P4 → full P5. If Auto still fails with correct ≤720p output, go back
+to the EVENT/remux analysis rather than lowering the resolution further.
 
-## Primärkällor och kodankare
+## Primary sources and code anchors
 
-Kontrollerade 2026-11-12:
+Checked 2026-11-12:
 
-- [Receiver i Sender SDK](https://developers.google.com/cast/docs/reference/web_sender/chrome.cast.Receiver): label är origin-/browserbunden; capabilities är grova.
-- [Receiver Context](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.CastReceiverContext): canDisplayType och device capabilities körs på mottagaren.
-- [Googles mediestöd](https://developers.google.com/cast/docs/media): modellgränser.
+- [Receiver in the Sender SDK](https://developers.google.com/cast/docs/reference/web_sender/chrome.cast.Receiver): the label is bound to origin/browser; capabilities are coarse.
+- [Receiver context](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.CastReceiverContext): `canDisplayType` and device capabilities run on the receiver.
+- [Google's supported media](https://developers.google.com/cast/docs/media): model limits.
+- [CastSession message listeners and sendMessage](https://developers.google.com/cast/docs/reference/web_sender/cast.framework.CastSession).
 
-Kod: `web/src/utils/cast.ts`, `Player.tsx`, `castDiagnostics.ts`,
-`crates/mbl-playback/src/profile.rs`, `decide.rs`,
-`crates/mbl-service/src/playback.rs`, `crates/mbl-transcode/src/args.rs`,
-`session.rs`, `crates/mbl-stream/src/hls/` och API/OpenAPI.
-
-## P2 senderimplementation — 2026-11-13
-
-Klienten frågar nu den aktuella Cast-sessionen före varje serverförhandling.
-`castProfile.ts` väljer en serverägd profil ur verifierade kombinationer; namnet
-på mottagaren används enbart som visningstext. Ingen modellväljare eller
-beständig kapabilitetscache införs. Profil-ID beskriver en kompatibel delmängd,
-inte en identifierad hårdvarumodell.
-
-Senderkontrakt för P3 (revision 1):
-
-- Namespace: `urn:x-cast:com.mbl.capabilities`.
-- Begäran: `{schemaVersion: 1, type: "probe", nonce: <UUID>}`.
-- Svar: `{schemaVersion: 1, revision: 1, nonce, video, hlsFmp4, mp4,
-  aacStereo, mp3Stereo, modes}`. Booleans ska rapportera faktiskt stöd.
-- `modes`: högst 16 poster `{width, height, fps, avcLevel, sdr8Bit}`.
-  Varje positiv post avser H.264 Baseline/Main/High upp till angiven nivå,
-  SDR 8 bit, i både MP4 och HLS/fMP4. En hög upplösning/fps får inte sättas
-  enbart efter positivt generellt MIME-test. P3 måste verifiera kombinationen.
-- Högst 8192 tecken, exakt schema/revision och aktuellt nonce. Okända fält
-  godtas inte. En annan sessions svar får aldrig ändra aktuell profil.
-- Timeout 3 sekunder eller saknad kanal ger `cast-safe-720`, högst 720p30.
-  Ett giltigt aktuellt `video: false` stoppar videoförsöket. Ett gammalt negativt
-  svar ignoreras, precis som ett gammalt positivt svar.
-
-Profilen överlämnas direkt till Players gemensamma Cast-förhandling, inklusive
-nästa avsnitt, kvalitet, resume och spårbyten. Ny förhandling gör en ny kontroll;
-misslyckad förberedelse behåller föregående profilvisning. Vid frånkoppling
-rensas valet. UI visar upplösningstak, verifierat/reservläge och separat
-begärd bitrate. Det påstår inte att nätverkets genomströmning är uppmätt.
-
-**Leveransgräns efter P2 (P3-koden beskrivs ovan):** standardreceiver är fortfarande standard utan registrerat app-ID. Den levererar inte
-MBL-rapporten och får därför reservprofilen även på Google TV. Registrerat
-receiver-app-ID, hosting och fysisk verifiering av capability-prober saknas fortfarande.
-Automatiskt högre kvalitet per fysisk mottagare är alltså inte färdiglevererad.
-P2:s fysiska mobil-/mottagaracceptans är kvar; markera inte checklistan helt klar.
-
-SDK-underlag: [CastSession message listeners och sendMessage](https://developers.google.com/cast/docs/reference/web_sender/cast.framework.CastSession).
-
-Verifiering: hela webbsviten passerade med 258 tester. Efter de sista skydden
-för byte under LOAD och råa online-URL:er passerade 65 riktade Cast-tester.
-TypeScript och slutligt produktionsbygge passerade. Råa online-URL:er använder
-inte serverförhandlingen och visas därför inte som begränsade av denna profil.
-Mobillayout har radbrytning och begränsad textbredd; fysisk mobil-QA återstår.
-
-P3-verifiering: 269 webbtester passerade, inklusive CAF-start, capability-kontrakt,
-telemetrimaskering och kompatibilitetsläge. Produktionsbygge och initial JS-budget
-147,47 KB gzip passerade. Fysisk mottagar-QA återstår.
+Code: `web/src/utils/cast.ts`, `castProfile.ts`, `castReceiver.ts`,
+`Player.tsx`, `castDiagnostics.ts`, `crates/mbl-playback/src/profile.rs`,
+`cast_profiles.rs`, `decide.rs`, `crates/mbl-service/src/playback.rs`
+(`cast_encode_bounds`), `crates/mbl-transcode/src/args.rs`, `session.rs`,
+`crates/mbl-stream/src/hls/`.

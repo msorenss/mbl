@@ -1,82 +1,103 @@
-# Funktionsgranskning före apparna (2026-11-17)
+# Feature audit before the apps (2026-11-17)
 
-Syfte: hitta funktioner som finns i API, inställningar eller dokumentation men inte fungerar från början till slut. Metod: jämförelse av OpenAPI mot webbens anrop, sökning efter funktioner som aldrig anropas, och läsning av tjänstekoden. Ersätter inte fysisk acceptans.
+Purpose: find features that exist in the API, settings or documentation but do
+not work from end to end. Method: OpenAPI compared with the web app's calls, a
+search for functions that are never called, and reading the service code. Does
+not replace physical acceptance.
 
-## Fungerar inte alls (koden finns men är inte inkopplad)
+Status 2026-11-26: everything below except B8 (downloads, waiting for the
+Android client) was fixed between 2026-11-17 and 2026-11-19; see the sections at
+the end.
 
-| # | Funktion | Fynd |
+## Not working at all (the code exists but is not wired up)
+
+| # | Feature | Finding |
 |---|---|---|
-| A1 | Webhooks | `WebhookService::dispatch_event` anropas ingenstans. Webhooks kan skapas via API men skickas aldrig. Ingen admin-vy. |
-| A2 | Radarr/Sonarr | `RequestService::forward_to_arr` anropas aldrig och det finns inga Arr-inställningar. Godkänd förfrågan leder inte till nedladdning. Sonarr kräver dessutom TVDB-ID, inte TMDB-ID. |
-| A3 | DLNA/UPnP | Inställningen `dlna_enabled` sparas (standard *på*), men ingen SSDP-annonsering eller ContentDirectory startas. `mbl-remote::dlna` används bara av spelarregistret. |
-| A4 | Companion-reaktioner | Reaktioner sänds på en broadcast-kanal som ingen lyssnar på; spelaren visar dem aldrig. `current_subtitle_cue` och `current_chapter` är alltid tomma. |
-| A5 | Intro-/eftertextanalys | Ljudfingeravtryck för intro och svartbild/tystnad för eftertexter körs bara via ett manuellt API-anrop utan UI. Inget jobb efter skanning; "Skip Intro" visas bara när filen har kapitel. |
+| A1 | Webhooks | `WebhookService::dispatch_event` was called nowhere. Webhooks could be created via the API but were never sent. No admin view. |
+| A2 | Radarr/Sonarr | `RequestService::forward_to_arr` was never called and there were no Arr settings. An approved request led to no download. Sonarr also needs a TVDB id, not a TMDB id. |
+| A3 | DLNA/UPnP | The `dlna_enabled` setting was saved (default *on*), but no SSDP announcement or ContentDirectory started. `mbl-remote::dlna` was only used by the player registry. |
+| A4 | Companion reactions | Reactions were sent on a broadcast channel nobody listened to; the player never showed them. `current_subtitle_cue` and `current_chapter` were always empty. |
+| A5 | Intro/credits analysis | Audio fingerprinting for intros and black frames/silence for credits only ran from a manual API call without a UI. No job after scanning; "Skip Intro" only showed when the file had chapters. |
 
-## Backend finns, ingen användarväg i webben
+## Backend exists, no way to use it in the web app
 
-| # | Funktion | Saknas |
+| # | Feature | Missing |
 |---|---|---|
-| B1 | Quick Connect (TV/app-inloggning) | Ingen sida där en inloggad användare godkänner koden. Blockerar app-/TV-inloggning. |
-| B2 | Profilbyte | Profilsidan skickar till inloggning; PIN-verifiering (`/users/{id}/pin/verify`) används inte. |
-| B3 | Fjärrkontroll | `/players/{id}/command` används inte; ingen vy för att styra en annan spelare. |
-| B4 | Musik | Spår spelas i videospelaren. Ingen kö, album-/artistuppspelning, minispelare för ljud eller sångtexter (`/items/{id}/lyrics`). |
-| B5 | Metadata | Inga API:er eller vyer för att redigera, låsa fält, matcha om eller välja bild, trots fältlås i databasen. |
-| B6 | Matchmaker | Hela flödet (skapa, gå med, rösta) saknar webbvy. |
-| B7 | AI-funktioner | Scensökning, indexering, sammanfattning (recap) och benchmark saknar webbvy. |
-| B8 | Nedladdningar | Offline-API:t (för apparna) saknar webbvy; acceptabelt tills Android-klienten finns. |
-| B9 | Requests | Saknade avsnitt och hardlink-analys saknar vy. |
-| B10 | Live TV | Kanalredigering (`PATCH/DELETE /livetv/channels/{id}`) saknar vy. |
+| B1 | Quick Connect (TV/app sign-in) | No page where a signed-in user approves the code. Blocks app/TV sign-in. |
+| B2 | Profile switching | The profiles page sent you to sign-in; PIN verification (`/users/{id}/pin/verify`) was unused. |
+| B3 | Remote control | `/players/{id}/command` unused; no view to control another player. |
+| B4 | Music | Tracks played in the video player. No queue, album/artist playback, audio mini player or lyrics (`/items/{id}/lyrics`). |
+| B5 | Metadata | No APIs or views to edit, lock fields, re-match or choose artwork, despite field locks in the database. |
+| B6 | Matchmaker | The whole flow (create, join, vote) had no web view. |
+| B7 | AI features | Scene search, indexing, recaps and the benchmark had no web view. |
+| B8 | Downloads | The offline API (for the apps) has no web view; acceptable until the Android client exists. |
+| B9 | Requests | Missing episodes and the hardlink analysis had no view. |
+| B10 | Live TV | Channel editing (`PATCH/DELETE /livetv/channels/{id}`) had no view. |
 
-## Delvis
+## Partly
 
-- Onlineproviders: YouTube och Spotify är märkta som demo och kan inte spela. WebTV/WebDrama fungerar.
-- Virtuella kanaler: kvar enligt restlistan (biblioteksval, övergång mellan objekt).
-- Restlistans punkter 22–24 (språk, tillgänglighet, inställningar) är oförändrade.
+- Online providers: YouTube and Spotify are marked as demos and cannot play.
+  WebTV/WebDrama works.
+- Virtual channels: still open (library choice, transitions between titles).
+- Remaining-work items 22–24 (languages, accessibility, settings) were unchanged
+  at the time.
 
-## Inaktuellt i `remaining-work.md`
+## Out of date in `remaining-work.md` at the time
 
-- 03 Workers/noder: riktig offload och lagringsnoder implementerade 2026-11-17.
-- 11 Home Assistant: MQTT-livscykel och kommandon implementerade 2026-11-01.
-- 16 Requests: TMDB-sökning finns; Arr-leverans saknas (A2).
-- 19 Fjärråtkomst: diagnostik med verkliga kontroller 2026-11-17.
+- 03 Workers/nodes: real offload and storage nodes implemented 2026-11-17.
+- 11 Home Assistant: MQTT lifecycle and commands implemented 2026-11-01.
+- 16 Requests: TMDB search existed; Arr delivery was missing (A2).
+- 19 Remote access: diagnostics with real checks 2026-11-17.
 
-## Åtgärdat 2026-11-17
+## Fixed 2026-11-17
 
-- B1 Quick Connect: godkännandesida `/connect`, lookup-steg, engångstoken, ingen session före claim, tak för väntande koder.
-- B2 Profilbyte: PIN-baserat byte till hanterade profiler, gammal session avslutas, PIN-spärr; `hasPin` var alltid `false` i profillistan.
-- A5 Intro/eftertexter: bakgrundsjobb efter skanning med `marker_analysis` (migration 0018); FFmpeg avbryts när jobbet avbryts.
-- A1 Webhooks: händelser för uppspelning och skanning, leverans med signatur och omförsök, testanrop och admin-vy.
+- B1 Quick Connect: approval page `/connect`, a lookup step, a one-time token, no
+  session before the claim, a limit on pending codes.
+- B2 Profile switching: PIN-based switching to managed profiles, the old session
+  ends, a PIN lockout; `hasPin` was always `false` in the profile list.
+- A5 Intro/credits: a background job after scanning with `marker_analysis`
+  (migration 0018); FFmpeg stops when the job is cancelled.
+- A1 Webhooks: events for playback and scanning, signed delivery with a retry, a
+  test call and an admin view.
 
-## Åtgärdat 2026-11-18
+## Fixed 2026-11-18
 
-- A2 Radarr/Sonarr: inställningar med anslutningstest (rotmapp och kvalitetsprofil hämtas från tjänsten), godkännande lägger till titeln och startar sökning, Sonarr slås upp via `tmdb:`, redan tillagd titel läggs inte till igen, fel lämnar förfrågan väntande med orsak, förfrågan blir tillgänglig när titeln finns i ett bibliotek, avslå-knapp. Den gamla `forward_to_arr` skickade fel fält (`searchForMissingMovie`, TMDB-ID till Sonarr) och anropades aldrig; borttagen.
-- Lidarr: förfrågningar för artist och album (migration 0019: `musicbrainz_id`, `artist`), musiksökning via Lidarrs lookup, tillägg via API v1 med metadataprofil. Album läggs till med artisten omonitorerad så att bara albumet hämtas. Tillgänglig matchas på namn eftersom skannern bara sparar MusicBrainz-ID för spår.
-- Profilbyte: PIN fungerar även för vanliga konton (inte administratörer) som fått en PIN. Tidigare gick sådana profiler till inloggningssidan.
-- Översättningar: alla synliga texter (cirka 1 220 plus mallar med värden) är översatta till 22 språk; ord-för-ord-översättning ger inte längre halvöversatta meningar. `web/src/i18n/coverage.test.ts` extraherar texterna ur källkoden (`web/scripts/i18n-extract.mjs`) och fallerar vid saknad översättning.
+- A2 Radarr/Sonarr: settings with a connection test (root folder and quality
+  profile fetched from the service); approving adds the title and starts a
+  search; Sonarr is looked up via `tmdb:`; a title already added is not added
+  again; errors leave the request pending with the reason; a request becomes
+  available when the title is in a library; a decline button. The old
+  `forward_to_arr` sent wrong fields and was never called; removed.
+- Lidarr: requests for artists and albums (migration 0019), music search via
+  Lidarr's lookup, adding via API v1 with a metadata profile. An album is added
+  with its artist unmonitored so only the album is fetched. Availability is
+  matched by name since the scanner only stores MusicBrainz ids for tracks.
+- Profile switching: PINs work for ordinary (non-admin) accounts with a PIN.
+- Translations: every visible text is translated into 22 languages;
+  `web/src/i18n/coverage.test.ts` fails on a missing translation.
+- A3 DLNA (evening): SSDP on UDP 1900 (starts and stops with the setting),
+  device and service descriptions, ContentDirectory Browse with paging,
+  ConnectionManager, accepted GENA subscriptions, media with Range and DLNA
+  headers. The admin chooses libraries and a rating limit; off by default; LAN
+  clients only. No transcoding, cover art or subtitles yet; not tried on a TV.
+- B5 Metadata: field editing with locks, re-matching to a chosen TMDB entry and
+  choosing a poster/backdrop from TMDB.
+- B4 partly: lyrics in the player.
 
-## Åtgärdat 2026-11-18 (kväll)
+## Fixed 2026-11-19
 
-- A3 DLNA: SSDP på UDP 1900 (startar och stoppar med inställningen), enhets- och tjänstebeskrivningar, ContentDirectory Browse med sidindelning, ConnectionManager, GENA-prenumerationer som accepteras, media med Range och DLNA-huvuden. Admin väljer bibliotek och åldersgräns; av som standard; bara LAN-klienter (peer-adress). Ingen omkodning, omslagsbild eller undertext ännu. Inte provat mot fysisk TV.
-
-- B5 Metadata: redigering av fält med lås (låsen gäller även genrer och vald bild vid automatisk matchning), ommatchning mot vald TMDB-post och val av affisch/bakgrund bland TMDB:s bilder. Musikens metadata redigeras inte separat.
-- B4 delvis: sångtexter i spelaren (synkade följer uppspelningen). Kö, album-/artistuppspelning och minispelare för ljud återstår.
-
-## Åtgärdat 2026-11-19
-
-- A4 Companion: reaktioner sparas per session (senaste 50, i minnet) och visas i spelaren via `GET /companion/sessions/{id}/reactions`; aktuellt kapitel fylls i. Aktuell undertextrad fylls fortfarande inte i.
-- B3 Fjärrkontroll: webbspelaren registrerar sig och tar emot kommandon; vyn `/remote` och **Spela på enhet**.
-- B4 Musik: kö (spela alla, blanda, lägg i kö, fortsätt genom albumet, föregående/nästa). Minispelaren fanns redan.
-- B6 Matchmaker: vyn `/matchmaker` med delad länk, samma ordning för alla och antal deltagare.
-- B7 AI: scensökning `/discover`, indexering av helt bibliotek som bakgrundsjobb, hastighetstest och "Previously on…" på serie-/säsongssidor.
-- B9 Requests: saknade avsnitt på seriesidan och lagringskontroll; frigjort utrymme räknar nu bara filer utan annan hårdlänk.
-- B10 Live TV: kanalredigering och radering för admin.
-- Kvar: B8 nedladdningar (väntar på Android-klienten). Inget av ovanstående är provat på fysiska enheter.
-
-## Föreslagen ordning
-
-1. B1 Quick Connect och B2 profilbyte (krävs för apparna).
-2. A5 intro/eftertexter som bakgrundsjobb.
-3. A1 webhooks och A2 Radarr/Sonarr (klart).
-4. B4 musik och B5 metadata.
-5. A3 DLNA (eller dölj inställningen tills den finns), A4 Companion, B3 fjärrkontroll.
-6. B6/B7 Matchmaker och AI-vyer.
+- A4 Companion: reactions are kept per session (latest 50, in memory) and shown
+  in the player; the current chapter is filled in. (Dialogue lines followed the
+  same day.)
+- B3 Remote control: the web player registers and takes commands; `/remote` and
+  **Play on device**.
+- B4 Music: queue (play all, shuffle, add to queue, continue through the album,
+  previous/next).
+- B6 Matchmaker: `/matchmaker` with a shared link, the same order for everyone
+  and the number of members.
+- B7 AI: scene search `/discover`, indexing a whole library as a background job,
+  a speed test and "Previously on…" on show/season pages.
+- B9 Requests: missing episodes on the show page and the storage check.
+- B10 Live TV: channel editing and deletion for admins.
+- Remaining: B8 downloads (waiting for the Android client). None of the above
+  was tried on physical devices at the time.

@@ -1,128 +1,130 @@
-# MBL Custom Web Receiver — P3
+# MBL Custom Web Receiver
 
-Status 2026-11-13: receiver och senderkoppling implementerade lokalt. Registrerat
-app-ID, registrerade testenheter, hosting och fysisk acceptans återstår.
-Det här dokumentet beskriver ett testbygge, inte verifierad Cast-kompatibilitet.
+Status 2026-11-26: the receiver is in use. Since 1.3.8 the default Cast
+application id is MBL's own receiver `4D0903C0`, hosted on GitHub Pages and
+published in the Cast Developer Console (see *Shared hosting* below). Since
+1.4.1 it also shows the AI companion's comments, and since 1.4.2 it fetches
+them itself. It has been tested on a Nest Hub (Bedroom display); the
+acceptance list at the end is not complete for every device.
 
-## Innehåll och flöde
+## Contents and flow
 
-- `web/cast-receiver/index.html` laddar CAF v3 och en separat Vite-entry.
-- `web/src/castReceiver.ts` startar CAF:s vanliga `cast-media-player`. CAF
-  hanterar LOAD, paus, sökning, HLS/fMP4 och externa textspår. MBL skickar inte
-  egna experimentella fMP4-hints och byter inte underliggande spelarmotor här.
-- `web/src/utils/castReceiver.ts` svarar på P2:s nonce-bundna capability-fråga.
-  Sju fasta upplösning/fps/nivå-kombinationer provas med Baseline, Main och High.
-  Ingen modell gissas från enhetens namn. Proberna använder
-  `canDisplayType("video/mp4", codec, width, height, framerate)`; ett rent
-  MIME-besked räcker inte för att öppna högre kvalitetsnivåer.
-- `getDeviceCapabilities().display_supported === false` identifierar audio-only.
-  Okänd displaykapabilitet ger inga positiva videolägen och därmed fallback.
-- AAC/MP3 provas separat. HLS/fMP4-transporten kommer från CAF, inte från
-  en påstådd hårdvaruprofil. Ett positivt API-besked bevisar inte långvarig
-  kodnings-/avkodningsprestanda eller felfri nätverksleverans.
-- Rapporten går endast till frågande sender. Högst fyra frågor per sekund;
-  inga köer eller bakgrundsprober. P2 kräver aktuell session, nonce och revision.
-- Telemetri använder `urn:x-cast:com.mbl.telemetry`: ERROR, BUFFERING,
-  BITRATE_CHANGED, PLAYING, PAUSE och PLAYER_LOAD_COMPLETE. Endast numeriska
-  felkoder/bitrate, buffringsflagga och faktisk videogeometri om tillgänglig.
-  Inga URL:er, request headers, token eller råa SDK-objekt skickas till loggen.
-  Sendern visar detta som `receiver.caf.*` i befintlig Cast-diagnostik.
+- `web/cast-receiver/index.html` loads CAF v3 and a separate Vite entry.
+- `web/src/castReceiver.ts` starts CAF's ordinary `cast-media-player`. CAF
+  handles LOAD, pause, seeking, HLS/fMP4 and external text tracks. MBL sends no
+  experimental fMP4 hints of its own and does not swap the player engine.
+- `web/src/utils/castReceiver.ts` answers the sender's nonce-bound capability
+  question. Seven fixed resolution/fps/level combinations are probed with
+  Baseline, Main and High. No model is guessed from the device's name. The
+  probes use `canDisplayType("video/mp4", codec, width, height, framerate)`; a
+  plain MIME answer is not enough to unlock higher levels.
+- `getDeviceCapabilities().display_supported === false` identifies audio-only
+  devices. Unknown display capability gives no positive video modes and so the
+  fallback profile.
+- AAC/MP3 are probed separately. The HLS/fMP4 transport comes from CAF, not from
+  a claimed hardware profile. A positive answer does not prove sustained
+  decoding performance or flawless network delivery.
+- The report goes only to the sender that asked. At most four questions per
+  second; no queues or background probes. The sender requires the current
+  session, nonce and revision.
+- Telemetry uses `urn:x-cast:com.mbl.telemetry`: ERROR, BUFFERING,
+  BITRATE_CHANGED, PLAYING, PAUSE and PLAYER_LOAD_COMPLETE. Only numeric error
+  codes and bitrate, the buffering flag and the actual video size when known.
+  No URLs, request headers, tokens or raw SDK objects are sent. The sender shows
+  this as `receiver.caf.*` in the Cast diagnostics.
+- Companion comments use `urn:x-cast:com.mbl.companion`: the receiver draws at
+  most three bubbles for 15 seconds. When the sender gives it a receiver token
+  (`POST /api/v1/companion/sessions/{id}/receiver-token`, scope
+  `companion:<session>`, 8 hours), the receiver polls
+  `GET /api/v1/companion/receiver/{id}/reactions` itself and fetches spoken
+  comments from `…/speech/{reaction}`. That only works when MBL is reached over
+  HTTPS; over plain HTTP the phone relays the comments.
 
-Receivern importerar inte MBL:s API-klient, inloggning eller admin-UI. Endast
-redan signerade media-URL:er överlämnas i vanliga Cast LOAD. Ingen admin-token
-behövs för receiversidan. Strömrutternas befintliga capability/ACL-kontroll och
-CORS gäller även en egen receiver-origin; de har inte öppnats ytterligare.
+The receiver does not import MBL's API client, sign-in or admin UI. Only media
+URLs that are already signed are handed over in the ordinary Cast LOAD, and the
+receiver token is limited to one companion session. The stream routes' existing
+capability/ACL checks and CORS also apply to the receiver's origin.
 
-## Bygg och paketera
+## Building and packaging
 
-Från repositoryroten:
+From the repository root:
 
 ```sh
 XDG_RUNTIME_DIR=/tmp pnpm -C web build
 node web/scripts/package-cast-receiver.mjs /tmp/mbl-cast-receiver
 ```
 
-Paketet innehåller `/cast-receiver/index.html` och enbart dess beroenden under
-`/assets/`. Servera paketets rot; flytta inte bara HTML-filen. Samma receiversida
-ingår i MBL-serverns inbäddade webbbygge efter serverombyggnad. HTML ska använda
-`Cache-Control: no-cache`; hashade assets kan vara immutable. Receiversidan
-undantas från PWA:s app-shell-cache. Vite target `chrome80` undviker ny syntax
-som äldre Cast-runtime inte kan parsa.
-
-## Registrering och testhosting
-
-1. Logga in i [Google Cast SDK Developer Console](https://cast.google.com/publish/).
-   Kontoägaren ansvarar för registrering och eventuell registreringsavgift.
-2. Registrera en **Custom Receiver** med den exakta receiver-URL:en. För
-   registrerade utvecklingsenheter tillåter Google HTTP under utveckling.
-   Ett möjligt LAN-testmål efter installation är
-   `http://192.168.68.147:8420/cast-receiver/index.html`.
-   Den gamla installerade binären innehåller inte automatiskt denna sida.
-3. Registrera Bedroom display och Bedroom TV som testenheter enligt Googles
-   anvisningar. Android TV använder Cast-programvarans serienummer. Spara inte
-   serienummer eller kontouppgifter i Git. Följ konsolens instruktioner om
-   omstart/aktivering innan första försöket.
-4. För publik distribution krävs stabil HTTPS-hosting och betrott certifikat.
-   Ett självsignerat certifikat på Pi:n blir inte betrott på TV:n genom att
-   användaren accepterar det i sin vanliga webbläsare. HTTP-devhosting är
-   endast för det lokala registrerade testet; inte publik produktion.
-5. Kopiera app-ID:t till Administration → Serverinställningar → Cast receiver
-   application (advanced). Detta är en lokal webbläsarinställning, inte en
-   hårdvarumodell. Koppla från Cast före byte; knappen laddar om sidan.
-   För leverans till alla användare bygg med `VITE_MBL_CAST_APP_ID=<app-ID>`.
-6. Standardreceiver kan väljas uttryckligen som kompatibilitetsläge. Den ger
-   inte MBL-rapporten och får 720p30-fallback. MBL gör inget dolt byte tillbaka
-   om custom-appen inte kan startas. Ett appbyte kräver ny anslutning.
-
-Registrering/publicering i Googles konsol utfördes inte av denna kodändring.
-Ingen automatiskt vald hög profil kan fysiskt verifieras innan stegen ovan är klara.
-
-## Fysisk acceptans (återstår)
-
-Kör samma källfil på båda enheterna; spara separata loggar med enhetsnamn och
-byggidentitet. Bekräfta först att `receiver.application` visar custom-app-ID,
-sedan `receiver.profile` med `source: receiver-probe` före `server.negotiate`.
-
-- Bedroom display: Auto ska stanna inom den rapporterade 720p-kombinationen.
-- Bedroom TV: kompatibel högre kombination ska väljas utan modellval.
-- Prova Auto och 2 Mbps från noll och sparad position. Kontrollera bildrörelse,
-  ljud/bildsynk, undertexter, paus från mottagaren och nästa avsnitt.
-- Byt mottagare under förberedelse och efter anslutning; tidigare profil/svar
-  får inte användas på den nya. Prova nekad/utebliven capability-kanal.
-- Logga demux-/decode-felkoder, faktisk bitrate och buffring. Positiv probing
-  är inte acceptans av själva mediet. Auto-felet är inte löst förrän fysisk
-  uppspelning och korrekt serverutdata verifierats.
-- P4:s adaptiva flernivåstege för nya profiler är fortfarande separat arbete.
-
-## Primärkällor
-
-- [Google: Custom Receiver](https://developers.google.com/cast/docs/web_receiver/basic)
-- [Google: CastReceiverContext och canDisplayType](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.CastReceiverContext)
-- [Google: registrering och utvecklingsenheter](https://developers.google.com/cast/docs/registration)
-- [Google: receiverhändelser](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.events)
-
-## Lokal verifiering 2026-11-13
-
-269 webbtester, TypeScript, produktionsbygge och bundle-budget 147,47 KB gzip
-passerade. Sex serverintegrationstester passerade, inklusive receiversidans
-HTML, oautentiserade åtkomst och no-cache-header. Receiverpaketet skapades med
-tre assetberoenden. Inga fysiska mottagarresultat ingår i dessa kontroller.
+The package contains `/cast-receiver/index.html` and only its dependencies under
+`/assets/`. Serve the package root; do not move just the HTML file. The same
+page is part of the server's embedded web build. The HTML must be served with
+`Cache-Control: no-cache`; hashed assets can be immutable. The receiver page is
+left out of the PWA's app-shell cache. Vite target `chrome80` avoids syntax that
+older Cast runtimes cannot parse.
 
 ## Shared hosting (default since 1.3.8)
 
-The default Cast application ID (`4D0903C0`, `MBL_RECEIVER_APP_ID` in
-`web/src/utils/castReceiverConfig.ts`) is one receiver shared by every MBL installation. The
-receiver is a static page without MBL sign-in; each sender supplies its own media URLs.
+The default Cast application id (`4D0903C0`, `MBL_RECEIVER_APP_ID` in
+`web/src/utils/castReceiverConfig.ts`) is one receiver shared by every MBL
+installation. The receiver is a static page without MBL sign-in; each sender
+supplies its own media URLs. A browser that saved the old test id `422EE6A6` is
+moved to the new one.
 
-- `.github/workflows/cast-receiver.yml` builds the web app, packages the receiver with
-  `node web/scripts/package-cast-receiver.mjs _site --relative` and deploys it to GitHub Pages when
-  receiver files change on `main`, and on manual dispatch. GitHub Pages must use **GitHub
-  Actions** as its source. Release tags are not a trigger: they are created with the release
-  workflow's token, which cannot start other workflows.
-- The receiver URL registered in the Cast Developer Console must be
-  `https://msorenss.github.io/mbl/cast-receiver/index.html`, and the application must be published
-  for unregistered devices to start it.
-- Every MBL version in use loads the same receiver page. Keep the capability and telemetry
-  messages backwards compatible, or bump their schema version.
-- A self-hosted receiver is still possible: register your own application ID and enter it under
-  Server Settings, or build with `VITE_MBL_CAST_APP_ID`.
+- `.github/workflows/cast-receiver.yml` builds the web app, packages the
+  receiver with `node web/scripts/package-cast-receiver.mjs _site --relative`
+  and deploys it to GitHub Pages when receiver files change on `main`, and on
+  manual dispatch. GitHub Pages must use **GitHub Actions** as its source.
+  Release tags are not a trigger: they are created with the release workflow's
+  token, which cannot start other workflows.
+- The receiver URL registered in the Cast Developer Console is
+  `https://msorenss.github.io/mbl/cast-receiver/index.html`, and the application
+  is published so unregistered devices can start it.
+- Every MBL version in use loads the same receiver page. Keep the capability,
+  telemetry and companion messages backwards compatible, or bump their schema
+  version.
+
+## Your own receiver
+
+1. Sign in to the [Google Cast SDK Developer Console](https://cast.google.com/publish/)
+   (the account owner pays any registration fee).
+2. Register a **Custom Receiver** with the exact receiver URL. Google allows
+   HTTP for registered development devices, for example
+   `http://<server>:8420/cast-receiver/index.html`.
+3. Register your test devices as described by Google (Android TV uses the Cast
+   software's serial number). Do not keep serial numbers or account details in
+   Git. Restart the devices as the console tells you.
+4. Public use needs stable HTTPS hosting with a trusted certificate. A
+   self-signed certificate is not trusted by the TV because you accepted it in
+   your browser.
+5. Enter the app id under **Administration → Server settings → Cast receiver
+   application (advanced)**. It is a setting in this browser. Disconnect Cast
+   before changing it; the button reloads the page. To ship it to everyone,
+   build with `VITE_MBL_CAST_APP_ID=<app id>`.
+6. The Default Media Receiver (`CC1AD845`) can be chosen as a compatibility
+   mode. It sends no MBL report and gets the 720p30 fallback. MBL does not
+   switch back silently if the chosen app cannot start.
+
+## Physical acceptance
+
+Play the same file on each device and save separate logs with the device name
+and build. First check that `receiver.application` shows the custom app id, then
+`receiver.profile` with `source: receiver-probe` before `server.negotiate`.
+
+- Bedroom display (Nest Hub): Auto must stay within the reported 720p
+  combination. Verified 2026-11-17 with 1.3.8: `nest-hub` profile, default
+  subtitle and audio track, subtitle style changes while casting.
+- Bedroom TV (Chromecast with Google TV): a higher compatible combination must
+  be picked without a model choice. On a Raspberry Pi the server still caps
+  Cast at 720p.
+- Try Auto and 2 Mbps from zero and from a saved position. Check motion,
+  audio/video sync, subtitles, pausing from the receiver and the next episode.
+- Change receiver while preparing and after connecting; the previous profile
+  and answers must not be reused. Try a refused or missing capability channel.
+- Log demux/decode error codes, the actual bitrate and buffering. Positive
+  probing is not acceptance of the media itself.
+
+## Primary sources
+
+- [Google: Custom Receiver](https://developers.google.com/cast/docs/web_receiver/basic)
+- [Google: CastReceiverContext and canDisplayType](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.CastReceiverContext)
+- [Google: registration and development devices](https://developers.google.com/cast/docs/registration)
+- [Google: receiver events](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.events)

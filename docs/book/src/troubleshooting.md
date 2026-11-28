@@ -15,6 +15,11 @@ sudo journalctl -u mbl -p err..warning
 cat /var/lib/mbl/logs/mbl.log
 ```
 
+**Administration → Diagnostic logs** shows the server's latest events (the last
+1,000 since it started), the browser's API and playback errors and the Cast
+events of the current tab, with filters, search and **Copy** as JSON. It shows no
+request headers or query strings.
+
 ## Common Diagnostic Scenarios
 
 ### 1. Transcoding Fails or Falls Back to Software
