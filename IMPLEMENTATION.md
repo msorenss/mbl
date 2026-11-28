@@ -807,7 +807,7 @@ See PLAN.md §5. Create a crate **only when the first task that needs it starts*
   - Auto frame rate (AFR) refresh-rate matching (23.976, 24, 50, 59.94, 60 Hz) and dynamic range matching (HDR10/DV).
   - Audio passthrough over HDMI eARC: Dolby TrueHD, DTS-HD MA, Dolby Digital Plus (EAC3) with Atmos, and DTS.
   - Google TV / Android TV home screen integration: "Watch Next" / "Play Next" channel recommendations and voice search integration.
-- [ ] **M11.3 Meta Quest (Oculus) VR Cinema & Spatial Media App (Quest 2, 3, Pro):**
+- [ ] **M11.3 Meta Quest (Oculus) VR Cinema & Spatial Media App (Quest 2, 3, Pro):** plan in [docs/plans/quest-client.md](docs/plans/quest-client.md) (phases Q0–Q5, building on the MBL-Android repository).
   - Immersive virtual cinema powered by OpenXR:
     - Environments: Grand Virtual Cinema, Cozy Living Room, Void Space, and Mixed Reality (MR) Passthrough (place a floating giant IMAX screen anywhere in your physical room).
     - Real-time screen adjustments: curved display curvature, screen distance, scale, tilt, and realistic light bounce onto virtual theater surfaces.
