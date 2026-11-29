@@ -63,11 +63,25 @@ async fn live_relay_serves_real_browser_media_and_revokes_capabilities_on_releas
     let playlist = String::from_utf8(read(&app, url).await).unwrap();
     assert!(playlist.contains("#EXTINF:"));
     assert!(services.playback.playback_active(), "idle analysis must yield to live encoding");
-    let head =
-        app.router.clone().oneshot(Request::head(url).body(Body::empty()).unwrap()).await.unwrap();
-    assert_eq!(head.status(), StatusCode::OK);
-    assert_eq!(head.headers()["content-length"].to_str().unwrap(), playlist.len().to_string());
-    assert!(head.into_body().collect().await.unwrap().to_bytes().is_empty());
+    // A live playlist grows when FFmpeg finishes a segment, which can happen between two
+    // requests; HEAD must report the length a GET at the same moment returns.
+    let mut matched = false;
+    for _ in 0..5 {
+        let head = app
+            .router
+            .clone()
+            .oneshot(Request::head(url).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(head.status(), StatusCode::OK);
+        let length = head.headers()["content-length"].to_str().unwrap().to_owned();
+        assert!(head.into_body().collect().await.unwrap().to_bytes().is_empty());
+        if length == read(&app, url).await.len().to_string() {
+            matched = true;
+            break;
+        }
+    }
+    assert!(matched, "HEAD content-length never matched the playlist a GET returned");
     let segment = playlist.lines().find(|s| s.starts_with("seg_")).unwrap();
     let base = url.trim_end_matches("index.m3u8");
     let mut media = read(&app, &format!("{base}init.mp4")).await;
