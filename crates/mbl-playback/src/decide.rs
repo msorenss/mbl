@@ -349,21 +349,23 @@ pub fn decide(media: &MediaInfo, profile: &DeviceProfile, ctx: &DecisionContext)
                 && let Some(hw) = &ctx.hw
                 && !hw.can_tonemap
             {
+                // The video is still converted, only without tone mapping: the colours look
+                // pale on an SDR screen, but it plays. This is not a capacity problem.
                 if matches!(
                     hw.backend.as_str(),
-                    "piDrmDecode" | "v4l2m2m" | "pi5" | "pi4" | "genericArm"
+                    "piDrmDecode" | "piDrmHevc" | "v4l2m2m" | "pi5" | "pi4" | "genericArm"
                 ) {
                     reasons.push(Reason::Other(
-                        "Software HDR tone mapping is disabled on Raspberry Pi profiles".into(),
+                        "Software HDR tone mapping is disabled on Raspberry Pi profiles; \
+                         HDR is converted without it, so colours can look pale"
+                            .into(),
                     ));
                 } else {
                     reasons.push(Reason::Other(format!(
-                        "Hardware backend '{}' does not support HDR tone mapping",
+                        "Hardware backend '{}' does not support HDR tone mapping; \
+                         HDR is converted without it, so colours can look pale",
                         hw.backend
                     )));
-                }
-                if !reasons.contains(&Reason::NoTranscodeCapacity) {
-                    reasons.push(Reason::NoTranscodeCapacity);
                 }
             }
             let target_codec = pick_video_transcode_codec(profile, ctx);

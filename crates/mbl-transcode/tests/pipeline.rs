@@ -760,6 +760,27 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
     assert!(pi5_args.windows(2).any(|w| w == ["-hwaccel", "drm"]));
     assert!(pi5_args.windows(2).any(|w| w == ["-c:v", "libx264"]));
 
+    // HEVC sources on a Pi 5: DRM frames downloaded as 8-bit NV12, then a bilinear scale.
+    let pi5_hevc = Pipeline { backend: Backend::PiDrmHevc, ..pi4.clone() };
+    let pi5_hevc_args = args_to_strings(&pi5_hevc, &caps);
+    assert!(pi5_hevc_args.windows(2).any(|w| w == ["-hwaccel_output_format", "drm_prime"]));
+    assert!(pi5_hevc_args.windows(2).any(|w| w == ["-c:v", "libx264"]));
+    assert!(pi5_hevc_args.iter().any(|a| a.starts_with("hwdownload,format=nv12,")
+        && a.contains("scale=w=1280:h=-2:flags=bilinear")));
+    let hevc_tonemap = Pipeline {
+        video: VideoOp::Encode {
+            bounds: None,
+            max_frame_rate: None,
+            codec: VideoCodec::H264,
+            width: Some(1280),
+            max_bitrate: 4_000_000,
+            deinterlace: false,
+            tonemap: true,
+        },
+        ..pi5_hevc.clone()
+    };
+    assert!(build_args(&hevc_tonemap, &caps).is_err());
+
     // M4.8: Windows D3D11VA + AMF
     let amf = Pipeline { backend: Backend::D3d11Amf, ..pi4.clone() };
     let amf_args = args_to_strings(&amf, &caps);

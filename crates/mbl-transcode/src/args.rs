@@ -169,6 +169,10 @@ fn push_input_hwaccel(args: &mut Vec<OsString>, backend: Backend) {
         Backend::PiDrmDecode => {
             push_pair(args, "-hwaccel", "drm");
         }
+        Backend::PiDrmHevc => {
+            push_pair(args, "-hwaccel", "drm");
+            push_pair(args, "-hwaccel_output_format", "drm_prime");
+        }
         Backend::D3d11Amf => {
             push_pair(args, "-hwaccel", "d3d11va");
         }
@@ -268,6 +272,9 @@ fn build_abr_ladder_args(
             }
         }
         _ => {
+            if p.backend == Backend::PiDrmHevc {
+                pre_filters.push(PI_HEVC_DOWNLOAD.to_owned());
+            }
             if deinterlace {
                 pre_filters.push("yadif=mode=send_frame:parity=auto:deint=all".to_owned());
             }
@@ -432,7 +439,9 @@ fn validate_pipeline(p: &Pipeline, caps: &FfmpegCaps) -> Result<()> {
                 "v4l2m2m backend only supports H.264 video encoding".into(),
             ));
         }
-        if p.backend == Backend::PiDrmDecode && *codec != VideoCodec::H264 {
+        if matches!(p.backend, Backend::PiDrmDecode | Backend::PiDrmHevc)
+            && *codec != VideoCodec::H264
+        {
             return Err(Error::Validation(
                 "piDrmDecode backend only supports software H.264 video encoding on Pi 5".into(),
             ));
@@ -466,6 +475,9 @@ fn bounded_scale(w: u32, h: u32) -> String {
         r"scale=w=max(2\,trunc(min(iw*sar\,min({w}\,{h}*dar))/2)*2):h=max(2\,trunc(ow/dar/2)*2),setsar=1"
     )
 }
+
+/// Frames from the Pi's HEVC decoder (`PiDrmHevc`), downloaded as 8-bit NV12.
+const PI_HEVC_DOWNLOAD: &str = "hwdownload,format=nv12";
 
 fn software_tonemap_chain() -> String {
     "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
@@ -569,7 +581,14 @@ fn build_video_filter_chain_for_backend(
                 ));
             }
         }
-        Backend::Software | Backend::V4l2m2m | Backend::PiDrmDecode | Backend::D3d11Amf => {
+        Backend::Software
+        | Backend::V4l2m2m
+        | Backend::PiDrmDecode
+        | Backend::PiDrmHevc
+        | Backend::D3d11Amf => {
+            if backend == Backend::PiDrmHevc {
+                filters.push(PI_HEVC_DOWNLOAD.to_owned());
+            }
             if deinterlace {
                 filters.push("yadif=mode=send_frame:parity=auto:deint=all".to_owned());
             }
@@ -577,7 +596,12 @@ fn build_video_filter_chain_for_backend(
                 filters.push(software_tonemap_chain());
             }
             if let Some(w) = width {
-                filters.push(format!("scale=w={w}:h=-2"));
+                // Bilinear is enough when shrinking 4K for the Pi and saves a quarter of the time.
+                if backend == Backend::PiDrmHevc {
+                    filters.push(format!("scale=w={w}:h=-2:flags=bilinear"));
+                } else {
+                    filters.push(format!("scale=w={w}:h=-2"));
+                }
             }
             if let Some((input_path, sub_index)) = burn_text {
                 let escaped = escape_filter_path(input_path)?;
@@ -626,6 +650,9 @@ fn build_burn_image_graph(
         _ => {
             tail.push_str(",format=yuv420p[vout]");
             let mut pre = Vec::new();
+            if backend == Backend::PiDrmHevc {
+                pre.push(PI_HEVC_DOWNLOAD.to_owned());
+            }
             if deinterlace {
                 pre.push("yadif=mode=send_frame:parity=auto:deint=all".to_owned());
             }
@@ -653,7 +680,7 @@ fn push_video_encoder(
 ) {
     let bufsize = max_bitrate.saturating_mul(2);
     match backend {
-        Backend::Software | Backend::PiDrmDecode => {
+        Backend::Software | Backend::PiDrmDecode | Backend::PiDrmHevc => {
             push_software_video_encoder(args, codec, max_bitrate, segment_secs, caps);
             return;
         }

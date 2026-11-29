@@ -8,10 +8,10 @@ install it with apt, which also installs FFmpeg:
 
 ```bash
 # x86_64:
-sudo apt install ./mbl_1.4.3-1_amd64.deb
+sudo apt install ./mbl_1.4.4-1_amd64.deb
 
 # ARM64 (Raspberry Pi 5 and similar):
-sudo apt install ./mbl_1.4.3-1_arm64.deb
+sudo apt install ./mbl_1.4.4-1_arm64.deb
 ```
 
 Upgrading works the same way with a newer package; the database is migrated

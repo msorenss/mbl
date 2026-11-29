@@ -85,6 +85,13 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-11-29 — HDR10 HEVC conversion on the Pi (for 1.4.5)
+- From the Android 0.2.3 known issue ("some HDR10 HEVC titles fail to start … the server times out preparing the conversion"). Measured on the Pi with a 12 s 4K HDR10 HEVC clip and the server's real FFmpeg arguments: `-hwaccel drm` with FFmpeg's own 10-bit SAND conversion plus a bicubic scale to 1280 px ran at 0.88× real time (first segment 7.6 s); with `-hwaccel_output_format drm_prime`, `hwdownload,format=nv12` and `scale=…:flags=bilinear` it runs at 1.19× (first segment 5.8 s). Frames checked against a software decode (same picture, PSNR ~32 dB from the 8-bit download).
+- New `Backend::PiDrmHevc` (`mbl-transcode`), chosen by `playback::pipeline_backend` when the backend is `PiDrmDecode`, the video is encoded and the source is HEVC (the Pi 5 has no H.264 decoder, so H.264 sources keep `PiDrmDecode`). Applied in the plain, burn-in and ladder filter graphs; the session's software fallback still applies if the hardware path fails early.
+- `decide.rs`: HDR on a backend without tone mapping no longer adds `Reason::NoTranscodeCapacity`; the reason text says colours can look pale. `is_refused()` is only used by tests.
+- Windows server checked through the API as the non-admin user `test` (1.4.4, RTX 4060, Gyan FFmpeg 9.1 essentials): `canTonemap: false` because that build has no `tonemap_cuda`, libplacebo or OpenCL (it has `zscale`). Eight HDR/DV titles (incl. 4K DV8 TrueHD) start in 2–3 s with the Android-like profile, so no timeout there, but they are converted without tone mapping (pale colours). A zscale tone map after `scale_cuda` + `hwdownload` would fix that; not done (cannot be tested here without an NVIDIA GPU).
+- Tests: `pipeline.rs` (PiDrmHevc args, tone mapping refused), `playback.rs::pi_hevc_encodes_download_decoded_frames`, decide case 72; 127 tests in mbl-transcode/mbl-playback/mbl-service, Clippy `-D warnings`. Not installed on the Pi or tried from the Android app yet.
+
 ### 2026-11-27 — Release v1.4.4
 - Updated workspace, OpenAPI and Windows packaging versions. The GitHub Release workflow verifies main CI and publishes the server packages.
 

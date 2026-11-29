@@ -199,6 +199,10 @@ pub enum Backend {
     Nvenc,
     V4l2m2m,
     PiDrmDecode,
+    /// `PiDrmDecode` for an HEVC source: the Pi's HEVC block decodes into DRM frames, which are
+    /// downloaded as 8-bit NV12. Letting FFmpeg convert 10-bit SAND frames itself cost a 4K HDR10
+    /// title so much time that the first segment was not ready in time.
+    PiDrmHevc,
     D3d11Amf,
 }
 
@@ -211,6 +215,7 @@ impl Backend {
             Self::Nvenc => "nvenc",
             Self::V4l2m2m => "v4l2m2m",
             Self::PiDrmDecode => "piDrmDecode",
+            Self::PiDrmHevc => "piDrmHevc",
             Self::D3d11Amf => "d3d11Amf",
         }
     }
@@ -222,7 +227,7 @@ impl Backend {
 
     /// True for Raspberry Pi specific backends where software tone mapping and ABR ladders are disabled.
     pub const fn is_pi(self) -> bool {
-        matches!(self, Self::V4l2m2m | Self::PiDrmDecode)
+        matches!(self, Self::V4l2m2m | Self::PiDrmDecode | Self::PiDrmHevc)
     }
 }
 
@@ -237,6 +242,7 @@ impl FromStr for Backend {
             "nvenc" | "Nvenc" | "cuda" => Ok(Self::Nvenc),
             "v4l2m2m" | "V4l2m2m" => Ok(Self::V4l2m2m),
             "piDrmDecode" | "PiDrmDecode" | "pi_drm_decode" => Ok(Self::PiDrmDecode),
+            "piDrmHevc" | "PiDrmHevc" | "pi_drm_hevc" => Ok(Self::PiDrmHevc),
             "d3d11Amf" | "D3d11Amf" | "d3d11_amf" | "amf" => Ok(Self::D3d11Amf),
             other => Err(Error::Validation(format!("unknown transcode backend '{other}'"))),
         }

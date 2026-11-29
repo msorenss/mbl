@@ -911,7 +911,7 @@ fn edge_cases_and_constraints_matrix() {
     );
 
     // Case 72 (M4.10): HDR10 on Firefox when running on a Pi 5 profile (`piDrmDecode`, `can_tonemap: false`)
-    // explains that software HDR tone mapping is disabled on Raspberry Pi profiles and marks refused.
+    // explains that software HDR tone mapping is disabled on Raspberry Pi profiles; it still converts.
     let pi_hdr = decide(
         &hdr_mkv,
         &firefox,
@@ -925,10 +925,14 @@ fn edge_cases_and_constraints_matrix() {
             ..Default::default()
         },
     );
-    assert!(pi_hdr.is_refused());
-    assert!(pi_hdr.reasons.contains(&Reason::Other(
-        "Software HDR tone mapping is disabled on Raspberry Pi profiles".into()
-    )));
+    assert!(!pi_hdr.is_refused(), "HDR is still converted, only without tone mapping");
+    assert!(
+        pi_hdr.reasons.contains(&Reason::Other(
+            "Software HDR tone mapping is disabled on Raspberry Pi profiles; \
+         HDR is converted without it, so colours can look pale"
+                .into()
+        ))
+    );
 
     // Case 73 (M4.14): Remote playback (WAN / Tailnet) prefers AV1 or HEVC when supported by both
     // the client profile and hardware encoder, whereas LAN prefers H.264.

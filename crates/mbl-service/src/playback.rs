@@ -1424,6 +1424,8 @@ impl PlaybackService {
         let input_utf8 = Utf8PathBuf::from_path_buf(self.stream.media_input(verified_path).await?)
             .map_err(|_| Error::Validation("media path is not valid UTF-8".into()))?;
 
+        let backend =
+            pipeline_backend(selected_backend, &video_op, video_stream.map(|v| v.codec.as_str()));
         let pipeline = Pipeline {
             input: input_utf8,
             start_ms: initial_start_ms,
@@ -1436,7 +1438,7 @@ impl PlaybackService {
                 start_number: initial_seg,
                 renditions,
             },
-            backend: selected_backend,
+            backend,
         };
 
         let eff_duration = if duration_ms == 0 { 6_000 } else { duration_ms };
@@ -1779,6 +1781,20 @@ fn cast_encode_bounds(backend: Backend, width: u32, height: u32) -> (u32, u32) {
     if slow_encoder(backend) { (width.min(1280), height.min(720)) } else { (width, height) }
 }
 
+/// The Pi decodes HEVC in hardware; for an encode of an HEVC source its frames are downloaded
+/// as 8-bit NV12 (`PiDrmHevc`), which a 4K HDR10 title needs to start in time. Other sources
+/// and other backends are unchanged.
+fn pipeline_backend(backend: Backend, video: &VideoOp, source_codec: Option<&str>) -> Backend {
+    if backend == Backend::PiDrmDecode
+        && matches!(video, VideoOp::Encode { .. })
+        && source_codec.is_some_and(|c| c.eq_ignore_ascii_case("hevc"))
+    {
+        Backend::PiDrmHevc
+    } else {
+        backend
+    }
+}
+
 /// No GPU encoder: a Raspberry Pi's backends, or software encoding on ARM.
 fn slow_encoder(backend: Backend) -> bool {
     !backend.is_gpu() && (backend.is_pi() || !cfg!(target_arch = "x86_64"))
@@ -1809,6 +1825,7 @@ mod cast_profile_tests {
     #[test]
     fn cast_encodes_at_most_720p_without_a_gpu_encoder_on_a_pi() {
         assert_eq!(cast_encode_bounds(Backend::PiDrmDecode, 1920, 1080), (1280, 720));
+        assert_eq!(cast_encode_bounds(Backend::PiDrmHevc, 1920, 1080), (1280, 720));
         assert_eq!(cast_encode_bounds(Backend::V4l2m2m, 1920, 1080), (1280, 720));
         assert_eq!(cast_encode_bounds(Backend::Nvenc, 1920, 1080), (1920, 1080));
         assert_eq!(cast_encode_bounds(Backend::PiDrmDecode, 1280, 720), (1280, 720));
@@ -1834,6 +1851,24 @@ mod cast_profile_tests {
         assert!(matches!(gpu.video, StreamAction::Transcode { width: None, .. }));
         let small = slow_encoder_width(&decision, Backend::PiDrmDecode, Some(960));
         assert!(matches!(small.video, StreamAction::Transcode { width: None, .. }));
+    }
+
+    #[test]
+    fn pi_hevc_encodes_download_decoded_frames() {
+        let encode = VideoOp::Encode {
+            codec: VideoCodec::H264,
+            width: Some(1280),
+            max_bitrate: 4_000_000,
+            max_frame_rate: None,
+            bounds: None,
+            deinterlace: false,
+            tonemap: false,
+        };
+        let pi = Backend::PiDrmDecode;
+        assert_eq!(pipeline_backend(pi, &encode, Some("hevc")), Backend::PiDrmHevc);
+        assert_eq!(pipeline_backend(pi, &encode, Some("h264")), pi);
+        assert_eq!(pipeline_backend(pi, &VideoOp::CopyHevc, Some("hevc")), pi);
+        assert_eq!(pipeline_backend(Backend::Nvenc, &encode, Some("hevc")), Backend::Nvenc);
     }
 
     #[test]
