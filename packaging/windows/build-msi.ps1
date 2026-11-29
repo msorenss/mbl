@@ -1,6 +1,6 @@
 # PowerShell script to build MBL Media Server WiX MSI installer
 param(
-    [string]$Version = "1.4.4",
+    [string]$Version = "1.4.5",
     [string]$OutputDir = "staging",
     [string]$BinDir = "target\release"
 )

@@ -24,7 +24,7 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.4.4
+Current release: v1.4.5
 
 This patch fixes 720p offline downloads for widescreen videos whose scaled width or height would otherwise be odd. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 

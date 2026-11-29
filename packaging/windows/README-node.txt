@@ -1,4 +1,4 @@
-MBL Storage Node for Windows (v1.4.4)
+MBL Storage Node for Windows (v1.4.5)
 ======================================
 
 mbl-node shares media folders on this PC with your MBL server. The server lists them as

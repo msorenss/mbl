@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.4.5] - 2026-11-29
+
+### Changed
+- The documentation is in English throughout and up to date: new handbook chapters for libraries, the AI assistant, speech and voices, linked servers, users and requests, and corrected installation chapters.
+
 ### Fixed
 - HDR10 HEVC titles converted for a device without HDR (for example the Android app 0.2.3 on a phone without an HDR screen) could fail on a Raspberry Pi with "timed out preparing playback media": decoding and shrinking a 4K 10-bit picture ran slower than real time. The Pi now hands the hardware decoder's frames over as 8-bit and scales them with a cheaper filter; a 4K HDR10 test clip converts at 1.2× real time instead of 0.9×, and its first segment is ready in 6 s instead of 8 s.
 - The playback reasons for HDR on a server without tone mapping said "the server has no free transcode capacity" although the title was converted. They now say that HDR is converted without tone mapping and colours can look pale.
