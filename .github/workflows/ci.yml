@@ -59,14 +59,27 @@ jobs:
       - name: Install FFmpeg
         shell: pwsh
         run: |
-          choco install ffmpeg --yes --no-progress
-          if ($LASTEXITCODE -ne 0) { throw "FFmpeg installation failed" }
-          # Own the real encoder process, rather than Chocolatey's launcher.
-          $ffmpegTools = Join-Path $env:ChocolateyInstall 'lib\ffmpeg\tools'
-          $ffmpegBinary = Get-ChildItem $ffmpegTools -Filter ffmpeg.exe -File -Recurse |
+          # The same Gyan essentials build the Windows packages ship (packaging/windows/build-msi.ps1).
+          # Downloaded directly, with retries: Chocolatey's feed timing out (504) failed whole CI runs.
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-essentials.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'ffmpeg'
+          $url = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+          for ($attempt = 1; $attempt -le 5; $attempt++) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile $zip -TimeoutSec 300
+              Expand-Archive -Path $zip -DestinationPath $dir -Force
+              break
+            } catch {
+              if ($attempt -eq 5) { throw "FFmpeg download failed: $_" }
+              Write-Host "FFmpeg download attempt $attempt failed: $_; retrying"
+              Start-Sleep -Seconds (15 * $attempt)
+            }
+          }
+          $ffmpegBinary = Get-ChildItem $dir -Filter ffmpeg.exe -File -Recurse |
             Where-Object { Test-Path (Join-Path $_.DirectoryName 'ffprobe.exe') } |
             Select-Object -First 1
-          if (-not $ffmpegBinary) { throw "Installed FFmpeg binaries were not found" }
+          if (-not $ffmpegBinary) { throw "Downloaded FFmpeg binaries were not found" }
+          & $ffmpegBinary.FullName -hide_banner -version | Select-Object -First 1
           $ffmpegBinary.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - uses: dtolnay/rust-toolchain@master
         with:
