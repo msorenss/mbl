@@ -215,6 +215,36 @@ Changes in order of expected effect:
      source. "Done" means the list reaches an agreed share, not that the API
      answers.
 
+## 3b. P2 design: installation and admin (2026-11-30)
+
+- **Package:** a `.zip` (crate `zip` 9 with `deflate-flate2` only) holding `mbl-plugin.toml`, the `.wasm` file and optionally `README.md`, `LICENSE` and `icon.png`. Unpacking is capped at 64 entries, 40 MiB in total and a 100:1 compression ratio. Only plain files with relative names, no `..` and no links are accepted. The package goes into `<data>/plugins/<id>/<version>.partial/`, is loaded and test-instantiated there, and is then renamed to `<version>/`; finally `active` is written atomically (temp file and rename). The previous version folder is kept for rollback; older ones are removed, so at most two versions are kept.
+- **Repository:** `manifest.json` at an `https` URL (fetched with the same public-HTTP rules), at most 1 MiB:
+  `{"name", "publicKey"?, "plugins": [{"id", "name", "description", "versions": [{"version", "abi", "minMbl", "url", "sha256", "signature"?, "changelog"?, "published"}]}]}`.
+  - The download must match `sha256`.
+  - If the repository has a `publicKey` (minisign, Ed25519; crate `minisign-verify`), every version must have a valid `signature` over the zip.
+  - Repositories are stored in `settings` (`plugin_repositories`); none are enabled by default.
+  - Download URLs must be https and public.
+- **Approval:** installing shows the manifest's capabilities and `hosts`. The admin approves them, and they are stored in `plugin_configs.settings` under `_approved` (`{version, hosts, capabilities}`). An update that adds hosts or capabilities is downloaded and staged but not activated until the admin approves the difference. A plugin whose approval does not cover its manifest is not loaded.
+- **Settings:** the existing `plugin_configs` row per plugin id (`enabled`, `settings`). Values are validated against the manifest's settings schema (types, `required`, `enum`, string length; a small validator, not a full JSON Schema). Properties marked `secret` are never returned by the API; the answer gives `"<set>"`, and sending `null` removes the value.
+- **External plugins:** added by the admin with an id, base URL, token and capabilities (the manifest is entered in the form or fetched from `GET {base}/v1/manifest`). The token is a secret setting.
+- **REST** (admin, LAN/tailnet guard like other admin routes):
+  - `GET /api/v1/plugin-host/plugins` (installed, with status and health);
+  - `POST /api/v1/plugin-host/plugins` (install from repository `{repository, id, version}` or upload as a raw zip body);
+  - `POST …/{id}/approve`, `PATCH …/{id}/settings`, `POST …/{id}/enable|disable`, `POST …/{id}/rollback`, `DELETE …/{id}`;
+  - `GET/PUT /api/v1/plugin-host/repositories`, `GET /api/v1/plugin-host/catalog` (merged repository listings with installed/update flags), `POST /api/v1/plugin-host/check-updates`;
+  - `/api/v1/plugin-host/*` keeps the old `/api/v1/plugins` (built-in WebDrama/demo feeds) working until P3 moves WebDrama.
+- **MCP:** `list_installed_plugins` (read); `install_plugin`, `update_plugin` and `remove_plugin` (admin, `dry_run` shows capabilities/hosts, `confirm: true` required). Settings, upload and repositories go in `EXCLUSIONS.toml` (secrets and file bodies).
+- **Updates:** a daily check of every repository; available updates show in the admin view. Automatic installation only for plugins where the admin turned it on, and only when the approval covers the new version.
+- **Web:** `pages/admin/Plugins.tsx` (lazy):
+  - installed list with health and pause reason, enable/disable, settings, rollback, remove;
+  - a catalogue tab;
+  - a repositories tab;
+  - an upload button;
+  - the approval dialog;
+  - `PluginSettingsForm.tsx` draws string/number/integer/boolean/enum fields from the schema, with `title`/`description` and secret fields as password inputs.
+  - New texts get rows in `uiPhrases.ts`.
+- **Tests:** a fake repository (axum) with signed and unsigned packages; zip-bomb, link and `..` entries refused; checksum and signature failures; staging failure keeps the old version; rollback; approval of an extended `hosts` list; secret masking; MCP dry-run.
+
 ## 4. Documentation
 
 - `docs/plugins/`, a separate mdBook section or chapters in the handbook:
