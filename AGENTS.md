@@ -4,7 +4,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ---
 ## 1. Current status (quick overview)
 - Current work:
-  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the plugin system for 1.5.0 (P0 done, P1 next; [plan](docs/plans/plugins-and-webdrama.md)) and the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
+  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the plugin system for 1.5.0 (P0–P1 done, P2 next; [plan](docs/plans/plugins-and-webdrama.md)) and the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
   - Open items that wait for the user: linked servers M5 and trying linked servers Pi↔Windows, Cast ABR on a GPU server (test list in [the Cast runbook](docs/audits/cast-runbook.md)), web push for movie night, grey "Missing" rows, orphaned cache files, Hailo-8 and HailoRT 5.5.0 (with Frigate). The full list is [remaining-work.md](docs/audits/remaining-work.md).
   - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 are implemented ([plan](docs/plans/cast-device-profiles.md)). The Pi encodes at most 720p for Cast and 1280 px wide otherwise when it must re-encode.
   - AI: built-in assistant (A0–A5) with Claude/OpenAI-compatible/Ollama/Hailo-Ollama/agent programs, the co-watching companion (starts with playback), Piper voices, Whisper and Qwen2-VL on the Hailo-10H. NPU use backs off after failures so Frigate keeps the board.
@@ -84,6 +84,33 @@ When a milestone is complete and the relevant checks are green:
 ---
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
+
+### 2026-11-30 — Plugin system P1: runtime (for 1.5.0)
+- New crate `mbl-plugins`:
+  - `PluginHost` holds loaded plugins.
+  - `load_installed(root)` reads `<root>/<id>/<version>/` with `<root>/<id>/active`. A broken package is skipped with a reason, and the folder name must equal the manifest id.
+  - `load_package` refuses an `entry` that links outside the package and a `.wasm` larger than 32 MiB, and stores its SHA-256.
+  - `add_external` registers external plugins (`POST {base}/v1/call` with Bearer, no redirects).
+  - `call`/`call_as` check the capability and call, build a `PluginRequest` and require exactly one of `ok`/`error` (4 MiB).
+- WASM (`wasm.rs`):
+  - Extism 1.41 with `default-features = false`, so Extism's own HTTP is off. No WASI and the compile cache off.
+  - Limits per call (`Limits`): 10 s timeout, 64 MiB memory (growing past it is an `oom` trap, not -1), 16 HTTP requests and 100 log lines.
+  - Host functions `mbl_http_request` (answers `{"ok": HostHttpResponse}` or `{"error": …}`; https and `hosts` only, hop-by-hop headers dropped) and `mbl_log` in `extism:host/user`.
+  - The instance is rebuilt after any failed call, and calls run in `spawn_blocking`.
+- `health.rs`: five failures in a row pause the plugin for 1 min, doubling up to 1 h. `rate_limited` pauses for `retryAfterMs` (≤24 h). `not_found`/`invalid_input`/`unsupported` do not count.
+- `mbl-service`:
+  - `plugin_http::PublicPluginHttp` checks every redirect against `hosts` and `public_url`, uses pinned public DNS, and does not return `Set-Cookie`. `online::{public_ip, public_url}` are now `pub(crate)`.
+  - `Services.plugin_host` and `Services::load_plugins`, called from `App::serve` with `<data>/plugins`.
+  - No REST/MCP yet (P2). Nothing calls plugins yet (P3).
+- Tests:
+  - 13 in `mbl-plugins`, with hand-written WAT modules using Extism's kernel imports, so no wasm32 toolchain is needed: answer, request echo, capability checks, host allowlist, HTTP budget, timeout and rebuild, memory limit, pausing, error classes, broken packages, symlink escape, installed layout, and external plugin with token.
+  - 1 in `mbl-service::plugin_http`.
+  - Clippy `-D warnings` for mbl-core/mbl-plugins/mbl-service/mbl-server; `cargo deny` all ok.
+  - Windows not checked locally (wasmtime needs CI); release binary growth not measured.
+- Pitfalls:
+  - Extism's `MemoryLimiter` budget counts growth since instantiation and traps with `oom`.
+  - A host-side "too many requests" must not use `rate_limited`, or the health policy pauses the plugin.
+  - Building wasmtime/cranelift the first time takes ~20 min on the Pi.
 
 ### 2026-11-30 — Plugin system P0: protocol and manifest (for 1.5.0)
 - Plan `docs/plans/plugins-and-webdrama.md`, including the user's decisions: MBL's own plugin system with Jellyfin's concepts, not running .NET plugins; WASM (Extism) plus external HTTP plugins; 1.5.0; a WebDrama test list of popular Korean dating shows and dramas from TMDB; SearXNG on the Pi allowed; yt-dlp/headless browser later; ratings built in first (metadata plan §5) and moved into a plugin in P6.

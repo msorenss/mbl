@@ -20,7 +20,8 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, Semaphore};
 
-use self::http::{Fetched, OnlineHttp, PublicHttp, public_url};
+use self::http::{Fetched, OnlineHttp, PublicHttp};
+pub(crate) use self::http::{public_ip, public_url};
 use crate::PluginService;
 
 const SEARCH_URL: &str = "https://api.mwmbl.org/api/v2/search/";

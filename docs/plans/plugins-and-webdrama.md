@@ -6,7 +6,7 @@ The user asked for this on 2026-11-30. There are two goals:
 2. MBL should get a real, documented plugin system, so that plugins can be
    written the way they are for Jellyfin.
 
-Status: P0 is done (2026-11-30). The protocol types are in `mbl-core::plugin_api`, the schema in `docs/plugins/plugin-api.json` (`cargo xtask plugin-schema`, checked in CI) and the author guide in `docs/book/src/plugins.md`. P1–P6 are not started. The user's decisions (2026-11-30) are in §6.
+Status: P0 and P1 are done (2026-11-30). The protocol types are in `mbl-core::plugin_api`, the schema in `docs/plugins/plugin-api.json` (`cargo xtask plugin-schema`, checked in CI), the runtime in `crates/mbl-plugins` (Extism 1.41 without its HTTP/WASI; external HTTP plugins; limits and pausing) and the author guide in `docs/book/src/plugins.md`. The server loads WASM packages from `<data folder>/plugins` at start, but nothing calls plugins yet. P2–P6 are not started. The user's decisions (2026-11-30) are in §6.
 
 ## 1. What exists today (audit)
 

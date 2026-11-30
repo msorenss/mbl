@@ -262,6 +262,7 @@ impl Server {
                 return Err(error.into());
             }
         };
+        self.services.load_plugins(self.paths.data.join("plugins").as_std_path()).await;
         let playback = spawn_playback_maintenance(
             self.services.playback.clone(),
             self.services.livetv.clone(),

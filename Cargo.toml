@@ -42,12 +42,14 @@ mbl-hailo = { path = "crates/mbl-hailo" }
 mbl-tv = { path = "crates/mbl-tv" }
 mbl-remote = { path = "crates/mbl-remote" }
 mbl-agent = { path = "crates/mbl-agent" }
+mbl-plugins = { path = "crates/mbl-plugins" }
 
 # External crates (approved list: IMPLEMENTATION.md §1.4)
 anyhow = "1.0.104"
 argon2 = "0.6.0"
 async-trait = "0.1.92"
 axum = "0.8.9"
+extism = { version = "1.41.0", default-features = false }
 axum-server = { version = "0.8.0", features = ["tls-rustls"] }
 base64 = "0.23.1"
 blurhash = "0.2.3"

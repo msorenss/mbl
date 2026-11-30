@@ -22,7 +22,7 @@ pub(super) trait OnlineHttp: std::fmt::Debug + Send + Sync {
 #[derive(Debug)]
 pub(super) struct PublicHttp;
 
-pub(super) fn public_ip(ip: IpAddr) -> bool {
+pub(crate) fn public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let [a, b, c, _] = v4.octets();
@@ -52,7 +52,7 @@ pub(super) fn public_ip(ip: IpAddr) -> bool {
     }
 }
 
-pub(super) fn public_url(raw: &str) -> Result<Url> {
+pub(crate) fn public_url(raw: &str) -> Result<Url> {
     if raw.len() > 4096 {
         return Err(Error::Validation("Source URL is too long".into()));
     }

@@ -224,10 +224,7 @@ impl PluginManifestV1 {
 
     /// Whether a WASM plugin may call `host` (already lowercased, without port).
     pub fn allows_host(&self, host: &str) -> bool {
-        self.hosts.iter().any(|pattern| match pattern.strip_prefix("*.") {
-            Some(base) => host.len() > base.len() + 1 && host.ends_with(&format!(".{base}")),
-            None => pattern == host,
-        })
+        host_allowed(&self.hosts, host)
     }
 
     /// Whether this plugin can run on MBL `version` (`MAJOR.MINOR.PATCH`).
@@ -238,6 +235,15 @@ impl PluginManifestV1 {
             (Some(_), None) => false,
         }
     }
+}
+
+/// Whether `host` (lowercase, no port) matches one of the manifest's `hosts` patterns.
+pub fn host_allowed(patterns: &[String], host: &str) -> bool {
+    let host = host.trim_end_matches('.');
+    patterns.iter().any(|pattern| match pattern.strip_prefix("*.") {
+        Some(base) => host.len() > base.len() + 1 && host.ends_with(&format!(".{base}")),
+        None => pattern == host,
+    })
 }
 
 fn valid_id(id: &str) -> bool {
@@ -327,7 +333,7 @@ pub struct PluginResponse {
     pub error: Option<PluginError>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginError {
     pub code: PluginErrorCode,

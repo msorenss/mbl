@@ -1,10 +1,11 @@
 # Writing plugins
 
 > Status: this chapter describes plugin **ABI 1**, planned for MBL 1.5.0. The
-> protocol and the manifest are defined and versioned. The runtime that loads
-> plugins, installation from repositories and the admin view are still being
-> built; see [the plan](https://github.com/msorenss/mbl/blob/main/docs/plans/plugins-and-webdrama.md).
-> Until then, nothing in this chapter can be installed on a server.
+> protocol, the manifest and the runtime exist. The server loads WASM packages
+> that are unpacked by hand into the plugins folder. No MBL feature calls
+> plugins yet, and installation from repositories, the admin view and external
+> plugin settings are still being built; see
+> [the plan](https://github.com/msorenss/mbl/blob/main/docs/plans/plugins-and-webdrama.md).
 
 Plugins add metadata sources, ratings, artwork, subtitles, online video sources,
 channels, notifications and scheduled tasks to MBL. The extension points are
@@ -26,7 +27,9 @@ Both kinds receive the same requests and answer the same responses.
 ## The package
 
 A plugin is a `.zip` file with `mbl-plugin.toml` at its root and, for WASM
-plugins, the module:
+plugins, the module. Installed packages are unpacked to
+`<data folder>/plugins/<id>/<version>/`. The file `<data folder>/plugins/<id>/active`
+holds the version that is loaded when MBL starts:
 
 ```text
 viki-1.2.0.zip
@@ -143,10 +146,17 @@ before calling again.
 
 ### Host functions (WASM)
 
+Host functions live in the Extism namespace `extism:host/user`. They take and
+return Extism memory offsets (`I64`), like any Extism host function.
+
 | Function | Input → output | Rules |
 |---|---|---|
-| `mbl_http_request` | `HostHttpRequest` → `HostHttpResponse` | `GET`, `HEAD` or `POST` to a public `https` URL whose host is in `hosts`. Redirects are followed only to allowed public hosts. The body is at most 4 MiB. Private and reserved addresses are always refused, whatever the DNS says. |
-| `mbl_log` | `HostLog` → nothing | The message ends up in MBL's diagnostic log under the plugin's id. |
+| `mbl_http_request` | `HostHttpRequest` → `{"ok": HostHttpResponse}` or `{"error": PluginError}` | `GET`, `HEAD` or `POST` to a public `https` URL on the default port. The host must be in `hosts`, and redirects are checked against the same list. DNS answers must be public addresses and are pinned for the request. At most 16 requests per call, a 1 MiB request body and a 4 MiB response. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade`, `TE` and `Proxy-*` headers are dropped, and `Set-Cookie` is not returned. A refused request gives `invalid_input`; a network failure gives `unavailable`. |
+| `mbl_log` | `HostLog` → nothing | Written to MBL's log under the target `mbl::plugins` with the plugin's id. At most 100 lines per call, 1,000 characters each, without control characters. |
+
+Extism's own `http_request` is switched off. WASI is not available, so a module
+that imports `wasi_snapshot_preview1` fails to load. Build plugins for
+`wasm32-unknown-unknown`, or use a PDK that does not need WASI.
 
 ## Rules MBL enforces
 
@@ -155,8 +165,15 @@ before calling again.
 - **URLs are checked.** URLs in answers (images, pages, streams, subtitles) are
   checked by the same public-address rules before MBL fetches them. Streams are
   verified, by sample or playlist check, before they are offered for playback.
-- **Limits per call:** 10 seconds by default and 64 MB of memory. A plugin that
-  keeps failing is paused, and the admin sees the reason.
+- **Limits per call:** 10 seconds and 64 MiB of linear memory by default. A
+  call that runs out of time, or tries to grow memory past the limit, is stopped, and the plugin instance is rebuilt
+  before the next call, so no state survives a failed call.
+- **Pausing:** after five failures in a row (time-outs, traps, invalid answers,
+  or `unavailable`, `not_configured` and `internal` errors), the plugin is paused
+  for a minute. Each further failure doubles the pause, up to an hour. A
+  `rate_limited` answer pauses it for `retryAfterMs`, at most a day.
+  `not_found`, `invalid_input` and `unsupported` are normal answers and never
+  pause it.
 - **Content without an age rating** is hidden from profiles with an age limit
   and from managed profiles.
 - **No bypassing restrictions.** A plugin must not bypass DRM, sign-in, payment,
