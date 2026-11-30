@@ -25,6 +25,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo xtask openapi-check
       - run: cargo xtask tokens --check
+      - run: cargo xtask plugin-schema
       - uses: EmbarkStudios/cargo-deny-action@v2
 
   test-linux:

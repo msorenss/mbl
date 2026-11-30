@@ -1,0 +1,187 @@
+# Writing plugins
+
+> Status: this chapter describes plugin **ABI 1**, planned for MBL 1.5.0. The
+> protocol and the manifest are defined and versioned. The runtime that loads
+> plugins, installation from repositories and the admin view are still being
+> built; see [the plan](https://github.com/msorenss/mbl/blob/main/docs/plans/plugins-and-webdrama.md).
+> Until then, nothing in this chapter can be installed on a server.
+
+Plugins add metadata sources, ratings, artwork, subtitles, online video sources,
+channels, notifications and scheduled tasks to MBL. The extension points are
+the same as in Jellyfin's plugin system. The plugins themselves are different:
+Jellyfin plugins are .NET assemblies that run inside Jellyfin, so they cannot be
+loaded by MBL. A Jellyfin plugin can be ported by reimplementing its provider
+against the messages below. The table in [Coming from Jellyfin](#coming-from-jellyfin)
+maps the interfaces.
+
+## Two kinds of plugins
+
+| Kind | Runs | Use it for |
+|---|---|---|
+| `wasm` | A WebAssembly module inside MBL ([Extism](https://extism.org/)). No file system and no direct network: every HTTP request goes through MBL, only to the hosts the manifest lists, and with time and memory limits per call. | Metadata, ratings, site adapters, subtitles, notifications. Write it in Rust, Go, JavaScript/TypeScript, Python, C#, AssemblyScript or another language with an Extism PDK. |
+| `external` | Your own service, which MBL calls over HTTP(S) with a token. You run it yourself, for example in Docker. MBL never downloads or starts it. | Heavy work that does not fit in WASM, such as a headless browser or a large model on another machine. |
+
+Both kinds receive the same requests and answer the same responses.
+
+## The package
+
+A plugin is a `.zip` file with `mbl-plugin.toml` at its root and, for WASM
+plugins, the module:
+
+```text
+viki-1.2.0.zip
+├── mbl-plugin.toml
+└── viki.wasm
+```
+
+### `mbl-plugin.toml`
+
+```toml
+id = "se.example.viki"      # lowercase reverse-domain id, never reused
+name = "Viki"
+version = "1.2.0"           # SemVer
+abi = 1                     # must match the server's plugin ABI
+min_mbl = "1.5.0"           # optional
+kind = "wasm"               # or "external"
+entry = "viki.wasm"         # WASM only: relative path inside the package
+capabilities = ["online.search", "online.resolve"]
+hosts = ["www.viki.com", "*.viki.io"]   # WASM only: the hosts it may call
+description = "Finds Viki episodes"
+author = "Example"
+license = "MIT"             # SPDX
+homepage = "https://example.com/viki"
+
+# JSON Schema for the settings form the admin sees.
+[settings]
+type = "object"
+[settings.properties.apiKey]
+type = "string"
+title = "API key"
+secret = true               # write-only through MBL's API
+```
+
+The server checks these rules and names the first field that breaks one:
+
+- `id` has at least two dot-separated parts made of `a–z`, `0–9` and `-`.
+- `version` and `min_mbl` are `MAJOR.MINOR.PATCH`, optionally with a `-pre`
+  suffix.
+- `abi` equals the server's ABI (1).
+- At least one capability, and no duplicates.
+- A WASM plugin has an `entry` ending in `.wasm`, inside the package. It cannot
+  be an absolute path or contain `..`.
+- `hosts` holds at most 32 DNS names. `*.example.com` covers subdomains but not
+  `example.com` itself. IP addresses and `localhost` are refused.
+- An external plugin has neither `entry` nor `hosts`.
+- `settings`, when present, is a JSON Schema whose `type` is `object`.
+- Unknown keys are refused, so a misspelled key is not silently ignored.
+- The file is at most 64 KiB.
+
+## Capabilities and calls
+
+| Capability | Calls | Input → output |
+|---|---|---|
+| `metadata.movie`, `metadata.series`, `metadata.episode`, `metadata.person` | `search`, `get` | `MetadataSearchInput` → `MetadataSearchOutput`; `MetadataGetInput` → `MetadataGetOutput` |
+| `metadata.ratings` | `ratings` | `RatingsInput` → `RatingsOutput` |
+| `metadata.images` | `images` | `ImagesInput` → `ImagesOutput` |
+| `subtitles` | `search`, `download` | `SubtitleSearchInput` → `SubtitleSearchOutput`; `SubtitleDownloadInput` → `SubtitleDownloadOutput` |
+| `online.search` | `search` | `OnlineSearchInput` → `OnlineSearchOutput` |
+| `online.resolve` | `resolve` | `OnlineResolveInput` → `OnlineResolveOutput` |
+| `channel.feed` | `feeds`, `items` | `{}` → `FeedsOutput`; `FeedItemsInput` → `FeedItemsOutput` |
+| `notify` | `event` | `NotifyInput` → `{}` |
+| `task` | `run` | `TaskInput` → `{}` |
+
+The full JSON Schema of every message is in
+[`docs/plugins/plugin-api.json`](https://github.com/msorenss/mbl/blob/main/docs/plugins/plugin-api.json)
+(OpenAPI 3.1 components). It is generated from the Rust types in
+`mbl-core::plugin_api`, so it always matches the server.
+
+### Requests and responses
+
+Every call is a `PluginRequest`:
+
+```json
+{
+  "abi": 1,
+  "capability": "metadata.ratings",
+  "call": "ratings",
+  "requestId": "4f1c…",
+  "settings": { "apiKey": "…" },
+  "input": { "title": { "kind": "movie", "ids": { "imdb": "tt0111161" } } }
+}
+```
+
+The plugin answers with exactly one of `ok` and `error`:
+
+```json
+{ "ok": { "ratings": [ { "source": "imdb", "value": 9.3, "max": 10, "votes": 3000000 } ] } }
+```
+
+```json
+{ "error": { "code": "rate_limited", "message": "OMDb quota used", "retryAfterMs": 3600000 } }
+```
+
+The error codes are:
+
+| Code | Meaning |
+|---|---|
+| `not_found` | Nothing matched. This does not count as a failure. |
+| `invalid_input` | The input was not acceptable. |
+| `not_configured` | A setting, often a key, is missing or rejected. |
+| `rate_limited` | Called too often. |
+| `unavailable` | The remote service is down or timed out. |
+| `unsupported` | The call is not implemented. |
+| `internal` | Anything else. |
+
+For `rate_limited` and `unavailable`, `retryAfterMs` tells MBL how long to wait
+before calling again.
+
+- **WASM plugins** export one function, `mbl_call`. Its input is the request
+  JSON and its output is the response JSON.
+- **External plugins** answer `POST {base}/v1/call` with the response JSON.
+  Each request carries the header `Authorization: Bearer <token>` with the
+  token the admin configured.
+
+### Host functions (WASM)
+
+| Function | Input → output | Rules |
+|---|---|---|
+| `mbl_http_request` | `HostHttpRequest` → `HostHttpResponse` | `GET`, `HEAD` or `POST` to a public `https` URL whose host is in `hosts`. Redirects are followed only to allowed public hosts. The body is at most 4 MiB. Private and reserved addresses are always refused, whatever the DNS says. |
+| `mbl_log` | `HostLog` → nothing | The message ends up in MBL's diagnostic log under the plugin's id. |
+
+## Rules MBL enforces
+
+- **Answers are data.** MBL validates every answer against the schema. Text from
+  a plugin is never treated as instructions, including by the AI assistant.
+- **URLs are checked.** URLs in answers (images, pages, streams, subtitles) are
+  checked by the same public-address rules before MBL fetches them. Streams are
+  verified, by sample or playlist check, before they are offered for playback.
+- **Limits per call:** 10 seconds by default and 64 MB of memory. A plugin that
+  keeps failing is paused, and the admin sees the reason.
+- **Content without an age rating** is hidden from profiles with an age limit
+  and from managed profiles.
+- **No bypassing restrictions.** A plugin must not bypass DRM, sign-in, payment,
+  geoblocking or ads. Pages that need one of them are reported with
+  `restriction`, and MBL shows a link instead of a player.
+
+## Versioning
+
+Within ABI 1, fields can be added but are never removed or retyped. Plugins and
+MBL ignore fields they do not know, so a newer server works with older plugins
+and the other way around. A breaking change gets ABI 2, and MBL then says which
+installed plugins need an update.
+
+## Coming from Jellyfin
+
+| Jellyfin | MBL capability |
+|---|---|
+| `IRemoteMetadataProvider<Movie, MovieInfo>` | `metadata.movie` |
+| `IRemoteMetadataProvider<Series, SeriesInfo>` / `<Episode, EpisodeInfo>` | `metadata.series` / `metadata.episode` |
+| `IRemoteMetadataProvider<Person, PersonLookupInfo>` | `metadata.person` |
+| `IRemoteImageProvider` | `metadata.images` |
+| Community ratings from OMDb/MDBList plugins | `metadata.ratings` |
+| `ISubtitleProvider` | `subtitles` |
+| `IChannel` | `channel.feed` (+ `online.resolve` for item pages) |
+| `IScheduledTask` | `task` |
+| Notification/webhook plugins | `notify` |
+| Plugin configuration page | the `settings` JSON Schema; MBL draws the form |
+| Repository `manifest.json` | planned, with a SHA-256 checksum and a signature per version |

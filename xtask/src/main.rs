@@ -31,6 +31,11 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
+    /// Fail if `docs/plugins/plugin-api.json` differs from the plugin ABI types (`--write` updates it).
+    PluginSchema {
+        #[arg(long)]
+        write: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -39,7 +44,28 @@ fn main() -> anyhow::Result<()> {
         Command::OpenapiCheck { write } => openapi_check(write),
         Command::McpParity => mcp_parity::run(&workspace_root()),
         Command::Tokens { check } => tokens::run(&workspace_root(), check),
+        Command::PluginSchema { write } => plugin_schema(write),
     }
+}
+
+fn plugin_schema(write: bool) -> anyhow::Result<()> {
+    let path = workspace_root().join("docs/plugins/plugin-api.json");
+    let generated = mbl_core::plugin_api::schema_json();
+    if write {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&path, generated)?;
+        eprintln!("wrote {path}");
+        return Ok(());
+    }
+    let committed = std::fs::read_to_string(&path).unwrap_or_default();
+    anyhow::ensure!(
+        committed == generated,
+        "{path} is out of date; run `cargo xtask plugin-schema --write` and commit it"
+    );
+    eprintln!("{path} is up to date");
+    Ok(())
 }
 
 fn openapi_check(write: bool) -> anyhow::Result<()> {

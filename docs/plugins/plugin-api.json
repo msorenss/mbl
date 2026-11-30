@@ -1,0 +1,1298 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MBL plugin API",
+    "description": "Plugin ABI 1 messages. Generated from mbl-core::plugin_api.",
+    "license": {
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
+    },
+    "version": "1"
+  },
+  "paths": {},
+  "components": {
+    "schemas": {
+      "Capability": {
+        "type": "string",
+        "description": "An extension point a plugin implements. Serialized as its dotted name.",
+        "enum": [
+          "metadata.movie",
+          "metadata.series",
+          "metadata.episode",
+          "metadata.person",
+          "metadata.ratings",
+          "metadata.images",
+          "subtitles",
+          "online.search",
+          "online.resolve",
+          "channel.feed",
+          "notify",
+          "task"
+        ]
+      },
+      "Certification": {
+        "type": "object",
+        "required": [
+          "country",
+          "rating"
+        ],
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2."
+          },
+          "rating": {
+            "type": "string",
+            "description": "The rating as the country writes it, e.g. `15`, `TV-MA`."
+          }
+        }
+      },
+      "Credit": {
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "properties": {
+          "character": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ids": {
+            "$ref": "#/components/schemas/ExternalIds"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "role": {
+            "type": "string",
+            "description": "`actor`, `director`, `writer`, `producer`, `creator`, …"
+          }
+        }
+      },
+      "ExternalIds": {
+        "type": "object",
+        "description": "Known ids of a title. Hosts fill in what they have; plugins use what they understand.",
+        "properties": {
+          "imdb": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "musicbrainz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "other": {
+            "type": "object",
+            "description": "Ids in other namespaces, e.g. `{\"mdl\": \"12345\"}`.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "tmdb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "tvdb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "FeedInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "FeedItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "url"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Page to resolve with `online.resolve`, or direct media."
+          }
+        }
+      },
+      "FeedItemsInput": {
+        "type": "object",
+        "description": "`channel.feed` → `items`.",
+        "required": [
+          "feed",
+          "limit"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feed": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "FeedItemsOutput": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FeedsOutput": {
+        "type": "object",
+        "description": "`channel.feed` → `feeds` has empty input and answers [`FeedsOutput`].",
+        "required": [
+          "feeds"
+        ],
+        "properties": {
+          "feeds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedInfo"
+            }
+          }
+        }
+      },
+      "HostHttpRequest": {
+        "type": "object",
+        "description": "Input of the host function `mbl_http_request`.",
+        "required": [
+          "method",
+          "url"
+        ],
+        "properties": {
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "string",
+            "description": "`GET`, `HEAD` or `POST`."
+          },
+          "url": {
+            "type": "string",
+            "description": "A public `https` URL whose host is in the manifest's `hosts`."
+          }
+        }
+      },
+      "HostHttpResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "headers",
+          "body",
+          "url"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Text body (lossy UTF-8), at most 4 MiB."
+          },
+          "headers": {
+            "type": "object",
+            "description": "Lowercased names.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL after redirects."
+          }
+        }
+      },
+      "HostLog": {
+        "type": "object",
+        "description": "Input of the host function `mbl_log`.",
+        "required": [
+          "level",
+          "message"
+        ],
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "`debug`, `info`, `warn` or `error`."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageKind": {
+        "type": "string",
+        "enum": [
+          "poster",
+          "backdrop",
+          "logo",
+          "thumb",
+          "banner",
+          "profile"
+        ]
+      },
+      "ImagesInput": {
+        "type": "object",
+        "description": "`metadata.images` → `images`.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/TitleRef"
+          }
+        }
+      },
+      "ImagesOutput": {
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteImage"
+            }
+          }
+        }
+      },
+      "MetadataCandidate": {
+        "type": "object",
+        "required": [
+          "ids",
+          "title"
+        ],
+        "properties": {
+          "ids": {
+            "$ref": "#/components/schemas/ExternalIds"
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "0.0–1.0, the plugin's own confidence."
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "MetadataGetInput": {
+        "type": "object",
+        "description": "`metadata.*` → `get`.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/TitleRef"
+          }
+        }
+      },
+      "MetadataGetOutput": {
+        "type": "object",
+        "description": "Fields a plugin knows. Absent fields leave MBL's value unchanged; locked fields are never\noverwritten.",
+        "properties": {
+          "certifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Certification"
+            }
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ids": {
+            "$ref": "#/components/schemas/ExternalIds"
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Credit"
+            }
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`."
+          },
+          "runtimeMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "sortTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MetadataSearchInput": {
+        "type": "object",
+        "description": "`metadata.*` → `search`.",
+        "required": [
+          "query",
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "At most this many results (1–50).",
+            "minimum": 0
+          },
+          "query": {
+            "$ref": "#/components/schemas/TitleRef"
+          }
+        }
+      },
+      "MetadataSearchOutput": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataCandidate"
+            }
+          }
+        }
+      },
+      "NotifyInput": {
+        "type": "object",
+        "description": "`notify` → `event`. The same event names and payloads as webhooks.",
+        "required": [
+          "event",
+          "payload"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "description": "e.g. `playback.started`, `media.added`, `movienight.decided`."
+          },
+          "payload": {
+            "type": "object"
+          }
+        }
+      },
+      "OnlineEpisode": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "OnlineHit": {
+        "type": "object",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "matches": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TitleRef",
+                "description": "The title the plugin believes this page is, when it knows."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Public `http(s)` page. MBL checks it before fetching anything."
+          }
+        }
+      },
+      "OnlineResolveInput": {
+        "type": "object",
+        "description": "`online.resolve` → `resolve`.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "wanted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TitleRef",
+                "description": "The episode MBL is looking for, when it is known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OnlineResolveOutput": {
+        "type": "object",
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineEpisode"
+            },
+            "description": "Episode pages listed on a series or season page."
+          },
+          "restriction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the page needs sign-in, payment, DRM or a region; MBL then offers a link."
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StreamCandidate"
+            },
+            "description": "Playable media for this page, best first. MBL verifies each before offering it."
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineSubtitle"
+            }
+          },
+          "title": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TitleRef",
+                "description": "What the page is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OnlineSearchInput": {
+        "type": "object",
+        "description": "`online.search` → `search`. Either a free-text query or a known title (with episode list\nids) is given; plugins answer with pages that may hold it.",
+        "required": [
+          "limit"
+        ],
+        "properties": {
+          "alternativeTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other titles to try, e.g. the Korean original."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TitleRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OnlineSearchOutput": {
+        "type": "object",
+        "required": [
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineHit"
+            }
+          }
+        }
+      },
+      "OnlineSubtitle": {
+        "type": "object",
+        "required": [
+          "url",
+          "language",
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "`vtt` or `srt`."
+          },
+          "language": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/PluginErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "description": "Shown to the admin; never to viewers."
+          },
+          "retryAfterMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For `rate_limited`/`unavailable`: how long MBL should wait before calling again.",
+            "minimum": 0
+          }
+        }
+      },
+      "PluginErrorCode": {
+        "type": "string",
+        "enum": [
+          "not_found",
+          "invalid_input",
+          "not_configured",
+          "rate_limited",
+          "unavailable",
+          "unsupported",
+          "internal"
+        ]
+      },
+      "PluginKind": {
+        "type": "string",
+        "description": "How a plugin runs.",
+        "enum": [
+          "wasm",
+          "external"
+        ]
+      },
+      "PluginManifestV1": {
+        "type": "object",
+        "description": "`mbl-plugin.toml`, the file at the root of every plugin package. Keys are snake_case, as\nusual in TOML.",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "abi",
+          "kind",
+          "capabilities"
+        ],
+        "properties": {
+          "abi": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Must equal [`PLUGIN_ABI`].",
+            "minimum": 0
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entry": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `.wasm` file inside the package. Not used by external plugins, whose address\nthe admin configures."
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The only hosts a WASM plugin may call through `http_request`. `*.example.com` covers\nsubdomains but not `example.com` itself. External plugins list none."
+          },
+          "id": {
+            "type": "string",
+            "description": "Reverse-domain id, for example `se.example.viki`. Lowercase, unique, never reused."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PluginKind"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SPDX licence expression."
+          },
+          "min_mbl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Oldest MBL version the plugin works with (`MAJOR.MINOR.PATCH`)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "object",
+            "description": "JSON Schema (an `object` schema) for the plugin's settings. The admin view builds its\nform from it. Properties with `\"secret\": true` are write-only through the API."
+          },
+          "version": {
+            "type": "string",
+            "description": "SemVer `MAJOR.MINOR.PATCH`, optionally with a `-pre` suffix."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PluginRequest": {
+        "type": "object",
+        "description": "What MBL sends for every call. WASM plugins get it as the input of the exported function\n`mbl_call`; external plugins as the body of `POST {base}/v1/call`.",
+        "required": [
+          "abi",
+          "capability",
+          "call",
+          "requestId",
+          "settings",
+          "input"
+        ],
+        "properties": {
+          "abi": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "call": {
+            "type": "string",
+            "description": "One of [`Capability::calls`]."
+          },
+          "capability": {
+            "$ref": "#/components/schemas/Capability"
+          },
+          "input": {
+            "type": "object",
+            "description": "The call's input, one of the `*Input` schemas."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Opaque id for logs; the same value appears in MBL's diagnostic log."
+          },
+          "settings": {
+            "type": "object",
+            "description": "The plugin's current settings, secrets included."
+          }
+        }
+      },
+      "PluginResponse": {
+        "type": "object",
+        "description": "What a plugin answers: exactly one of `ok` or `error`.",
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PluginError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ok": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      },
+      "Rating": {
+        "type": "object",
+        "required": [
+          "source",
+          "value",
+          "max"
+        ],
+        "properties": {
+          "max": {
+            "type": "number",
+            "format": "double",
+            "description": "The scale's top, e.g. 10 or 100."
+          },
+          "source": {
+            "type": "string",
+            "description": "`imdb`, `tmdb`, `trakt`, `letterboxd`, `rt_critics`, `rt_audience`, `metacritic`,\n`metacritic_user`, or `x-<plugin>-<name>` for others."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The rating's page at the source, `https` only."
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          },
+          "votes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "RatingsInput": {
+        "type": "object",
+        "description": "`metadata.ratings` → `ratings`. Looked up by id only, never by name.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/TitleRef"
+          }
+        }
+      },
+      "RatingsOutput": {
+        "type": "object",
+        "required": [
+          "ratings"
+        ],
+        "properties": {
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rating"
+            }
+          }
+        }
+      },
+      "RemoteImage": {
+        "type": "object",
+        "required": [
+          "kind",
+          "url"
+        ],
+        "properties": {
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ImageKind"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "`https` only. MBL downloads it through its own fetcher."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "StreamCandidate": {
+        "type": "object",
+        "required": [
+          "url",
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/StreamFormat"
+          },
+          "headers": {
+            "type": "object",
+            "description": "Extra request headers the media needs (e.g. `Referer`). Only `Referer`, `Origin` and\n`User-Agent` are honoured.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "StreamFormat": {
+        "type": "string",
+        "enum": [
+          "hls",
+          "mp4",
+          "webm"
+        ]
+      },
+      "SubtitleCandidate": {
+        "type": "object",
+        "required": [
+          "id",
+          "language",
+          "name"
+        ],
+        "properties": {
+          "downloads": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "hearingImpaired": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "description": "The plugin's own id, passed back to `download`."
+          },
+          "language": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SubtitleDownloadInput": {
+        "type": "object",
+        "description": "`subtitles` → `download`.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "SubtitleDownloadOutput": {
+        "type": "object",
+        "required": [
+          "format",
+          "text"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "`srt`, `vtt` or `ass`."
+          },
+          "text": {
+            "type": "string",
+            "description": "UTF-8 text, at most 2 MiB."
+          }
+        }
+      },
+      "SubtitleSearchInput": {
+        "type": "object",
+        "description": "`subtitles` → `search`.",
+        "required": [
+          "title",
+          "languages"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 639-1 codes in the viewer's order of preference."
+          },
+          "title": {
+            "$ref": "#/components/schemas/TitleRef"
+          }
+        }
+      },
+      "SubtitleSearchOutput": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubtitleCandidate"
+            }
+          }
+        }
+      },
+      "TaskInput": {
+        "type": "object",
+        "description": "`task` → `run`. Answers `{}` or an error. The schedule comes from the plugin's settings.",
+        "properties": {
+          "lastSuccessMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Milliseconds since the Unix epoch of the previous successful run."
+          }
+        }
+      },
+      "TitleKind": {
+        "type": "string",
+        "enum": [
+          "movie",
+          "series",
+          "season",
+          "episode",
+          "person"
+        ]
+      },
+      "TitleRef": {
+        "type": "object",
+        "description": "The title MBL asks about.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ids": {
+            "$ref": "#/components/schemas/ExternalIds"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TitleKind"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "BCP 47 language the viewer prefers, e.g. `sv-SE`."
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "seriesIds": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExternalIds",
+                "description": "For seasons/episodes: the series."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      }
+    }
+  }
+}

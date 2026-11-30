@@ -4,7 +4,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ---
 ## 1. Current status (quick overview)
 - Current work:
-  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
+  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the plugin system for 1.5.0 (P0 done, P1 next; [plan](docs/plans/plugins-and-webdrama.md)) and the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
   - Open items that wait for the user: linked servers M5 and trying linked servers Pi↔Windows, Cast ABR on a GPU server (test list in [the Cast runbook](docs/audits/cast-runbook.md)), web push for movie night, grey "Missing" rows, orphaned cache files, Hailo-8 and HailoRT 5.5.0 (with Frigate). The full list is [remaining-work.md](docs/audits/remaining-work.md).
   - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 are implemented ([plan](docs/plans/cast-device-profiles.md)). The Pi encodes at most 720p for Cast and 1280 px wide otherwise when it must re-encode.
   - AI: built-in assistant (A0–A5) with Claude/OpenAI-compatible/Ollama/Hailo-Ollama/agent programs, the co-watching companion (starts with playback), Piper voices, Whisper and Qwen2-VL on the Hailo-10H. NPU use backs off after failures so Frigate keeps the board.
@@ -84,6 +84,19 @@ When a milestone is complete and the relevant checks are green:
 ---
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
+
+### 2026-11-30 — Plugin system P0: protocol and manifest (for 1.5.0)
+- Plan `docs/plans/plugins-and-webdrama.md`, including the user's decisions: MBL's own plugin system with Jellyfin's concepts, not running .NET plugins; WASM (Extism) plus external HTTP plugins; 1.5.0; a WebDrama test list of popular Korean dating shows and dramas from TMDB; SearXNG on the Pi allowed; yt-dlp/headless browser later; ratings built in first (metadata plan §5) and moved into a plugin in P6.
+- `mbl-core::plugin_api` (ABI 1):
+  - `PluginManifestV1` (`mbl-plugin.toml`, snake_case, `deny_unknown_fields`) with validation: reverse-domain id, SemVer, abi, entry inside the package, DNS-only `hosts` with `*.`, an object settings schema, 64 KiB cap.
+  - `allows_host` and `supports_mbl`.
+  - 12 `Capability` values with their calls.
+  - The `PluginRequest`/`PluginResponse`/`PluginError` envelope and the messages for every capability.
+  - The `mbl_http_request`/`mbl_log` host function types.
+  - `PluginApiDoc` (utoipa) gives `docs/plugins/plugin-api.json`; `cargo xtask plugin-schema [--write]` is in CI. No new crates (toml is already in the workspace).
+- Handbook chapter `docs/book/src/plugins.md` (author guide, rules, versioning, Jellyfin mapping). It is marked as not installable until P1–P2.
+- Tests: 10 unit tests in `plugin_api`; Clippy `-D warnings` for mbl-core/xtask.
+- Next: P1, the runtime (new crate `mbl-plugins`, Extism host, `http_request` via `OnlineHttp` with `hosts`, limits, a registry replacing the hard-coded manifests in `PluginService`). Extism/wasmtime are new dependencies and need `cargo deny`, plus the ARM64 and Windows builds.
 
 ### 2026-11-29 — Release v1.4.5
 - Version 1.4.5 in Cargo, README, CHANGELOG, the Windows files and OpenAPI. CI on `c16ece2` green (46306681993). Released at the user's request before trying the fix from the phone; the user tests on 2026-11-30.

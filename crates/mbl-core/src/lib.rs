@@ -9,6 +9,7 @@ pub mod livetv;
 pub mod node;
 pub mod online;
 pub mod pagination;
+pub mod plugin_api;
 pub mod plugins;
 pub mod time;
 pub mod worker;

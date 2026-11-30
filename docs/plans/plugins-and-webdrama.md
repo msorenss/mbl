@@ -1,0 +1,266 @@
+# Plan: a real plugin system and WebDrama that finds episodes
+
+The user asked for this on 2026-11-30. There are two goals:
+
+1. WebDrama should actually find episodes. Today it mostly finds articles.
+2. MBL should get a real, documented plugin system, so that plugins can be
+   written the way they are for Jellyfin.
+
+Status: P0 is done (2026-11-30). The protocol types are in `mbl-core::plugin_api`, the schema in `docs/plugins/plugin-api.json` (`cargo xtask plugin-schema`, checked in CI) and the author guide in `docs/book/src/plugins.md`. P1–P6 are not started. The user's decisions (2026-11-30) are in §6.
+
+## 1. What exists today (audit)
+
+### Plugins
+
+- `mbl-core::plugins` has a `PluginManifest` with an id, a name and capabilities.
+  The capabilities are `LiveTvChannel`, `MediaScraper` and `AudioSource`.
+- `mbl-service::PluginService` hard-codes three manifests: YouTube (demo),
+  Spotify (demo) and WebDrama.
+  - Feeds are a `match plugin_id` in the code.
+  - The settings are a JSON blob in `plugin_configs`, and only WebDrama's
+    settings are validated.
+- No code can be loaded from outside. There is no plugin API, no installation,
+  no versioning and no documentation for plugin authors.
+- So "plugins" today are built-in features with an on/off switch.
+
+### WebDrama
+
+These parts work:
+
+- Searching Mwmbl or a SearXNG instance.
+- A bounded fetch of public pages, with SSRF protection.
+- Episode lists from JSON-LD.
+- A single HTML `<video>` element.
+- Checking a sample with FFprobe/FFmpeg.
+- A bounded HLS VOD relay.
+- History and resume per user.
+
+The audit of 2026-10-30 (`docs/audits/2026-10-30-doctor-x.md`) showed why
+episodes are not found:
+
+1. **The search index.** Mwmbl's index is small. It returns reviews and news,
+   not watch pages. SearXNG is better, but there is no instance by default.
+2. **Players are built by JavaScript.** Almost every real streaming site builds
+   its player with JS or iframes, and MBL executes no JS. That leaves
+   "Website found", not a playable source.
+3. **No site adapters.** Each site needs its own logic for "series → season →
+   episode → stream". Today there is only the generic JSON-LD/HTML path.
+4. **The search starts from the wrong end.** It searches free text for the
+   title instead of starting from the series' known episode list (TMDB) and
+   looking for a source per episode.
+5. **No continuation.** There is no automatic next episode, no Cast and no
+   subtitles from the sites.
+
+## 2. Plugin architecture
+
+### Jellyfin plugins cannot be run as they are
+
+Jellyfin plugins are .NET DLLs that run inside Jellyfin's process. They use
+Jellyfin's internal C# interfaces, such as `IRemoteMetadataProvider`,
+`IChannel` and `IScheduledTask`.
+
+Running them in MBL would mean hosting .NET together with a copy of Jellyfin's
+whole internal API. That is not realistic, and it would break whenever Jellyfin
+changes.
+
+What we can do is take over the **concepts and the experience**:
+
+- a repository URL with a list of plugins;
+- install, update and uninstall from the admin view;
+- one settings page per plugin;
+- the same kinds of extension points.
+
+Popular Jellyfin plugins can then be ported, or written anew against MBL's API.
+
+### Proposal: two kinds of plugins with the same protocol
+
+| Kind | How it runs | Suitable for |
+|---|---|---|
+| **WASM plugin** (recommended as the main kind) | A `.wasm` file run in the process with [Extism](https://extism.org/), on top of wasmtime. It is sandboxed: no file system, and network only through MBL's host function `http_request`, with the same SSRF protection, rate limits and allowlist of hosts the plugin declares. Memory and time limits per call. | Metadata sources, site adapters for WebDrama, subtitle sources, notifications. Plugins can be written in Rust, Go, JS (via QuickJS), Python (extism-py), C# (.NET WASI), AssemblyScript and more. |
+| **External plugin** | A separate program or service that MBL talks to over HTTP (JSON). It is configured with a URL and a token, like linked servers. | Heavy things that do not fit in WASM, for example a headless browser for JS sites, yt-dlp, or AI models on a different machine. They are run by the user (Docker or a service), never started by MBL from a downloaded binary. |
+
+Both kinds implement the same **capability interfaces**, with versioned JSON
+messages:
+
+| Capability | Calls | Corresponds to in Jellyfin |
+|---|---|---|
+| `metadata.movie` / `metadata.series` / `metadata.episode` / `metadata.person` | `search`, `get` (by TMDB/IMDb id or name) | `IRemoteMetadataProvider` |
+| `metadata.ratings` | `ratings(ids)` | ratings parts of OMDb/MDBList plugins |
+| `metadata.images` | `images(ids)` | `IRemoteImageProvider` |
+| `subtitles` | `search`, `download` | `ISubtitleProvider` |
+| `online.search` | `search(query)` → hits | (the channel search) |
+| `online.resolve` | `resolve(url)` → series/season/episode and stream candidates | `IChannel` + resolver |
+| `channel.feed` | `feeds()`, `items(feed, cursor)` | `IChannel` |
+| `notify` | `event(type, payload)` | Webhook/notification plugins |
+| `task` | `run(ctx)` on a schedule | `IScheduledTask` |
+
+The settings schema is declared in the manifest as JSON Schema. The admin view
+generates the settings form from it, so no plugin-specific UI code is needed.
+Secrets are marked `"secret": true` and are never returned by the API.
+
+### Manifest (`mbl-plugin.toml`)
+
+```toml
+id = "se.example.viki"           # reverse domain, unique
+name = "Viki"
+version = "1.2.0"                # SemVer
+abi = 1                          # MBL plugin ABI version
+min_mbl = "1.5.0"
+kind = "wasm"                    # or "external"
+entry = "viki.wasm"
+capabilities = ["online.search", "online.resolve"]
+hosts = ["www.viki.com", "api.viki.io"]   # the only hosts it may call
+license = "MIT"
+[settings]                        # JSON Schema (as TOML)
+```
+
+### Repositories and installation
+
+- A repository is a `manifest.json` at an HTTPS URL, like Jellyfin's. It lists
+  plugins, versions, a download URL, `sha256` and an optional signature.
+- MBL ships with no repository enabled by default. MBL's own repository can be
+  offered as an option.
+- When installing, MBL:
+  1. downloads the `.zip`;
+  2. checks sha256 and, when there is one, the signature (minisign/ed25519 with
+     the repository's public key);
+  3. unpacks it into `<data folder>/plugins/<id>/<version>/`;
+  4. validates the manifest and ABI.
+- The admin approves the plugin's `hosts` and capabilities before it is turned
+  on, the same way as app permissions.
+- Updates are checked daily and shown. They are installed automatically only if
+  the admin has chosen that.
+- Rollback to the previous version is one click, because the old folder is kept.
+- Upload of a local `.zip` is supported for development (admin only).
+
+### Security and limits
+
+- WASM gets no direct network or file access. Every HTTP request goes through
+  `OnlineHttp`, which keeps today's SSRF protection, public addresses only and a
+  size cap, plus the declared `hosts`.
+- Each call has a time limit (default 10 s), a memory limit (64 MB) and a fuel
+  or instruction budget. A plugin that fails repeatedly is paused with a visible
+  reason.
+- Plugin answers are untrusted data: they are validated against the schema and
+  never become instructions for the assistant.
+- Managed profiles and age limits apply as today: plugin content without an age
+  rating is hidden from limited profiles.
+- MCP:
+  - `list_plugins` (read);
+  - `install_plugin`, `update_plugin` and `remove_plugin` (admin, with
+    `dry_run`/`confirm`);
+  - plugin calls are exposed through the existing online and metadata tools.
+
+### Built-in features become plugins
+
+- WebDrama's generic path (JSON-LD/HTML/HLS) stays built in and is exposed as
+  the plugin `mbl.generic-web`.
+- Mwmbl and SearXNG become `online.search` plugins.
+- The YouTube and Spotify demos are removed, or replaced with real plugins.
+- The metadata plan's rating sources (OMDb, MDBList, Trakt;
+  `docs/plans/metadata-expansion.md` §5) are implemented as `metadata.ratings`
+  plugins, so they do not need to be hard-coded in `mbl-metadata`. **Coordinate
+  with that plan.** Ratings could be built in first and become plugins later,
+  but the interface should be the same.
+
+## 3. WebDrama: finding episodes for real
+
+Changes in order of expected effect:
+
+1. **Start from the episode list.**
+   - Searching for a series first gives TMDB matches. The user chooses the
+     series, and MBL gets seasons and episodes from TMDB (`tv_episodes_overview`
+     already exists).
+   - Then each `online.search`/`online.resolve` plugin is asked: "do you have
+     this series, ids tmdb/imdb, original title, Korean title?".
+   - The result is a season list with a source per episode. Each source is
+     marked "verified", "found, not verified" or "missing".
+2. **Site adapters as plugins**, for legal, publicly available sources without
+   DRM:
+   - The first ones are chosen with the user (see §6).
+   - Candidates include official free services with an open web player and
+     official YouTube channels (KBS World, tvN, SBS, MBC upload whole episodes
+     in some regions).
+   - Internet Archive.
+   - Free services with an open API, such as Tubi/Pluto (region-locked).
+   - SVT Play / TV4 Play for Swedish content (to check: DRM per title).
+   - Adapters may never bypass DRM, sign-in, geoblocking or ads. Paid services
+     are shown as "available at X" with a link, as today.
+3. **SearXNG on the Pi.**
+   - A guide and a one-line Docker compose for a local SearXNG instance with
+     JSON output, configured as the default when it exists. This gives Google,
+     Bing and DuckDuckGo results through the user's own instance, instead of
+     Mwmbl's small index.
+   - Searches are formulated per episode as `"<title>" <season>x<episode>`,
+     `"<title>" episode <n>`, and the original-language title from TMDB.
+4. **External extractor (optional).**
+   - An external plugin that runs yt-dlp, or a headless Chromium, in a separate
+     container that the user installs themselves. It resolves the JS players of
+     sites that yt-dlp supports.
+   - MBL never starts it itself and never downloads it.
+   - It is too heavy for the Pi together with Frigate (Chromium ~300–500 MB of
+     RAM per page), so it is probably best on the Windows PC or as a container
+     that is started on demand.
+5. **Watching.**
+   - Next episode automatically from the episode list.
+   - Subtitles from the site (WebVTT/SRT in HLS or as a separate file),
+     converted through the existing subtitle path.
+   - Cast through the existing relay with a token.
+   - Online series appear on Home under "Continue watching" (separate from the
+     library, but in the same row).
+6. **Measurable acceptance.**
+   - A fixed test list of about 10 series is chosen with the user, for example
+     Singles Inferno, Doctor X (Korean) and a couple of Swedish ones.
+   - A run gives a report of how many episodes were found and played, per
+     source. "Done" means the list reaches an agreed share, not that the API
+     answers.
+
+## 4. Documentation
+
+- `docs/plugins/`, a separate mdBook section or chapters in the handbook:
+  - concepts;
+  - the manifest;
+  - capabilities with JSON schemas, generated from Rust types with `schemars`
+    so they cannot drift;
+  - host functions;
+  - limits;
+  - repositories and signing;
+  - versioning and the ABI promise.
+- Example plugins in `plugins/examples/`, built and tested in CI:
+  - a Rust ratings plugin against OMDb;
+  - a JS (QuickJS) site adapter;
+  - a Python plugin;
+  - an external HTTP plugin in Python/FastAPI.
+- A plugin SDK crate, `mbl-plugin-pdk` (types and macros over the Extism PDK),
+  and an npm package of types for JS/TS.
+- A "porting a Jellyfin plugin" guide: interface by interface, what it is called
+  in MBL.
+
+## 5. Phases
+
+| Phase | Content | Done when |
+|---|---|---|
+| **P0** Protocol | Capability types in `mbl-core::plugin_api` (versioned, `schemars`), the manifest, ABI 1, and the docs skeleton | Schemas generated and documented |
+| **P1** Runtime | Extism host in `mbl-plugins` (new crate): loading, limits, `http_request` via `OnlineHttp` with `hosts`, logging, error pausing; a registry that replaces the hard-coded manifests; external plugins over HTTP | Example plugin in Rust and JS loads and answers in tests; limits tested (timeout, memory, forbidden host) |
+| **P2** Installation | Repositories, download with sha256/signature, approval of hosts, update/rollback, uploading a zip; admin UI with a generated settings form; MCP tools | Install/update/rollback against a fake repository in tests |
+| **P3** WebDrama core | Search from TMDB's episode list; `online.search`/`online.resolve` through plugins; season list with a source per episode; next episode; Home row; the built-in path as `mbl.generic-web` | The flow works end to end with a fake site plugin |
+| **P4** Site adapters | The first 2–4 adapters (chosen with the user); a SearXNG guide/compose; the test list and report | The test list reaches the agreed share on the Pi |
+| **P5** Extras | Subtitles from sites, Cast of online episodes, external extractor plugin (yt-dlp/Chromium) | Per item |
+| **P6** Metadata plugins | OMDb/MDBList/Trakt ratings as plugins, coordinated with `metadata-expansion.md` | Ratings show on the title page via a plugin |
+
+The new crates (`mbl-plugins`, wasmtime/Extism) make the binary larger
+(~+10–15 MB) and need checking against the ARM64 and Windows builds and
+`cargo deny`. Wasmtime builds on aarch64 and x86_64 Windows.
+
+## 6. Decisions (the user, 2026-11-30)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Run real .NET Jellyfin plugins? | No. MBL's own plugin system with Jellyfin's concepts is enough. |
+| 2 | Plugin kinds | Left to the agent: **WASM (Extism) as the main kind plus external HTTP plugins**, as proposed in §2. |
+| 3 | Which sites first | "Various." P4 picks adapters by coverage of the test list (below), legal sources without DRM/sign-in only; others become links. |
+| 4 | Test list | Korean dating shows and dramas that are popular right now. The list is taken at P4 from TMDB (trending/popular TV with `origin_country=KR`, reality/dating and drama, about 10 titles), saved with its date in `docs/audits/`, so the measurement is repeatable. |
+| 5 | SearXNG container on the Pi next to Frigate | Yes. |
+| 6 | External extractor (yt-dlp/headless browser) | Later; not part of 1.5.0. |
+| 7 | Ratings built in first or as plugins | Built in first (metadata plan §5), with the same `ratings(ids)` shape so they move into a plugin in P6. |
+| 8 | Release | The plugin system goes into **1.5.0**. |

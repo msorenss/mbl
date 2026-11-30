@@ -31,6 +31,7 @@
 - [AI Watch Companion & Hailo NPU](ai-companion.md)
 - [Speech and voices](speech.md)
 - [Model Context Protocol (MCP)](mcp-ai-agents.md)
+- [Writing plugins](plugins.md)
 
 # Administration & Operations
 - [Users and profiles](users.md)

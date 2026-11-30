@@ -69,7 +69,9 @@ superseded several lines.
 - [ ] 24. **Settings.** Account switching and verified theme/preference storage
   (preferences sync with the account; a fresh pass is open).
 - [ ] 25. **Online providers.** Real adapter flows; YouTube and Spotify are demo
-  entries. WebTV/WebDrama works.
+  entries. WebTV/WebDrama works but rarely finds playable episodes. Plan for a
+  real plugin system and episode discovery:
+  [plugins-and-webdrama.md](../plans/plugins-and-webdrama.md).
 
 ## Other open items
 
