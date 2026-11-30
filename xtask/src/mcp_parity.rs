@@ -66,6 +66,11 @@ pub fn run(root: &Utf8Path) -> anyhow::Result<()> {
                 mcp_tool_names.contains("run_maintenance")
             }
             "/api/v1/online/history" => mcp_tool_names.contains("get_online_history"),
+            "/api/v1/plugin-host/plugins" => {
+                mcp_tool_names.contains("list_installed_plugins")
+                    && mcp_tool_names.contains("install_plugin")
+            }
+            "/api/v1/plugin-host/catalog" => mcp_tool_names.contains("plugin_catalog"),
             "/api/v1/online/search" => mcp_tool_names.contains("search_online_sources"),
             "/api/v1/online/inspect" => mcp_tool_names.contains("inspect_online_source"),
             "/api/v1/system/health" | "/health" => mcp_tool_names.contains("get_health"),

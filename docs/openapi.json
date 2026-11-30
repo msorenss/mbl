@@ -7445,6 +7445,420 @@
         ]
       }
     },
+    "/api/v1/plugin-host/catalog": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Plugins offered by the configured repositories, with installed versions and updates.",
+        "operationId": "plugin_catalog",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "description": "Fetch the repository indexes again instead of using the 10-minute cache.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "operationId": "list_installed_plugins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstalledPlugin"
+                  }
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Install or update a plugin from a configured repository. The package's checksum (and\nsignature, for signed repositories) is verified. New capabilities or hosts leave it in\n`needs_approval`.",
+        "operationId": "install_plugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallFromRepository"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/external": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Add an external plugin (a service the admin runs) by its manifest, address and token.",
+        "operationId": "add_external_plugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddExternalPlugin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstalledPlugin"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/upload": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Install a plugin package (`.zip`) sent as the request body.",
+        "operationId": "upload_plugin",
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "413": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/{id}": {
+      "delete": {
+        "tags": [
+          "plugins"
+        ],
+        "operationId": "remove_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Enable or disable a plugin, turn automatic updates on or off, or change its settings.",
+        "operationId": "update_installed_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePluginOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstalledPlugin"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/{id}/approve": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Approve the capabilities and hosts of an installed version and activate it.",
+        "operationId": "approve_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePlugin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/{id}/rollback": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Switch back to the previously installed version.",
+        "operationId": "rollback_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/repositories": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "operationId": "list_plugin_repositories",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PluginRepository"
+                  }
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Replace the list of plugin repositories (https index URLs, at most 16).",
+        "operationId": "set_plugin_repositories",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PluginRepository"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PluginRepository"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/plugins": {
       "get": {
         "tags": [
@@ -11438,6 +11852,26 @@
           }
         }
       },
+      "AddExternalPlugin": {
+        "type": "object",
+        "required": [
+          "manifest",
+          "baseUrl",
+          "token"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "string",
+            "description": "The plugin's `mbl-plugin.toml` with `kind = \"external\"`."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "AddLinkedServerRequest": {
         "type": "object",
         "required": [
@@ -11518,6 +11952,42 @@
           },
           "userId": {
             "$ref": "#/components/schemas/UserId"
+          }
+        }
+      },
+      "Approval": {
+        "type": "object",
+        "required": [
+          "version",
+          "capabilities",
+          "hosts"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ApprovePlugin": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -12018,6 +12488,109 @@
           }
         },
         "additionalProperties": false
+      },
+      "Capability": {
+        "type": "string",
+        "description": "An extension point a plugin implements. Serialized as its dotted name.",
+        "enum": [
+          "metadata.movie",
+          "metadata.series",
+          "metadata.episode",
+          "metadata.person",
+          "metadata.ratings",
+          "metadata.images",
+          "subtitles",
+          "online.search",
+          "online.resolve",
+          "channel.feed",
+          "notify",
+          "task"
+        ]
+      },
+      "Catalog": {
+        "type": "object",
+        "required": [
+          "entries",
+          "errors"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntry"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogError"
+            },
+            "description": "`(repository, error)` for repositories that could not be read."
+          }
+        }
+      },
+      "CatalogEntry": {
+        "type": "object",
+        "required": [
+          "repository",
+          "repositoryName",
+          "signed",
+          "id",
+          "name",
+          "latest",
+          "updateAvailable"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "type": "string",
+            "description": "Newest version this MBL can run."
+          },
+          "name": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "repositoryName": {
+            "type": "string"
+          },
+          "signed": {
+            "type": "boolean"
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CatalogError": {
+        "type": "object",
+        "required": [
+          "repository",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        }
       },
       "Channel": {
         "type": "object",
@@ -14703,6 +15276,138 @@
         "properties": {
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "InstallFromRepository": {
+        "type": "object",
+        "required": [
+          "repository",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string",
+            "description": "Repository index URL (one of the configured repositories)."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omit for the newest version this MBL can run."
+          }
+        }
+      },
+      "InstallResult": {
+        "type": "object",
+        "description": "What an install or update did.",
+        "required": [
+          "id",
+          "version",
+          "state",
+          "capabilities",
+          "hosts"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`active`, or `needs_approval` when the admin must approve capabilities/hosts first."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "InstalledPlugin": {
+        "type": "object",
+        "description": "One installed plugin as the admin view shows it.",
+        "required": [
+          "manifest",
+          "enabled",
+          "loaded",
+          "settings",
+          "autoUpdate"
+        ],
+        "properties": {
+          "approved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Approval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoUpdate": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "externalUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "health": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "loaded": {
+            "type": "boolean"
+          },
+          "manifest": {
+            "type": "object"
+          },
+          "pending": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PendingApproval",
+                "description": "A staged version waiting for approval of new capabilities or hosts."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previousVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "type": "object",
+            "description": "Current settings; secrets are shown as `<set>`."
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -17910,6 +18615,31 @@
         "type": "integer",
         "format": "int64"
       },
+      "PendingApproval": {
+        "type": "object",
+        "required": [
+          "version",
+          "capabilities",
+          "hosts"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "PhotoSummary": {
         "type": "object",
         "required": [
@@ -19147,6 +19877,17 @@
             "type": "string"
           },
           "version": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginRepository": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
             "type": "string"
           }
         }
@@ -22552,6 +23293,30 @@
             "type": "boolean"
           },
           "settings": {}
+        }
+      },
+      "UpdatePluginOptions": {
+        "type": "object",
+        "properties": {
+          "autoUpdate": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "settings": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "New setting values. Omitted keys keep their value; `null` removes one; a secret sent\nas `<set>` is kept."
+          }
         }
       },
       "UpdateRemotePolicyRequest": {

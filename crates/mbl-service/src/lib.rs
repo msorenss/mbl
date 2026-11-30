@@ -35,6 +35,7 @@ pub mod nodes;
 pub mod paths;
 pub mod playback;
 pub mod players;
+pub mod plugin_admin;
 pub mod plugin_http;
 pub mod plugins;
 pub mod remote;
@@ -178,7 +179,7 @@ pub struct Services {
     pub hailo_ollama: hailo_ollama::HailoOllamaService,
     pub linked_servers: linked_servers::LinkedServerService,
     /// Installed plugins (ABI 1). Loaded by [`Services::load_plugins`] at start.
-    pub plugin_host: mbl_plugins::PluginHost,
+    pub plugin_admin: plugin_admin::PluginAdminService,
     pub restart: Option<Arc<tokio::sync::Notify>>,
 }
 
@@ -221,6 +222,7 @@ impl Services {
         let db_assistant = db.clone();
         let db_missing = db.clone();
         let db_hailo = db.clone();
+        let db_plugins = db.clone();
         let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone());
         let metadata =
             metadata_edit::MetadataEditService::new(db.clone(), jobs.clone(), events.clone());
@@ -264,10 +266,13 @@ impl Services {
             linked_servers: linked_servers::LinkedServerService::new(db_hailo.clone()),
             hailo_models: hailo_models::HailoModelService::new(db_hailo),
             metadata,
-            plugin_host: mbl_plugins::PluginHost::new(
-                Arc::new(plugin_http::PublicPluginHttp),
-                mbl_plugins::Limits::default(),
-            ),
+            plugin_admin: {
+                let http: Arc<dyn mbl_plugins::PluginHttp> =
+                    Arc::new(plugin_http::PublicPluginHttp);
+                let host =
+                    mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default());
+                plugin_admin::PluginAdminService::new(db_plugins, host, http)
+            },
             restart: None,
         }
     }
@@ -275,7 +280,7 @@ impl Services {
     /// Load the installed plugins from `root` (`<data folder>/plugins`). Broken packages are
     /// logged and skipped.
     pub async fn load_plugins(&self, root: &std::path::Path) {
-        let report = self.plugin_host.load_installed(root).await;
+        let report = self.plugin_admin.load(root.to_path_buf()).await;
         for (dir, why) in &report.skipped {
             tracing::warn!(target: "mbl::plugins", dir = %dir.display(), %why, "plugin skipped");
         }

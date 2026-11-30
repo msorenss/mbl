@@ -24,6 +24,7 @@ mbl-images.workspace = true
 mbl-jobs.workspace = true
 mbl-platform.workspace = true
 mbl-remote.workspace = true
+mbl-plugins.workspace = true
 mbl-service.workspace = true
 mbl-stream.workspace = true
 reqwest.workspace = true

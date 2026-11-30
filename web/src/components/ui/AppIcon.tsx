@@ -14,6 +14,7 @@ export type AppIconName =
   | "hardware"
   | "remote"
   | "workers"
+  | "plugins"
   | "settings"
   | "logs"
   | "profiles"
@@ -124,6 +125,10 @@ export function AppIcon(props: AppIconProps) {
             <path d="M9.5 15.5h5" />
             <path d="M2 12h2M20 12h2" />
           </>
+        );
+      case "plugins":
+        return (
+          <path d="M9 3.5h3.5v2a1.75 1.75 0 1 0 3.5 0v-2H20v6.5h-2a1.75 1.75 0 1 0 0 3.5h2V20h-6.5v-2a1.75 1.75 0 1 0-3.5 0v2H4v-6.5h2a1.75 1.75 0 1 0 0-3.5H4V3.5h5Z" />
         );
       case "hardware":
         return (

@@ -51,6 +51,7 @@ utoipa.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

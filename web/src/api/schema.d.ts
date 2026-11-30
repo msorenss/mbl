@@ -2697,6 +2697,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugin-host/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plugins offered by the configured repositories, with installed versions and updates. */
+        get: operations["plugin_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_installed_plugins"];
+        put?: never;
+        /**
+         * Install or update a plugin from a configured repository. The package's checksum (and
+         *     signature, for signed repositories) is verified. New capabilities or hosts leave it in
+         *     `needs_approval`.
+         */
+        post: operations["install_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an external plugin (a service the admin runs) by its manifest, address and token. */
+        post: operations["add_external_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install a plugin package (`.zip`) sent as the request body. */
+        post: operations["upload_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_plugin"];
+        options?: never;
+        head?: never;
+        /** Enable or disable a plugin, turn automatic updates on or off, or change its settings. */
+        patch: operations["update_installed_plugin"];
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the capabilities and hosts of an installed version and activate it. */
+        post: operations["approve_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/{id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch back to the previously installed version. */
+        post: operations["rollback_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_plugin_repositories"];
+        /** Replace the list of plugin repositories (https index URLs, at most 16). */
+        put: operations["set_plugin_repositories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins": {
         parameters: {
             query?: never;
@@ -4258,6 +4398,12 @@ export interface components {
             title: string;
             userId: components["schemas"]["UserId"];
         };
+        AddExternalPlugin: {
+            baseUrl: string;
+            /** @description The plugin's `mbl-plugin.toml` with `kind = "external"`. */
+            manifest: string;
+            token: string;
+        };
         AddLinkedServerRequest: {
             name: string;
             shared?: boolean;
@@ -4280,6 +4426,14 @@ export interface components {
             revokedAt?: number | null;
             scopes: string[];
             userId: components["schemas"]["UserId"];
+        };
+        Approval: {
+            capabilities: components["schemas"]["Capability"][];
+            hosts: string[];
+            version: string;
+        };
+        ApprovePlugin: {
+            version: string;
         };
         ArrConnectionReport: {
             /** @description Lidarr only; empty for Radarr and Sonarr. */
@@ -4425,6 +4579,32 @@ export interface components {
             hls: components["schemas"]["BrowserCodec"][];
             mp4: components["schemas"]["BrowserCodec"][];
             webm: components["schemas"]["BrowserCodec"][];
+        };
+        /**
+         * @description An extension point a plugin implements. Serialized as its dotted name.
+         * @enum {string}
+         */
+        Capability: "metadata.movie" | "metadata.series" | "metadata.episode" | "metadata.person" | "metadata.ratings" | "metadata.images" | "subtitles" | "online.search" | "online.resolve" | "channel.feed" | "notify" | "task";
+        Catalog: {
+            entries: components["schemas"]["CatalogEntry"][];
+            /** @description `(repository, error)` for repositories that could not be read. */
+            errors: components["schemas"]["CatalogError"][];
+        };
+        CatalogEntry: {
+            description?: string | null;
+            id: string;
+            installed?: string | null;
+            /** @description Newest version this MBL can run. */
+            latest: string;
+            name: string;
+            repository: string;
+            repositoryName: string;
+            signed: boolean;
+            updateAvailable: boolean;
+        };
+        CatalogError: {
+            error: string;
+            repository: string;
         };
         Channel: {
             callsign?: string | null;
@@ -5164,6 +5344,37 @@ export interface components {
         };
         InspectOnlineSourceRequest: {
             url: string;
+        };
+        InstallFromRepository: {
+            id: string;
+            /** @description Repository index URL (one of the configured repositories). */
+            repository: string;
+            /** @description Omit for the newest version this MBL can run. */
+            version?: string | null;
+        };
+        /** @description What an install or update did. */
+        InstallResult: {
+            capabilities: components["schemas"]["Capability"][];
+            hosts: string[];
+            id: string;
+            /** @description `active`, or `needs_approval` when the admin must approve capabilities/hosts first. */
+            state: string;
+            version: string;
+        };
+        /** @description One installed plugin as the admin view shows it. */
+        InstalledPlugin: {
+            approved?: components["schemas"]["Approval"] | null;
+            autoUpdate: boolean;
+            enabled: boolean;
+            externalUrl?: string | null;
+            health?: Record<string, never> | null;
+            loaded: boolean;
+            manifest: Record<string, never>;
+            pending?: components["schemas"]["PendingApproval"] | null;
+            previousVersion?: string | null;
+            /** @description Current settings; secrets are shown as `<set>`. */
+            settings: Record<string, never>;
+            sha256?: string | null;
         };
         /** @description Invitation to register with pre-assigned permissions. */
         InviteRow: {
@@ -6103,6 +6314,11 @@ export interface components {
         };
         /** Format: int64 */
         PartId: number;
+        PendingApproval: {
+            capabilities: components["schemas"]["Capability"][];
+            hosts: string[];
+            version: string;
+        };
         PhotoSummary: {
             id: components["schemas"]["ItemId"];
             partId?: components["schemas"]["PartId"] | null;
@@ -6456,6 +6672,9 @@ export interface components {
             id: string;
             name: string;
             version: string;
+        };
+        PluginRepository: {
+            url: string;
         };
         PluginStreamUrlResponse: {
             streamUrl: string;
@@ -7413,6 +7632,15 @@ export interface components {
         UpdatePluginConfigRequest: {
             enabled: boolean;
             settings?: unknown;
+        };
+        UpdatePluginOptions: {
+            autoUpdate?: boolean | null;
+            enabled?: boolean | null;
+            /**
+             * @description New setting values. Omitted keys keep their value; `null` removes one; a secret sent
+             *     as `<set>` is kept.
+             */
+            settings?: Record<string, never> | null;
         };
         UpdateRemotePolicyRequest: {
             adminLanOnly?: boolean | null;
@@ -14342,6 +14570,396 @@ export interface operations {
         responses: {
             /** @description Item removed from playlist */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    plugin_catalog: {
+        parameters: {
+            query?: {
+                /** @description Fetch the repository indexes again instead of using the 10-minute cache. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_installed_plugins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstalledPlugin"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    install_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallFromRepository"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_external_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddExternalPlugin"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstalledPlugin"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_installed_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePluginOptions"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstalledPlugin"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approve_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovePlugin"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rollback_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_plugin_repositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginRepository"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_plugin_repositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginRepository"][];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginRepository"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -50,6 +50,7 @@ argon2 = "0.6.0"
 async-trait = "0.1.92"
 axum = "0.8.9"
 extism = { version = "1.41.0", default-features = false }
+minisign-verify = "0.3.0"
 axum-server = { version = "0.8.0", features = ["tls-rustls"] }
 base64 = "0.23.1"
 blurhash = "0.2.3"
@@ -109,6 +110,7 @@ tokio-util = { version = "0.7.20", features = ["io"] }
 tokio-tungstenite = "0.30.0"
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.44"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
 utoipa = "6.0.0"

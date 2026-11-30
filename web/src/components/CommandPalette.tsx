@@ -197,6 +197,13 @@ export function CommandPalette(props: CommandPaletteProps) {
           run: () => navigate("/admin/hardware"),
         },
         {
+          id: "admin-plugins",
+          category: t("admin"),
+          label: t("Plugins"),
+          icon: <AppIcon name="plugins" size={16} />,
+          run: () => navigate("/admin/plugins"),
+        },
+        {
           id: "admin-settings",
           category: t("admin"),
           label: t("serverSettings"),

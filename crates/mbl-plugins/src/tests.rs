@@ -15,6 +15,10 @@ struct FakeHttp {
 
 #[async_trait]
 impl PluginHttp for FakeHttp {
+    async fn download(&self, url: &str, _max_bytes: usize) -> Result<Vec<u8>, String> {
+        Err(format!("no downloads in this test: {url}"))
+    }
+
     async fn request(
         &self,
         request: HostHttpRequest,
@@ -424,7 +428,7 @@ async fn installed_packages_load_by_active_version() {
     package(&root.path().join("se.example.idle").join("1.0.0"), &module);
 
     let host = PluginHost::new(Arc::new(NoHttp), limits());
-    let report = host.load_installed(root.path()).await;
+    let report = host.load_installed(root.path(), &|_| Ok(())).await;
     assert_eq!(report.loaded, vec!["se.example.test".to_string()]);
     assert_eq!(report.skipped.len(), 2, "{:?}", report.skipped);
     assert_eq!(host.with_capability(Capability::MetadataRatings).await, vec!["se.example.test"]);

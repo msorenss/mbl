@@ -4,7 +4,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ---
 ## 1. Current status (quick overview)
 - Current work:
-  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the plugin system for 1.5.0 (P0–P1 done, P2 next; [plan](docs/plans/plugins-and-webdrama.md)) and the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
+  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the plugin system for 1.5.0 (P0–P2 done, P3 next; [plan](docs/plans/plugins-and-webdrama.md)) and the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
   - Open items that wait for the user: linked servers M5 and trying linked servers Pi↔Windows, Cast ABR on a GPU server (test list in [the Cast runbook](docs/audits/cast-runbook.md)), web push for movie night, grey "Missing" rows, orphaned cache files, Hailo-8 and HailoRT 5.5.0 (with Frigate). The full list is [remaining-work.md](docs/audits/remaining-work.md).
   - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 are implemented ([plan](docs/plans/cast-device-profiles.md)). The Pi encodes at most 720p for Cast and 1280 px wide otherwise when it must re-encode.
   - AI: built-in assistant (A0–A5) with Claude/OpenAI-compatible/Ollama/Hailo-Ollama/agent programs, the co-watching companion (starts with playback), Piper voices, Whisper and Qwen2-VL on the Hailo-10H. NPU use backs off after failures so Frigate keeps the board.
@@ -84,6 +84,35 @@ When a milestone is complete and the relevant checks are green:
 ---
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
+
+### 2026-11-30 — Plugin system P2: installation and admin (for 1.5.0)
+- `mbl-plugins::install`:
+  - Safe zip unpacking (`zip` 9 with `deflate-flate2-zlib-rs`): at most 64 entries and 40 MiB, a ratio of at most 100:1 above 4 KiB, no links, encryption, `..`, absolute or `\` names.
+  - `stage` into `<id>/<version>.partial` and then rename.
+  - `activate` writes `active` atomically and keeps the active version, the previous one and newer staged ones.
+  - `previous_version` is the newest version older than the active one; `remove`.
+- `mbl-plugins::repository`:
+  - The index (`manifest.json`, ≤1 MiB), `latest` filtered by ABI/minMbl, SHA-256 always, and a minisign signature (`minisign-verify`) when the repository has `publicKey`.
+  - The test key pair and signature were made with Python (`cryptography` + BLAKE2b) in the scratchpad and pasted into the test.
+  - The trait method `PluginHttp::download` takes any public https host, re-checking each redirect (`plugin_http::public_download`).
+- `PluginHost`: `load_installed(root, accept)` with an approval/enabled filter, and `check_package` (compile without registering).
+- `mbl-service::plugin_admin::PluginAdminService` (`Services.plugin_admin`; holds `PluginHost`):
+  - One `plugin_configs` row per id (only ids with a dot), with JSON `{approved, values, external, autoUpdate}`.
+  - Install from configured repositories or uploads.
+  - New capabilities/hosts give `needs_approval`; the old version keeps running.
+  - `approve`, `update` (enabled/autoUpdate/settings via a small JSON-Schema check; secrets returned as `<set>`, and `<set>` back keeps the value), `rollback`, `remove` (`m9::delete_plugin_config`, new).
+  - `add_external`; repositories in `settings.plugin_repositories` (https, ≤16); `catalog` (10-minute cache); `auto_update`, daily from `App::serve`.
+- REST `/api/v1/plugin-host/{plugins, plugins/upload (40 MiB), plugins/external, plugins/{id} PATCH/DELETE, plugins/{id}/approve, plugins/{id}/rollback, repositories, catalog}` with `AdminUser` (LAN/tailnet guard). The old `/api/v1/plugins` (WebDrama and the demos) is unchanged.
+- MCP (87 admin tools): `list_installed_plugins`, `plugin_catalog`, `install_plugin`, `remove_plugin` (`dry_run`; `confirm` required). Approval, settings, upload, external, rollback and repositories are in EXCLUSIONS. The parity check maps the two GET/POST paths.
+- Web:
+  - `pages/admin/Plugins.tsx` (lazy, `/admin/plugins`, menu, palette, icon `plugins`): tabs Installed/Catalogue/Repositories, upload, approval dialog, enable/auto-update, settings, back-to-version, remove.
+  - `components/PluginSettingsForm.tsx` draws string/number/integer/boolean/enum fields; secrets are password fields.
+  - 31 phrases and 13 patterns in `uiPhrases.ts` for all 22 languages. Texts with values are English template literals, because `t()` takes no arguments.
+- Tests:
+  - `mbl-plugins` 18, including `install` and `repository` with a real minisign signature.
+  - `mbl-service`: the full flow `install_approve_update_roll_back_and_remove` (fake repository, approval, update with the same hosts, a new host, a checksum error, rollback past a staged version, secrets, restart, removal), plus settings and approval unit tests.
+  - Web 372 (`PluginSettingsForm.test.tsx` new), coverage for 22 languages.
+- Tried in the browser against the test server (debug build, `.claude/launch.json` `mbl-test-server-dev`): upload via the API, approval in the dialog, settings saved (the API shows `<set>`), https validation of repositories, 375 px without horizontal scroll. The demo plugin was then removed.
 
 ### 2026-11-30 — Plugin system P1: runtime (for 1.5.0)
 - New crate `mbl-plugins`:

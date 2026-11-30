@@ -9,6 +9,8 @@
 
 mod external;
 mod health;
+pub mod install;
+pub mod repository;
 mod wasm;
 
 #[cfg(test)]
@@ -49,6 +51,10 @@ pub trait PluginHttp: std::fmt::Debug + Send + Sync {
         allowed: &[String],
         max_bytes: usize,
     ) -> Result<HostHttpResponse, String>;
+
+    /// Download a repository index or package from any public `https` host (redirects
+    /// included), at most `max_bytes`.
+    async fn download(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>, String>;
 }
 
 /// An HTTP implementation that refuses everything; for hosts without network.
@@ -64,6 +70,10 @@ impl PluginHttp for NoHttp {
         _max_bytes: usize,
     ) -> Result<HostHttpResponse, String> {
         Err(format!("network access is disabled; request to {} refused", request.url))
+    }
+
+    async fn download(&self, url: &str, _max_bytes: usize) -> Result<Vec<u8>, String> {
+        Err(format!("network access is disabled; download of {url} refused"))
     }
 }
 
@@ -199,9 +209,14 @@ impl PluginHost {
     }
 
     /// Load every active package under `root`. Layout: `<root>/<id>/<version>/mbl-plugin.toml`
-    /// with `<root>/<id>/active` holding the version to load. Broken packages are skipped and
-    /// reported; they never stop the others.
-    pub async fn load_installed(&self, root: &Path) -> LoadReport {
+    /// with `<root>/<id>/active` holding the version to load. `accept` decides per manifest
+    /// (approval, enabled); broken or refused packages are skipped and reported and never stop
+    /// the others.
+    pub async fn load_installed(
+        &self,
+        root: &Path,
+        accept: &(dyn Fn(&PluginManifestV1) -> Result<(), String> + Sync),
+    ) -> LoadReport {
         let mut report = LoadReport::default();
         let Ok(entries) = std::fs::read_dir(root) else {
             return report;
@@ -210,29 +225,26 @@ impl PluginHost {
             entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
         dirs.sort();
         for dir in dirs {
-            let active = match std::fs::read_to_string(dir.join("active")) {
-                Ok(v) => v.trim().to_string(),
-                Err(_) => {
-                    report.skipped.push((dir, "no active version".into()));
-                    continue;
-                }
-            };
-            if mbl_core::plugin_api::parse_version(&active).is_none() {
-                report.skipped.push((dir, format!("invalid active version '{active}'")));
+            let Some(active) = install::active_version(&dir) else {
+                report.skipped.push((dir, "no valid active version".into()));
                 continue;
-            }
+            };
             let package = dir.join(&active);
-            match self.load_package(&package).await {
-                Ok(id) => {
-                    let expected = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                    if id != expected {
-                        self.unload(&id).await;
-                        report
-                            .skipped
-                            .push((package, format!("manifest id '{id}' is not '{expected}'")));
-                    } else {
-                        report.loaded.push(id);
-                    }
+            let expected = dir.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let outcome = self.prepare_package(&package).and_then(|loaded| {
+                if loaded.manifest.id != expected {
+                    return Err(format!(
+                        "manifest id '{}' is not '{expected}'",
+                        loaded.manifest.id
+                    ));
+                }
+                accept(&loaded.manifest)?;
+                Ok(loaded)
+            });
+            match outcome {
+                Ok(loaded) => {
+                    self.plugins.write().await.insert(expected.clone(), Arc::new(loaded));
+                    report.loaded.push(expected);
                 }
                 Err(why) => report.skipped.push((package, why)),
             }
@@ -242,13 +254,22 @@ impl PluginHost {
 
     /// Load (or replace) the WASM plugin in an unpacked package directory. Returns its id.
     pub async fn load_package(&self, dir: &Path) -> Result<String, String> {
-        let text = read_limited(
-            &dir.join("mbl-plugin.toml"),
-            mbl_core::plugin_api::MAX_MANIFEST_BYTES as u64,
-        )?;
-        let text =
-            String::from_utf8(text).map_err(|_| "mbl-plugin.toml is not UTF-8".to_string())?;
-        let manifest = PluginManifestV1::from_toml(&text).map_err(|e| e.to_string())?;
+        let loaded = self.prepare_package(dir)?;
+        let id = loaded.manifest.id.clone();
+        self.plugins.write().await.insert(id.clone(), Arc::new(loaded));
+        tracing::info!(target: "mbl::plugins", plugin = %id, "plugin loaded");
+        Ok(id)
+    }
+
+    /// Check that a package directory loads (manifest, entry, compile and link) without
+    /// registering it.
+    pub fn check_package(&self, dir: &Path) -> Result<(), String> {
+        self.prepare_package(dir).map(|_| ())
+    }
+
+    /// Read, check and compile a package without registering it.
+    fn prepare_package(&self, dir: &Path) -> Result<Loaded, String> {
+        let manifest = read_package_manifest(dir)?;
         if manifest.kind != PluginKind::Wasm {
             return Err("external plugins are configured with a URL, not installed".into());
         }
@@ -269,17 +290,13 @@ impl PluginHost {
         }
         let bytes = read_limited(&canonical_wasm, MAX_WASM_BYTES)?;
         let sha256 = hex(&<sha2::Sha256 as sha2::Digest>::digest(&bytes));
-        let id = manifest.id.clone();
         let plugin = wasm::WasmPlugin::new(bytes, &manifest, self.http.clone(), self.limits)?;
-        let loaded = Loaded {
+        Ok(Loaded {
             source: PluginSource::Package { dir: canonical_dir, sha256 },
             manifest,
             runtime: Runtime::Wasm(plugin),
             health: Health::default(),
-        };
-        self.plugins.write().await.insert(id.clone(), Arc::new(loaded));
-        tracing::info!(target: "mbl::plugins", plugin = %id, "plugin loaded");
-        Ok(id)
+        })
     }
 
     /// Register (or replace) an external plugin.
@@ -428,6 +445,16 @@ fn decode_response(bytes: &[u8]) -> Result<serde_json::Value, CallError> {
         }
         _ => Err(CallError::Failed("answer must have exactly one of ok and error".into())),
     }
+}
+
+/// Read and validate `mbl-plugin.toml` in a package directory.
+pub fn read_package_manifest(dir: &Path) -> Result<PluginManifestV1, String> {
+    let text = read_limited(
+        &dir.join("mbl-plugin.toml"),
+        mbl_core::plugin_api::MAX_MANIFEST_BYTES as u64,
+    )?;
+    let text = String::from_utf8(text).map_err(|_| "mbl-plugin.toml is not UTF-8".to_string())?;
+    PluginManifestV1::from_toml(&text).map_err(|e| e.to_string())
 }
 
 fn read_limited(path: &Path, max: u64) -> Result<Vec<u8>, String> {

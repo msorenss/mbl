@@ -1080,6 +1080,15 @@ pub async fn upsert_plugin_config(
     Ok(PluginId(id))
 }
 
+pub async fn delete_plugin_config(db: &Db, plugin_id: &str) -> Result<bool> {
+    let res = sqlx::query("DELETE FROM plugin_configs WHERE plugin_id = ?")
+        .bind(plugin_id)
+        .execute(&db.write)
+        .await
+        .map_err(Error::from)?;
+    Ok(res.rows_affected() > 0)
+}
+
 pub async fn list_plugin_configs(db: &Db) -> Result<Vec<PluginConfigRow>> {
     sqlx::query_as::<Sqlite, PluginConfigRow>(
         r#"SELECT id, plugin_id, name, enabled, settings, created_at, updated_at

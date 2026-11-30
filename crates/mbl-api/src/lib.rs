@@ -44,6 +44,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::subtitles::router())
         .merge(routes::missing::router())
         .merge(routes::maintenance::router())
+        .merge(routes::plugin_host::router())
         .merge(routes::speech::router())
         .merge(routes::hailo_models::router())
         .merge(routes::linked_servers::router())

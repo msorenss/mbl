@@ -1,10 +1,9 @@
 # Writing plugins
 
-> Status: this chapter describes plugin **ABI 1**, planned for MBL 1.5.0. The
-> protocol, the manifest and the runtime exist. The server loads WASM packages
-> that are unpacked by hand into the plugins folder. No MBL feature calls
-> plugins yet, and installation from repositories, the admin view and external
-> plugin settings are still being built; see
+> Status: plugin **ABI 1** comes with MBL 1.5.0. The protocol, the manifest,
+> the runtime and installation (repositories, uploads, approval, settings,
+> rollback) are in place. No MBL feature calls plugins yet: WebDrama and the
+> metadata sources move to plugins in the next steps of
 > [the plan](https://github.com/msorenss/mbl/blob/main/docs/plans/plugins-and-webdrama.md).
 
 Plugins add metadata sources, ratings, artwork, subtitles, online video sources,
@@ -14,6 +13,73 @@ Jellyfin plugins are .NET assemblies that run inside Jellyfin, so they cannot be
 loaded by MBL. A Jellyfin plugin can be ported by reimplementing its provider
 against the messages below. The table in [Coming from Jellyfin](#coming-from-jellyfin)
 maps the interfaces.
+
+## Installing plugins (admins)
+
+Open **Administration → Plugins**.
+
+- **Repositories:** add the `https` address of a repository's `manifest.json`.
+  MBL comes with none, so only add repositories you trust.
+- **Catalogue:** lists what the repositories offer, with the newest version
+  this MBL can run. Signed repositories are marked. **Check for updates**
+  reads the repositories again.
+- **Install from file…** installs a plugin `.zip` you have, for example one
+  you are developing.
+- **Approval:** a new plugin, or an update that asks for more capabilities or
+  web addresses, waits until you approve exactly what it asks for. An update
+  that asks for nothing new is activated at once.
+- **Settings:** each plugin has its own form, drawn from its settings schema.
+  Secret values such as API keys can be replaced but are never shown again.
+- **Versions:** MBL keeps the version before the current one, and **Back to …**
+  switches to it.
+- **Automatic updates:** with **Update automatically** on, MBL checks once a
+  day and installs updates that need no new approval.
+- **Health:** a plugin that keeps failing is paused, and its card shows the
+  last error.
+
+External plugins are added with their manifest, address and token through
+`POST /api/v1/plugin-host/plugins/external`. There is no form for that in the
+web app yet.
+
+## Publishing a repository
+
+A repository is one JSON file at an `https` address:
+
+```json
+{
+  "name": "Example plugins",
+  "publicKey": "RWQ…",
+  "plugins": [
+    {
+      "id": "se.example.viki",
+      "name": "Viki",
+      "description": "Finds Viki episodes",
+      "versions": [
+        {
+          "version": "1.2.0",
+          "abi": 1,
+          "minMbl": "1.5.0",
+          "url": "https://example.com/viki-1.2.0.zip",
+          "sha256": "<hex SHA-256 of the zip>",
+          "signature": "<the full text of viki-1.2.0.zip.minisig>",
+          "changelog": "Season pages"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `sha256` is always checked against the downloaded file.
+- `publicKey` is optional. When it is set, every version must have a
+  [minisign](https://jedisct1.github.io/minisign/) signature made with that key
+  (`minisign -Sm viki-1.2.0.zip`). Use the second line of `minisign.pub` as the
+  key.
+- Downloads may redirect, for example to GitHub release files, but only to
+  public `https` addresses.
+- Limits: the index is at most 1 MiB and a package at most 40 MiB. A package
+  has at most 64 files, unpacks to at most 40 MiB and has no links or `..`
+  paths.
 
 ## Two kinds of plugins
 
@@ -201,4 +267,4 @@ installed plugins need an update.
 | `IScheduledTask` | `task` |
 | Notification/webhook plugins | `notify` |
 | Plugin configuration page | the `settings` JSON Schema; MBL draws the form |
-| Repository `manifest.json` | planned, with a SHA-256 checksum and a signature per version |
+| Repository `manifest.json` | the same idea, with a SHA-256 checksum and an optional minisign signature per version |

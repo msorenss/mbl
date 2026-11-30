@@ -34,17 +34,7 @@ impl mbl_plugins::PluginHttp for PublicPluginHttp {
         let mut body = request.body;
         for hop in 0..=3 {
             let host = url.host_str().unwrap_or("").to_string();
-            let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 443))
-                .await
-                .map_err(|_| format!("{host} could not be resolved"))?
-                .take(17)
-                .collect();
-            if addresses.is_empty()
-                || addresses.len() > 16
-                || addresses.iter().any(|a| !public_ip(a.ip()))
-            {
-                return Err(format!("{host} resolves to a private or reserved address"));
-            }
+            let addresses = public_addresses(&host).await?;
             let client = reqwest::Client::builder()
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
@@ -111,6 +101,78 @@ impl mbl_plugins::PluginHttp for PublicPluginHttp {
         }
         Err("too many redirects".into())
     }
+
+    async fn download(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+        public_download(url, max_bytes).await
+    }
+}
+
+/// Resolve `host` and require every answer to be a public address.
+async fn public_addresses(host: &str) -> Result<Vec<SocketAddr>, String> {
+    let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host, 443))
+        .await
+        .map_err(|_| format!("{host} could not be resolved"))?
+        .take(17)
+        .collect();
+    if addresses.is_empty() || addresses.len() > 16 || addresses.iter().any(|a| !public_ip(a.ip()))
+    {
+        return Err(format!("{host} resolves to a private or reserved address"));
+    }
+    Ok(addresses)
+}
+
+/// GET a public `https` URL (any public host, redirects re-checked), at most `max_bytes`.
+pub(crate) async fn public_download(raw: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let mut url = public_url(raw).map_err(|e| e.to_string())?;
+    for hop in 0..=5 {
+        if url.scheme() != "https" {
+            return Err("only https URLs are allowed".into());
+        }
+        let host = url.host_str().unwrap_or("").to_string();
+        let addresses = public_addresses(&host).await?;
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .referer(false)
+            .timeout(Duration::from_secs(60))
+            .connect_timeout(Duration::from_secs(5))
+            .user_agent(concat!("MBL/", env!("CARGO_PKG_VERSION"), " plugin-install"))
+            .resolve_to_addrs(&host, &addresses)
+            .build()
+            .map_err(|e| e.to_string())?;
+        let mut response =
+            client.get(url.clone()).send().await.map_err(|_| format!("{host} did not respond"))?;
+        if response.status().is_redirection() {
+            if hop == 5 {
+                return Err("too many redirects".into());
+            }
+            let location = response
+                .headers()
+                .get(header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or("redirect without a destination")?;
+            let next = url.join(location).map_err(|_| "invalid redirect".to_string())?;
+            url = public_url(next.as_str()).map_err(|e| e.to_string())?;
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err(format!("{host} answered HTTP {}", response.status()));
+        }
+        if response.content_length().is_some_and(|n| n > max_bytes as u64) {
+            return Err(format!("the file is larger than {max_bytes} bytes"));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) =
+            response.chunk().await.map_err(|_| "the transfer failed".to_string())?
+        {
+            if bytes.len() + chunk.len() > max_bytes {
+                return Err(format!("the file is larger than {max_bytes} bytes"));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        return Ok(bytes);
+    }
+    Err("too many redirects".into())
 }
 
 /// A public `https` URL on the default port whose host the plugin declared.

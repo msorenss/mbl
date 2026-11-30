@@ -10,6 +10,7 @@ pub mod media;
 pub mod online;
 pub mod playback;
 pub mod players;
+pub mod plugins;
 pub mod remote;
 pub mod settings;
 pub mod system;
@@ -45,6 +46,7 @@ pub fn all_tools() -> Vec<RegisteredTool> {
     tools.extend(workers::definitions());
     tools.extend(livetv::definitions());
     tools.extend(import::definitions());
+    tools.extend(plugins::definitions());
     tools
 }
 
@@ -93,6 +95,9 @@ pub async fn execute_tool(
         | "run_reachability_test"
         | "get_bandwidth_usage"
         | "update_remote_policy" => remote::execute(tool_name, args, caller, services).await,
+        "list_installed_plugins" | "plugin_catalog" | "install_plugin" | "remove_plugin" => {
+            plugins::execute(tool_name, args, caller, services).await
+        }
         "get_settings" | "update_settings" | "create_backup" | "list_backups"
         | "run_maintenance" | "restart_server" => {
             settings::execute(tool_name, args, caller, db, services).await

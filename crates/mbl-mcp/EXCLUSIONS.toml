@@ -562,3 +562,27 @@ reason = "Comments for a remote control; agents use read_companion_chat with pla
 [[exclusions]]
 path = "/api/v1/linked-servers/{id}/players/{player}/comments"
 reason = "Comments from another MBL server for the remote control; an agent uses that server's read_companion_chat."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/plugins/upload"
+reason = "Raw .zip upload body; installing from a file is done by the admin in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/plugins/external"
+reason = "Adds an external service with a secret token; the admin enters the address and token in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/plugins/{id}"
+reason = "Plugin settings carry write-only secrets, and enabling a plugin follows the admin's approval; done in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/plugins/{id}/approve"
+reason = "Approving a plugin's capabilities and network hosts is a human security decision and must not be delegated to an agent."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/plugins/{id}/rollback"
+reason = "Version rollback is an admin recovery action in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/repositories"
+reason = "Which repositories code is installed from is an admin trust decision made in the web app."

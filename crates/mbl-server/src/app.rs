@@ -263,6 +263,35 @@ impl Server {
             }
         };
         self.services.load_plugins(self.paths.data.join("plugins").as_std_path()).await;
+        let plugin_admin = self.services.plugin_admin.clone();
+        let plugin_stop = stop.clone();
+        let plugin_updates = tokio::spawn(async move {
+            // Daily, the first time ten minutes after start.
+            let mut wait = std::time::Duration::from_secs(600);
+            loop {
+                tokio::select! {
+                    () = plugin_stop.cancelled() => break,
+                    () = tokio::time::sleep(wait) => {}
+                }
+                wait = std::time::Duration::from_secs(24 * 3600);
+                let system = mbl_core::Actor {
+                    user_id: mbl_core::UserId(0),
+                    is_admin: true,
+                    library_access: mbl_core::LibraryAccess::All,
+                    is_managed: false,
+                    content_rating_ceiling: None,
+                };
+                match plugin_admin.auto_update(&system).await {
+                    Ok(done) if !done.is_empty() => {
+                        tracing::info!(target: "mbl::plugins", updated = done.len(), "plugin updates installed");
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(target: "mbl::plugins", %error, "plugin update check failed")
+                    }
+                }
+            }
+        });
         let playback = spawn_playback_maintenance(
             self.services.playback.clone(),
             self.services.livetv.clone(),
@@ -373,6 +402,7 @@ impl Server {
         let _ = recordings.await;
         let _ = https.await;
         let _ = certificates.await;
+        let _ = plugin_updates.await;
         let _ = home_network.await;
         let _ = mqtt.await;
         let _ = webhooks.await;
