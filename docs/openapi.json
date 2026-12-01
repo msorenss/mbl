@@ -12114,6 +12114,13 @@
               "$ref": "#/components/schemas/Capability"
             }
           },
+          "extracts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sites whose links the plugin may turn into streams (the manifest's `extracts`)."
+          },
           "hosts": {
             "type": "array",
             "items": {
@@ -15455,7 +15462,8 @@
           "version",
           "state",
           "capabilities",
-          "hosts"
+          "hosts",
+          "extracts"
         ],
         "properties": {
           "capabilities": {
@@ -15463,6 +15471,13 @@
             "items": {
               "$ref": "#/components/schemas/Capability"
             }
+          },
+          "extracts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sites whose links the plugin turns into streams."
           },
           "hosts": {
             "type": "array",
@@ -18475,6 +18490,27 @@
           "tmdbId": {
             "type": "integer",
             "format": "int64"
+          },
+          "watchLink": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "TMDB's page with links to each service, for `watch_on`."
+          },
+          "watchOn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineWatchProvider"
+            },
+            "description": "Streaming services that carry the show in the viewer's region (TMDB/JustWatch), shown\nas \"Available on\". Most need a subscription and DRM, so MBL only links to them."
+          },
+          "watchRegion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The region `watch_on` is for (ISO 3166-1 alpha-2)."
           }
         }
       },
@@ -18647,6 +18683,29 @@
             "type": "string"
           },
           "url": {
+            "type": "string"
+          }
+        }
+      },
+      "OnlineWatchProvider": {
+        "type": "object",
+        "description": "A streaming service that carries a show.",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`free`, `ads`, `flatrate` (subscription), `rent` or `buy`."
+          },
+          "logo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -18986,7 +19045,8 @@
         "required": [
           "version",
           "capabilities",
-          "hosts"
+          "hosts",
+          "extracts"
         ],
         "properties": {
           "capabilities": {
@@ -18994,6 +19054,13 @@
             "items": {
               "$ref": "#/components/schemas/Capability"
             }
+          },
+          "extracts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sites whose links the plugin wants to turn into streams."
           },
           "hosts": {
             "type": "array",
@@ -22363,7 +22430,8 @@
           "dlnaLibraryIds",
           "autoScanOnChange",
           "periodicScanIntervalMinutes",
-          "autoFetchMissingMetadata"
+          "autoFetchMissingMetadata",
+          "metadataCertificationCountry"
         ],
         "properties": {
           "autoFetchMissingMetadata": {
@@ -22417,6 +22485,10 @@
               "string",
               "null"
             ]
+          },
+          "metadataCertificationCountry": {
+            "type": "string",
+            "description": "ISO 3166-1 country whose age ratings are used first (default `US`)."
           },
           "mqttBrokerUrl": {
             "type": "string"
@@ -23817,6 +23889,13 @@
               "string",
               "null"
             ]
+          },
+          "metadataCertificationCountry": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Two letters, for example `US`, `SE` or `DE`."
           },
           "mqttBrokerUrl": {
             "type": [

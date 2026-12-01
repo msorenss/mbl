@@ -6,7 +6,7 @@ import { Button } from "./ui/Button";
 
 export function OnlineProviderSettings() {
   const { t } = useI18n();
-  const [provider, setProvider] = createSignal("mwmbl");
+  const [provider, setProvider] = createSignal("auto");
   const [url, setUrl] = createSignal("");
   const [config, setConfig] = createSignal<{
     enabled: boolean;
@@ -32,7 +32,11 @@ export function OnlineProviderSettings() {
       if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlineSearchError")));
       const settings = (res.data.settings || {}) as Record<string, unknown>;
       setConfig({ enabled: res.data.enabled, settings });
-      setProvider(settings.searchProvider === "searxng" ? "searxng" : "mwmbl");
+      setProvider(
+        settings.searchProvider === "searxng" || settings.searchProvider === "mwmbl"
+          ? settings.searchProvider
+          : "auto",
+      );
       setUrl(typeof settings.searxngUrl === "string" ? settings.searxngUrl : "");
     } catch (error) {
       if (!disposed) setMessage(apiErrorMessage(error, t("onlineSearchError")));
@@ -93,19 +97,20 @@ export function OnlineProviderSettings() {
           disabled={!config() || busy()}
           onChange={(e) => setProvider(e.currentTarget.value)}
         >
+          <option value="auto">{t("Automatic (SearXNG on this server, otherwise Mwmbl)")}</option>
           <option value="mwmbl">Mwmbl</option>
           <option value="searxng">SearXNG</option>
         </select>
-        <Show when={provider() === "searxng"}>
-          <label for="online-searx-url">SearXNG HTTPS URL</label>
+        <Show when={provider() !== "mwmbl"}>
+          <label for="online-searx-url">{t("SearXNG address")}</label>
           <input
             id="online-searx-url"
             type="url"
-            required
+            required={provider() === "searxng"}
             value={url()}
             disabled={busy()}
             onInput={(e) => setUrl(e.currentTarget.value)}
-            placeholder="https://search.example.org"
+            placeholder="http://127.0.0.1:8888"
           />
         </Show>
         <Button type="submit" disabled={!config() || busy()}>

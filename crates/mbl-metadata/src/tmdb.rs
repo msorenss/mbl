@@ -82,6 +82,22 @@ pub struct TmdbTvHit {
     pub original_language: Option<String>,
 }
 
+/// Where a title can be watched in one country, from TMDB's watch providers (JustWatch data).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TmdbWatchProvider {
+    pub name: String,
+    pub logo: Option<String>,
+    /// `flatrate` (subscription), `free`, `ads`, `rent` or `buy`.
+    pub kind: String,
+}
+
+/// The watch providers of a title in one country, with TMDB's page for them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TmdbWatchProviders {
+    pub link: Option<String>,
+    pub providers: Vec<TmdbWatchProvider>,
+}
+
 /// A season as listed on a show.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TmdbSeasonSummary {
@@ -169,7 +185,7 @@ impl TmdbClient {
                 &[("append_to_response", "credits,release_dates".to_owned())],
             )
             .await?;
-        Ok(d.bundle(id))
+        Ok(d.bundle(id, &self.config.certification_country))
     }
 
     pub async fn tv(&self, id: i64) -> Result<MetadataBundle> {
@@ -180,6 +196,38 @@ impl TmdbClient {
             )
             .await?;
         Ok(d.bundle(id, &self.config.certification_country))
+    }
+
+    /// Where a show can be watched in `country` (ISO 3166-1 alpha-2). Each service is listed
+    /// once, under its cheapest kind (free before ads before subscription before rent/buy).
+    pub async fn tv_watch_providers(&self, id: i64, country: &str) -> Result<TmdbWatchProviders> {
+        let v: serde_json::Value = self.get(&format!("/tv/{id}/watch/providers"), &[]).await?;
+        let entry = &v["results"][country.to_ascii_uppercase()];
+        let mut providers: Vec<TmdbWatchProvider> = Vec::new();
+        for kind in ["free", "ads", "flatrate", "rent", "buy"] {
+            for p in entry[kind].as_array().into_iter().flatten() {
+                let Some(name) =
+                    p["provider_name"].as_str().map(str::trim).filter(|n| !n.is_empty())
+                else {
+                    continue;
+                };
+                if providers.iter().any(|x| x.name == name) || providers.len() >= 24 {
+                    continue;
+                }
+                providers.push(TmdbWatchProvider {
+                    name: name.to_owned(),
+                    logo: p["logo_path"]
+                        .as_str()
+                        .map(|l| format!("https://image.tmdb.org/t/p/w92{l}")),
+                    kind: kind.to_owned(),
+                });
+            }
+        }
+        let link = entry["link"]
+            .as_str()
+            .filter(|l| l.starts_with("https://www.themoviedb.org/"))
+            .map(str::to_owned);
+        Ok(TmdbWatchProviders { link, providers })
     }
 
     /// A show's seasons and the latest episode that has aired, for finding missing episodes.
@@ -409,6 +457,42 @@ struct Details {
     imdb_id: Option<String>,
     external_ids: ExternalIds,
     credits: Credits,
+    release_dates: Results<CountryReleases>,
+    content_ratings: Results<CountryRating>,
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct Results<T> {
+    results: Vec<T>,
+}
+
+impl<T> Default for Results<T> {
+    fn default() -> Self {
+        Self { results: Vec::new() }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CountryReleases {
+    iso_3166_1: String,
+    release_dates: Vec<ReleaseDate>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ReleaseDate {
+    certification: String,
+    #[serde(rename = "type")]
+    kind: u8,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CountryRating {
+    iso_3166_1: String,
+    rating: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -446,6 +530,10 @@ impl Person {
         }
     }
 }
+
+/// Release types in order of preference: theatrical, limited, digital, physical,
+/// premiere, TV.
+const RELEASE_TYPE_ORDER: [u8; 6] = [3, 2, 4, 5, 1, 6];
 
 impl Details {
     /// The age rating for `country`, otherwise the US one. Films prefer the
@@ -488,42 +576,6 @@ impl Details {
                 Some("Director") => "director",
                 Some("Screenplay" | "Writer") => "writer",
                 _ => continue,
-    release_dates: Results<CountryReleases>,
-    content_ratings: Results<CountryRating>,
-}
-
-#[derive(Deserialize)]
-#[serde(default)]
-struct Results<T> {
-    results: Vec<T>,
-}
-
-impl<T> Default for Results<T> {
-    fn default() -> Self {
-        Self { results: Vec::new() }
-    }
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct CountryReleases {
-    iso_3166_1: String,
-    release_dates: Vec<ReleaseDate>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct ReleaseDate {
-    certification: String,
-    #[serde(rename = "type")]
-    kind: u8,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct CountryRating {
-    iso_3166_1: String,
-    rating: String,
             };
             people.push(p.credit(role));
         }
@@ -535,6 +587,7 @@ struct CountryRating {
             year: year_of(date.as_deref()),
             release_date: date,
             rating: self.vote_average.filter(|r| *r > 0.0),
+            content_rating,
             studio: self
                 .production_companies
                 .into_iter()
@@ -562,10 +615,6 @@ struct Season {
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
-/// Release types in order of preference: theatrical, limited, digital, physical,
-/// premiere, TV.
-const RELEASE_TYPE_ORDER: [u8; 6] = [3, 2, 4, 5, 1, 6];
-
 struct Episode {
     episode_number: u32,
     name: Option<String>,
@@ -574,4 +623,3 @@ struct Episode {
     vote_average: Option<f64>,
     still_path: Option<String>,
 }
-            content_rating,

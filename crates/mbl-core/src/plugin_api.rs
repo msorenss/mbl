@@ -136,6 +136,11 @@ pub struct PluginManifestV1 {
     /// subdomains but not `example.com` itself. External plugins list none.
     #[serde(default)]
     pub hosts: Vec<String>,
+    /// Sites whose page addresses this plugin's `online.resolve` turns into streams, even when
+    /// another provider found the page (for example `www.youtube.com` for an extractor). Same
+    /// patterns as `hosts`. Needs the `online.resolve` capability.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extracts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,6 +219,15 @@ impl PluginManifestV1 {
         if let Some(host) = self.hosts.iter().find(|h| !valid_host_pattern(h)) {
             return bad("hosts", &format!("'{host}' is not a DNS name or *.name"));
         }
+        if self.extracts.len() > 32 {
+            return bad("extracts", "at most 32 sites");
+        }
+        if let Some(host) = self.extracts.iter().find(|h| !valid_host_pattern(h)) {
+            return bad("extracts", &format!("'{host}' is not a DNS name or *.name"));
+        }
+        if !self.extracts.is_empty() && !self.capabilities.contains(&Capability::OnlineResolve) {
+            return bad("extracts", "needs the online.resolve capability");
+        }
         if let Some(settings) = &self.settings
             && settings.get("type").and_then(serde_json::Value::as_str) != Some("object")
         {
@@ -225,6 +239,11 @@ impl PluginManifestV1 {
     /// Whether a WASM plugin may call `host` (already lowercased, without port).
     pub fn allows_host(&self, host: &str) -> bool {
         host_allowed(&self.hosts, host)
+    }
+
+    /// Whether this plugin's `online.resolve` turns pages on `host` into streams.
+    pub fn extracts_host(&self, host: &str) -> bool {
+        host_allowed(&self.extracts, host)
     }
 
     /// Whether this plugin can run on MBL `version` (`MAJOR.MINOR.PATCH`).
@@ -1013,6 +1032,20 @@ secret = true
         let external = with("hosts", "").replace("entry = \"viki.wasm\"", "");
         let external = external.replace("kind = \"wasm\"", "kind = \"external\"");
         assert_eq!(PluginManifestV1::from_toml(&external).unwrap().kind, PluginKind::External);
+    }
+
+    #[test]
+    fn extractors_declare_sites_and_need_resolve() {
+        let manifest = include_str!("../../../plugins/ytdlp-extractor/mbl-plugin.toml");
+        let m = PluginManifestV1::from_toml(manifest).unwrap();
+        assert_eq!(m.kind, PluginKind::External);
+        assert!(m.extracts_host("www.youtube.com"));
+        assert!(m.extracts_host("youtu.be"));
+        assert!(!m.extracts_host("www.youtube.com.evil.net"));
+        let no_resolve = manifest.replace("[\"online.resolve\"]", "[\"online.search\"]");
+        assert!(error(&no_resolve).starts_with("extracts:"));
+        let bad = manifest.replace("\"youtu.be\"", "\"10.0.0.1\"");
+        assert!(error(&bad).starts_with("extracts:"));
     }
 
     #[test]

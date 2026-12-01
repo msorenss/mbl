@@ -348,6 +348,23 @@ impl PluginHost {
             .collect()
     }
 
+    /// Loaded plugins whose `online.resolve` turns pages on `host` into streams (their
+    /// manifest's `extracts`), sorted by id.
+    pub async fn extractors_for(&self, host: &str) -> Vec<String> {
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
+        let plugins = self.plugins.read().await;
+        let mut ids: Vec<String> = plugins
+            .values()
+            .filter(|p| {
+                p.manifest.capabilities.contains(&Capability::OnlineResolve)
+                    && p.manifest.extracts_host(&host)
+            })
+            .map(|p| p.manifest.id.clone())
+            .collect();
+        ids.sort();
+        ids
+    }
+
     /// Call a plugin and decode its `ok` value as `O`.
     pub async fn call_as<I: Serialize, O: DeserializeOwned>(
         &self,

@@ -1,0 +1,247 @@
+"""MBL external plugin: YouTube pages → streams, with yt-dlp.
+
+Speaks MBL plugin ABI 1 over HTTP:
+  POST /v1/call      Authorization: Bearer <MBL_PLUGIN_TOKEN>, body PluginRequest
+  GET  /v1/manifest  the plugin's mbl-plugin.toml
+  GET  /healthz      "ok"
+
+Only `online.resolve` → `resolve` is answered. It accepts YouTube video addresses only and
+answers with up to three stream candidates: muxed HLS first (MBL relays it, so it also works
+away from home), then a progressive MP4 with sound. MBL verifies every stream before playing.
+
+Configuration (environment): MBL_PLUGIN_TOKEN (required), PORT (default 8790),
+BIND (default 0.0.0.0, the container's own interface), CACHE_SECONDS (default 1800),
+POT_PROVIDER_URL (a bgutil PO-token provider, optional).
+"""
+import hmac
+import json
+import os
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ALLOWED_HOSTS = {"www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be"}
+MAX_BODY = 1024 * 1024
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+_cache = {}
+_cache_lock = threading.Lock()
+_slots = threading.BoundedSemaphore(2)
+
+
+def video_url(raw):
+    """A canonical watch URL for a YouTube video address, or None."""
+    try:
+        url = urllib.parse.urlsplit(raw)
+    except ValueError:
+        return None
+    host = (url.hostname or "").lower()
+    if url.scheme != "https" or host not in ALLOWED_HOSTS or url.username or url.port not in (None, 443):
+        return None
+    if host == "youtu.be":
+        vid = url.path.strip("/")
+    elif url.path == "/watch":
+        vid = urllib.parse.parse_qs(url.query).get("v", [""])[0]
+    elif url.path.startswith(("/shorts/", "/live/", "/embed/")):
+        vid = url.path.split("/")[2] if len(url.path.split("/")) > 2 else ""
+    else:
+        return None
+    if len(vid) != 11 or not all(c.isalnum() or c in "-_" for c in vid):
+        return None
+    return f"https://www.youtube.com/watch?v={vid}"
+
+
+# Tried in order until one gives a stream YouTube actually serves. `None` is yt-dlp's
+# default choice; the others are fallbacks when YouTube refuses its addresses (HTTP 403).
+CLIENTS = [None, ["mweb"], ["android_vr"]]
+
+
+def extract(url, clients=None):
+    """yt-dlp's info for one video, without downloading it."""
+    import yt_dlp  # imported lazily so tests can provide a stand-in
+
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "noplaylist": True,
+        "socket_timeout": 15,
+        # yt-dlp's default clients. In December 2026 they give YouTube's 360p MP4 with picture
+        # and sound (itag 18); higher qualities come as separate video and audio streams,
+        # which MBL cannot combine yet. The iOS/TV clients that used to give muxed HLS fail.
+    }
+    args = {}
+    if clients:
+        args["youtube"] = {"player_client": clients}
+    pot = os.environ.get("POT_PROVIDER_URL")
+    if pot:
+        # PO tokens from the bgutil provider container (see docker-compose.yml).
+        args["youtubepot-bgutilhttp"] = {"base_url": [pot]}
+    if args:
+        options["extractor_args"] = args
+    with yt_dlp.YoutubeDL(options) as ydl:
+        return ydl.extract_info(url, download=False)
+
+
+def has(value):
+    return bool(value) and value != "none"
+
+
+def pick_streams(info, max_height=1080):
+    """Up to three candidates, best first: muxed HLS (H.264 preferred), then progressive MP4."""
+    formats = info.get("formats") or []
+    hls, mp4 = [], []
+    for f in formats:
+        url = f.get("url") or ""
+        if not url.startswith("https://") or not has(f.get("vcodec")) or not has(f.get("acodec")):
+            continue
+        height = f.get("height") or 0
+        if height > max_height:
+            continue
+        h264 = str(f.get("vcodec", "")).startswith("avc1")
+        protocol = f.get("protocol") or ""
+        if protocol.startswith("m3u8"):
+            hls.append((h264, height, url))
+        elif protocol in ("https", "http") and f.get("ext") == "mp4":
+            mp4.append((h264, height, url))
+    hls.sort(reverse=True)
+    mp4.sort(reverse=True)
+    streams = [{"url": u, "format": "hls", "height": h or None} for _, h, u in hls[:2]]
+    streams += [{"url": u, "format": "mp4", "height": h or None} for _, h, u in mp4[:1]]
+    for s in streams:
+        if s["height"] is None:
+            del s["height"]
+    return streams[:3]
+
+
+def serves(url):
+    """Whether YouTube serves the first bytes of a stream address (it refuses some with 403)."""
+    req = urllib.request.Request(url, headers={"Range": "bytes=0-1023", "User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as res:
+            return res.status in (200, 206)
+    except Exception:
+        return False
+
+
+def resolve(request):
+    url = video_url(str((request.get("input") or {}).get("url") or ""))
+    if not url:
+        return error("invalid_input", "not a YouTube video address")
+    settings = request.get("settings") or {}
+    try:
+        max_height = max(144, min(int(settings.get("maxHeight") or 1080), 4320))
+    except (TypeError, ValueError):
+        max_height = 1080
+    key = (url, max_height)
+    ttl = int(os.environ.get("CACHE_SECONDS", "1800"))
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return {"ok": hit[1]}
+    if not _slots.acquire(timeout=30):
+        return error("rate_limited", "busy", retry_after_ms=5000)
+    info, streams, last = None, [], error("not_found", "no stream with picture and sound")
+    try:
+        for clients in CLIENTS:
+            try:
+                info = extract(url, clients)
+            except Exception as e:  # yt-dlp raises DownloadError and friends
+                text = str(e)
+                gone = ("video unavailable", "private video", "removed", "not available in your country")
+                if any(w in text.lower() for w in gone):
+                    return error("not_found", text[:300])
+                # "The page needs to be reloaded" and friends: YouTube refusing this client.
+                last = error("unavailable", text[:300])
+                continue
+            streams = [s for s in pick_streams(info or {}, max_height) if serves(s["url"])]
+            if streams:
+                break
+            last = error("unavailable", "YouTube refused the stream addresses")
+    finally:
+        _slots.release()
+    if not streams:
+        return last
+    answer = {
+        "title": {"kind": "episode", "title": (info or {}).get("title")},
+        "streams": streams,
+    }
+    with _cache_lock:
+        if len(_cache) > 512:
+            _cache.clear()
+        _cache[key] = (time.time(), answer)
+    return {"ok": answer}
+
+
+def error(code, message, retry_after_ms=None):
+    e = {"code": code, "message": message}
+    if retry_after_ms:
+        e["retryAfterMs"] = retry_after_ms
+    return {"error": e}
+
+
+def handle(request):
+    if request.get("abi") != 1:
+        return error("unsupported", "plugin ABI 1 only")
+    if request.get("capability") == "online.resolve" and request.get("call") == "resolve":
+        return resolve(request)
+    return error("unsupported", "only online.resolve is implemented")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "mbl-ytdlp/0.1"
+
+    def send(self, status, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def authorized(self):
+        token = os.environ.get("MBL_PLUGIN_TOKEN", "")
+        given = self.headers.get("Authorization", "")
+        return bool(token) and hmac.compare_digest(given.encode(), f"Bearer {token}".encode())
+
+    def do_GET(self):
+        if self.path == "/healthz":
+            return self.send(200, b"ok", "text/plain")
+        if self.path == "/v1/manifest":
+            with open(os.path.join(HERE, "mbl-plugin.toml"), "rb") as f:
+                return self.send(200, f.read(), "application/toml")
+        self.send(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path != "/v1/call":
+            return self.send(404, {"error": "not found"})
+        if not self.authorized():
+            return self.send(401, error("not_configured", "wrong or missing token"))
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > MAX_BODY:
+            return self.send(413, error("invalid_input", "body too large"))
+        try:
+            request = json.loads(self.rfile.read(length))
+        except ValueError:
+            return self.send(400, error("invalid_input", "invalid JSON"))
+        self.send(200, handle(request))
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
+
+
+def main():
+    if not os.environ.get("MBL_PLUGIN_TOKEN"):
+        sys.exit("Set MBL_PLUGIN_TOKEN (the same token you enter in MBL).")
+    port = int(os.environ.get("PORT", "8790"))
+    bind = os.environ.get("BIND", "0.0.0.0")
+    server = ThreadingHTTPServer((bind, port), Handler)
+    print(f"mbl-ytdlp listening on {bind}:{port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -6,7 +6,7 @@ The user asked for this on 2026-11-30. There are two goals:
 2. MBL should get a real, documented plugin system, so that plugins can be
    written the way they are for Jellyfin.
 
-Status: P0–P3 are done (2026-12-01). P3: WebTV **By series** picks the show on TMDB and asks the built-in web search (`mbl.generic-web`) and every `online.search` plugin in parallel for the season, mapping their episodes onto TMDB's numbering; Play verifies the source as before and the next episode follows. P4 (site adapters, SearXNG on the Pi, the measured test list) is next; the Home row and request headers for streams are not done. Earlier phases: the protocol (`mbl-core::plugin_api`), runtime (`crates/mbl-plugins`), installation and admin (**Administration → Plugins**). Guides: `docs/book/src/plugins.md`, `docs/book/src/online-discovery.md`. The user's decisions (2026-11-30) are in §6.
+Status: P0–P4 are done (2026-12-01). P4: SearXNG on the server (`packaging/searxng`, search provider **Automatic**), sharper web search for seasons (episode numbers from hit titles, info sites skipped), **Available on** from TMDB watch providers, the plugin `se.mbl.youtube-official` (`plugins/youtube-official`, episodes open on YouTube), the test list `docs/audits/webtv-test-list.json` and `scripts/webtv-measure.py`. The user's decision 2026-12-01: links now, an external yt-dlp plugin next so official YouTube episodes play in MBL. P5 (started 2026-12-01): manifest `extracts` (sites a plugin's `online.resolve` turns into streams, approved by the admin), links on such sites become playable in the season list and `play_episode` asks the extractor; `plugins/ytdlp-extractor` (external, Python + yt-dlp in a container the user runs). Measurement before P5: `docs/audits/2026-12-01-webtv-p4.md`. P3: WebTV **By series** picks the show on TMDB and asks the built-in web search (`mbl.generic-web`) and every `online.search` plugin in parallel for the season, mapping their episodes onto TMDB's numbering; Play verifies the source as before and the next episode follows. P4 (site adapters, SearXNG on the Pi, the measured test list) is next; the Home row and request headers for streams are not done. Earlier phases: the protocol (`mbl-core::plugin_api`), runtime (`crates/mbl-plugins`), installation and admin (**Administration → Plugins**). Guides: `docs/book/src/plugins.md`, `docs/book/src/online-discovery.md`. The user's decisions (2026-11-30) are in §6.
 
 ## 1. What exists today (audit)
 
@@ -294,3 +294,27 @@ The new crates (`mbl-plugins`, wasmtime/Extism) make the binary larger
 | 6 | External extractor (yt-dlp/headless browser) | Later; not part of 1.5.0. |
 | 7 | Ratings built in first or as plugins | Built in first (metadata plan §5), with the same `ratings(ids)` shape so they move into a plugin in P6. |
 | 8 | Release | The plugin system goes into **1.5.0**. |
+
+## 7. Fewer containers: building search and YouTube into MBL (the user's wish, 2026-12-01)
+
+P4–P5 added three containers next to MBL: `mbl-searxng` (~280 MB), `mbl-ytdlp` (~85 MB) and
+`mbl-ytdlp-pot` (PO tokens for YouTube). The user wants these built into MBL later so a plain
+install needs no extra services. Candidates, to decide before 1.5.0 is released:
+
+- **Web search without SearXNG:** a small built-in meta-search that asks one or two engines
+  directly and merges results like SearXNG does. Risk: engines change their pages and limit
+  automated use; SearXNG's maintainers absorb that today. Keep SearXNG as an option.
+- **YouTube without yt-dlp and the PO-token container:** the Rust crates
+  [`rustypipe`](https://crates.io/crates/rustypipe) (a YouTube client: video info, stream
+  addresses, playlists, channels) and `rustypipe-botguard` (PO tokens) could replace both
+  containers inside the server process, as a built-in extractor behind the same `extracts`
+  mechanism. To check: licence (AGPL compatibility), size, ARM64 build, how quickly it
+  follows YouTube's changes compared with yt-dlp.
+- **Fallback:** MBL downloads the standalone `yt-dlp` program on the admin's request and runs
+  it as a child process, like Piper voices (`mbl-service::voices`). Needs Deno/a JS runtime
+  for YouTube and still a PO-token source.
+- Either way MBL's side stays the same: `online.resolve` with `extracts`, verified streams.
+
+Measured on 2026-12-01 with PO tokens: 6 of 8 YouTube videos that YouTube had refused now
+play; the 2 that still fail had been requested many times that evening.
+

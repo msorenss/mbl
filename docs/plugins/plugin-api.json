@@ -842,6 +842,13 @@
             ],
             "description": "The `.wasm` file inside the package. Not used by external plugins, whose address\nthe admin configures."
           },
+          "extracts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sites whose page addresses this plugin's `online.resolve` turns into streams, even when\nanother provider found the page (for example `www.youtube.com` for an extractor). Same\npatterns as `hosts`. Needs the `online.resolve` capability."
+          },
           "homepage": {
             "type": [
               "string",

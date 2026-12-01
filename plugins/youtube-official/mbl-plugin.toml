@@ -1,0 +1,26 @@
+id = "se.mbl.youtube-official"
+name = "Official YouTube channels"
+version = "0.1.1"
+abi = 1
+kind = "wasm"
+entry = "youtube_official.wasm"
+capabilities = ["online.search", "online.resolve"]
+hosts = ["www.youtube.com"]
+description = "Finds full episodes that broadcasters upload to their own YouTube channels (KBS, MBC, JTBC, ABS-CBN and other verified channels). Episodes open on YouTube."
+author = "MBL"
+license = "AGPL-3.0-or-later"
+homepage = "https://github.com/msorenss/mbl/tree/main/plugins/youtube-official"
+
+[settings]
+type = "object"
+
+[settings.properties.verifiedChannels]
+type = "boolean"
+title = "Accept other verified channels"
+description = "Also use channels YouTube marks as verified, not only the built-in list of broadcasters."
+default = true
+
+[settings.properties.channels]
+type = "string"
+title = "Extra channel IDs"
+description = "Comma-separated channel IDs (UC…) to trust as official."

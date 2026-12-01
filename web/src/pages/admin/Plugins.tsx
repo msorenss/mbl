@@ -20,6 +20,7 @@ interface Manifest {
   kind: string;
   capabilities: string[];
   hosts: string[];
+  extracts?: string[];
   settings?: unknown;
 }
 
@@ -37,6 +38,7 @@ interface ApprovalRequest {
   version: string;
   capabilities: string[];
   hosts: string[];
+  extracts: string[];
 }
 
 const manifestOf = (p: Installed) => p.manifest as unknown as Manifest;
@@ -56,6 +58,7 @@ export default function Plugins() {
   const [approval, setApproval] = createSignal<ApprovalRequest | null>(null);
   const [settingsFor, setSettingsFor] = createSignal<Installed | null>(null);
   let fileInput: HTMLInputElement | undefined;
+  const [external, setExternal] = createSignal({ manifest: "", baseUrl: "", token: "" });
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -109,6 +112,7 @@ export default function Plugins() {
         version: result.version,
         capabilities: result.capabilities,
         hosts: result.hosts,
+        extracts: result.extracts,
       });
     }
     await loadPlugins();
@@ -139,6 +143,24 @@ export default function Plugins() {
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(apiErrorMessage(body, t("The installation failed.")));
       await handleInstall(body as InstallResult);
+    });
+
+  /** Register a plugin that runs as its own service (for example the yt-dlp extractor). */
+  const addExternal = () =>
+    run(async () => {
+      const form = external();
+      const res = await client.POST("/api/v1/plugin-host/plugins/external", {
+        body: {
+          manifest: form.manifest,
+          baseUrl: form.baseUrl.trim(),
+          token: form.token.trim(),
+        },
+      });
+      if (!res.data)
+        throw new Error(apiErrorMessage(res.error, t("The plugin could not be added.")));
+      setExternal({ manifest: "", baseUrl: "", token: "" });
+      setNotice(`${manifestOf(res.data).name} is added and running.`);
+      await loadPlugins();
     });
 
   const approve = () =>
@@ -260,6 +282,55 @@ export default function Plugins() {
               }}
             />
           </div>
+          <details>
+            <summary>{t("Add an external plugin…")}</summary>
+            <form
+              style={{ display: "grid", gap: "8px", "max-width": "70ch", "margin-top": "8px" }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                addExternal();
+              }}
+            >
+              <p style={{ color: "var(--text-secondary)", margin: 0 }}>
+                {t(
+                  "An external plugin runs as its own service, for example in a container. Paste its mbl-plugin.toml, its address and the token you gave it. Adding it approves what the manifest asks for.",
+                )}
+              </p>
+              <label for="external-manifest">{t("Manifest (mbl-plugin.toml)")}</label>
+              <textarea
+                id="external-manifest"
+                required
+                rows={8}
+                spellcheck={false}
+                value={external().manifest}
+                onInput={(e) => setExternal({ ...external(), manifest: e.currentTarget.value })}
+                style={{ "font-family": "monospace" }}
+              />
+              <label for="external-url">{t("Address")}</label>
+              <input
+                id="external-url"
+                type="url"
+                required
+                placeholder="http://127.0.0.1:8790"
+                value={external().baseUrl}
+                onInput={(e) => setExternal({ ...external(), baseUrl: e.currentTarget.value })}
+              />
+              <label for="external-token">{t("Token")}</label>
+              <input
+                id="external-token"
+                type="password"
+                required
+                autocomplete="off"
+                value={external().token}
+                onInput={(e) => setExternal({ ...external(), token: e.currentTarget.value })}
+              />
+              <div>
+                <Button type="submit" disabled={busy()}>
+                  {t("Add plugin")}
+                </Button>
+              </div>
+            </form>
+          </details>
           <Show when={plugins().length === 0 && !busy()}>
             <p style={{ color: "var(--text-secondary)" }}>
               {t("No plugins are installed. Add a repository or install a plugin file.")}
@@ -293,6 +364,9 @@ export default function Plugins() {
                   <div style={{ "font-size": "14px", color: "var(--text-secondary)" }}>
                     {`Can: ${m().capabilities.join(", ")}`}
                     <Show when={m().hosts.length > 0}>{` · Reaches: ${m().hosts.join(", ")}`}</Show>
+                    <Show when={(m().extracts ?? []).length > 0}>
+                      {` · Plays links from: ${(m().extracts ?? []).join(", ")}`}
+                    </Show>
                     <Show
                       when={p.externalUrl}
                     >{` · External service: ${p.externalUrl ?? ""}`}</Show>
@@ -319,6 +393,7 @@ export default function Plugins() {
                               version: pending().version,
                               capabilities: pending().capabilities,
                               hosts: pending().hosts,
+                              extracts: pending().extracts,
                             })
                           }
                         >
@@ -543,6 +618,20 @@ export default function Plugins() {
               </ul>
             </Show>
           </div>
+          <Show when={(approval()?.extracts.length ?? 0) > 0}>
+            <div>
+              <strong>{t("Sites whose links it turns into streams")}</strong>
+              <ul>
+                <For each={approval()?.extracts ?? []}>
+                  {(h) => (
+                    <li>
+                      <code>{h}</code>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
+          </Show>
           <div style={{ display: "flex", gap: "8px", "justify-content": "flex-end" }}>
             <Button variant="ghost" onClick={() => setApproval(null)}>
               {t("Not now")}

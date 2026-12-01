@@ -4485,6 +4485,8 @@ export interface components {
         };
         Approval: {
             capabilities: components["schemas"]["Capability"][];
+            /** @description Sites whose links the plugin may turn into streams (the manifest's `extracts`). */
+            extracts?: string[];
             hosts: string[];
             version: string;
         };
@@ -5411,6 +5413,8 @@ export interface components {
         /** @description What an install or update did. */
         InstallResult: {
             capabilities: components["schemas"]["Capability"][];
+            /** @description Sites whose links the plugin turns into streams. */
+            extracts: string[];
             hosts: string[];
             id: string;
             /** @description `active`, or `needs_approval` when the admin must approve capabilities/hosts first. */
@@ -6302,6 +6306,15 @@ export interface components {
             title: string;
             /** Format: int64 */
             tmdbId: number;
+            /** @description TMDB's page with links to each service, for `watch_on`. */
+            watchLink?: string | null;
+            /**
+             * @description Streaming services that carry the show in the viewer's region (TMDB/JustWatch), shown
+             *     as "Available on". Most need a subscription and DRM, so MBL only links to them.
+             */
+            watchOn?: components["schemas"]["OnlineWatchProvider"][];
+            /** @description The region `watch_on` is for (ISO 3166-1 alpha-2). */
+            watchRegion?: string | null;
         };
         OnlineSeasonEpisode: {
             airDate?: string | null;
@@ -6342,6 +6355,13 @@ export interface components {
             summary?: string | null;
             title: string;
             url: string;
+        };
+        /** @description A streaming service that carries a show. */
+        OnlineWatchProvider: {
+            /** @description `free`, `ads`, `flatrate` (subscription), `rent` or `buy`. */
+            kind: string;
+            logo?: string | null;
+            name: string;
         };
         /** @description OpenSubtitles settings as shown to an admin; the key and password are never returned. */
         OpenSubtitlesSettings: {
@@ -6430,6 +6450,8 @@ export interface components {
         PartId: number;
         PendingApproval: {
             capabilities: components["schemas"]["Capability"][];
+            /** @description Sites whose links the plugin wants to turn into streams. */
+            extracts: string[];
             hosts: string[];
             version: string;
         };
@@ -7391,6 +7413,8 @@ export interface components {
             hailoVisionHefPath?: string | null;
             hailoVlmHefPath?: string | null;
             hailoWhisperHefPath?: string | null;
+            /** @description ISO 3166-1 country whose age ratings are used first (default `US`). */
+            metadataCertificationCountry: string;
             mqttBrokerUrl: string;
             mqttEnabled: boolean;
             mqttTopicPrefix: string;
@@ -7788,6 +7812,8 @@ export interface components {
             hailoVisionHefPath?: string | null;
             hailoVlmHefPath?: string | null;
             hailoWhisperHefPath?: string | null;
+            /** @description Two letters, for example `US`, `SE` or `DE`. */
+            metadataCertificationCountry?: string | null;
             mqttBrokerUrl?: string | null;
             mqttEnabled?: boolean | null;
             mqttPassword?: string | null;

@@ -1,0 +1,13 @@
+# Minimal SearXNG settings for MBL: JSON answers on localhost, no rate limiter.
+use_default_settings: true
+server:
+  # Replace with your own random value: openssl rand -hex 32
+  secret_key: "change-me"
+  limiter: false
+  image_proxy: false
+  bind_address: "0.0.0.0"
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json

@@ -115,6 +115,7 @@ kind = "wasm"               # or "external"
 entry = "viki.wasm"         # WASM only: relative path inside the package
 capabilities = ["online.search", "online.resolve"]
 hosts = ["www.viki.com", "*.viki.io"]   # WASM only: the hosts it may call
+extracts = ["www.viki.com"]  # optional: sites whose links its online.resolve turns into streams
 description = "Finds Viki episodes"
 author = "Example"
 license = "MIT"             # SPDX
@@ -141,6 +142,11 @@ The server checks these rules and names the first field that breaks one:
 - `hosts` holds at most 32 DNS names. `*.example.com` covers subdomains but not
   `example.com` itself. IP addresses and `localhost` are refused.
 - An external plugin has neither `entry` nor `hosts`.
+- `extracts` holds at most 32 DNS names with the same rules as `hosts`, and
+  needs the `online.resolve` capability. It may be used by both kinds. When a
+  link on such a site was found by any provider, WebTV offers **Play** and MBL
+  asks this plugin to resolve it. The admin approves these sites together with
+  the capabilities and hosts.
 - `settings`, when present, is a JSON Schema whose `type` is `object`.
 - Unknown keys are refused, so a misspelled key is not silently ignored.
 - The file is at most 64 KiB.
@@ -223,6 +229,28 @@ return Extism memory offsets (`I64`), like any Extism host function.
 Extism's own `http_request` is switched off. WASI is not available, so a module
 that imports `wasi_snapshot_preview1` fails to load. Build plugins for
 `wasm32-unknown-unknown`, or use a PDK that does not need WASI.
+
+### A complete example
+
+`plugins/youtube-official` is a working plugin in Rust with
+[`extism-pdk`](https://github.com/extism/rust-pdk): `online.search` and
+`online.resolve`, a settings form, and a parser module tested natively
+(`cargo test`). The host function is declared like this:
+
+```rust
+#[host_fn("extism:host/user")]
+extern "ExtismHost" {
+    fn mbl_http_request(request: Json<HttpRequest>) -> Json<HostAnswer>;
+}
+```
+
+`plugins/ytdlp-extractor` is an external plugin in Python: `POST /v1/call` with
+the Bearer token, `online.resolve` only, `extracts` for YouTube, a Dockerfile
+and tests with a stand-in for yt-dlp.
+
+`plugins/package.sh <folder>` builds a plugin for `wasm32-unknown-unknown` and
+packs `mbl-plugin.toml`, the `.wasm` file and `README.md` into
+`plugins/dist/<id>-<version>.zip`, ready for **Upload**.
 
 ## Rules MBL enforces
 

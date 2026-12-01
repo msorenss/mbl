@@ -10,7 +10,7 @@ use futures_util::future::join_all;
 use mbl_core::UserId;
 use mbl_core::online::{
     OnlineEpisodeSource, OnlinePlayback, OnlineProviderReport, OnlineSeason, OnlineSeasonEpisode,
-    OnlineSeriesHit, PlayOnlineEpisode,
+    OnlineSeriesHit, OnlineWatchProvider, PlayOnlineEpisode,
 };
 use mbl_core::plugin_api::{
     Capability, ExternalIds, OnlineResolveInput, OnlineResolveOutput, OnlineSearchInput,
@@ -24,7 +24,7 @@ use crate::auth::Authenticated;
 /// MBL's own page reader as a source provider.
 pub const GENERIC_PROVIDER: &str = "mbl.generic-web";
 const SEASON_TTL: Duration = Duration::from_secs(30 * 60);
-const PAGES_PER_PROVIDER: usize = 3;
+const PAGES_PER_PROVIDER: usize = 4;
 const PROVIDER_DEADLINE: Duration = Duration::from_secs(40);
 
 pub(super) type SeasonCache = HashMap<(UserId, i64, u32), (Instant, OnlineSeason)>;
@@ -157,20 +157,28 @@ impl OnlineService {
                 }
             }
         });
-        let results = join_all(runs).await;
+        let (results, (watch_on, watch_region, watch_link)) =
+            tokio::join!(join_all(runs), self.watch_on(&tmdb, tmdb_id));
 
-        let mut reports = Vec::new();
         let mut by_episode: BTreeMap<u32, Vec<OnlineEpisodeSource>> = BTreeMap::new();
-        for ((id, name), result) in providers.iter().zip(results) {
+        // Plugins first, so a video both found keeps the plugin's label; reports keep the
+        // providers' order.
+        let mut merged: Vec<_> = providers.iter().zip(results).enumerate().collect();
+        merged.sort_by_key(|(_, ((id, _), _))| id == GENERIC_PROVIDER);
+        let mut reports: Vec<(usize, OnlineProviderReport)> = Vec::new();
+        for (order, ((id, name), result)) in merged {
             match result {
                 Ok(found) => {
-                    reports.push(OnlineProviderReport {
-                        id: id.clone(),
-                        name: name.clone(),
-                        pages: found.pages,
-                        episodes: found.episodes.len() as u32,
-                        error: None,
-                    });
+                    reports.push((
+                        order,
+                        OnlineProviderReport {
+                            id: id.clone(),
+                            name: name.clone(),
+                            pages: found.pages,
+                            episodes: found.episodes.len() as u32,
+                            error: None,
+                        },
+                    ));
                     for (number, (url, stream_url, restriction)) in found.episodes {
                         let sources = by_episode.entry(number).or_default();
                         if sources.iter().any(|s| s.url == url) {
@@ -185,18 +193,52 @@ impl OnlineService {
                         });
                     }
                 }
-                Err(error) => reports.push(OnlineProviderReport {
-                    id: id.clone(),
-                    name: name.clone(),
-                    pages: 0,
-                    episodes: 0,
-                    error: Some(error.chars().take(300).collect()),
-                }),
+                Err(error) => reports.push((
+                    order,
+                    OnlineProviderReport {
+                        id: id.clone(),
+                        name: name.clone(),
+                        pages: 0,
+                        episodes: 0,
+                        error: Some(error.chars().take(300).collect()),
+                    },
+                )),
+            }
+        }
+        reports.sort_by_key(|(order, _)| *order);
+        let reports: Vec<OnlineProviderReport> = reports.into_iter().map(|(_, r)| r).collect();
+        // A link that only plays on its own site becomes playable when an extractor plugin
+        // handles that site; the extractor resolves it when it is played.
+        if let Some(admin) = &self.plugin_admin {
+            let mut known: HashMap<String, bool> = HashMap::new();
+            for source in by_episode.values_mut().flatten() {
+                if source.restriction.is_none() {
+                    continue;
+                }
+                let Some(host) = Url::parse(&source.url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+                else {
+                    continue;
+                };
+                let handled = match known.get(&host) {
+                    Some(handled) => *handled,
+                    None => {
+                        let handled = !admin.host().extractors_for(&host).await.is_empty();
+                        known.insert(host, handled);
+                        handled
+                    }
+                };
+                if handled {
+                    source.restriction = None;
+                }
             }
         }
         for sources in by_episode.values_mut() {
-            // Direct streams first, restricted sites last.
-            sources.sort_by_key(|s| (s.restriction.is_some(), s.stream_url.is_none()));
+            // Direct streams first, restricted sites last, bare search links after providers.
+            sources.sort_by_key(|s| {
+                (s.restriction.is_some(), s.stream_url.is_none(), s.provider == GENERIC_PROVIDER)
+            });
         }
 
         let result = OnlineSeason {
@@ -218,6 +260,9 @@ impl OnlineService {
                 })
                 .collect(),
             providers: reports,
+            watch_on,
+            watch_region,
+            watch_link,
             checked_at: mbl_core::time::now_ms(),
         };
         let mut cache = self.seasons.lock().await;
@@ -229,8 +274,8 @@ impl OnlineService {
         Ok(result)
     }
 
-    /// MBL's own path: web search for the show, then read structured episode lists from the
-    /// best pages (and the viewer's earlier inspections).
+    /// MBL's own path: a few targeted web searches for the show, episode numbers read from
+    /// the hits' titles (as links), and structured episode lists read from the best pages.
     async fn generic_season(
         &self,
         actor: &Actor,
@@ -238,21 +283,68 @@ impl OnlineService {
     ) -> std::result::Result<Found, String> {
         let title = wanted.title.clone().unwrap_or_default();
         let season = wanted.season.unwrap_or(1);
-        let mut found = Found::default();
-        let response = self
-            .search(actor, &format!("{title} season {season}"))
-            .await
-            .map_err(|e| e.to_string())?;
         let names: Vec<String> =
-            [Some(title.clone()), wanted.original_title.clone()].into_iter().flatten().collect();
-        let candidates: Vec<OnlineSource> = response
-            .indexed
+            [Some(title.clone()), wanted.original_title.clone().filter(|o| *o != title)]
+                .into_iter()
+                .flatten()
+                .collect();
+        let mut queries = vec![
+            (format!("\"{title}\" season {season} episode"), format!("{title} season {season}")),
+            (format!("\"{title}\" full episode"), format!("{title} episode")),
+        ];
+        if let Some(original) = names.get(1) {
+            queries.push((format!("\"{original}\" {season}"), original.clone()));
+        }
+        let mut found = Found::default();
+        let mut pages: Vec<OnlineSource> = Vec::new();
+        let mut errors = Vec::new();
+        let mut answered = false;
+        for (searx, plain) in &queries {
+            let hits = match self.remote_hits(searx, plain, true).await {
+                Ok((_, hits)) => {
+                    answered = true;
+                    hits
+                }
+                Err(error) => {
+                    errors.push(error.to_string());
+                    continue;
+                }
+            };
+            for hit in hits {
+                let Ok(url) = public_url(&hit.url) else { continue };
+                let mut item = source(url.as_str());
+                item.title = metadata::text(&hit.title, 300);
+                if search::info_site(&item.url) || !names.iter().any(|n| search::matches(&item, n))
+                {
+                    continue;
+                }
+                // A hit titled like one episode ("Full Episode 3 | Show") is a link to it.
+                if let Some((s, number)) = search::episode_in_title(&item.title)
+                    && s.is_none_or(|s| s == season)
+                {
+                    found.episodes.entry(number).or_insert((
+                        item.url.clone(),
+                        None,
+                        Some("Found by web search".into()),
+                    ));
+                }
+                if search::looks_like_episodes(&item) && !pages.iter().any(|p| p.url == item.url) {
+                    pages.push(item);
+                }
+            }
+        }
+        if !answered {
+            return Err(errors.into_iter().next().unwrap_or_else(|| "search failed".into()));
+        }
+        // The viewer's own earlier inspections of this show come first.
+        let personal = self.repo.recent(actor.user_id).await.unwrap_or_default();
+        let mut candidates: Vec<OnlineSource> = personal
             .into_iter()
-            .chain(response.results)
             .filter(|s| names.iter().any(|n| search::matches(s, n)))
-            .take(PAGES_PER_PROVIDER)
+            .take(2)
             .collect();
-        for candidate in candidates {
+        candidates.extend(pages);
+        for candidate in candidates.into_iter().take(PAGES_PER_PROVIDER) {
             let page = match self.inspect(actor, &candidate.url).await {
                 Ok(page) => page,
                 Err(_) => continue,
@@ -266,7 +358,12 @@ impl OnlineService {
                     continue;
                 }
                 if let Some(number) = episode.episode_number {
-                    found.episodes.entry(number).or_insert((episode.url.clone(), None, None));
+                    let entry =
+                        found.episodes.entry(number).or_insert((episode.url.clone(), None, None));
+                    // A structured listing beats a search-title guess.
+                    if entry.2.is_some() {
+                        *entry = (episode.url.clone(), None, None);
+                    }
                 }
             }
             if page.kind == "episode"
@@ -279,6 +376,49 @@ impl OnlineService {
             }
         }
         Ok(found)
+    }
+
+    /// Where the show can be watched in the configured region, from TMDB. Errors only cost
+    /// the "Available on" row.
+    async fn watch_on(
+        &self,
+        tmdb: &TmdbClient,
+        tmdb_id: i64,
+    ) -> (Vec<OnlineWatchProvider>, Option<String>, Option<String>) {
+        let region = self.watch_region().await;
+        match tmdb.tv_watch_providers(tmdb_id, &region).await {
+            Ok(found) => (
+                found
+                    .providers
+                    .into_iter()
+                    .map(|p| OnlineWatchProvider { name: p.name, logo: p.logo, kind: p.kind })
+                    .collect(),
+                Some(region),
+                found.link,
+            ),
+            Err(error) => {
+                tracing::info!(target: "mbl::online", tmdb_id, error = %error, "watch providers unavailable");
+                (Vec::new(), Some(region), None)
+            }
+        }
+    }
+
+    /// WebDrama's `watchRegion`, otherwise the server's age-rating country, otherwise US.
+    async fn watch_region(&self) -> String {
+        let configured = self.plugins.get_config("webdrama").await.ok().and_then(|c| {
+            c.settings.get("watchRegion").and_then(|v| v.as_str()).map(str::to_owned)
+        });
+        let fallback = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
+            .get(mbl_metadata::CERTIFICATION_COUNTRY_KEY)
+            .await
+            .ok()
+            .flatten();
+        [configured, fallback]
+            .into_iter()
+            .flatten()
+            .map(|c| c.trim().to_ascii_uppercase())
+            .find(|c| c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase()))
+            .unwrap_or_else(|| "US".into())
     }
 
     /// A plugin's path: its own search, then its own resolver (or MBL's page reader).
@@ -387,6 +527,41 @@ impl OnlineService {
             {
                 restriction = page.restriction.clone();
                 candidates.extend(page.streams.into_iter().map(|s| s.url).take(3));
+            }
+        }
+        // Extractor plugins for the page's site (for example yt-dlp for YouTube).
+        if let Some(admin) = &self.plugin_admin
+            && let Some(host) = Url::parse(&request.url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        {
+            for id in admin.host().extractors_for(&host).await {
+                if id == request.provider {
+                    continue;
+                }
+                let settings = admin.settings_for(&id).await;
+                let input = OnlineResolveInput { url: request.url.clone(), wanted: None };
+                match admin
+                    .host()
+                    .call_as::<_, OnlineResolveOutput>(
+                        &id,
+                        Capability::OnlineResolve,
+                        "resolve",
+                        settings,
+                        &input,
+                    )
+                    .await
+                {
+                    Ok(page) if !page.streams.is_empty() => {
+                        restriction = None;
+                        candidates.extend(page.streams.into_iter().map(|s| s.url).take(3));
+                        break;
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::info!(target: "mbl::online", plugin = %id, error = %error, "extractor could not resolve the page");
+                    }
+                }
             }
         }
         candidates.push(request.url.clone());

@@ -15,8 +15,12 @@ fn invalid() -> Error {
 fn link(base: &Url, raw: &str) -> Result<String> {
     Ok(public_url(base.join(raw).map_err(|_| invalid())?.as_str())?.to_string())
 }
+/// The largest playlist MBL reads. Long episodes with signed segment addresses (YouTube's
+/// are ~700 characters each, ~720 segments an hour) need more than a few hundred KiB.
+pub(super) const MAX_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
+
 pub(super) fn variant(base: &Url, body: &str) -> Result<Option<String>> {
-    if !body.trim_start().starts_with("#EXTM3U") || body.len() > 512 * 1024 {
+    if !body.trim_start().starts_with("#EXTM3U") || body.len() > MAX_PLAYLIST_BYTES {
         return Err(invalid());
     }
     let mut pending = false;

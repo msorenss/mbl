@@ -43,6 +43,16 @@ it("saves the selected provider while preserving current enabled state and unrel
   );
   expect(document.body.textContent).toContain("Search settings saved");
 });
+it("defaults to automatic with an optional local SearXNG address", async () => {
+  const config = { enabled: true, settings: {} };
+  vi.spyOn(client, "GET").mockResolvedValue({ data: config, response: new Response() } as never);
+  dispose = render(() => createComponent(OnlineProviderSettings, {}), document.body);
+  await tick();
+  expect(document.querySelector("select")?.value).toBe("auto");
+  const input = document.querySelector("input")!;
+  expect(input.required).toBe(false);
+  expect(input.placeholder).toBe("http://127.0.0.1:8888");
+});
 it("displays a loading error and aborts on close", async () => {
   let signal: AbortSignal | undefined;
   vi.spyOn(client, "GET").mockImplementation((_p, options) => {

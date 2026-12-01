@@ -20,7 +20,7 @@ pub use opensubtitles::{
 };
 pub use tmdb::{
     TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbEpisode, TmdbSeason, TmdbSeasonSummary,
-    TmdbShowOverview, TmdbTvHit,
+    TmdbShowOverview, TmdbTvHit, TmdbWatchProvider, TmdbWatchProviders,
 };
 pub use worker::{CERTIFICATION_COUNTRY_KEY, MatchHandler, Matcher, RefreshHandler, valid_country};
 

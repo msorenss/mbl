@@ -1,0 +1,20 @@
+id = "se.mbl.ytdlp"
+name = "yt-dlp extractor"
+version = "0.1.0"
+abi = 1
+kind = "external"
+capabilities = ["online.resolve"]
+extracts = ["www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be"]
+description = "Turns YouTube video pages into streams MBL can play, with yt-dlp in a container you run yourself."
+author = "MBL"
+license = "AGPL-3.0-or-later"
+homepage = "https://github.com/msorenss/mbl/tree/main/plugins/ytdlp-extractor"
+
+[settings]
+type = "object"
+
+[settings.properties.maxHeight]
+type = "integer"
+title = "Highest picture height"
+description = "Streams taller than this are skipped (for example 720 on a Raspberry Pi)."
+default = 1080

@@ -74,7 +74,12 @@ async fn fixture() -> (tempfile::TempDir, OnlineService, Arc<FakeHttp>, Actor) {
         .unwrap();
     let mut service =
         OnlineService::new(db).with_tools(Some(mbl_probe::FfTools::locate("", "").await.unwrap()));
-    service.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    // Mwmbl only: `auto` would try a SearXNG on this machine first.
+    service
+        .plugins
+        .update_config("webdrama", true, json!({"searchProvider": "mwmbl"}))
+        .await
+        .unwrap();
     let http = Arc::new(FakeHttp::default());
     service.http = http.clone();
     (dir, service, http, Actor::user(user_id))
@@ -449,7 +454,9 @@ async fn invalid_provider_configuration_is_rejected_before_persistence() {
     let (_dir, service, _http, _actor) = fixture().await;
     for settings in [
         json!({"searchProvider":"unknown"}),
-        json!({"searchProvider":"searxng","searxngUrl":"http://127.0.0.1"}),
+        json!({"searchProvider":"searxng","searxngUrl":"http://example.org"}),
+        json!({"searchProvider":"searxng","searxngUrl":"http://user:pw@127.0.0.1:8888"}),
+        json!({"searchProvider":"auto","searxngUrl":"ftp://127.0.0.1"}),
         json!({"searchProvider":"searxng","searxngUrl":"https://example.org/?token=secret"}),
     ] {
         assert!(matches!(
@@ -457,7 +464,10 @@ async fn invalid_provider_configuration_is_rejected_before_persistence() {
             Err(Error::Validation(_))
         ));
     }
-    assert_eq!(service.plugins.get_config("webdrama").await.unwrap().settings, json!({}));
+    assert_eq!(
+        service.plugins.get_config("webdrama").await.unwrap().settings,
+        json!({"searchProvider": "mwmbl"})
+    );
 }
 
 #[test]
@@ -776,6 +786,16 @@ async fn series_fixture() -> (tempfile::TempDir, OnlineService, Arc<FakeHttp>, A
             }),
         )
         .route(
+            "/tv/{id}/watch/providers",
+            get(|| async {
+                Json(json!({"results": {"SE": {
+                    "link": "https://www.themoviedb.org/tv/100/watch?locale=SE",
+                    "flatrate": [{"provider_name": "Netflix", "logo_path": "/n.png"}],
+                    "free": [{"provider_name": "SVT Play", "logo_path": "/s.png"}]},
+                  "US": {"flatrate": [{"provider_name": "Hulu"}]}}}))
+            }),
+        )
+        .route(
             "/tv/{id}/season/{season}",
             get(|| async {
                 Json(json!({"overview": "", "episodes": [
@@ -889,4 +909,160 @@ async fn playing_an_episode_uses_the_provider_stream_after_verification() {
         .unwrap();
     assert!(!playback.hls);
     assert_eq!(playback.stream_url, "https://cdn.example.com/si-1x1.mp4");
+}
+
+#[test]
+fn search_titles_name_episodes_and_info_sites_are_skipped() {
+    assert_eq!(search::episode_in_title("Full Episode 3 | Crazy For You"), Some((None, 3)));
+    assert_eq!(search::episode_in_title("Singles Inferno S02E05 recap"), Some((Some(2), 5)));
+    assert_eq!(search::episode_in_title("솔로지옥 7화"), Some((None, 7)));
+    assert_eq!(search::episode_in_title("ep.01,02 Kim Sun-ho"), None);
+    assert_eq!(search::episode_in_title("Crazy for You | Theatre"), None);
+    assert!(search::info_site("https://mydramalist.com/1115-crazy-for-you/episode/1"));
+    assert!(search::info_site("https://en.wikipedia.org/wiki/Show"));
+    assert!(!search::info_site("https://watch.plex.tv/show/x"));
+    let mut page = source("https://www.ianvisits.co.uk/theatre/shows/crazy-for-you-754/");
+    page.title = "Crazy for You".into();
+    assert!(!search::looks_like_episodes(&page), "a theatre page is not read for episodes");
+    page.title = "Crazy for You | Full Episodes".into();
+    assert!(search::looks_like_episodes(&page));
+}
+
+#[test]
+fn searxng_may_be_local_but_public_addresses_need_https() {
+    let local = search::searxng("http://127.0.0.1:8888").unwrap();
+    assert!(local.local);
+    assert_eq!(local.url.as_str(), "http://127.0.0.1:8888/search");
+    assert!(search::searxng("http://searx.lan/").unwrap().local);
+    assert!(search::searxng("http://192.168.1.5:8080").unwrap().local);
+    assert!(!search::searxng("https://search.example.org").unwrap().local);
+    assert!(search::searxng("http://search.example.org").is_err());
+    assert!(search::searxng("http://127.0.0.1:8888/?q=x").is_err());
+    let order: Vec<_> =
+        search::providers(&json!({})).unwrap().into_iter().map(|p| p.name).collect();
+    assert_eq!(order, ["SearXNG", "Mwmbl"], "automatic tries SearXNG first");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_searxng_finds_episodes_by_title_and_watch_providers_are_listed() {
+    let (_dir, service, _http, actor) = series_fixture().await;
+    let searx = axum::Router::new().route(
+        "/search",
+        axum::routing::get(|axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
+            assert_eq!(q.get("format").map(String::as_str), Some("json"));
+            axum::Json(json!({"results": [
+                {"url": "https://video.example.com/si-ep2", "title": "Full Episode 2 | Singles Inferno", "content": ""},
+                {"url": "https://mydramalist.com/si/episode/3", "title": "Singles Inferno Episode 3", "content": ""},
+                {"url": "https://video.example.com/other", "title": "Full Episode 3 | Other Show", "content": ""},
+                {"url": "https://video.example.com/si-s2e1", "title": "Singles Inferno S02E01", "content": ""}
+            ]}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, searx).await.unwrap() });
+    service
+        .plugins
+        .update_config(
+            "webdrama",
+            true,
+            json!({"searchProvider": "auto", "searxngUrl": format!("http://{addr}"), "watchRegion": "se"}),
+        )
+        .await
+        .unwrap();
+
+    let season = service.series_season(&actor, 100, 1, false).await.unwrap();
+    let ep2 = &season.episodes[1].sources;
+    let web = ep2.iter().find(|s| s.provider == "mbl.generic-web").unwrap();
+    assert_eq!(web.url, "https://video.example.com/si-ep2");
+    assert_eq!(web.restriction.as_deref(), Some("Found by web search"));
+    assert_eq!(ep2[0].provider, "se.example.site", "a plugin's page comes before a search link");
+    assert!(
+        season.episodes[2].sources.iter().all(|s| s.provider != "mbl.generic-web"),
+        "info sites, other shows and other seasons are not used"
+    );
+    assert_eq!(season.watch_region.as_deref(), Some("SE"));
+    let names: Vec<_> =
+        season.watch_on.iter().map(|p| (p.name.as_str(), p.kind.as_str())).collect();
+    assert_eq!(names, [("SVT Play", "free"), ("Netflix", "flatrate")]);
+    assert_eq!(
+        season.watch_link.as_deref(),
+        Some("https://www.themoviedb.org/tv/100/watch?locale=SE")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_extractor_makes_links_on_its_sites_playable() {
+    use axum::{Json, Router, routing::post};
+    let (_dir, service, http, actor) = series_fixture().await;
+    // A search link on video.example.com, which only an extractor can play.
+    let searx = Router::new().route(
+        "/search",
+        axum::routing::get(|| async {
+            Json(json!({"results": [
+                {"url": "https://video.example.com/si-ep3", "title": "Full Episode 3 | Singles Inferno", "content": ""}
+            ]}))
+        }),
+    );
+    let extractor = Router::new().route(
+        "/v1/call",
+        post(|Json(request): Json<mbl_core::plugin_api::PluginRequest>| async move {
+            assert_eq!(request.input["url"], "https://video.example.com/si-ep3");
+            Json(json!({"ok": {"streams": [{"url": "https://cdn.example.com/si-3.mp4", "format": "mp4"}]}}))
+        }),
+    );
+    let serve = |app: Router| async move {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        addr
+    };
+    let searx_addr = serve(searx).await;
+    let extractor_addr = serve(extractor).await;
+    service
+        .plugins
+        .update_config(
+            "webdrama",
+            true,
+            json!({"searchProvider": "searxng", "searxngUrl": format!("http://{searx_addr}")}),
+        )
+        .await
+        .unwrap();
+
+    let before = service.series_season(&actor, 100, 1, true).await.unwrap();
+    let link = &before.episodes[2].sources[0];
+    assert_eq!(link.restriction.as_deref(), Some("Found by web search"));
+
+    let admin = service.plugin_admin.clone().unwrap();
+    let root = Actor { is_admin: true, ..actor.clone() };
+    admin
+        .add_external(
+            &root,
+            crate::plugin_admin::AddExternalPlugin {
+                manifest: "id = \"se.example.extractor\"\nname = \"Extractor\"\nversion = \"1.0.0\"\nabi = 1\nkind = \"external\"\ncapabilities = [\"online.resolve\"]\nextracts = [\"video.example.com\"]\n".into(),
+                base_url: format!("http://{extractor_addr}"),
+                token: "t".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let after = service.series_season(&actor, 100, 1, true).await.unwrap();
+    let link = &after.episodes[2].sources[0];
+    assert_eq!(link.url, "https://video.example.com/si-ep3");
+    assert_eq!(link.restriction, None, "an extractor handles video.example.com");
+
+    let auth = login(&service, &actor, 9).await;
+    http.set("https://cdn.example.com/si-3.mp4", 200, "video/mp4", clip());
+    let playback = service
+        .play_episode(
+            &auth,
+            mbl_core::online::PlayOnlineEpisode {
+                provider: link.provider.clone(),
+                url: link.url.clone(),
+                stream_url: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(playback.stream_url, "https://cdn.example.com/si-3.mp4");
 }

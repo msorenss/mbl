@@ -109,7 +109,27 @@ pub struct OnlineSeason {
     pub episodes: Vec<OnlineSeasonEpisode>,
     /// What each source provider did, for the "why nothing was found" view.
     pub providers: Vec<OnlineProviderReport>,
+    /// Streaming services that carry the show in the viewer's region (TMDB/JustWatch), shown
+    /// as "Available on". Most need a subscription and DRM, so MBL only links to them.
+    #[serde(default)]
+    pub watch_on: Vec<OnlineWatchProvider>,
+    /// The region `watch_on` is for (ISO 3166-1 alpha-2).
+    #[serde(default)]
+    pub watch_region: Option<String>,
+    /// TMDB's page with links to each service, for `watch_on`.
+    #[serde(default)]
+    pub watch_link: Option<String>,
     pub checked_at: i64,
+}
+
+/// A streaming service that carries a show.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineWatchProvider {
+    pub name: String,
+    pub logo: Option<String>,
+    /// `free`, `ads`, `flatrate` (subscription), `rent` or `buy`.
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

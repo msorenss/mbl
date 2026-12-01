@@ -108,7 +108,7 @@ impl OnlineHttp for PublicHttp {
                 .host_str()
                 .ok_or_else(|| Error::Validation("Source URL needs a host".into()))?;
             let port = url.port_or_known_default().unwrap_or(443);
-            let addresses: Vec<SocketAddr> =
+            let mut addresses: Vec<SocketAddr> =
                 tokio::net::lookup_host((host.trim_matches(['[', ']']), port))
                     .await
                     .map_err(|_| {
@@ -124,6 +124,9 @@ impl OnlineHttp for PublicHttp {
                     "Source resolves to a private or reserved address".into(),
                 ));
             }
+            // IPv4 first: many home networks have no IPv6 route out, and a failed IPv6 attempt
+            // made some sources (YouTube's media servers) refuse at random.
+            addresses.sort_by_key(SocketAddr::is_ipv6);
             let client = reqwest::Client::builder()
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
@@ -134,15 +137,25 @@ impl OnlineHttp for PublicHttp {
                 .resolve_to_addrs(host, &addresses)
                 .build()
                 .map_err(Error::internal)?;
-            let mut request = client.get(url.clone());
-            if prefix {
-                request =
-                    request.header(header::RANGE, format!("bytes=0-{}", limit.saturating_sub(1)));
-            }
-            let mut response = request
-                .send()
-                .await
-                .map_err(|_| Error::Unavailable("The public source did not respond".into()))?;
+            let request = || {
+                let mut request = client.get(url.clone());
+                if prefix {
+                    request = request
+                        .header(header::RANGE, format!("bytes=0-{}", limit.saturating_sub(1)));
+                }
+                request
+            };
+            // One retry for a failed connection (not for an answer).
+            let mut response = match request().send().await {
+                Ok(response) => response,
+                Err(error) if error.is_connect() => request()
+                    .send()
+                    .await
+                    .map_err(|_| Error::Unavailable("The public source did not respond".into()))?,
+                Err(_) => {
+                    return Err(Error::Unavailable("The public source did not respond".into()));
+                }
+            };
             if response.status().is_redirection() {
                 if redirects == 3 {
                     return Err(Error::Unavailable("Too many source redirects".into()));

@@ -1,0 +1,16 @@
+{
+  "chosen": "2026-12-01",
+  "note": "Popular Korean dating shows and dramas at the time (Netflix/Tving/Disney+ lists and Korean press), plus the user's own test titles. Each entry is searched on TMDB through the server; `year` picks between shows with the same name.",
+  "titles": [
+    {"query": "Single's Inferno", "kind": "dating"},
+    {"query": "EXchange", "year": 2021, "kind": "dating"},
+    {"query": "I Am Solo", "kind": "dating"},
+    {"query": "Heart Signal", "kind": "dating"},
+    {"query": "Match to Marry", "kind": "dating"},
+    {"query": "The Remarried Empress", "kind": "drama"},
+    {"query": "Good Partner", "kind": "drama"},
+    {"query": "Nine to Six", "kind": "drama"},
+    {"query": "Doctor X: Age of the White Mafia", "kind": "drama"},
+    {"query": "Crazy for You", "year": 2006, "kind": "drama"}
+  ]
+}

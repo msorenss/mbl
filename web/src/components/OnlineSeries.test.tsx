@@ -35,6 +35,12 @@ const season: Season = {
     { id: "se.example.site", name: "Example site", pages: 1, episodes: 2, error: null },
     { id: "mbl.generic-web", name: "Web search", pages: 0, episodes: 0, error: "timed out" },
   ],
+  watchOn: [
+    { name: "Netflix", logo: null, kind: "flatrate" },
+    { name: "SVT Play", logo: null, kind: "free" },
+  ],
+  watchRegion: "SE",
+  watchLink: "https://www.themoviedb.org/tv/100/watch?locale=SE",
   episodes: [
     { number: 1, title: "One", airDate: null, still: null, sources: [source("https://s/1")] },
     {
@@ -102,4 +108,10 @@ it("searches by series, lists a season and explains where it looked", async () =
   expect(rows[2].textContent).toContain("Missing");
   expect(root.textContent).toContain("Web search: timed out");
   expect(root.textContent).toContain("Example site: 1 pages, 2 episodes");
+  expect(root.textContent).toContain("Available on (SE):");
+  expect(root.textContent).toContain("SVT Play (free)");
+  const where = [...root.querySelectorAll("a")].find((a) =>
+    a.textContent?.includes("Where to watch"),
+  );
+  expect(where?.getAttribute("href")).toBe("https://www.themoviedb.org/tv/100/watch?locale=SE");
 });

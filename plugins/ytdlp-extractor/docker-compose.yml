@@ -1,0 +1,33 @@
+# The yt-dlp extractor for MBL, reachable only from this machine on 127.0.0.1:8790.
+# Put the token in .env next to this file:  MBL_PLUGIN_TOKEN=<openssl rand -hex 32>
+services:
+  ytdlp:
+    build: .
+    image: mbl-ytdlp:local
+    container_name: mbl-ytdlp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8790:8790"
+    environment:
+      - MBL_PLUGIN_TOKEN=${MBL_PLUGIN_TOKEN:?set MBL_PLUGIN_TOKEN in .env}
+      - POT_PROVIDER_URL=http://pot-provider:4416
+    depends_on:
+      - pot-provider
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Makes YouTube "PO tokens" (proof of a real browser) so YouTube serves its stream
+  # addresses. Reachable only from the ytdlp container (no published port).
+  pot-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    container_name: mbl-ytdlp-pot
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

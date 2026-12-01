@@ -96,9 +96,9 @@ export const PHILIPPINE_LOCALES: Record<string, Tuple3> = {
     "Mga katakdoan ha pagbiling",
   ],
   onlineProviderHelp: [
-    "Gamitin ang Mwmbl o ang iyong pampublikong HTTPS SearXNG na may JSON search. Kailangan pa ring suriin ang pag-play.",
-    "Gamita ang Mwmbl o imong publikong HTTPS SearXNG nga adunay JSON search. Kinahanglan gihapon susihon ang pag-play.",
-    "Gamita an Mwmbl o an imo publiko nga HTTPS SearXNG nga may JSON search. Kinahanglan la gihap usisahon an pag-play.",
+    "Ang Awtomatiko ay gumagamit ng SearXNG sa server na ito (o ang address sa ibaba) at babalik sa Mwmbl kung wala. Ang SearXNG ay maaaring pampublikong HTTPS o nasa sarili mong network, na may JSON search. Kailangan pa ring suriin ang pag-play.",
+    "Ang Awtomatiko mogamit sa SearXNG niining server (o sa address sa ubos) ug mobalik sa Mwmbl kon wala. Ang SearXNG mahimong publikong HTTPS o anaa sa imong kaugalingong network, nga adunay JSON search. Kinahanglan gihapon susihon ang pag-play.",
+    "An Awtomatiko gumagamit han SearXNG hini nga server (o an address ha ubos) ngan mabalik ha Mwmbl kon waray. An SearXNG puydi publiko nga HTTPS o aada ha imo network, nga may JSON search. Kinahanglan la gihap usisahon an pag-play.",
   ],
   onlineProviderSave: [
     "I-save ang mga setting ng paghahanap",

@@ -213,6 +213,43 @@ export function OnlineSeries() {
             <p style={{ margin: 0, color: "var(--text-secondary)" }}>
               {`Sources found for ${found()} of ${s().episodes.length} episodes.`}
             </p>
+            <Show when={(s().watchOn ?? []).length > 0}>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "8px",
+                  "align-items": "center",
+                  "flex-wrap": "wrap",
+                }}
+              >
+                <span>{`${t("Available on")} (${s().watchRegion ?? ""}):`}</span>
+                <For each={s().watchOn ?? []}>
+                  {(p) => (
+                    <Badge>
+                      <Show when={p.logo}>
+                        <img
+                          src={p.logo ?? ""}
+                          alt=""
+                          width="16"
+                          height="16"
+                          style={{
+                            "vertical-align": "middle",
+                            "border-radius": "3px",
+                            "margin-right": "4px",
+                          }}
+                        />
+                      </Show>
+                      {p.kind === "free" || p.kind === "ads" ? `${p.name} (${t("free")})` : p.name}
+                    </Badge>
+                  )}
+                </For>
+                <Show when={s().watchLink}>
+                  <a href={s().watchLink ?? ""} target="_blank" rel="noopener noreferrer">
+                    {t("Where to watch ↗")}
+                  </a>
+                </Show>
+              </div>
+            </Show>
 
             <Show when={playing()}>
               {(p) => (
@@ -277,7 +314,12 @@ export function OnlineSeries() {
                       </Show>
                       <Show when={!playable() && restricted()}>
                         {(r) => (
-                          <a href={r().url} target="_blank" rel="noopener noreferrer">
+                          <a
+                            href={r().url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={r().restriction ?? undefined}
+                          >
                             {t("Open on the site ↗")}
                           </a>
                         )}

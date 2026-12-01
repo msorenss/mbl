@@ -13,9 +13,13 @@ There are two ways to search.
    title. Pick the right one.
 2. MBL shows the season's episodes as TMDB lists them, and asks every source
    provider at the same time:
-   - **Web search:** MBL's own path. It searches the web for the show and the
-     season, reads structured episode lists from the best pages (and from pages
-     you checked earlier), and reports what it found.
+   - **Web search:** MBL's own path. It runs a few searches (`"title" season N
+     episode`, `"title" full episode` and the original title), takes episode
+     numbers from hit titles such as "Full Episode 3 | Show" or "S02E05" as
+     links, and reads structured episode lists from pages that look like
+     episode or series pages (and from pages you checked earlier). Sites about
+     shows, such as IMDb, MyDramaList and Wikipedia, and pages that only share
+     the name are skipped.
    - **Installed plugins** with the `online.search` capability (see
      [Writing plugins](plugins.md)). A plugin searches its own site; when it
      also has `online.resolve`, it reads its own pages. Otherwise MBL reads
@@ -125,21 +129,70 @@ external metadata as data. The API reference documents the response schemas.
 
 ## Search provider settings
 
-Administrators can open **Search settings** inside the WebDrama dialog and choose
-Mwmbl or SearXNG. Enter the public HTTPS **base URL** of a SearXNG instance you
-operate or trust (without `/search`, query parameters or fragments). MBL uses
-`/search?format=json&categories=general,videos` with a title plus `watch online`.
-The instance must enable JSON search; many public instances disable it. See
-[SearXNG's search API](https://docs.searxng.org/dev/search_api.html).
-No instance is installed or selected automatically. Private/LAN URLs are not
-supported by the current public-source fetch policy. Save then submit the title
-again. Errors and rate limits are reported without silently switching providers.
+Administrators can open **Search settings** inside the WebDrama dialog and choose:
 
-Search cache keys include the endpoint. Title matching ignores punctuation and
-case. Title matches, inspected series/episodes and verified samples are ranked
-above weaker signals, while recap/review/news terms lower relevance. These are
-heuristics, not evidence of streaming rights, source availability or playback.
-Only media inspection can offer a preview; ranking alone leaves hits unchecked.
+- **Automatic** (the default since 1.5.0): SearXNG on this server
+  (`http://127.0.0.1:8888`) or at the address you enter, and Mwmbl when SearXNG
+  does not answer.
+- **SearXNG** only, at the address you enter.
+- **Mwmbl** only. Its index is small and mostly returns articles, not episodes.
+
+A SearXNG address is its base URL, without `/search`, query parameters or
+fragments. It can be a public HTTPS instance, or an HTTP(S) address on this
+machine or your own network (`127.0.0.1`, `192.168.x.x`, `*.lan`, `*.local`).
+Local instances are only asked for search results: MBL sends no redirects and
+reads at most 2 MiB of JSON. The instance must enable JSON search; many public
+instances disable it. See
+[SearXNG's search API](https://docs.searxng.org/dev/search_api.html).
+
+### SearXNG on the server
+
+`packaging/searxng/` has a Docker Compose file for a SearXNG that listens only on
+`127.0.0.1:8888`, with JSON enabled and at most 256 MB of memory:
+
+```bash
+cd packaging/searxng
+cp settings.example.yml settings.local.yml
+sed -i "s/change-me/$(openssl rand -hex 32)/" settings.local.yml
+docker compose up -d
+```
+
+With **Automatic**, MBL uses it at once. SearXNG asks Google, Bing,
+DuckDuckGo and others for you, so results include YouTube, Plex and the
+streaming services that carry a show.
+
+### Where to watch
+
+**By series** also shows **Available on**: the streaming services that carry the
+show in your region, from TMDB's watch-provider data (JustWatch). Free services
+are marked *free*. **Where to watch ↗** opens TMDB's page with a link to each
+service. Most of them need a subscription and DRM, so MBL only links to them.
+The region is the WebDrama setting `watchRegion` when set, otherwise the
+**Age-rating country** under **Server settings**, otherwise US.
+
+### Official YouTube channels
+
+The plugin **Official YouTube channels** (`se.mbl.youtube-official`, built from
+`plugins/youtube-official`) finds full episodes that broadcasters upload
+themselves: KBS, MBC, JTBC, ABS-CBN and other verified channels. Uploads from
+other channels are ignored. Install `plugins/dist/se.mbl.youtube-official-*.zip`
+under **Administration → Plugins → Upload** and approve `www.youtube.com`.
+
+On its own, its episodes show **Open on the site ↗**: MBL cannot read YouTube's
+player. Add the **yt-dlp extractor** to play them in MBL.
+
+### Playing YouTube links: the yt-dlp extractor
+
+`plugins/ytdlp-extractor` is an external plugin: a small service with
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) in a container that you build and run
+yourself (MBL never downloads or starts it). Its manifest declares
+`extracts = ["www.youtube.com", "youtu.be", …]`, so any YouTube link, whichever
+provider found it, gets **Play**. When you press it, MBL asks the extractor for
+streams (muxed HLS first, then a 360p MP4), verifies them like any other source
+and relays HLS through the server. See the plugin's README for the three
+install steps. YouTube's stream addresses are tied to the address that fetched
+them, so run the container on the same machine or network as MBL.
+
 
 ## Online player, HLS relay and resume
 

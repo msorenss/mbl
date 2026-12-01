@@ -63,7 +63,8 @@ impl OnlineService {
             if checked.availability != Availability::ExternalPlayer {
                 return Err(Error::Unavailable("No supported playable source was verified".into()));
             }
-            let mut response = self.http.fetch(public_url(url)?, 512 * 1024, false).await?;
+            let mut response =
+                self.http.fetch(public_url(url)?, hls::MAX_PLAYLIST_BYTES, false).await?;
             if is_html(&response) {
                 let mut metadata = source(url);
                 let media = metadata::extract(
@@ -72,7 +73,8 @@ impl OnlineService {
                     &String::from_utf8_lossy(&response.body),
                 )
                 .ok_or(Error::NotFound)?;
-                response = self.http.fetch(public_url(&media)?, 512 * 1024, false).await?;
+                response =
+                    self.http.fetch(public_url(&media)?, hls::MAX_PLAYLIST_BYTES, false).await?;
             }
             for _ in 0..3 {
                 if response.status != 200 {
@@ -81,11 +83,14 @@ impl OnlineService {
                 let body = std::str::from_utf8(&response.body)
                     .map_err(|_| Error::Validation("Invalid HLS text".into()))?;
                 if let Some(variant) = hls::variant(&response.url, body)? {
-                    response = self.http.fetch(public_url(&variant)?, 512 * 1024, false).await?;
+                    response = self
+                        .http
+                        .fetch(public_url(&variant)?, hls::MAX_PLAYLIST_BYTES, false)
+                        .await?;
                     continue;
                 }
                 let playlist = hls::parse(&response.url, body)?;
-                if playlist.urls.iter().map(String::len).sum::<usize>() > 1024 * 1024 {
+                if playlist.urls.iter().map(String::len).sum::<usize>() > hls::MAX_PLAYLIST_BYTES {
                     return Err(Error::Validation("HLS resource map exceeds limit".into()));
                 }
                 let mut sample = Vec::new();

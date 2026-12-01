@@ -33,6 +33,9 @@ pub struct Approval {
     pub version: String,
     pub capabilities: Vec<Capability>,
     pub hosts: Vec<String>,
+    /// Sites whose links the plugin may turn into streams (the manifest's `extracts`).
+    #[serde(default)]
+    pub extracts: Vec<String>,
 }
 
 impl Approval {
@@ -41,6 +44,7 @@ impl Approval {
             version: manifest.version.clone(),
             capabilities: manifest.capabilities.clone(),
             hosts: manifest.hosts.clone(),
+            extracts: manifest.extracts.clone(),
         }
     }
 
@@ -48,6 +52,7 @@ impl Approval {
     pub fn covers(&self, manifest: &PluginManifestV1) -> bool {
         manifest.capabilities.iter().all(|c| self.capabilities.contains(c))
             && manifest.hosts.iter().all(|h| self.hosts.contains(h))
+            && manifest.extracts.iter().all(|h| self.extracts.contains(h))
     }
 }
 
@@ -106,6 +111,8 @@ pub struct PendingApproval {
     pub version: String,
     pub capabilities: Vec<Capability>,
     pub hosts: Vec<String>,
+    /// Sites whose links the plugin wants to turn into streams.
+    pub extracts: Vec<String>,
 }
 
 /// What an install or update did.
@@ -118,6 +125,8 @@ pub struct InstallResult {
     pub state: String,
     pub capabilities: Vec<Capability>,
     pub hosts: Vec<String>,
+    /// Sites whose links the plugin turns into streams.
+    pub extracts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -361,6 +370,7 @@ impl PluginAdminService {
                     version: m.version,
                     capabilities: m.capabilities,
                     hosts: m.hosts,
+                    extracts: m.extracts,
                 });
             let previous_version = plugin_dir.as_deref().and_then(|_| {
                 root.as_ref().and_then(|r| install::previous_version(r, &id)).filter(|v| {
@@ -452,6 +462,7 @@ impl PluginAdminService {
             state: "needs_approval".into(),
             capabilities: manifest.capabilities.clone(),
             hosts: manifest.hosts.clone(),
+            extracts: manifest.extracts.clone(),
         };
         if stored.approved.as_ref().is_some_and(|a| a.covers(&manifest)) {
             stored.approved = Some(Approval::of(&manifest));
@@ -513,6 +524,7 @@ impl PluginAdminService {
             state: "active".into(),
             capabilities: manifest.capabilities,
             hosts: manifest.hosts,
+            extracts: manifest.extracts,
         })
     }
 
@@ -591,6 +603,7 @@ impl PluginAdminService {
             state: "active".into(),
             capabilities: manifest.capabilities,
             hosts: manifest.hosts,
+            extracts: manifest.extracts,
         })
     }
 
