@@ -298,23 +298,35 @@ The new crates (`mbl-plugins`, wasmtime/Extism) make the binary larger
 ## 7. Fewer containers: building search and YouTube into MBL (the user's wish, 2026-12-01)
 
 P4–P5 added three containers next to MBL: `mbl-searxng` (~280 MB), `mbl-ytdlp` (~85 MB) and
-`mbl-ytdlp-pot` (PO tokens for YouTube). The user wants these built into MBL later so a plain
-install needs no extra services. Candidates, to decide before 1.5.0 is released:
+`mbl-ytdlp-pot` (PO tokens for YouTube). The user wants a plain install to need no extra
+services. Decided 2026-12-01:
 
-- **Web search without SearXNG:** a small built-in meta-search that asks one or two engines
-  directly and merges results like SearXNG does. Risk: engines change their pages and limit
-  automated use; SearXNG's maintainers absorb that today. Keep SearXNG as an option.
-- **YouTube without yt-dlp and the PO-token container:** the Rust crates
-  [`rustypipe`](https://crates.io/crates/rustypipe) (a YouTube client: video info, stream
-  addresses, playlists, channels) and `rustypipe-botguard` (PO tokens) could replace both
-  containers inside the server process, as a built-in extractor behind the same `extracts`
-  mechanism. To check: licence (AGPL compatibility), size, ARM64 build, how quickly it
-  follows YouTube's changes compared with yt-dlp.
-- **Fallback:** MBL downloads the standalone `yt-dlp` program on the admin's request and runs
-  it as a child process, like Piper voices (`mbl-service::voices`). Needs Deno/a JS runtime
-  for YouTube and still a PO-token source.
-- Either way MBL's side stays the same: `online.resolve` with `extracts`, verified streams.
+1. **YouTube built in with [`rustypipe`](https://crates.io/crates/rustypipe)** (and
+   `rustypipe-botguard` for PO tokens). It replaces both `mbl-ytdlp` and `mbl-ytdlp-pot`
+   inside the server process, as a built-in extractor behind the same `extracts` mechanism,
+   and can search YouTube directly, so broadcasters' official episodes are found without any
+   search engine (it could also replace the WASM plugin `se.mbl.youtube-official`). Like
+   yt-dlp, it is maintained by others who follow YouTube's changes. To check first: licence
+   (AGPL compatibility), binary size, the ARM64 and Windows builds, whether it gives
+   combined or separate video/audio (MBL must remux DASH for more than 360p), and how
+   quickly it follows YouTube's changes compared with yt-dlp. The external yt-dlp plugin
+   stays as an option for sites other than YouTube.
+2. **A built-in search provider through a real search API**, for example the Brave Search
+   API with a key the admin enters. Legal, stable and small (about a day). Brave has had a
+   free tier of a couple of thousand queries a month, and MBL makes only a few queries per
+   season; check the current terms when building it.
+3. **SearXNG stays optional**, outside MBL, for those who want the widest results; MBL finds
+   it automatically as now (search provider **Automatic**).
+
+**Not doing: rebuilding SearXNG in Rust.** SearXNG is a meta-search engine with adapters for
+about 200 engines, and each breaks when an engine changes its pages or starts blocking
+automated use; its maintainers fix that continuously. A minimal Rust version with 2–3
+engines would take 1–2 weeks and then need constant upkeep (captchas, blocking, the
+engines' terms). MBL already works without SearXNG (Mwmbl as fallback), and the API
+provider above covers the default install.
+
+Result: a plain MBL install needs no extra containers; SearXNG and the yt-dlp plugin are
+add-ons.
 
 Measured on 2026-12-01 with PO tokens: 6 of 8 YouTube videos that YouTube had refused now
 play; the 2 that still fail had been requested many times that evening.
-

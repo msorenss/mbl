@@ -1,6 +1,6 @@
 # Plan: richer metadata (ratings, full NFO, local artwork, more TMDB fields)
 
-Status: decided 2026-12-01 (see §7). Phase 1 is done for 1.4.6; phases 2–5 are for 1.5.0.
+Status: decided 2026-12-01 (see §7). Phase 1 is done; it ships in 1.5.0 (no separate 1.4.6, the user's decision 2026-12-01). Phases 2–5 are for 1.5.0.
 
 ## 1. What exists today (audit)
 
@@ -19,7 +19,7 @@ Status: decided 2026-12-01 (see §7). Phase 1 is done for 1.4.6; phases 2–5 ar
 
 `allows_content_rating` lets **titles without a rating** through when the profile's limit is PG or higher. The matcher never sets `content_rating` (`store` passes `content_rating: None`). So a managed profile with a PG or PG-13 limit sees every R-rated film unless an administrator has set the rating by hand. Among Swedish ratings, `content_rating_level` knows `7` and `15`, puts `11` at the fallback level 2 (which happens to fit), and also gives `Btl` (all ages) level 2. FSK and the British `12A` are not known either. This is a 1.4.6 bug fix in its own right (phase 1).
 
-## 2. Phase 1 — certifications (proposed for 1.4.6)
+## 2. Phase 1 — certifications (done; in 1.5.0)
 
 - TMDB: add `release_dates` (films) and `content_ratings` (shows) to `append_to_response`. Choose the certification for the setting `metadata_certification_country` (default `US`), falling back to `US`. For films, prefer type 3 (theatrical), then 4/5 (digital/physical).
 - NFO: `<mpaa>` and `<certification>` (Kodi writes for example `Rated R` or `US:R / SE:15`). Pick the configured country, otherwise the first value, and strip the `Rated ` prefix.
@@ -95,7 +95,7 @@ The editor gets tags, collections, trailer URL and content rating with country.
 3. US certifications first; the country is configurable (`metadata_certification_country`, default `US`).
 4. English metadata by default; the language is configurable (`metadata_language`, default `en-US`).
 5. Writing NFO files back: later.
-6. Phase 1 is a 1.4.6 bug fix; phases 2–5 go in 1.5.0.
+6. Phase 1 was planned as a 1.4.6 bug fix; on 2026-12-01 the user moved it into 1.5.0 together with phases 2–5.
 
 ## 8. Common rules for implementation
 

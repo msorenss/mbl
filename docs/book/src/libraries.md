@@ -69,7 +69,7 @@ own. US, Swedish (`Btl`, `7`, `11`, `15`), German (`FSK 0`–`FSK 18`), British
 (`U`, `PG`, `12A`, `15`, `18`) and plain age numbers are understood; other labels
 count as roughly "12".
 
-Titles matched before 1.4.6 have no age rating yet. Press **Refresh TMDB** on
+Titles matched before 1.5.0 have no age rating yet. Press **Refresh TMDB** on
 each library once so profiles with an age limit see the right titles.
 
 ## Artwork

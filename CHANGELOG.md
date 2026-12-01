@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+Planned as 1.5.0.
+
+### Added
+- **Plugins.** MBL has its own documented plugin system (ABI 1) with Jellyfin's concepts: WASM plugins run sandboxed in the server (Extism, with time, memory and request limits and network access only to the hosts they declare), and external plugins run as their own service. **Administration → Plugins** installs plugins from a file or from repositories (SHA-256 and optional minisign signatures), asks you to approve what a plugin may do and reach, and has settings, automatic updates, going back a version and adding external plugins. The author guide is the handbook chapter *Plugins*.
+- **WebTV → By series.** Pick a show on TMDB and see each episode of a season with the sources MBL found: its own web search and every installed search plugin, in parallel. **Play** verifies the source first and the next episode follows. **Where MBL looked** explains what each provider found. **Available on** lists the streaming services that carry the show in your region.
+- **Web search through SearXNG.** The new search setting **Automatic** uses a SearXNG on the server (`packaging/searxng` starts one on `127.0.0.1:8888`) or at an address you enter, and Mwmbl otherwise. Season searches take episode numbers from search results and skip sites that are about shows rather than with them.
+- **YouTube plugins.** *Official YouTube channels* finds full episodes that broadcasters (KBS, MBC, JTBC, ABS-CBN and other verified channels) upload themselves. The external *yt-dlp extractor* (a container you run, with a PO-token provider) makes those links playable in MBL; currently in 360p, and YouTube still refuses some videos.
+
+### Changed
+- Online playlists may be up to 2 MiB, so long episodes with signed segment addresses fit. Online sources are fetched over IPv4 first, and a failed connection is retried once.
+
 ### Fixed
 - Age limits on profiles did not apply to titles matched automatically: the age rating was only set when an administrator typed it in, and a title without a rating is visible to profiles with a PG or higher limit. Films and shows now get their age rating from TMDB or from the `.nfo` file (`<mpaa>`, `<certification>`), and seasons and episodes get their show's. **Server settings → Age-rating country** chooses whose rating is used (US by default, with the US as fallback). Press **Refresh TMDB** on each library once to fill in titles matched earlier.
 - Swedish (`Btl`, `11`), German (`FSK …`), British (`12A`, `R18`) and `0` age ratings are understood. `Btl` (all ages) used to count as 12.
