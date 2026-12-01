@@ -61,9 +61,11 @@ pub async fn execute_tool(
     jobs: Option<&JobQueue>,
 ) -> Result<CallToolResult, JsonRpcError> {
     match tool_name {
-        "get_online_history" | "search_online_sources" | "inspect_online_source" => {
-            online::execute(tool_name, args, caller, services).await
-        }
+        "get_online_history"
+        | "search_online_sources"
+        | "inspect_online_source"
+        | "find_online_series"
+        | "get_online_season" => online::execute(tool_name, args, caller, services).await,
         "get_server_info" | "get_health" | "get_logs" => {
             system::execute(tool_name, args, caller, services, logs_dir).await
         }

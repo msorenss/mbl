@@ -749,3 +749,144 @@ async fn a_changed_episode_on_the_same_page_does_not_inherit_old_resume() {
     );
     assert_eq!(service.start_online(&auth, url).await.unwrap().position, 0.0);
 }
+
+/// A fake TMDB and a fake external source plugin on localhost.
+async fn series_fixture() -> (tempfile::TempDir, OnlineService, Arc<FakeHttp>, Actor) {
+    use axum::{Json, Router, routing::get, routing::post};
+    let (dir, mut service, http, actor) = fixture().await;
+    let tmdb = Router::new()
+        .route(
+            "/search/tv",
+            get(|| async {
+                Json(json!({"results": [{"id": 100, "name": "Singles Inferno",
+                    "original_name": "솔로지옥", "first_air_date": "2021-12-18",
+                    "overview": "Dating show", "poster_path": "/p.jpg", "origin_country": ["KR"]}]}))
+            }),
+        )
+        .route(
+            "/tv/{id}",
+            get(|| async {
+                Json(json!({"id": 100, "name": "Singles Inferno", "original_name": "솔로지옥",
+                    "first_air_date": "2021-12-18", "external_ids": {"imdb_id": "tt1"},
+                    "number_of_seasons": 2,
+                    "seasons": [{"season_number": 0, "episode_count": 1},
+                                {"season_number": 1, "episode_count": 3},
+                                {"season_number": 2, "episode_count": 3}],
+                    "last_episode_to_air": {"season_number": 2, "episode_number": 3}}))
+            }),
+        )
+        .route(
+            "/tv/{id}/season/{season}",
+            get(|| async {
+                Json(json!({"overview": "", "episodes": [
+                    {"episode_number": 1, "name": "One"},
+                    {"episode_number": 2, "name": "Two"},
+                    {"episode_number": 3, "name": "Three"}]}))
+            }),
+        );
+    let plugin = Router::new().route(
+        "/v1/call",
+        post(|Json(request): Json<mbl_core::plugin_api::PluginRequest>| async move {
+            let answer = match request.call.as_str() {
+                "search" => json!({"ok": {"hits": [
+                    {"url": "https://site.example.com/singles-inferno", "title": "Singles Inferno"}]}}),
+                "resolve" if request.input["url"] == "https://site.example.com/singles-inferno" => {
+                    json!({"ok": {"episodes": [
+                        {"url": "https://site.example.com/si/1x1", "season": 1, "episode": 1},
+                        {"url": "https://site.example.com/si/1x2", "season": 1, "episode": 2},
+                        {"url": "https://site.example.com/si/2x1", "season": 2, "episode": 1},
+                        {"url": "http://10.0.0.1/private", "season": 1, "episode": 3}]}})
+                }
+                "resolve" => json!({"ok": {"streams": [
+                    {"url": "https://cdn.example.com/si-1x1.mp4", "format": "mp4"}]}}),
+                _ => json!({"error": {"code": "unsupported", "message": "no"}}),
+            };
+            Json(answer)
+        }),
+    );
+    let serve = |app: Router| async move {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        addr
+    };
+    let tmdb_addr = serve(tmdb).await;
+    let plugin_addr = serve(plugin).await;
+    let settings = mbl_db::repo::settings::SettingsRepo::new(service.db.clone());
+    settings.set("tmdb_api_key", "test-key").await.unwrap();
+    settings.set("tmdb_base_url", &format!("http://{tmdb_addr}")).await.unwrap();
+
+    let host = mbl_plugins::PluginHost::new(Arc::new(mbl_plugins::NoHttp), Default::default());
+    let admin = crate::plugin_admin::PluginAdminService::new(
+        service.db.clone(),
+        host,
+        Arc::new(mbl_plugins::NoHttp),
+    );
+    let root = Actor { is_admin: true, ..actor.clone() };
+    admin
+        .add_external(
+            &root,
+            crate::plugin_admin::AddExternalPlugin {
+                manifest: "id = \"se.example.site\"\nname = \"Example site\"\nversion = \"1.0.0\"\nabi = 1\nkind = \"external\"\ncapabilities = [\"online.search\", \"online.resolve\"]\n".into(),
+                base_url: format!("http://{plugin_addr}"),
+                token: "plugin-token".into(),
+            },
+        )
+        .await
+        .unwrap();
+    service = service.with_plugin_admin(admin);
+    http.search(json!([]));
+    (dir, service, http, actor)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn seasons_map_provider_episodes_onto_tmdb_numbering() {
+    let (_dir, service, _http, actor) = series_fixture().await;
+    let hits = service.find_series(&actor, "singles inferno").await.unwrap();
+    assert_eq!(hits[0].tmdb_id, 100);
+    assert_eq!(hits[0].original_title.as_deref(), Some("솔로지옥"));
+    assert_eq!(hits[0].origin_country, vec!["KR".to_string()]);
+
+    let season = service.series_season(&actor, 100, 1, false).await.unwrap();
+    assert_eq!(season.seasons, vec![1, 2], "specials are left out");
+    assert_eq!(season.episodes.len(), 3);
+    let sources =
+        |n: usize| season.episodes[n].sources.iter().map(|s| s.url.clone()).collect::<Vec<_>>();
+    assert_eq!(sources(0), vec!["https://site.example.com/si/1x1".to_string()]);
+    assert_eq!(sources(1), vec!["https://site.example.com/si/1x2".to_string()]);
+    assert!(sources(2).is_empty(), "a private address is never offered");
+    assert_eq!(season.episodes[0].sources[0].provider, "se.example.site");
+    let plugin = season.providers.iter().find(|p| p.id == "se.example.site").unwrap();
+    assert_eq!((plugin.pages, plugin.episodes, plugin.error.clone()), (1, 2, None));
+    let generic = season.providers.iter().find(|p| p.id == "mbl.generic-web").unwrap();
+    assert_eq!(generic.episodes, 0);
+
+    // Season 2 only gets season 2's episode.
+    let season2 = service.series_season(&actor, 100, 2, false).await.unwrap();
+    assert_eq!(season2.episodes[0].sources[0].url, "https://site.example.com/si/2x1");
+    assert!(season2.episodes[1].sources.is_empty());
+
+    // Restricted profiles cannot use it.
+    let child = Actor { content_rating_ceiling: Some("PG".into()), ..actor.clone() };
+    assert!(matches!(service.series_season(&child, 100, 1, false).await, Err(Error::Forbidden)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn playing_an_episode_uses_the_provider_stream_after_verification() {
+    let (_dir, service, http, actor) = series_fixture().await;
+    let auth = login(&service, &actor, 9).await;
+    http.set("https://cdn.example.com/si-1x1.mp4", 200, "video/mp4", clip());
+    let playback = service
+        .play_episode(
+            &auth,
+            mbl_core::online::PlayOnlineEpisode {
+                provider: "se.example.site".into(),
+                url: "https://site.example.com/si/1x1".into(),
+                stream_url: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!playback.hls);
+    assert_eq!(playback.stream_url, "https://cdn.example.com/si-1x1.mp4");
+}

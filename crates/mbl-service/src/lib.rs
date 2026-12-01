@@ -215,7 +215,6 @@ impl Services {
         let nodes = RemoteNodeService::new(db_arc.clone());
         let livetv = LiveTvService::new(db_arc.clone());
         let plugins = PluginService::new(db_arc.clone());
-        let online = OnlineService::new(db.clone());
         let import = ImportService::new(db_arc.clone());
         let downloads = DownloadService::new(db.clone(), jobs.clone(), stream.clone());
         let db_dlna = db.clone();
@@ -223,6 +222,12 @@ impl Services {
         let db_missing = db.clone();
         let db_hailo = db.clone();
         let db_plugins = db.clone();
+        let plugin_admin = {
+            let http: Arc<dyn mbl_plugins::PluginHttp> = Arc::new(plugin_http::PublicPluginHttp);
+            let host = mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default());
+            plugin_admin::PluginAdminService::new(db_plugins, host, http)
+        };
+        let online = OnlineService::new(db.clone()).with_plugin_admin(plugin_admin.clone());
         let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone());
         let metadata =
             metadata_edit::MetadataEditService::new(db.clone(), jobs.clone(), events.clone());
@@ -266,13 +271,7 @@ impl Services {
             linked_servers: linked_servers::LinkedServerService::new(db_hailo.clone()),
             hailo_models: hailo_models::HailoModelService::new(db_hailo),
             metadata,
-            plugin_admin: {
-                let http: Arc<dyn mbl_plugins::PluginHttp> =
-                    Arc::new(plugin_http::PublicPluginHttp);
-                let host =
-                    mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default());
-                plugin_admin::PluginAdminService::new(db_plugins, host, http)
-            },
+            plugin_admin: plugin_admin.clone(),
             restart: None,
         }
     }

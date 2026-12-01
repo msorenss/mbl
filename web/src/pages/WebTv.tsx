@@ -1,10 +1,14 @@
+import { createSignal, Show } from "solid-js";
 import { OnlineSearch } from "../components/OnlineSearch";
+import { OnlineSeries } from "../components/OnlineSeries";
+import { SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 
 export function WebTv() {
   const { user } = useAuth();
   const { t } = useI18n();
+  const [mode, setMode] = createSignal<"series" | "web">("series");
 
   return (
     <div style={{ "max-width": "1100px", margin: "0 auto", padding: "16px 20px 48px" }}>
@@ -39,8 +43,21 @@ export function WebTv() {
         </div>
       </div>
 
-      {/* Embedded WebTV Content & Player */}
-      <OnlineSearch admin={user()?.isAdmin} />
+      <div style={{ "margin-bottom": "16px" }}>
+        <SegmentedControl
+          ariaLabel={t("How to search")}
+          value={mode()}
+          onChange={setMode}
+          options={[
+            { value: "series", label: t("By series") },
+            { value: "web", label: t("Web search") },
+          ]}
+        />
+      </div>
+
+      <Show when={mode() === "series"} fallback={<OnlineSearch admin={user()?.isAdmin} />}>
+        <OnlineSeries />
+      </Show>
     </div>
   );
 }

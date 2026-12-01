@@ -66,6 +66,19 @@ pub struct TmdbEpisode {
     pub still: Option<String>,
 }
 
+/// A TV search hit with what a picker needs to tell shows apart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TmdbTvHit {
+    pub tmdb_id: i64,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub poster: Option<String>,
+    pub origin_country: Vec<String>,
+    pub original_language: Option<String>,
+}
+
 /// A season as listed on a show.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TmdbSeasonSummary {
@@ -125,6 +138,25 @@ impl TmdbClient {
         }
         let res: SearchResults = self.get("/search/tv", &query).await?;
         Ok(res.results.into_iter().map(|r| r.candidate()).collect())
+    }
+
+    /// TV search with posters and overviews, for choosing a show by hand.
+    pub async fn search_tv_hits(&self, title: &str) -> Result<Vec<TmdbTvHit>> {
+        let res: SearchResults = self.get("/search/tv", &[("query", title.to_owned())]).await?;
+        Ok(res
+            .results
+            .into_iter()
+            .map(|r| TmdbTvHit {
+                tmdb_id: r.id,
+                title: r.name.clone().or(r.title.clone()).unwrap_or_default(),
+                original_title: r.original_name.clone().or(r.original_title.clone()),
+                year: year_of(r.first_air_date.as_deref().or(r.release_date.as_deref())),
+                overview: non_empty(r.overview),
+                poster: image(r.poster_path),
+                origin_country: r.origin_country,
+                original_language: r.original_language,
+            })
+            .collect())
     }
 
     pub async fn movie(&self, id: i64) -> Result<MetadataBundle> {
@@ -321,6 +353,14 @@ struct SearchResult {
     original_name: Option<String>,
     release_date: Option<String>,
     first_air_date: Option<String>,
+    #[serde(default)]
+    overview: Option<String>,
+    #[serde(default)]
+    poster_path: Option<String>,
+    #[serde(default)]
+    origin_country: Vec<String>,
+    #[serde(default)]
+    original_language: Option<String>,
 }
 
 impl SearchResult {

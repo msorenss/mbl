@@ -6,7 +6,7 @@ The user asked for this on 2026-11-30. There are two goals:
 2. MBL should get a real, documented plugin system, so that plugins can be
    written the way they are for Jellyfin.
 
-Status: P0–P2 are done (2026-11-30): the protocol (`mbl-core::plugin_api`, schema in `docs/plugins/plugin-api.json`), the runtime (`crates/mbl-plugins`), and installation and admin (repositories with SHA-256 and minisign, uploads, approval of capabilities/hosts, settings with write-only secrets, rollback, daily automatic updates, REST under `/api/v1/plugin-host/*`, four MCP tools, the web page **Administration → Plugins**). Author and admin guide: `docs/book/src/plugins.md`. Nothing calls plugins yet; P3 (WebDrama on plugins) is next. The user's decisions (2026-11-30) are in §6.
+Status: P0–P3 are done (2026-12-01). P3: WebTV **By series** picks the show on TMDB and asks the built-in web search (`mbl.generic-web`) and every `online.search` plugin in parallel for the season, mapping their episodes onto TMDB's numbering; Play verifies the source as before and the next episode follows. P4 (site adapters, SearXNG on the Pi, the measured test list) is next; the Home row and request headers for streams are not done. Earlier phases: the protocol (`mbl-core::plugin_api`), runtime (`crates/mbl-plugins`), installation and admin (**Administration → Plugins**). Guides: `docs/book/src/plugins.md`, `docs/book/src/online-discovery.md`. The user's decisions (2026-11-30) are in §6.
 
 ## 1. What exists today (audit)
 

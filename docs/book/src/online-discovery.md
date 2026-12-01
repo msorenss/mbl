@@ -1,9 +1,50 @@
 # WebDrama: internet discovery and source checks
 
-This is the first real discovery flow after v1.1.0. Open **Live TV → Virtual &
-Plugins**, enable **WebDrama**, then choose **Search the web**. Enter a title
-such as `Singles Inferno`; search is not limited to drama or a predefined list
-of streaming websites. You can also paste a known public source URL.
+Enable **WebDrama** under **Live TV → Virtual & Plugins**, then open **WebTV**.
+There are two ways to search.
+
+## By series (since 1.5.0)
+
+**By series** starts from the show's own episode list, not from free text.
+
+1. Search for the title, for example `Singles Inferno`. MBL asks
+   [TMDB](https://www.themoviedb.org/) (this needs the TMDB key under **Server
+   settings**) and shows matching shows with poster, year, country and original
+   title. Pick the right one.
+2. MBL shows the season's episodes as TMDB lists them, and asks every source
+   provider at the same time:
+   - **Web search:** MBL's own path. It searches the web for the show and the
+     season, reads structured episode lists from the best pages (and from pages
+     you checked earlier), and reports what it found.
+   - **Installed plugins** with the `online.search` capability (see
+     [Writing plugins](plugins.md)). A plugin searches its own site; when it
+     also has `online.resolve`, it reads its own pages. Otherwise MBL reads
+     them.
+3. Each episode shows the providers that found it. **Play** uses the first
+   source that can play in MBL. A site that needs sign-in, payment, DRM or a
+   particular region gets **Open on the site ↗** instead. Episodes nobody
+   found are marked **Missing**.
+4. When an episode ends, the next episode with a playable source starts.
+
+Sources are not checked until you press **Play**. MBL then verifies the
+provider's stream, or the page, exactly as for the web search below: public
+addresses only, a bounded sample, and an HLS check. Request headers that a
+provider asks for (such as `Referer`) are not sent yet, so streams that need
+them do not play.
+
+Results are kept for 30 minutes per viewer. **Search again** asks the providers
+again. **Where MBL looked** lists each provider with the number of pages and
+episodes it found, or its error. Providers run in parallel, and each has 40
+seconds.
+
+The same lookup is available to AI agents as the read-only MCP tools
+`find_online_series` and `get_online_season`.
+
+## Web search
+
+**Web search** is the original free-text search. Enter a title such as
+`Singles Inferno`; search is not limited to drama or a predefined list of
+streaming websites. You can also paste a known public source URL.
 
 ## What the results mean
 

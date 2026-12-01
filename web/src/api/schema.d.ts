@@ -2481,6 +2481,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["find_online_series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/series/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play one episode source; the provider resolves its page when needed and every address is
+         *     verified like any other online source.
+         */
+        post: operations["play_online_episode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/series/{tmdbId}/seasons/{season}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One season's episodes (from TMDB) with the sources each provider found. Sources are not
+         *     verified until played.
+         */
+        get: operations["online_series_season"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback": {
         parameters: {
             query?: never;
@@ -6177,6 +6233,17 @@ export interface components {
             title: string;
             url: string;
         };
+        OnlineEpisodeSource: {
+            /** @description Plugin id, or `mbl.generic-web` for MBL's own page reader. */
+            provider: string;
+            providerName: string;
+            /** @description Set when the site needs sign-in, payment, DRM or a region: shown as a link only. */
+            restriction?: string | null;
+            /** @description A media address the provider gave directly; verified when played. */
+            streamUrl?: string | null;
+            /** @description The episode's page. */
+            url: string;
+        };
         OnlineHistoryEntry: {
             /** Format: double */
             duration: number;
@@ -6203,12 +6270,59 @@ export interface components {
             /** Format: double */
             position: number;
         };
+        OnlineProviderReport: {
+            /** Format: int32 */
+            episodes: number;
+            error?: string | null;
+            id: string;
+            name: string;
+            /** Format: int32 */
+            pages: number;
+        };
         OnlineSearchResponse: {
             indexed: components["schemas"]["OnlineSource"][];
             provider: string;
             query: string;
             results: components["schemas"]["OnlineSource"][];
             warning?: string | null;
+        };
+        /** @description One season of a show with the sources found per episode. */
+        OnlineSeason: {
+            /** Format: int64 */
+            checkedAt: number;
+            episodes: components["schemas"]["OnlineSeasonEpisode"][];
+            originalTitle?: string | null;
+            poster?: string | null;
+            /** @description What each source provider did, for the "why nothing was found" view. */
+            providers: components["schemas"]["OnlineProviderReport"][];
+            /** Format: int32 */
+            season: number;
+            /** @description Season numbers the show has (without specials). */
+            seasons: number[];
+            title: string;
+            /** Format: int64 */
+            tmdbId: number;
+        };
+        OnlineSeasonEpisode: {
+            airDate?: string | null;
+            /** Format: int32 */
+            number: number;
+            /** @description Found sources, best first. Empty when no provider found this episode. */
+            sources: components["schemas"]["OnlineEpisodeSource"][];
+            still?: string | null;
+            title?: string | null;
+        };
+        /** @description A show to pick when searching by series (from TMDB). */
+        OnlineSeriesHit: {
+            originCountry: string[];
+            originalTitle?: string | null;
+            overview?: string | null;
+            poster?: string | null;
+            title: string;
+            /** Format: int64 */
+            tmdbId: number;
+            /** Format: int32 */
+            year?: number | null;
         };
         OnlineSource: {
             availability: components["schemas"]["OnlineAvailability"];
@@ -6359,6 +6473,12 @@ export interface components {
          * @enum {string}
          */
         PlayMethod: "directPlay" | "directStream" | "transcode";
+        /** @description Play one episode source. */
+        PlayOnlineEpisode: {
+            provider: string;
+            streamUrl?: string | null;
+            url: string;
+        };
         /** @description Audio streams available in the selected media version. */
         PlaybackAudioTrack: {
             /** Format: int32 */
@@ -14020,6 +14140,157 @@ export interface operations {
                 content?: never;
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    find_online_series: {
+        parameters: {
+            query: {
+                /** @description Show title (2–160 characters) */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineSeriesHit"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid title, or no TMDB key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    play_online_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayOnlineEpisode"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePlayback"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    online_series_season: {
+        parameters: {
+            query?: {
+                /** @description Ask the providers again instead of using the 30-minute cache. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description TMDB show id */
+                tmdbId: number;
+                /** @description Season number */
+                season: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineSeason"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

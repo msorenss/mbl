@@ -18,7 +18,10 @@ pub use nfo::{LocalArtwork, find_local_artwork, parse_nfo};
 pub use opensubtitles::{
     DownloadedSubtitle, OpenSubtitlesClient, SubtitleCandidate, SubtitleQuery,
 };
-pub use tmdb::{TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbSeasonSummary, TmdbShowOverview};
+pub use tmdb::{
+    TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbEpisode, TmdbSeason, TmdbSeasonSummary,
+    TmdbShowOverview, TmdbTvHit,
+};
 pub use worker::{MatchHandler, Matcher, RefreshHandler};
 
 /// Everything an agent knows about one item. Fields left `None`/empty are filled by later agents.

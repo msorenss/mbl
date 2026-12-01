@@ -32,6 +32,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/online/search", get(search_online_sources))
         .route("/api/v1/online/inspect", post(inspect_online_source))
         .route("/api/v1/online/history", get(online_history))
+        .route("/api/v1/online/series", get(find_online_series))
+        .route("/api/v1/online/series/{tmdbId}/seasons/{season}", get(online_series_season))
+        .route("/api/v1/online/series/play", post(play_online_episode))
         .route("/api/v1/online/playback", post(start_online))
         .route(
             "/api/v1/online/playback/{id}",
@@ -239,4 +242,65 @@ pub async fn online_history(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<mbl_core::online::OnlineHistoryEntry>>, ApiError> {
     Ok(Json(state.services.online.online_history(&auth.actor).await?))
+}
+
+#[utoipa::path(get, path = "/api/v1/online/series", operation_id = "find_online_series", tag = "online",
+    params(("q" = String, Query, description = "Show title (2–160 characters)")),
+    responses((status = 200, body = [mbl_core::online::OnlineSeriesHit]), (status = 401), (status = 403),
+        (status = 422, description = "Invalid title, or no TMDB key"), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub async fn find_online_series(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<Vec<mbl_core::online::OnlineSeriesHit>>, ApiError> {
+    Ok(Json(state.services.online.find_series(&auth.actor, &query.q).await?))
+}
+
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SeasonQuery {
+    /// Ask the providers again instead of using the 30-minute cache.
+    #[serde(default)]
+    pub refresh: bool,
+}
+
+/// One season's episodes (from TMDB) with the sources each provider found. Sources are not
+/// verified until played.
+#[utoipa::path(get, path = "/api/v1/online/series/{tmdbId}/seasons/{season}", operation_id = "online_series_season", tag = "online",
+    params(("tmdbId" = i64, Path, description = "TMDB show id"), ("season" = u32, Path, description = "Season number"), SeasonQuery),
+    responses((status = 200, body = mbl_core::online::OnlineSeason), (status = 401), (status = 403), (status = 422), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub async fn online_series_season(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    axum::extract::Path((tmdb_id, season)): axum::extract::Path<(i64, u32)>,
+    Query(query): Query<SeasonQuery>,
+) -> Result<Json<mbl_core::online::OnlineSeason>, ApiError> {
+    let season =
+        state.services.online.series_season(&auth.actor, tmdb_id, season, query.refresh).await?;
+    tracing::info!(
+        target: "mbl::online",
+        user_id = auth.actor.user_id.0,
+        tmdb_id,
+        season = season.season,
+        episodes = season.episodes.len(),
+        found = season.episodes.iter().filter(|e| !e.sources.is_empty()).count(),
+        "WebTV season sources"
+    );
+    Ok(Json(season))
+}
+
+/// Play one episode source; the provider resolves its page when needed and every address is
+/// verified like any other online source.
+#[utoipa::path(post, path = "/api/v1/online/series/play", operation_id = "play_online_episode", tag = "online",
+    request_body = mbl_core::online::PlayOnlineEpisode,
+    responses((status = 200, body = mbl_core::online::OnlinePlayback), (status = 401), (status = 403), (status = 422), (status = 429), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub async fn play_online_episode(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Json(request): Json<mbl_core::online::PlayOnlineEpisode>,
+) -> Result<Json<mbl_core::online::OnlinePlayback>, ApiError> {
+    Ok(Json(state.services.online.play_episode(&auth, request).await?))
 }

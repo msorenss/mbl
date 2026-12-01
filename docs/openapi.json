@@ -6783,6 +6783,151 @@
         ]
       }
     },
+    "/api/v1/online/series": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "operationId": "find_online_series",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Show title (2–160 characters)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OnlineSeriesHit"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {
+            "description": "Invalid title, or no TMDB key"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/series/play": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Play one episode source; the provider resolves its page when needed and every address is\nverified like any other online source.",
+        "operationId": "play_online_episode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayOnlineEpisode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlinePlayback"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {},
+          "429": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/series/{tmdbId}/seasons/{season}": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "One season's episodes (from TMDB) with the sources each provider found. Sources are not\nverified until played.",
+        "operationId": "online_series_season",
+        "parameters": [
+          {
+            "name": "tmdbId",
+            "in": "path",
+            "description": "TMDB show id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "season",
+            "in": "path",
+            "description": "Season number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "description": "Ask the providers again instead of using the 30-minute cache.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineSeason"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/playback": {
       "post": {
         "tags": [
@@ -18087,6 +18232,41 @@
           }
         }
       },
+      "OnlineEpisodeSource": {
+        "type": "object",
+        "required": [
+          "provider",
+          "providerName",
+          "url"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Plugin id, or `mbl.generic-web` for MBL's own page reader."
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "restriction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set when the site needs sign-in, payment, DRM or a region: shown as a link only."
+          },
+          "streamUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A media address the provider gave directly; verified when played."
+          },
+          "url": {
+            "type": "string",
+            "description": "The episode's page."
+          }
+        }
+      },
       "OnlineHistoryEntry": {
         "type": "object",
         "required": [
@@ -18165,6 +18345,39 @@
           }
         }
       },
+      "OnlineProviderReport": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "pages",
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "OnlineSearchResponse": {
         "type": "object",
         "required": [
@@ -18197,6 +18410,159 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "OnlineSeason": {
+        "type": "object",
+        "description": "One season of a show with the sources found per episode.",
+        "required": [
+          "tmdbId",
+          "title",
+          "season",
+          "seasons",
+          "episodes",
+          "providers",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineSeasonEpisode"
+            }
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineProviderReport"
+            },
+            "description": "What each source provider did, for the \"why nothing was found\" view."
+          },
+          "season": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Season numbers the show has (without specials)."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OnlineSeasonEpisode": {
+        "type": "object",
+        "required": [
+          "number",
+          "sources"
+        ],
+        "properties": {
+          "airDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineEpisodeSource"
+            },
+            "description": "Found sources, best first. Empty when no provider found this episode."
+          },
+          "still": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "OnlineSeriesHit": {
+        "type": "object",
+        "description": "A show to pick when searching by series (from TMDB).",
+        "required": [
+          "tmdbId",
+          "title",
+          "originCountry"
+        ],
+        "properties": {
+          "originCountry": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -18757,6 +19123,28 @@
           "directStream",
           "transcode"
         ]
+      },
+      "PlayOnlineEpisode": {
+        "type": "object",
+        "description": "Play one episode source.",
+        "required": [
+          "provider",
+          "url"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "streamUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       },
       "PlaybackAudioTrack": {
         "type": "object",

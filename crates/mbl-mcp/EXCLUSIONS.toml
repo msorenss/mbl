@@ -586,3 +586,7 @@ reason = "Version rollback is an admin recovery action in the web app."
 [[exclusions]]
 path = "/api/v1/plugin-host/repositories"
 reason = "Which repositories code is installed from is an admin trust decision made in the web app."
+
+[[exclusions]]
+path = "/api/v1/online/series/play"
+reason = "Starts a browser playback session for the viewer's own player; agents use get_online_season to find sources."

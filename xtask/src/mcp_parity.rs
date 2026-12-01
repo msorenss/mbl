@@ -73,6 +73,10 @@ pub fn run(root: &Utf8Path) -> anyhow::Result<()> {
             "/api/v1/plugin-host/catalog" => mcp_tool_names.contains("plugin_catalog"),
             "/api/v1/online/search" => mcp_tool_names.contains("search_online_sources"),
             "/api/v1/online/inspect" => mcp_tool_names.contains("inspect_online_source"),
+            "/api/v1/online/series" => mcp_tool_names.contains("find_online_series"),
+            "/api/v1/online/series/{tmdbId}/seasons/{season}" => {
+                mcp_tool_names.contains("get_online_season")
+            }
             "/api/v1/system/health" | "/health" => mcp_tool_names.contains("get_health"),
             "/api/v1/system/browse" => {
                 mcp_tool_names.contains("browse_items") || mcp_tool_names.contains("list_libraries")

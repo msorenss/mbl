@@ -17,6 +17,10 @@ vi.mock("../components/OnlineSearch", () => ({
   ),
 }));
 
+vi.mock("../components/OnlineSeries", () => ({
+  OnlineSeries: () => <div data-testid="online-series">OnlineSeries embedded</div>,
+}));
+
 let dispose: (() => void) | undefined;
 
 afterEach(() => {
@@ -25,10 +29,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("renders WebTV heading, description and embeds OnlineSearch", () => {
+it("opens on series search and switches to the web search", () => {
   dispose = render(() => createComponent(WebTv, {}), document.body);
 
   expect(document.querySelector("h1")?.textContent).toBe("WebTV");
+  expect(document.querySelector('[data-testid="online-series"]')).not.toBeNull();
+  const web = [...document.querySelectorAll("button")].find((b) => b.textContent === "Web search");
+  web?.click();
+  expect(document.querySelector('[data-testid="online-series"]')).toBeNull();
   expect(document.querySelector('[data-testid="online-search"]')?.textContent).toContain(
     "admin=true",
   );

@@ -4,7 +4,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ---
 ## 1. Current status (quick overview)
 - Current work:
-  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the plugin system for 1.5.0 (P0–P2 done, P3 next; [plan](docs/plans/plugins-and-webdrama.md)) and the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
+  - Latest release `v1.4.5` (2026-11-29). Bug fixes go into `1.4.6`. Next planned work: the plugin system for 1.5.0 (P0–P3 done, P4 next; [plan](docs/plans/plugins-and-webdrama.md)) and the Android client, phase A0 ([plan](docs/plans/android-client.md)); server prerequisites S1–S7 are done.
   - Open items that wait for the user: linked servers M5 and trying linked servers Pi↔Windows, Cast ABR on a GPU server (test list in [the Cast runbook](docs/audits/cast-runbook.md)), web push for movie night, grey "Missing" rows, orphaned cache files, Hailo-8 and HailoRT 5.5.0 (with Frigate). The full list is [remaining-work.md](docs/audits/remaining-work.md).
   - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 are implemented ([plan](docs/plans/cast-device-profiles.md)). The Pi encodes at most 720p for Cast and 1280 px wide otherwise when it must re-encode.
   - AI: built-in assistant (A0–A5) with Claude/OpenAI-compatible/Ollama/Hailo-Ollama/agent programs, the co-watching companion (starts with playback), Piper voices, Whisper and Qwen2-VL on the Hailo-10H. NPU use backs off after failures so Frigate keeps the board.
@@ -84,6 +84,30 @@ When a milestone is complete and the relevant checks are green:
 ---
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
+
+### 2026-12-01 — Plugin system P3: WebTV by series (for 1.5.0)
+- `mbl-metadata`: `TmdbClient::search_tv_hits` (poster, overview, origin country, original language). `TmdbEpisode`/`TmdbSeason`/`TmdbTvHit` exported.
+- `mbl-service::online::series`:
+  - `find_series` (TMDB).
+  - `series_season(actor, tmdb_id, season, refresh)`: TMDB `tv` + `tv_episodes_overview` + `season`. Then every provider in parallel (`join_all`, 40 s each): `mbl.generic-web` (web search "title season N", pages matching the title or original title, `inspect` for JSON-LD episodes) and each plugin with `online.search` (its `resolve` if it has `online.resolve`, otherwise MBL's `inspect`).
+  - Episodes are mapped onto TMDB numbers per season, and private addresses are dropped.
+  - Sources are sorted with direct streams first and restricted sites last.
+  - Provider reports (pages, episodes, error); a 30-minute cache per viewer (at most 256 entries).
+  - `play_episode`: plugin stream → plugin `resolve` streams (≤3) → the page, each through `start_online` (the same verification as before); a restriction gives a "plays only on its own site" error.
+  - `OnlineService.with_plugin_admin` (wired in `Services::new`).
+- REST `GET /api/v1/online/series?q=`, `GET /api/v1/online/series/{tmdbId}/seasons/{season}?refresh=`, `POST /api/v1/online/series/play`. MCP read tools `find_online_series` and `get_online_season` (read 38, read+library 43, admin 89); play is in EXCLUSIONS.
+- Web:
+  - `components/OnlineSeries.tsx`: series search with posters, season choice, episode rows with providers, Play / Open on the site / Missing, "Where MBL looked", and automatically the next playable episode (`nextPlayable`).
+  - `OnlinePlayer` got `start` and `onEnded`. WebTV has the tabs **By series** (default) and **Web search**.
+  - 11 phrases and 3 patterns for 22 languages.
+- Tests:
+  - `online::tests` 26, of which two are new with a fake TMDB and a fake external plugin on localhost: mapping, season separation, a private address dropped, restricted profile refused, play through the plugin's `resolve` stream with a real FFmpeg sample.
+  - Web 374 (`OnlineSeries.test.tsx` new, `WebTv.test.tsx` updated); Clippy for the whole workspace.
+- Tried in the browser against the test server: the By series tab, the error when WebDrama is off, and the TMDB-key message. The test server has no TMDB key, so a real show/season search was not run; WebDrama was turned off again afterwards.
+- Not done:
+  - Request headers from plugins (`Referer`) are not sent.
+  - Online series on Home.
+  - P4: site adapters, SearXNG on the Pi and the measured test list.
 
 ### 2026-11-30 — Plugin system P2: installation and admin (for 1.5.0)
 - `mbl-plugins::install`:

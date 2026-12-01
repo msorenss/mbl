@@ -9,7 +9,15 @@ import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
 type Session = components["schemas"]["OnlinePlayback"];
-export function OnlinePlayer(props: { source: Source; onClose: () => void; onSaved?: () => void }) {
+export function OnlinePlayer(props: {
+  source: Source;
+  onClose: () => void;
+  onSaved?: () => void;
+  /** Starts the session another way (for example a series episode); defaults to the source URL. */
+  start?: (signal: AbortSignal) => Promise<Session>;
+  /** Called after playback reached the end, for example to play the next episode. */
+  onEnded?: () => void;
+}) {
   const { t } = useI18n();
   const [error, setError] = createSignal("");
   const [ready, setReady] = createSignal(false);
@@ -107,12 +115,16 @@ export function OnlinePlayer(props: { source: Source; onClose: () => void; onSav
     onCleanup(unsubCast);
     section.scrollIntoView?.({ block: "nearest" });
     try {
-      const res = await client.POST("/api/v1/online/playback", {
-        body: { url: props.source.url },
-        signal: abort.signal,
-      });
-      if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
-      session = res.data;
+      if (props.start) {
+        session = await props.start(abort.signal);
+      } else {
+        const res = await client.POST("/api/v1/online/playback", {
+          body: { url: props.source.url },
+          signal: abort.signal,
+        });
+        if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
+        session = res.data;
+      }
       console.info(
         `[OnlinePlayer] Session started: id=${session.id}, HLS=${session.hls}, resumePos=${session.position}s`,
       );
@@ -284,6 +296,7 @@ export function OnlinePlayer(props: { source: Source; onClose: () => void; onSav
           completed = true;
           setPlaying(false);
           progress(true);
+          props.onEnded?.();
         }}
         onError={() => fail(t("onlinePlayerError"))}
       >

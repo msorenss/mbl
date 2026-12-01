@@ -81,3 +81,78 @@ pub struct OnlineHistoryEntry {
     pub duration: f64,
     pub updated_at: i64,
 }
+
+/// A show to pick when searching by series (from TMDB).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineSeriesHit {
+    pub tmdb_id: i64,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub poster: Option<String>,
+    pub origin_country: Vec<String>,
+}
+
+/// One season of a show with the sources found per episode.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineSeason {
+    pub tmdb_id: i64,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub season: u32,
+    /// Season numbers the show has (without specials).
+    pub seasons: Vec<u32>,
+    pub poster: Option<String>,
+    pub episodes: Vec<OnlineSeasonEpisode>,
+    /// What each source provider did, for the "why nothing was found" view.
+    pub providers: Vec<OnlineProviderReport>,
+    pub checked_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineSeasonEpisode {
+    pub number: u32,
+    pub title: Option<String>,
+    pub air_date: Option<String>,
+    pub still: Option<String>,
+    /// Found sources, best first. Empty when no provider found this episode.
+    pub sources: Vec<OnlineEpisodeSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineEpisodeSource {
+    /// Plugin id, or `mbl.generic-web` for MBL's own page reader.
+    pub provider: String,
+    pub provider_name: String,
+    /// The episode's page.
+    pub url: String,
+    /// A media address the provider gave directly; verified when played.
+    pub stream_url: Option<String>,
+    /// Set when the site needs sign-in, payment, DRM or a region: shown as a link only.
+    pub restriction: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineProviderReport {
+    pub id: String,
+    pub name: String,
+    pub pages: u32,
+    pub episodes: u32,
+    pub error: Option<String>,
+}
+
+/// Play one episode source.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayOnlineEpisode {
+    pub provider: String,
+    pub url: String,
+    #[serde(default)]
+    pub stream_url: Option<String>,
+}

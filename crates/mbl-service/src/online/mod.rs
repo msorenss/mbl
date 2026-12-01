@@ -4,6 +4,7 @@ mod http;
 mod metadata;
 mod probe;
 pub(crate) mod search;
+pub mod series;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -57,6 +58,8 @@ pub struct OnlineService {
     db: Db,
     sessions: Arc<Mutex<std::collections::HashMap<String, session::Session>>>,
     transfers: Arc<Semaphore>,
+    plugin_admin: Option<crate::plugin_admin::PluginAdminService>,
+    seasons: Arc<Mutex<series::SeasonCache>>,
 }
 
 impl OnlineService {
@@ -72,6 +75,8 @@ impl OnlineService {
             searches: Arc::new(Mutex::new(VecDeque::new())),
             last_search: Arc::new(Mutex::new(None)),
             inspections: Arc::new(Semaphore::new(2)),
+            plugin_admin: None,
+            seasons: Arc::new(Mutex::new(Default::default())),
         }
     }
 
