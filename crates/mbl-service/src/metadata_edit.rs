@@ -192,6 +192,7 @@ impl MetadataEditService {
             row.tagline = text(&v, 500, "Tagline")?;
             lock("tagline");
         }
+        let rating_edited = req.content_rating.is_some();
         if let Some(v) = req.content_rating {
             row.content_rating = text(&v, 16, "Content rating")?;
             lock("content_rating");
@@ -219,6 +220,10 @@ impl MetadataEditService {
         };
         row.locked_fields = serde_json::to_string(&locks).map_err(Error::internal)?;
         metadata::save_edit(&self.db, id, &row, genres.as_deref(), now_ms()).await?;
+        if rating_edited && row.kind == MediaKind::Show {
+            let mut conn = self.db.write.acquire().await?;
+            metadata::inherit_content_rating(&mut conn, id).await?;
+        }
         tracing::info!(item_id = id.0, "metadata edited");
         self.events.publish(Event::ItemUpdated { item_id: id });
         self.get(actor, id).await

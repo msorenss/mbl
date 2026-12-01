@@ -129,25 +129,34 @@ impl ItemFilter {
             qb.push(")");
         }
         if let Some(ceiling) = &self.content_rating_ceiling {
+            // Labels are compared the way `content_rating_level` normalizes them, with
+            // the label lists taken from the same table, so browse and detail agree.
+            const KEY: &str = "UPPER(REPLACE(REPLACE(REPLACE(TRIM(i.content_rating), '-', ''), '_', ''), ' ', ''))";
+            const UNRATED: &str = "(i.content_rating IS NULL OR TRIM(i.content_rating) = '')";
             let max_lvl = mbl_core::actor::content_rating_level(ceiling);
-            if max_lvl == 0 {
-                qb.push(" AND i.content_rating IS NOT NULL AND i.content_rating != '' AND UPPER(REPLACE(REPLACE(REPLACE(i.content_rating, '-', ''), '_', ''), ' ', '')) IN ('G', 'TVY', 'TVG', 'U', 'ALL', 'EC')");
-            } else if max_lvl == 1 {
-                // Unknown non-empty labels have level 2 in Actor::can_view_rating.
-                // A deny-list accidentally exposed them to PG profiles in browse.
-                qb.push(" AND (i.content_rating IS NULL OR TRIM(i.content_rating) = '' OR UPPER(REPLACE(REPLACE(REPLACE(i.content_rating, '-', ''), '_', ''), ' ', '')) IN ('G','TVY','TVG','U','ALL','EC','PG','TVY7','TVPG','6','7','E'))");
-            } else if max_lvl < 4 {
-                let mut disallowed = vec!["NC17", "X", "NR", "UNRATED", "AO"];
-                if max_lvl < 3 {
-                    disallowed.extend_from_slice(&["R", "TVMA", "15", "16", "18", "M"]);
-                }
-                qb.push(" AND (i.content_rating IS NULL OR i.content_rating = '' OR UPPER(REPLACE(REPLACE(REPLACE(i.content_rating, '-', ''), '_', ''), ' ', '')) NOT IN (");
-                let mut sep = qb.separated(", ");
-                for d in disallowed {
-                    sep.push_bind(d);
-                }
-                qb.push("))");
+            let (prefix, keys) = match max_lvl {
+                // Only explicitly rated all-ages titles.
+                0 => (
+                    format!(" AND NOT {UNRATED} AND {KEY} IN ("),
+                    mbl_core::actor::rating_keys_where(|l| l == 0),
+                ),
+                // Unknown non-empty labels have level 2, so an allow-list is needed here.
+                1 => (
+                    format!(" AND ({UNRATED} OR {KEY} IN ("),
+                    mbl_core::actor::rating_keys_where(|l| l <= 1),
+                ),
+                2 | 3 => (
+                    format!(" AND ({UNRATED} OR {KEY} NOT IN ("),
+                    mbl_core::actor::rating_keys_where(|l| l > max_lvl),
+                ),
+                _ => return,
+            };
+            qb.push(prefix);
+            let mut sep = qb.separated(", ");
+            for key in keys {
+                sep.push_bind(key);
             }
+            qb.push(if max_lvl == 0 { ")" } else { "))" });
         }
     }
 }

@@ -29,6 +29,30 @@ type Row22 = readonly [
 
 /** Complete UI strings (exact match). */
 export const UI_PHRASES_22: Record<string, Row22> = {
+  "Age-rating country": [
+    "Land för åldersgränser",
+    "Land für Altersfreigaben",
+    "Pays des classifications d’âge",
+    "País de las clasificaciones por edad",
+    "País das classificações etárias",
+    "Paese delle classificazioni per età",
+    "Land voor leeftijdsclassificaties",
+    "Kraj klasyfikacji wiekowych",
+    "Yaş sınırı ülkesi",
+    "Страна возрастных рейтингов",
+    "Країна вікових рейтингів",
+    "بلد التصنيفات العمرية",
+    "आयु रेटिंग का देश",
+    "年龄分级国家/地区",
+    "年齢区分の国",
+    "연령 등급 국가",
+    "Negara rating usia",
+    "Quốc gia xếp hạng độ tuổi",
+    "Land for aldersgrenser",
+    "Bansa ng rating sa edad",
+    "Nasud sa rating sa edad",
+    "Nasud han rating ha edad",
+  ],
   "By series": [
     "Efter serie",
     "Nach Serie",

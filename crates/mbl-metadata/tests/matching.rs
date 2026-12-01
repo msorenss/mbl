@@ -359,3 +359,156 @@ async fn bad_api_key_is_an_external_error() {
     let err = client(&server).await.search_movie("x", None).await.unwrap_err();
     assert!(matches!(err, mbl_core::Error::External(_)), "{err:?}");
 }
+
+async fn content_rating(db: &Db, id: ItemId) -> Option<String> {
+    sqlx::query_scalar("SELECT content_rating FROM media_items WHERE id = ?")
+        .bind(id)
+        .fetch_one(&db.read)
+        .await
+        .unwrap()
+}
+
+fn heat_with_certifications() -> serde_json::Value {
+    let mut details = heat_details();
+    details["release_dates"] = json!({ "results": [
+        { "iso_3166_1": "SE", "release_dates": [{ "certification": "15", "type": 3 }] },
+        { "iso_3166_1": "US", "release_dates": [
+            { "certification": "", "type": 1 },
+            { "certification": "NR", "type": 5 },
+            { "certification": "R", "type": 3 }
+        ] }
+    ]});
+    details
+}
+
+#[tokio::test]
+async fn movie_gets_the_certification_for_the_chosen_country() {
+    for (country, want) in [("US", "R"), ("SE", "15"), ("FR", "R")] {
+        let e = env(LibraryKind::Movie).await;
+        let mut new = item(e.lib, MediaKind::Movie, None, "Heat");
+        new.tmdb_id = Some(949);
+        let id = with_file(&e, new, "Heat (1995)/Heat (1995).mkv").await;
+        let server = MockServer::start().await;
+        Mock::given(path("/movie/949"))
+            .and(query_param("append_to_response", "credits,release_dates"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(heat_with_certifications()))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let mut config = TmdbConfig::new("test-key", "en-US");
+        config.base_url = server.uri();
+        config.certification_country = country.into();
+        let matcher =
+            Matcher::new(e.db.clone(), Some(TmdbClient::new(config).unwrap()), EventBus::default());
+        matcher.match_item(id).await.unwrap();
+        assert_eq!(content_rating(&e.db, id).await.as_deref(), Some(want), "country {country}");
+    }
+}
+
+#[tokio::test]
+async fn locked_certification_is_kept() {
+    let e = env(LibraryKind::Movie).await;
+    let mut new = item(e.lib, MediaKind::Movie, None, "Heat");
+    new.tmdb_id = Some(949);
+    let id = with_file(&e, new, "Heat (1995)/Heat (1995).mkv").await;
+    sqlx::query(
+        "UPDATE media_items SET content_rating = 'PG', locked_fields = '[\"content_rating\"]' WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&e.db.write)
+    .await
+    .unwrap();
+    let server = MockServer::start().await;
+    Mock::given(path("/movie/949"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(heat_with_certifications()))
+        .mount(&server)
+        .await;
+    let matcher = Matcher::new(e.db.clone(), Some(client(&server).await), EventBus::default());
+    matcher.match_item(id).await.unwrap();
+    assert_eq!(content_rating(&e.db, id).await.as_deref(), Some("PG"));
+}
+
+#[tokio::test]
+async fn show_rating_reaches_seasons_and_episodes() {
+    let e = env(LibraryKind::Show).await;
+    let show =
+        with_file(&e, item(e.lib, MediaKind::Show, None, "Test Show"), "Test Show/show.keep").await;
+    let mut tx = e.db.write.begin().await.unwrap();
+    let mut season = item(e.lib, MediaKind::Season, Some(show), "Season 1");
+    season.idx = Some(1);
+    let season_id = media::insert_item(&mut tx, &season, now_ms()).await.unwrap();
+    let mut ep = item(e.lib, MediaKind::Episode, Some(season_id), "Episode 1");
+    ep.idx = Some(1);
+    let ep_id = media::insert_item(&mut tx, &ep, now_ms()).await.unwrap();
+    let mut locked = item(e.lib, MediaKind::Episode, Some(season_id), "Episode 2");
+    locked.idx = Some(2);
+    let locked_id = media::insert_item(&mut tx, &locked, now_ms()).await.unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE media_items SET content_rating = 'TV-PG', locked_fields = '[\"content_rating\"]' WHERE id = ?",
+    )
+    .bind(locked_id)
+    .execute(&e.db.write)
+    .await
+    .unwrap();
+
+    let server = MockServer::start().await;
+    Mock::given(path("/tv/77"))
+        .and(query_param("append_to_response", "credits,external_ids,content_ratings"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 77, "name": "Test Show", "first_air_date": "2019-02-01",
+            "content_ratings": { "results": [
+                { "iso_3166_1": "DE", "rating": "16" },
+                { "iso_3166_1": "US", "rating": "TV-MA" }
+            ] }
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77/season/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "episodes": [] })))
+        .mount(&server)
+        .await;
+    sqlx::query("UPDATE media_items SET tmdb_id = 77 WHERE id = ?")
+        .bind(show)
+        .execute(&e.db.write)
+        .await
+        .unwrap();
+
+    let matcher = Matcher::new(e.db.clone(), Some(client(&server).await), EventBus::default());
+    matcher.match_item(show).await.unwrap();
+    for id in [show, season_id, ep_id] {
+        assert_eq!(content_rating(&e.db, id).await.as_deref(), Some("TV-MA"));
+    }
+    assert_eq!(content_rating(&e.db, locked_id).await.as_deref(), Some("TV-PG"));
+
+    // An episode found by a later scan starts with the season's rating.
+    let mut tx = e.db.write.begin().await.unwrap();
+    let mut later = item(e.lib, MediaKind::Episode, Some(season_id), "Episode 3");
+    later.idx = Some(3);
+    let later_id = media::insert_item(&mut tx, &later, now_ms()).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(content_rating(&e.db, later_id).await.as_deref(), Some("TV-MA"));
+}
+
+#[tokio::test]
+async fn nfo_certification_uses_the_country_setting() {
+    let e = env(LibraryKind::Movie).await;
+    let id =
+        with_file(&e, item(e.lib, MediaKind::Movie, None, "Heat"), "Heat (1995)/Heat (1995).mkv")
+            .await;
+    std::fs::write(
+        e.dir.path().join("media/Heat (1995)/Heat (1995).nfo"),
+        "<movie><title>Heat</title><mpaa>US:Rated R / SE:15</mpaa></movie>",
+    )
+    .unwrap();
+    let matcher = Matcher::new(e.db.clone(), None, EventBus::default());
+    matcher.match_item(id).await.unwrap();
+    assert_eq!(content_rating(&e.db, id).await.as_deref(), Some("R"));
+
+    mbl_db::repo::settings::SettingsRepo::new(e.db.clone())
+        .set("metadata_certification_country", "se")
+        .await
+        .unwrap();
+    matcher.match_item(id).await.unwrap();
+    assert_eq!(content_rating(&e.db, id).await.as_deref(), Some("15"));
+}

@@ -251,6 +251,8 @@ pub struct SystemSettingsDto {
     pub auto_scan_on_change: bool,
     pub periodic_scan_interval_minutes: u32,
     pub auto_fetch_missing_metadata: bool,
+    /// ISO 3166-1 country whose age ratings are used first (default `US`).
+    pub metadata_certification_country: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hailo_vision_hef_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -280,6 +282,8 @@ pub struct UpdateSystemSettingsRequest {
     pub auto_scan_on_change: Option<bool>,
     pub periodic_scan_interval_minutes: Option<u32>,
     pub auto_fetch_missing_metadata: Option<bool>,
+    /// Two letters, for example `US`, `SE` or `DE`.
+    pub metadata_certification_country: Option<String>,
     pub hailo_vision_hef_path: Option<String>,
     pub hailo_vlm_hef_path: Option<String>,
     pub hailo_llm_hef_path: Option<String>,
@@ -367,6 +371,11 @@ async fn get_system_settings(
         .unwrap_or(60);
     let auto_fetch_missing_metadata =
         repo.get("auto_fetch_missing_metadata").await?.map(|v| v != "false").unwrap_or(true);
+    let metadata_certification_country = repo
+        .get(mbl_core::actor::CERTIFICATION_COUNTRY_KEY)
+        .await?
+        .and_then(|c| mbl_core::actor::valid_country(&c))
+        .unwrap_or_else(|| "US".into());
     let hailo_vision_hef_path = repo.get("hailo_vision_hef_path").await?;
     let hailo_vlm_hef_path = repo.get("hailo_vlm_hef_path").await?;
     let hailo_llm_hef_path = repo.get("hailo_llm_hef_path").await?;
@@ -394,6 +403,7 @@ async fn get_system_settings(
         auto_scan_on_change,
         periodic_scan_interval_minutes,
         auto_fetch_missing_metadata,
+        metadata_certification_country,
         hailo_vision_hef_path,
         hailo_vlm_hef_path,
         hailo_llm_hef_path,
@@ -495,6 +505,12 @@ async fn update_system_settings(
     if let Some(enabled) = req.auto_fetch_missing_metadata {
         repo.set("auto_fetch_missing_metadata", if enabled { "true" } else { "false" }).await?;
     }
+    if let Some(country) = req.metadata_certification_country {
+        let country = mbl_core::actor::valid_country(&country).ok_or_else(|| {
+            Error::Validation("The age-rating country must be two letters, such as US".into())
+        })?;
+        repo.set(mbl_core::actor::CERTIFICATION_COUNTRY_KEY, &country).await?;
+    }
     for (key, val_opt) in [
         ("hailo_vision_hef_path", req.hailo_vision_hef_path),
         ("hailo_vlm_hef_path", req.hailo_vlm_hef_path),
@@ -540,6 +556,11 @@ async fn update_system_settings(
         .unwrap_or(60);
     let auto_fetch_missing_metadata =
         repo.get("auto_fetch_missing_metadata").await?.map(|v| v != "false").unwrap_or(true);
+    let metadata_certification_country = repo
+        .get(mbl_core::actor::CERTIFICATION_COUNTRY_KEY)
+        .await?
+        .and_then(|c| mbl_core::actor::valid_country(&c))
+        .unwrap_or_else(|| "US".into());
     let hailo_vision_hef_path = repo.get("hailo_vision_hef_path").await?;
     let hailo_vlm_hef_path = repo.get("hailo_vlm_hef_path").await?;
     let hailo_llm_hef_path = repo.get("hailo_llm_hef_path").await?;
@@ -567,6 +588,7 @@ async fn update_system_settings(
         auto_scan_on_change,
         periodic_scan_interval_minutes,
         auto_fetch_missing_metadata,
+        metadata_certification_country,
         hailo_vision_hef_path,
         hailo_vlm_hef_path,
         hailo_llm_hef_path,

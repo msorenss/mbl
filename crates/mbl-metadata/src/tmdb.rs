@@ -25,6 +25,8 @@ pub struct TmdbConfig {
     pub api_key: String,
     pub base_url: String,
     pub language: String,
+    /// ISO 3166-1 country whose age rating is used first (`US` falls back after it).
+    pub certification_country: String,
     /// Directory for cached responses; `None` disables caching.
     pub cache_dir: Option<PathBuf>,
 }
@@ -35,6 +37,7 @@ impl TmdbConfig {
             api_key: api_key.into(),
             base_url: "https://api.themoviedb.org/3".into(),
             language: language.into(),
+            certification_country: "US".into(),
             cache_dir: None,
         }
     }
@@ -161,16 +164,22 @@ impl TmdbClient {
 
     pub async fn movie(&self, id: i64) -> Result<MetadataBundle> {
         let d: Details = self
-            .get(&format!("/movie/{id}"), &[("append_to_response", "credits".to_owned())])
+            .get(
+                &format!("/movie/{id}"),
+                &[("append_to_response", "credits,release_dates".to_owned())],
+            )
             .await?;
         Ok(d.bundle(id))
     }
 
     pub async fn tv(&self, id: i64) -> Result<MetadataBundle> {
         let d: Details = self
-            .get(&format!("/tv/{id}"), &[("append_to_response", "credits,external_ids".to_owned())])
+            .get(
+                &format!("/tv/{id}"),
+                &[("append_to_response", "credits,external_ids,content_ratings".to_owned())],
+            )
             .await?;
-        Ok(d.bundle(id))
+        Ok(d.bundle(id, &self.config.certification_country))
     }
 
     /// A show's seasons and the latest episode that has aired, for finding missing episodes.
@@ -439,7 +448,38 @@ impl Person {
 }
 
 impl Details {
-    fn bundle(self, id: i64) -> MetadataBundle {
+    /// The age rating for `country`, otherwise the US one. Films prefer the
+    /// theatrical release; empty certifications are skipped.
+    fn certification(&self, country: &str) -> Option<String> {
+        let mut countries = vec![country.to_ascii_uppercase()];
+        if !countries[0].eq("US") {
+            countries.push("US".into());
+        }
+        countries.iter().find_map(|c| {
+            let film = self
+                .release_dates
+                .results
+                .iter()
+                .filter(|r| r.iso_3166_1.eq_ignore_ascii_case(c))
+                .flat_map(|r| &r.release_dates)
+                .filter_map(|d| {
+                    let rank = RELEASE_TYPE_ORDER.iter().position(|t| *t == d.kind)?;
+                    Some((rank, mbl_core::actor::clean_content_rating(&d.certification)?))
+                })
+                .min_by_key(|(rank, _)| *rank)
+                .map(|(_, label)| label);
+            film.or_else(|| {
+                self.content_ratings
+                    .results
+                    .iter()
+                    .filter(|r| r.iso_3166_1.eq_ignore_ascii_case(c))
+                    .find_map(|r| mbl_core::actor::clean_content_rating(&r.rating))
+            })
+        })
+    }
+
+    fn bundle(self, id: i64, country: &str) -> MetadataBundle {
+        let content_rating = self.certification(country);
         let date = non_empty(self.release_date.or(self.first_air_date));
         let mut people: Vec<Credit> =
             self.credits.cast.into_iter().take(MAX_CAST).map(|p| p.credit("actor")).collect();
@@ -448,6 +488,42 @@ impl Details {
                 Some("Director") => "director",
                 Some("Screenplay" | "Writer") => "writer",
                 _ => continue,
+    release_dates: Results<CountryReleases>,
+    content_ratings: Results<CountryRating>,
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct Results<T> {
+    results: Vec<T>,
+}
+
+impl<T> Default for Results<T> {
+    fn default() -> Self {
+        Self { results: Vec::new() }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CountryReleases {
+    iso_3166_1: String,
+    release_dates: Vec<ReleaseDate>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ReleaseDate {
+    certification: String,
+    #[serde(rename = "type")]
+    kind: u8,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CountryRating {
+    iso_3166_1: String,
+    rating: String,
             };
             people.push(p.credit(role));
         }
@@ -486,6 +562,10 @@ struct Season {
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
+/// Release types in order of preference: theatrical, limited, digital, physical,
+/// premiere, TV.
+const RELEASE_TYPE_ORDER: [u8; 6] = [3, 2, 4, 5, 1, 6];
+
 struct Episode {
     episode_number: u32,
     name: Option<String>,
@@ -494,3 +574,4 @@ struct Episode {
     vote_average: Option<f64>,
     still_path: Option<String>,
 }
+            content_rating,

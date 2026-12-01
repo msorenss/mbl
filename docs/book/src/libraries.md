@@ -51,6 +51,27 @@ merged after the next scan or metadata match: seasons, episodes, files and
 watch history move to the oldest show, and an episode that exists in both keeps
 both files as versions.
 
+## Metadata and age ratings
+
+Films and shows are matched against TMDB (an API key under **Server
+settings**). A Kodi-style `.nfo` file next to the media wins over TMDB for the
+fields it has: `<stem>.nfo` or `movie.nfo` for a film, `tvshow.nfo` in the show
+folder (or one or two levels above an episode). TMDB fills the rest. Fields an
+administrator edited under **Edit metadata** are locked and never overwritten.
+
+Each film and show gets an **age rating**, which is what the age limits on
+profiles check. It comes from the NFO's `<mpaa>` or `<certification>` (Kodi
+writes for example `Rated R` or `US:R / SE:15`) or from TMDB. **Server
+settings → Age-rating country** chooses whose rating is used (the United
+States by default); when that country has none, the US rating is used.
+Seasons and episodes get their show's rating unless an administrator set their
+own. US, Swedish (`Btl`, `7`, `11`, `15`), German (`FSK 0`–`FSK 18`), British
+(`U`, `PG`, `12A`, `15`, `18`) and plain age numbers are understood; other labels
+count as roughly "12".
+
+Titles matched before 1.4.6 have no age rating yet. Press **Refresh TMDB** on
+each library once so profiles with an age limit see the right titles.
+
 ## Artwork
 
 Posters and backdrops come from TMDB (films and shows) or MusicBrainz and the

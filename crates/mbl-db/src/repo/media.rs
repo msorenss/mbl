@@ -218,7 +218,7 @@ pub async fn insert_item(
     now: i64,
 ) -> Result<ItemId> {
     let kind = item.kind.unwrap_or(MediaKind::Movie);
-    Ok(sqlx::query_scalar!(
+    let id = sqlx::query_scalar!(
         r#"INSERT INTO media_items
              (library_id, kind, parent_id, title, sort_title, year, idx, parent_idx,
               originally_available_at, tmdb_id, tvdb_id, imdb_id, duration_ms, added_at, updated_at)
@@ -241,7 +241,20 @@ pub async fn insert_item(
         now
     )
     .fetch_one(&mut *conn)
-    .await?)
+    .await?;
+    if item.parent_id.is_some() {
+        // A new season or episode starts with its parent's age rating; the matcher
+        // keeps it in step afterwards (`metadata::inherit_content_rating`).
+        sqlx::query(
+            "UPDATE media_items SET content_rating =
+                    (SELECT p.content_rating FROM media_items p WHERE p.id = media_items.parent_id)
+              WHERE id = ? AND content_rating IS NULL",
+        )
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(id)
 }
 
 /// An existing version of `item_id` with the given edition whose parts live in `dir`

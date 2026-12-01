@@ -14,7 +14,7 @@ use mbl_db::repo::metadata::PersonCredit;
 
 pub use matcher::{normalize_title, score};
 pub use musicbrainz::{MbArtist, MbRelease, MbReleaseDetails, MbTrack, MusicBrainzClient};
-pub use nfo::{LocalArtwork, find_local_artwork, parse_nfo};
+pub use nfo::{LocalArtwork, find_local_artwork, parse_nfo, parse_nfo_for};
 pub use opensubtitles::{
     DownloadedSubtitle, OpenSubtitlesClient, SubtitleCandidate, SubtitleQuery,
 };
@@ -22,7 +22,7 @@ pub use tmdb::{
     TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbEpisode, TmdbSeason, TmdbSeasonSummary,
     TmdbShowOverview, TmdbTvHit,
 };
-pub use worker::{MatchHandler, Matcher, RefreshHandler};
+pub use worker::{CERTIFICATION_COUNTRY_KEY, MatchHandler, Matcher, RefreshHandler, valid_country};
 
 /// Everything an agent knows about one item. Fields left `None`/empty are filled by later agents.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -34,6 +34,8 @@ pub struct MetadataBundle {
     pub year: Option<i32>,
     pub release_date: Option<String>,
     pub rating: Option<f64>,
+    /// Age rating label (`PG-13`, `TV-MA`, `15`, ...), already cleaned.
+    pub content_rating: Option<String>,
     pub studio: Option<String>,
     pub genres: Vec<String>,
     pub people: Vec<Credit>,
@@ -80,6 +82,7 @@ impl MetadataBundle {
             year: self.year.or(other.year),
             release_date: self.release_date.or(other.release_date),
             rating: self.rating.or(other.rating),
+            content_rating: self.content_rating.or(other.content_rating),
             studio: self.studio.or(other.studio),
             genres: pick(self.genres, other.genres),
             people: pick(self.people, other.people),

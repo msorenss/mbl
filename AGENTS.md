@@ -85,6 +85,14 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-01 — Metadata phase 1: age ratings from TMDB and NFO (for 1.4.6)
+- Plan `docs/plans/metadata-expansion.md` (audit and phases 1–5; the user's choices in §7: MDBList, NFO priority per library, US certifications first, English with a configurable language, no NFO writing yet, phases 2–5 in 1.5.0).
+- Bug fixed: the matcher never set `media_items.content_rating`, and `allows_content_rating` lets unrated titles through for PG and higher limits, so age limits did not apply to automatically matched titles. TMDB now appends `release_dates` (films: theatrical first, `RELEASE_TYPE_ORDER`) and `content_ratings` (shows); NFO reads `<mpaa>`/`<certification>` (`Rated R`, `US:R / SE:15`). The country is the setting `metadata_certification_country` (`mbl_core::actor::CERTIFICATION_COUNTRY_KEY`, default `US`, US as fallback), exposed as `metadataCertificationCountry` in `GET/PATCH /api/v1/system/settings` and **Server settings → Age-rating country** (`utils/certificationCountries.ts`, names via `Intl.DisplayNames`). `TmdbConfig.certification_country`; `Matcher::get_tmdb` caches the client per key and country.
+- Seasons and episodes get the show's rating: `metadata::inherit_content_rating` after a show match and after editing a show's rating (children with a locked `content_rating` keep theirs), and `media::insert_item` copies the parent's rating into new children.
+- `mbl_core::actor::RATING_LEVELS` is now the one table for levels (US, Swedish `Btl`/`11`, FSK, BBFC `12A`/`R18`, `0`); `ItemFilter::push_acl` builds its SQL lists from it instead of hard-coded lists. `clean_content_rating` and `valid_country` are in the same module. Test `mbl-db/tests/items.rs::age_limits_in_browse_match_the_rating_table` checks that browse and detail agree for every label.
+- Tests: `mbl-metadata/tests/matching.rs` (country choice, lock kept, show → season/episode/new episode, NFO with the setting), NFO and actor unit tests. Existing libraries need **Refresh TMDB** once (in the CHANGELOG and `docs/book/src/libraries.md`).
+- Next: phases 2–5 for 1.5.0 (full NFO with per-library priority, local season/episode artwork, MDBList ratings with the `ratings(ids)` shape from the plugin plan, configurable metadata language).
+
 ### 2026-12-01 — Plugin system P3: WebTV by series (for 1.5.0)
 - `mbl-metadata`: `TmdbClient::search_tv_hits` (poster, overview, origin country, original language). `TmdbEpisode`/`TmdbSeason`/`TmdbTvHit` exported.
 - `mbl-service::online::series`:

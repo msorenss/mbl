@@ -66,17 +66,97 @@ impl Actor {
     }
 }
 
+/// Known age ratings after [`normalize_rating_key`], with their strictness level:
+/// 0 = all ages, 1 = PG, 2 = PG-13/12, 3 = R/15–18, 4 = adults only or unrated.
+/// US film and TV ratings come first; Swedish, German (FSK), British and other
+/// common national labels follow. Unknown non-empty labels count as level 2.
+pub const RATING_LEVELS: &[(&str, u8)] = &[
+    // United States (MPA and TV Parental Guidelines)
+    ("G", 0),
+    ("TVY", 0),
+    ("TVG", 0),
+    ("PG", 1),
+    ("TVY7", 1),
+    ("TVY7FV", 1),
+    ("TVPG", 1),
+    ("PG13", 2),
+    ("TV14", 2),
+    ("R", 3),
+    ("TVMA", 3),
+    ("NC17", 4),
+    ("X", 4),
+    ("NR", 4),
+    ("UNRATED", 4),
+    ("AO", 4),
+    // Generic and game-style labels
+    ("U", 0),
+    ("ALL", 0),
+    ("EC", 0),
+    ("E", 1),
+    ("T", 2),
+    ("M", 3),
+    // Numeric ages (Sweden, Germany, Nordics, ...)
+    ("0", 0),
+    ("BTL", 0),
+    ("6", 1),
+    ("7", 1),
+    ("11", 2),
+    ("12", 2),
+    ("14", 2),
+    ("15", 3),
+    ("16", 3),
+    ("18", 3),
+    // Germany (FSK)
+    ("FSK0", 0),
+    ("FSK6", 1),
+    ("FSK12", 2),
+    ("FSK16", 3),
+    ("FSK18", 3),
+    // United Kingdom (BBFC)
+    ("12A", 2),
+    ("R18", 4),
+];
+
+/// Setting with the ISO 3166-1 country whose age ratings metadata agents prefer.
+pub const CERTIFICATION_COUNTRY_KEY: &str = "metadata_certification_country";
+
+/// A two-letter country code in upper case, or `None`.
+pub fn valid_country(raw: &str) -> Option<String> {
+    let c = raw.trim();
+    (c.len() == 2 && c.chars().all(|ch| ch.is_ascii_alphabetic())).then(|| c.to_ascii_uppercase())
+}
+
+/// Uppercase without `-`, `_` and spaces: `PG-13` → `PG13`, `TV-MA` → `TVMA`.
+pub fn normalize_rating_key(rating: &str) -> String {
+    rating.trim().to_ascii_uppercase().replace(['-', '_', ' '], "")
+}
+
 /// Numerical strictness level for common motion picture and TV parental content ratings.
 pub fn content_rating_level(rating: &str) -> u8 {
-    let clean = rating.trim().to_ascii_uppercase().replace(['-', '_', ' '], "");
-    match clean.as_str() {
-        "G" | "TVY" | "TVG" | "U" | "ALL" | "EC" => 0,
-        "PG" | "TVY7" | "TVPG" | "6" | "7" | "E" => 1,
-        "PG13" | "TV14" | "12" | "14" | "T" => 2,
-        "R" | "TVMA" | "15" | "16" | "18" | "M" => 3,
-        "NC17" | "X" | "NR" | "UNRATED" | "AO" => 4,
-        _ => 2,
+    let clean = normalize_rating_key(rating);
+    RATING_LEVELS.iter().find(|(key, _)| *key == clean).map_or(2, |(_, level)| *level)
+}
+
+/// Known normalized labels whose level passes `keep`, for SQL filters that must
+/// agree with [`content_rating_level`].
+pub fn rating_keys_where(mut keep: impl FnMut(u8) -> bool) -> Vec<&'static str> {
+    RATING_LEVELS.iter().filter(|(_, level)| keep(*level)).map(|(key, _)| *key).collect()
+}
+
+/// A display label from TMDB, an NFO or an editor: trims `Rated ` and a country
+/// prefix (`US:R` → `R`) and keeps the rest as written. Empty input gives `None`.
+pub fn clean_content_rating(raw: &str) -> Option<String> {
+    let mut s = raw.trim();
+    if let Some((country, rest)) = s.split_once(':')
+        && country.trim().len() == 2
+        && country.trim().chars().all(|c| c.is_ascii_alphabetic())
+    {
+        s = rest.trim();
     }
+    if s.len() > 6 && s[..6].eq_ignore_ascii_case("rated ") {
+        s = s[6..].trim();
+    }
+    (!s.is_empty() && s.len() <= 32).then(|| s.to_owned())
 }
 
 /// Check if `item_rating` is allowed under `ceiling`.
@@ -139,5 +219,35 @@ mod tests {
         assert!(teen.can_view_rating(Some("TV-14")));
         assert!(!teen.can_view_rating(Some("R")));
         assert!(!teen.can_view_rating(Some("TV-MA")));
+    }
+
+    #[test]
+    fn national_ratings_have_levels() {
+        assert_eq!(content_rating_level("Btl"), 0);
+        assert_eq!(content_rating_level("7"), 1);
+        assert_eq!(content_rating_level("11"), 2);
+        assert_eq!(content_rating_level("15"), 3);
+        assert_eq!(content_rating_level("FSK 12"), 2);
+        assert_eq!(content_rating_level("12A"), 2);
+        assert_eq!(content_rating_level("0"), 0);
+        assert_eq!(content_rating_level("something odd"), 2);
+        let kid = Actor {
+            user_id: UserId(3),
+            is_admin: false,
+            library_access: LibraryAccess::All,
+            is_managed: true,
+            content_rating_ceiling: Some("PG".into()),
+        };
+        assert!(kid.can_view_rating(Some("Btl")));
+        assert!(!kid.can_view_rating(Some("15")));
+    }
+
+    #[test]
+    fn cleans_rating_labels() {
+        assert_eq!(clean_content_rating("Rated R").as_deref(), Some("R"));
+        assert_eq!(clean_content_rating("US:PG-13").as_deref(), Some("PG-13"));
+        assert_eq!(clean_content_rating(" se : 15 ").as_deref(), Some("15"));
+        assert_eq!(clean_content_rating("TV-MA").as_deref(), Some("TV-MA"));
+        assert_eq!(clean_content_rating("  "), None);
     }
 }

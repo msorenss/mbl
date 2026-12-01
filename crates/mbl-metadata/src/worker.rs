@@ -19,6 +19,8 @@ use tokio::sync::RwLock;
 /// Minimum confidence for automatically accepting a search result.
 pub const ACCEPT: f64 = 0.85;
 
+pub use mbl_core::actor::{CERTIFICATION_COUNTRY_KEY, valid_country};
+
 #[derive(Debug, Clone)]
 pub struct Matcher {
     pub(crate) db: Db,
@@ -34,14 +36,30 @@ impl Matcher {
         Self { db, tmdb: Arc::new(RwLock::new(tmdb.map(|client| (String::new(), client)))), events }
     }
 
+    /// The preferred age-rating country (setting, default `US`).
+    pub async fn certification_country(&self) -> String {
+        let repo = mbl_db::repo::settings::SettingsRepo::new(self.db.clone());
+        repo.get(CERTIFICATION_COUNTRY_KEY)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|c| valid_country(&c))
+            .unwrap_or_else(|| "US".into())
+    }
+
     pub async fn get_tmdb(&self) -> Option<TmdbClient> {
         let repo = mbl_db::repo::settings::SettingsRepo::new(self.db.clone());
         let current_key = repo.get("tmdb_api_key").await.ok().flatten().unwrap_or_default();
         let trimmed = current_key.trim();
+        let country = self.certification_country().await;
+        // The cached client is rebuilt when the key or the country changes. A client
+        // injected without a saved key (`new`, `set_tmdb`) has the empty cache key.
+        let cache_key =
+            if trimmed.is_empty() { String::new() } else { format!("{trimmed}|{country}") };
         {
             let lock = self.tmdb.read().await;
             if let Some((ref cached_key, ref client)) = *lock
-                && cached_key == trimmed
+                && cached_key == &cache_key
             {
                 return Some(client.clone());
             }
@@ -53,10 +71,11 @@ impl Matcher {
             return None;
         }
 
-        let config = crate::TmdbConfig::new(trimmed, "en-US");
+        let mut config = crate::TmdbConfig::new(trimmed, "en-US");
+        config.certification_country = country;
         if let Ok(client) = TmdbClient::new(config) {
             let mut lock = self.tmdb.write().await;
-            *lock = Some((trimmed.to_string(), client.clone()));
+            *lock = Some((cache_key, client.clone()));
             Some(client)
         } else {
             None
@@ -83,7 +102,8 @@ impl Matcher {
         let Some(file) = metadata::first_file(&self.db, id).await? else {
             return Ok(MetadataBundle::default());
         };
-        tokio::task::spawn_blocking(move || local_metadata(Path::new(&file), show))
+        let country = self.certification_country().await;
+        tokio::task::spawn_blocking(move || local_metadata(Path::new(&file), show, &country))
             .await
             .map_err(Error::internal)
     }
@@ -206,7 +226,7 @@ impl Matcher {
             tagline: b.tagline,
             year: b.year.map(i64::from),
             originally_available_at: b.release_date,
-            content_rating: None,
+            content_rating: b.content_rating,
             studio: b.studio,
             rating: b.rating,
             tmdb_id: b.tmdb_id,
@@ -234,6 +254,9 @@ impl Matcher {
         if !b.backdrops.is_empty() && !locked("backdrop") {
             metadata::replace_artwork_urls(&mut tx, t.id, "backdrop", &b.backdrops).await?;
         }
+        if t.kind == MediaKind::Show {
+            metadata::inherit_content_rating(&mut tx, t.id).await?;
+        }
         tx.commit().await?;
         tracing::debug!(item_id = %t.id, ?confidence, "metadata stored");
         self.events.publish(Event::ItemUpdated { item_id: t.id });
@@ -250,7 +273,7 @@ fn best<'a>(
 }
 
 /// NFO + local artwork for a movie file, or for the show folder above an episode file.
-fn local_metadata(file: &Path, show: bool) -> MetadataBundle {
+fn local_metadata(file: &Path, show: bool, country: &str) -> MetadataBundle {
     let Some(dir) = file.parent() else { return MetadataBundle::default() };
     let stem = file.file_stem().and_then(|s| s.to_str());
     if !show {
@@ -259,7 +282,7 @@ fn local_metadata(file: &Path, show: bool) -> MetadataBundle {
             .into_iter()
             .chain([dir.join("movie.nfo")])
             .collect();
-        let mut b = read_first_nfo(&nfos).unwrap_or_default();
+        let mut b = read_first_nfo(&nfos, country).unwrap_or_default();
         let art = find_local_artwork(dir, stem);
         b.posters = art.posters;
         b.backdrops = art.backdrops;
@@ -267,7 +290,7 @@ fn local_metadata(file: &Path, show: bool) -> MetadataBundle {
     }
     // Episode file → season folder → show folder; use the first level that has a tvshow.nfo or art.
     for level in dir.ancestors().take(3) {
-        let nfo = read_first_nfo(&[level.join("tvshow.nfo")]);
+        let nfo = read_first_nfo(&[level.join("tvshow.nfo")], country);
         let art = find_local_artwork(level, None);
         if nfo.is_some() || !art.posters.is_empty() || !art.backdrops.is_empty() {
             let mut b = nfo.unwrap_or_default();

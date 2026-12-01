@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- Age limits on profiles did not apply to titles matched automatically: the age rating was only set when an administrator typed it in, and a title without a rating is visible to profiles with a PG or higher limit. Films and shows now get their age rating from TMDB or from the `.nfo` file (`<mpaa>`, `<certification>`), and seasons and episodes get their show's. **Server settings → Age-rating country** chooses whose rating is used (US by default, with the US as fallback). Press **Refresh TMDB** on each library once to fill in titles matched earlier.
+- Swedish (`Btl`, `11`), German (`FSK …`), British (`12A`, `R18`) and `0` age ratings are understood. `Btl` (all ages) used to count as 12.
+
 ## [1.4.5] - 2026-11-29
 
 ### Changed

@@ -222,3 +222,60 @@ async fn episodes_show_the_show_artwork_when_they_have_none() {
     assert_eq!(next[0].backdrop_id.map(|a| a.0), Some(still));
     assert_eq!(next[0].poster_id.map(|a| a.0), Some(poster));
 }
+
+/// Browse (SQL) and detail (Rust) must agree on every known and unknown label.
+#[tokio::test]
+async fn age_limits_in_browse_match_the_rating_table() {
+    let f = fixture().await;
+    let mut labels: Vec<Option<String>> =
+        mbl_core::actor::RATING_LEVELS.iter().map(|(key, _)| Some((*key).to_owned())).collect();
+    labels.extend(
+        [
+            None,
+            Some(""),
+            Some(" "),
+            Some("PG-13"),
+            Some("TV-MA"),
+            Some("Btl"),
+            Some("FSK 16"),
+            Some("odd"),
+        ]
+        .into_iter()
+        .map(|l| l.map(str::to_owned)),
+    );
+    let mut expected_titles = Vec::new();
+    for (n, label) in labels.iter().enumerate() {
+        let title = format!("Rated {n:03}");
+        sqlx::query(
+            "INSERT INTO media_items (library_id, kind, title, sort_title, content_rating, added_at, updated_at)
+             VALUES (?, 'movie', ?, ?, ?, 0, 0)",
+        )
+        .bind(f.movies)
+        .bind(&title)
+        .bind(title.to_lowercase())
+        .bind(label)
+        .execute(&f.db.write)
+        .await
+        .unwrap();
+        expected_titles.push((title, label.clone()));
+    }
+    for ceiling in ["G", "PG", "PG-13", "R", "NC-17"] {
+        let filter = ItemFilter::for_user(&Actor {
+            user_id: UserId(1),
+            is_admin: false,
+            library_access: LibraryAccess::All,
+            is_managed: true,
+            content_rating_ceiling: Some(ceiling.into()),
+        });
+        let q = ListQuery { limit: 500, ..Default::default() };
+        let shown = items::list(&f.db, &filter, f.movies, &q).await.unwrap().items;
+        let shown: Vec<&str> =
+            titles(&shown).into_iter().filter(|t| t.starts_with("Rated ")).collect();
+        let want: Vec<&str> = expected_titles
+            .iter()
+            .filter(|(_, label)| filter.allows_rating(label.as_deref()))
+            .map(|(t, _)| t.as_str())
+            .collect();
+        assert_eq!(shown, want, "ceiling {ceiling}");
+    }
+}

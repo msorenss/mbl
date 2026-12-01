@@ -18,6 +18,8 @@ struct Nfo {
     premiered: Option<String>,
     aired: Option<String>,
     rating: Option<String>,
+    mpaa: Option<String>,
+    certification: Option<String>,
     studio: Vec<String>,
     genre: Vec<String>,
     tmdbid: Option<String>,
@@ -52,8 +54,29 @@ fn clean(s: Option<String>) -> Option<String> {
     s.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
 }
 
-/// Parse a movie/tvshow/episode NFO. Returns `None` for non-XML NFOs (e.g. a bare IMDb URL).
+/// An NFO age rating: Kodi writes `Rated R`, `US:R` or several countries as
+/// `US:R / SE:15`. With several, `country` wins, then `US`, then the first one.
+fn pick_certification(raw: &str, country: &str) -> Option<String> {
+    let parts: Vec<&str> = raw.split(" / ").map(str::trim).filter(|p| !p.is_empty()).collect();
+    let for_country = |c: &str| {
+        parts.iter().find(|p| {
+            p.split_once(':').is_some_and(|(code, _)| code.trim().eq_ignore_ascii_case(c))
+        })
+    };
+    for_country(country)
+        .or_else(|| for_country("US"))
+        .or(parts.first())
+        .and_then(|p| mbl_core::actor::clean_content_rating(p))
+}
+
+/// Parse a movie/tvshow/episode NFO with US age ratings first. Returns `None`
+/// for non-XML NFOs (e.g. a bare IMDb URL).
 pub fn parse_nfo(xml: &str) -> Option<MetadataBundle> {
+    parse_nfo_for(xml, "US")
+}
+
+/// [`parse_nfo`] with the age rating for `certification_country` preferred.
+pub fn parse_nfo_for(xml: &str, certification_country: &str) -> Option<MetadataBundle> {
     let nfo: Nfo = quick_xml::de::from_str(xml.trim_start_matches('\u{feff}')).ok()?;
     let mut tmdb = clean(nfo.tmdbid).and_then(|v| v.parse().ok());
     let mut tvdb = clean(nfo.tvdbid).and_then(|v| v.parse().ok());
@@ -72,6 +95,10 @@ pub fn parse_nfo(xml: &str) -> Option<MetadataBundle> {
         imdb = legacy_id;
     }
     let release_date = clean(nfo.premiered).or(clean(nfo.aired));
+    let content_rating = clean(nfo.mpaa)
+        .into_iter()
+        .chain(clean(nfo.certification))
+        .find_map(|raw| pick_certification(&raw, certification_country));
     let year = clean(nfo.year)
         .and_then(|y| y.parse().ok())
         .or_else(|| release_date.as_deref().and_then(|d| d.get(..4)?.parse().ok()));
@@ -107,6 +134,7 @@ pub fn parse_nfo(xml: &str) -> Option<MetadataBundle> {
         year,
         release_date,
         rating: clean(nfo.rating).and_then(|r| r.parse().ok()),
+        content_rating,
         studio: nfo.studio.into_iter().find_map(|s| clean(Some(s))),
         genres: nfo.genre.into_iter().filter_map(|g| clean(Some(g))).collect(),
         people,
@@ -119,10 +147,10 @@ pub fn parse_nfo(xml: &str) -> Option<MetadataBundle> {
 }
 
 /// First existing NFO among the candidates.
-pub(crate) fn read_first_nfo(candidates: &[PathBuf]) -> Option<MetadataBundle> {
+pub(crate) fn read_first_nfo(candidates: &[PathBuf], country: &str) -> Option<MetadataBundle> {
     candidates.iter().filter(|p| p.is_file()).find_map(|p| {
         let text = std::fs::read_to_string(p).ok()?;
-        let parsed = parse_nfo(&text);
+        let parsed = parse_nfo_for(&text, country);
         if parsed.is_none() {
             tracing::debug!(path = %p.display(), "ignoring unreadable NFO");
         }
@@ -203,6 +231,20 @@ mod tests {
         assert_eq!(b.year, Some(2008));
         assert_eq!(b.tvdb_id, Some(81189));
         assert_eq!(b.imdb_id.as_deref(), Some("tt0903747"));
+    }
+
+    #[test]
+    fn reads_nfo_age_ratings() {
+        let one = parse_nfo("<movie><title>Heat</title><mpaa>Rated R</mpaa></movie>").unwrap();
+        assert_eq!(one.content_rating.as_deref(), Some("R"));
+        let many = "<movie><mpaa>SE:15 / US:R / DE:16</mpaa></movie>";
+        assert_eq!(parse_nfo(many).unwrap().content_rating.as_deref(), Some("R"));
+        assert_eq!(parse_nfo_for(many, "SE").unwrap().content_rating.as_deref(), Some("15"));
+        assert_eq!(parse_nfo_for(many, "FR").unwrap().content_rating.as_deref(), Some("R"));
+        let cert = "<tvshow><certification>TV-MA</certification></tvshow>";
+        assert_eq!(parse_nfo(cert).unwrap().content_rating.as_deref(), Some("TV-MA"));
+        let empty = "<movie><mpaa></mpaa></movie>";
+        assert_eq!(parse_nfo(empty).unwrap().content_rating, None);
     }
 
     #[test]

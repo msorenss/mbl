@@ -82,6 +82,26 @@ pub struct PersonCredit {
 }
 
 /// Whether `field` is in a `locked_fields` JSON array.
+/// Give a show's seasons and episodes the show's age rating, so search, Continue
+/// Watching and direct links apply the same age limit as the show. Children whose
+/// administrator locked `content_rating` keep their own. Does nothing while the
+/// show has no rating.
+pub async fn inherit_content_rating(conn: &mut SqliteConnection, show: ItemId) -> Result<u64> {
+    let done = sqlx::query(
+        r#"UPDATE media_items
+              SET content_rating = (SELECT s.content_rating FROM media_items s WHERE s.id = ?1)
+            WHERE (parent_id = ?1
+                   OR parent_id IN (SELECT id FROM media_items WHERE parent_id = ?1))
+              AND locked_fields NOT LIKE '%"content_rating"%'
+              AND EXISTS (SELECT 1 FROM media_items s
+                           WHERE s.id = ?1 AND TRIM(COALESCE(s.content_rating, '')) != '')"#,
+    )
+    .bind(show)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 pub fn is_locked(locked_json: &str, field: &str) -> bool {
     serde_json::from_str::<Vec<String>>(locked_json).unwrap_or_default().iter().any(|l| l == field)
 }
