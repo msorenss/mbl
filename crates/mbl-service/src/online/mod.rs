@@ -189,8 +189,9 @@ impl OnlineService {
         Ok(OnlineSearchResponse { query, provider: provider.into(), results, indexed, warning })
     }
 
-    /// Hits from the first search provider that answers. `searx_query` is sent to SearXNG and
-    /// Brave (which understand quotes and extra words), `plain` to Mwmbl. `wait` waits for the
+    /// Hits from the first search provider that answers. `searx_query` is sent to real search
+    /// engines (SearXNG, Brave, DuckDuckGo: they understand quotes and extra words), `plain` to
+    /// Mwmbl. `wait` waits for the
     /// one-second gate instead of refusing, for MBL's own series searches.
     async fn remote_hits(
         &self,
@@ -203,11 +204,7 @@ impl OnlineService {
         let mut last = Error::Unavailable("Internet search provider is unavailable".into());
         for provider in providers {
             // Real search engines understand quotes and extra words; Mwmbl gets the bare title.
-            let query = if provider.name == "SearXNG" || provider.key.is_some() {
-                searx_query
-            } else {
-                plain
-            };
+            let query = if provider.name != "Mwmbl" { searx_query } else { plain };
             let key = format!("{} {}", provider.url, query.to_lowercase());
             let cached = self
                 .searches
@@ -307,6 +304,19 @@ impl OnlineService {
         };
         if response.status == 429 {
             return Err(Error::RateLimited { retry_after_secs: 60 });
+        }
+        if provider.name == "DuckDuckGo" {
+            let html = String::from_utf8_lossy(&response.body);
+            // 202 with a challenge page is DuckDuckGo's bot check.
+            if response.status != 200 || html.contains("anomaly.js") {
+                tracing::warn!(target: "mbl::online", provider = provider.name, status = response.status, "DuckDuckGo asked for a bot check");
+                return Err(Error::Unavailable(
+                    "DuckDuckGo asked for a bot check; try again later".into(),
+                ));
+            }
+            let hits = search::parse_duckduckgo(&html);
+            tracing::info!(target: "mbl::online", provider = provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
+            return Ok(hits);
         }
         if provider.key.is_some() && matches!(response.status, 401 | 403 | 422) {
             tracing::warn!(target: "mbl::online", provider = provider.name, status = response.status, "search API refused the key");

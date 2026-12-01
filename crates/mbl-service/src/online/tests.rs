@@ -953,7 +953,7 @@ fn searxng_may_be_local_but_public_addresses_need_https() {
     assert!(search::searxng("http://127.0.0.1:8888/?q=x").is_err());
     let order: Vec<_> =
         search::providers(&json!({})).unwrap().into_iter().map(|p| p.name).collect();
-    assert_eq!(order, ["SearXNG", "Mwmbl"], "automatic tries SearXNG first");
+    assert_eq!(order, ["SearXNG", "DuckDuckGo", "Mwmbl"], "automatic tries SearXNG first");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1085,8 +1085,12 @@ fn brave_joins_automatic_search_only_with_a_key() {
     let names = |v: serde_json::Value| -> Vec<&'static str> {
         search::providers(&v).unwrap().into_iter().map(|p| p.name).collect()
     };
-    assert_eq!(names(json!({})), ["SearXNG", "Mwmbl"]);
-    assert_eq!(names(json!({"braveApiKey": "k1"})), ["SearXNG", "Brave Search", "Mwmbl"]);
+    assert_eq!(names(json!({})), ["SearXNG", "DuckDuckGo", "Mwmbl"]);
+    assert_eq!(
+        names(json!({"braveApiKey": "k1"})),
+        ["SearXNG", "Brave Search", "DuckDuckGo", "Mwmbl"]
+    );
+    assert_eq!(names(json!({"searchProvider": "duckduckgo"})), ["DuckDuckGo"]);
     assert_eq!(names(json!({"searchProvider": "brave", "braveApiKey": "k1"})), ["Brave Search"]);
     assert!(search::providers(&json!({"searchProvider": "brave"})).is_err());
     assert!(search::providers(&json!({"braveApiKey": "has space"})).is_err());
@@ -1165,4 +1169,70 @@ async fn the_api_never_shows_the_brave_key() {
     assert!(
         service.plugins.get_config("webdrama").await.unwrap().settings.get("braveApiKey").is_none()
     );
+}
+
+const DDG_PAGE: &str = r#"<div class="result results_links results_links_deep web-result">
+<h2 class="result__title"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DIBZ4DpUSfFI&amp;rut=abc">Full Episode 4 | Crazy For You - YouTube</a></h2>
+<a class="result__snippet" href="//duckduckgo.com/l/?uddg=x">ABS-CBN presents <b>Crazy For You</b> &amp; more</a>
+</div>
+<div class="result result--ad"><a rel="nofollow" class="result__a" href="//duckduckgo.com/y.js?ad_domain=shop.example">Buy now</a></div>
+<div class="result"><h2><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Farchive.org%2Fdetails%2FCrazyForYou_898&amp;rut=def">Crazy For You : Free Download &#x27;n Streaming</a></h2></div>"#;
+
+#[test]
+fn duckduckgo_results_are_read_without_ads() {
+    let hits = search::parse_duckduckgo(DDG_PAGE);
+    let urls: Vec<_> = hits.iter().map(|h| h.url.as_str()).collect();
+    assert_eq!(
+        urls,
+        [
+            "https://www.youtube.com/watch?v=IBZ4DpUSfFI",
+            "https://archive.org/details/CrazyForYou_898"
+        ]
+    );
+    assert_eq!(hits[0].title, "Full Episode 4 | Crazy For You - YouTube");
+    assert_eq!(hits[0].content, "ABS-CBN presents Crazy For You & more");
+    assert_eq!(hits[1].title, "Crazy For You : Free Download 'n Streaming");
+    assert_eq!(hits[1].content, "", "a snippet is not borrowed from another result");
+}
+
+/// `MBL_DDG_PAGE=page.html cargo nextest run … --run-ignored only duckduckgo_real_page`
+#[test]
+#[ignore = "needs a saved DuckDuckGo page"]
+fn duckduckgo_real_page() {
+    let page = std::fs::read_to_string(std::env::var("MBL_DDG_PAGE").unwrap()).unwrap();
+    for hit in search::parse_duckduckgo(&page) {
+        println!(
+            "{} | {} | {}",
+            hit.url,
+            hit.title,
+            hit.content.chars().take(60).collect::<String>()
+        );
+    }
+}
+
+#[tokio::test]
+async fn duckduckgo_search_and_its_bot_check() {
+    let (_dir, service, http, actor) = fixture().await;
+    service
+        .plugins
+        .update_config("webdrama", true, json!({"searchProvider": "duckduckgo"}))
+        .await
+        .unwrap();
+    let mut url = Url::parse(search::DUCKDUCKGO_URL).unwrap();
+    url.query_pairs_mut().append_pair("q", "Crazy for You watch online");
+    http.set(url.as_str(), 200, "text/html", DDG_PAGE.as_bytes().to_vec());
+    let result = service.search(&actor, "Crazy for You").await.unwrap();
+    assert_eq!(result.provider, "DuckDuckGo");
+    assert_eq!(result.results.len(), 2);
+
+    http.set(
+        url.as_str(),
+        202,
+        "text/html",
+        br#"<form id="challenge-form" action="//duckduckgo.com/anomaly.js?sv=html">"#.to_vec(),
+    );
+    service.searches.lock().await.clear();
+    *service.last_search.lock().await = None;
+    let error = service.search(&actor, "Crazy for You").await.unwrap_err().to_string();
+    assert!(error.contains("bot check"), "{error}");
 }

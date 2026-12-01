@@ -81,7 +81,7 @@ const baseTranslations = {
 
     onlineProviderSettings: "Search settings",
     onlineProviderHelp:
-      "Automatic uses SearXNG on this server (or the address below) and falls back to Mwmbl. SearXNG can be a public HTTPS instance or one on your own network, with JSON search enabled. Results still need a playback check.",
+      "Automatic uses SearXNG on this server (or the address below) and falls back to DuckDuckGo. SearXNG can be a public HTTPS instance or one on your own network, with JSON search enabled. Results still need a playback check.",
     onlineProviderSave: "Save search settings",
     onlineProviderSaved: "Search settings saved. Submit the title again.",
 
@@ -277,7 +277,7 @@ const baseTranslations = {
 
     onlineProviderSettings: "Sökinställningar",
     onlineProviderHelp:
-      "Automatiskt använder SearXNG på den här servern (eller adressen nedan) och faller tillbaka på Mwmbl. SearXNG kan vara en offentlig HTTPS-instans eller en i ditt eget nätverk, med JSON-sökning påslagen. Uppspelningen måste fortfarande kontrolleras.",
+      "Automatiskt använder SearXNG på den här servern (eller adressen nedan) och faller tillbaka på DuckDuckGo. SearXNG kan vara en offentlig HTTPS-instans eller en i ditt eget nätverk, med JSON-sökning påslagen. Uppspelningen måste fortfarande kontrolleras.",
     onlineProviderSave: "Spara sökinställningar",
     onlineProviderSaved: "Sökinställningar sparade. Sök på titeln igen.",
 
@@ -473,7 +473,7 @@ const baseTranslations = {
 
     onlineProviderSettings: "Sucheinstellungen",
     onlineProviderHelp:
-      "Automatisch nutzt SearXNG auf diesem Server (oder die Adresse unten) und weicht auf Mwmbl aus. SearXNG kann eine öffentliche HTTPS-Instanz oder eine im eigenen Netz sein, mit aktivierter JSON-Suche. Die Wiedergabe muss weiterhin geprüft werden.",
+      "Automatisch nutzt SearXNG auf diesem Server (oder die Adresse unten) und weicht auf DuckDuckGo aus. SearXNG kann eine öffentliche HTTPS-Instanz oder eine im eigenen Netz sein, mit aktivierter JSON-Suche. Die Wiedergabe muss weiterhin geprüft werden.",
     onlineProviderSave: "Sucheinstellungen speichern",
     onlineProviderSaved: "Gespeichert. Titel erneut suchen.",
 
@@ -673,7 +673,7 @@ const baseTranslations = {
 
     onlineProviderSettings: "Paramètres de recherche",
     onlineProviderHelp:
-      "Automatique utilise SearXNG sur ce serveur (ou l’adresse ci-dessous) et se replie sur Mwmbl. SearXNG peut être une instance HTTPS publique ou une instance de votre réseau, avec la recherche JSON activée. La lecture reste à vérifier.",
+      "Automatique utilise SearXNG sur ce serveur (ou l’adresse ci-dessous) et se replie sur DuckDuckGo. SearXNG peut être une instance HTTPS publique ou une instance de votre réseau, avec la recherche JSON activée. La lecture reste à vérifier.",
     onlineProviderSave: "Enregistrer la recherche",
     onlineProviderSaved: "Enregistré. Relancez la recherche du titre.",
 
@@ -870,7 +870,7 @@ const baseTranslations = {
 
     onlineProviderSettings: "Ajustes de búsqueda",
     onlineProviderHelp:
-      "Automático usa SearXNG en este servidor (o la dirección de abajo) y, si no, Mwmbl. SearXNG puede ser una instancia HTTPS pública o una de su propia red, con búsqueda JSON activada. La reproducción aún debe comprobarse.",
+      "Automático usa SearXNG en este servidor (o la dirección de abajo) y, si no, DuckDuckGo. SearXNG puede ser una instancia HTTPS pública o una de su propia red, con búsqueda JSON activada. La reproducción aún debe comprobarse.",
     onlineProviderSave: "Guardar ajustes de búsqueda",
     onlineProviderSaved: "Guardado. Busque el título de nuevo.",
 

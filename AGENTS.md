@@ -85,6 +85,12 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-01 — DuckDuckGo as the free built-in search provider (for 1.5.0)
+- The user wanted a free provider next to Brave. Google's Custom Search API takes no new customers and closes 2027-01-01; the user chose DuckDuckGo over keyed free APIs (Tavily, Keenable) and SearXNG-only.
+- `search.rs`: `DUCKDUCKGO_URL` (`https://html.duckduckgo.com/html/`), `searchProvider` `duckduckgo`; `auto` = SearXNG → Brave (with a key) → DuckDuckGo → Mwmbl. `parse_duckduckgo` reads `result__a` links (real address in the `uddg` parameter of `duckduckgo.com/l/`), the snippet before the next result, skips ads (`y.js`) and DuckDuckGo's own pages, strips tags and entities. `query_provider` sends the quoted search-engine query; status ≠ 200 or `anomaly.js` in the page is reported as "DuckDuckGo asked for a bot check".
+- Measured from the Pi: MBL's honest user agent (`MBL/… public-source-discovery`) gets results; a browser-like "compatible" agent got the bot check (202). Do not change the agent.
+- Tests: `duckduckgo_results_are_read_without_ads` (small hand-written page), `duckduckgo_search_and_its_bot_check`, provider order updated; `duckduckgo_real_page` is `#[ignore]`d and reads `MBL_DDG_PAGE` (a saved real page gave 10 correct hits). Web: DuckDuckGo option, "Automatic (… otherwise DuckDuckGo)" and the help text in 23 languages.
+
 ### 2026-12-01 — Brave Search API as a built-in search provider (for 1.5.0)
 - Plan §7 item 2. `online/search.rs`: `Provider.key`, `BRAVE_URL`, `searchProvider` `brave` (needs `braveApiKey`); `auto` = SearXNG → Brave (when a key is set) → Mwmbl. `query_provider` sends `q` + `count=20` with `X-Subscription-Token` via the new `OnlineHttp::fetch_with` (headers dropped after a redirect to another host), reads `web.results` + `videos.results` (`BraveDocument`), and reports 401/403/422 as "refused the API key". Brave gets the same quoted queries as SearXNG.
 - Secrets: anyone signed in may `GET /api/v1/plugins/{id}`, so `PluginService::public_config` masks `SECRET_SETTINGS` (`braveApiKey`) as `<set>`; `update_config` keeps the stored value when `<set>` comes back and removes it when the field is left out. Routes use `public_config`.

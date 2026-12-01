@@ -37,7 +37,8 @@ export function OnlineProviderSettings() {
       setProvider(
         settings.searchProvider === "searxng" ||
           settings.searchProvider === "mwmbl" ||
-          settings.searchProvider === "brave"
+          settings.searchProvider === "brave" ||
+          settings.searchProvider === "duckduckgo"
           ? settings.searchProvider
           : "auto",
       );
@@ -103,7 +104,10 @@ export function OnlineProviderSettings() {
           disabled={!config() || busy()}
           onChange={(e) => setProvider(e.currentTarget.value)}
         >
-          <option value="auto">{t("Automatic (SearXNG on this server, otherwise Mwmbl)")}</option>
+          <option value="auto">
+            {t("Automatic (SearXNG on this server, otherwise DuckDuckGo)")}
+          </option>
+          <option value="duckduckgo">DuckDuckGo</option>
           <option value="brave">Brave Search API</option>
           <option value="mwmbl">Mwmbl</option>
           <option value="searxng">SearXNG</option>

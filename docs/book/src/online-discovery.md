@@ -135,10 +135,15 @@ Administrators can open **Search settings** inside the WebDrama dialog and choos
   (`http://127.0.0.1:8888`) or at the address you enter, and Mwmbl when SearXNG
   does not answer.
 - **SearXNG** only, at the address you enter.
+- **DuckDuckGo** only. Free and without a key: MBL reads DuckDuckGo's plain HTML
+  results page itself (like SearXNG does). DuckDuckGo may ask for a bot check after
+  many searches; MBL then says so and the next provider is tried.
 - **Brave Search API** only, with your key.
 - **Mwmbl** only. Its index is small and mostly returns articles, not episodes.
 
-**Automatic** tries SearXNG, then Brave Search when a key is saved, then Mwmbl.
+**Automatic** tries SearXNG, then Brave Search when a key is saved, then DuckDuckGo,
+then Mwmbl. Without any setup that means DuckDuckGo, which works well for finding
+episodes.
 
 ### Brave Search API
 
