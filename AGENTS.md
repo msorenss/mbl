@@ -85,6 +85,12 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-01 — Brave Search API as a built-in search provider (for 1.5.0)
+- Plan §7 item 2. `online/search.rs`: `Provider.key`, `BRAVE_URL`, `searchProvider` `brave` (needs `braveApiKey`); `auto` = SearXNG → Brave (when a key is set) → Mwmbl. `query_provider` sends `q` + `count=20` with `X-Subscription-Token` via the new `OnlineHttp::fetch_with` (headers dropped after a redirect to another host), reads `web.results` + `videos.results` (`BraveDocument`), and reports 401/403/422 as "refused the API key". Brave gets the same quoted queries as SearXNG.
+- Secrets: anyone signed in may `GET /api/v1/plugins/{id}`, so `PluginService::public_config` masks `SECRET_SETTINGS` (`braveApiKey`) as `<set>`; `update_config` keeps the stored value when `<set>` comes back and removes it when the field is left out. Routes use `public_config`.
+- Brave has no free plan any more (from 2026-02): about $5 credit a month (~1,000 searches), card needed. Not tried against the real API (no key here).
+- Web: "Brave Search API" option and a password field (help text in 22 languages; the product name is in `KEEP_ENGLISH`). Tests: 3 new in `online::tests` (provider order, key header and parsing with a refused key, masking), 1 web test.
+
 ### 2026-12-01 — Plugin system P5: extractor plugins and the yt-dlp extractor (for 1.5.0)
 - The measurement before this (`docs/audits/2026-12-01-webtv-p4.md`, real server): 92 of 450 episodes in the 10-show test list had a source, 0 playable (all links).
 - Manifest `extracts` (ABI 1, optional, `skip_serializing_if` empty): host patterns whose page addresses the plugin's `online.resolve` turns into streams; needs `online.resolve`; either kind; `PluginManifestV1::extracts_host`. `Approval`/`PendingApproval`/`InstallResult` carry `extracts`, and `covers` requires them (the admin approves them). `docs/plugins/plugin-api.json` regenerated. Web: plugin list "Plays links from", approval dialog "Sites whose links it turns into streams" (22 languages).

@@ -15,23 +15,50 @@ pub(super) struct Provider {
     pub name: &'static str,
     pub url: Url,
     pub local: bool,
+    /// The Brave Search API key (sent as `X-Subscription-Token`).
+    pub key: Option<String>,
+}
+
+/// Brave's web search endpoint.
+pub(super) const BRAVE_URL: &str = "https://api.search.brave.com/res/v1/web/search";
+
+fn brave(settings: &serde_json::Value) -> Result<Option<Provider>> {
+    let key = settings.get("braveApiKey").and_then(serde_json::Value::as_str).unwrap_or("").trim();
+    if key.is_empty() {
+        return Ok(None);
+    }
+    if key.len() > 200 || !key.chars().all(|c| c.is_ascii_graphic()) {
+        return Err(Error::Validation("The Brave Search API key is not valid".into()));
+    }
+    Ok(Some(Provider {
+        name: "Brave Search",
+        url: Url::parse(BRAVE_URL).map_err(Error::internal)?,
+        local: false,
+        key: Some(key.to_owned()),
+    }))
 }
 
 /// The providers to try, in order. `auto` (the default) prefers a SearXNG instance (the
-/// configured one, otherwise one on this machine) and falls back to Mwmbl.
+/// configured one, otherwise one on this machine), then Brave Search when a key is set, then
+/// Mwmbl.
 pub(super) fn providers(settings: &serde_json::Value) -> Result<Vec<Provider>> {
     let mwmbl = Provider {
         name: "Mwmbl",
         url: Url::parse(SEARCH_URL).map_err(Error::internal)?,
         local: false,
+        key: None,
     };
+    let brave = brave(settings)?;
     let raw = settings.get("searxngUrl").and_then(serde_json::Value::as_str).unwrap_or("").trim();
     match settings.get("searchProvider").and_then(serde_json::Value::as_str).unwrap_or("auto") {
         "mwmbl" => Ok(vec![mwmbl]),
         "searxng" => Ok(vec![searxng(raw)?]),
+        "brave" => Ok(vec![
+            brave.ok_or_else(|| Error::Validation("Brave Search needs an API key".into()))?,
+        ]),
         "auto" => {
             let first = if raw.is_empty() { searxng(LOCAL_SEARXNG)? } else { searxng(raw)? };
-            Ok(vec![first, mwmbl])
+            Ok([Some(first), brave, Some(mwmbl)].into_iter().flatten().collect())
         }
         _ => Err(Error::Validation("Unknown online search provider".into())),
     }
@@ -62,7 +89,7 @@ pub(super) fn searxng(raw: &str) -> Result<Provider> {
     }
     let path = format!("{}/search", url.path().trim_end_matches('/'));
     url.set_path(&path);
-    Ok(Provider { name: "SearXNG", url, local })
+    Ok(Provider { name: "SearXNG", url, local, key: None })
 }
 
 /// Loopback, private or link-local addresses, `localhost` and `.local`/`.lan` names.

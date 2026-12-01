@@ -8,6 +8,8 @@ export function OnlineProviderSettings() {
   const { t } = useI18n();
   const [provider, setProvider] = createSignal("auto");
   const [url, setUrl] = createSignal("");
+  /** The Brave key as typed; `"<set>"` means a key is stored (the API never returns it). */
+  const [braveKey, setBraveKey] = createSignal("");
   const [config, setConfig] = createSignal<{
     enabled: boolean;
     settings: Record<string, unknown>;
@@ -33,11 +35,14 @@ export function OnlineProviderSettings() {
       const settings = (res.data.settings || {}) as Record<string, unknown>;
       setConfig({ enabled: res.data.enabled, settings });
       setProvider(
-        settings.searchProvider === "searxng" || settings.searchProvider === "mwmbl"
+        settings.searchProvider === "searxng" ||
+          settings.searchProvider === "mwmbl" ||
+          settings.searchProvider === "brave"
           ? settings.searchProvider
           : "auto",
       );
       setUrl(typeof settings.searxngUrl === "string" ? settings.searxngUrl : "");
+      setBraveKey(typeof settings.braveApiKey === "string" ? settings.braveApiKey : "");
     } catch (error) {
       if (!disposed) setMessage(apiErrorMessage(error, t("onlineSearchError")));
     } finally {
@@ -66,6 +71,7 @@ export function OnlineProviderSettings() {
             ...(current.data.settings as Record<string, unknown>),
             searchProvider: provider(),
             searxngUrl: url().trim(),
+            braveApiKey: braveKey().trim(),
           },
         },
       });
@@ -98,10 +104,11 @@ export function OnlineProviderSettings() {
           onChange={(e) => setProvider(e.currentTarget.value)}
         >
           <option value="auto">{t("Automatic (SearXNG on this server, otherwise Mwmbl)")}</option>
+          <option value="brave">Brave Search API</option>
           <option value="mwmbl">Mwmbl</option>
           <option value="searxng">SearXNG</option>
         </select>
-        <Show when={provider() !== "mwmbl"}>
+        <Show when={provider() === "auto" || provider() === "searxng"}>
           <label for="online-searx-url">{t("SearXNG address")}</label>
           <input
             id="online-searx-url"
@@ -112,6 +119,27 @@ export function OnlineProviderSettings() {
             onInput={(e) => setUrl(e.currentTarget.value)}
             placeholder="http://127.0.0.1:8888"
           />
+        </Show>
+        <Show when={provider() === "auto" || provider() === "brave"}>
+          <label for="online-brave-key">{t("Brave Search API key")}</label>
+          <input
+            id="online-brave-key"
+            type="password"
+            autocomplete="off"
+            required={provider() === "brave"}
+            value={braveKey()}
+            disabled={busy()}
+            onFocus={(e) => {
+              if (braveKey() === "<set>") e.currentTarget.select();
+            }}
+            onInput={(e) => setBraveKey(e.currentTarget.value)}
+            placeholder={t("Optional")}
+          />
+          <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
+            {t(
+              "A key from api-dashboard.search.brave.com. Brave gives about 1,000 searches of credit a month (a card is needed); MBL makes about three per season. The key is never shown again.",
+            )}
+          </p>
         </Show>
         <Button type="submit" disabled={!config() || busy()}>
           {t("onlineProviderSave")}

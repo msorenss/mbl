@@ -39,6 +39,37 @@ struct Hit {
 struct SearchDocument {
     results: Vec<Hit>,
 }
+/// Brave Search API answer: web results and video results.
+#[derive(Deserialize, Default)]
+struct BraveDocument {
+    #[serde(default)]
+    web: BraveSection,
+    #[serde(default)]
+    videos: BraveSection,
+}
+#[derive(Deserialize, Default)]
+struct BraveSection {
+    #[serde(default)]
+    results: Vec<BraveResult>,
+}
+#[derive(Deserialize)]
+struct BraveResult {
+    url: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    description: String,
+}
+impl BraveDocument {
+    fn hits(self) -> Vec<Hit> {
+        self.web
+            .results
+            .into_iter()
+            .chain(self.videos.results)
+            .map(|r| Hit { url: r.url, title: r.title, content: r.description })
+            .collect()
+    }
+}
 #[derive(Debug, Clone)]
 struct CachedSearch {
     query: String,
@@ -158,8 +189,8 @@ impl OnlineService {
         Ok(OnlineSearchResponse { query, provider: provider.into(), results, indexed, warning })
     }
 
-    /// Hits from the first search provider that answers. `searx_query` is sent to SearXNG
-    /// (which understands quotes and extra words), `plain` to Mwmbl. `wait` waits for the
+    /// Hits from the first search provider that answers. `searx_query` is sent to SearXNG and
+    /// Brave (which understand quotes and extra words), `plain` to Mwmbl. `wait` waits for the
     /// one-second gate instead of refusing, for MBL's own series searches.
     async fn remote_hits(
         &self,
@@ -171,7 +202,12 @@ impl OnlineService {
         let providers = search::providers(&config.settings)?;
         let mut last = Error::Unavailable("Internet search provider is unavailable".into());
         for provider in providers {
-            let query = if provider.name == "SearXNG" { searx_query } else { plain };
+            // Real search engines understand quotes and extra words; Mwmbl gets the bare title.
+            let query = if provider.name == "SearXNG" || provider.key.is_some() {
+                searx_query
+            } else {
+                plain
+            };
             let key = format!("{} {}", provider.url, query.to_lowercase());
             let cached = self
                 .searches
@@ -238,6 +274,8 @@ impl OnlineService {
                 .append_pair("q", query)
                 .append_pair("format", "json")
                 .append_pair("categories", "general,videos");
+        } else if provider.key.is_some() {
+            url.query_pairs_mut().append_pair("q", query).append_pair("count", "20");
         } else {
             url.query_pairs_mut().append_pair("q", query);
         }
@@ -246,6 +284,12 @@ impl OnlineService {
         let fetch = async {
             if provider.local {
                 local_fetch(url, 2 * 1024 * 1024).await
+            } else if let Some(key) = &provider.key {
+                let headers = [
+                    ("Accept", "application/json".to_owned()),
+                    ("X-Subscription-Token", key.clone()),
+                ];
+                self.http.fetch_with(url, 2 * 1024 * 1024, &headers).await
             } else {
                 self.http.fetch(url, 1024 * 1024, false).await
             }
@@ -264,9 +308,25 @@ impl OnlineService {
         if response.status == 429 {
             return Err(Error::RateLimited { retry_after_secs: 60 });
         }
+        if provider.key.is_some() && matches!(response.status, 401 | 403 | 422) {
+            tracing::warn!(target: "mbl::online", provider = provider.name, status = response.status, "search API refused the key");
+            return Err(Error::Unavailable(format!(
+                "{} refused the API key (HTTP {})",
+                provider.name, response.status
+            )));
+        }
         if response.status != 200 {
             tracing::warn!(target: "mbl::online", provider = provider.name, status = response.status, "search provider returned non-200 status");
             return Err(Error::Unavailable("Internet search provider is unavailable".into()));
+        }
+        if provider.key.is_some() {
+            let doc: BraveDocument = serde_json::from_slice(&response.body).map_err(|e| {
+                tracing::warn!(target: "mbl::online", provider = provider.name, error = %e, "search API returned invalid JSON");
+                Error::Unavailable("Search provider returned an invalid response".into())
+            })?;
+            let hits: Vec<_> = doc.hits().into_iter().take(40).collect();
+            tracing::info!(target: "mbl::online", provider = provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
+            return Ok(hits);
         }
         let doc: SearchDocument = serde_json::from_slice(&response.body).map_err(|e| {
             tracing::warn!(target: "mbl::online", provider = provider.name, error = %e, "search provider returned invalid JSON response");

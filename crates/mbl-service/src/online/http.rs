@@ -17,6 +17,18 @@ pub(super) struct Fetched {
 #[async_trait]
 pub(super) trait OnlineHttp: std::fmt::Debug + Send + Sync {
     async fn fetch(&self, url: Url, limit: usize, prefix: bool) -> Result<Fetched>;
+
+    /// A full GET with extra request headers (for example a search API key). The headers are
+    /// not sent again after a redirect to another host.
+    async fn fetch_with(
+        &self,
+        url: Url,
+        limit: usize,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        let _ = headers;
+        self.fetch(url, limit, false).await
+    }
 }
 
 #[derive(Debug)]
@@ -102,6 +114,28 @@ pub(crate) fn public_url(raw: &str) -> Result<Url> {
 #[async_trait]
 impl OnlineHttp for PublicHttp {
     async fn fetch(&self, url: Url, limit: usize, prefix: bool) -> Result<Fetched> {
+        self.get(url, limit, prefix, &[]).await
+    }
+
+    async fn fetch_with(
+        &self,
+        url: Url,
+        limit: usize,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        self.get(url, limit, false, headers).await
+    }
+}
+
+impl PublicHttp {
+    async fn get(
+        &self,
+        url: Url,
+        limit: usize,
+        prefix: bool,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        let first_host = url.host_str().map(str::to_ascii_lowercase);
         let mut url = public_url(url.as_str())?;
         for redirects in 0..=3 {
             let host = url
@@ -137,8 +171,14 @@ impl OnlineHttp for PublicHttp {
                 .resolve_to_addrs(host, &addresses)
                 .build()
                 .map_err(Error::internal)?;
+            let same_host = url.host_str().map(str::to_ascii_lowercase) == first_host;
             let request = || {
                 let mut request = client.get(url.clone());
+                if same_host {
+                    for (name, value) in headers {
+                        request = request.header(*name, value);
+                    }
+                }
                 if prefix {
                     request = request
                         .header(header::RANGE, format!("bytes=0-{}", limit.saturating_sub(1)));

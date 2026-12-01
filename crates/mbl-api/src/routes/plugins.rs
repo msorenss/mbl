@@ -67,7 +67,7 @@ async fn get_plugin(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
 ) -> Result<Json<PluginConfig>, ApiError> {
-    let config = state.services.plugins.get_config(&id).await?;
+    let config = state.services.plugins.public_config(&id).await?;
     Ok(Json(config))
 }
 
@@ -91,8 +91,8 @@ async fn update_plugin_config(
     if !auth.actor.is_admin {
         return Err(ApiError::from(mbl_core::Error::Forbidden));
     }
-    let config = state.services.plugins.update_config(&id, req.enabled, req.settings).await?;
-    Ok(Json(config))
+    state.services.plugins.update_config(&id, req.enabled, req.settings).await?;
+    Ok(Json(state.services.plugins.public_config(&id).await?))
 }
 
 #[utoipa::path(

@@ -135,7 +135,19 @@ Administrators can open **Search settings** inside the WebDrama dialog and choos
   (`http://127.0.0.1:8888`) or at the address you enter, and Mwmbl when SearXNG
   does not answer.
 - **SearXNG** only, at the address you enter.
+- **Brave Search API** only, with your key.
 - **Mwmbl** only. Its index is small and mostly returns articles, not episodes.
+
+**Automatic** tries SearXNG, then Brave Search when a key is saved, then Mwmbl.
+
+### Brave Search API
+
+Without SearXNG, the [Brave Search API](https://api-dashboard.search.brave.com/) gives
+MBL a real search engine. Create a key there and paste it under **Brave Search API key**.
+Brave has no free plan; every plan includes about $5 of credit a month (roughly 1,000
+searches) and needs a card. Searching a season uses about three searches, plus one per
+free-text search. The key is stored on the server and never shown again: the settings
+show `<set>`, and saving keeps it; clear the field and save to remove it.
 
 A SearXNG address is its base URL, without `/search`, query parameters or
 fragments. It can be a public HTTPS instance, or an HTTP(S) address on this

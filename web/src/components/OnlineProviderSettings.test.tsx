@@ -37,6 +37,7 @@ it("saves the selected provider while preserving current enabled state and unrel
           untouched: "keep",
           searchProvider: "searxng",
           searxngUrl: "https://search.example.org",
+          braveApiKey: "",
         },
       },
     }),
@@ -52,6 +53,29 @@ it("defaults to automatic with an optional local SearXNG address", async () => {
   const input = document.querySelector("input")!;
   expect(input.required).toBe(false);
   expect(input.placeholder).toBe("http://127.0.0.1:8888");
+});
+it("keeps a stored Brave key without showing it and sends it back as <set>", async () => {
+  const config = { enabled: true, settings: { searchProvider: "brave", braveApiKey: "<set>" } };
+  vi.spyOn(client, "GET").mockResolvedValue({ data: config, response: new Response() } as never);
+  vi.spyOn(client, "PATCH").mockResolvedValue({ data: config, response: new Response() } as never);
+  dispose = render(() => createComponent(OnlineProviderSettings, {}), document.body);
+  await tick();
+  const key = document.querySelector<HTMLInputElement>("#online-brave-key")!;
+  expect(key.type).toBe("password");
+  expect(key.required).toBe(true);
+  expect(document.querySelector("#online-searx-url")).toBeNull();
+  document
+    .querySelector("form")!
+    .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  await tick();
+  expect(client.PATCH).toHaveBeenCalledWith(
+    "/api/v1/plugins/{id}",
+    expect.objectContaining({
+      body: expect.objectContaining({
+        settings: expect.objectContaining({ searchProvider: "brave", braveApiKey: "<set>" }),
+      }),
+    }),
+  );
 });
 it("displays a loading error and aborts on close", async () => {
   let signal: AbortSignal | undefined;

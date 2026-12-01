@@ -22,6 +22,8 @@ struct Reply {
 struct FakeHttp {
     replies: StdMutex<HashMap<String, Reply>>,
     calls: AtomicUsize,
+    /// Headers of the last `fetch_with`.
+    headers: StdMutex<Vec<(String, String)>>,
 }
 impl FakeHttp {
     fn set(&self, url: &str, status: u16, kind: &str, body: Vec<u8>) {
@@ -38,6 +40,17 @@ impl FakeHttp {
 }
 #[async_trait]
 impl OnlineHttp for FakeHttp {
+    async fn fetch_with(
+        &self,
+        url: Url,
+        limit: usize,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        *self.headers.lock().unwrap() =
+            headers.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect();
+        self.fetch(url, limit, false).await
+    }
+
     async fn fetch(&self, url: Url, limit: usize, _prefix: bool) -> Result<Fetched> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let key = if url.host_str() == Some("api.mwmbl.org") { SEARCH_URL } else { url.as_str() };
@@ -1065,4 +1078,91 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
         .await
         .unwrap();
     assert_eq!(playback.stream_url, "https://cdn.example.com/si-3.mp4");
+}
+
+#[test]
+fn brave_joins_automatic_search_only_with_a_key() {
+    let names = |v: serde_json::Value| -> Vec<&'static str> {
+        search::providers(&v).unwrap().into_iter().map(|p| p.name).collect()
+    };
+    assert_eq!(names(json!({})), ["SearXNG", "Mwmbl"]);
+    assert_eq!(names(json!({"braveApiKey": "k1"})), ["SearXNG", "Brave Search", "Mwmbl"]);
+    assert_eq!(names(json!({"searchProvider": "brave", "braveApiKey": "k1"})), ["Brave Search"]);
+    assert!(search::providers(&json!({"searchProvider": "brave"})).is_err());
+    assert!(search::providers(&json!({"braveApiKey": "has space"})).is_err());
+}
+
+#[tokio::test]
+async fn brave_search_sends_the_key_and_reads_web_and_video_results() {
+    let (_dir, service, http, actor) = fixture().await;
+    service
+        .plugins
+        .update_config(
+            "webdrama",
+            true,
+            json!({"searchProvider": "brave", "braveApiKey": "secret-key"}),
+        )
+        .await
+        .unwrap();
+    let mut url = Url::parse(search::BRAVE_URL).unwrap();
+    url.query_pairs_mut().append_pair("q", "Some show watch online").append_pair("count", "20");
+    http.set(
+        url.as_str(),
+        200,
+        "application/json",
+        json!({
+            "web": {"results": [{"url": "https://example.org/watch", "title": "Some show watch episodes", "description": "Streaming"}]},
+            "videos": {"results": [{"url": "https://video.example.org/ep1", "title": "Some show episode 1"}]}
+        })
+        .to_string()
+        .into_bytes(),
+    );
+    let result = service.search(&actor, "Some show").await.unwrap();
+    assert_eq!(result.provider, "Brave Search");
+    let urls: Vec<_> = result.results.iter().map(|r| r.url.as_str()).collect();
+    assert!(urls.contains(&"https://example.org/watch"));
+    assert!(urls.contains(&"https://video.example.org/ep1"));
+    let headers = http.headers.lock().unwrap().clone();
+    assert!(headers.contains(&("X-Subscription-Token".to_owned(), "secret-key".to_owned())));
+
+    // A refused key is reported as such.
+    http.set(url.as_str(), 401, "application/json", b"{}".to_vec());
+    service.searches.lock().await.clear();
+    *service.last_search.lock().await = None;
+    let error = service.search(&actor, "Some show").await.unwrap_err().to_string();
+    assert!(error.contains("refused the API key"), "{error}");
+}
+
+#[tokio::test]
+async fn the_api_never_shows_the_brave_key() {
+    let (_dir, service, _http, _actor) = fixture().await;
+    service
+        .plugins
+        .update_config(
+            "webdrama",
+            true,
+            json!({"searchProvider": "auto", "braveApiKey": "secret-key"}),
+        )
+        .await
+        .unwrap();
+    let shown = service.plugins.public_config("webdrama").await.unwrap();
+    assert_eq!(shown.settings["braveApiKey"], crate::plugins::SECRET_MASK);
+    // Saving what the API showed keeps the key; leaving it out removes it.
+    service
+        .plugins
+        .update_config("webdrama", true, json!({"searchProvider": "auto", "braveApiKey": "<set>"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        service.plugins.get_config("webdrama").await.unwrap().settings["braveApiKey"],
+        "secret-key"
+    );
+    service
+        .plugins
+        .update_config("webdrama", true, json!({"searchProvider": "auto"}))
+        .await
+        .unwrap();
+    assert!(
+        service.plugins.get_config("webdrama").await.unwrap().settings.get("braveApiKey").is_none()
+    );
 }

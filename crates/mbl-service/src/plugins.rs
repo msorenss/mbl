@@ -17,6 +17,11 @@ use mbl_db::repo::items::ItemSummary;
 use mbl_db::repo::m9;
 
 /// Online streaming plugin coordinator.
+/// Built-in plugin settings that hold secrets; the API never returns their values.
+const SECRET_SETTINGS: &[&str] = &["braveApiKey"];
+/// What the API shows instead of a stored secret.
+pub const SECRET_MASK: &str = "<set>";
+
 #[derive(Debug, Clone)]
 pub struct PluginService {
     db: Arc<Db>,
@@ -139,13 +144,40 @@ impl PluginService {
         }
     }
 
+    /// The configuration as the API shows it: secret settings (API keys) are replaced with
+    /// `"<set>"`. Anyone signed in may read plugin configurations.
+    pub async fn public_config(&self, plugin_id: &str) -> Result<PluginConfig> {
+        let mut config = self.get_config(plugin_id).await?;
+        if let Some(map) = config.settings.as_object_mut() {
+            for key in SECRET_SETTINGS {
+                if map.get(*key).and_then(serde_json::Value::as_str).is_some_and(|v| !v.is_empty())
+                {
+                    map.insert((*key).into(), serde_json::Value::String(SECRET_MASK.into()));
+                }
+            }
+        }
+        Ok(config)
+    }
+
     pub async fn update_config(
         &self,
         plugin_id: &str,
         enabled: bool,
-        settings: serde_json::Value,
+        mut settings: serde_json::Value,
     ) -> Result<PluginConfig> {
         let manifest = self.get_manifest(plugin_id)?;
+        // `"<set>"` (what `public_config` shows) keeps the stored secret.
+        let stored = self.get_config(plugin_id).await?.settings;
+        if let Some(map) = settings.as_object_mut() {
+            for key in SECRET_SETTINGS {
+                if map.get(*key).and_then(serde_json::Value::as_str) == Some(SECRET_MASK) {
+                    match stored.get(*key) {
+                        Some(old) => map.insert((*key).into(), old.clone()),
+                        None => map.remove(*key),
+                    };
+                }
+            }
+        }
         if plugin_id == "webdrama" {
             crate::online::search::validate_settings(&settings)?;
         }
