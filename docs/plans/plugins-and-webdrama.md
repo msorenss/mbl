@@ -330,3 +330,37 @@ add-ons.
 
 Measured on 2026-12-01 with PO tokens: 6 of 8 YouTube videos that YouTube had refused now
 play; the 2 that still fail had been requested many times that evening.
+
+### 7a. `rustypipe` checked on the Pi (2026-12-01)
+
+- **Licence:** `rustypipe` is GPL-3.0 (compatible with MBL's AGPL-3.0-or-later; `deny.toml`
+  must allow `GPL-3.0`), `rustypipe-botguard` MIT.
+- **Upkeep:** the last crates.io release is 0.11.4 (2025-04-23). On Codeberg the last code
+  change is 2025-06-18; only a licence-identifier fix followed (2026-08-03). In practice the
+  project has stood still for about 17 months, while yt-dlp releases almost weekly.
+- **Video streams work today:** `query().player(id)` answered in 0.1–0.6 s (yt-dlp: 4–9 s)
+  for four test videos, through YouTube's **iOS client**, without a PO token. It gives no
+  combined streams, but separate video (H.264 and AV1, up to 1080p) and audio; all six
+  addresses tried answered 206, including a video yt-dlp was refused for that evening.
+- **Search works** (0.7–0.9 s, with channel id and the verified flag).
+- **Playlists are broken** in both 0.11.4 and Codeberg main
+  (`Extraction(InvalidData("itemSectionRenderer empty"))`): YouTube's playlist pages
+  changed and nobody has fixed it.
+- **PO tokens:** `rustypipe-botguard` is a separate command-line program with a trimmed
+  Deno/V8 runtime, not a library; building it into MBL would add V8.
+- **Size:** a test program with rustypipe, tokio, rustls and QuickJS (`rquickjs`, used to
+  decipher stream addresses) was 11 MB; it brings `reqwest` 0.12 next to MBL's 0.13.
+
+**Consequence.** Building rustypipe in would make MBL own YouTube's churn as soon as
+something breaks (as with playlists now), which is what §7 wanted to avoid for SearXNG.
+Recommendation:
+
+1. **First, combine separate video and audio in MBL** (FFmpeg reads both addresses, copies
+   H.264 + AAC into the existing online HLS relay). Needed whichever extractor is used, and
+   it lifts YouTube from 360p to 720p/1080p and makes it play away from home (relayed).
+2. **Then a built-in YouTube extractor with rustypipe for streams and search only**, behind
+   `extracts` like the yt-dlp plugin, with the yt-dlp plugin kept as the fallback when it
+   fails. Playlists keep coming from the WASM plugin `se.mbl.youtube-official` (which works).
+3. If rustypipe breaks for streams too and is not fixed, drop it and offer yt-dlp as a
+   program MBL downloads on the admin's request (like Piper), still with a PO-token source.
+
