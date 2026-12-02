@@ -666,7 +666,8 @@ mod tests {
         assert_eq!((art.logos.len(), art.banners.len(), art.landscapes.len()), (1, 1, 1));
         let s1 = find_season_posters(&show, Some(&season), 1);
         assert!(s1[0].ends_with("season01-poster.jpg"));
-        assert!(s1[1].ends_with("Season 1/poster.jpg"));
+        let own = std::path::Path::new(s1[1].trim_start_matches("file:"));
+        assert!(own.ends_with(std::path::Path::new("Season 1").join("poster.jpg")), "{own:?}");
         assert!(s1[2].ends_with("season-all-poster.jpg"));
         let specials = find_season_posters(&show, None, 0);
         assert!(specials[0].ends_with("season-specials-poster.png"));

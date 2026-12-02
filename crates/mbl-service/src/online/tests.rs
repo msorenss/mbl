@@ -1353,21 +1353,18 @@ async fn separate_video_and_audio_are_combined_into_hls_segments() {
     std::fs::create_dir(dir.path().join("resource")).unwrap();
     for n in 0..count {
         let body = service.online_resource(&auth, &playback.id, n).await.unwrap();
-        std::fs::write(dir.path().join("resource").join(n.to_string()), body).unwrap();
+        std::fs::write(dir.path().join("resource").join(format!("{n}.ts")), body).unwrap();
     }
     assert!(service.online_resource(&auth, &playback.id, count).await.is_err());
     let path = dir.path().join("index.m3u8");
-    std::fs::write(&path, &manifest).unwrap();
+    // Saved with a `.ts` name, which FFmpeg's HLS reader expects of local segments.
+    let local: String = manifest
+        .lines()
+        .map(|l| if l.starts_with("resource/") { format!("{l}.ts\n") } else { format!("{l}\n") })
+        .collect();
+    std::fs::write(&path, local).unwrap();
     let probe = std::process::Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-extension_picky",
-            "0",
-            "-allowed_extensions",
-            "ALL",
-            "-show_entries",
-        ])
+        .args(["-v", "error", "-show_entries"])
         .args(["stream=codec_name:format=duration", "-of", "json"])
         .arg(&path)
         .output()
@@ -1387,7 +1384,7 @@ async fn separate_video_and_audio_are_combined_into_hls_segments() {
     for n in 0..count {
         let decode = std::process::Command::new("ffmpeg")
             .args(["-v", "error", "-xerror", "-i"])
-            .arg(dir.path().join("resource").join(n.to_string()))
+            .arg(dir.path().join("resource").join(format!("{n}.ts")))
             .args(["-f", "null", "-"])
             .output()
             .unwrap();
