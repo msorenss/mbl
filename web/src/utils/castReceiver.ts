@@ -152,11 +152,12 @@ export interface CompanionTextStyle {
   family: string;
 }
 
-const FONT_FAMILIES: Record<string, string> = {
-  sans: "sans-serif",
-  serif: "serif",
-  mono: "monospace",
-};
+// A Map, not an object, so a font named "constructor" cannot reach a prototype property.
+const FONT_FAMILIES = new Map([
+  ["sans", "sans-serif"],
+  ["serif", "serif"],
+  ["mono", "monospace"],
+]);
 
 /** A valid `style` message (bounded scale, one of three font families), or null. */
 export function companionTextStyle(data: unknown): CompanionTextStyle | null {
@@ -164,9 +165,9 @@ export function companionTextStyle(data: unknown): CompanionTextStyle | null {
   if (!value || typeof value !== "object") return null;
   const r = value as Record<string, unknown>;
   if (r.type !== "style" || typeof r.scale !== "number" || !Number.isFinite(r.scale)) return null;
-  const font = r.font === undefined ? "sans" : r.font;
-  if (typeof font !== "string" || !Object.prototype.hasOwnProperty.call(FONT_FAMILIES, font)) return null;
-  return { scale: Math.min(2.5, Math.max(0.5, r.scale)), family: FONT_FAMILIES[font] };
+  const family = FONT_FAMILIES.get(r.font === undefined ? "sans" : String(r.font));
+  if (!family) return null;
+  return { scale: Math.min(2.5, Math.max(0.5, r.scale)), family };
 }
 
 /** A request from the sender to fetch the session's comments directly from MBL. */
