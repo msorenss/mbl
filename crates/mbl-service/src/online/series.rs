@@ -450,8 +450,11 @@ impl OnlineService {
                 continue;
             }
             let page: OnlineResolveOutput = if can_resolve {
-                let input =
-                    OnlineResolveInput { url: hit.url.clone(), wanted: Some(wanted.clone()) };
+                let input = OnlineResolveInput {
+                    url: hit.url.clone(),
+                    wanted: Some(wanted.clone()),
+                    separate_audio: false,
+                };
                 match host
                     .call_as(id, Capability::OnlineResolve, "resolve", settings.clone(), &input)
                     .await
@@ -502,7 +505,9 @@ impl OnlineService {
     ) -> Result<OnlinePlayback> {
         Self::authorize(&auth.actor)?;
         self.require_enabled().await?;
-        let mut candidates: Vec<String> = request.stream_url.iter().cloned().collect();
+        // (stream, separate audio) pairs, best first.
+        let mut candidates: Vec<(String, Option<String>)> =
+            request.stream_url.iter().map(|url| (url.clone(), None)).collect();
         let mut restriction = None;
         if request.provider != GENERIC_PROVIDER
             && let Some(admin) = &self.plugin_admin
@@ -513,7 +518,8 @@ impl OnlineService {
                 .contains(&request.provider)
         {
             let settings = admin.settings_for(&request.provider).await;
-            let input = OnlineResolveInput { url: request.url.clone(), wanted: None };
+            let input =
+                OnlineResolveInput { url: request.url.clone(), wanted: None, separate_audio: true };
             if let Ok(page) = admin
                 .host()
                 .call_as::<_, OnlineResolveOutput>(
@@ -526,7 +532,7 @@ impl OnlineService {
                 .await
             {
                 restriction = page.restriction.clone();
-                candidates.extend(page.streams.into_iter().map(|s| s.url).take(3));
+                candidates.extend(page.streams.into_iter().map(|s| (s.url, s.audio_url)).take(3));
             }
         }
         // Extractor plugins for the page's site (for example yt-dlp for YouTube).
@@ -540,7 +546,11 @@ impl OnlineService {
                     continue;
                 }
                 let settings = admin.settings_for(&id).await;
-                let input = OnlineResolveInput { url: request.url.clone(), wanted: None };
+                let input = OnlineResolveInput {
+                    url: request.url.clone(),
+                    wanted: None,
+                    separate_audio: true,
+                };
                 match admin
                     .host()
                     .call_as::<_, OnlineResolveOutput>(
@@ -554,7 +564,8 @@ impl OnlineService {
                 {
                     Ok(page) if !page.streams.is_empty() => {
                         restriction = None;
-                        candidates.extend(page.streams.into_iter().map(|s| s.url).take(3));
+                        candidates
+                            .extend(page.streams.into_iter().map(|s| (s.url, s.audio_url)).take(3));
                         break;
                     }
                     Ok(_) => {}
@@ -564,13 +575,28 @@ impl OnlineService {
                 }
             }
         }
-        candidates.push(request.url.clone());
+        candidates.push((request.url.clone(), None));
         candidates.dedup();
         let mut last = Error::Unavailable("No playable source was found for this episode".into());
-        for url in candidates {
-            match self.start_online(auth, &url).await {
+        for (url, audio) in candidates {
+            let audio_given = audio.is_some();
+            // Resume and history follow the episode page, not the stream address (which a
+            // site like YouTube signs anew for every visit).
+            let started = match audio {
+                Some(audio) => self.start_combined(auth, &request.url, &url, &audio).await,
+                None => self.start_online_for(auth, &url, Some(&request.url)).await,
+            };
+            match started {
                 Ok(playback) => return Ok(playback),
-                Err(error) => last = error,
+                Err(error) => {
+                    tracing::info!(
+                        target: "mbl::online",
+                        combined = audio_given,
+                        error = %error,
+                        "a stream for the episode could not be started"
+                    );
+                    last = error;
+                }
             }
         }
         if let Some(why) = restriction {
@@ -621,6 +647,7 @@ fn resolve_from_source(source: &OnlineSource) -> OnlineResolveOutput {
                 format: mbl_core::plugin_api::StreamFormat::Mp4,
                 height: None,
                 language: None,
+                audio_url: None,
                 headers: Default::default(),
             })
             .collect(),

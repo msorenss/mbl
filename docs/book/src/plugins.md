@@ -259,6 +259,12 @@ packs `mbl-plugin.toml`, the `.wasm` file and `README.md` into
 - **URLs are checked.** URLs in answers (images, pages, streams, subtitles) are
   checked by the same public-address rules before MBL fetches them. Streams are
   verified, by sample or playlist check, before they are offered for playback.
+- **Separate video and audio.** When MBL sets `separateAudio` in
+  `OnlineResolveInput` (1.5.1 and later), a stream may be video only with its
+  sound in `audioUrl`. Both must be fragmented MP4 with a `sidx` index right
+  after `moov`, H.264 video and AAC audio, as YouTube serves them; MBL combines
+  them without re-encoding. Without `separateAudio`, offer only streams with
+  picture and sound: older MBL would play a video-only stream silently.
 - **Limits per call:** 10 seconds and 64 MiB of linear memory by default. A
   call that runs out of time, or tries to grow memory past the limit, is stopped, and the plugin instance is rebuilt
   before the next call, so no state survives a failed call.

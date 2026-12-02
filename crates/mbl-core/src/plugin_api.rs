@@ -698,6 +698,11 @@ pub struct OnlineResolveInput {
     /// The episode MBL is looking for, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wanted: Option<TitleRef>,
+    /// Set by MBL 1.5.1 and later: it can combine a video-only stream with a separate audio
+    /// stream (see [`StreamCandidate::audio_url`]). Older MBL leaves it out, and a plugin must
+    /// then only offer streams that have both picture and sound.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub separate_audio: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -748,6 +753,12 @@ pub struct StreamCandidate {
     pub height: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// A separate audio stream for a video-only `url` (as YouTube serves 720p and higher).
+    /// Both must be fragmented MP4 with a `sidx` index at the start, H.264 video and AAC audio;
+    /// MBL fetches them piece by piece and combines them without re-encoding. Only send it
+    /// when [`OnlineResolveInput::separate_audio`] is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_url: Option<String>,
     /// Extra request headers the media needs (e.g. `Referer`). Only `Referer`, `Origin` and
     /// `User-Agent` are honoured.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]

@@ -14,6 +14,11 @@ FORMATS = [
     {"format_id": "95", "protocol": "m3u8_native", "ext": "mp4", "vcodec": "avc1.4D401F", "acodec": "mp4a.40.2", "height": 720, "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/95/index.m3u8"},
     {"format_id": "96", "protocol": "m3u8_native", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "mp4a.40.2", "height": 1080, "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/96/index.m3u8"},
     {"format_id": "616", "protocol": "m3u8_native", "ext": "mp4", "vcodec": "vp09.00.40.08", "acodec": "none", "height": 1080, "url": "https://manifest.googlevideo.com/vp9.m3u8"},
+    {"format_id": "136", "protocol": "https", "ext": "mp4", "vcodec": "avc1.4d401f", "acodec": "none", "height": 720, "tbr": 1500, "url": "https://rr1.googlevideo.com/videoplayback?itag=136"},
+    {"format_id": "248", "protocol": "https", "ext": "webm", "vcodec": "vp9", "acodec": "none", "height": 1080, "url": "https://rr1.googlevideo.com/videoplayback?itag=248"},
+    {"format_id": "140-drc", "protocol": "https", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129, "url": "https://rr1.googlevideo.com/videoplayback?itag=140&drc=1"},
+    {"format_id": "140", "protocol": "https", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129, "url": "https://rr1.googlevideo.com/videoplayback?itag=140"},
+    {"format_id": "251", "protocol": "https", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 140, "url": "https://rr1.googlevideo.com/videoplayback?itag=251"},
     {"format_id": "sb0", "protocol": "mhtml", "ext": "mhtml", "vcodec": "none", "acodec": "none", "url": "https://i.ytimg.com/sb/x"},
 ]
 calls = []
@@ -52,8 +57,11 @@ server.serves = lambda url: not any(r in url for r in refused)
 
 
 def request(url, **extra):
+    data = {"url": url}
+    if extra.get("separate"):
+        data["separateAudio"] = True
     return {"abi": 1, "capability": "online.resolve", "call": "resolve", "requestId": "r",
-            "settings": extra.get("settings", {}), "input": {"url": url}}
+            "settings": extra.get("settings", {}), "input": data}
 
 
 class ResolveTests(unittest.TestCase):
@@ -79,6 +87,24 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(answer["title"]["title"], "Full Episode 1 | Crazy For You")
         self.assertEqual(calls[0][0], "https://www.youtube.com/watch?v=gJErXoDixAk")
         self.assertFalse(calls[0][1], "never downloads")
+
+    def test_separate_video_and_audio_only_when_mbl_can_combine_them(self):
+        answer = server.handle(request("https://youtu.be/gJErXoDixAk", separate=True))["ok"]
+        first = answer["streams"][0]
+        self.assertEqual(first["url"], "https://rr1.googlevideo.com/videoplayback?itag=137&c=default")
+        self.assertEqual(first["audioUrl"], "https://rr1.googlevideo.com/videoplayback?itag=140&c=default")
+        self.assertEqual((first["format"], first["height"]), ("mp4", 1080))
+        self.assertEqual(len(answer["streams"]), 3)
+        capped = server.handle(request("https://youtu.be/gJErXoDixAk", separate=True, settings={"maxHeight": 720}))["ok"]
+        self.assertTrue(capped["streams"][0]["url"].startswith("https://rr1.googlevideo.com/videoplayback?itag=136"))
+        # Older MBL cannot combine them and never gets a video-only stream.
+        plain = server.handle(request("https://youtu.be/gJErXoDixAk"))["ok"]
+        self.assertFalse(any("audioUrl" in s for s in plain["streams"]))
+        # A pair whose audio YouTube refuses is not offered.
+        server._cache.clear()
+        refused.add("itag=140&")
+        answer = server.handle(request("https://youtu.be/gJErXoDixAk", separate=True))["ok"]
+        self.assertFalse(any("audioUrl" in s for s in answer["streams"]))
 
     def test_max_height_and_cache(self):
         answer = server.handle(request("https://youtu.be/gJErXoDixAk", settings={"maxHeight": 720}))["ok"]

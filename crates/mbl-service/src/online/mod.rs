@@ -1,4 +1,5 @@
 //! Internet title discovery and bounded public-source inspection, independent of private libraries.
+mod dash;
 mod hls;
 mod http;
 mod metadata;

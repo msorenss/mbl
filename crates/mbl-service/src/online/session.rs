@@ -13,6 +13,7 @@ pub(super) struct Session {
     identity: Vec<u8>,
     source: Arc<OnlineSource>,
     playlist: Option<Arc<hls::Playlist>>,
+    combined: Option<Arc<dash::Combined>>,
     expires: i64,
     active: Instant,
 }
@@ -50,8 +51,25 @@ impl OnlineService {
         Ok(session.clone())
     }
     pub async fn start_online(&self, auth: &Authenticated, url: &str) -> Result<OnlinePlayback> {
+        self.start_online_for(auth, url, None).await
+    }
+
+    /// Like [`Self::start_online`]; with `page`, resume and history follow that page instead
+    /// of the stream address.
+    pub(super) async fn start_online_for(
+        &self,
+        auth: &Authenticated,
+        url: &str,
+        page: Option<&str>,
+    ) -> Result<OnlinePlayback> {
         let hash = self.login_identity(auth).await?;
-        let checked = self.inspect(&auth.actor, url).await?;
+        let mut checked = self.inspect(&auth.actor, url).await?;
+        if let Some(page) = page.filter(|p| *p != url) {
+            let named = source(page);
+            checked.id = named.id;
+            checked.url = named.url;
+            checked.title = named.title;
+        }
         let _permit = self
             .inspections
             .try_acquire()
@@ -111,6 +129,63 @@ impl OnlineService {
         })
         .await
         .map_err(|_| Error::Unavailable("Online playback preparation timed out".into()))??;
+        let (playlist, direct) = prepared;
+        self.open_session(auth, hash, checked, playlist, None, direct).await
+    }
+
+    /// Plays a video-only stream with a separate audio stream (DASH), combined by MBL into
+    /// HLS segments on request. `page` is the episode page, used for resume and history.
+    pub(super) async fn start_combined(
+        &self,
+        auth: &Authenticated,
+        page: &str,
+        video: &str,
+        audio: &str,
+    ) -> Result<OnlinePlayback> {
+        let hash = self.login_identity(auth).await?;
+        public_url(page)?;
+        let _permit = self
+            .inspections
+            .try_acquire()
+            .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+        let combined = tokio::time::timeout(Duration::from_secs(45), async {
+            let (video, audio) = tokio::try_join!(
+                dash::read_track(self.http.as_ref(), video, &[b"avc1", b"avc3"]),
+                dash::read_track(self.http.as_ref(), audio, &[b"mp4a"]),
+            )?;
+            let combined = dash::Combined::new(video, audio)?;
+            let first =
+                dash::segment(self.http.as_ref(), self.tools.as_ref(), &combined, 0).await?;
+            if !probe::media_sample(&first, self.tools.as_ref()).await? {
+                return Err(Error::Unavailable("The combined stream has no picture".into()));
+            }
+            Ok(combined)
+        })
+        .await
+        .map_err(|_| Error::Unavailable("Online playback preparation timed out".into()))??;
+        let mut checked = source(page);
+        checked.availability = Availability::ExternalPlayer;
+        checked.has_video = Some(true);
+        checked.checked_at = Some(mbl_core::time::now_ms());
+        checked.detail = "Video and audio combined by MBL.".into();
+        tracing::info!(
+            target: "mbl::online",
+            segments = combined.segments.len(),
+            duration = combined.duration,
+            "prepared combined video and audio"
+        );
+        self.open_session(auth, hash, checked, None, Some(Arc::new(combined)), String::new()).await
+    }
+
+    async fn open_session(
+        &self,
+        auth: &Authenticated,
+        hash: Vec<u8>,
+        checked: OnlineSource,
+        playlist: Option<Arc<hls::Playlist>>,
+        combined: Option<Arc<dash::Combined>>,
+        direct: String,
+    ) -> Result<OnlinePlayback> {
         if self.login_identity(auth).await? != hash {
             return Err(Error::Unauthorized);
         }
@@ -119,8 +194,7 @@ impl OnlineService {
         let id = random.iter().map(|b| format!("{b:02x}")).collect::<String>();
         let expires = mbl_core::time::now_ms() + 4 * 3600 * 1000;
         let position = self.repo.position(auth.actor.user_id, &checked).await?;
-        let (playlist, direct) = prepared;
-        let is_hls = playlist.is_some();
+        let is_hls = playlist.is_some() || combined.is_some();
         let stream_url =
             if is_hls { format!("/api/v1/online/playback/{id}/index.m3u8") } else { direct };
         let mut sessions = self.sessions.lock().await;
@@ -140,6 +214,7 @@ impl OnlineService {
                 identity: hash,
                 source: Arc::new(checked),
                 playlist,
+                combined,
                 expires,
                 active: Instant::now(),
             },
@@ -161,10 +236,13 @@ impl OnlineService {
         token: Option<&str>,
     ) -> Result<String> {
         let session = self.owned(auth, id).await?;
-        let playlist = session.playlist.ok_or(Error::NotFound)?;
+        let lines = match (&session.playlist, &session.combined) {
+            (Some(playlist), _) => &playlist.lines,
+            (None, Some(combined)) => &combined.lines,
+            (None, None) => return Err(Error::NotFound),
+        };
         if let Some(tok) = token.filter(|t| !t.is_empty()) {
-            let lines: Vec<String> = playlist
-                .lines
+            let lines: Vec<String> = lines
                 .iter()
                 .map(|line| {
                     if let Some(res) =
@@ -181,7 +259,7 @@ impl OnlineService {
                 .collect();
             Ok(lines.join("\n") + "\n")
         } else {
-            Ok(playlist.lines.join("\n") + "\n")
+            Ok(lines.join("\n") + "\n")
         }
     }
     pub async fn online_resource(
@@ -191,6 +269,16 @@ impl OnlineService {
         index: usize,
     ) -> Result<Vec<u8>> {
         let session = self.owned(auth, id).await?;
+        if let Some(combined) = &session.combined {
+            let _permit = self
+                .transfers
+                .try_acquire()
+                .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+            let body =
+                dash::segment(self.http.as_ref(), self.tools.as_ref(), combined, index).await?;
+            self.owned(auth, id).await?;
+            return Ok(body);
+        }
         let url =
             session.playlist.as_ref().and_then(|p| p.urls.get(index)).ok_or(Error::NotFound)?;
         let _permit =
@@ -224,7 +312,11 @@ impl OnlineService {
         if progress.heartbeat_only {
             return Ok(());
         }
-        let duration = session.playlist.map(|p| p.duration).unwrap_or(progress.duration);
+        let duration = match (&session.playlist, &session.combined) {
+            (Some(p), _) => p.duration,
+            (None, Some(c)) => c.duration,
+            (None, None) => progress.duration,
+        };
         if progress.position > duration + 1.0 {
             return Err(Error::Validation("Position exceeds programme duration".into()));
         }

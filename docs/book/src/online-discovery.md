@@ -206,8 +206,14 @@ player. Add the **yt-dlp extractor** to play them in MBL.
 yourself (MBL never downloads or starts it). Its manifest declares
 `extracts = ["www.youtube.com", "youtu.be", …]`, so any YouTube link, whichever
 provider found it, gets **Play**. When you press it, MBL asks the extractor for
-streams (muxed HLS first, then a 360p MP4), verifies them like any other source
-and relays HLS through the server. See the plugin's README for the three
+streams, verifies them like any other source and relays them through the server.
+The best is YouTube's separate H.264 video and AAC audio (720p and 1080p): MBL
+reads the index at the start of each, plans HLS segments on the video's
+keyframes and builds each segment when the player asks for it, fetching only
+those bytes and copying picture and sound into one MPEG-TS segment with FFmpeg
+(nothing is re-encoded, and FFmpeg only reads local files). Seeking and resume
+work as for any HLS source. Otherwise muxed HLS, then a 360p MP4 that the browser
+plays straight from YouTube. See the plugin's README for the three
 install steps. YouTube's stream addresses are tied to the address that fetched
 them, so run the container on the same machine or network as MBL.
 

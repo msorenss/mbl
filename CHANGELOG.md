@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **WebTV in 720p and 1080p from YouTube.** MBL combines YouTube's separate video and audio streams itself: it fetches them piece by piece through the server and copies picture and sound into HLS segments without re-encoding, so episodes play in HD, can be seeked and resumed, and also play away from home. Needs the yt-dlp extractor 0.2.0 (rebuild its container). Plugins learn that MBL can do this from `separateAudio` and answer with `audioUrl` (plugin ABI 1, optional fields).
+
+### Fixed
+- WebTV resume for episodes played through an extractor follows the episode page; it used to follow the stream address, which YouTube signs anew every time, so those episodes always started from the beginning.
+
 ## [1.5.0] - 2026-12-01
 
 ### Added

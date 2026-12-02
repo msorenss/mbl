@@ -1,6 +1,6 @@
 id = "se.mbl.ytdlp"
 name = "yt-dlp extractor"
-version = "0.1.0"
+version = "0.2.0"
 abi = 1
 kind = "external"
 capabilities = ["online.resolve"]

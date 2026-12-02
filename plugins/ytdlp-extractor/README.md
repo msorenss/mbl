@@ -13,14 +13,16 @@ MBL never downloads or starts yt-dlp. You build and run this container yourself.
   `youtu.be`, shorts). Its manifest declares
   `extracts = ["www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be"]`, so MBL
   asks it for any YouTube link, whichever provider found the link.
-- Gives up to three streams: HLS with picture and sound when YouTube offers it
-  (H.264 first, at most **Highest picture height**, 1080 by default), then an MP4
-  with picture and sound. MBL verifies each before playing; HLS is relayed through
-  MBL, so it also plays away from home.
-- In December 2026 YouTube only gives yt-dlp's default clients a **360p MP4** with
-  sound; higher qualities come as separate video and audio, which MBL cannot
-  combine yet. The MP4 is played straight from YouTube by your browser and is tied
-  to the address that fetched it, so it plays at home but probably not away.
+- Gives up to three streams, at most **Highest picture height** (1080 by default):
+  1. With MBL 1.5.1 or later, YouTube's best **H.264 video with its AAC audio** as
+     separate streams. MBL fetches them piece by piece, combines them without
+     re-encoding and relays the result, so 720p and 1080p play, also away from home.
+  2. HLS with picture and sound when YouTube offers it (H.264 first), also relayed.
+  3. The **360p MP4** with picture and sound. Your browser plays it straight from
+     YouTube; it is tied to the address that fetched it, so it plays at home but
+     probably not away.
+
+  MBL verifies each before playing. MBL 1.5.0 gets only the last two.
 - Never downloads videos, keeps answers for 30 minutes, runs at most two
   extractions at a time and needs the token on every call.
 

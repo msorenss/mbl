@@ -48,7 +48,19 @@ impl OnlineHttp for FakeHttp {
     ) -> Result<Fetched> {
         *self.headers.lock().unwrap() =
             headers.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect();
-        self.fetch(url, limit, false).await
+        let range = headers.iter().find(|(k, _)| *k == "Range").and_then(|(_, v)| {
+            let (from, to) = v.strip_prefix("bytes=")?.split_once('-')?;
+            Some((from.parse::<usize>().ok()?, to.parse::<usize>().ok()?))
+        });
+        let mut reply = self.fetch(url, usize::MAX, false).await?;
+        if let Some((from, to)) = range {
+            reply.status = 206;
+            reply.body = reply.body.get(from..=to).unwrap_or_default().to_vec();
+        }
+        if reply.body.len() > limit {
+            return Err(Error::Unavailable("Source exceeds transfer limit".into()));
+        }
+        Ok(reply)
     }
 
     async fn fetch(&self, url: Url, limit: usize, _prefix: bool) -> Result<Fetched> {
@@ -1021,6 +1033,8 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
         "/v1/call",
         post(|Json(request): Json<mbl_core::plugin_api::PluginRequest>| async move {
             assert_eq!(request.input["url"], "https://video.example.com/si-ep3");
+            // MBL says it can combine separate video and audio when it asks for streams.
+            assert_eq!(request.input["separateAudio"], true);
             Json(json!({"ok": {"streams": [{"url": "https://cdn.example.com/si-3.mp4", "format": "mp4"}]}}))
         }),
     );
@@ -1235,4 +1249,186 @@ async fn duckduckgo_search_and_its_bot_check() {
     *service.last_search.lock().await = None;
     let error = service.search(&actor, "Crazy for You").await.unwrap_err().to_string();
     assert!(error.contains("bot check"), "{error}");
+}
+
+/// Separate fragmented-MP4 video and audio with a `sidx` index, as YouTube serves them.
+fn dash_pair() -> (Vec<u8>, Vec<u8>) {
+    static PAIR: OnceLock<(Vec<u8>, Vec<u8>)> = OnceLock::new();
+    PAIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let run = |args: &[&str], out: &str| {
+            let status = std::process::Command::new("ffmpeg")
+                .args(["-nostdin", "-y", "-v", "error"])
+                .args(args)
+                .arg(dir.path().join(out))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            std::fs::read(dir.path().join(out)).unwrap()
+        };
+        let frag = "+frag_keyframe+empty_moov+default_base_moof+global_sidx";
+        // `delay_moov` with an edit list starts the video at a negative decode time, as
+        // YouTube's does (B-frames: the first keyframe is decoded before it is shown).
+        let video_frag = "+frag_keyframe+delay_moov+default_base_moof+global_sidx";
+        let video = run(
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=160x90:rate=25",
+                "-t",
+                "12",
+                "-c:v",
+                "libx264",
+                "-bf",
+                "2",
+                "-g",
+                "50",
+                "-sc_threshold",
+                "0",
+                "-threads",
+                "1",
+                "-pix_fmt",
+                "yuv420p",
+                "-an",
+                "-use_editlist",
+                "1",
+                "-movflags",
+                video_frag,
+                "-f",
+                "mp4",
+            ],
+            "v.mp4",
+        );
+        let audio = run(
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=44100",
+                "-t",
+                "12",
+                "-c:a",
+                "aac",
+                "-frag_duration",
+                "3000000",
+                "-movflags",
+                frag,
+                "-f",
+                "mp4",
+            ],
+            "a.mp4",
+        );
+        (video, audio)
+    })
+    .clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn separate_video_and_audio_are_combined_into_hls_segments() {
+    let (_dir, service, http, actor) = fixture().await;
+    let (video, audio) = dash_pair();
+    http.set("https://media.example.com/v.mp4", 200, "video/mp4", video);
+    http.set("https://media.example.com/a.mp4", 200, "audio/mp4", audio);
+    let auth = login(&service, &actor, 21).await;
+    let page = "https://www.example.com/watch?v=episode-1";
+    let playback = service
+        .start_combined(
+            &auth,
+            page,
+            "https://media.example.com/v.mp4",
+            "https://media.example.com/a.mp4",
+        )
+        .await
+        .unwrap();
+    assert!(playback.hls);
+    let manifest = service.online_manifest(&auth, &playback.id, None).await.unwrap();
+    assert!(manifest.contains("#EXT-X-ENDLIST"));
+    // 2-second keyframe fragments joined into segments of at least 4 s: 4 + 4 + 4.
+    let count = manifest.lines().filter(|l| l.starts_with("resource/")).count();
+    assert_eq!(count, 3, "{manifest}");
+
+    // Read the segments the way a player does: through the playlist.
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("resource")).unwrap();
+    for n in 0..count {
+        let body = service.online_resource(&auth, &playback.id, n).await.unwrap();
+        std::fs::write(dir.path().join("resource").join(n.to_string()), body).unwrap();
+    }
+    assert!(service.online_resource(&auth, &playback.id, count).await.is_err());
+    let path = dir.path().join("index.m3u8");
+    std::fs::write(&path, &manifest).unwrap();
+    let probe = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-extension_picky",
+            "0",
+            "-allowed_extensions",
+            "ALL",
+            "-show_entries",
+        ])
+        .args(["stream=codec_name:format=duration", "-of", "json"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(probe.status.success(), "{}", String::from_utf8_lossy(&probe.stderr));
+    let doc: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+    let codecs: Vec<&str> = doc["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["codec_name"].as_str().unwrap())
+        .collect();
+    assert!(codecs.contains(&"h264") && codecs.contains(&"aac"), "{codecs:?}");
+    let seconds: f64 = doc["format"]["duration"].as_str().unwrap().parse().unwrap();
+    assert!((seconds - 12.0).abs() < 0.3, "the segments line up into 12 s, got {seconds}");
+    // Each segment decodes strictly on its own (players fetch them one by one).
+    for n in 0..count {
+        let decode = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-xerror", "-i"])
+            .arg(dir.path().join("resource").join(n.to_string()))
+            .args(["-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert!(decode.status.success(), "{}", String::from_utf8_lossy(&decode.stderr));
+    }
+
+    // Resume follows the episode page, not the signed stream address.
+    service
+        .online_progress(
+            &auth,
+            &playback.id,
+            mbl_core::online::OnlineProgress {
+                position: 6.0,
+                duration: 12.0,
+                ended: false,
+                heartbeat_only: false,
+            },
+        )
+        .await
+        .unwrap();
+    service.stop_online(&auth, &playback.id).await.unwrap();
+    let again = service
+        .start_combined(
+            &auth,
+            page,
+            "https://media.example.com/v.mp4",
+            "https://media.example.com/a.mp4",
+        )
+        .await
+        .unwrap();
+    assert!((again.position - 6.0).abs() < 0.01);
+
+    // Picture in a codec MPEG-TS segments cannot carry is refused before playback.
+    http.set("https://media.example.com/a-only.mp4", 200, "audio/mp4", dash_pair().1);
+    let refused = service
+        .start_combined(
+            &auth,
+            page,
+            "https://media.example.com/a-only.mp4",
+            "https://media.example.com/a.mp4",
+        )
+        .await;
+    assert!(refused.is_err());
 }

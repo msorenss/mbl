@@ -6,8 +6,11 @@ Speaks MBL plugin ABI 1 over HTTP:
   GET  /healthz      "ok"
 
 Only `online.resolve` → `resolve` is answered. It accepts YouTube video addresses only and
-answers with up to three stream candidates: muxed HLS first (MBL relays it, so it also works
-away from home), then a progressive MP4 with sound. MBL verifies every stream before playing.
+answers with up to three stream candidates. When MBL says it can combine separate video and
+audio (`separateAudio`, MBL 1.5.1 and later), the best H.264 video-only stream with its AAC
+audio comes first: MBL combines and relays them, so 720p/1080p works, also away from home.
+Then muxed HLS (also relayed), then a progressive MP4 with sound. MBL verifies every stream
+before playing.
 
 Configuration (environment): MBL_PLUGIN_TOKEN (required), PORT (default 8790),
 BIND (default 0.0.0.0, the container's own interface), CACHE_SECONDS (default 1800),
@@ -90,9 +93,34 @@ def has(value):
     return bool(value) and value != "none"
 
 
-def pick_streams(info, max_height=1080):
-    """Up to three candidates, best first: muxed HLS (H.264 preferred), then progressive MP4."""
+def separate_pair(formats, max_height):
+    """The best H.264 video-only MP4 and the best AAC audio-only stream, or None."""
+    videos, audios = [], []
+    for f in formats:
+        url = f.get("url") or ""
+        if not url.startswith("https://") or f.get("protocol") not in ("https", "http"):
+            continue
+        vcodec, acodec = str(f.get("vcodec") or ""), str(f.get("acodec") or "")
+        if str(vcodec).startswith("avc1") and not has(acodec) and f.get("ext") == "mp4":
+            height = f.get("height") or 0
+            if 0 < height <= max_height:
+                videos.append((height, f.get("tbr") or 0, url))
+        elif acodec.startswith("mp4a") and not has(vcodec) and "drc" not in str(f.get("format_id")):
+            # The original language before dubbed tracks, then the higher bit rate.
+            audios.append((f.get("language_preference") or 0, f.get("abr") or 0, url))
+    if not videos or not audios:
+        return None
+    videos.sort(reverse=True)
+    audios.sort(reverse=True)
+    height, _, video = videos[0]
+    return {"url": video, "audioUrl": audios[0][2], "format": "mp4", "height": height}
+
+
+def pick_streams(info, max_height=1080, separate_audio=False):
+    """Up to three candidates, best first: separate video+audio (when MBL can combine them),
+    muxed HLS (H.264 preferred), then progressive MP4."""
     formats = info.get("formats") or []
+    pair = separate_pair(formats, max_height) if separate_audio else None
     hls, mp4 = [], []
     for f in formats:
         url = f.get("url") or ""
@@ -109,11 +137,12 @@ def pick_streams(info, max_height=1080):
             mp4.append((h264, height, url))
     hls.sort(reverse=True)
     mp4.sort(reverse=True)
-    streams = [{"url": u, "format": "hls", "height": h or None} for _, h, u in hls[:2]]
+    streams = [pair] if pair else []
+    streams += [{"url": u, "format": "hls", "height": h or None} for _, h, u in hls[:2]]
     streams += [{"url": u, "format": "mp4", "height": h or None} for _, h, u in mp4[:1]]
     for s in streams:
-        if s["height"] is None:
-            del s["height"]
+        if s.get("height") is None:
+            s.pop("height", None)
     return streams[:3]
 
 
@@ -136,7 +165,8 @@ def resolve(request):
         max_height = max(144, min(int(settings.get("maxHeight") or 1080), 4320))
     except (TypeError, ValueError):
         max_height = 1080
-    key = (url, max_height)
+    separate_audio = bool((request.get("input") or {}).get("separateAudio"))
+    key = (url, max_height, separate_audio)
     ttl = int(os.environ.get("CACHE_SECONDS", "1800"))
     with _cache_lock:
         hit = _cache.get(key)
@@ -157,7 +187,10 @@ def resolve(request):
                 # "The page needs to be reloaded" and friends: YouTube refusing this client.
                 last = error("unavailable", text[:300])
                 continue
-            streams = [s for s in pick_streams(info or {}, max_height) if serves(s["url"])]
+            streams = [
+                s for s in pick_streams(info or {}, max_height, separate_audio)
+                if serves(s["url"]) and (not s.get("audioUrl") or serves(s["audioUrl"]))
+            ]
             if streams:
                 break
             last = error("unavailable", "YouTube refused the stream addresses")
