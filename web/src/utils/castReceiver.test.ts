@@ -5,6 +5,7 @@ import {
   capabilityReport,
   companionComment,
   companionSubscription,
+  companionTextStyle,
   installCapabilityChannel,
   installCompanionOverlay,
   type ReceiverContext,
@@ -138,6 +139,34 @@ describe("companion comments on the TV", () => {
     expect(box.childElementCount).toBe(0);
     box.remove();
     vi.useRealTimers();
+  });
+
+  it("accepts only a bounded text style", () => {
+    expect(companionTextStyle({ type: "style", scale: 1.4, font: "serif" })).toEqual({
+      scale: 1.4,
+      family: "serif",
+    });
+    expect(companionTextStyle('{"type":"style","scale":9}')).toEqual({
+      scale: 2.5,
+      family: "sans-serif",
+    });
+    expect(companionTextStyle({ type: "style", scale: 1, font: "Comic Sans" })).toBeNull();
+    expect(companionTextStyle({ type: "style", scale: 1, font: "constructor" })).toBeNull();
+    expect(companionTextStyle({ type: "style", scale: "big" })).toBeNull();
+    expect(companionTextStyle({ type: "comment", scale: 1 })).toBeNull();
+  });
+
+  it("draws comments in the sender's size and font", () => {
+    const ctx = context();
+    installCompanionOverlay(ctx);
+    const listener = vi.mocked(ctx.addCustomMessageListener).mock.calls[0][1];
+    listener({ data: { type: "style", scale: 1.9, font: "mono" }, senderId: "s" });
+    const box = document.body.lastElementChild as HTMLElement;
+    expect(box.style.fontSize).toBe("53px");
+    expect(box.style.fontFamily).toBe("monospace");
+    // A style message is not drawn as a comment.
+    expect(box.childElementCount).toBe(0);
+    box.remove();
   });
 });
 

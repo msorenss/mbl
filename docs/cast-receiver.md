@@ -38,7 +38,10 @@ acceptance list at the end is not complete for every device.
   `companion:<session>`, 8 hours), the receiver polls
   `GET /api/v1/companion/receiver/{id}/reactions` itself and fetches spoken
   comments from `…/speech/{reaction}`. That only works when MBL is reached over
-  HTTPS; over plain HTTP the phone relays the comments.
+  HTTPS; over plain HTTP the phone relays the comments. A
+  `{"type":"style","scale":1.4,"font":"serif"}` message sets the comments' size
+  (0.5–2.5 × 28 px) and font (`sans`, `serif` or `mono`), so they follow the
+  sender's subtitle text style; the Android app sends it.
 
 The receiver does not import MBL's API client, sign-in or admin UI. Only media
 URLs that are already signed are handed over in the ordinary Cast LOAD, and the

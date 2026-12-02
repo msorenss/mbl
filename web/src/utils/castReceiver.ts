@@ -145,6 +145,30 @@ function safeJson(text: string): unknown {
   }
 }
 
+/** Size and font of the comments on the TV, from the sender's subtitle text style. */
+export interface CompanionTextStyle {
+  /** 0.5 to 2.5 times the normal 28 px. */
+  scale: number;
+  family: string;
+}
+
+const FONT_FAMILIES: Record<string, string> = {
+  sans: "sans-serif",
+  serif: "serif",
+  mono: "monospace",
+};
+
+/** A valid `style` message (bounded scale, one of three font families), or null. */
+export function companionTextStyle(data: unknown): CompanionTextStyle | null {
+  const value = typeof data === "string" ? safeJson(data) : data;
+  if (!value || typeof value !== "object") return null;
+  const r = value as Record<string, unknown>;
+  if (r.type !== "style" || typeof r.scale !== "number" || !Number.isFinite(r.scale)) return null;
+  const font = r.font === undefined ? "sans" : r.font;
+  if (typeof font !== "string" || !Object.prototype.hasOwnProperty.call(FONT_FAMILIES, font)) return null;
+  return { scale: Math.min(2.5, Math.max(0.5, r.scale)), family: FONT_FAMILIES[font] };
+}
+
 /** A request from the sender to fetch the session's comments directly from MBL. */
 export interface CompanionSubscription {
   base: string;
@@ -231,6 +255,10 @@ export function installCompanionOverlay(
     "position:fixed;top:5%;right:4%;max-width:38%;display:flex;flex-direction:column;" +
     "gap:12px;align-items:flex-end;z-index:10;pointer-events:none;font:28px sans-serif";
   doc.body.appendChild(box);
+  const applyStyle = (style: CompanionTextStyle) => {
+    box.style.fontSize = `${Math.round(28 * style.scale)}px`;
+    box.style.fontFamily = style.family;
+  };
   const seen = new Set<number>();
   const show = (author: string, text: string, id?: number) => {
     if (id !== undefined) {
@@ -321,6 +349,8 @@ export function installCompanionOverlay(
     const value = typeof data === "string" ? safeJson(data) : data;
     const type = value && typeof value === "object" ? (value as { type?: unknown }).type : null;
     if (type === "unsubscribe") return stop();
+    const style = companionTextStyle(value);
+    if (style) return applyStyle(style);
     const sub = companionSubscription(value);
     if (sub) return subscribe(sub);
     const comment = companionComment(value);
