@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.5.0
+Current release: v1.6.0
 
-This release adds MBL's own plugin system (WASM and external plugins, repositories, approval and an admin page), WebTV by series with built-in web search (SearXNG, Brave Search API or DuckDuckGo), where-to-watch information and YouTube plugins, and age ratings from TMDB and NFO files. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release plays YouTube episodes in WebTV in 720p/1080p (MBL combines YouTube's separate video and audio), reads NFO files fully with a choice per library, uses local season posters, episode stills and title logos, shows ratings from IMDb, Rotten Tomatoes, Metacritic and others through MDBList, and fetches metadata in your language with trailers, keywords, collections and episode credits from TMDB. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 

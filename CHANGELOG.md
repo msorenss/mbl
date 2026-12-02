@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-02
+
 ### Added
 - **Metadata in your language and richer TMDB details.** **Server settings → Metadata language** fetches titles, plots and episode names in that language, with English when nobody translated them. Title pages show a **Trailer** button, status, original language, studios, countries, the collection (TMDB collections become automatic collections) and tags including TMDB keywords. Episodes get guest stars, director and writers; TMDB logos are used when there is no local one. **Edit metadata** can change tags and the trailer.
 - **Ratings from IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and TMDB** on title pages, through a free MDBList API key (**Server settings → Ratings**). MBL fetches them in the background by IMDb/TMDB id, 200 titles per request, within a daily budget, and pauses when MDBList's limit is used up. Admins choose which sources are shown and in which order; each rating links to its page.
