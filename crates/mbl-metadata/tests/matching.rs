@@ -512,3 +512,201 @@ async fn nfo_certification_uses_the_country_setting() {
     matcher.match_item(id).await.unwrap();
     assert_eq!(content_rating(&e.db, id).await.as_deref(), Some("15"));
 }
+
+async fn tags(db: &Db, id: ItemId, kind: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id
+         WHERE it.item_id = ? AND t.kind = ? ORDER BY t.name",
+    )
+    .bind(id)
+    .bind(kind)
+    .fetch_all(&db.read)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn full_nfo_fields_are_stored() {
+    let e = env(LibraryKind::Movie).await;
+    let id =
+        with_file(&e, item(e.lib, MediaKind::Movie, None, "Heat"), "Heat (1995)/Heat.mkv").await;
+    std::fs::write(
+        e.dir.path().join("media/Heat (1995)/Heat.nfo"),
+        r#"<movie><title>Heat</title><plot>Local plot</plot>
+            <ratings><rating name="imdb" max="10"><value>8.3</value><votes>712345</votes></rating>
+              <rating name="tomatometerallcritics" max="100"><value>83</value></rating></ratings>
+            <tag>heist</tag><studio>Warner Bros.</studio><studio>Regency</studio>
+            <country>United States of America</country>
+            <set><name>Michael Mann Collection</name></set>
+            <trailer>https://www.youtube.com/watch?v=0xbBLiYCIo8</trailer>
+            <lockdata>true</lockdata></movie>"#,
+    )
+    .unwrap();
+    Matcher::new(e.db.clone(), None, EventBus::default()).match_item(id).await.unwrap();
+
+    let ratings = mbl_db::repo::metadata::ratings(&e.db, id).await.unwrap();
+    let got: Vec<(&str, f64, &str)> =
+        ratings.iter().map(|r| (r.source.as_str(), r.value, r.provider.as_str())).collect();
+    assert_eq!(got, [("imdb", 8.3, "nfo"), ("rt_critics", 83.0, "nfo")]);
+    assert_eq!(tags(&e.db, id, "tag").await, ["heist"]);
+    assert_eq!(tags(&e.db, id, "studio").await, ["Regency", "Warner Bros."]);
+    assert_eq!(tags(&e.db, id, "country").await, ["United States of America"]);
+    let (trailer, locked): (Option<String>, String) =
+        sqlx::query_as("SELECT trailer_url, locked_fields FROM media_items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&e.db.read)
+            .await
+            .unwrap();
+    assert_eq!(trailer.as_deref(), Some("https://www.youtube.com/watch?v=0xbBLiYCIo8"));
+    assert!(locked.contains("\"title\"") && locked.contains("\"summary\""), "{locked}");
+    let collection: (String, String) = sqlx::query_as(
+        "SELECT c.name, c.auto_source FROM collections c
+         JOIN collection_items ci ON ci.collection_id = c.id WHERE ci.item_id = ?",
+    )
+    .bind(id)
+    .fetch_one(&e.db.read)
+    .await
+    .unwrap();
+    assert_eq!(collection, ("Michael Mann Collection".into(), "nfo".into()));
+
+    // Matching again (the NFO changed its set) moves the title to the new collection only.
+    std::fs::write(
+        e.dir.path().join("media/Heat (1995)/Heat.nfo"),
+        "<movie><title>Heat</title><set>Crime Classics</set></movie>",
+    )
+    .unwrap();
+    Matcher::new(e.db.clone(), None, EventBus::default()).match_item(id).await.unwrap();
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT c.name FROM collections c JOIN collection_items ci ON ci.collection_id = c.id
+         WHERE ci.item_id = ?",
+    )
+    .bind(id)
+    .fetch_all(&e.db.read)
+    .await
+    .unwrap();
+    assert_eq!(names, ["Crime Classics"]);
+}
+
+#[tokio::test]
+async fn nfo_modes_only_and_ignore() {
+    let e = env(LibraryKind::Movie).await;
+    let id =
+        with_file(&e, item(e.lib, MediaKind::Movie, None, "Heat"), "Heat (1995)/movie.mkv").await;
+    std::fs::write(
+        e.dir.path().join("media/Heat (1995)/movie.nfo"),
+        "<movie><title>Heat</title><plot>Local plot</plot><uniqueid type=\"tmdb\">949</uniqueid></movie>",
+    )
+    .unwrap();
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/movie/949"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(heat_details()))
+        .mount(&server)
+        .await;
+    let repo = LibrariesRepo::new(e.db.clone());
+    let matcher = Matcher::new(e.db.clone(), Some(client(&server).await), EventBus::default());
+
+    // `only`: TMDB is never asked.
+    repo.set_nfo_mode(e.lib, mbl_db::repo::metadata::NfoMode::Only).await.unwrap();
+    matcher.match_item(id).await.unwrap();
+    assert!(server.received_requests().await.unwrap().is_empty());
+    let (_, summary, _, _, _) = row(&e.db, id).await;
+    assert_eq!(summary.as_deref(), Some("Local plot"));
+
+    // `ignore`: the NFO is not read, so TMDB is searched by the file's title.
+    Mock::given(path("/search/movie"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "results": [
+            { "id": 949, "title": "Heat", "release_date": "1995-12-15" }
+        ]})))
+        .mount(&server)
+        .await;
+    repo.set_nfo_mode(e.lib, mbl_db::repo::metadata::NfoMode::Ignore).await.unwrap();
+    assert_eq!(
+        repo.get(e.lib).await.unwrap().unwrap().nfo_mode,
+        mbl_db::repo::metadata::NfoMode::Ignore
+    );
+    matcher.match_item(id).await.unwrap();
+    let (_, summary, tmdb, _, _) = row(&e.db, id).await;
+    assert_eq!(
+        (summary.as_deref(), tmdb),
+        (Some("Obsessive master thief Neil McCauley..."), Some(949))
+    );
+}
+
+#[tokio::test]
+async fn episode_and_season_nfos_win_over_tmdb_and_work_without_it() {
+    let e = env(LibraryKind::Show).await;
+    let show =
+        with_file(&e, item(e.lib, MediaKind::Show, None, "Test Show"), "Test Show/show.keep").await;
+    let mut season = item(e.lib, MediaKind::Season, Some(show), "Season 1");
+    season.idx = Some(1);
+    let mut tx = e.db.write.begin().await.unwrap();
+    let season_id = media::insert_item(&mut tx, &season, now_ms()).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut first = item(e.lib, MediaKind::Episode, Some(season_id), "Episode 1");
+    first.idx = Some(1);
+    let ep1 = with_file(&e, first, "Test Show/Season 1/Test Show S01E01-E02.mkv").await;
+    let mut second = item(e.lib, MediaKind::Episode, Some(season_id), "Episode 2");
+    second.idx = Some(2);
+    let ep2 = with_file(&e, second, "Test Show/Season 1/Test Show S01E02.mkv").await;
+    std::fs::write(
+        e.dir.path().join("media/Test Show/Season 1/season.nfo"),
+        "<season><plot>The local season.</plot></season>",
+    )
+    .unwrap();
+    // One file holding episodes 1 and 2: each episode takes its own block.
+    std::fs::write(
+        e.dir.path().join("media/Test Show/Season 1/Test Show S01E01-E02.nfo"),
+        "<episodedetails><title>Local One</title><season>1</season><episode>1</episode></episodedetails>\n\
+         <episodedetails><title>Local Two</title><season>1</season><episode>2</episode></episodedetails>",
+    )
+    .unwrap();
+    std::fs::write(
+        e.dir.path().join("media/Test Show/Season 1/Test Show S01E02.nfo"),
+        "<episodedetails><plot>Local plot two.</plot><tag>finale</tag></episodedetails>",
+    )
+    .unwrap();
+
+    // Without TMDB the local files are used on their own.
+    Matcher::new(e.db.clone(), None, EventBus::default()).match_item(show).await.unwrap();
+    let (title, _, _, _, _) = row(&e.db, ep1).await;
+    assert_eq!(title, "Local One");
+    let (_, summary, _, _, _) = row(&e.db, season_id).await;
+    assert_eq!(summary.as_deref(), Some("The local season."));
+
+    // With TMDB, local values still win field by field; TMDB fills the rest.
+    let server = MockServer::start().await;
+    Mock::given(path("/search/tv"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "results": [
+            { "id": 77, "name": "Test Show", "first_air_date": "2019-02-01" }
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 77, "name": "Test Show", "overview": "A show.", "first_air_date": "2019-02-01"
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77/season/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "overview": "TMDB season.",
+            "episodes": [
+                { "episode_number": 1, "name": "Pilot", "overview": "It begins." },
+                { "episode_number": 2, "name": "Second", "overview": "TMDB two." }
+            ]
+        })))
+        .mount(&server)
+        .await;
+    Matcher::new(e.db.clone(), Some(client(&server).await), EventBus::default())
+        .match_item(show)
+        .await
+        .unwrap();
+    let (title, summary, _, _, _) = row(&e.db, ep1).await;
+    assert_eq!((title.as_str(), summary.as_deref()), ("Local One", Some("It begins.")));
+    let (title, summary, _, _, _) = row(&e.db, ep2).await;
+    assert_eq!((title.as_str(), summary.as_deref()), ("Second", Some("Local plot two.")));
+    assert_eq!(tags(&e.db, ep2, "tag").await, ["finale"]);
+    let (_, summary, _, _, _) = row(&e.db, season_id).await;
+    assert_eq!(summary.as_deref(), Some("The local season."));
+}

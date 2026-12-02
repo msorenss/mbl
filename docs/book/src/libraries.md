@@ -54,10 +54,39 @@ both files as versions.
 ## Metadata and age ratings
 
 Films and shows are matched against TMDB (an API key under **Server
-settings**). A Kodi-style `.nfo` file next to the media wins over TMDB for the
-fields it has: `<stem>.nfo` or `movie.nfo` for a film, `tvshow.nfo` in the show
-folder (or one or two levels above an episode). TMDB fills the rest. Fields an
-administrator edited under **Edit metadata** are locked and never overwritten.
+settings**). Fields an administrator edited under **Edit metadata** are locked
+and never overwritten.
+
+### Local NFO files
+
+Kodi, Jellyfin, Emby and tinyMediaManager write `.nfo` files next to the media.
+MBL reads them and their values win over TMDB field by field; TMDB fills the
+rest. Where MBL looks:
+
+| Title | File |
+|---|---|
+| Film | `<file name>.nfo` or `movie.nfo` in the film's folder |
+| Show | `tvshow.nfo` in the show folder (or one or two levels above an episode) |
+| Season | `season.nfo` in the season folder |
+| Episode | `<file name>.nfo` (`<episodedetails>`); a file holding several episodes has one block per episode, matched on `<season>` and `<episode>` |
+
+MBL reads the title, original title, plot, tagline, year and dates, age rating
+(`<mpaa>`, `<certification>`), the main `<rating>` and every source in
+`<ratings>` (IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, …), genres, tags,
+every studio, countries, the collection (`<set>`), a trailer (`http(s)` links,
+and Kodi's YouTube plugin links as YouTube links), cast and crew, the IDs in
+`<uniqueid>`, and poster and fanart addresses (only `https`). With
+`<lockdata>true</lockdata>` every field the file sets is locked, as if an
+administrator had edited it. An `.nfo` that is only an IMDb or TMDB link gives
+the title's ID. Files larger than 1 MiB are skipped, and entities and DTDs in
+the XML are never expanded.
+
+Each library chooses how its NFO files are used (**Libraries → Edit → Local NFO
+files**): *Use them first* (the default), *Use only them*, which never asks
+TMDB (for people who keep their metadata in tinyMediaManager or Kodi), or
+*Ignore them*. Changing it refreshes the library's metadata. When a scan finds
+an `.nfo` newer than a title's metadata, that title is matched again. MBL does
+not write NFO files.
 
 Each film and show gets an **age rating**, which is what the age limits on
 profiles check. It comes from the NFO's `<mpaa>` or `<certification>` (Kodi

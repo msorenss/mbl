@@ -14,7 +14,9 @@ use mbl_db::repo::metadata::PersonCredit;
 
 pub use matcher::{normalize_title, score};
 pub use musicbrainz::{MbArtist, MbRelease, MbReleaseDetails, MbTrack, MusicBrainzClient};
-pub use nfo::{LocalArtwork, find_local_artwork, parse_nfo, parse_nfo_for};
+pub use nfo::{
+    LocalArtwork, find_local_artwork, parse_episode_nfo, parse_nfo, parse_nfo_for, trailer_link,
+};
 pub use opensubtitles::{
     DownloadedSubtitle, OpenSubtitlesClient, SubtitleCandidate, SubtitleQuery,
 };
@@ -44,6 +46,37 @@ pub struct MetadataBundle {
     pub tmdb_id: Option<i64>,
     pub tvdb_id: Option<i64>,
     pub imdb_id: Option<String>,
+    /// Free tags (NFO `<tag>`).
+    pub tags: Vec<String>,
+    /// Every studio or network; `studio` is the first.
+    pub studios: Vec<String>,
+    pub countries: Vec<String>,
+    /// The collection the title belongs to (NFO `<set>`, TMDB `belongs_to_collection`).
+    pub collection: Option<CollectionRef>,
+    /// A trailer page (YouTube/Vimeo) or file.
+    pub trailer: Option<String>,
+    /// Ratings from named sources (NFO `<ratings>`, later MDBList).
+    pub ratings: Vec<SourceRating>,
+    /// Fields this agent asks to lock (an NFO with `<lockdata>true</lockdata>`).
+    pub lock: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CollectionRef {
+    pub name: String,
+    pub overview: Option<String>,
+    pub tmdb_id: Option<i64>,
+}
+
+/// One source's rating: `source` is `imdb`, `tmdb`, `trakt`, `letterboxd`, `rt_critics`,
+/// `rt_audience`, `metacritic`, `metacritic_user` or `nfo:<name>`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceRating {
+    pub source: String,
+    pub value: f64,
+    pub max: f64,
+    pub votes: Option<i64>,
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +124,44 @@ impl MetadataBundle {
             tmdb_id: self.tmdb_id.or(other.tmdb_id),
             tvdb_id: self.tvdb_id.or(other.tvdb_id),
             imdb_id: self.imdb_id.or(other.imdb_id),
+            tags: pick(self.tags, other.tags),
+            studios: pick(self.studios, other.studios),
+            countries: pick(self.countries, other.countries),
+            collection: self.collection.or(other.collection),
+            trailer: self.trailer.or(other.trailer),
+            ratings: {
+                let mut all = self.ratings;
+                for r in other.ratings {
+                    if !all.iter().any(|a| a.source == r.source) {
+                        all.push(r);
+                    }
+                }
+                all
+            },
+            lock: self.lock,
         }
+    }
+
+    /// The metadata fields this bundle sets (names as in `locked_fields`).
+    pub fn set_fields(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut add = |set: bool, name: &str| {
+            if set {
+                out.push(name.to_string());
+            }
+        };
+        add(self.title.is_some(), "title");
+        add(self.original_title.is_some(), "original_title");
+        add(self.summary.is_some(), "summary");
+        add(self.tagline.is_some(), "tagline");
+        add(self.year.is_some(), "year");
+        add(self.release_date.is_some(), "originally_available_at");
+        add(self.content_rating.is_some(), "content_rating");
+        add(self.studio.is_some(), "studio");
+        add(self.rating.is_some(), "rating");
+        add(!self.genres.is_empty(), "genres");
+        add(!self.tags.is_empty(), "tags");
+        out
     }
 }
 

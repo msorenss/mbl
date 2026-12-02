@@ -14,6 +14,7 @@ import { formatRelativeTime } from "../utils/time";
 
 type LibraryDto = components["schemas"]["LibraryDto"];
 type LibraryKind = components["schemas"]["LibraryKind"];
+type NfoMode = components["schemas"]["NfoMode"];
 
 function LibraryMediaPreview(props: { libraryId: number }) {
   const { t } = useI18n();
@@ -81,6 +82,7 @@ export function Libraries() {
   const [newLibName, setNewLibName] = createSignal("");
   const [newLibKind, setNewLibKind] = createSignal<LibraryKind>("movie");
   const [selectedPaths, setSelectedPaths] = createSignal<string[]>([]);
+  const [nfoMode, setNfoMode] = createSignal<NfoMode>("prefer");
   const [isCreating, setIsCreating] = createSignal(false);
   const [formError, setFormError] = createSignal("");
   let dialogTrigger: HTMLElement | undefined;
@@ -149,7 +151,7 @@ export function Libraries() {
             })
           : await client.PATCH("/api/v1/libraries/{id}", {
               params: { path: { id: editId } },
-              body: { name: newLibName().trim(), paths: selectedPaths() },
+              body: { name: newLibName().trim(), paths: selectedPaths(), nfoMode: nfoMode() },
             });
 
       if (data && !error) {
@@ -197,6 +199,7 @@ export function Libraries() {
     setNewLibName(library.name);
     setNewLibKind(library.kind);
     setSelectedPaths([...library.paths]);
+    setNfoMode(library.nfoMode ?? "prefer");
     setShowAddModal(true);
     setFormError("");
   };
@@ -592,6 +595,48 @@ export function Libraries() {
                 <option value="other">Other / Mixed</option>
               </select>
             </div>
+
+            <Show when={editingId() !== null}>
+              <div>
+                <label
+                  for="lib-nfo"
+                  style={{
+                    display: "block",
+                    "margin-bottom": "6px",
+                    "font-size": "13px",
+                    "font-weight": "600",
+                  }}
+                >
+                  Local NFO files
+                </label>
+                <select
+                  id="lib-nfo"
+                  value={nfoMode()}
+                  onChange={(e) => setNfoMode(e.currentTarget.value as NfoMode)}
+                  aria-describedby="lib-nfo-help"
+                  style={{
+                    width: "100%",
+                    padding: "9px 12px",
+                    background: "var(--bg-base)",
+                    border: "1px solid var(--border)",
+                    "border-radius": "var(--radius-sm)",
+                    color: "var(--text-primary)",
+                    "font-size": "14px",
+                  }}
+                >
+                  <option value="prefer">Use them first, TMDB fills the gaps</option>
+                  <option value="only">Use only them (no online lookups)</option>
+                  <option value="ignore">Ignore them</option>
+                </select>
+                <p
+                  id="lib-nfo-help"
+                  style={{ margin: "6px 0 0", "font-size": "12px", color: "var(--text-secondary)" }}
+                >
+                  Kodi, Jellyfin and tinyMediaManager write .nfo files next to the media. Changing
+                  this refreshes the library's metadata.
+                </p>
+              </div>
+            </Show>
 
             <LibraryFolderPicker
               paths={selectedPaths()}

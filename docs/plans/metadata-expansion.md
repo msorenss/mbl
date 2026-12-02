@@ -1,6 +1,6 @@
 # Plan: richer metadata (ratings, full NFO, local artwork, more TMDB fields)
 
-Status: decided 2026-12-01 (see §7). Phase 1 is done; it ships in 1.5.0 (no separate 1.4.6, the user's decision 2026-12-01). Phases 2–5 are for 1.5.0.
+Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phase 2 is done (2026-12-02, unreleased); phases 3–5 follow.
 
 ## 1. What exists today (audit)
 
@@ -27,7 +27,7 @@ Status: decided 2026-12-01 (see §7). Phase 1 is done; it ships in 1.5.0 (no sep
 - `store()` writes `content_rating` unless the field is locked. Episodes and seasons inherit the show's rating where they have none of their own.
 - Consequence: after the next metadata refresh, some titles **disappear** for limited profiles. That is the purpose, but it goes in the CHANGELOG. To fill existing libraries, an administrator presses **Refresh TMDB**. No migration is needed.
 
-## 3. Phase 2 — full Kodi/Jellyfin NFO
+## 3. Phase 2 — full Kodi/Jellyfin NFO (done 2026-12-02)
 
 - Root elements: `<movie>`, `<tvshow>`, `<season>` (`season.nfo` in the season folder) and `<episodedetails>`. Several `<episodedetails>` in one file belong to multi-episode files and are matched on `<season>`/`<episode>`.
 - New fields: `<ratings><rating name="imdb|tomatometer|metacritic|themoviedb|trakt" max="10" default="true"><value/><votes/></rating></ratings>` (stored in the new rating table, see §5), `<userrating>`, `<tag>` (tag kind `tag`), `<set><name/><overview/></set>` (creates or joins a collection), every `<studio>`, `<country>`, `<trailer>` (only `http(s)` and `plugin://…youtube…?video_id=` are converted to a YouTube link), `<runtime>`, `<dateadded>`, `<thumb aspect="poster|banner|clearlogo|landscape">` and `<fanart><thumb>` URLs (only `https` is downloaded, through the existing artwork fetch), and `<lockdata>true</lockdata>`, which locks every field the NFO sets.

@@ -30,6 +30,9 @@ pub struct LibraryDto {
     pub created_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_scanned_at: Option<i64>,
+    /// How local NFO files are used: `prefer` (NFO first, TMDB fills gaps), `only` (no online
+    /// lookups) or `ignore`.
+    pub nfo_mode: mbl_db::repo::metadata::NfoMode,
 }
 
 impl From<Library> for LibraryDto {
@@ -41,6 +44,7 @@ impl From<Library> for LibraryDto {
             paths: l.paths,
             created_at: l.created_at,
             last_scanned_at: l.last_scanned_at,
+            nfo_mode: l.nfo_mode,
         }
     }
 }
@@ -58,6 +62,8 @@ pub struct CreateLibraryRequest {
 pub struct UpdateLibraryRequest {
     pub name: Option<String>,
     pub paths: Option<Vec<String>>,
+    /// Changing it queues a metadata refresh of the whole library.
+    pub nfo_mode: Option<mbl_db::repo::metadata::NfoMode>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -112,7 +118,7 @@ async fn update(
     Path(id): Path<LibraryId>,
     Json(req): Json<UpdateLibraryRequest>,
 ) -> Result<Json<LibraryDto>, ApiError> {
-    let patch = UpdateLibrary { name: req.name, paths: req.paths };
+    let patch = UpdateLibrary { name: req.name, paths: req.paths, nfo_mode: req.nfo_mode };
     Ok(Json(state.services.libraries.update(&auth.actor, id, patch).await?.into()))
 }
 

@@ -1,6 +1,6 @@
 //! Reading and writing item metadata (matching results, people, tags, artwork URLs).
 
-use mbl_core::{ItemId, LibraryId, MediaKind, Result};
+use mbl_core::{Error, ItemId, LibraryId, MediaKind, Result};
 use sqlx::SqliteConnection;
 
 use crate::Db;
@@ -458,4 +458,233 @@ pub async fn replace_artwork_urls(
         .await?;
     }
     Ok(())
+}
+
+/// A rating from one source, as stored in `item_ratings`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRating {
+    /// `imdb`, `tmdb`, `trakt`, `letterboxd`, `rt_critics`, `rt_audience`, `metacritic`,
+    /// `metacritic_user` or `nfo:<name>`.
+    pub source: String,
+    pub value: f64,
+    pub max: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub votes: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Who delivered it (`nfo`, `mdblist`, ...).
+    pub provider: String,
+}
+
+/// Replaces the ratings one provider gave for an item.
+pub async fn replace_ratings(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    provider: &str,
+    ratings: &[ItemRating],
+    now: i64,
+) -> Result<()> {
+    sqlx::query("DELETE FROM item_ratings WHERE item_id = ? AND provider = ?")
+        .bind(item)
+        .bind(provider)
+        .execute(&mut *conn)
+        .await?;
+    for r in ratings {
+        sqlx::query(
+            "INSERT INTO item_ratings (item_id, source, value, max, votes, url, provider, fetched_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(item_id, source) DO UPDATE SET value = excluded.value, max = excluded.max,
+               votes = excluded.votes, url = excluded.url, provider = excluded.provider,
+               fetched_at = excluded.fetched_at",
+        )
+        .bind(item)
+        .bind(&r.source)
+        .bind(r.value)
+        .bind(r.max)
+        .bind(r.votes)
+        .bind(&r.url)
+        .bind(provider)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// An item's ratings from every source.
+pub async fn ratings(db: &Db, item: ItemId) -> Result<Vec<ItemRating>> {
+    type Row = (String, f64, f64, Option<i64>, Option<String>, String);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT source, value, max, votes, url, provider FROM item_ratings WHERE item_id = ?
+         ORDER BY CASE source WHEN 'imdb' THEN 0 WHEN 'rt_critics' THEN 1 WHEN 'rt_audience' THEN 2
+           WHEN 'metacritic' THEN 3 WHEN 'tmdb' THEN 4 WHEN 'trakt' THEN 5 ELSE 6 END, source",
+    )
+    .bind(item)
+    .fetch_all(&db.read)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(source, value, max, votes, url, provider)| ItemRating {
+            source,
+            value,
+            max,
+            votes,
+            url,
+            provider,
+        })
+        .collect())
+}
+
+/// Sets (or, with `None`, keeps) the trailer link.
+pub async fn set_trailer(conn: &mut SqliteConnection, item: ItemId, url: &str) -> Result<()> {
+    sqlx::query("UPDATE media_items SET trailer_url = ? WHERE id = ?")
+        .bind(url)
+        .bind(item)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Puts an item in the collection MBL keeps for `(source, name)`, creating it when needed,
+/// and takes it out of other collections from the same source.
+pub async fn join_auto_collection(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    source: &str,
+    name: &str,
+    overview: Option<&str>,
+    tmdb_id: Option<i64>,
+    now: i64,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO collections (name, overview, auto_source, tmdb_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(auto_source, name) WHERE auto_source IS NOT NULL DO UPDATE SET
+           overview = COALESCE(excluded.overview, collections.overview),
+           tmdb_id = COALESCE(excluded.tmdb_id, collections.tmdb_id),
+           updated_at = excluded.updated_at",
+    )
+    .bind(name)
+    .bind(overview)
+    .bind(source)
+    .bind(tmdb_id)
+    .bind(now)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    let id: i64 =
+        sqlx::query_scalar("SELECT id FROM collections WHERE auto_source = ? AND name = ?")
+            .bind(source)
+            .bind(name)
+            .fetch_one(&mut *conn)
+            .await?;
+    sqlx::query(
+        "DELETE FROM collection_items WHERE item_id = ? AND collection_id != ?
+           AND collection_id IN (SELECT id FROM collections WHERE auto_source = ?)",
+    )
+    .bind(item)
+    .bind(id)
+    .bind(source)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT OR IGNORE INTO collection_items (collection_id, item_id, sort_order)
+         VALUES (?, ?, (SELECT COUNT(*) FROM collection_items WHERE collection_id = ?))",
+    )
+    .bind(id)
+    .bind(item)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Adds fields to an item's locked list (an NFO with `<lockdata>true</lockdata>`).
+pub async fn add_locks(conn: &mut SqliteConnection, item: ItemId, fields: &[String]) -> Result<()> {
+    if fields.is_empty() {
+        return Ok(());
+    }
+    let current: String = sqlx::query_scalar("SELECT locked_fields FROM media_items WHERE id = ?")
+        .bind(item)
+        .fetch_one(&mut *conn)
+        .await?;
+    let mut locked: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
+    for f in fields {
+        if !locked.contains(f) {
+            locked.push(f.clone());
+        }
+    }
+    sqlx::query("UPDATE media_items SET locked_fields = ? WHERE id = ?")
+        .bind(serde_json::to_string(&locked).map_err(Error::internal)?)
+        .bind(item)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// How a library uses local NFO files: `prefer` (NFO first, online sources fill gaps),
+/// `only` (no online lookups) or `ignore`.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum NfoMode {
+    #[default]
+    Prefer,
+    Only,
+    Ignore,
+}
+
+/// The NFO mode of the library an item belongs to.
+pub async fn nfo_mode(db: &Db, item: ItemId) -> Result<NfoMode> {
+    let settings: Option<String> = sqlx::query_scalar(
+        "SELECT l.settings FROM libraries l JOIN media_items m ON m.library_id = l.id WHERE m.id = ?",
+    )
+    .bind(item)
+    .fetch_optional(&db.read)
+    .await?;
+    Ok(settings
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| serde_json::from_value(v.get("nfoMode")?.clone()).ok())
+        .unwrap_or_default())
+}
+
+/// When metadata was last stored for an item (ms).
+pub async fn refreshed_at(db: &Db, item: ItemId) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar("SELECT metadata_refreshed_at FROM media_items WHERE id = ?")
+        .bind(item)
+        .fetch_optional(&db.read)
+        .await?
+        .flatten())
+}
+
+/// Every media file of a library with its top-level item and when that item's metadata was
+/// last stored: `(item, refreshed_at, path)`.
+pub async fn files_by_top_item(
+    db: &Db,
+    library: LibraryId,
+) -> Result<Vec<(ItemId, Option<i64>, String)>> {
+    let rows: Vec<(i64, Option<i64>, String)> = sqlx::query_as(
+        "WITH RECURSIVE tree(top, id) AS (
+             SELECT id, id FROM media_items WHERE library_id = ? AND parent_id IS NULL
+             UNION ALL SELECT t.top, m.id FROM media_items m JOIN tree t ON m.parent_id = t.id)
+         SELECT t.top, top.metadata_refreshed_at, p.path FROM tree t
+         JOIN media_items top ON top.id = t.top
+         JOIN item_versions iv ON iv.item_id = t.id
+         JOIN media_parts p ON p.version_id = iv.version_id
+         ORDER BY t.top",
+    )
+    .bind(library)
+    .fetch_all(&db.read)
+    .await?;
+    Ok(rows.into_iter().map(|(top, at, path)| (ItemId(top), at, path)).collect())
 }

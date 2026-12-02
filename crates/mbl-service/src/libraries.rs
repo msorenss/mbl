@@ -18,6 +18,7 @@ pub struct CreateLibrary {
 pub struct UpdateLibrary {
     pub name: Option<String>,
     pub paths: Option<Vec<String>>,
+    pub nfo_mode: Option<mbl_db::repo::metadata::NfoMode>,
 }
 
 #[derive(Debug, Clone)]
@@ -105,6 +106,19 @@ impl LibraryService {
         }
         if let Some(roots) = roots {
             self.repo.replace_paths(id, &roots).await?;
+        }
+        if let Some(mode) = patch.nfo_mode
+            && mode != existing.nfo_mode
+        {
+            self.repo.set_nfo_mode(id, mode).await?;
+            // The new mode applies to every title on the next match.
+            self.jobs
+                .enqueue(
+                    kinds::METADATA_REFRESH,
+                    &serde_json::json!({ "libraryId": id }),
+                    Priority::Normal,
+                )
+                .await?;
         }
         self.repo.get(id).await?.ok_or(Error::NotFound)
     }

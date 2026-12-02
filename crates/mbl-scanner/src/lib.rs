@@ -324,6 +324,16 @@ impl Scanner {
                         .unwrap_or_default();
                 to_match.extend(missing);
             }
+            // Items whose NFO files changed since their metadata was stored.
+            if !library.paths.iter().any(|p| p.starts_with("mblnode://")) {
+                let files = mbl_db::repo::metadata::files_by_top_item(&self.db, library_id)
+                    .await
+                    .unwrap_or_default();
+                let changed = tokio::task::spawn_blocking(move || changed_nfo_items(&files))
+                    .await
+                    .unwrap_or_default();
+                to_match.extend(changed);
+            }
             for id in to_match {
                 jobs.enqueue(MATCH_JOB, &json!({ "itemId": id }), Priority::Normal).await?;
             }
@@ -642,5 +652,70 @@ impl JobHandler for ScanHandler {
             return Err(Error::Unavailable("MBL cannot read any folders in this library".into()));
         }
         Ok(())
+    }
+}
+
+/// Top-level items with an NFO newer than their stored metadata: `<stem>.nfo` and `movie.nfo`
+/// next to a file, `season.nfo` in its folder and `tvshow.nfo` up to two folders above.
+fn changed_nfo_items(files: &[(ItemId, Option<i64>, String)]) -> Vec<ItemId> {
+    use std::path::Path;
+    let mut seen: HashMap<std::path::PathBuf, Option<i64>> = HashMap::new();
+    let mut mtime = |path: std::path::PathBuf| -> Option<i64> {
+        *seen.entry(path).or_insert_with_key(|p| {
+            let modified = std::fs::metadata(p).ok()?.modified().ok()?;
+            let ms = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+            i64::try_from(ms).ok()
+        })
+    };
+    let mut changed: Vec<ItemId> = Vec::new();
+    for (item, refreshed, path) in files {
+        let Some(refreshed) = refreshed else { continue };
+        if changed.last() == Some(item) {
+            continue;
+        }
+        let file = Path::new(path);
+        let Some(dir) = file.parent() else { continue };
+        let mut candidates =
+            vec![file.with_extension("nfo"), dir.join("movie.nfo"), dir.join("season.nfo")];
+        candidates.extend(dir.ancestors().take(3).map(|d| d.join("tvshow.nfo")));
+        if candidates.into_iter().filter_map(&mut mtime).any(|m| m > *refreshed) {
+            changed.push(*item);
+        }
+    }
+    changed
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod nfo_change_tests {
+    use super::*;
+
+    #[test]
+    fn items_with_newer_nfo_files_are_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("Show/Season 1");
+        std::fs::create_dir_all(&show).unwrap();
+        let movie = dir.path().join("Heat (1995)");
+        std::fs::create_dir_all(&movie).unwrap();
+        let ep = show.join("Show S01E01.mkv");
+        let film = movie.join("Heat.mkv");
+        for f in [&ep, &film] {
+            std::fs::write(f, b"x").unwrap();
+        }
+        std::fs::write(dir.path().join("Show/tvshow.nfo"), "<tvshow/>").unwrap();
+        std::fs::write(movie.join("Heat.nfo"), "<movie/>").unwrap();
+        let now = mbl_core::time::now_ms();
+        let files = |show_at: i64, movie_at: Option<i64>| {
+            vec![
+                (ItemId(1), Some(show_at), ep.to_string_lossy().into_owned()),
+                (ItemId(2), movie_at, film.to_string_lossy().into_owned()),
+            ]
+        };
+        // Stored before the NFO files were written: both changed. Never matched: skipped.
+        assert_eq!(
+            changed_nfo_items(&files(now - 60_000, Some(now - 60_000))),
+            [ItemId(1), ItemId(2)]
+        );
+        assert_eq!(changed_nfo_items(&files(now + 60_000, None)), Vec::<ItemId>::new());
     }
 }

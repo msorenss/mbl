@@ -573,6 +573,15 @@ pub struct ItemDetail {
     pub needs_review: bool,
     pub added_at: i64,
     pub genres: Vec<String>,
+    /// Free tags (NFO `<tag>`).
+    pub tags: Vec<String>,
+    /// Every studio or network.
+    pub studios: Vec<String>,
+    pub countries: Vec<String>,
+    /// Ratings from named sources (NFO, MDBList); `rating` stays the main one.
+    pub ratings: Vec<super::metadata::ItemRating>,
+    /// A trailer page (YouTube/Vimeo).
+    pub trailer_url: Option<String>,
     pub people: Vec<Credit>,
     pub artwork: Vec<ArtworkInfo>,
     pub versions: Vec<Version>,
@@ -681,6 +690,24 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
     )
     .fetch_all(&db.read)
     .await?;
+
+    let tags_of = |kind: &'static str| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id
+             WHERE it.item_id = ? AND t.kind = ? ORDER BY t.name",
+        )
+        .bind(id)
+        .bind(kind)
+        .fetch_all(&db.read)
+    };
+    let (tags, studios, countries) =
+        (tags_of("tag").await?, tags_of("studio").await?, tags_of("country").await?);
+    let ratings = super::metadata::ratings(db, id).await?;
+    let trailer_url: Option<String> =
+        sqlx::query_scalar("SELECT trailer_url FROM media_items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&db.read)
+            .await?;
 
     let people = sqlx::query_as!(
         Credit,
@@ -802,6 +829,11 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         needs_review: i.needs_review,
         added_at: i.added_at,
         genres,
+        tags,
+        studios,
+        countries,
+        ratings,
+        trailer_url,
         people,
         artwork,
         versions,

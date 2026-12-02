@@ -5457,6 +5457,7 @@ export interface components {
             addedAt: number;
             artwork: components["schemas"]["ArtworkInfo"][];
             contentRating?: string | null;
+            countries: string[];
             /** Format: int64 */
             durationMs?: number | null;
             genres: string[];
@@ -5475,12 +5476,20 @@ export interface components {
             people: components["schemas"]["Credit"][];
             /** Format: double */
             rating?: number | null;
+            /** @description Ratings from named sources (NFO, MDBList); `rating` stays the main one. */
+            ratings: components["schemas"]["ItemRating"][];
             studio?: string | null;
+            /** @description Every studio or network. */
+            studios: string[];
             summary?: string | null;
             tagline?: string | null;
+            /** @description Free tags (NFO `<tag>`). */
+            tags: string[];
             title: string;
             /** Format: int64 */
             tmdbId?: number | null;
+            /** @description A trailer page (YouTube/Vimeo). */
+            trailerUrl?: string | null;
             versions: components["schemas"]["Version"][];
             watch: components["schemas"]["WatchState"];
             /** Format: int64 */
@@ -5517,6 +5526,23 @@ export interface components {
             tmdbId?: number | null;
             /** Format: int64 */
             year?: number | null;
+        };
+        /** @description A rating from one source, as stored in `item_ratings`. */
+        ItemRating: {
+            /** Format: double */
+            max: number;
+            /** @description Who delivered it (`nfo`, `mdblist`, ...). */
+            provider: string;
+            /**
+             * @description `imdb`, `tmdb`, `trakt`, `letterboxd`, `rt_critics`, `rt_audience`, `metacritic`,
+             *     `metacritic_user` or `nfo:<name>`.
+             */
+            source: string;
+            url?: string | null;
+            /** Format: double */
+            value: number;
+            /** Format: int64 */
+            votes?: number | null;
         };
         /** @description Compact item for grids and rows. */
         ItemSummary: {
@@ -5585,6 +5611,11 @@ export interface components {
             /** Format: int64 */
             lastScannedAt?: number | null;
             name: string;
+            /**
+             * @description How local NFO files are used: `prefer` (NFO first, TMDB fills gaps), `only` (no online
+             *     lookups) or `ignore`.
+             */
+            nfoMode: components["schemas"]["NfoMode"];
             paths: string[];
         };
         /** Format: int64 */
@@ -6050,6 +6081,12 @@ export interface components {
              */
             startMs: number;
         };
+        /**
+         * @description How a library uses local NFO files: `prefer` (NFO first, online sources fill gaps),
+         *     `only` (no online lookups) or `ignore`.
+         * @enum {string}
+         */
+        NfoMode: "prefer" | "only" | "ignore";
         /** @description Node capabilities reported during pairing and health checks. */
         NodeCapabilities: {
             gpuVendor?: string | null;
@@ -7741,6 +7778,7 @@ export interface components {
         };
         UpdateLibraryRequest: {
             name?: string | null;
+            nfoMode?: components["schemas"]["NfoMode"] | null;
             paths?: string[] | null;
         };
         UpdateMaintenanceSettings: {

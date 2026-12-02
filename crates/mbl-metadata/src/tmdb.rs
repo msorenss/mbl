@@ -579,6 +579,18 @@ impl Details {
             };
             people.push(p.credit(role));
         }
+        let studios: Vec<String> = self
+            .production_companies
+            .into_iter()
+            .chain(self.networks)
+            .map(|n| n.name)
+            .filter(|n| !n.is_empty())
+            .fold(Vec::new(), |mut all, n| {
+                if !all.contains(&n) {
+                    all.push(n);
+                }
+                all
+            });
         MetadataBundle {
             title: non_empty(self.title.or(self.name)),
             original_title: non_empty(self.original_title.or(self.original_name)),
@@ -588,12 +600,8 @@ impl Details {
             release_date: date,
             rating: self.vote_average.filter(|r| *r > 0.0),
             content_rating,
-            studio: self
-                .production_companies
-                .into_iter()
-                .chain(self.networks)
-                .map(|n| n.name)
-                .find(|n| !n.is_empty()),
+            studio: studios.first().cloned(),
+            studios,
             genres: self.genres.into_iter().map(|g| g.name).filter(|g| !g.is_empty()).collect(),
             people,
             posters: image(self.poster_path).into_iter().collect(),
@@ -601,6 +609,7 @@ impl Details {
             tmdb_id: Some(id),
             tvdb_id: self.external_ids.tvdb_id,
             imdb_id: non_empty(self.imdb_id.or(self.external_ids.imdb_id)),
+            ..Default::default()
         }
     }
 }

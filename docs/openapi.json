@@ -15642,6 +15642,10 @@
           "needsReview",
           "addedAt",
           "genres",
+          "tags",
+          "studios",
+          "countries",
+          "ratings",
           "people",
           "artwork",
           "versions",
@@ -15663,6 +15667,12 @@
               "string",
               "null"
             ]
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "durationMs": {
             "type": [
@@ -15744,11 +15754,25 @@
             ],
             "format": "double"
           },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemRating"
+            },
+            "description": "Ratings from named sources (NFO, MDBList); `rating` stays the main one."
+          },
           "studio": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every studio or network."
           },
           "summary": {
             "type": [
@@ -15762,6 +15786,13 @@
               "null"
             ]
           },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Free tags (NFO `<tag>`)."
+          },
           "title": {
             "type": "string"
           },
@@ -15771,6 +15802,13 @@
               "null"
             ],
             "format": "int64"
+          },
+          "trailerUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A trailer page (YouTube/Vimeo)."
           },
           "versions": {
             "type": "array",
@@ -15902,6 +15940,47 @@
             "format": "int64"
           },
           "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "ItemRating": {
+        "type": "object",
+        "description": "A rating from one source, as stored in `item_ratings`.",
+        "required": [
+          "source",
+          "value",
+          "max",
+          "provider"
+        ],
+        "properties": {
+          "max": {
+            "type": "number",
+            "format": "double"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Who delivered it (`nfo`, `mdblist`, ...)."
+          },
+          "source": {
+            "type": "string",
+            "description": "`imdb`, `tmdb`, `trakt`, `letterboxd`, `rt_critics`, `rt_audience`, `metacritic`,\n`metacritic_user` or `nfo:<name>`."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          },
+          "votes": {
             "type": [
               "integer",
               "null"
@@ -16144,7 +16223,8 @@
           "name",
           "kind",
           "paths",
-          "createdAt"
+          "createdAt",
+          "nfoMode"
         ],
         "properties": {
           "createdAt": {
@@ -16166,6 +16246,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "nfoMode": {
+            "$ref": "#/components/schemas/NfoMode",
+            "description": "How local NFO files are used: `prefer` (NFO first, TMDB fills gaps), `only` (no online\nlookups) or `ignore`."
           },
           "paths": {
             "type": "array",
@@ -17622,6 +17706,15 @@
             "description": "Saved position to resume from, 0 to start from the beginning."
           }
         }
+      },
+      "NfoMode": {
+        "type": "string",
+        "description": "How a library uses local NFO files: `prefer` (NFO first, online sources fill gaps),\n`only` (no online lookups) or `ignore`.",
+        "enum": [
+          "prefer",
+          "only",
+          "ignore"
+        ]
       },
       "NodeCapabilities": {
         "type": "object",
@@ -23638,6 +23731,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "nfoMode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NfoMode",
+                "description": "Changing it queues a metadata refresh of the whole library."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "paths": {

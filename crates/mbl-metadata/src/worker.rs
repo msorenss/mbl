@@ -6,11 +6,11 @@ use async_trait::async_trait;
 use mbl_core::events::{Event, EventBus};
 use mbl_core::{Error, ItemId, LibraryId, MediaKind, Result, time::now_ms};
 use mbl_db::Db;
-use mbl_db::repo::metadata::{self, MatchTarget, MetadataUpdate, PersonCredit};
+use mbl_db::repo::metadata::{self, MatchTarget, MetadataUpdate, NfoMode, PersonCredit};
 use mbl_jobs::{JobCtx, JobHandler, JobQueue, Priority, kinds};
 use serde_json::json;
 
-use crate::nfo::{find_local_artwork, read_first_nfo};
+use crate::nfo::{find_local_artwork, read_first_nfo, read_nfo_text};
 use crate::{Candidate, MetadataBundle, TmdbClient, score};
 
 use std::sync::Arc;
@@ -90,27 +90,36 @@ impl Matcher {
     /// Match one top-level item (movie or show) and store the result.
     pub async fn match_item(&self, id: ItemId) -> Result<()> {
         let target = metadata::match_target(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let mode = metadata::nfo_mode(&self.db, id).await?;
         match target.kind {
-            MediaKind::Movie => self.match_movie(&target).await,
-            MediaKind::Show => self.match_show(&target).await,
+            MediaKind::Movie => self.match_movie(&target, mode).await,
+            MediaKind::Show => self.match_show(&target, mode).await,
             // Music metadata (MusicBrainz) arrives in M7.1.
             _ => Ok(()),
         }
     }
 
-    async fn local(&self, id: ItemId, show: bool) -> Result<MetadataBundle> {
+    async fn local(&self, id: ItemId, show: bool, mode: NfoMode) -> Result<MetadataBundle> {
         let Some(file) = metadata::first_file(&self.db, id).await? else {
             return Ok(MetadataBundle::default());
         };
         let country = self.certification_country().await;
-        tokio::task::spawn_blocking(move || local_metadata(Path::new(&file), show, &country))
-            .await
-            .map_err(Error::internal)
+        let read_nfo = mode != NfoMode::Ignore;
+        tokio::task::spawn_blocking(move || {
+            local_metadata(Path::new(&file), show, &country, read_nfo)
+        })
+        .await
+        .map_err(Error::internal)
     }
 
-    async fn match_movie(&self, t: &MatchTarget) -> Result<()> {
-        let local = self.local(t.id, false).await?;
-        let tmdb = self.get_tmdb().await;
+    /// TMDB, unless the library uses only its NFO files.
+    async fn online(&self, mode: NfoMode) -> Option<TmdbClient> {
+        if mode == NfoMode::Only { None } else { self.get_tmdb().await }
+    }
+
+    async fn match_movie(&self, t: &MatchTarget, mode: NfoMode) -> Result<()> {
+        let local = self.local(t.id, false, mode).await?;
+        let tmdb = self.online(mode).await;
         let (online, confidence) = match &tmdb {
             None => (MetadataBundle::default(), None),
             Some(c) => match local.tmdb_id.or(t.tmdb_id) {
@@ -129,11 +138,12 @@ impl Matcher {
         self.store(t, local.or(online), confidence).await
     }
 
-    async fn match_show(&self, t: &MatchTarget) -> Result<()> {
-        let local = self.local(t.id, true).await?;
-        let tmdb = self.get_tmdb().await;
+    async fn match_show(&self, t: &MatchTarget, mode: NfoMode) -> Result<()> {
+        let local = self.local(t.id, true, mode).await?;
+        let tmdb = self.online(mode).await;
         let Some(client) = tmdb.as_ref() else {
-            return self.store(t, local, None).await;
+            self.store(t, local, None).await?;
+            return self.match_episodes(None, t.id, None, mode).await;
         };
         let (online, confidence) = match local.tmdb_id.or(t.tmdb_id) {
             Some(id) => (client.tv(id).await?, Some(1.0)),
@@ -149,25 +159,59 @@ impl Matcher {
         };
         let tmdb_id = online.tmdb_id;
         self.store(t, local.or(online), confidence).await?;
-        if let Some(tv_id) = tmdb_id {
-            self.match_episodes(client, t.id, tv_id).await?;
-        }
-        Ok(())
+        self.match_episodes(Some(client), t.id, tmdb_id, mode).await
     }
 
-    async fn match_episodes(&self, client: &TmdbClient, show: ItemId, tv_id: i64) -> Result<()> {
+    /// Seasons and episodes: TMDB (when the show is matched there), with each episode's NFO
+    /// (`<stem>.nfo`, `<episodedetails>`) and the season folder's `season.nfo` winning per field.
+    async fn match_episodes(
+        &self,
+        client: Option<&TmdbClient>,
+        show: ItemId,
+        tv_id: Option<i64>,
+        mode: NfoMode,
+    ) -> Result<()> {
+        let country = self.certification_country().await;
         for season in metadata::children(&self.db, show).await? {
-            let Some(number) = season.idx.and_then(|n| u32::try_from(n).ok()) else { continue };
-            let data = match client.season(tv_id, number).await {
-                Ok(d) => d,
-                Err(Error::NotFound) => continue,
-                Err(e) => return Err(e),
+            let number = season.idx.and_then(|n| u32::try_from(n).ok());
+            let online = match (client, tv_id, number) {
+                (Some(client), Some(tv_id), Some(number)) => {
+                    match client.season(tv_id, number).await {
+                        Ok(d) => Some(d),
+                        Err(Error::NotFound) => None,
+                        Err(e) => return Err(e),
+                    }
+                }
+                _ => None,
             };
             let episodes = metadata::children(&self.db, season.id).await?;
+            // Local files: season.nfo in the season folder and one NFO per episode file.
+            let mut files = Vec::with_capacity(episodes.len());
+            for ep in &episodes {
+                files.push(metadata::first_file(&self.db, ep.id).await?);
+            }
+            let (season_nfo, episode_nfos) = if mode == NfoMode::Ignore {
+                (None, vec![None; episodes.len()])
+            } else {
+                let indexes: Vec<(Option<i64>, Option<i64>)> =
+                    episodes.iter().map(|e| (season.idx, e.idx)).collect();
+                let files = files.clone();
+                let country = country.clone();
+                tokio::task::spawn_blocking(move || local_episodes(&files, &indexes, &country))
+                    .await
+                    .map_err(Error::internal)?
+            };
+            if online.is_none() && season_nfo.is_none() && episode_nfos.iter().all(Option::is_none)
+            {
+                continue;
+            }
             let now = now_ms();
             let mut tx = self.db.write.begin().await?;
-            let season_update =
-                MetadataUpdate { summary: data.summary.clone(), ..Default::default() };
+            let online_season = MetadataUpdate {
+                summary: online.as_ref().and_then(|d| d.summary.clone()),
+                ..Default::default()
+            };
+            let season_update = merge_update(season_nfo.as_ref(), online_season);
             metadata::apply(
                 &mut tx,
                 season.id,
@@ -175,7 +219,9 @@ impl Matcher {
                 now,
             )
             .await?;
-            if let Some(poster) = &data.poster {
+            if let Some(poster) = online.as_ref().and_then(|d| d.poster.as_ref())
+                && !metadata::is_locked(&season.locked_fields, "poster")
+            {
                 metadata::replace_artwork_urls(
                     &mut tx,
                     season.id,
@@ -184,21 +230,29 @@ impl Matcher {
                 )
                 .await?;
             }
-            for ep in &episodes {
-                let Some(src) = data.episodes.iter().find(|e| ep.idx == Some(i64::from(e.number)))
-                else {
+            for (ep, local) in episodes.iter().zip(&episode_nfos) {
+                let src = online
+                    .as_ref()
+                    .and_then(|d| d.episodes.iter().find(|e| ep.idx == Some(i64::from(e.number))));
+                if src.is_none() && local.is_none() {
                     continue;
-                };
-                let update = MetadataUpdate {
-                    title: src.title.clone(),
-                    summary: src.summary.clone(),
-                    originally_available_at: src.air_date.clone(),
-                    rating: src.rating,
+                }
+                let from_tmdb = MetadataUpdate {
+                    title: src.and_then(|s| s.title.clone()),
+                    summary: src.and_then(|s| s.summary.clone()),
+                    originally_available_at: src.and_then(|s| s.air_date.clone()),
+                    rating: src.and_then(|s| s.rating),
                     ..Default::default()
                 };
+                let update = merge_update(local.as_ref(), from_tmdb);
                 metadata::apply(&mut tx, ep.id, &update.without_locked(&ep.locked_fields), now)
                     .await?;
-                if let Some(still) = &src.still {
+                if let Some(local) = local {
+                    self.store_extras(&mut tx, ep, local, now).await?;
+                }
+                if let Some(still) = src.and_then(|s| s.still.as_ref())
+                    && !metadata::is_locked(&ep.locked_fields, "thumb")
+                {
                     metadata::replace_artwork_urls(
                         &mut tx,
                         ep.id,
@@ -220,18 +274,18 @@ impl Matcher {
         confidence: Option<f64>,
     ) -> Result<()> {
         let update = MetadataUpdate {
-            title: b.title,
-            original_title: b.original_title,
-            summary: b.summary,
-            tagline: b.tagline,
+            title: b.title.clone(),
+            original_title: b.original_title.clone(),
+            summary: b.summary.clone(),
+            tagline: b.tagline.clone(),
             year: b.year.map(i64::from),
-            originally_available_at: b.release_date,
-            content_rating: b.content_rating,
-            studio: b.studio,
+            originally_available_at: b.release_date.clone(),
+            content_rating: b.content_rating.clone(),
+            studio: b.studio.clone(),
             rating: b.rating,
             tmdb_id: b.tmdb_id,
             tvdb_id: b.tvdb_id,
-            imdb_id: b.imdb_id,
+            imdb_id: b.imdb_id.clone(),
             match_confidence: confidence,
             needs_review: confidence.map(|c| c < ACCEPT),
         }
@@ -248,6 +302,7 @@ impl Matcher {
         if !b.genres.is_empty() && !locked("genres") {
             metadata::replace_tags(&mut tx, t.id, "genre", &b.genres).await?;
         }
+        self.store_extras(&mut tx, t, &b, now_ms()).await?;
         if !b.posters.is_empty() && !locked("poster") {
             metadata::replace_artwork_urls(&mut tx, t.id, "poster", &b.posters).await?;
         }
@@ -264,6 +319,102 @@ impl Matcher {
     }
 }
 
+impl Matcher {
+    /// Tags, studios, countries, collection, trailer, ratings and NFO locks.
+    async fn store_extras(
+        &self,
+        tx: &mut sqlx::SqliteConnection,
+        t: &MatchTarget,
+        b: &MetadataBundle,
+        now: i64,
+    ) -> Result<()> {
+        let locked = |field: &str| metadata::is_locked(&t.locked_fields, field);
+        if !b.tags.is_empty() && !locked("tags") {
+            metadata::replace_tags(tx, t.id, "tag", &b.tags).await?;
+        }
+        if !b.studios.is_empty() && !locked("studio") {
+            metadata::replace_tags(tx, t.id, "studio", &b.studios).await?;
+        }
+        if !b.countries.is_empty() {
+            metadata::replace_tags(tx, t.id, "country", &b.countries).await?;
+        }
+        if let Some(c) = &b.collection
+            && !locked("collection")
+        {
+            let source = if c.tmdb_id.is_some() { "tmdb" } else { "nfo" };
+            metadata::join_auto_collection(
+                tx,
+                t.id,
+                source,
+                &c.name,
+                c.overview.as_deref(),
+                c.tmdb_id,
+                now,
+            )
+            .await?;
+        }
+        if let Some(trailer) = &b.trailer
+            && !locked("trailer")
+        {
+            metadata::set_trailer(tx, t.id, trailer).await?;
+        }
+        if !b.ratings.is_empty() {
+            let ratings: Vec<metadata::ItemRating> = b
+                .ratings
+                .iter()
+                .map(|r| metadata::ItemRating {
+                    source: r.source.clone(),
+                    value: r.value,
+                    max: r.max,
+                    votes: r.votes,
+                    url: r.url.clone(),
+                    provider: "nfo".into(),
+                })
+                .collect();
+            metadata::replace_ratings(tx, t.id, "nfo", &ratings, now).await?;
+        }
+        metadata::add_locks(tx, t.id, &b.lock).await?;
+        Ok(())
+    }
+}
+
+/// A local bundle's values over online ones, field by field.
+fn merge_update(local: Option<&MetadataBundle>, online: MetadataUpdate) -> MetadataUpdate {
+    let Some(l) = local else { return online };
+    MetadataUpdate {
+        title: l.title.clone().or(online.title),
+        original_title: l.original_title.clone().or(online.original_title),
+        summary: l.summary.clone().or(online.summary),
+        tagline: l.tagline.clone().or(online.tagline),
+        year: l.year.map(i64::from).or(online.year),
+        originally_available_at: l.release_date.clone().or(online.originally_available_at),
+        content_rating: l.content_rating.clone().or(online.content_rating),
+        studio: l.studio.clone().or(online.studio),
+        rating: l.rating.or(online.rating),
+        ..online
+    }
+}
+
+/// `season.nfo` of the season folder and each episode file's NFO.
+fn local_episodes(
+    files: &[Option<String>],
+    indexes: &[(Option<i64>, Option<i64>)],
+    country: &str,
+) -> (Option<MetadataBundle>, Vec<Option<MetadataBundle>>) {
+    let season_dir = files.iter().flatten().find_map(|f| Path::new(f).parent());
+    let season = season_dir.and_then(|d| read_first_nfo(&[d.join("season.nfo")], country));
+    let episodes = files
+        .iter()
+        .zip(indexes)
+        .map(|(file, (season, episode))| {
+            let path = Path::new(file.as_ref()?).with_extension("nfo");
+            let text = read_nfo_text(&path)?;
+            crate::nfo::parse_episode_nfo(&text, *season, *episode, country)
+        })
+        .collect();
+    (season, episodes)
+}
+
 fn best<'a>(
     title: &str,
     year: Option<i32>,
@@ -273,7 +424,11 @@ fn best<'a>(
 }
 
 /// NFO + local artwork for a movie file, or for the show folder above an episode file.
-fn local_metadata(file: &Path, show: bool, country: &str) -> MetadataBundle {
+/// With `read_nfo` false (library NFO mode `ignore`) only artwork is read.
+fn local_metadata(file: &Path, show: bool, country: &str, read_nfo: bool) -> MetadataBundle {
+    let read_first_nfo = |paths: &[PathBuf], country: &str| {
+        if read_nfo { read_first_nfo(paths, country) } else { None }
+    };
     let Some(dir) = file.parent() else { return MetadataBundle::default() };
     let stem = file.file_stem().and_then(|s| s.to_str());
     if !show {
@@ -284,8 +439,9 @@ fn local_metadata(file: &Path, show: bool, country: &str) -> MetadataBundle {
             .collect();
         let mut b = read_first_nfo(&nfos, country).unwrap_or_default();
         let art = find_local_artwork(dir, stem);
-        b.posters = art.posters;
-        b.backdrops = art.backdrops;
+        // Local files first, then the NFO's own image addresses.
+        b.posters = [art.posters, b.posters].concat();
+        b.backdrops = [art.backdrops, b.backdrops].concat();
         return b;
     }
     // Episode file → season folder → show folder; use the first level that has a tvshow.nfo or art.
@@ -294,8 +450,8 @@ fn local_metadata(file: &Path, show: bool, country: &str) -> MetadataBundle {
         let art = find_local_artwork(level, None);
         if nfo.is_some() || !art.posters.is_empty() || !art.backdrops.is_empty() {
             let mut b = nfo.unwrap_or_default();
-            b.posters = art.posters;
-            b.backdrops = art.backdrops;
+            b.posters = [art.posters, b.posters].concat();
+            b.backdrops = [art.backdrops, b.backdrops].concat();
             return b;
         }
     }

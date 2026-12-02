@@ -11,6 +11,15 @@ pub struct Library {
     pub created_at: i64,
     pub paths: Vec<String>,
     pub last_scanned_at: Option<i64>,
+    /// How the library uses local NFO files (`libraries.settings.nfoMode`).
+    pub nfo_mode: super::metadata::NfoMode,
+}
+
+fn nfo_mode_of(settings: &str) -> super::metadata::NfoMode {
+    serde_json::from_str::<serde_json::Value>(settings)
+        .ok()
+        .and_then(|v| serde_json::from_value(v.get("nfoMode")?.clone()).ok())
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +71,12 @@ impl LibrariesRepo {
         .fetch_all(&self.db.read)
         .await?;
         let paths = self.all_paths().await?;
+        let modes: std::collections::HashMap<LibraryId, String> =
+            sqlx::query_as::<_, (LibraryId, String)>("SELECT id, settings FROM libraries")
+                .fetch_all(&self.db.read)
+                .await?
+                .into_iter()
+                .collect();
         let last_scans: std::collections::HashMap<LibraryId, Option<i64>> =
             sqlx::query_as::<_, (LibraryId, Option<i64>)>(
                 "SELECT library_id, MAX(last_scan_at) FROM library_paths GROUP BY library_id",
@@ -85,6 +100,7 @@ impl LibrariesRepo {
                     kind: r.kind,
                     created_at: r.created_at,
                     last_scanned_at,
+                    nfo_mode: modes.get(&r.id).map(|m| nfo_mode_of(m)).unwrap_or_default(),
                 }
             })
             .collect())
@@ -114,6 +130,10 @@ impl LibrariesRepo {
                 .await
                 .ok()
                 .flatten();
+        let settings: String = sqlx::query_scalar("SELECT settings FROM libraries WHERE id = ?")
+            .bind(id)
+            .fetch_one(&self.db.read)
+            .await?;
         Ok(Some(Library {
             id: r.id,
             name: r.name,
@@ -121,6 +141,7 @@ impl LibrariesRepo {
             created_at: r.created_at,
             paths,
             last_scanned_at,
+            nfo_mode: nfo_mode_of(&settings),
         }))
     }
 
@@ -132,6 +153,18 @@ impl LibrariesRepo {
         .fetch_all(&self.db.read)
         .await?;
         Ok(rows.into_iter().map(|r| (r.library_id, r.path)).collect())
+    }
+
+    /// Sets the library's NFO mode, keeping its other settings.
+    pub async fn set_nfo_mode(&self, id: LibraryId, mode: super::metadata::NfoMode) -> Result<()> {
+        sqlx::query(
+            "UPDATE libraries SET settings = json_set(settings, '$.nfoMode', ?) WHERE id = ?",
+        )
+        .bind(serde_json::to_value(mode).ok().and_then(|v| v.as_str().map(str::to_owned)))
+        .bind(id)
+        .execute(&self.db.write)
+        .await?;
+        Ok(())
     }
 
     pub async fn update_name(&self, id: LibraryId, name: &str) -> Result<bool> {
