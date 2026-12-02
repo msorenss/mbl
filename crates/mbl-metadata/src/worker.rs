@@ -10,7 +10,10 @@ use mbl_db::repo::metadata::{self, MatchTarget, MetadataUpdate, NfoMode, PersonC
 use mbl_jobs::{JobCtx, JobHandler, JobQueue, Priority, kinds};
 use serde_json::json;
 
-use crate::nfo::{find_local_artwork, read_first_nfo, read_nfo_text};
+use crate::nfo::{
+    find_episode_thumbs, find_local_artwork, find_season_posters, is_season_folder, read_first_nfo,
+    read_nfo_text,
+};
 use crate::{Candidate, MetadataBundle, TmdbClient, score};
 
 use std::sync::Arc;
@@ -190,18 +193,29 @@ impl Matcher {
             for ep in &episodes {
                 files.push(metadata::first_file(&self.db, ep.id).await?);
             }
-            let (season_nfo, episode_nfos) = if mode == NfoMode::Ignore {
-                (None, vec![None; episodes.len()])
-            } else {
+            let local = {
                 let indexes: Vec<(Option<i64>, Option<i64>)> =
                     episodes.iter().map(|e| (season.idx, e.idx)).collect();
                 let files = files.clone();
                 let country = country.clone();
-                tokio::task::spawn_blocking(move || local_episodes(&files, &indexes, &country))
-                    .await
-                    .map_err(Error::internal)?
+                let read_nfo = mode != NfoMode::Ignore;
+                tokio::task::spawn_blocking(move || {
+                    local_episodes(&files, &indexes, &country, read_nfo)
+                })
+                .await
+                .map_err(Error::internal)?
             };
-            if online.is_none() && season_nfo.is_none() && episode_nfos.iter().all(Option::is_none)
+            let LocalSeason {
+                nfo: season_nfo,
+                posters: season_posters,
+                episodes: episode_nfos,
+                thumbs,
+            } = local;
+            if online.is_none()
+                && season_nfo.is_none()
+                && season_posters.is_empty()
+                && episode_nfos.iter().all(Option::is_none)
+                && thumbs.iter().all(Vec::is_empty)
             {
                 continue;
             }
@@ -219,22 +233,20 @@ impl Matcher {
                 now,
             )
             .await?;
-            if let Some(poster) = online.as_ref().and_then(|d| d.poster.as_ref())
-                && !metadata::is_locked(&season.locked_fields, "poster")
-            {
-                metadata::replace_artwork_urls(
-                    &mut tx,
-                    season.id,
-                    "poster",
-                    std::slice::from_ref(poster),
-                )
-                .await?;
+            // Local season posters first, then TMDB's.
+            let posters: Vec<String> = season_posters
+                .iter()
+                .cloned()
+                .chain(online.as_ref().and_then(|d| d.poster.clone()))
+                .collect();
+            if !posters.is_empty() && !metadata::is_locked(&season.locked_fields, "poster") {
+                metadata::replace_artwork_urls(&mut tx, season.id, "poster", &posters).await?;
             }
-            for (ep, local) in episodes.iter().zip(&episode_nfos) {
+            for ((ep, local), local_thumbs) in episodes.iter().zip(&episode_nfos).zip(&thumbs) {
                 let src = online
                     .as_ref()
                     .and_then(|d| d.episodes.iter().find(|e| ep.idx == Some(i64::from(e.number))));
-                if src.is_none() && local.is_none() {
+                if src.is_none() && local.is_none() && local_thumbs.is_empty() {
                     continue;
                 }
                 let from_tmdb = MetadataUpdate {
@@ -250,16 +262,10 @@ impl Matcher {
                 if let Some(local) = local {
                     self.store_extras(&mut tx, ep, local, now).await?;
                 }
-                if let Some(still) = src.and_then(|s| s.still.as_ref())
-                    && !metadata::is_locked(&ep.locked_fields, "thumb")
-                {
-                    metadata::replace_artwork_urls(
-                        &mut tx,
-                        ep.id,
-                        "thumb",
-                        std::slice::from_ref(still),
-                    )
-                    .await?;
+                let stills: Vec<String> =
+                    local_thumbs.iter().cloned().chain(src.and_then(|s| s.still.clone())).collect();
+                if !stills.is_empty() && !metadata::is_locked(&ep.locked_fields, "thumb") {
+                    metadata::replace_artwork_urls(&mut tx, ep.id, "thumb", &stills).await?;
                 }
             }
             tx.commit().await?;
@@ -308,6 +314,13 @@ impl Matcher {
         }
         if !b.backdrops.is_empty() && !locked("backdrop") {
             metadata::replace_artwork_urls(&mut tx, t.id, "backdrop", &b.backdrops).await?;
+        }
+        for (kind, urls) in
+            [("logo", &b.logos), ("banner", &b.banners), ("landscape", &b.landscapes)]
+        {
+            if !urls.is_empty() && !locked(kind) {
+                metadata::replace_artwork_urls(&mut tx, t.id, kind, urls).await?;
+            }
         }
         if t.kind == MediaKind::Show {
             metadata::inherit_content_rating(&mut tx, t.id).await?;
@@ -395,24 +408,56 @@ fn merge_update(local: Option<&MetadataBundle>, online: MetadataUpdate) -> Metad
     }
 }
 
-/// `season.nfo` of the season folder and each episode file's NFO.
+/// What a season's folder holds locally.
+struct LocalSeason {
+    nfo: Option<MetadataBundle>,
+    posters: Vec<String>,
+    episodes: Vec<Option<MetadataBundle>>,
+    thumbs: Vec<Vec<String>>,
+}
+
+/// `season.nfo`, season posters, and each episode file's NFO and still. NFOs are read only
+/// with `read_nfo` (library NFO mode other than `ignore`).
 fn local_episodes(
     files: &[Option<String>],
     indexes: &[(Option<i64>, Option<i64>)],
     country: &str,
-) -> (Option<MetadataBundle>, Vec<Option<MetadataBundle>>) {
-    let season_dir = files.iter().flatten().find_map(|f| Path::new(f).parent());
-    let season = season_dir.and_then(|d| read_first_nfo(&[d.join("season.nfo")], country));
+    read_nfo: bool,
+) -> LocalSeason {
+    let folder = files.iter().flatten().find_map(|f| Path::new(f).parent());
+    // Episodes in a `Season 1` folder: the show folder is above it; otherwise they sit in the
+    // show folder itself.
+    let (show_dir, season_dir) = match folder {
+        Some(dir) if dir.file_name().and_then(|n| n.to_str()).is_some_and(is_season_folder) => {
+            (dir.parent(), Some(dir))
+        }
+        other => (other, None),
+    };
+    let number = indexes.first().and_then(|(s, _)| *s);
+    let posters = match (show_dir, number) {
+        (Some(show), Some(n)) => find_season_posters(show, season_dir, n),
+        _ => Vec::new(),
+    };
+    let nfo = season_dir
+        .filter(|_| read_nfo)
+        .and_then(|d| read_first_nfo(&[d.join("season.nfo")], country));
     let episodes = files
         .iter()
         .zip(indexes)
         .map(|(file, (season, episode))| {
+            if !read_nfo {
+                return None;
+            }
             let path = Path::new(file.as_ref()?).with_extension("nfo");
             let text = read_nfo_text(&path)?;
             crate::nfo::parse_episode_nfo(&text, *season, *episode, country)
         })
         .collect();
-    (season, episodes)
+    let thumbs = files
+        .iter()
+        .map(|f| f.as_deref().map(|f| find_episode_thumbs(Path::new(f))).unwrap_or_default())
+        .collect();
+    LocalSeason { nfo, posters, episodes, thumbs }
 }
 
 fn best<'a>(
@@ -421,6 +466,15 @@ fn best<'a>(
     found: &'a [Candidate],
 ) -> Option<(&'a Candidate, f64)> {
     found.iter().map(|c| (c, score(title, year, c))).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// Local files first, then the NFO's own image addresses.
+fn add_local_art(b: &mut MetadataBundle, art: crate::LocalArtwork) {
+    b.posters = [art.posters, std::mem::take(&mut b.posters)].concat();
+    b.backdrops = [art.backdrops, std::mem::take(&mut b.backdrops)].concat();
+    b.logos = [art.logos, std::mem::take(&mut b.logos)].concat();
+    b.banners = [art.banners, std::mem::take(&mut b.banners)].concat();
+    b.landscapes = [art.landscapes, std::mem::take(&mut b.landscapes)].concat();
 }
 
 /// NFO + local artwork for a movie file, or for the show folder above an episode file.
@@ -439,19 +493,16 @@ fn local_metadata(file: &Path, show: bool, country: &str, read_nfo: bool) -> Met
             .collect();
         let mut b = read_first_nfo(&nfos, country).unwrap_or_default();
         let art = find_local_artwork(dir, stem);
-        // Local files first, then the NFO's own image addresses.
-        b.posters = [art.posters, b.posters].concat();
-        b.backdrops = [art.backdrops, b.backdrops].concat();
+        add_local_art(&mut b, art);
         return b;
     }
     // Episode file → season folder → show folder; use the first level that has a tvshow.nfo or art.
     for level in dir.ancestors().take(3) {
         let nfo = read_first_nfo(&[level.join("tvshow.nfo")], country);
         let art = find_local_artwork(level, None);
-        if nfo.is_some() || !art.posters.is_empty() || !art.backdrops.is_empty() {
+        if nfo.is_some() || !art.is_empty() {
             let mut b = nfo.unwrap_or_default();
-            b.posters = [art.posters, b.posters].concat();
-            b.backdrops = [art.backdrops, b.backdrops].concat();
+            add_local_art(&mut b, art);
             return b;
         }
     }

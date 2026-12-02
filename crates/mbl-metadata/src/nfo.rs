@@ -308,12 +308,16 @@ fn bundle(nfo: Nfo, certification_country: &str) -> MetadataBundle {
         .or_else(|| ratings.first().map(|r| r.value * 10.0 / r.max));
 
     let https = |raw: Option<String>| clean(raw).filter(|u| u.starts_with("https://"));
-    let mut posters = Vec::new();
+    let (mut posters, mut logos, mut banners, mut landscapes) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for t in &nfo.thumb {
-        if matches!(t.aspect.as_deref(), None | Some("poster"))
-            && let Some(url) = https(t.url.clone())
-        {
-            posters.push(url);
+        let Some(url) = https(t.url.clone()) else { continue };
+        match t.aspect.as_deref() {
+            None | Some("poster") => posters.push(url),
+            Some("clearlogo" | "logo") => logos.push(url),
+            Some("banner") => banners.push(url),
+            Some("landscape") => landscapes.push(url),
+            _ => {}
         }
     }
     let backdrops: Vec<String> =
@@ -345,6 +349,9 @@ fn bundle(nfo: Nfo, certification_country: &str) -> MetadataBundle {
         people,
         posters,
         backdrops,
+        logos,
+        banners,
+        landscapes,
         tmdb_id: tmdb,
         tvdb_id: tvdb,
         imdb_id: imdb,
@@ -384,29 +391,92 @@ pub(crate) fn read_first_nfo(candidates: &[PathBuf], country: &str) -> Option<Me
 pub struct LocalArtwork {
     pub posters: Vec<String>,
     pub backdrops: Vec<String>,
+    /// Transparent title logos (`logo.png`, `clearlogo.png`).
+    pub logos: Vec<String>,
+    pub banners: Vec<String>,
+    /// 16:9 images with the title (`landscape.jpg`, `thumb.jpg`).
+    pub landscapes: Vec<String>,
+}
+
+impl LocalArtwork {
+    pub fn is_empty(&self) -> bool {
+        self.posters.is_empty()
+            && self.backdrops.is_empty()
+            && self.logos.is_empty()
+            && self.banners.is_empty()
+            && self.landscapes.is_empty()
+    }
 }
 
 const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 
-/// Local images as `file:` URLs: `poster.jpg`, `folder.jpg`, `<stem>-poster.jpg`, `fanart.jpg`, ...
+/// Existing images `dir/<name>.<ext>` as `file:` URLs, in the order of `names`. An image that
+/// is a link pointing outside `dir` is skipped.
+fn images_in(dir: &Path, names: &[String]) -> Vec<String> {
+    let Ok(root) = dir.canonicalize() else { return Vec::new() };
+    names
+        .iter()
+        .flat_map(|n| IMAGE_EXTS.iter().map(move |e| dir.join(format!("{n}.{e}"))))
+        .filter(|p| p.is_file())
+        .filter(|p| p.canonicalize().is_ok_and(|c| c.starts_with(&root)))
+        .filter_map(|p| p.to_str().map(|s| format!("file:{s}")))
+        .collect()
+}
+
+/// Local images as `file:` URLs: `poster.jpg`, `folder.jpg`, `<stem>-poster.jpg`, `fanart.jpg`,
+/// `logo.png`, `banner.jpg`, `landscape.jpg`, ...
 pub fn find_local_artwork(dir: &Path, stem: Option<&str>) -> LocalArtwork {
-    let find = |names: &[String]| -> Vec<String> {
-        names
-            .iter()
-            .flat_map(|n| IMAGE_EXTS.iter().map(move |e| dir.join(format!("{n}.{e}"))))
-            .filter(|p| p.is_file())
-            .filter_map(|p| p.to_str().map(|s| format!("file:{s}")))
-            .collect()
-    };
-    let with_stem = |suffix: &str, plain: &[&str]| -> Vec<String> {
-        let mut names: Vec<String> = stem.map(|s| format!("{s}-{suffix}")).into_iter().collect();
+    let with_stem = |suffixes: &[&str], plain: &[&str]| -> Vec<String> {
+        let mut names: Vec<String> = stem
+            .into_iter()
+            .flat_map(|s| suffixes.iter().map(move |x| format!("{s}-{x}")))
+            .collect();
         names.extend(plain.iter().map(|p| (*p).to_owned()));
         names
     };
     LocalArtwork {
-        posters: find(&with_stem("poster", &["poster", "folder", "cover"])),
-        backdrops: find(&with_stem("fanart", &["fanart", "backdrop", "background"])),
+        posters: images_in(dir, &with_stem(&["poster"], &["poster", "folder", "cover"])),
+        backdrops: images_in(dir, &with_stem(&["fanart"], &["fanart", "backdrop", "background"])),
+        logos: images_in(dir, &with_stem(&["clearlogo", "logo"], &["clearlogo", "logo"])),
+        banners: images_in(dir, &with_stem(&["banner"], &["banner"])),
+        landscapes: images_in(dir, &with_stem(&["landscape"], &["landscape", "thumb"])),
     }
+}
+
+/// Whether a folder name is a season folder (`Season 1`, `Specials`, `S01`, `Staffel 2`, ...).
+pub(crate) fn is_season_folder(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    ["season", "specials", "staffel", "saison", "temporada", "säsong", "sæson", "sesong"]
+        .iter()
+        .any(|w| lower.starts_with(w))
+        || (lower.len() <= 4
+            && lower.starts_with('s')
+            && lower.len() > 1
+            && lower[1..].bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// A season's posters: `seasonNN-poster.*` (`season-specials-poster.*` for season 0) in the show
+/// folder, `poster.*`/`folder.*` in the season's own folder, then `season-all-poster.*`.
+pub fn find_season_posters(show_dir: &Path, season_dir: Option<&Path>, number: i64) -> Vec<String> {
+    let own = if number == 0 {
+        vec!["season-specials-poster".to_string(), "season00-poster".into()]
+    } else {
+        vec![format!("season{number:02}-poster"), format!("season{number}-poster")]
+    };
+    let mut posters = images_in(show_dir, &own);
+    if let Some(dir) = season_dir {
+        posters.extend(images_in(dir, &["poster".into(), "folder".into(), "cover".into()]));
+    }
+    posters.extend(images_in(show_dir, &["season-all-poster".into()]));
+    posters
+}
+
+/// An episode's still: `<stem>-thumb.*`, then an image with the video's own name.
+pub fn find_episode_thumbs(file: &Path) -> Vec<String> {
+    let (Some(dir), Some(stem)) = (file.parent(), file.file_stem().and_then(|s| s.to_str())) else {
+        return Vec::new();
+    };
+    images_in(dir, &[format!("{stem}-thumb"), stem.to_string()])
 }
 
 #[cfg(test)]
@@ -568,5 +638,54 @@ mod tests {
         assert!(art.posters[0].ends_with("poster.jpg"));
         assert_eq!(art.backdrops.len(), 1);
         assert!(art.backdrops[0].starts_with("file:"));
+    }
+
+    #[test]
+    fn finds_logos_season_posters_and_episode_thumbs() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("Show");
+        let season = show.join("Season 1");
+        std::fs::create_dir_all(&season).unwrap();
+        for f in [
+            "clearlogo.png",
+            "banner.jpg",
+            "landscape.jpg",
+            "season01-poster.jpg",
+            "season-specials-poster.png",
+            "season-all-poster.jpg",
+        ] {
+            std::fs::write(show.join(f), b"x").unwrap();
+        }
+        for f in ["poster.jpg", "Show S01E01-thumb.jpg", "Show S01E02.jpg"] {
+            std::fs::write(season.join(f), b"x").unwrap();
+        }
+        let art = find_local_artwork(&show, None);
+        assert_eq!((art.logos.len(), art.banners.len(), art.landscapes.len()), (1, 1, 1));
+        let s1 = find_season_posters(&show, Some(&season), 1);
+        assert!(s1[0].ends_with("season01-poster.jpg"));
+        assert!(s1[1].ends_with("Season 1/poster.jpg"));
+        assert!(s1[2].ends_with("season-all-poster.jpg"));
+        let specials = find_season_posters(&show, None, 0);
+        assert!(specials[0].ends_with("season-specials-poster.png"));
+        assert_eq!(find_season_posters(&show, None, 3).len(), 1, "only season-all");
+        assert!(find_episode_thumbs(&season.join("Show S01E01.mkv"))[0].ends_with("-thumb.jpg"));
+        assert!(find_episode_thumbs(&season.join("Show S01E02.mkv"))[0].ends_with("S01E02.jpg"));
+        assert!(find_episode_thumbs(&season.join("Show S01E03.mkv")).is_empty());
+        assert!(
+            is_season_folder("Season 1") && is_season_folder("S02") && is_season_folder("Specials")
+        );
+        assert!(!is_season_folder("Show") && !is_season_folder("Stranger Things"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_images_outside_the_folder_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("secret.jpg");
+        std::fs::write(&outside, b"x").unwrap();
+        let film = dir.path().join("Film");
+        std::fs::create_dir(&film).unwrap();
+        std::os::unix::fs::symlink(&outside, film.join("poster.jpg")).unwrap();
+        assert!(find_local_artwork(&film, None).posters.is_empty());
     }
 }

@@ -104,7 +104,20 @@ each library once so profiles with an age limit see the right titles.
 ## Artwork
 
 Posters and backdrops come from TMDB (films and shows) or MusicBrainz and the
-Cover Art Archive (music). An episode without its own artwork uses its season's
+Cover Art Archive (music). Images next to the media come first:
+
+| Image | File |
+|---|---|
+| Poster | `poster`, `folder`, `cover` or `<file name>-poster` in the film's or show's folder |
+| Backdrop | `fanart`, `backdrop`, `background` or `<file name>-fanart` |
+| Title logo | `clearlogo` or `logo` (shown instead of the title text on the title page) |
+| Banner | `banner` |
+| Landscape | `landscape` or `thumb` |
+| Season poster | `season01-poster` (`season-specials-poster` for specials) in the show folder, `poster` or `folder` in the season folder, then `season-all-poster` |
+| Episode still | `<file name>-thumb`, then an image with the episode file's own name |
+
+Each may be `.jpg`, `.jpeg`, `.png` or `.webp`. An image that is a link pointing
+outside its folder is skipped. An episode without its own artwork uses its season's
 or show's. A title with no artwork at all shows a picture from the video. An
 administrator can choose another image under **Edit metadata → Artwork**.
 

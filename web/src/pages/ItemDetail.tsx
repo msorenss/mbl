@@ -193,6 +193,12 @@ export function ItemDetail() {
 
   const backdropArt = () => item()?.artwork.find((a) => a.kind === "backdrop");
   const posterArt = () => item()?.artwork.find((a) => a.kind === "poster");
+  // A transparent title logo (clearlogo.png next to the media) replaces the title text.
+  const [logoFailed, setLogoFailed] = createSignal(false);
+  const logoUrl = () => {
+    const art = item()?.artwork.find((a) => a.kind === "logo");
+    return art && !logoFailed() ? `/api/v1/images/${art.id}?w=640` : null;
+  };
 
   const backdropUrl = () => {
     const art = backdropArt();
@@ -610,7 +616,22 @@ export function ItemDetail() {
                 "font-weight": "800",
               }}
             >
-              {item()?.title}
+              <Show when={logoUrl()} fallback={item()?.title}>
+                {(url) => (
+                  <img
+                    src={url()}
+                    alt={item()?.title ?? ""}
+                    onError={() => setLogoFailed(true)}
+                    style={{
+                      display: "block",
+                      "max-height": "clamp(64px, 12vw, 120px)",
+                      "max-width": "min(420px, 80%)",
+                      "object-fit": "contain",
+                      "object-position": "left center",
+                    }}
+                  />
+                )}
+              </Show>
             </h1>
 
             <Show when={item()?.tagline}>

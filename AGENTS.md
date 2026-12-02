@@ -4,7 +4,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ---
 ## 1. Current status (quick overview)
 - Current work:
-  - Latest release `v1.5.0` (2026-12-02): the plugin system and WebTV P0–P5, search providers (SearXNG, Brave, DuckDuckGo, Mwmbl) and age ratings from TMDB/NFO. Done since (unreleased): YouTube's separate video/audio combined in MBL (720p/1080p). Built-in YouTube with `rustypipe` was tried and dropped (plan §7b: YouTube serves only the first megabytes without a PO token). Metadata phase 2 (full NFO) done. Next: metadata phases 3–5 (local artwork, MDBList ratings incl. Rotten Tomatoes, metadata language). The Android client is built in a separate repository and is off this list (decided 2026-12-02).
+  - Latest release `v1.5.0` (2026-12-02): the plugin system and WebTV P0–P5, search providers (SearXNG, Brave, DuckDuckGo, Mwmbl) and age ratings from TMDB/NFO. Done since (unreleased): YouTube's separate video/audio combined in MBL (720p/1080p). Built-in YouTube with `rustypipe` was tried and dropped (plan §7b: YouTube serves only the first megabytes without a PO token). Metadata phases 2 (full NFO) and 3 (local artwork) done. Next: metadata phases 4–5 (MDBList ratings incl. Rotten Tomatoes, metadata language). The Android client is built in a separate repository and is off this list (decided 2026-12-02).
   - Open items that wait for the user: linked servers M5 and trying linked servers Pi↔Windows, Cast ABR on a GPU server (test list in [the Cast runbook](docs/audits/cast-runbook.md)), web push for movie night, grey "Missing" rows, orphaned cache files, Hailo-8 and HailoRT 5.5.0 (with Frigate). The full list is [remaining-work.md](docs/audits/remaining-work.md).
   - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 are implemented ([plan](docs/plans/cast-device-profiles.md)). The Pi encodes at most 720p for Cast and 1280 px wide otherwise when it must re-encode.
   - AI: built-in assistant (A0–A5) with Claude/OpenAI-compatible/Ollama/Hailo-Ollama/agent programs, the co-watching companion (starts with playback), Piper voices, Whisper and Qwen2-VL on the Hailo-10H. NPU use backs off after failures so Frigate keeps the board.
@@ -84,6 +84,12 @@ When a milestone is complete and the relevant checks are green:
 ---
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
+
+### 2026-12-02 — Metadata phase 3: local artwork
+- `nfo.rs`: `LocalArtwork` has `logos` (`clearlogo`/`logo`), `banners`, `landscapes` (`landscape`/`thumb`); `images_in` skips images whose canonical path leaves their folder (symlink test). `find_season_posters` (`seasonNN-poster`, `season-specials-poster` for 0, the season folder's `poster`/`folder`/`cover`, then `season-all-poster`), `find_episode_thumbs` (`<stem>-thumb`, then `<stem>.<image>`), `is_season_folder`. NFO `<thumb aspect="clearlogo|banner|landscape">` (https) feed the same kinds; `MetadataBundle` has `logos`/`banners`/`landscapes`.
+- `worker.rs`: `store` writes artwork kinds `logo`/`banner`/`landscape` (lockable by kind); `local_episodes` returns `LocalSeason` (season NFO, posters, episode NFOs, thumbs; artwork read also in NFO mode `ignore`); local season posters and episode stills come before TMDB's (the first is selected). Pitfall: the show-level search only accepted a folder with a poster/backdrop; it now accepts any local art (`LocalArtwork::is_empty`).
+- Web: the title page shows the `logo` artwork in the `<h1>` (alt = title) and falls back to the text on error.
+- Tests: `nfo::tests::finds_logos_season_posters_and_episode_thumbs`, `linked_images_outside_the_folder_are_skipped`, `matching.rs::local_season_posters_episode_thumbs_and_logos_come_first`, web `ItemDetail.integration.test.tsx` logo test. mbl-metadata 31/31, web 379, workspace Clippy. Not checked visually in a browser (no local logo files on the test server).
 
 ### 2026-12-02 — Metadata phase 2: full Kodi/Jellyfin NFO
 - Migration `0025_metadata_nfo.sql`: `item_ratings` (per source, `provider`), `media_items.trailer_url`, `collections.auto_source`/`tmdb_id` with a partial unique index on `(auto_source, name)`.

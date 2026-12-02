@@ -710,3 +710,79 @@ async fn episode_and_season_nfos_win_over_tmdb_and_work_without_it() {
     let (_, summary, _, _, _) = row(&e.db, season_id).await;
     assert_eq!(summary.as_deref(), Some("The local season."));
 }
+
+async fn artwork(db: &Db, id: ItemId, kind: &str) -> Vec<String> {
+    sqlx::query_scalar("SELECT source_url FROM artwork WHERE item_id = ? AND kind = ? ORDER BY id")
+        .bind(id)
+        .bind(kind)
+        .fetch_all(&db.read)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn local_season_posters_episode_thumbs_and_logos_come_first() {
+    let e = env(LibraryKind::Show).await;
+    let show =
+        with_file(&e, item(e.lib, MediaKind::Show, None, "Test Show"), "Test Show/show.keep").await;
+    let mut season = item(e.lib, MediaKind::Season, Some(show), "Season 1");
+    season.idx = Some(1);
+    let mut tx = e.db.write.begin().await.unwrap();
+    let season_id = media::insert_item(&mut tx, &season, now_ms()).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut first = item(e.lib, MediaKind::Episode, Some(season_id), "Episode 1");
+    first.idx = Some(1);
+    let ep1 = with_file(&e, first, "Test Show/Season 1/Test Show S01E01.mkv").await;
+    let media = e.dir.path().join("media/Test Show");
+    for f in ["clearlogo.png", "banner.jpg", "season01-poster.jpg"] {
+        std::fs::write(media.join(f), b"x").unwrap();
+    }
+    std::fs::write(media.join("Season 1/Test Show S01E01-thumb.jpg"), b"x").unwrap();
+
+    let server = MockServer::start().await;
+    Mock::given(path("/search/tv"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "results": [
+            { "id": 77, "name": "Test Show", "first_air_date": "2019-02-01" }
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 77, "name": "Test Show", "overview": "A show.", "first_air_date": "2019-02-01"
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77/season/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "poster_path": "/s1.jpg",
+            "episodes": [{ "episode_number": 1, "name": "Pilot", "still_path": "/e1.jpg" }]
+        })))
+        .mount(&server)
+        .await;
+    Matcher::new(e.db.clone(), Some(client(&server).await), EventBus::default())
+        .match_item(show)
+        .await
+        .unwrap();
+
+    let logos = artwork(&e.db, show, "logo").await;
+    assert!(logos.len() == 1 && logos[0].ends_with("clearlogo.png"), "{logos:?}");
+    assert_eq!(artwork(&e.db, show, "banner").await.len(), 1);
+    let posters = artwork(&e.db, season_id, "poster").await;
+    assert!(
+        posters[0].ends_with("season01-poster.jpg") && posters[1].ends_with("/s1.jpg"),
+        "{posters:?}"
+    );
+    let thumbs = artwork(&e.db, ep1, "thumb").await;
+    assert!(
+        thumbs[0].ends_with("S01E01-thumb.jpg") && thumbs[1].ends_with("/e1.jpg"),
+        "{thumbs:?}"
+    );
+    let selected: String = sqlx::query_scalar(
+        "SELECT source_url FROM artwork WHERE item_id = ? AND kind = 'thumb' AND selected = 1",
+    )
+    .bind(ep1)
+    .fetch_one(&e.db.read)
+    .await
+    .unwrap();
+    assert!(selected.starts_with("file:"), "the local still is chosen");
+}

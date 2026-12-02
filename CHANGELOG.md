@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Local artwork for seasons, episodes and logos.** Season posters (`season01-poster.jpg`, `season-specials-poster.jpg`, `poster.jpg` in the season folder, `season-all-poster.jpg`), episode stills (`<file>-thumb.jpg`) and the title logo, banner and landscape images next to the media are used before TMDB's. The title page shows the logo (`clearlogo.png`) instead of the title text.
 - **Full NFO support.** MBL reads `season.nfo` and episode NFOs (also files with several episodes), every rating source in `<ratings>` (IMDb, Rotten Tomatoes, Metacritic, …), tags, every studio, countries, the collection (`<set>`, which becomes a collection in MBL), trailers, poster and fanart addresses and `<lockdata>`. Each library chooses **Local NFO files**: use them first (the default), use only them (no TMDB lookups) or ignore them. An edited `.nfo` is picked up on the next scan. The title API returns `ratings`, `trailerUrl`, `tags`, `studios` and `countries`.
 - **WebTV in 720p and 1080p from YouTube.** MBL combines YouTube's separate video and audio streams itself: it fetches them piece by piece through the server and copies picture and sound into HLS segments without re-encoding, so episodes play in HD, can be seeked and resumed, and also play away from home. Needs the yt-dlp extractor 0.2.0 (rebuild its container). Plugins learn that MBL can do this from `separateAudio` and answer with `audioUrl` (plugin ABI 1, optional fields).
 

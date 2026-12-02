@@ -151,3 +151,38 @@ it("plays the next episode straight from the show page", async () => {
   ) as HTMLButtonElement;
   expect(cast.disabled).toBe(false);
 });
+
+it("shows the title logo instead of the title text, and the text when it fails", async () => {
+  vi.spyOn(client, "GET").mockImplementation(async (path: string) => {
+    if (path.endsWith("/children")) return { data: [], response: new Response() } as never;
+    if (path.endsWith("/next-episode"))
+      return { response: new Response(null, { status: 204 }) } as never;
+    return {
+      data: {
+        id: 1,
+        kind: "show",
+        title: "Dark Matter",
+        versions: [],
+        artwork: [{ id: 41, kind: "logo", selected: true, palette: [] }],
+        watch: { viewOffsetMs: 0, viewCount: 0 },
+        genres: [],
+        studios: [],
+        people: [],
+        tags: [],
+        viewOffsetMs: 0,
+      },
+      response: new Response(),
+    } as never;
+  });
+  dispose = render(() => createComponent(ItemDetail, {}), document.body);
+  await tick();
+  await tick();
+  const heading = document.querySelector("h1") as HTMLHeadingElement;
+  const logo = heading.querySelector("img") as HTMLImageElement;
+  expect(logo.getAttribute("src")).toBe("/api/v1/images/41?w=640");
+  expect(logo.alt).toBe("Dark Matter");
+  logo.dispatchEvent(new Event("error"));
+  await tick();
+  expect(heading.querySelector("img")).toBeNull();
+  expect(heading.textContent).toBe("Dark Matter");
+});

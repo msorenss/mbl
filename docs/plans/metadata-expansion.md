@@ -1,6 +1,6 @@
 # Plan: richer metadata (ratings, full NFO, local artwork, more TMDB fields)
 
-Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phase 2 is done (2026-12-02, unreleased); phases 3–5 follow.
+Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phases 2 and 3 are done (2026-12-02, unreleased); phases 4–5 follow.
 
 ## 1. What exists today (audit)
 
@@ -35,7 +35,7 @@ Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phase 2 is done 
 - Changes: the scanner already sees files. A changed or new `.nfo` (mtime compared with `metadata_refreshed_at`) queues `metadata.match` for that item. Limits: 1 MiB per NFO, no DTD or entities (quick-xml does not expand them, and a test checks that), and non-XML NFOs (an IMDb link) give the IMDb id.
 - **Not** included unless chosen: writing NFO files back (§7).
 
-## 4. Phase 3 — local artwork
+## 4. Phase 3 — local artwork (done 2026-12-02)
 
 - Seasons: `seasonNN-poster.*`, `season-specials-poster.*` and `season-all-poster.*` in the show folder; `poster.*`/`folder.*` in the season folder.
 - Episodes: `<stem>-thumb.*`, then `<stem>.jpg`.

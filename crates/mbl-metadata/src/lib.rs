@@ -15,7 +15,8 @@ use mbl_db::repo::metadata::PersonCredit;
 pub use matcher::{normalize_title, score};
 pub use musicbrainz::{MbArtist, MbRelease, MbReleaseDetails, MbTrack, MusicBrainzClient};
 pub use nfo::{
-    LocalArtwork, find_local_artwork, parse_episode_nfo, parse_nfo, parse_nfo_for, trailer_link,
+    LocalArtwork, find_episode_thumbs, find_local_artwork, find_season_posters, parse_episode_nfo,
+    parse_nfo, parse_nfo_for, trailer_link,
 };
 pub use opensubtitles::{
     DownloadedSubtitle, OpenSubtitlesClient, SubtitleCandidate, SubtitleQuery,
@@ -43,6 +44,9 @@ pub struct MetadataBundle {
     pub people: Vec<Credit>,
     pub posters: Vec<String>,
     pub backdrops: Vec<String>,
+    pub logos: Vec<String>,
+    pub banners: Vec<String>,
+    pub landscapes: Vec<String>,
     pub tmdb_id: Option<i64>,
     pub tvdb_id: Option<i64>,
     pub imdb_id: Option<String>,
@@ -121,6 +125,9 @@ impl MetadataBundle {
             people: pick(self.people, other.people),
             posters: [self.posters, other.posters].concat(),
             backdrops: [self.backdrops, other.backdrops].concat(),
+            logos: [self.logos, other.logos].concat(),
+            banners: [self.banners, other.banners].concat(),
+            landscapes: [self.landscapes, other.landscapes].concat(),
             tmdb_id: self.tmdb_id.or(other.tmdb_id),
             tvdb_id: self.tvdb_id.or(other.tvdb_id),
             imdb_id: self.imdb_id.or(other.imdb_id),
