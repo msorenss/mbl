@@ -154,6 +154,7 @@ impl OnlineService {
                 dash::read_track(self.http.as_ref(), audio, &[b"mp4a"]),
             )?;
             let combined = dash::Combined::new(video, audio)?;
+            dash::check_ends(self.http.as_ref(), &combined).await?;
             let first =
                 dash::segment(self.http.as_ref(), self.tools.as_ref(), &combined, 0).await?;
             if !probe::media_sample(&first, self.tools.as_ref()).await? {

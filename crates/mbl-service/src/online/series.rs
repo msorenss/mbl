@@ -535,12 +535,17 @@ impl OnlineService {
                 candidates.extend(page.streams.into_iter().map(|s| (s.url, s.audio_url)).take(3));
             }
         }
-        // Extractor plugins for the page's site (for example yt-dlp for YouTube).
-        if let Some(admin) = &self.plugin_admin
-            && let Some(host) = Url::parse(&request.url)
-                .ok()
-                .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
-        {
+        let mut last = Error::Unavailable("No playable source was found for this episode".into());
+        if let Some(playback) = self.start_first(auth, &request.url, candidates, &mut last).await {
+            return Ok(playback);
+        }
+        let host = Url::parse(&request.url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+            .unwrap_or_default();
+        // Extractor plugins for the page's site (for example yt-dlp for YouTube), only when
+        // nothing before them played.
+        if let Some(admin) = &self.plugin_admin {
             for id in admin.host().extractors_for(&host).await {
                 if id == request.provider {
                     continue;
@@ -564,9 +569,17 @@ impl OnlineService {
                 {
                     Ok(page) if !page.streams.is_empty() => {
                         restriction = None;
-                        candidates
-                            .extend(page.streams.into_iter().map(|s| (s.url, s.audio_url)).take(3));
-                        break;
+                        let streams = page
+                            .streams
+                            .into_iter()
+                            .map(|s| (s.url, s.audio_url))
+                            .take(3)
+                            .collect();
+                        if let Some(playback) =
+                            self.start_first(auth, &request.url, streams, &mut last).await
+                        {
+                            return Ok(playback);
+                        }
                     }
                     Ok(_) => {}
                     Err(error) => {
@@ -575,29 +588,11 @@ impl OnlineService {
                 }
             }
         }
-        candidates.push((request.url.clone(), None));
-        candidates.dedup();
-        let mut last = Error::Unavailable("No playable source was found for this episode".into());
-        for (url, audio) in candidates {
-            let audio_given = audio.is_some();
-            // Resume and history follow the episode page, not the stream address (which a
-            // site like YouTube signs anew for every visit).
-            let started = match audio {
-                Some(audio) => self.start_combined(auth, &request.url, &url, &audio).await,
-                None => self.start_online_for(auth, &url, Some(&request.url)).await,
-            };
-            match started {
-                Ok(playback) => return Ok(playback),
-                Err(error) => {
-                    tracing::info!(
-                        target: "mbl::online",
-                        combined = audio_given,
-                        error = %error,
-                        "a stream for the episode could not be started"
-                    );
-                    last = error;
-                }
-            }
+        // The page itself, when MBL can read media from it.
+        if let Some(playback) =
+            self.start_first(auth, &request.url, vec![(request.url.clone(), None)], &mut last).await
+        {
+            return Ok(playback);
         }
         if let Some(why) = restriction {
             return Err(Error::Unavailable(format!(
@@ -605,6 +600,39 @@ impl OnlineService {
             )));
         }
         Err(last)
+    }
+
+    /// Starts the first of `streams` (stream, separate audio) that plays; failures are logged
+    /// and the latest kept in `last`. Resume and history follow `page`, not the stream address
+    /// (which a site like YouTube signs anew for every visit).
+    async fn start_first(
+        &self,
+        auth: &Authenticated,
+        page: &str,
+        mut streams: Vec<(String, Option<String>)>,
+        last: &mut Error,
+    ) -> Option<OnlinePlayback> {
+        streams.dedup();
+        for (url, audio) in streams {
+            let combined = audio.is_some();
+            let started = match audio {
+                Some(audio) => self.start_combined(auth, page, &url, &audio).await,
+                None => self.start_online_for(auth, &url, Some(page)).await,
+            };
+            match started {
+                Ok(playback) => return Some(playback),
+                Err(error) => {
+                    tracing::info!(
+                        target: "mbl::online",
+                        combined,
+                        error = %error,
+                        "a stream for the episode could not be started"
+                    );
+                    *last = error;
+                }
+            }
+        }
+        None
     }
 }
 

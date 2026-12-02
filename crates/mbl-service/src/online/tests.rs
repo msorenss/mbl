@@ -1420,6 +1420,21 @@ async fn separate_video_and_audio_are_combined_into_hls_segments() {
         .unwrap();
     assert!((again.position - 6.0).abs() < 0.01);
 
+    // A source that only serves the start of the stream is refused before playback.
+    let (video, _) = dash_pair();
+    let short = video[..video.len() / 2].to_vec();
+    http.set("https://media.example.com/v-start.mp4", 200, "video/mp4", short);
+    let refused = service
+        .start_combined(
+            &auth,
+            page,
+            "https://media.example.com/v-start.mp4",
+            "https://media.example.com/a.mp4",
+        )
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("only serves the start"), "{refused}");
+
     // Picture in a codec MPEG-TS segments cannot carry is refused before playback.
     http.set("https://media.example.com/a-only.mp4", 200, "audio/mp4", dash_pair().1);
     let refused = service

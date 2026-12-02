@@ -364,3 +364,23 @@ Recommendation:
 3. If rustypipe breaks for streams too and is not fixed, drop it and offer yt-dlp as a
    program MBL downloads on the admin's request (like Piper), still with a PO-token source.
 
+### 7b. Outcome (2026-12-02): rustypipe dropped
+
+Step 1 is done (MBL combines separate video and audio; 720p through the yt-dlp plugin, see
+the AGENTS.md log). Step 2 was built and tried against YouTube, then removed at the user's
+choice:
+
+- The iOS client still answers in under a second with 720p H.264 + AAC, but **without a PO
+  token YouTube serves only the first megabytes** of those addresses: byte ranges at 0 and
+  5 MB answered 206, at 20 MB 403, with MBL's and with the iOS app's User-Agent. An episode
+  would stop after a few minutes. The 2026-12-01 check only read the start of each stream.
+- The TV, Desktop and Mobile clients fail with "could not extract sig fn name" / "could not
+  get deobf data": rustypipe 0.11.4 can no longer decipher YouTube's player.
+- So rustypipe would add 11 MB of GPL-3.0 code, QuickJS and a second reqwest for nothing
+  today. YouTube stays with the yt-dlp plugin and its PO-token provider.
+- Kept from the attempt: before combined playback MBL reads the last KiB of both streams
+  and refuses a source that only serves the start (`dash::check_ends`), and `play_episode`
+  asks extractor plugins only when the provider's own streams did not play.
+- Revisit if rustypipe gets PO tokens as a library (not the `rustypipe-botguard` program)
+  or a maintained fork appears; the `extracts` mechanism and the combining are ready for it.
+

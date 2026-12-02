@@ -260,6 +260,22 @@ pub(super) async fn read_track(
     index(url, &head.body, codecs)
 }
 
+/// Whether the source serves the end of both streams too. YouTube serves the first megabytes
+/// of some addresses (no PO token) and refuses the rest, which would stop an episode after a
+/// few minutes; checking the last KiB finds that before playback starts.
+pub(super) async fn check_ends(http: &dyn OnlineHttp, combined: &Combined) -> Result<()> {
+    let tail = |track: &Track| {
+        let end = track.fragments.last().map(|f| f.offset + f.size).unwrap_or(0);
+        (end.saturating_sub(1024), end)
+    };
+    tokio::try_join!(
+        range(http, &combined.video.url, tail(&combined.video)),
+        range(http, &combined.audio.url, tail(&combined.audio)),
+    )
+    .map(|_| ())
+    .map_err(|_| Error::Unavailable("The source only serves the start of the stream".into()))
+}
+
 async fn range(http: &dyn OnlineHttp, url: &str, (from, to): (u64, u64)) -> Result<Vec<u8>> {
     let size = usize::try_from(to - from).map_err(Error::internal)?;
     let response = http
