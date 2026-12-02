@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.4.5
+Current release: v1.5.0
 
-This patch fixes 720p offline downloads for widescreen videos whose scaled width or height would otherwise be odd. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release adds MBL's own plugin system (WASM and external plugins, repositories, approval and an admin page), WebTV by series with built-in web search (SearXNG, Brave Search API or DuckDuckGo), where-to-watch information and YouTube plugins, and age ratings from TMDB and NFO files. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 

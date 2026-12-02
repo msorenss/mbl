@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
-Planned as 1.5.0.
+## [1.5.0] - 2026-12-01
 
 ### Added
 - **Plugins.** MBL has its own documented plugin system (ABI 1) with Jellyfin's concepts: WASM plugins run sandboxed in the server (Extism, with time, memory and request limits and network access only to the hosts they declare), and external plugins run as their own service. **Administration → Plugins** installs plugins from a file or from repositories (SHA-256 and optional minisign signatures), asks you to approve what a plugin may do and reach, and has settings, automatic updates, going back a version and adding external plugins. The author guide is the handbook chapter *Plugins*.
