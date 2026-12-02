@@ -6,6 +6,7 @@ import Collections from "./Collections";
 
 vi.mock("@solidjs/router", () => ({
   A: (props: { href: string; children: string }) => <a href={props.href}>{props.children}</a>,
+  useSearchParams: () => [{}],
 }));
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: () => ({ id: 1, isAdmin: true }) }),

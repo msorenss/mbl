@@ -582,10 +582,25 @@ pub struct ItemDetail {
     pub ratings: Vec<super::metadata::ItemRating>,
     /// A trailer page (YouTube/Vimeo).
     pub trailer_url: Option<String>,
+    /// TMDB keywords.
+    pub keywords: Vec<String>,
+    /// `Ended`, `Returning Series`, `Released`, ...
+    pub status: Option<String>,
+    /// ISO 639-1, e.g. `ko`.
+    pub original_language: Option<String>,
+    /// Collections the title is in.
+    pub collections: Vec<CollectionLink>,
     pub people: Vec<Credit>,
     pub artwork: Vec<ArtworkInfo>,
     pub versions: Vec<Version>,
     pub watch: WatchState,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionLink {
+    pub id: i64,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -700,6 +715,22 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         .bind(kind)
         .fetch_all(&db.read)
     };
+    let keywords = tags_of("keyword").await?;
+    let (status, original_language): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT status, original_language FROM media_items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&db.read)
+            .await?;
+    let collections: Vec<CollectionLink> = sqlx::query_as::<_, (i64, String)>(
+        "SELECT c.id, c.name FROM collections c JOIN collection_items ci ON ci.collection_id = c.id
+         WHERE ci.item_id = ? ORDER BY c.name",
+    )
+    .bind(id)
+    .fetch_all(&db.read)
+    .await?
+    .into_iter()
+    .map(|(id, name)| CollectionLink { id, name })
+    .collect();
     let (tags, studios, countries) =
         (tags_of("tag").await?, tags_of("studio").await?, tags_of("country").await?);
     let ratings = super::metadata::ratings(db, id).await?;
@@ -834,6 +865,10 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         countries,
         ratings,
         trailer_url,
+        keywords,
+        status,
+        original_language,
+        collections,
         people,
         artwork,
         versions,

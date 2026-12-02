@@ -4752,6 +4752,11 @@ export interface components {
         };
         /** Format: int64 */
         CollectionId: number;
+        CollectionLink: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
         CollectionRow: {
             backdropId?: components["schemas"]["ArtworkId"] | null;
             /** Format: int64 */
@@ -5494,6 +5499,8 @@ export interface components {
             /** Format: int64 */
             addedAt: number;
             artwork: components["schemas"]["ArtworkInfo"][];
+            /** @description Collections the title is in. */
+            collections: components["schemas"]["CollectionLink"][];
             contentRating?: string | null;
             countries: string[];
             /** Format: int64 */
@@ -5503,9 +5510,13 @@ export interface components {
             /** Format: int64 */
             idx?: number | null;
             imdbId?: string | null;
+            /** @description TMDB keywords. */
+            keywords: string[];
             kind: components["schemas"]["MediaKind"];
             libraryId: components["schemas"]["LibraryId"];
             needsReview: boolean;
+            /** @description ISO 639-1, e.g. `ko`. */
+            originalLanguage?: string | null;
             originalTitle?: string | null;
             originallyAvailableAt?: string | null;
             parentId?: components["schemas"]["ItemId"] | null;
@@ -5516,6 +5527,8 @@ export interface components {
             rating?: number | null;
             /** @description Ratings from named sources (NFO, MDBList); `rating` stays the main one. */
             ratings: components["schemas"]["ItemRating"][];
+            /** @description `Ended`, `Returning Series`, `Released`, ... */
+            status?: string | null;
             studio?: string | null;
             /** @description Every studio or network. */
             studios: string[];
@@ -5559,9 +5572,13 @@ export interface components {
             studio?: string | null;
             summary?: string | null;
             tagline?: string | null;
+            /** @description Free tags (also from NFO `<tag>`). */
+            tags: string[];
             title: string;
             /** Format: int64 */
             tmdbId?: number | null;
+            /** @description A trailer page (YouTube/Vimeo). */
+            trailerUrl?: string | null;
             /** Format: int64 */
             year?: number | null;
         };
@@ -7517,6 +7534,11 @@ export interface components {
             hailoWhisperHefPath?: string | null;
             /** @description ISO 3166-1 country whose age ratings are used first (default `US`). */
             metadataCertificationCountry: string;
+            /**
+             * @description TMDB language for titles, plots and episode names (`en-US` by default); untranslated
+             *     text falls back to English.
+             */
+            metadataLanguage: string;
             mqttBrokerUrl: string;
             mqttEnabled: boolean;
             mqttTopicPrefix: string;
@@ -7834,7 +7856,10 @@ export interface components {
             studio?: string | null;
             summary?: string | null;
             tagline?: string | null;
+            tags?: string[] | null;
             title?: string | null;
+            /** @description An `http(s)` trailer page; an empty string removes it. */
+            trailerUrl?: string | null;
             /**
              * Format: int64
              * @description 0 clears the year.
@@ -7926,6 +7951,7 @@ export interface components {
             hailoWhisperHefPath?: string | null;
             /** @description Two letters, for example `US`, `SE` or `DE`. */
             metadataCertificationCountry?: string | null;
+            metadataLanguage?: string | null;
             mqttBrokerUrl?: string | null;
             mqttEnabled?: boolean | null;
             mqttPassword?: string | null;

@@ -67,6 +67,8 @@ pub struct TmdbEpisode {
     pub air_date: Option<String>,
     pub rating: Option<f64>,
     pub still: Option<String>,
+    /// Guest stars, the director and writers of this episode.
+    pub people: Vec<Credit>,
 }
 
 /// A TV search hit with what a picker needs to tell shows apart.
@@ -179,23 +181,39 @@ impl TmdbClient {
     }
 
     pub async fn movie(&self, id: i64) -> Result<MetadataBundle> {
-        let d: Details = self
-            .get(
-                &format!("/movie/{id}"),
-                &[("append_to_response", "credits,release_dates".to_owned())],
-            )
-            .await?;
-        Ok(d.bundle(id, &self.config.certification_country))
+        self.details("movie", id, "credits,release_dates,keywords,videos,images").await
     }
 
     pub async fn tv(&self, id: i64) -> Result<MetadataBundle> {
-        let d: Details = self
-            .get(
-                &format!("/tv/{id}"),
-                &[("append_to_response", "credits,external_ids,content_ratings".to_owned())],
-            )
-            .await?;
-        Ok(d.bundle(id, &self.config.certification_country))
+        self.details("tv", id, "credits,external_ids,content_ratings,keywords,videos,images").await
+    }
+
+    /// Images and videos in the metadata language first, then English, then without one.
+    fn media_languages(&self) -> String {
+        let lang = self.config.language.split('-').next().unwrap_or("en").to_ascii_lowercase();
+        if lang == "en" { "en,null".into() } else { format!("{lang},en,null") }
+    }
+
+    fn english(&self) -> bool {
+        self.config.language.to_ascii_lowercase().starts_with("en")
+    }
+
+    async fn details(&self, kind: &str, id: i64, append: &str) -> Result<MetadataBundle> {
+        let langs = self.media_languages();
+        let query = [
+            ("append_to_response", append.to_owned()),
+            ("include_image_language", langs.clone()),
+            ("include_video_language", langs),
+        ];
+        let d: Details = self.get(&format!("/{kind}/{id}"), &query).await?;
+        let mut bundle = d.bundle(id, &self.config.certification_country, &self.config.language);
+        // TMDB leaves text empty when nobody translated it: fall back to English.
+        if !self.english() && (bundle.summary.is_none() || bundle.tagline.is_none()) {
+            let en: Details = self.get_in(&format!("/{kind}/{id}"), &[], "en-US").await?;
+            bundle.summary = bundle.summary.or(non_empty(en.overview));
+            bundle.tagline = bundle.tagline.or(non_empty(en.tagline));
+        }
+        Ok(bundle)
     }
 
     /// Where a show can be watched in `country` (ISO 3166-1 alpha-2). Each service is listed
@@ -284,28 +302,64 @@ impl TmdbClient {
     }
 
     pub async fn season(&self, tv_id: i64, season: u32) -> Result<TmdbSeason> {
-        let s: Season = self.get(&format!("/tv/{tv_id}/season/{season}"), &[]).await?;
-        Ok(TmdbSeason {
+        let path = format!("/tv/{tv_id}/season/{season}");
+        let s: Season = self.get(&path, &[]).await?;
+        let mut out = TmdbSeason {
             summary: non_empty(s.overview),
             poster: image(s.poster_path),
             episodes: s
                 .episodes
                 .into_iter()
-                .map(|e| TmdbEpisode {
-                    number: e.episode_number,
-                    title: non_empty(e.name),
-                    summary: non_empty(e.overview),
-                    air_date: non_empty(e.air_date),
-                    rating: e.vote_average.filter(|r| *r > 0.0),
-                    still: image(e.still_path),
+                .map(|e| {
+                    let mut people: Vec<Credit> = e
+                        .guest_stars
+                        .into_iter()
+                        .take(MAX_CAST)
+                        .map(|p| p.credit("actor"))
+                        .collect();
+                    people.extend(e.crew.into_iter().filter_map(|p| {
+                        let role = crew_role(p.job.as_deref())?;
+                        Some(p.credit(role))
+                    }));
+                    TmdbEpisode {
+                        number: e.episode_number,
+                        title: non_empty(e.name),
+                        summary: non_empty(e.overview),
+                        air_date: non_empty(e.air_date),
+                        rating: e.vote_average.filter(|r| *r > 0.0),
+                        still: image(e.still_path),
+                        people,
+                    }
                 })
                 .collect(),
-        })
+        };
+        // Untranslated season and episode text falls back to English.
+        let missing = out.summary.is_none() || out.episodes.iter().any(|e| e.summary.is_none());
+        if !self.english() && missing {
+            let en: Season = self.get_in(&path, &[], "en-US").await?;
+            out.summary = out.summary.or(non_empty(en.overview));
+            for e in &mut out.episodes {
+                if let Some(src) = en.episodes.iter().find(|x| x.episode_number == e.number) {
+                    e.summary = e.summary.take().or(non_empty(src.overview.clone()));
+                    e.title = e.title.take().or(non_empty(src.name.clone()));
+                }
+            }
+        }
+        Ok(out)
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, String)]) -> Result<T> {
+        self.get_in(path, query, &self.config.language.clone()).await
+    }
+
+    async fn get_in<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        language: &str,
+    ) -> Result<T> {
         let mut params: Vec<(&str, String)> = query.to_vec();
-        params.push(("language", self.config.language.clone()));
+        params.push(("language", language.to_owned()));
         let cache_key = format!("{path}?{}", serde_json::to_string(&params).unwrap_or_default());
 
         if let Some(body) = self.cache_read(&cache_key)
@@ -459,6 +513,61 @@ struct Details {
     credits: Credits,
     release_dates: Results<CountryReleases>,
     content_ratings: Results<CountryRating>,
+    keywords: Keywords,
+    videos: Results<Video>,
+    images: Images,
+    belongs_to_collection: Option<Collection>,
+    production_countries: Vec<Country>,
+    origin_country: Vec<String>,
+    status: Option<String>,
+    original_language: Option<String>,
+}
+
+/// Films list keywords under `keywords`, shows under `results`.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Keywords {
+    keywords: Vec<Named>,
+    results: Vec<Named>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Video {
+    site: String,
+    key: String,
+    #[serde(rename = "type")]
+    kind: String,
+    iso_639_1: Option<String>,
+    official: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Images {
+    logos: Vec<ImageInfo>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ImageInfo {
+    file_path: Option<String>,
+    iso_639_1: Option<String>,
+    vote_average: f64,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Collection {
+    id: i64,
+    name: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Country {
+    iso_3166_1: String,
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -566,19 +675,72 @@ impl Details {
         })
     }
 
-    fn bundle(self, id: i64, country: &str) -> MetadataBundle {
+    fn bundle(self, id: i64, country: &str, language: &str) -> MetadataBundle {
         let content_rating = self.certification(country);
         let date = non_empty(self.release_date.or(self.first_air_date));
         let mut people: Vec<Credit> =
             self.credits.cast.into_iter().take(MAX_CAST).map(|p| p.credit("actor")).collect();
         for p in self.credits.crew {
-            let role = match p.job.as_deref() {
-                Some("Director") => "director",
-                Some("Screenplay" | "Writer") => "writer",
-                _ => continue,
-            };
+            let Some(role) = crew_role(p.job.as_deref()) else { continue };
             people.push(p.credit(role));
         }
+        let lang = language.split('-').next().unwrap_or("en").to_ascii_lowercase();
+        // Rank by language: the metadata language, then English, then none.
+        let rank = |iso: Option<&str>| match iso {
+            Some(l) if l.eq_ignore_ascii_case(&lang) => 0,
+            Some("en") => 1,
+            None => 2,
+            Some(_) => 3,
+        };
+        let mut trailers: Vec<&Video> = self
+            .videos
+            .results
+            .iter()
+            .filter(|v| v.kind == "Trailer" && matches!(v.site.as_str(), "YouTube" | "Vimeo"))
+            .filter(|v| v.key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+            .filter(|v| !v.key.is_empty())
+            .collect();
+        trailers.sort_by_key(|v| (rank(v.iso_639_1.as_deref()), !v.official));
+        let trailer = trailers.first().map(|v| match v.site.as_str() {
+            "Vimeo" => format!("https://vimeo.com/{}", v.key),
+            _ => format!("https://www.youtube.com/watch?v={}", v.key),
+        });
+        let mut logos: Vec<&ImageInfo> =
+            self.images.logos.iter().filter(|l| l.file_path.is_some()).collect();
+        logos.sort_by(|a, b| {
+            rank(a.iso_639_1.as_deref())
+                .cmp(&rank(b.iso_639_1.as_deref()))
+                .then(b.vote_average.total_cmp(&a.vote_average))
+        });
+        let logos: Vec<String> =
+            logos.into_iter().filter_map(|l| image(l.file_path.clone())).take(3).collect();
+        let keywords: Vec<String> = self
+            .keywords
+            .keywords
+            .into_iter()
+            .chain(self.keywords.results)
+            .map(|k| k.name)
+            .filter(|k| !k.is_empty())
+            .take(30)
+            .collect();
+        let mut countries: Vec<String> = self
+            .production_countries
+            .iter()
+            .map(|c| if c.name.is_empty() { c.iso_3166_1.clone() } else { c.name.clone() })
+            .filter(|c| !c.is_empty())
+            .collect();
+        for code in &self.origin_country {
+            if !self.production_countries.iter().any(|c| &c.iso_3166_1 == code) {
+                countries.push(code.clone());
+            }
+        }
+        let collection = self.belongs_to_collection.and_then(|c| {
+            Some(crate::CollectionRef {
+                name: non_empty(c.name)?,
+                overview: None,
+                tmdb_id: Some(c.id),
+            })
+        });
         let studios: Vec<String> = self
             .production_companies
             .into_iter()
@@ -609,6 +771,13 @@ impl Details {
             tmdb_id: Some(id),
             tvdb_id: self.external_ids.tvdb_id,
             imdb_id: non_empty(self.imdb_id.or(self.external_ids.imdb_id)),
+            keywords,
+            countries,
+            collection,
+            trailer,
+            logos,
+            status: non_empty(self.status),
+            original_language: non_empty(self.original_language),
             ..Default::default()
         }
     }
@@ -631,4 +800,15 @@ struct Episode {
     air_date: Option<String>,
     vote_average: Option<f64>,
     still_path: Option<String>,
+    crew: Vec<Person>,
+    guest_stars: Vec<Person>,
+}
+
+/// MBL's role for a TMDB crew job, or `None` for jobs MBL does not list.
+fn crew_role(job: Option<&str>) -> Option<&'static str> {
+    match job? {
+        "Director" => Some("director"),
+        "Screenplay" | "Writer" | "Teleplay" => Some("writer"),
+        _ => None,
+    }
 }

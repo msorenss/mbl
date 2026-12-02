@@ -26,6 +26,8 @@ const LOCK: Record<string, string> = {
   contentRating: "content_rating",
   studio: "studio",
   genres: "genres",
+  tags: "tags",
+  trailerUrl: "trailer",
 };
 
 const reason = (value: unknown, fallback: string) =>
@@ -66,6 +68,8 @@ export default function MetadataEditor(props: { itemId: number; onSaved: () => v
       contentRating: m.contentRating ?? "",
       studio: m.studio ?? "",
       genres: m.genres.join(", "),
+      tags: (m.tags ?? []).join(", "),
+      trailerUrl: m.trailerUrl ?? "",
     });
     setQuery(m.title);
   };
@@ -115,6 +119,8 @@ export default function MetadataEditor(props: { itemId: number; onSaved: () => v
     contentRating: m.contentRating ?? "",
     studio: m.studio ?? "",
     genres: m.genres.join(", "),
+    tags: (m.tags ?? []).join(", "),
+    trailerUrl: m.trailerUrl ?? "",
   });
 
   const save = (e: Event) => {
@@ -148,6 +154,13 @@ export default function MetadataEditor(props: { itemId: number; onSaved: () => v
           .map((g) => g.trim())
           .filter(Boolean);
       }
+      if (changed("tags")) {
+        body.tags = now.tags
+          .split(",")
+          .map((g) => g.trim())
+          .filter(Boolean);
+      }
+      if (changed("trailerUrl")) body.trailerUrl = now.trailerUrl.trim();
       const result = await client.PATCH("/api/v1/items/{id}/metadata", {
         params: { path: { id: props.itemId } },
         body,
@@ -295,6 +308,8 @@ export default function MetadataEditor(props: { itemId: number; onSaved: () => v
               </div>
               {textInput("studio", "Studio")}
               {textInput("genres", "Genres (separated by commas)")}
+              {textInput("tags", "Tags (separated by commas)")}
+              {textInput("trailerUrl", "Trailer link")}
               {textInput("tagline", "Tagline")}
               {field(
                 "summary",

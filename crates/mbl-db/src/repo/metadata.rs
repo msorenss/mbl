@@ -761,3 +761,60 @@ pub async fn mark_rating_checked(
     .await?;
     Ok(())
 }
+
+/// Sets a title's status (`Ended`, `Released`, ...) and original language when given.
+pub async fn set_details(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    status: Option<&str>,
+    original_language: Option<&str>,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE media_items SET status = COALESCE(?, status),
+           original_language = COALESCE(?, original_language) WHERE id = ?",
+    )
+    .bind(status)
+    .bind(original_language)
+    .bind(item)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// An item's free tags and trailer link.
+pub async fn tags_and_trailer(db: &Db, id: ItemId) -> Result<(Vec<String>, Option<String>)> {
+    let tags = sqlx::query_scalar(
+        "SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id
+         WHERE it.item_id = ? AND t.kind = 'tag' ORDER BY t.name COLLATE NOCASE",
+    )
+    .bind(id)
+    .fetch_all(&db.read)
+    .await?;
+    let trailer = sqlx::query_scalar("SELECT trailer_url FROM media_items WHERE id = ?")
+        .bind(id)
+        .fetch_one(&db.read)
+        .await?;
+    Ok((tags, trailer))
+}
+
+/// Saves edited tags and the trailer link (`Some(None)` removes it).
+pub async fn save_tags_and_trailer(
+    db: &Db,
+    id: ItemId,
+    tags: Option<&[String]>,
+    trailer: Option<Option<String>>,
+) -> Result<()> {
+    let mut tx = db.write.begin().await?;
+    if let Some(tags) = tags {
+        replace_tags(&mut tx, id, "tag", tags).await?;
+    }
+    if let Some(trailer) = trailer {
+        sqlx::query("UPDATE media_items SET trailer_url = ? WHERE id = ?")
+            .bind(trailer)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}

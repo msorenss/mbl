@@ -62,6 +62,12 @@ pub struct MetadataBundle {
     pub trailer: Option<String>,
     /// Ratings from named sources (NFO `<ratings>`, later MDBList).
     pub ratings: Vec<SourceRating>,
+    /// TMDB keywords.
+    pub keywords: Vec<String>,
+    /// `Ended`, `Returning Series`, `Released`, ...
+    pub status: Option<String>,
+    /// ISO 639-1, e.g. `ko`.
+    pub original_language: Option<String>,
     /// Fields this agent asks to lock (an NFO with `<lockdata>true</lockdata>`).
     pub lock: Vec<String>,
 }
@@ -146,6 +152,9 @@ impl MetadataBundle {
                 }
                 all
             },
+            keywords: pick(self.keywords, other.keywords),
+            status: self.status.or(other.status),
+            original_language: self.original_language.or(other.original_language),
             lock: self.lock,
         }
     }

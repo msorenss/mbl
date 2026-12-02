@@ -390,7 +390,7 @@ async fn movie_gets_the_certification_for_the_chosen_country() {
         let id = with_file(&e, new, "Heat (1995)/Heat (1995).mkv").await;
         let server = MockServer::start().await;
         Mock::given(path("/movie/949"))
-            .and(query_param("append_to_response", "credits,release_dates"))
+            .and(query_param("append_to_response", "credits,release_dates,keywords,videos,images"))
             .respond_with(ResponseTemplate::new(200).set_body_json(heat_with_certifications()))
             .expect(1)
             .mount(&server)
@@ -454,7 +454,10 @@ async fn show_rating_reaches_seasons_and_episodes() {
 
     let server = MockServer::start().await;
     Mock::given(path("/tv/77"))
-        .and(query_param("append_to_response", "credits,external_ids,content_ratings"))
+        .and(query_param(
+            "append_to_response",
+            "credits,external_ids,content_ratings,keywords,videos,images",
+        ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "id": 77, "name": "Test Show", "first_air_date": "2019-02-01",
             "content_ratings": { "results": [
@@ -785,4 +788,142 @@ async fn local_season_posters_episode_thumbs_and_logos_come_first() {
     .await
     .unwrap();
     assert!(selected.starts_with("file:"), "the local still is chosen");
+}
+
+#[tokio::test]
+async fn tmdb_details_language_fallback_and_episode_credits() {
+    let e = env(LibraryKind::Movie).await;
+    let id =
+        with_file(&e, item(e.lib, MediaKind::Movie, None, "Heat"), "Heat (1995)/movie.mkv").await;
+    sqlx::query("UPDATE media_items SET tmdb_id = 949 WHERE id = ?")
+        .bind(id)
+        .execute(&e.db.write)
+        .await
+        .unwrap();
+    let server = MockServer::start().await;
+    let mut swedish = heat_details();
+    swedish["overview"] = json!("");
+    swedish["title"] = json!("Heat");
+    swedish["keywords"] = json!({"keywords": [{"name": "heist"}, {"name": "los angeles"}]});
+    swedish["videos"] = json!({"results": [
+        {"site": "YouTube", "key": "enTrailer01", "type": "Trailer", "iso_639_1": "en", "official": true},
+        {"site": "YouTube", "key": "teaser00001", "type": "Teaser", "iso_639_1": "sv", "official": true},
+        {"site": "YouTube", "key": "svTrailer01", "type": "Trailer", "iso_639_1": "sv", "official": false}
+    ]});
+    swedish["images"] = json!({"logos": [
+        {"file_path": "/en-logo.png", "iso_639_1": "en", "vote_average": 5.0},
+        {"file_path": "/sv-logo.png", "iso_639_1": "sv", "vote_average": 1.0}
+    ]});
+    swedish["belongs_to_collection"] = json!({"id": 1001, "name": "Heat Collection"});
+    swedish["production_countries"] =
+        json!([{"iso_3166_1": "US", "name": "United States of America"}]);
+    swedish["status"] = json!("Released");
+    swedish["original_language"] = json!("en");
+    Mock::given(path("/movie/949"))
+        .and(query_param("language", "sv-SE"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(swedish))
+        .mount(&server)
+        .await;
+    Mock::given(path("/movie/949"))
+        .and(query_param("language", "en-US"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(heat_details()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mut config = TmdbConfig::new("test-key", "sv-SE");
+    config.base_url = server.uri();
+    let matcher =
+        Matcher::new(e.db.clone(), Some(TmdbClient::new(config).unwrap()), EventBus::default());
+    matcher.match_item(id).await.unwrap();
+
+    let (_, summary, _, _, _) = row(&e.db, id).await;
+    assert_eq!(
+        summary.as_deref(),
+        Some("Obsessive master thief Neil McCauley..."),
+        "English fallback"
+    );
+    assert_eq!(tags(&e.db, id, "keyword").await, ["heist", "los angeles"]);
+    assert_eq!(tags(&e.db, id, "country").await, ["United States of America"]);
+    let (trailer, status, lang): (Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT trailer_url, status, original_language FROM media_items WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&e.db.read)
+    .await
+    .unwrap();
+    assert_eq!(trailer.as_deref(), Some("https://www.youtube.com/watch?v=svTrailer01"));
+    assert_eq!((status.as_deref(), lang.as_deref()), (Some("Released"), Some("en")));
+    let logos = artwork(&e.db, id, "logo").await;
+    assert!(logos[0].ends_with("/sv-logo.png") && logos[1].ends_with("/en-logo.png"), "{logos:?}");
+    let collection: (String, String, i64) = sqlx::query_as(
+        "SELECT c.name, c.auto_source, c.tmdb_id FROM collections c
+         JOIN collection_items ci ON ci.collection_id = c.id WHERE ci.item_id = ?",
+    )
+    .bind(id)
+    .fetch_one(&e.db.read)
+    .await
+    .unwrap();
+    assert_eq!(collection, ("Heat Collection".into(), "tmdb".into(), 1001));
+}
+
+#[tokio::test]
+async fn episodes_get_guest_stars_and_crew() {
+    let e = env(LibraryKind::Show).await;
+    let show =
+        with_file(&e, item(e.lib, MediaKind::Show, None, "Test Show"), "Test Show/show.keep").await;
+    let mut season = item(e.lib, MediaKind::Season, Some(show), "Season 1");
+    season.idx = Some(1);
+    let mut tx = e.db.write.begin().await.unwrap();
+    let season_id = media::insert_item(&mut tx, &season, now_ms()).await.unwrap();
+    let mut ep = item(e.lib, MediaKind::Episode, Some(season_id), "Episode 1");
+    ep.idx = Some(1);
+    let ep_id = media::insert_item(&mut tx, &ep, now_ms()).await.unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("UPDATE media_items SET tmdb_id = 77 WHERE id = ?")
+        .bind(show)
+        .execute(&e.db.write)
+        .await
+        .unwrap();
+    let server = MockServer::start().await;
+    Mock::given(path("/tv/77"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 77, "name": "Test Show", "overview": "A show.", "status": "Ended"
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77/season/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "overview": "First season.",
+            "episodes": [{ "episode_number": 1, "name": "Pilot", "overview": "It begins.",
+                "guest_stars": [{ "id": 5, "name": "Guest Person", "character": "Visitor" }],
+                "crew": [{ "id": 6, "name": "Ep Director", "job": "Director" },
+                         { "id": 7, "name": "Grip", "job": "Key Grip" }] }]
+        })))
+        .mount(&server)
+        .await;
+    Matcher::new(e.db.clone(), Some(client(&server).await), EventBus::default())
+        .match_item(show)
+        .await
+        .unwrap();
+    let people: Vec<(String, String)> = sqlx::query_as(
+        "SELECT p.name, ip.role FROM item_people ip JOIN people p ON p.id = ip.person_id
+         WHERE ip.item_id = ? ORDER BY p.name",
+    )
+    .bind(ep_id)
+    .fetch_all(&e.db.read)
+    .await
+    .unwrap();
+    assert_eq!(
+        people,
+        [
+            ("Ep Director".to_string(), "director".to_string()),
+            ("Guest Person".into(), "actor".into())
+        ]
+    );
+    let status: Option<String> = sqlx::query_scalar("SELECT status FROM media_items WHERE id = ?")
+        .bind(show)
+        .fetch_one(&e.db.read)
+        .await
+        .unwrap();
+    assert_eq!(status.as_deref(), Some("Ended"));
 }

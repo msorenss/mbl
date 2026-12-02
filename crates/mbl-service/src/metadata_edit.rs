@@ -23,8 +23,11 @@ pub const LOCKABLE: &[&str] = &[
     "content_rating",
     "studio",
     "genres",
+    "tags",
+    "trailer",
     "poster",
     "backdrop",
+    "logo",
 ];
 
 const TMDB_IMAGES: &str = "https://image.tmdb.org/t/p/";
@@ -43,6 +46,10 @@ pub struct ItemMetadata {
     pub content_rating: Option<String>,
     pub studio: Option<String>,
     pub genres: Vec<String>,
+    /// Free tags (also from NFO `<tag>`).
+    pub tags: Vec<String>,
+    /// A trailer page (YouTube/Vimeo).
+    pub trailer_url: Option<String>,
     pub tmdb_id: Option<i64>,
     /// Fields kept as they are when metadata is matched again.
     pub locked_fields: Vec<String>,
@@ -65,6 +72,9 @@ pub struct UpdateItemMetadata {
     pub content_rating: Option<String>,
     pub studio: Option<String>,
     pub genres: Option<Vec<String>>,
+    pub tags: Option<Vec<String>>,
+    /// An `http(s)` trailer page; an empty string removes it.
+    pub trailer_url: Option<String>,
     pub locked_fields: Option<Vec<String>>,
 }
 
@@ -130,7 +140,8 @@ impl MetadataEditService {
         actor.require_admin()?;
         let row = self.row(id).await?;
         let genres = metadata::genres(&self.db, id).await?;
-        Ok(view(id, row, genres))
+        let (tags, trailer) = metadata::tags_and_trailer(&self.db, id).await?;
+        Ok(view(id, row, genres, tags, trailer))
     }
 
     pub async fn update(
@@ -218,8 +229,40 @@ impl MetadataEditService {
             }
             None => None,
         };
+        let tags = match req.tags {
+            Some(list) => {
+                let mut clean: Vec<String> = Vec::new();
+                for t in list {
+                    let Some(t) = text(&t, 60, "Tag")? else { continue };
+                    if !clean.iter().any(|c| c.eq_ignore_ascii_case(&t)) {
+                        clean.push(t);
+                    }
+                }
+                if clean.len() > 50 {
+                    return Err(Error::Validation("At most 50 tags".into()));
+                }
+                lock("tags");
+                Some(clean)
+            }
+            None => None,
+        };
+        let trailer = match req.trailer_url {
+            Some(raw) if raw.trim().is_empty() => {
+                lock("trailer");
+                Some(None)
+            }
+            Some(raw) => {
+                let link = mbl_metadata::trailer_link(&raw).filter(|l| l.len() <= 500).ok_or_else(
+                    || Error::Validation("The trailer must be an http(s) link".into()),
+                )?;
+                lock("trailer");
+                Some(Some(link))
+            }
+            None => None,
+        };
         row.locked_fields = serde_json::to_string(&locks).map_err(Error::internal)?;
         metadata::save_edit(&self.db, id, &row, genres.as_deref(), now_ms()).await?;
+        metadata::save_tags_and_trailer(&self.db, id, tags.as_deref(), trailer).await?;
         if rating_edited && row.kind == MediaKind::Show {
             let mut conn = self.db.write.acquire().await?;
             metadata::inherit_content_rating(&mut conn, id).await?;
@@ -360,7 +403,13 @@ impl MetadataEditService {
     }
 }
 
-fn view(id: ItemId, row: EditableRow, genres: Vec<String>) -> ItemMetadata {
+fn view(
+    id: ItemId,
+    row: EditableRow,
+    genres: Vec<String>,
+    tags: Vec<String>,
+    trailer_url: Option<String>,
+) -> ItemMetadata {
     ItemMetadata {
         item_id: id,
         can_match: matches!(row.kind, MediaKind::Movie | MediaKind::Show),
@@ -375,6 +424,8 @@ fn view(id: ItemId, row: EditableRow, genres: Vec<String>) -> ItemMetadata {
         content_rating: row.content_rating,
         studio: row.studio,
         genres,
+        tags,
+        trailer_url,
         tmdb_id: row.tmdb_id,
     }
 }

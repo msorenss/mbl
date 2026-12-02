@@ -1,6 +1,6 @@
 # Plan: richer metadata (ratings, full NFO, local artwork, more TMDB fields)
 
-Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phases 2–4 are done (2026-12-02, unreleased); phase 5 and personal ratings follow.
+Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phases 2–5 are done (2026-12-02/03, in 1.6.0); personal ratings and Trakt sync follow.
 
 ## 1. What exists today (audit)
 
@@ -66,7 +66,7 @@ Rotten Tomatoes has no open official API (licensing through Fandango). MBL only 
 - `ItemDetail.ratings: Vec<ExternalRating { source, value, max, votes, url }>`. The old `rating` field remains (TMDB/NFO).
 - Web: a row under the title, `IMDb 8.3 · Tomatometer 87 % · Popcorn 94 % · Metacritic 76 · Trakt 82 %`, where each label links to the source page when there is a URL. A setting for which sources are shown, and their order, lives on the Server settings page. Sorting and filtering by Tomatometer and IMDb in the library comes later.
 
-## 6. Phase 5 — other gaps (TMDB)
+## 6. Phase 5 — other gaps (TMDB) (done; local `<stem>-trailer.*` files not yet)
 
 1. **Metadata language**: the setting `metadata_language` (for example `sv-SE`) with English fallback for empty overviews (a second call only when the overview is empty). Images: `include_image_language=<lang>,en,null`.
 2. **Keywords** → tag kind `keyword` (filterable, used in smart collections).

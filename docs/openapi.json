@@ -13027,6 +13027,22 @@
         "type": "integer",
         "format": "int64"
       },
+      "CollectionLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "CollectionRow": {
         "type": "object",
         "required": [
@@ -15739,6 +15755,8 @@
           "studios",
           "countries",
           "ratings",
+          "keywords",
+          "collections",
           "people",
           "artwork",
           "versions",
@@ -15754,6 +15772,13 @@
             "items": {
               "$ref": "#/components/schemas/ArtworkInfo"
             }
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionLink"
+            },
+            "description": "Collections the title is in."
           },
           "contentRating": {
             "type": [
@@ -15796,6 +15821,13 @@
               "null"
             ]
           },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "TMDB keywords."
+          },
           "kind": {
             "$ref": "#/components/schemas/MediaKind"
           },
@@ -15804,6 +15836,13 @@
           },
           "needsReview": {
             "type": "boolean"
+          },
+          "originalLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 639-1, e.g. `ko`."
           },
           "originalTitle": {
             "type": [
@@ -15853,6 +15892,13 @@
               "$ref": "#/components/schemas/ItemRating"
             },
             "description": "Ratings from named sources (NFO, MDBList); `rating` stays the main one."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Ended`, `Returning Series`, `Released`, ..."
           },
           "studio": {
             "type": [
@@ -15962,6 +16008,7 @@
           "title",
           "sortTitle",
           "genres",
+          "tags",
           "lockedFields",
           "canMatch"
         ],
@@ -16022,6 +16069,13 @@
               "null"
             ]
           },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Free tags (also from NFO `<tag>`)."
+          },
           "title": {
             "type": "string"
           },
@@ -16031,6 +16085,13 @@
               "null"
             ],
             "format": "int64"
+          },
+          "trailerUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A trailer page (YouTube/Vimeo)."
           },
           "year": {
             "type": [
@@ -22679,7 +22740,8 @@
           "autoScanOnChange",
           "periodicScanIntervalMinutes",
           "autoFetchMissingMetadata",
-          "metadataCertificationCountry"
+          "metadataCertificationCountry",
+          "metadataLanguage"
         ],
         "properties": {
           "autoFetchMissingMetadata": {
@@ -22737,6 +22799,10 @@
           "metadataCertificationCountry": {
             "type": "string",
             "description": "ISO 3166-1 country whose age ratings are used first (default `US`)."
+          },
+          "metadataLanguage": {
+            "type": "string",
+            "description": "TMDB language for titles, plots and episode names (`en-US` by default); untranslated\ntext falls back to English."
           },
           "mqttBrokerUrl": {
             "type": "string"
@@ -23863,11 +23929,27 @@
               "null"
             ]
           },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "title": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "trailerUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `http(s)` trailer page; an empty string removes it."
           },
           "year": {
             "type": [
@@ -24188,6 +24270,12 @@
               "null"
             ],
             "description": "Two letters, for example `US`, `SE` or `DE`."
+          },
+          "metadataLanguage": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "mqttBrokerUrl": {
             "type": [

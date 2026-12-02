@@ -16,6 +16,7 @@ import WebhookSettings from "../../components/WebhookSettings";
 import { useToast } from "../../context/ToastContext";
 import { useI18n } from "../../i18n";
 import { certificationCountryOptions } from "../../utils/certificationCountries";
+import { metadataLanguageOptions } from "../../utils/metadataLanguages";
 
 export default function Settings() {
   const { showToast } = useToast();
@@ -36,6 +37,7 @@ export default function Settings() {
   const [periodicInterval, setPeriodicInterval] = createSignal(60);
   const [autoFetchMissingMetadata, setAutoFetchMissingMetadata] = createSignal(true);
   const [certificationCountry, setCertificationCountry] = createSignal("US");
+  const [metadataLanguage, setMetadataLanguage] = createSignal("en-US");
 
   // Home Assistant & MQTT state
   const [mqttEnabled, setMqttEnabled] = createSignal(false);
@@ -106,6 +108,7 @@ export default function Settings() {
       setPeriodicInterval(res.data.periodicScanIntervalMinutes ?? 60);
       setAutoFetchMissingMetadata(res.data.autoFetchMissingMetadata ?? true);
       setCertificationCountry(res.data.metadataCertificationCountry || "US");
+      setMetadataLanguage(res.data.metadataLanguage || "en-US");
       setMqttEnabled(Boolean(res.data.mqttEnabled));
       setMqttBrokerUrl(res.data.mqttBrokerUrl || "mqtt://localhost:1883");
       setMqttUsername(res.data.mqttUsername || "");
@@ -128,6 +131,7 @@ export default function Settings() {
           periodicScanIntervalMinutes: Number(periodicInterval()),
           autoFetchMissingMetadata: autoFetchMissingMetadata(),
           metadataCertificationCountry: certificationCountry(),
+          metadataLanguage: metadataLanguage(),
           mqttEnabled: mqttEnabled(),
           mqttBrokerUrl: mqttBrokerUrl().trim() || undefined,
           mqttUsername: mqttUsername().trim() || undefined,
@@ -810,6 +814,34 @@ export default function Settings() {
                 </span>
               </div>
             </label>
+          </div>
+
+          <div style={{ "margin-bottom": "20px", "max-width": "360px" }}>
+            <label
+              for="metadata-language"
+              style={{
+                display: "block",
+                "font-size": "13px",
+                "font-weight": "600",
+                "margin-bottom": "6px",
+              }}
+            >
+              Metadata language
+            </label>
+            <select
+              id="metadata-language"
+              value={metadataLanguage()}
+              onChange={(e) => setMetadataLanguage(e.currentTarget.value)}
+              style={{ width: "100%" }}
+            >
+              <For each={metadataLanguageOptions(metadataLanguage(), locale())}>
+                {(option) => <option value={option.code}>{option.label}</option>}
+              </For>
+            </select>
+            <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
+              Titles, plots and episode names from TMDB in this language; text nobody translated
+              comes in English. Press Refresh TMDB on a library to update it.
+            </span>
           </div>
 
           <div style={{ "margin-bottom": "20px", "max-width": "360px" }}>

@@ -113,3 +113,42 @@ async fn admin_edits_locks_matches_and_chooses_artwork() {
     let res = app.call(Method::GET, &path, Some(&admin), None).await;
     assert!(res.body["lockedFields"].as_array().unwrap().contains(&json!("poster")));
 }
+
+#[tokio::test]
+async fn tags_and_trailer_are_edited_and_shown() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let seeded = seed_playback_fixtures(&app, &db, &admin).await;
+    let path = format!("/api/v1/items/{}/metadata", seeded.movie_id);
+    let res = app
+        .call(
+            Method::PATCH,
+            &path,
+            Some(&admin),
+            Some(json!({ "tags": ["heist", " Heist ", "classic"],
+                         "trailerUrl": "plugin://plugin.video.youtube/?action=play_video&videoid=0xbBLiYCIo8" })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(res.body["tags"], json!(["classic", "heist"]));
+    assert_eq!(res.body["trailerUrl"], "https://www.youtube.com/watch?v=0xbBLiYCIo8");
+    let locked = res.body["lockedFields"].to_string();
+    assert!(locked.contains("tags") && locked.contains("trailer"), "{locked}");
+    let detail = app
+        .call(Method::GET, &format!("/api/v1/items/{}", seeded.movie_id), Some(&admin), None)
+        .await;
+    assert_eq!(detail.body["tags"], json!(["classic", "heist"]));
+    assert_eq!(detail.body["trailerUrl"], "https://www.youtube.com/watch?v=0xbBLiYCIo8");
+
+    let res = app
+        .call(
+            Method::PATCH,
+            &path,
+            Some(&admin),
+            Some(json!({ "trailerUrl": "javascript:alert(1)" })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let res = app.call(Method::PATCH, &path, Some(&admin), Some(json!({ "trailerUrl": "" }))).await;
+    assert_eq!(res.body["trailerUrl"], serde_json::Value::Null);
+}

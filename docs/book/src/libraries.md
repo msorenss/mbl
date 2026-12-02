@@ -57,6 +57,19 @@ Films and shows are matched against TMDB (an API key under **Server
 settings**). Fields an administrator edited under **Edit metadata** are locked
 and never overwritten.
 
+**Server settings → Metadata language** chooses the language of titles, plots
+and episode names (English by default). Text nobody translated on TMDB comes in
+English instead of staying empty. Logos and trailers in that language come
+first. After changing it, press **Refresh TMDB** on each library.
+
+From TMDB MBL also takes keywords (shown as tags), every studio and network,
+production countries, the status (`Released`, `Ended`, `Returning Series`), the
+original language, a trailer (YouTube or Vimeo, shown as **Trailer** on the
+title page), the collection a film belongs to (kept as an automatic collection
+that refreshes update) and, for episodes, guest stars, director and writers.
+**Edit metadata** can change tags and the trailer link; edited values are
+locked like other fields.
+
 ### Local NFO files
 
 Kodi, Jellyfin, Emby and tinyMediaManager write `.nfo` files next to the media.

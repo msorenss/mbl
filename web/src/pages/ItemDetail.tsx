@@ -11,6 +11,7 @@ import PlayOnDevice from "../components/PlayOnDevice";
 import RatingsRow from "../components/RatingsRow";
 import RecapPanel from "../components/RecapPanel";
 import SubtitleOptions from "../components/SubtitleOptions";
+import TitleFacts from "../components/TitleFacts";
 import { Badge, Button, Chip } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { usePlayer } from "../context/PlayerContext";
@@ -732,6 +733,8 @@ export function ItemDetail() {
                 {item()?.summary || "No description provided."}
               </p>
             </div>
+
+            <Show when={item()}>{(it) => <TitleFacts item={it()} />}</Show>
 
             {/* Stream Pickers before playback (Audio / Subtitles) */}
             <div

@@ -355,6 +355,9 @@ fn bundle(nfo: Nfo, certification_country: &str) -> MetadataBundle {
         tmdb_id: tmdb,
         tvdb_id: tvdb,
         imdb_id: imdb,
+        keywords: Vec::new(),
+        status: None,
+        original_language: None,
         lock: Vec::new(),
     };
     if lock {

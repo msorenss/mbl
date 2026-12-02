@@ -55,10 +55,20 @@ impl Matcher {
         let current_key = repo.get("tmdb_api_key").await.ok().flatten().unwrap_or_default();
         let trimmed = current_key.trim();
         let country = self.certification_country().await;
-        // The cached client is rebuilt when the key or the country changes. A client
+        let language = repo
+            .get(mbl_core::actor::METADATA_LANGUAGE_KEY)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|l| mbl_core::actor::valid_language(&l))
+            .unwrap_or_else(|| "en-US".into());
+        // The cached client is rebuilt when the key, country or language changes. A client
         // injected without a saved key (`new`, `set_tmdb`) has the empty cache key.
-        let cache_key =
-            if trimmed.is_empty() { String::new() } else { format!("{trimmed}|{country}") };
+        let cache_key = if trimmed.is_empty() {
+            String::new()
+        } else {
+            format!("{trimmed}|{country}|{language}")
+        };
         {
             let lock = self.tmdb.read().await;
             if let Some((ref cached_key, ref client)) = *lock
@@ -74,7 +84,7 @@ impl Matcher {
             return None;
         }
 
-        let mut config = crate::TmdbConfig::new(trimmed, "en-US");
+        let mut config = crate::TmdbConfig::new(trimmed, language);
         config.certification_country = country;
         if let Ok(client) = TmdbClient::new(config) {
             let mut lock = self.tmdb.write().await;
@@ -262,6 +272,14 @@ impl Matcher {
                 if let Some(local) = local {
                     self.store_extras(&mut tx, ep, local, now).await?;
                 }
+                // An episode NFO's people win; otherwise TMDB's guest stars and crew.
+                let people: Vec<PersonCredit> = match local {
+                    Some(l) if !l.people.is_empty() => l.people.iter().map(Into::into).collect(),
+                    _ => src.map(|s| s.people.iter().map(Into::into).collect()).unwrap_or_default(),
+                };
+                if !people.is_empty() {
+                    metadata::replace_people(&mut tx, ep.id, &people).await?;
+                }
                 let stills: Vec<String> =
                     local_thumbs.iter().cloned().chain(src.and_then(|s| s.still.clone())).collect();
                 if !stills.is_empty() && !metadata::is_locked(&ep.locked_fields, "thumb") {
@@ -350,6 +368,13 @@ impl Matcher {
         }
         if !b.countries.is_empty() {
             metadata::replace_tags(tx, t.id, "country", &b.countries).await?;
+        }
+        if !b.keywords.is_empty() && !locked("tags") {
+            metadata::replace_tags(tx, t.id, "keyword", &b.keywords).await?;
+        }
+        if b.status.is_some() || b.original_language.is_some() {
+            metadata::set_details(tx, t.id, b.status.as_deref(), b.original_language.as_deref())
+                .await?;
         }
         if let Some(c) = &b.collection
             && !locked("collection")

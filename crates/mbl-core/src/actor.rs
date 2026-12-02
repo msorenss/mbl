@@ -120,6 +120,19 @@ pub const RATING_LEVELS: &[(&str, u8)] = &[
 /// Setting with the ISO 3166-1 country whose age ratings metadata agents prefer.
 pub const CERTIFICATION_COUNTRY_KEY: &str = "metadata_certification_country";
 
+/// Settings key for the metadata language (TMDB, `en-US` by default).
+pub const METADATA_LANGUAGE_KEY: &str = "metadata_language";
+
+/// A TMDB language tag (`sv-SE`, `en-US`, `pt-BR`), normalised to `xx-YY`, or `None`.
+pub fn valid_language(raw: &str) -> Option<String> {
+    let (lang, region) = raw.trim().split_once(['-', '_'])?;
+    (lang.len() == 2
+        && region.len() == 2
+        && lang.chars().all(|c| c.is_ascii_alphabetic())
+        && region.chars().all(|c| c.is_ascii_alphabetic()))
+    .then(|| format!("{}-{}", lang.to_ascii_lowercase(), region.to_ascii_uppercase()))
+}
+
 /// A two-letter country code in upper case, or `None`.
 pub fn valid_country(raw: &str) -> Option<String> {
     let c = raw.trim();

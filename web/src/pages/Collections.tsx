@@ -1,4 +1,4 @@
-import { A } from "@solidjs/router";
+import { A, useSearchParams } from "@solidjs/router";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
@@ -10,6 +10,9 @@ type Item = components["schemas"]["ItemDetail"];
 type Hit = components["schemas"]["ItemSummary"];
 export default function Collections() {
   const { user } = useAuth();
+  // `?open=<id>` opens a collection, e.g. from a title page.
+  const [params] = useSearchParams();
+  let opened = false;
   const [kind, setKind] = createSignal<"collections" | "playlists">("collections");
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [selected, setSelected] = createSignal<Entry | null>(null);
@@ -43,6 +46,13 @@ export default function Collections() {
         : await client.GET("/api/v1/playlists");
     if (result.error || !result.data) throw new Error();
     if (kind() === current) setEntries(result.data);
+    const open = Number(params.open);
+    const entry =
+      current === "collections" && !opened ? result.data.find((e) => e.id === open) : undefined;
+    if (entry) {
+      opened = true;
+      void showEntry(entry);
+    }
   };
   createEffect(() => {
     kind();

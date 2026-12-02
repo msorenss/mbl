@@ -186,3 +186,47 @@ it("shows the title logo instead of the title text, and the text when it fails",
   expect(heading.querySelector("img")).toBeNull();
   expect(heading.textContent).toBe("Dark Matter");
 });
+
+it("shows the trailer and the title's facts", async () => {
+  vi.spyOn(client, "GET").mockImplementation(async (path: string) => {
+    if (path.endsWith("/children")) return { data: [], response: new Response() } as never;
+    if (path.endsWith("/next-episode"))
+      return { response: new Response(null, { status: 204 }) } as never;
+    return {
+      data: {
+        id: 1,
+        kind: "movie",
+        title: "Heat",
+        versions: [],
+        artwork: [],
+        watch: { viewOffsetMs: 0, viewCount: 0 },
+        genres: [],
+        studios: ["Warner Bros.", "Regency"],
+        countries: ["United States of America"],
+        people: [],
+        tags: ["heist"],
+        keywords: ["los angeles"],
+        status: "Released",
+        trailerUrl: "https://www.youtube.com/watch?v=0xbBLiYCIo8",
+        ratings: [],
+        collections: [],
+        viewOffsetMs: 0,
+      },
+      response: new Response(),
+    } as never;
+  });
+  dispose = render(() => createComponent(ItemDetail, {}), document.body);
+  await tick();
+  await tick();
+  const trailer = [...document.querySelectorAll("a")].find((a) =>
+    a.textContent?.includes("Trailer"),
+  ) as HTMLAnchorElement;
+  expect(trailer.href).toBe("https://www.youtube.com/watch?v=0xbBLiYCIo8");
+  expect(trailer.rel).toBe("noopener noreferrer");
+  const facts = document.querySelector("dl")?.textContent ?? "";
+  expect(facts).toContain("Released");
+  expect(facts).toContain("Warner Bros., Regency");
+  expect(facts).toContain("United States of America");
+  const tags = [...document.querySelectorAll('[aria-label="Tags"] li')].map((li) => li.textContent);
+  expect(tags).toEqual(["heist", "los angeles"]);
+});
