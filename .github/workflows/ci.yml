@@ -38,7 +38,17 @@ jobs:
           name: web-dist
           path: web/dist
       - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install --yes ffmpeg
+        run: |
+          # Ubuntu's mirrors can serve half-synced index files ("Mirror sync in progress?"),
+          # which failed whole CI runs; retry, then install from whatever indexes loaded.
+          for attempt in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 -o Acquire::Languages=none update; then
+              break
+            fi
+            echo "apt-get update failed (attempt $attempt); retrying in 60 s"
+            sleep 60
+          done
+          sudo apt-get install --yes ffmpeg
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.1"
@@ -102,7 +112,17 @@ jobs:
           name: web-dist
           path: web/dist
       - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install --yes ffmpeg
+        run: |
+          # Ubuntu's mirrors can serve half-synced index files ("Mirror sync in progress?"),
+          # which failed whole CI runs; retry, then install from whatever indexes loaded.
+          for attempt in 1 2 3 4 5; do
+            if sudo apt-get -o Acquire::Retries=3 -o Acquire::Languages=none update; then
+              break
+            fi
+            echo "apt-get update failed (attempt $attempt); retrying in 60 s"
+            sleep 60
+          done
+          sudo apt-get install --yes ffmpeg
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.1"
