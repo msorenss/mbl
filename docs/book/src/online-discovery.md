@@ -131,19 +131,20 @@ external metadata as data. The API reference documents the response schemas.
 
 Administrators can open **Search settings** inside the WebDrama dialog and choose:
 
-- **Automatic** (the default since 1.5.0): SearXNG on this server
-  (`http://127.0.0.1:8888`) or at the address you enter, and Mwmbl when SearXNG
-  does not answer.
+- **Automatic** (the default since 1.5.0): see the order below.
 - **SearXNG** only, at the address you enter.
 - **DuckDuckGo** only. Free and without a key: MBL reads DuckDuckGo's plain HTML
-  results page itself (like SearXNG does). DuckDuckGo may ask for a bot check after
-  many searches; MBL then says so and the next provider is tried.
+  results page itself (like SearXNG does). DuckDuckGo may answer with a bot check
+  after a few dozen searches from the same address, and keep doing so for a while.
+  MBL then says so and the next provider is tried; it never tries to get round the
+  check.
 - **Brave Search API** only, with your key.
 - **Mwmbl** only. Its index is small and mostly returns articles, not episodes.
 
 **Automatic** tries SearXNG, then Brave Search when a key is saved, then DuckDuckGo,
-then Mwmbl. Without any setup that means DuckDuckGo, which works well for finding
-episodes.
+then Mwmbl. Without any setup that means DuckDuckGo, which finds episodes well for
+occasional searches. If you search a lot, run SearXNG (see `packaging/searxng/`): it
+spreads searches over many engines and is the dependable free choice.
 
 ### Brave Search API
 
