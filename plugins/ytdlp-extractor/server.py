@@ -7,7 +7,7 @@ Speaks MBL plugin ABI 1 over HTTP:
 
 Only `online.resolve` → `resolve` is answered. It accepts YouTube video addresses only and
 answers with up to three stream candidates. When MBL says it can combine separate video and
-audio (`separateAudio`, MBL 1.5.1 and later), the best H.264 video-only stream with its AAC
+audio (`separateAudio`, MBL 1.6.0 and later), the best H.264 video-only stream with its AAC
 audio comes first: MBL combines and relays them, so 720p/1080p works, also away from home.
 Then muxed HLS (also relayed), then a progressive MP4 with sound. MBL verifies every stream
 before playing.

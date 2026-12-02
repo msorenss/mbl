@@ -8,6 +8,7 @@ import DlnaSettings from "../../components/DlnaSettings";
 import LinkedServersSettings from "../../components/LinkedServersSettings";
 import MaintenanceSettings from "../../components/MaintenanceSettings";
 import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
+import RatingsSettings from "../../components/RatingsSettings";
 import { RestartServerControl } from "../../components/RestartServerControl";
 import TlsSettings from "../../components/TlsSettings";
 import { Button } from "../../components/ui";
@@ -711,6 +712,7 @@ export default function Settings() {
       <TlsSettings />
       <WebhookSettings />
       <AssistantSettings />
+      <RatingsSettings />
       <OpenSubtitlesSettings />
       <MaintenanceSettings />
       <LinkedServersSettings />

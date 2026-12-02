@@ -12,6 +12,8 @@ const HUB_SIZE: u32 = 20;
 #[derive(Debug, Clone)]
 pub struct ItemService {
     db: Db,
+    /// Orders and selects rating sources for the title page.
+    ratings: Option<crate::ratings::RatingsService>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -33,7 +35,12 @@ pub struct Hub {
 
 impl ItemService {
     pub fn new(db: Db) -> Self {
-        Self { db }
+        Self { db, ratings: None }
+    }
+
+    pub fn with_ratings(mut self, ratings: crate::ratings::RatingsService) -> Self {
+        self.ratings = Some(ratings);
+        self
     }
 
     pub async fn list(
@@ -52,7 +59,13 @@ impl ItemService {
     }
 
     pub async fn get(&self, actor: &Actor, id: ItemId) -> Result<ItemDetail> {
-        items::detail(&self.db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)
+        let mut detail = items::detail(&self.db, &ItemFilter::for_user(actor), id)
+            .await?
+            .ok_or(Error::NotFound)?;
+        if let Some(ratings) = &self.ratings {
+            detail.ratings = ratings.for_display(std::mem::take(&mut detail.ratings)).await?;
+        }
+        Ok(detail)
     }
 
     /// Synced or plain lyrics for a music track (`.lrc` sidecar or embedded tag).

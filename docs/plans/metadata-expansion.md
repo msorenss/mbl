@@ -1,6 +1,6 @@
 # Plan: richer metadata (ratings, full NFO, local artwork, more TMDB fields)
 
-Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phases 2 and 3 are done (2026-12-02, unreleased); phases 4–5 follow.
+Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phases 2–4 are done (2026-12-02, unreleased); phase 5 and personal ratings follow.
 
 ## 1. What exists today (audit)
 
@@ -42,7 +42,7 @@ Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phases 2 and 3 a
 - New kinds alongside poster/backdrop/thumb: `logo` (`logo.png`, `clearlogo.png`), `banner` and `landscape` (`landscape.*`, `thumb.*` in the film/show folder). The web uses `logo` in the hero instead of the title text when it exists.
 - Order: local images first, then TMDB, as today. Locks (`poster`, `backdrop`) apply as before. Only files under the library root are read (the same root check as playback). Node libraries are skipped.
 
-## 5. Phase 4 — ratings from several sources
+## 5. Phase 4 — ratings from several sources (done 2026-12-02 with MDBList)
 
 ### Sources
 
@@ -96,6 +96,21 @@ The editor gets tags, collections, trailer URL and content rating with country.
 4. English metadata by default; the language is configurable (`metadata_language`, default `en-US`).
 5. Writing NFO files back: later.
 6. Phase 1 was planned as a 1.4.6 bug fix; on 2026-12-01 the user moved it into 1.5.0 together with phases 2–5.
+
+### Added 2026-12-02: personal ratings and sync (after phase 4)
+
+The user asked for personal ratings, possibly sent to metadata services. Decided: after
+phase 4, in two parts.
+
+1. **Personal ratings in MBL**: each user/profile rates films, shows and episodes (1–10);
+   a private `user_ratings` table (not `item_ratings`), shown on the title page next to the
+   source ratings, usable for sorting, filters and smart collections; NFO `<userrating>` as
+   a starting value.
+2. **Sync, opt-in per user**: **Trakt** first (open API, device-code sign-in, ratings and
+   later watched history both ways); **TMDB** through the user's own TMDB account as an
+   option. Not IMDb or Rotten Tomatoes (no API for submitting ratings; MBL does not sign in
+   to websites for the user); Letterboxd waits for API access. Tokens are stored like API
+   keys (never returned); conflicts need a rule (the newest rating wins).
 
 ## 8. Common rules for implementation
 

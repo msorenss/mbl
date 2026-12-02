@@ -4,6 +4,7 @@
 //! fills the rest. Locked fields are never overwritten.
 
 mod matcher;
+pub mod mdblist;
 pub mod musicbrainz;
 mod nfo;
 pub mod opensubtitles;

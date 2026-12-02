@@ -590,3 +590,11 @@ reason = "Which repositories code is installed from is an admin trust decision m
 [[exclusions]]
 path = "/api/v1/online/series/play"
 reason = "Starts a browser playback session for the viewer's own player; agents use get_online_season to find sources."
+
+[[exclusions]]
+path = "/api/v1/system/ratings"
+reason = "The MDBList API key is a human-only credential; ratings reach agents through get_item."
+
+[[exclusions]]
+path = "/api/v1/system/ratings/test"
+reason = "Interactive check of the MDBList key in the admin UI."

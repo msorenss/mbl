@@ -112,12 +112,14 @@ pub use playback::{
 pub use players::{PlayerCommand, PlayerInfo, PlayerRegistry};
 pub use plugins::PluginService;
 pub mod online;
+pub mod ratings;
 pub use arr::{
     ArrConnectionReport, ArrKind, ArrLink, ArrOption, ArrService, ArrSettings, MusicSearchHit,
     TestArrConnection, UpdateArrSettings,
 };
 pub use lyrics::{LyricLine, LyricsResponse, LyricsSource};
 pub use online::OnlineService;
+pub use ratings::{RatingsJobHandler, RatingsService};
 pub use remote::{
     BandwidthUsageResponse, RemoteService, RemoteStatusResponse, UpdateRemotePolicyRequest,
 };
@@ -145,6 +147,7 @@ pub struct Services {
     pub libraries: LibraryService,
     pub images: ImageService,
     pub items: ItemService,
+    pub ratings: RatingsService,
     pub events: EventService,
     pub stream: StreamService,
     pub watch: WatchService,
@@ -231,13 +234,15 @@ impl Services {
         let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone());
         let metadata =
             metadata_edit::MetadataEditService::new(db.clone(), jobs.clone(), events.clone());
+        let ratings = RatingsService::new(db.clone(), Some(jobs.clone()));
 
         Self {
             auth,
             users: UserService::new(db.clone()),
             libraries: LibraryService::new(db.clone(), jobs),
             images: ImageService::new(db.clone(), images),
-            items: ItemService::new(db.clone()),
+            items: ItemService::new(db.clone()).with_ratings(ratings.clone()),
+            ratings,
             events: EventService::new(db, events),
             stream,
             watch,

@@ -698,7 +698,7 @@ pub struct OnlineResolveInput {
     /// The episode MBL is looking for, when it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wanted: Option<TitleRef>,
-    /// Set by MBL 1.5.1 and later: it can combine a video-only stream with a separate audio
+    /// Set by MBL 1.6.0 and later: it can combine a video-only stream with a separate audio
     /// stream (see [`StreamCandidate::audio_url`]). Older MBL leaves it out, and a plugin must
     /// then only offer streams that have both picture and sound.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

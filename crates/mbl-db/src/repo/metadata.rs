@@ -688,3 +688,76 @@ pub async fn files_by_top_item(
     .await?;
     Ok(rows.into_iter().map(|(top, at, path)| (ItemId(top), at, path)).collect())
 }
+
+/// A film or show whose ratings are due from a provider.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RatingTarget {
+    pub id: ItemId,
+    pub kind: MediaKind,
+    pub imdb_id: Option<String>,
+    pub tmdb_id: Option<i64>,
+}
+
+/// Films and shows with an IMDb or TMDB id whose ratings from `provider` are due: never
+/// checked, or checked longer ago than the schedule for their age (released in the last
+/// 60 days: daily; in the last year: monthly; older: every 90 days). Oldest checks first.
+pub async fn ratings_due(
+    db: &Db,
+    provider: &str,
+    now: i64,
+    limit: i64,
+) -> Result<Vec<RatingTarget>> {
+    const DAY: i64 = 86_400_000;
+    let rows: Vec<(i64, String, Option<String>, Option<i64>)> = sqlx::query_as(
+        "SELECT m.id, m.kind, m.imdb_id, m.tmdb_id FROM media_items m
+         LEFT JOIN rating_checks c ON c.item_id = m.id AND c.provider = ?1
+         WHERE m.parent_id IS NULL AND m.kind IN ('movie', 'show')
+           AND (m.imdb_id IS NOT NULL OR m.tmdb_id IS NOT NULL)
+           AND (c.checked_at IS NULL OR c.checked_at < ?2 - CASE
+                 WHEN COALESCE(julianday('now') - julianday(m.originally_available_at), 9999) < 60
+                   THEN ?3
+                 WHEN COALESCE(julianday('now') - julianday(m.originally_available_at), 9999) < 365
+                   THEN ?4
+                 ELSE ?5 END)
+         ORDER BY c.checked_at IS NOT NULL, c.checked_at, m.id
+         LIMIT ?6",
+    )
+    .bind(provider)
+    .bind(now)
+    .bind(DAY)
+    .bind(30 * DAY)
+    .bind(90 * DAY)
+    .bind(limit)
+    .fetch_all(&db.read)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, kind, imdb_id, tmdb_id)| {
+            let kind = match kind.as_str() {
+                "movie" => MediaKind::Movie,
+                "show" => MediaKind::Show,
+                _ => return None,
+            };
+            Some(RatingTarget { id: ItemId(id), kind, imdb_id, tmdb_id })
+        })
+        .collect())
+}
+
+/// Records that `provider` answered for `item` (with or without ratings).
+pub async fn mark_rating_checked(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    provider: &str,
+    now: i64,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO rating_checks (item_id, provider, checked_at) VALUES (?, ?, ?)
+         ON CONFLICT(item_id, provider) DO UPDATE SET checked_at = excluded.checked_at",
+    )
+    .bind(item)
+    .bind(provider)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}

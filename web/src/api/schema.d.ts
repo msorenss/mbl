@@ -3705,6 +3705,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rating settings (admin). The MDBList key is never returned. */
+        get: operations["get_ratings_settings"];
+        /**
+         * Save the MDBList key, the daily budget and the sources shown on the title page (admin).
+         *     A new key starts fetching ratings.
+         */
+        put: operations["update_ratings_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ratings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the stored MDBList key (admin). */
+        post: operations["test_ratings_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/reachability-test": {
         parameters: {
             query?: never;
@@ -6931,6 +6969,33 @@ export interface components {
             token?: string | null;
             userId?: components["schemas"]["UserId"] | null;
         };
+        /** @description Rating settings as shown to an admin; the key is never returned. */
+        RatingsSettings: {
+            /**
+             * Format: int64
+             * @description Requests MBL may use per day (UTC).
+             */
+            dailyBudget: number;
+            /** @description Sources the title page shows, in order. */
+            displaySources: string[];
+            hasMdblistKey: boolean;
+            lastError?: string | null;
+            /**
+             * Format: int64
+             * @description When fetching resumes after MDBList's daily limit (ms), if paused.
+             */
+            pausedUntil?: number | null;
+            /** Format: int64 */
+            usedToday: number;
+        };
+        /** @description The result of checking the key. */
+        RatingsTest: {
+            /**
+             * Format: int64
+             * @description MDBList's daily limit for the key, when it says.
+             */
+            dailyLimit?: number | null;
+        };
         /** @description One diagnostic step: `publicIp`, `routerWan`, `dns`, `port`, `certificate`, `tailscale`. */
         ReachabilityCheck: {
             detail: string;
@@ -7823,6 +7888,15 @@ export interface components {
              *     as `<set>` is kept.
              */
             settings?: Record<string, never> | null;
+        };
+        UpdateRatingsSettings: {
+            /** @description Remove the stored key. */
+            clearMdblistKey?: boolean;
+            /** Format: int64 */
+            dailyBudget?: number | null;
+            displaySources?: string[] | null;
+            /** @description New MDBList API key; leave out to keep the stored one. */
+            mdblistApiKey?: string | null;
         };
         UpdateRemotePolicyRequest: {
             adminLanOnly?: boolean | null;
@@ -17086,6 +17160,105 @@ export interface operations {
                 content?: never;
             };
             /** @description Rejected or unreachable, with the reason */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_ratings_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingsSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_ratings_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRatingsSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingsSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_ratings_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingsTest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MDBList refused the key or is unreachable */
             503: {
                 headers: {
                     [name: string]: unknown;

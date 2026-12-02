@@ -8,6 +8,7 @@ import ArrLinkButton from "../components/ArrLinkButton";
 import MetadataEditor from "../components/MetadataEditor";
 import MissingEpisodes from "../components/MissingEpisodes";
 import PlayOnDevice from "../components/PlayOnDevice";
+import RatingsRow from "../components/RatingsRow";
 import RecapPanel from "../components/RecapPanel";
 import SubtitleOptions from "../components/SubtitleOptions";
 import { Badge, Button, Chip } from "../components/ui";
@@ -633,6 +634,8 @@ export function ItemDetail() {
                 )}
               </Show>
             </h1>
+
+            <RatingsRow ratings={item()?.ratings ?? []} />
 
             <Show when={item()?.tagline}>
               <div

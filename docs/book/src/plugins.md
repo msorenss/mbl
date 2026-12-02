@@ -260,7 +260,7 @@ packs `mbl-plugin.toml`, the `.wasm` file and `README.md` into
   checked by the same public-address rules before MBL fetches them. Streams are
   verified, by sample or playlist check, before they are offered for playback.
 - **Separate video and audio.** When MBL sets `separateAudio` in
-  `OnlineResolveInput` (1.5.1 and later), a stream may be video only with its
+  `OnlineResolveInput` (1.6.0 and later), a stream may be video only with its
   sound in `audioUrl`. Both must be fragmented MP4 with a `sidx` index right
   after `moov`, H.264 video and AAC audio, as YouTube serves them; MBL combines
   them without re-encoding. Without `separateAudio`, offer only streams with

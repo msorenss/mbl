@@ -30,6 +30,7 @@ pub mod players;
 pub mod playlists;
 pub mod plugin_host;
 pub mod plugins;
+pub mod ratings;
 pub mod remote;
 pub mod requests;
 pub mod speech;

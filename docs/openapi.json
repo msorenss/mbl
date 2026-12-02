@@ -10065,6 +10065,99 @@
         ]
       }
     },
+    "/api/v1/system/ratings": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Rating settings (admin). The MDBList key is never returned.",
+        "operationId": "get_ratings_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingsSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Save the MDBList key, the daily budget and the sources shown on the title page (admin).\nA new key starts fetching ratings.",
+        "operationId": "update_ratings_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRatingsSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingsSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/ratings/test": {
+      "post": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Check the stored MDBList key (admin).",
+        "operationId": "test_ratings_key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingsTest"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {
+            "description": "No key"
+          },
+          "503": {
+            "description": "MDBList refused the key or is unreachable"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/reachability-test": {
       "post": {
         "tags": [
@@ -20679,6 +20772,68 @@
           }
         }
       },
+      "RatingsSettings": {
+        "type": "object",
+        "description": "Rating settings as shown to an admin; the key is never returned.",
+        "required": [
+          "hasMdblistKey",
+          "dailyBudget",
+          "usedToday",
+          "displaySources"
+        ],
+        "properties": {
+          "dailyBudget": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requests MBL may use per day (UTC).",
+            "minimum": 0
+          },
+          "displaySources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sources the title page shows, in order."
+          },
+          "hasMdblistKey": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pausedUntil": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When fetching resumes after MDBList's daily limit (ms), if paused."
+          },
+          "usedToday": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "RatingsTest": {
+        "type": "object",
+        "description": "The result of checking the key.",
+        "properties": {
+          "dailyLimit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "MDBList's daily limit for the key, when it says.",
+            "minimum": 0
+          }
+        }
+      },
       "ReachabilityCheck": {
         "type": "object",
         "description": "One diagnostic step: `publicIp`, `routerWan`, `dns`, `port`, `certificate`, `tailscale`.",
@@ -23880,6 +24035,39 @@
               "null"
             ],
             "description": "New setting values. Omitted keys keep their value; `null` removes one; a secret sent\nas `<set>` is kept."
+          }
+        }
+      },
+      "UpdateRatingsSettings": {
+        "type": "object",
+        "properties": {
+          "clearMdblistKey": {
+            "type": "boolean",
+            "description": "Remove the stored key."
+          },
+          "dailyBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "displaySources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "mdblistApiKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New MDBList API key; leave out to keep the stored one."
           }
         }
       },

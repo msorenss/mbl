@@ -197,6 +197,9 @@ pub(crate) async fn build_runtime(
         intelligence: state.services.intelligence.clone(),
         playback: state.services.playback.clone(),
     }));
+    runner.register(Arc::new(mbl_service::RatingsJobHandler {
+        ratings: state.services.ratings.clone(),
+    }));
     runner.register(Arc::new(mbl_service::SubtitleJobHandler {
         stream: state.services.stream.clone(),
         playback: state.services.playback.clone(),
@@ -508,12 +511,14 @@ fn local_mcp_url(bind: &str, port: u16) -> String {
     format!("http://{host}:{port}/mcp")
 }
 
-/// Database upkeep at the hour the admin chose (checked every ten minutes).
+/// Database upkeep at the hour the admin chose (checked every ten minutes), and the hourly
+/// ratings run.
 async fn scheduled_maintenance(
     services: mbl_service::Services,
     stop: tokio_util::sync::CancellationToken,
 ) {
     let mut tick = tokio::time::interval(Duration::from_secs(600));
+    let mut ticks: u64 = 0;
     loop {
         tokio::select! {
             () = stop.cancelled() => return,
@@ -521,6 +526,13 @@ async fn scheduled_maintenance(
                 if let Err(e) = services.maintenance.run_if_due().await {
                     tracing::warn!(failure = e.code(), "scheduled database maintenance failed");
                 }
+                // Ratings once an hour (the first ten minutes after start, then hourly).
+                if ticks % 6 == 1
+                    && let Err(e) = services.ratings.queue(mbl_jobs::Priority::Idle).await
+                {
+                    tracing::warn!(failure = e.code(), "could not queue the ratings job");
+                }
+                ticks += 1;
             }
         }
     }

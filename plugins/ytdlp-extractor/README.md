@@ -14,7 +14,7 @@ MBL never downloads or starts yt-dlp. You build and run this container yourself.
   `extracts = ["www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be"]`, so MBL
   asks it for any YouTube link, whichever provider found the link.
 - Gives up to three streams, at most **Highest picture height** (1080 by default):
-  1. With MBL 1.5.1 or later, YouTube's best **H.264 video with its AAC audio** as
+  1. With MBL 1.6.0 or later, YouTube's best **H.264 video with its AAC audio** as
      separate streams. MBL fetches them piece by piece, combines them without
      re-encoding and relays the result, so 720p and 1080p play, also away from home.
   2. HLS with picture and sound when YouTube offers it (H.264 first), also relayed.

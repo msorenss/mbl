@@ -98,6 +98,22 @@ own. US, Swedish (`Btl`, `7`, `11`, `15`), German (`FSK 0`–`FSK 18`), British
 (`U`, `PG`, `12A`, `15`, `18`) and plain age numbers are understood; other labels
 count as roughly "12".
 
+### Ratings from IMDb, Rotten Tomatoes and others
+
+Title pages show ratings from the sources in a title's NFO and, with a free
+[MDBList](https://mdblist.com) API key (**Server settings → Ratings**), from
+IMDb, Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and
+TMDB. Each rating links to the source's page. MBL asks MDBList for films and
+shows by their IMDb or TMDB id only (never by name), up to 200 titles per
+request, in the background once an hour: new titles first, then again daily
+while a title is less than 60 days old, monthly in its first year and every 90
+days after that. **Requests per day** (900 by default; a free key allows about
+1,000) keeps MBL within the key's limit, and when MDBList says the day's limit is
+used up, fetching pauses until MDBList resets it. **Shown on title pages**
+chooses which sources appear and in which order. The key is never shown again
+after saving. MBL does not use Rotten Tomatoes' or IMDb's logos, only their
+names.
+
 Titles matched before 1.5.0 have no age rating yet. Press **Refresh TMDB** on
 each library once so profiles with an age limit see the right titles.
 
