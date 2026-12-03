@@ -10859,6 +10859,67 @@
         ]
       }
     },
+    "/api/v1/system/trakt": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Trakt app settings (admin). The client secret is never returned.",
+        "operationId": "get_trakt_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraktSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Save the Trakt app's client id and secret (admin).",
+        "operationId": "update_trakt_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTraktSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraktSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/update": {
       "get": {
         "tags": [
@@ -11083,6 +11144,133 @@
           "400": {},
           "401": {}
         }
+      }
+    },
+    "/api/v1/users/me/trakt": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Your Trakt connection.",
+        "operationId": "trakt_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraktStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Disconnect your Trakt account.",
+        "operationId": "disconnect_trakt",
+        "responses": {
+          "204": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/trakt/connect": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Start connecting your Trakt account: enter the code on trakt.tv.",
+        "operationId": "connect_trakt",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraktPending"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {
+            "description": "Trakt is not set up"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/trakt/poll": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Ask whether the Trakt sign-in is done (call at the given interval).",
+        "operationId": "poll_trakt",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraktStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Expired or declined"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/trakt/sync": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Sync your ratings with Trakt now (the server also does it every hour).",
+        "operationId": "sync_trakt",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraktSyncReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not connected"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/users/profiles": {
@@ -23634,6 +23822,121 @@
           }
         }
       },
+      "TraktPending": {
+        "type": "object",
+        "description": "A device sign-in in progress: open `verificationUrl` and enter `userCode`.",
+        "required": [
+          "userCode",
+          "verificationUrl",
+          "expiresAt",
+          "interval"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How often to ask whether the sign-in is done (seconds)."
+          },
+          "userCode": {
+            "type": "string"
+          },
+          "verificationUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "TraktSettings": {
+        "type": "object",
+        "description": "Trakt app settings as shown to an admin; the secret is never returned.",
+        "required": [
+          "clientId",
+          "hasClientSecret"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "hasClientSecret": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TraktStatus": {
+        "type": "object",
+        "description": "One user's Trakt connection.",
+        "required": [
+          "available",
+          "connected"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "An administrator set up Trakt."
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSyncAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "pending": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TraktPending"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TraktSyncReport": {
+        "type": "object",
+        "description": "What one sync did.",
+        "required": [
+          "received",
+          "sent",
+          "removed"
+        ],
+        "properties": {
+          "received": {
+            "type": "integer",
+            "description": "Ratings taken from Trakt.",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Ratings removed on Trakt.",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "description": "Ratings sent to Trakt.",
+            "minimum": 0
+          }
+        }
+      },
       "TranscodeCapacity": {
         "type": "object",
         "description": "Live transcode capacity summary derived from hardware profile, self-test FPS, and active sessions (M4.11).",
@@ -24704,6 +25007,28 @@
             ],
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "UpdateTraktSettings": {
+        "type": "object",
+        "properties": {
+          "clear": {
+            "type": "boolean",
+            "description": "Remove the app; connected accounts stop syncing."
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientSecret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New secret; leave out to keep the stored one."
           }
         }
       },

@@ -953,13 +953,31 @@ pub async fn set_my_rating(
             .bind(now)
             .execute(&db.write)
             .await?;
-        }
-        None => {
-            sqlx::query("DELETE FROM user_ratings WHERE user_id = ? AND item_id = ?")
+            sqlx::query("DELETE FROM user_rating_removals WHERE user_id = ? AND item_id = ?")
                 .bind(user)
                 .bind(item)
                 .execute(&db.write)
                 .await?;
+        }
+        None => {
+            let removed = sqlx::query("DELETE FROM user_ratings WHERE user_id = ? AND item_id = ?")
+                .bind(user)
+                .bind(item)
+                .execute(&db.write)
+                .await?
+                .rows_affected();
+            // Remembered so a sync removes it on Trakt too.
+            if removed > 0 {
+                sqlx::query(
+                    "INSERT INTO user_rating_removals (user_id, item_id, removed_at) VALUES (?, ?, ?)
+                     ON CONFLICT(user_id, item_id) DO UPDATE SET removed_at = excluded.removed_at",
+                )
+                .bind(user)
+                .bind(item)
+                .bind(now)
+                .execute(&db.write)
+                .await?;
+            }
         }
     }
     Ok(())

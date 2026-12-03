@@ -39,6 +39,7 @@ pub mod subsonic;
 pub mod subtitles;
 pub mod system;
 pub mod tls;
+pub mod trakt;
 pub mod users;
 pub mod webhooks;
 pub mod workers;

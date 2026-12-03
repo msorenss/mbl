@@ -97,7 +97,7 @@ The editor gets tags, collections, trailer URL and content rating with country.
 5. Writing NFO files back: later.
 6. Phase 1 was planned as a 1.4.6 bug fix; on 2026-12-01 the user moved it into 1.5.0 together with phases 2–5.
 
-### Added 2026-12-02: personal ratings and sync (after phase 4)
+### Added 2026-12-02: personal ratings and sync (after phase 4) — done 2026-12-03 (Trakt; TMDB account sync not built)
 
 The user asked for personal ratings, possibly sent to metadata services. Decided: after
 phase 4, in two parts.

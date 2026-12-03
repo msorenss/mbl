@@ -10,6 +10,7 @@ import { lookupExtendedPhrase, NON_EN_LOCALES } from "./phraseEngine";
 /** Names, code and developer messages that stay as they are in every language. */
 const KEEP_ENGLISH = new Set([
   "Brave Search API",
+  "Trakt",
   // A language tag shown when no language name is available.
   "en-US",
   "DuckDuckGo",

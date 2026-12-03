@@ -22,5 +22,6 @@ pub mod online;
 pub mod password_resets;
 pub mod sessions;
 pub mod settings;
+pub mod trakt;
 pub mod users;
 pub mod watch;

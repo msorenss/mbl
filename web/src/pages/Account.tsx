@@ -3,6 +3,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import ChangePasswordForm from "../components/ChangePasswordForm";
 import HistoryImport from "../components/HistoryImport";
+import TraktAccount from "../components/TraktAccount";
 import { Badge, Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
@@ -230,6 +231,8 @@ export default function Account() {
         <h2 style={{ margin: 0, "font-size": "18px" }}>Password</h2>
         <ChangePasswordForm onDone={() => void refreshSessions()} />
       </section>
+
+      <TraktAccount />
 
       <section class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
         <h2 style={{ margin: 0, "font-size": "18px" }}>Signed-in devices</h2>

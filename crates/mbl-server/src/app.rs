@@ -527,10 +527,17 @@ async fn scheduled_maintenance(
                     tracing::warn!(failure = e.code(), "scheduled database maintenance failed");
                 }
                 // Ratings once an hour (the first ten minutes after start, then hourly).
-                if ticks % 6 == 1
-                    && let Err(e) = services.ratings.queue(mbl_jobs::Priority::Idle).await
-                {
-                    tracing::warn!(failure = e.code(), "could not queue the ratings job");
+                if ticks % 6 == 1 {
+                    if let Err(e) = services.ratings.queue(mbl_jobs::Priority::Idle).await {
+                        tracing::warn!(failure = e.code(), "could not queue the ratings job");
+                    }
+                    // Trakt sync of connected users' own ratings, in the background.
+                    let trakt = services.trakt.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = trakt.sync_all().await {
+                            tracing::warn!(failure = e.code(), "Trakt sync failed");
+                        }
+                    });
                 }
                 ticks += 1;
             }

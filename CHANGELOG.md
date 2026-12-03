@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Trakt sync.** Connect your Trakt account under **Account** (an administrator adds a Trakt app under **Server settings** first) and your own ratings of films, shows and episodes sync both ways every hour; the newer rating wins and removals follow.
 - **Your own ratings.** Rate films, shows, seasons and episodes in half stars under the title; sort a library by **My rating**. Ratings are private to each user and profile.
 
 ## [1.7.0] - 2026-12-03

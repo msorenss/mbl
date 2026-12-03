@@ -11,6 +11,7 @@ import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
 import RatingsSettings from "../../components/RatingsSettings";
 import { RestartServerControl } from "../../components/RestartServerControl";
 import TlsSettings from "../../components/TlsSettings";
+import TraktSettings from "../../components/TraktSettings";
 import { Button } from "../../components/ui";
 import WebhookSettings from "../../components/WebhookSettings";
 import { useToast } from "../../context/ToastContext";
@@ -717,6 +718,7 @@ export default function Settings() {
       <WebhookSettings />
       <AssistantSettings />
       <RatingsSettings />
+      <TraktSettings />
       <OpenSubtitlesSettings />
       <MaintenanceSettings />
       <LinkedServersSettings />

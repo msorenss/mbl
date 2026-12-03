@@ -4019,6 +4019,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/trakt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trakt app settings (admin). The client secret is never returned. */
+        get: operations["get_trakt_settings"];
+        /** Save the Trakt app's client id and secret (admin). */
+        put: operations["update_trakt_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/update": {
         parameters: {
             query?: never;
@@ -4121,6 +4139,75 @@ export interface paths {
         put?: never;
         /** Upload offline playback progress; each entry applies only if newer than the server state. */
         post: operations["sync_progress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/trakt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your Trakt connection. */
+        get: operations["trakt_status"];
+        put?: never;
+        post?: never;
+        /** Disconnect your Trakt account. */
+        delete: operations["disconnect_trakt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/trakt/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start connecting your Trakt account: enter the code on trakt.tv. */
+        post: operations["connect_trakt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/trakt/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask whether the Trakt sign-in is done (call at the given interval). */
+        post: operations["poll_trakt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/trakt/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync your ratings with Trakt now (the server also does it every hour). */
+        post: operations["sync_trakt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7813,6 +7900,43 @@ export interface components {
             /** @description `otpauth://` URI ready for QR code generation. */
             uri: string;
         };
+        /** @description A device sign-in in progress: open `verificationUrl` and enter `userCode`. */
+        TraktPending: {
+            /** Format: int64 */
+            expiresAt: number;
+            /**
+             * Format: int64
+             * @description How often to ask whether the sign-in is done (seconds).
+             */
+            interval: number;
+            userCode: string;
+            verificationUrl: string;
+        };
+        /** @description Trakt app settings as shown to an admin; the secret is never returned. */
+        TraktSettings: {
+            clientId: string;
+            hasClientSecret: boolean;
+        };
+        /** @description One user's Trakt connection. */
+        TraktStatus: {
+            /** @description An administrator set up Trakt. */
+            available: boolean;
+            connected: boolean;
+            lastError?: string | null;
+            /** Format: int64 */
+            lastSyncAt?: number | null;
+            pending?: components["schemas"]["TraktPending"] | null;
+            username?: string | null;
+        };
+        /** @description What one sync did. */
+        TraktSyncReport: {
+            /** @description Ratings taken from Trakt. */
+            received: number;
+            /** @description Ratings removed on Trakt. */
+            removed: number;
+            /** @description Ratings sent to Trakt. */
+            sent: number;
+        };
         /** @description Live transcode capacity summary derived from hardware profile, self-test FPS, and active sessions (M4.11). */
         TranscodeCapacity: {
             activeVideoSessions: number;
@@ -8104,6 +8228,13 @@ export interface components {
             enabled?: boolean | null;
             /** Format: int32 */
             port?: number | null;
+        };
+        UpdateTraktSettings: {
+            /** @description Remove the app; connected accounts stop syncing. */
+            clear?: boolean;
+            clientId?: string | null;
+            /** @description New secret; leave out to keep the stored one. */
+            clientSecret?: string | null;
         };
         UpdateUserPermissionsRequest: {
             contentRatingCeiling?: string | null;
@@ -18123,6 +18254,66 @@ export interface operations {
             };
         };
     };
+    get_trakt_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraktSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_trakt_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTraktSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraktSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     check_update: {
         parameters: {
             query?: {
@@ -18367,6 +18558,138 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    trakt_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraktStatus"];
+                };
+            };
+        };
+    };
+    disconnect_trakt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connect_trakt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraktPending"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Trakt is not set up */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    poll_trakt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraktStatus"];
+                };
+            };
+            /** @description Expired or declined */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sync_trakt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraktSyncReport"];
+                };
+            };
+            /** @description Not connected */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

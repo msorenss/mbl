@@ -136,6 +136,25 @@ private to each user and profile. Libraries can be sorted by **My rating**
 `minMyRating`. Assistants and other MCP clients see your rating through
 `get_item` and can sort by it.
 
+### Trakt
+
+Your own ratings can sync with [Trakt](https://trakt.tv) both ways:
+
+1. An administrator creates an app on trakt.tv (**Settings → Your API Apps →
+   New application**, redirect URI `urn:ietf:wg:oauth:2.0:oob`) and enters its
+   client ID and secret under **Server settings → Trakt**. The secret is never
+   shown again.
+2. Each person opens **Account → Trakt → Connect Trakt**, opens the link and
+   enters the code shown. Managed profiles cannot connect.
+
+MBL then syncs every hour (**Sync now** does it at once): films and shows by
+their TMDB or IMDb id, and episodes by their show and number. When both sides
+differ, the newer rating wins; a rating removed in MBL is removed on Trakt;
+titles that are not in your library are left alone on Trakt. Season ratings
+stay in MBL. Tokens are stored on the server and renewed before they run out;
+**Disconnect** revokes them. Trakt allows one write a second, and free Trakt
+accounts have limits on some features (Trakt VIP raises them).
+
 Titles matched before 1.5.0 have no age rating yet. Press **Refresh TMDB** on
 each library once so profiles with an age limit see the right titles.
 

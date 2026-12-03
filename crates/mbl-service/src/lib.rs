@@ -114,6 +114,7 @@ pub use plugins::PluginService;
 pub mod online;
 pub mod password;
 pub mod ratings;
+pub mod trakt;
 pub use arr::{
     ArrConnectionReport, ArrKind, ArrLink, ArrOption, ArrService, ArrSettings, MusicSearchHit,
     TestArrConnection, UpdateArrSettings,
@@ -150,6 +151,7 @@ pub struct Services {
     pub items: ItemService,
     pub ratings: RatingsService,
     pub passwords: password::PasswordService,
+    pub trakt: trakt::TraktService,
     pub events: EventService,
     pub stream: StreamService,
     pub watch: WatchService,
@@ -246,6 +248,7 @@ impl Services {
             items: ItemService::new(db.clone()).with_ratings(ratings.clone()),
             ratings,
             passwords: password::PasswordService::new(db.clone()),
+            trakt: trakt::TraktService::new(db.clone()),
             events: EventService::new(db, events),
             stream,
             watch,
