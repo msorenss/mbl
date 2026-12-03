@@ -10,6 +10,7 @@ import {
   onMount,
   Show,
   Suspense,
+  untrack,
 } from "solid-js";
 import client from "../api/client";
 import { getDeviceProfileInput } from "../api/deviceProfile";
@@ -24,6 +25,11 @@ import { type CastProfileSelection, SAFE_CAST_PROFILE } from "../utils/castProfi
 import { frameUrl } from "../utils/frameUrl";
 import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
 import { startLocalRemote } from "../utils/localRemote";
+import {
+  connectMediaSession,
+  setMediaSessionInfo,
+  setMediaSessionPosition,
+} from "../utils/mediaSession";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 import { subtitleUrl } from "../utils/subtitleUrl";
 import { createTimedSignal } from "../utils/timedSignal";
@@ -1451,6 +1457,7 @@ export function Player(props: PlayerProps) {
     }
     lastAdvancingTime = targetTime;
     if (videoRef) videoRef.currentTime = targetTime;
+    setMediaSessionPosition(duration(), targetTime, playbackRate(), isPlaying());
   };
   const handleSeek = (e: Event & { currentTarget: HTMLInputElement }) =>
     seekTo(Number(e.currentTarget.value));
@@ -1481,6 +1488,65 @@ export function Player(props: PlayerProps) {
   const handleClose = () => {
     props.onClose();
   };
+
+  // System media controls (Windows' media overlay, media keys, Android's notification).
+  onCleanup(
+    connectMediaSession({
+      play: () => {
+        if (!isPlaying()) togglePlay();
+      },
+      pause: () => {
+        if (isPlaying()) togglePlay();
+      },
+      seekBy: (seconds) => seekTo(currentTime() + seconds),
+      seekTo,
+      stop: handleClose,
+      next: props.queueNext ? () => void stepQueue(1) : undefined,
+      previous: props.queuePrevious ? () => void stepQueue(-1) : undefined,
+    }),
+  );
+  // Artwork and the show for the system controls: episodes rarely have their own poster, so
+  // walk up to the season and show (at most two extra small requests).
+  const [sessionDetails] = createResource(mediaItemId, async (id) => {
+    try {
+      let detail = (await client.GET("/api/v1/items/{id}", { params: { path: { id } } })).data;
+      const first = detail;
+      let poster = detail?.artwork.find((a) => a.kind === "poster");
+      const climbs = first?.kind === "episode" ? 2 : first?.kind === "season" ? 1 : 0;
+      for (let hops = 0; detail?.parentId != null && hops < climbs; hops++) {
+        detail = (
+          await client.GET("/api/v1/items/{id}", { params: { path: { id: detail.parentId } } })
+        ).data;
+        poster ??= detail?.artwork.find((a) => a.kind === "poster");
+      }
+      const episode = first?.kind === "episode" && first.idx != null;
+      return {
+        artworkUrl: poster ? `/api/v1/images/${poster.id}?w=480` : undefined,
+        subtitle: episode
+          ? `${first.parentIdx != null ? `S${first.parentIdx} · ` : ""}E${first.idx}`
+          : undefined,
+        album: episode && detail?.kind === "show" ? detail.title : undefined,
+      };
+    } catch {
+      return undefined; // Artwork and the show name are optional.
+    }
+  });
+  createEffect(() => {
+    const sameItem = mediaItemId() === props.itemId;
+    const details = sessionDetails.loading ? undefined : sessionDetails();
+    setMediaSessionInfo({
+      title: mediaTitle() || "MBL",
+      subtitle: (sameItem ? props.subtitle : undefined) ?? details?.subtitle,
+      album: details?.album,
+      artworkUrl: details?.artworkUrl,
+    });
+  });
+  // Not on every time update: the system extrapolates from position, rate and state.
+  createEffect(
+    on([isPlaying, duration, playbackRate, mediaItemId], ([playing, length, rate]) =>
+      setMediaSessionPosition(length, untrack(currentTime), rate, playing),
+    ),
+  );
 
   const subtitleChoices = () =>
     playbackData()?.subtitleOptions ??
@@ -1944,7 +2010,20 @@ export function Player(props: PlayerProps) {
             }
           }
         }}
-        onPlaying={() => {
+        onSeeked={(e) => {
+          const video = e.currentTarget;
+          if (!isCasting())
+            setMediaSessionPosition(
+              video.duration,
+              video.currentTime,
+              video.playbackRate,
+              !video.paused,
+            );
+        }}
+        onPlaying={(e) => {
+          const video = e.currentTarget;
+          if (!isCasting())
+            setMediaSessionPosition(video.duration, video.currentTime, video.playbackRate, true);
           if (rejectLocalCastPlayback()) return;
           if (!isCasting() && !error()) {
             confirmedSessionId = playbackData()?.sessionId ?? null;

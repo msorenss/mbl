@@ -5,6 +5,7 @@ import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import { castManager } from "../utils/cast";
+import { canCast } from "../utils/hostApp";
 import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
@@ -317,7 +318,7 @@ export function OnlinePlayer(props: {
         <p role="alert">{error()}</p>
       </Show>
       <div style={{ display: "flex", gap: "8px", "align-items": "center", "margin-top": "12px" }}>
-        <Show when={isCastAvailable() || (media && "remote" in media)}>
+        <Show when={canCast() && (isCastAvailable() || (media && "remote" in media))}>
           <Button
             type="button"
             variant={isCasting() ? "primary" : "secondary"}

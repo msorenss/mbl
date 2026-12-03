@@ -11,6 +11,7 @@ import { receiverConfiguration } from "./castReceiverConfig";
 import client, { websocketProtocols } from "../api/client";
 import { castDiagnostics } from "./castDiagnostics";
 import { type CapabilitySession, type CastProfileSelection, queryCastProfile } from "./castProfile";
+import { canCast } from "./hostApp";
 
 export interface CastMediaOptions {
   contentId: string; // Absolute or relative stream URL
@@ -448,6 +449,8 @@ class CastManager {
    */
   public initCastApi() {
     if (typeof window === "undefined") return;
+    // The Windows app's WebView2 cannot cast; leave Cast unavailable so no button shows.
+    if (!canCast()) return;
 
     // Check if W3C Remote Playback API is supported as fallback
     if ("HTMLMediaElement" in window && "remote" in HTMLMediaElement.prototype) {
