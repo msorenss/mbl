@@ -23,12 +23,29 @@ the assistant and movie night. (DLNA has no sign-in; it has its own rating limit
 ## Signing in
 
 - **Two-factor authentication** (TOTP) is set up under **Account**. The login
-  page says when a code is needed or wrong. An administrator can require it for
-  administrators.
+  page says when a code is needed or wrong. Administrators signing in from
+  outside the home network must have it. Turning it off needs your password.
+- **Account → Password** changes your password; it needs the current one, and
+  your other devices are signed out.
 - **Sign in a device** (`/connect`, in the user menu) signs in a TV or another
   device that shows a short code, without typing the password there.
 - **Account → Delete account** removes your account after you enter your
   password; managed profiles and the last administrator cannot.
+
+## Forgotten passwords and lost phones
+
+On **Users**, an administrator can for another account:
+
+- **Reset password**, either with a **one-time link** (valid 24 hours, shown
+  once; send it however you like, and the person chooses a new password at
+  `/reset/…`) or with a **temporary password** that the person must change
+  right after signing in. Either way the account is signed out everywhere and
+  older reset links stop working.
+- **Turn off 2FA** for someone who lost their authenticator; they can set it up
+  again under **Account**.
+
+MBL does not send email; administrators change their own password under
+**Account**.
 
 ## Your settings
 

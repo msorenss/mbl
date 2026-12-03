@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Password resets by an administrator.** **Users → Reset password** gives a one-time link (24 hours) to send, or sets a temporary password that must be changed at the next sign-in. **Turn off 2FA** helps someone who lost their authenticator.
+- **Account → Password** changes your own password.
+
+### Changed
+- Changing a password needs the current one and signs out the account's other devices; a reset signs it out everywhere.
+- Turning off two-factor authentication needs your password or a current code (`POST /api/v1/auth/totp/disable` takes `password` or `code`).
+
 ## [1.6.0] - 2026-12-02
 
 ### Added

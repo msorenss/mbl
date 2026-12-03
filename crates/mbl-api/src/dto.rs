@@ -14,6 +14,12 @@ pub struct UserDto {
     pub display_name: String,
     pub is_admin: bool,
     pub created_at: i64,
+    /// An administrator set a temporary password: ask for a new one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub must_change_password: bool,
+    /// Whether 2FA is on (in the administrators' user list).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_factor: Option<bool>,
 }
 
 impl From<User> for UserDto {
@@ -24,6 +30,8 @@ impl From<User> for UserDto {
             display_name: u.display_name,
             is_admin: u.is_admin,
             created_at: u.created_at,
+            must_change_password: false,
+            two_factor: None,
         }
     }
 }
@@ -109,6 +117,8 @@ pub struct CreateUserRequest {
 pub struct UpdateUserRequest {
     pub display_name: Option<String>,
     pub password: Option<String>,
+    /// Required with `password` when changing one's own.
+    pub current_password: Option<String>,
     pub is_admin: Option<bool>,
 }
 

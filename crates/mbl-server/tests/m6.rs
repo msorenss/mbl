@@ -523,7 +523,18 @@ async fn m6_3_totp_2fa_lifecycle() {
 
     // 6. Disable TOTP
     let new_token = res.body["token"].as_str().unwrap();
-    let res = app.call(Method::POST, "/api/v1/auth/totp/disable", Some(new_token), None).await;
+    // Turning it off needs proof (here the password).
+    let res =
+        app.call(Method::POST, "/api/v1/auth/totp/disable", Some(new_token), Some(json!({}))).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let res = app
+        .call(
+            Method::POST,
+            "/api/v1/auth/totp/disable",
+            Some(new_token),
+            Some(json!({ "password": "admin-password" })),
+        )
+        .await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
 
     // 7. Login without TOTP code succeeds again

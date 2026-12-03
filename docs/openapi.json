@@ -389,6 +389,101 @@
         }
       }
     },
+    "/api/v1/auth/password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change your own password; your other devices are signed out.",
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {},
+          "422": {
+            "description": "Wrong current password or a weak new one"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password-reset/{code}": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Who a password reset link is for.",
+        "operationId": "password_reset_info",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, used or expired"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Set a new password with a one-time reset link; every session of the account ends.",
+        "operationId": "redeem_password_reset",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "description": "Unknown, used or expired"
+          },
+          "422": {}
+        },
+        "security": []
+      }
+    },
     "/api/v1/auth/quick-connect": {
       "post": {
         "tags": [
@@ -740,11 +835,24 @@
         "tags": [
           "auth"
         ],
-        "summary": "Disable TOTP 2FA for current user.",
+        "summary": "Turn off TOTP 2FA for the current user, with the password or a current code as proof.",
         "operationId": "totp_disable",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisableTotpRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {},
-          "401": {}
+          "401": {},
+          "422": {
+            "description": "Missing or wrong proof"
+          }
         }
       }
     },
@@ -11044,6 +11152,50 @@
         }
       }
     },
+    "/api/v1/users/{id}/password-reset": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Reset someone's password (admin): a temporary password they must change, or a one-time\nlink valid for 24 hours. Either way they are signed out everywhere.",
+        "operationId": "reset_user_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPasswordResetResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/users/{id}/permissions": {
       "get": {
         "tags": [
@@ -11193,6 +11345,32 @@
           },
           "401": {},
           "404": {}
+        }
+      }
+    },
+    "/api/v1/users/{id}/totp/disable": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Turn off someone's two-factor authentication (admin), e.g. after a lost phone.",
+        "operationId": "disable_user_totp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "422": {}
         }
       }
     },
@@ -12133,6 +12311,37 @@
           }
         }
       },
+      "AdminPasswordReset": {
+        "type": "object",
+        "properties": {
+          "temporaryPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A temporary password the user must change at the next sign-in. Leave it out to get a\none-time reset link instead."
+          }
+        }
+      },
+      "AdminPasswordResetResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code for `/reset/<code>`; shown once. Absent when a temporary password was set."
+          },
+          "expiresAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "ApiTokenInfo": {
         "type": "object",
         "required": [
@@ -12833,6 +13042,21 @@
             "type": "string"
           },
           "repository": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
             "type": "string"
           }
         }
@@ -14262,6 +14486,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "DisableTotpRequest": {
+        "type": "object",
+        "description": "Proof for turning off 2FA: the account password or a current code.",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "DownloadDto": {
         "type": "object",
@@ -17843,6 +18085,17 @@
           "wan"
         ]
       },
+      "NewPasswordRequest": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
       "NextEpisode": {
         "type": "object",
         "description": "The episode to play from a show or season page, with where to start.",
@@ -19286,6 +19539,21 @@
       "PartId": {
         "type": "integer",
         "format": "int64"
+      },
+      "PasswordResetInfo": {
+        "type": "object",
+        "required": [
+          "username",
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
       },
       "PendingApproval": {
         "type": "object",
@@ -24465,6 +24733,13 @@
       "UpdateUserRequest": {
         "type": "object",
         "properties": {
+          "currentPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required with `password` when changing one's own."
+          },
           "displayName": {
             "type": [
               "string",
@@ -24518,6 +24793,17 @@
           },
           "isAdmin": {
             "type": "boolean"
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "description": "An administrator set a temporary password: ask for a new one."
+          },
+          "twoFactor": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether 2FA is on (in the administrators' user list)."
           },
           "username": {
             "type": "string"

@@ -1,6 +1,7 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import ChangePasswordForm from "../components/ChangePasswordForm";
 import HistoryImport from "../components/HistoryImport";
 import { Badge, Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -49,13 +50,17 @@ export default function Account() {
       setCode("");
       await refreshSecurity();
     });
+  const [disablePassword, setDisablePassword] = createSignal("");
   const disable = () => {
     if (!confirm("Disable two-factor authentication? Remote administrator sign-in requires it."))
       return;
     void run(async () => {
-      const result = await client.POST("/api/v1/auth/totp/disable");
-      if (result.error) throw new Error("Could not disable two-factor authentication.");
+      const result = await client.POST("/api/v1/auth/totp/disable", {
+        body: { password: disablePassword() },
+      });
+      if (!result.response.ok) throw new Error("The password is not right.");
       setSetup(null);
+      setDisablePassword("");
       await refreshSecurity();
     });
   };
@@ -128,9 +133,26 @@ export default function Account() {
                 </Button>
               }
             >
-              <Button variant="secondary" disabled={busy()} onClick={disable}>
-                Disable two-factor authentication
-              </Button>
+              <div
+                style={{ display: "flex", gap: "8px", "flex-wrap": "wrap", "align-items": "end" }}
+              >
+                <label>
+                  Your password
+                  <input
+                    type="password"
+                    autocomplete="current-password"
+                    value={disablePassword()}
+                    onInput={(e) => setDisablePassword(e.currentTarget.value)}
+                  />
+                </label>
+                <Button
+                  variant="secondary"
+                  disabled={busy() || !disablePassword()}
+                  onClick={disable}
+                >
+                  Disable two-factor authentication
+                </Button>
+              </div>
             </Show>
           </div>
         </Show>
@@ -204,6 +226,11 @@ export default function Account() {
           )}
         </Show>
       </section>
+      <section class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
+        <h2 style={{ margin: 0, "font-size": "18px" }}>Password</h2>
+        <ChangePasswordForm onDone={() => void refreshSessions()} />
+      </section>
+
       <section class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
         <h2 style={{ margin: 0, "font-size": "18px" }}>Signed-in devices</h2>
         <Show when={!sessions.loading} fallback={<p>Loading devices…</p>}>

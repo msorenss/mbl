@@ -33,6 +33,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/totp/setup", post(totp_setup))
         .route("/api/v1/auth/totp/verify", post(totp_verify))
         .route("/api/v1/auth/totp/disable", post(totp_disable))
+        .route("/api/v1/auth/password", post(change_password))
+        .route(
+            "/api/v1/auth/password-reset/{code}",
+            get(password_reset_info).post(redeem_password_reset),
+        )
         .route("/api/v1/auth/register-invite", post(register_invite))
         .route("/api/v1/auth/tailscale", post(login_tailscale))
         .route("/api/v1/auth/switch-profile", post(switch_profile))
@@ -112,7 +117,9 @@ async fn login(
 /// Build the token response and set the session cookie.
 pub(crate) fn login_response(status: StatusCode, result: LoginResult, secure: bool) -> Response {
     let cookie = session_cookie(&result.token, COOKIE_MAX_AGE_SECS, secure);
-    let body = LoginResponse { token: result.token, user: result.user.into() };
+    let mut user: crate::dto::UserDto = result.user.into();
+    user.must_change_password = result.must_change_password;
+    let body = LoginResponse { token: result.token, user };
     (status, [(SET_COOKIE, cookie)], Json(body)).into_response()
 }
 
@@ -145,7 +152,9 @@ async fn me(
     State(state): State<AppState>,
     AuthUser(auth): AuthUser,
 ) -> Result<Json<UserDto>, ApiError> {
-    Ok(Json(state.services.auth.me(&auth.actor).await?.into()))
+    let mut user: UserDto = state.services.auth.me(&auth.actor).await?.into();
+    user.must_change_password = state.services.passwords.must_change(auth.actor.user_id).await?;
+    Ok(Json(user))
 }
 
 /// The current user's sessions.
@@ -246,14 +255,54 @@ pub(crate) async fn totp_verify(
     Ok(Json(state.services.auth.totp_verify(&auth.actor, &req.pin).await?))
 }
 
-/// Disable TOTP 2FA for current user.
+/// Turn off TOTP 2FA for the current user, with the password or a current code as proof.
 #[utoipa::path(post, path = "/api/v1/auth/totp/disable", tag = "auth",
-    responses((status = 204), (status = 401)))]
+    request_body = mbl_service::password::DisableTotpRequest,
+    responses((status = 204), (status = 401), (status = 422, description = "Missing or wrong proof")))]
 pub(crate) async fn totp_disable(
     State(state): State<AppState>,
     AuthUser(auth): AuthUser,
+    Json(req): Json<mbl_service::password::DisableTotpRequest>,
 ) -> Result<StatusCode, ApiError> {
-    state.services.auth.totp_disable(&auth.actor).await?;
+    state.services.passwords.disable_own_totp(&auth.actor, req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Change your own password; your other devices are signed out.
+#[utoipa::path(post, path = "/api/v1/auth/password", tag = "auth", operation_id = "change_password",
+    request_body = mbl_service::password::ChangePasswordRequest,
+    responses((status = 204), (status = 401), (status = 422, description = "Wrong current password or a weak new one")))]
+pub(crate) async fn change_password(
+    State(state): State<AppState>,
+    AuthUser(auth): AuthUser,
+    Json(req): Json<mbl_service::password::ChangePasswordRequest>,
+) -> Result<StatusCode, ApiError> {
+    state.services.passwords.change_own(&auth.actor, auth.session_id, req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Who a password reset link is for.
+#[utoipa::path(get, path = "/api/v1/auth/password-reset/{code}", tag = "auth", operation_id = "password_reset_info", security(),
+    params(("code" = String, Path)),
+    responses((status = 200, body = mbl_service::password::PasswordResetInfo), (status = 404, description = "Unknown, used or expired")))]
+pub(crate) async fn password_reset_info(
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+) -> Result<Json<mbl_service::password::PasswordResetInfo>, ApiError> {
+    Ok(Json(state.services.passwords.reset_info(&code).await?))
+}
+
+/// Set a new password with a one-time reset link; every session of the account ends.
+#[utoipa::path(post, path = "/api/v1/auth/password-reset/{code}", tag = "auth", operation_id = "redeem_password_reset", security(),
+    params(("code" = String, Path)),
+    request_body = mbl_service::password::NewPasswordRequest,
+    responses((status = 204), (status = 404, description = "Unknown, used or expired"), (status = 422)))]
+pub(crate) async fn redeem_password_reset(
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+    Json(req): Json<mbl_service::password::NewPasswordRequest>,
+) -> Result<StatusCode, ApiError> {
+    state.services.passwords.redeem(&code, &req.password).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

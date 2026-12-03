@@ -33,6 +33,8 @@ pub struct LoginResult {
     pub token: String,
     pub session_id: SessionId,
     pub user: User,
+    /// An administrator set a temporary password; the client asks for a new one.
+    pub must_change_password: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,7 +261,9 @@ impl AuthService {
                 expires_at: now + SESSION_TTL_MS,
             })
             .await?;
-        Ok(LoginResult { token: token.value, session_id, user })
+        let must_change_password =
+            mbl_db::repo::password_resets::must_change(&self.db, user.id).await?;
+        Ok(LoginResult { token: token.value, session_id, user, must_change_password })
     }
 
     /// Switch this device from the current session to a managed profile (Netflix-style).
@@ -654,12 +658,6 @@ impl AuthService {
         } else {
             Ok(false)
         }
-    }
-
-    pub async fn totp_disable(&self, actor: &Actor) -> Result<()> {
-        m6::set_user_totp(&self.db, actor.user_id, None, false).await?;
-        tracing::info!(user_id = %actor.user_id, "TOTP 2FA disabled");
-        Ok(())
     }
 
     // -------------------------------------------------------------------------

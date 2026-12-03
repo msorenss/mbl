@@ -1,8 +1,8 @@
 import { Route, Router, type RouteSectionProps } from "@solidjs/router";
-import { lazy } from "solid-js";
+import { type JSX, lazy, Show } from "solid-js";
 import { AuthGuard } from "./components/AuthGuard";
 import { Layout } from "./components/Layout";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { PlayerProvider } from "./context/PlayerContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
@@ -23,6 +23,8 @@ const Account = lazy(() => import("./pages/Account"));
 const Photos = lazy(() => import("./pages/Photos"));
 const Profiles = lazy(() => import("./pages/Profiles"));
 const Invite = lazy(() => import("./pages/Invite"));
+const PasswordReset = lazy(() => import("./pages/PasswordReset"));
+const MustChangePassword = lazy(() => import("./pages/MustChangePassword"));
 const MovieNightGuest = lazy(() => import("./pages/MovieNightGuest"));
 const Login = lazy(() => import("./pages/Login"));
 const Setup = lazy(() => import("./pages/Setup"));
@@ -37,6 +39,16 @@ const Plugins = lazy(() => import("./pages/admin/Plugins"));
 const LiveTv = lazy(() => import("./pages/LiveTv"));
 const WebTv = lazy(() => import("./pages/WebTv"));
 
+/** After an administrator set a temporary password, ask for a new one before anything else. */
+function MustChangeGate(props: { children: JSX.Element }) {
+  const { user } = useAuth();
+  return (
+    <Show when={user()?.mustChangePassword} fallback={props.children}>
+      <MustChangePassword />
+    </Show>
+  );
+}
+
 export function App() {
   return (
     <ThemeProvider>
@@ -45,6 +57,7 @@ export function App() {
           <PlayerProvider>
             <Router>
               <Route path="/invite/:code" component={Invite} />
+              <Route path="/reset/:code" component={PasswordReset} />
               <Route path="/movie-night/:code" component={MovieNightGuest} />
               <Route path="/login" component={Login} />
               <Route path="/setup" component={Setup} />
@@ -52,7 +65,9 @@ export function App() {
                 path="/"
                 component={(props: RouteSectionProps) => (
                   <AuthGuard>
-                    <Layout>{props.children}</Layout>
+                    <MustChangeGate>
+                      <Layout>{props.children}</Layout>
+                    </MustChangeGate>
                   </AuthGuard>
                 )}
               >

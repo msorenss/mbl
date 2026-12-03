@@ -25,6 +25,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/users/{id}", get(get_one).patch(update).delete(remove))
         .route("/api/v1/users/{id}/permissions", get(get_permissions).put(update_permissions))
         .route("/api/v1/users/{id}/pin", post(set_pin))
+        .route("/api/v1/users/{id}/password-reset", post(reset_password))
+        .route("/api/v1/users/{id}/totp/disable", post(disable_totp))
         .route("/api/v1/users/{id}/pin/verify", post(verify_pin))
 }
 
@@ -48,7 +50,44 @@ async fn list(
     AdminUser(auth): AdminUser,
 ) -> Result<Json<Vec<UserDto>>, ApiError> {
     let users = state.services.users.list(&auth.actor).await?;
-    Ok(Json(users.into_iter().map(Into::into).collect()))
+    let mut out = Vec::with_capacity(users.len());
+    for user in users {
+        let id = user.id;
+        let mut dto: UserDto = user.into();
+        dto.two_factor =
+            Some(mbl_db::repo::m6::get_user_totp(&state.db, id).await?.is_some_and(|(_, on)| on));
+        dto.must_change_password = state.services.passwords.must_change(id).await?;
+        out.push(dto);
+    }
+    Ok(Json(out))
+}
+
+/// Reset someone's password (admin): a temporary password they must change, or a one-time
+/// link valid for 24 hours. Either way they are signed out everywhere.
+#[utoipa::path(post, path = "/api/v1/users/{id}/password-reset", tag = "users", operation_id = "reset_user_password",
+    params(("id" = i64, Path)),
+    request_body = mbl_service::password::AdminPasswordReset,
+    responses((status = 200, body = mbl_service::password::AdminPasswordResetResult), (status = 403), (status = 404), (status = 422)))]
+pub(crate) async fn reset_password(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<UserId>,
+    Json(req): Json<mbl_service::password::AdminPasswordReset>,
+) -> Result<Json<mbl_service::password::AdminPasswordResetResult>, ApiError> {
+    Ok(Json(state.services.passwords.admin_reset(&auth.actor, id, req).await?))
+}
+
+/// Turn off someone's two-factor authentication (admin), e.g. after a lost phone.
+#[utoipa::path(post, path = "/api/v1/users/{id}/totp/disable", tag = "users", operation_id = "disable_user_totp",
+    params(("id" = i64, Path)),
+    responses((status = 204), (status = 403), (status = 404), (status = 422)))]
+pub(crate) async fn disable_totp(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<UserId>,
+) -> Result<StatusCode, ApiError> {
+    state.services.passwords.admin_disable_totp(&auth.actor, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Create a user (admin).
@@ -99,6 +138,7 @@ async fn update(
     let patch = UpdateUser {
         display_name: req.display_name,
         password: req.password,
+        current_password: req.current_password,
         is_admin: req.is_admin,
     };
     Ok(Json(state.services.users.update(&auth.actor, id, patch).await?.into()))

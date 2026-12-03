@@ -112,6 +112,7 @@ pub use playback::{
 pub use players::{PlayerCommand, PlayerInfo, PlayerRegistry};
 pub use plugins::PluginService;
 pub mod online;
+pub mod password;
 pub mod ratings;
 pub use arr::{
     ArrConnectionReport, ArrKind, ArrLink, ArrOption, ArrService, ArrSettings, MusicSearchHit,
@@ -148,6 +149,7 @@ pub struct Services {
     pub images: ImageService,
     pub items: ItemService,
     pub ratings: RatingsService,
+    pub passwords: password::PasswordService,
     pub events: EventService,
     pub stream: StreamService,
     pub watch: WatchService,
@@ -243,6 +245,7 @@ impl Services {
             images: ImageService::new(db.clone(), images),
             items: ItemService::new(db.clone()).with_ratings(ratings.clone()),
             ratings,
+            passwords: password::PasswordService::new(db.clone()),
             events: EventService::new(db, events),
             stream,
             watch,

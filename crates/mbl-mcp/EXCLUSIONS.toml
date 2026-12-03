@@ -598,3 +598,19 @@ reason = "The MDBList API key is a human-only credential; ratings reach agents t
 [[exclusions]]
 path = "/api/v1/system/ratings/test"
 reason = "Interactive check of the MDBList key in the admin UI."
+
+[[exclusions]]
+path = "/api/v1/auth/password"
+reason = "Changing a password needs the person's current password; never an agent action."
+
+[[exclusions]]
+path = "/api/v1/auth/password-reset/{code}"
+reason = "Public one-time reset link opened by the person in a browser."
+
+[[exclusions]]
+path = "/api/v1/users/{id}/password-reset"
+reason = "Account recovery is a human admin decision; the code or temporary password is a credential."
+
+[[exclusions]]
+path = "/api/v1/users/{id}/totp/disable"
+reason = "Turning off someone's two-factor authentication is a human admin decision."

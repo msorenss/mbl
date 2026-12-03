@@ -31,6 +31,8 @@ pub struct CreateUser {
 pub struct UpdateUser {
     pub display_name: Option<String>,
     pub password: Option<String>,
+    /// Required with `password` when users change their own.
+    pub current_password: Option<String>,
     pub is_admin: Option<bool>,
 }
 
@@ -376,8 +378,25 @@ impl UserService {
             self.users.update_display_name(id, &name).await?;
         }
         if let Some(password) = patch.password {
-            let hash = blocking(move || mbl_auth::hash_password(&password)).await?;
-            self.users.update_password(id, &hash).await?;
+            let hash = if actor.user_id == id {
+                // Changing one's own password needs the current one.
+                let current = patch.current_password.unwrap_or_default();
+                let (_, stored) = self
+                    .users
+                    .get_credentials(&target.username)
+                    .await?
+                    .ok_or(Error::Unauthorized)?;
+                let ok = blocking(move || Ok(mbl_auth::verify_password(&current, &stored))).await?;
+                if !ok {
+                    return Err(Error::Validation("The current password is not right".into()));
+                }
+                blocking(move || mbl_auth::hash_password(&password)).await?
+            } else {
+                actor.require_admin()?;
+                blocking(move || mbl_auth::hash_password(&password)).await?
+            };
+            // Every session of the account ends.
+            mbl_db::repo::password_resets::set_password(&self.db, id, &hash, false).await?;
         }
         if let Some(is_admin) = patch.is_admin {
             self.users.update_admin(id, is_admin).await?;

@@ -19,6 +19,7 @@ pub mod mcp;
 pub mod media;
 pub mod metadata;
 pub mod online;
+pub mod password_resets;
 pub mod sessions;
 pub mod settings;
 pub mod users;

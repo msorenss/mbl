@@ -2,6 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
 import Invites from "../../components/Invites";
+import UserAccountActions from "../../components/UserAccountActions";
 import UserPermissions from "../../components/UserPermissions";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -240,6 +241,9 @@ export function Users() {
                     </td>
                     <td style={{ padding: "12px 16px", "text-align": "right" }}>
                       <UserPermissions user={u} />
+                      <Show when={u.id !== currentUser()?.id}>
+                        <UserAccountActions user={u} onChanged={() => void loadUsers()} />
+                      </Show>
                       <Show when={u.id !== currentUser()?.id}>
                         <button
                           type="button"

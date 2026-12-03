@@ -211,6 +211,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change your own password; your other devices are signed out. */
+        post: operations["change_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who a password reset link is for. */
+        get: operations["password_reset_info"];
+        put?: never;
+        /** Set a new password with a one-time reset link; every session of the account ends. */
+        post: operations["redeem_password_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/quick-connect": {
         parameters: {
             query?: never;
@@ -411,7 +446,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Disable TOTP 2FA for current user. */
+        /** Turn off TOTP 2FA for the current user, with the password or a current code as proof. */
         post: operations["totp_disable"];
         delete?: never;
         options?: never;
@@ -4111,6 +4146,26 @@ export interface paths {
         patch: operations["update_user"];
         trace?: never;
     };
+    "/api/v1/users/{id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset someone's password (admin): a temporary password they must change, or a one-time
+         *     link valid for 24 hours. Either way they are signed out everywhere.
+         */
+        post: operations["reset_user_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/permissions": {
         parameters: {
             query?: never;
@@ -4157,6 +4212,23 @@ export interface paths {
         put?: never;
         /** Verify numeric PIN for a profile. */
         post: operations["verify_user_pin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn off someone's two-factor authentication (admin), e.g. after a lost phone. */
+        post: operations["disable_user_totp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4505,6 +4577,19 @@ export interface components {
             token: string;
             url: string;
         };
+        AdminPasswordReset: {
+            /**
+             * @description A temporary password the user must change at the next sign-in. Leave it out to get a
+             *     one-time reset link instead.
+             */
+            temporaryPassword?: string | null;
+        };
+        AdminPasswordResetResult: {
+            /** @description The code for `/reset/<code>`; shown once. Absent when a temporary password was set. */
+            code?: string | null;
+            /** Format: int64 */
+            expiresAt?: number | null;
+        };
         ApiTokenInfo: {
             allowedNetworks: string[];
             /** Format: int64 */
@@ -4701,6 +4786,10 @@ export interface components {
         CatalogError: {
             error: string;
             repository: string;
+        };
+        ChangePasswordRequest: {
+            currentPassword: string;
+            newPassword: string;
         };
         Channel: {
             callsign?: string | null;
@@ -5095,6 +5184,11 @@ export interface components {
             audioCodecs?: string[];
             containers: string[];
             videoCodecs?: string[];
+        };
+        /** @description Proof for turning off 2FA: the account password or a current code. */
+        DisableTotpRequest: {
+            code?: string | null;
+            password?: string | null;
         };
         DownloadDto: {
             /**
@@ -6127,6 +6221,9 @@ export interface components {
          * @enum {string}
          */
         NetworkClass: "lan" | "tailnet" | "wan";
+        NewPasswordRequest: {
+            password: string;
+        };
         /** @description The episode to play from a show or season page, with where to start. */
         NextEpisode: {
             episode: components["schemas"]["ItemSummary"];
@@ -6540,6 +6637,10 @@ export interface components {
         };
         /** Format: int64 */
         PartId: number;
+        PasswordResetInfo: {
+            displayName: string;
+            username: string;
+        };
         PendingApproval: {
             capabilities: components["schemas"]["Capability"][];
             /** @description Sites whose links the plugin wants to turn into streams. */
@@ -7987,6 +8088,8 @@ export interface components {
             theme?: string | null;
         };
         UpdateUserRequest: {
+            /** @description Required with `password` when changing one's own. */
+            currentPassword?: string | null;
             displayName?: string | null;
             isAdmin?: boolean | null;
             password?: string | null;
@@ -8000,6 +8103,10 @@ export interface components {
             displayName: string;
             id: components["schemas"]["UserId"];
             isAdmin: boolean;
+            /** @description An administrator set a temporary password: ask for a new one. */
+            mustChangePassword?: boolean;
+            /** @description Whether 2FA is on (in the administrators' user list). */
+            twoFactor?: boolean | null;
             username: string;
         };
         /** Format: int64 */
@@ -8698,6 +8805,104 @@ export interface operations {
             };
         };
     };
+    change_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong current password or a weak new one */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    password_reset_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetInfo"];
+                };
+            };
+            /** @description Unknown, used or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redeem_password_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPasswordRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, used or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quick_connect_init: {
         parameters: {
             query?: never;
@@ -9054,7 +9259,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisableTotpRequest"];
+            };
+        };
         responses: {
             204: {
                 headers: {
@@ -9063,6 +9272,13 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or wrong proof */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18202,6 +18418,49 @@ export interface operations {
             };
         };
     };
+    reset_user_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasswordReset"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPasswordResetResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_user_permissions: {
         parameters: {
             query?: never;
@@ -18337,6 +18596,43 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disable_user_totp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
