@@ -25,6 +25,7 @@ import {
   storedMode,
   storePref,
 } from "../utils/companionPrefs";
+import { canCast } from "../utils/hostApp";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 
 const SubtitleSearch = lazy(() => import("../components/SubtitleSearch"));
@@ -471,15 +472,18 @@ export function ItemDetail() {
                 </Button>
               )}
 
-              <Button
-                size="md"
-                variant="secondary"
-                disabled={!playable()}
-                onClick={() => handlePlay(resumeAt(), true)}
-              >
-                <span>⎚</span>
-                <span>Cast to TV</span>
-              </Button>
+              {/* The Windows app's WebView2 cannot cast. */}
+              <Show when={canCast()}>
+                <Button
+                  size="md"
+                  variant="secondary"
+                  disabled={!playable()}
+                  onClick={() => handlePlay(resumeAt(), true)}
+                >
+                  <span>⎚</span>
+                  <span>Cast to TV</span>
+                </Button>
+              </Show>
               <Show when={!isSeries() && primaryPart()}>
                 <PlayOnDevice itemId={itemId()} startMs={Math.max(0, viewOffsetMs())} />
               </Show>

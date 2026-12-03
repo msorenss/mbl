@@ -230,3 +230,33 @@ it("shows the trailer and the title's facts", async () => {
   const tags = [...document.querySelectorAll('[aria-label="Tags"] li')].map((li) => li.textContent);
   expect(tags).toEqual(["heist", "los angeles"]);
 });
+
+it("offers no Cast to TV in the Windows app, which cannot cast", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 Edg/131.0 MBLWindows/0.1.0");
+  vi.spyOn(client, "GET").mockImplementation(async (path: string) => {
+    if (path.endsWith("/children")) return { data: [], response: new Response() } as never;
+    if (path.endsWith("/next-episode"))
+      return { response: new Response(null, { status: 204 }) } as never;
+    return {
+      data: {
+        id: 1,
+        kind: "show",
+        title: "Dark Matter",
+        versions: [],
+        artwork: [],
+        watch: { viewOffsetMs: 0, viewCount: 0 },
+        genres: [],
+        studios: [],
+        people: [],
+        tags: [],
+        viewOffsetMs: 0,
+      },
+      response: new Response(),
+    } as never;
+  });
+  dispose = render(() => createComponent(ItemDetail, {}), document.body);
+  await tick();
+  await tick();
+  expect(document.body.textContent).toContain("Dark Matter");
+  expect(document.body.textContent).not.toContain("Cast to TV");
+});

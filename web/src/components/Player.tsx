@@ -27,6 +27,7 @@ import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
 import { startLocalRemote } from "../utils/localRemote";
 import {
   connectMediaSession,
+  hasMediaSession,
   setMediaSessionInfo,
   setMediaSessionPosition,
 } from "../utils/mediaSession";
@@ -1507,30 +1508,34 @@ export function Player(props: PlayerProps) {
   );
   // Artwork and the show for the system controls: episodes rarely have their own poster, so
   // walk up to the season and show (at most two extra small requests).
-  const [sessionDetails] = createResource(mediaItemId, async (id) => {
-    try {
-      let detail = (await client.GET("/api/v1/items/{id}", { params: { path: { id } } })).data;
-      const first = detail;
-      let poster = detail?.artwork.find((a) => a.kind === "poster");
-      const climbs = first?.kind === "episode" ? 2 : first?.kind === "season" ? 1 : 0;
-      for (let hops = 0; detail?.parentId != null && hops < climbs; hops++) {
-        detail = (
-          await client.GET("/api/v1/items/{id}", { params: { path: { id: detail.parentId } } })
-        ).data;
-        poster ??= detail?.artwork.find((a) => a.kind === "poster");
+  // Only where the system controls exist (not in older browsers or tests): no requests for nothing.
+  const [sessionDetails] = createResource(
+    () => (hasMediaSession() ? mediaItemId() : undefined),
+    async (id) => {
+      try {
+        let detail = (await client.GET("/api/v1/items/{id}", { params: { path: { id } } })).data;
+        const first = detail;
+        let poster = detail?.artwork.find((a) => a.kind === "poster");
+        const climbs = first?.kind === "episode" ? 2 : first?.kind === "season" ? 1 : 0;
+        for (let hops = 0; detail?.parentId != null && hops < climbs; hops++) {
+          detail = (
+            await client.GET("/api/v1/items/{id}", { params: { path: { id: detail.parentId } } })
+          ).data;
+          poster ??= detail?.artwork.find((a) => a.kind === "poster");
+        }
+        const episode = first?.kind === "episode" && first.idx != null;
+        return {
+          artworkUrl: poster ? `/api/v1/images/${poster.id}?w=480` : undefined,
+          subtitle: episode
+            ? `${first.parentIdx != null ? `S${first.parentIdx} · ` : ""}E${first.idx}`
+            : undefined,
+          album: episode && detail?.kind === "show" ? detail.title : undefined,
+        };
+      } catch {
+        return undefined; // Artwork and the show name are optional.
       }
-      const episode = first?.kind === "episode" && first.idx != null;
-      return {
-        artworkUrl: poster ? `/api/v1/images/${poster.id}?w=480` : undefined,
-        subtitle: episode
-          ? `${first.parentIdx != null ? `S${first.parentIdx} · ` : ""}E${first.idx}`
-          : undefined,
-        album: episode && detail?.kind === "show" ? detail.title : undefined,
-      };
-    } catch {
-      return undefined; // Artwork and the show name are optional.
-    }
-  });
+    },
+  );
   createEffect(() => {
     const sameItem = mediaItemId() === props.itemId;
     const details = sessionDetails.loading ? undefined : sessionDetails();

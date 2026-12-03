@@ -32,6 +32,11 @@ function session(): MediaSession | null {
     : null;
 }
 
+/** Whether this browser has system media controls to fill in. */
+export function hasMediaSession(): boolean {
+  return session() !== null;
+}
+
 /** Shows `info` in the system media controls. Safe to call where the API does not exist. */
 export function setMediaSessionInfo(info: MediaSessionInfo): void {
   const media = session();
