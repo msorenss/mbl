@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.7.0
+Current release: v1.8.0
 
-This release lets administrators reset passwords (a one-time link or a temporary password) and turn off two-factor authentication for someone who lost their phone, makes password and 2FA changes safer, and fills in the system media controls (Windows, Chrome, Android). 1.6.0 brought WebTV in HD from YouTube, full NFO support, local artwork, ratings from IMDb and Rotten Tomatoes and metadata in your language. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release adds your own ratings (half stars on every title, private to each user, sortable in libraries) and syncs them with Trakt both ways. 1.7.0 brought password resets by administrators and safer 2FA changes; 1.6.0 WebTV in HD from YouTube, full NFO support, ratings from IMDb and Rotten Tomatoes and metadata in your language. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 
