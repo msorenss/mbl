@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Your own ratings.** Rate films, shows, seasons and episodes in half stars under the title; sort a library by **My rating**. Ratings are private to each user and profile.
+
 ## [1.7.0] - 2026-12-03
 
 ### Added

@@ -2,12 +2,12 @@
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use mbl_core::{Cursor, ItemId, LibraryId, MediaKind, Paginated, PartId};
 use mbl_db::repo::items::{ItemDetail, ItemSummary, ListQuery, SortField, SortOrder};
 use mbl_service::{Hub, PlaybackPreview, PlaybackProfileInput, PlaybackRequest, SearchGroup};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::IntoParams;
 
 use crate::extract::AuthUser;
@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
             get(playback_preview_get).post(playback_preview_post),
         )
         .route("/api/v1/items/{id}/watched", post(mark_watched).delete(mark_unwatched))
+        .route("/api/v1/items/{id}/my-rating", put(set_my_rating))
         .route("/api/v1/search", get(search))
         .route("/api/v1/hubs/home", get(home))
 }
@@ -40,9 +41,35 @@ pub struct ListParams {
     pub genre: Option<String>,
     pub year: Option<i64>,
     pub unwatched: Option<bool>,
+    /// Only titles you rated at least this (1–10).
+    #[serde(rename = "minMyRating")]
+    #[param(rename = "minMyRating")]
+    pub min_my_rating: Option<i64>,
     pub cursor: Option<String>,
     /// 1–200, default 50.
     pub limit: Option<u32>,
+}
+
+/// Your own rating of a title: 1–10, or `null` to remove it.
+#[derive(Debug, Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyRating {
+    pub rating: Option<i64>,
+}
+
+/// Rate a title for yourself (1–10) or remove your rating.
+#[utoipa::path(put, path = "/api/v1/items/{id}/my-rating", tag = "browse", operation_id = "set_my_rating",
+    params(("id" = i64, Path)),
+    request_body = MyRating,
+    responses((status = 200, body = MyRating), (status = 404), (status = 422)))]
+pub(crate) async fn set_my_rating(
+    State(state): State<AppState>,
+    AuthUser(auth): AuthUser,
+    Path(id): Path<ItemId>,
+    Json(req): Json<MyRating>,
+) -> Result<Json<MyRating>, ApiError> {
+    let rating = state.services.items.rate(&auth.actor, id, req.rating).await?;
+    Ok(Json(MyRating { rating }))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -68,6 +95,7 @@ async fn list(
         genre: p.genre,
         year: p.year,
         unwatched: p.unwatched.unwrap_or(false),
+        min_my_rating: p.min_my_rating,
         cursor: p.cursor.map(Cursor),
         limit: p.limit.unwrap_or(50),
     };

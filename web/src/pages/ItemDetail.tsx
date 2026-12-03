@@ -7,6 +7,7 @@ import { collectTracks, shuffled } from "../api/tracks";
 import ArrLinkButton from "../components/ArrLinkButton";
 import MetadataEditor from "../components/MetadataEditor";
 import MissingEpisodes from "../components/MissingEpisodes";
+import MyRating from "../components/MyRating";
 import PlayOnDevice from "../components/PlayOnDevice";
 import RatingsRow from "../components/RatingsRow";
 import RecapPanel from "../components/RecapPanel";
@@ -641,6 +642,20 @@ export function ItemDetail() {
             </h1>
 
             <RatingsRow ratings={item()?.ratings ?? []} />
+            <Show
+              when={
+                item() &&
+                ["movie", "show", "season", "episode"].includes(item()?.kind ?? "") &&
+                item()
+              }
+              keyed
+            >
+              {(it) => (
+                <div style={{ "margin-bottom": "var(--space-3)" }}>
+                  <MyRating itemId={it.id} rating={it.myRating} />
+                </div>
+              )}
+            </Show>
 
             <Show when={item()?.tagline}>
               <div

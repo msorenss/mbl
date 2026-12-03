@@ -279,3 +279,39 @@ async fn age_limits_in_browse_match_the_rating_table() {
         assert_eq!(shown, want, "ceiling {ceiling}");
     }
 }
+
+#[tokio::test]
+async fn own_ratings_sort_filter_and_stay_private() {
+    let f = fixture().await;
+    let all = user(LibraryAccess::All);
+    let alien: i64 = sqlx::query_scalar("SELECT id FROM media_items WHERE title = 'Alien'")
+        .fetch_one(&f.db.read)
+        .await
+        .unwrap();
+    items::set_my_rating(&f.db, UserId(1), f.heat, Some(9), 1).await.unwrap();
+    items::set_my_rating(&f.db, UserId(1), ItemId(alien), Some(6), 1).await.unwrap();
+
+    let by_mine = ListQuery { sort: SortField::MyRating, limit: 10, ..Default::default() };
+    let listed = items::list(&f.db, &all, f.movies, &by_mine).await.unwrap().items;
+    assert_eq!(titles(&listed), ["Heat", "Alien", "The Matrix"], "unrated last");
+    assert_eq!(listed[0].my_rating, Some(9));
+    let ascending = ListQuery { order: Some(SortOrder::Asc), ..by_mine.clone() };
+    let listed = items::list(&f.db, &all, f.movies, &ascending).await.unwrap().items;
+    assert_eq!(titles(&listed), ["Alien", "Heat", "The Matrix"], "unrated last either way");
+    let good = ListQuery { min_my_rating: Some(8), limit: 10, ..Default::default() };
+    assert_eq!(titles(&items::list(&f.db, &all, f.movies, &good).await.unwrap().items), ["Heat"]);
+    let detail = items::detail(&f.db, &all, f.heat).await.unwrap().unwrap();
+    assert_eq!(detail.my_rating, Some(9));
+
+    // Another user sees no rating; removing it clears it.
+    let other = ItemFilter::for_user(&Actor {
+        user_id: UserId(2),
+        is_admin: false,
+        library_access: LibraryAccess::All,
+        is_managed: false,
+        content_rating_ceiling: None,
+    });
+    assert_eq!(items::detail(&f.db, &other, f.heat).await.unwrap().unwrap().my_rating, None);
+    items::set_my_rating(&f.db, UserId(1), f.heat, None, 2).await.unwrap();
+    assert_eq!(items::detail(&f.db, &all, f.heat).await.unwrap().unwrap().my_rating, None);
+}

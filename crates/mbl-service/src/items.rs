@@ -68,6 +68,31 @@ impl ItemService {
         Ok(detail)
     }
 
+    /// Sets or removes the viewer's own rating (1–10) of a title they can see.
+    pub async fn rate(
+        &self,
+        actor: &Actor,
+        id: ItemId,
+        rating: Option<i64>,
+    ) -> Result<Option<i64>> {
+        if rating.is_some_and(|r| !(1..=10).contains(&r)) {
+            return Err(Error::Validation("A rating is 1–10".into()));
+        }
+        let detail = items::detail(&self.db, &ItemFilter::for_user(actor), id)
+            .await?
+            .ok_or(Error::NotFound)?;
+        if !matches!(
+            detail.kind,
+            MediaKind::Movie | MediaKind::Show | MediaKind::Season | MediaKind::Episode
+        ) {
+            return Err(Error::Validation(
+                "Only films, shows, seasons and episodes are rated".into(),
+            ));
+        }
+        items::set_my_rating(&self.db, actor.user_id, id, rating, mbl_core::time::now_ms()).await?;
+        Ok(rating)
+    }
+
     /// Synced or plain lyrics for a music track (`.lrc` sidecar or embedded tag).
     pub async fn lyrics(&self, actor: &Actor, id: ItemId) -> Result<crate::lyrics::LyricsResponse> {
         crate::lyrics::lyrics_for_item(&self.db, actor, id).await
@@ -226,6 +251,7 @@ mod next_episode_tests {
             backdrop_id: None,
             view_offset_ms,
             view_count,
+            my_rating: None,
         }
     }
 

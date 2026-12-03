@@ -127,6 +127,15 @@ chooses which sources appear and in which order. The key is never shown again
 after saving. MBL does not use Rotten Tomatoes' or IMDb's logos, only their
 names.
 
+### Your own ratings
+
+Under the title on a film, show, season or episode page, **Your rating** sets
+your own rating in half stars (1–10); **Remove** clears it. Ratings are
+private to each user and profile. Libraries can be sorted by **My rating**
+(titles you have not rated come last), and the API filters with
+`minMyRating`. Assistants and other MCP clients see your rating through
+`get_item` and can sort by it.
+
 Titles matched before 1.5.0 have no age rating yet. Press **Refresh TMDB** on
 each library once so profiles with an age limit see the right titles.
 

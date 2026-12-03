@@ -195,12 +195,13 @@ expression: tools
           "type": "string"
         },
         "sort": {
-          "description": "Sort field (default: title)",
+          "description": "Sort field (default: title); myrating is the caller's own rating",
           "enum": [
             "title",
             "added",
             "year",
-            "rating"
+            "rating",
+            "myrating"
           ],
           "type": "string"
         },

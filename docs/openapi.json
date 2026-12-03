@@ -3143,6 +3143,49 @@
         ]
       }
     },
+    "/api/v1/items/{id}/my-rating": {
+      "put": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Rate a title for yourself (1–10) or remove your rating.",
+        "operationId": "set_my_rating",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyRating"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyRating"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/items/{id}/next-episode": {
       "get": {
         "tags": [
@@ -3806,6 +3849,16 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "minMyRating",
+            "in": "query",
+            "description": "Only titles you rated at least this (1–10).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -16076,6 +16129,14 @@
           "libraryId": {
             "$ref": "#/components/schemas/LibraryId"
           },
+          "myRating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The viewer's own rating, 1–10."
+          },
           "needsReview": {
             "type": "boolean"
           },
@@ -16435,6 +16496,14 @@
           },
           "libraryId": {
             "$ref": "#/components/schemas/LibraryId"
+          },
+          "myRating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The viewer's own rating, 1–10."
           },
           "parentId": {
             "oneOf": [
@@ -18066,6 +18135,19 @@
           }
         }
       },
+      "MyRating": {
+        "type": "object",
+        "description": "Your own rating of a title: 1–10, or `null` to remove it.",
+        "properties": {
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "Network": {
         "type": "string",
         "description": "Network classification of the playback session.",
@@ -19333,6 +19415,14 @@
                 },
                 "libraryId": {
                   "$ref": "#/components/schemas/LibraryId"
+                },
+                "myRating": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "The viewer's own rating, 1–10."
                 },
                 "parentId": {
                   "oneOf": [
@@ -22507,7 +22597,8 @@
           "title",
           "added",
           "year",
-          "rating"
+          "rating",
+          "myrating"
         ]
       },
       "SortOrder": {

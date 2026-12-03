@@ -183,6 +183,10 @@ pub struct ItemSummary {
     pub backdrop_id: Option<ArtworkId>,
     pub view_offset_ms: i64,
     pub view_count: i64,
+    /// The viewer's own rating, 1–10.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub my_rating: Option<i64>,
 }
 
 // An episode or season without its own artwork uses its season's or show's.
@@ -197,7 +201,8 @@ const SUMMARY: &str = "SELECT i.id, i.library_id, i.kind, i.parent_id, i.title, 
       (SELECT id FROM artwork WHERE kind = 'backdrop' AND item_id = \
         (SELECT p.parent_id FROM media_items p WHERE p.id = i.parent_id) \
         ORDER BY selected DESC, local_hash IS NULL, id LIMIT 1)) AS backdrop_id, \
-    COALESCE(w.view_offset_ms, 0) AS view_offset_ms, COALESCE(w.view_count, 0) AS view_count \
+    COALESCE(w.view_offset_ms, 0) AS view_offset_ms, COALESCE(w.view_count, 0) AS view_count, \
+    ur.rating AS my_rating \
     FROM media_items i \
     LEFT JOIN artwork a ON a.id = COALESCE( \
       (SELECT id FROM artwork WHERE item_id = i.id AND kind = 'poster' \
@@ -207,11 +212,14 @@ const SUMMARY: &str = "SELECT i.id, i.library_id, i.kind, i.parent_id, i.title, 
       (SELECT id FROM artwork WHERE kind = 'poster' AND item_id = \
         (SELECT p.parent_id FROM media_items p WHERE p.id = i.parent_id) \
         ORDER BY selected DESC, local_hash IS NULL, id LIMIT 1)) \
-    LEFT JOIN watch_state w ON w.item_id = i.id AND w.user_id = ";
+    LEFT JOIN user_ratings ur ON ur.item_id = i.id AND ur.user_id = ";
+
+/// Follows [`SUMMARY`] and its user id; is followed by the user id again.
+const SUMMARY_WATCH: &str = " LEFT JOIN watch_state w ON w.item_id = i.id AND w.user_id = ";
 
 fn summary_query(filter: &ItemFilter) -> QueryBuilder<Sqlite> {
     let mut qb = QueryBuilder::new(SUMMARY);
-    qb.push_bind(filter.user_id.0);
+    qb.push_bind(filter.user_id.0).push(SUMMARY_WATCH).push_bind(filter.user_id.0);
     qb.push(" WHERE 1 = 1");
     filter.push_acl(&mut qb);
     push_available_series(&mut qb);
@@ -255,6 +263,8 @@ pub enum SortField {
     Added,
     Year,
     Rating,
+    /// The viewer's own rating (unrated last).
+    MyRating,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, ToSchema)]
@@ -273,6 +283,8 @@ pub struct ListQuery {
     pub genre: Option<String>,
     pub year: Option<i64>,
     pub unwatched: bool,
+    /// Only titles the viewer rated at least this (1–10).
+    pub min_my_rating: Option<i64>,
     pub cursor: Option<Cursor>,
     pub limit: u32,
 }
@@ -315,11 +327,15 @@ pub async fn list(
     if q.unwatched {
         qb.push(" AND COALESCE(w.view_count, 0) = 0");
     }
+    if let Some(min) = q.min_my_rating {
+        qb.push(" AND ur.rating >= ").push_bind(min);
+    }
     let (column, default_order) = match q.sort {
         SortField::Title => ("i.sort_title COLLATE NOCASE", SortOrder::Asc),
         SortField::Added => ("i.added_at", SortOrder::Desc),
         SortField::Year => ("i.year", SortOrder::Desc),
         SortField::Rating => ("i.rating", SortOrder::Desc),
+        SortField::MyRating => ("ur.rating IS NULL, ur.rating", SortOrder::Desc),
     };
     let dir = match q.order.unwrap_or(default_order) {
         SortOrder::Asc => "ASC",
@@ -527,6 +543,8 @@ pub async fn up_next(db: &Db, filter: &ItemFilter, limit: u32) -> Result<Vec<Ite
     qb.push(") ")
         .push(SUMMARY)
         .push_bind(filter.user_id.0)
+        .push(SUMMARY_WATCH)
+        .push_bind(filter.user_id.0)
         .push(
             " JOIN candidates n ON n.id = i.id AND n.rn = 1 AND n.offset_ms = 0
           ORDER BY n.show_last DESC, i.id DESC LIMIT ",
@@ -590,6 +608,8 @@ pub struct ItemDetail {
     pub original_language: Option<String>,
     /// Collections the title is in.
     pub collections: Vec<CollectionLink>,
+    /// The viewer's own rating, 1–10.
+    pub my_rating: Option<i64>,
     pub people: Vec<Credit>,
     pub artwork: Vec<ArtworkInfo>,
     pub versions: Vec<Version>,
@@ -731,6 +751,12 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
     .into_iter()
     .map(|(id, name)| CollectionLink { id, name })
     .collect();
+    let my_rating: Option<i64> =
+        sqlx::query_scalar("SELECT rating FROM user_ratings WHERE user_id = ? AND item_id = ?")
+            .bind(filter.user_id)
+            .bind(id)
+            .fetch_optional(&db.read)
+            .await?;
     let (tags, studios, countries) =
         (tags_of("tag").await?, tags_of("studio").await?, tags_of("country").await?);
     let ratings = super::metadata::ratings(db, id).await?;
@@ -869,6 +895,7 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         status,
         original_language,
         collections,
+        my_rating,
         people,
         artwork,
         versions,
@@ -903,6 +930,39 @@ pub async fn embedded_lyrics(db: &Db, id: ItemId) -> Result<Option<String>> {
             .fetch_optional(&db.read)
             .await?;
     Ok(lyrics.flatten())
+}
+
+/// Sets (1–10) or, with `None`, removes a user's own rating.
+pub async fn set_my_rating(
+    db: &Db,
+    user: mbl_core::UserId,
+    item: ItemId,
+    rating: Option<i64>,
+    now: i64,
+) -> Result<()> {
+    match rating {
+        Some(rating) => {
+            sqlx::query(
+                "INSERT INTO user_ratings (user_id, item_id, rating, rated_at) VALUES (?, ?, ?, ?)
+                 ON CONFLICT(user_id, item_id) DO UPDATE SET rating = excluded.rating,
+                   rated_at = excluded.rated_at",
+            )
+            .bind(user)
+            .bind(item)
+            .bind(rating)
+            .bind(now)
+            .execute(&db.write)
+            .await?;
+        }
+        None => {
+            sqlx::query("DELETE FROM user_ratings WHERE user_id = ? AND item_id = ?")
+                .bind(user)
+                .bind(item)
+                .execute(&db.write)
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

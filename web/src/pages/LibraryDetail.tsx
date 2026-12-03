@@ -355,6 +355,7 @@ export function LibraryDetail() {
               <option value="addedAt">Date Added</option>
               <option value="year">Release Year</option>
               <option value="rating">Rating</option>
+              <option value="myrating">My rating</option>
             </select>
           </div>
 

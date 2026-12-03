@@ -69,7 +69,7 @@ pub fn definitions() -> Vec<RegisteredTool> {
                     "properties": {
                         "library_id": { "type": "integer", "description": "Library ID to browse" },
                         "kind": { "type": "string", "description": "Filter by kind: 'movie', 'show', 'season', 'episode', etc." },
-                        "sort": { "type": "string", "enum": ["title", "added", "year", "rating"], "description": "Sort field (default: title)" },
+                        "sort": { "type": "string", "enum": ["title", "added", "year", "rating", "myrating"], "description": "Sort field (default: title); myrating is the caller's own rating" },
                         "order": { "type": "string", "enum": ["asc", "desc"], "description": "Sort order (default: asc)" },
                         "genre": { "type": "string", "description": "Filter by genre" },
                         "year": { "type": "integer", "description": "Filter by release year" },
@@ -240,6 +240,7 @@ pub async fn execute(
                 Some("added") => SortField::Added,
                 Some("year") => SortField::Year,
                 Some("rating") => SortField::Rating,
+                Some("myrating") => SortField::MyRating,
                 _ => SortField::Title,
             };
 
@@ -256,7 +257,17 @@ pub async fn execute(
             let limit =
                 args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as u32;
 
-            let query = ListQuery { kind, sort, order, genre, year, unwatched, cursor, limit };
+            let query = ListQuery {
+                kind,
+                sort,
+                order,
+                genre,
+                year,
+                unwatched,
+                min_my_rating: None,
+                cursor,
+                limit,
+            };
 
             let page = services.items.list(&caller.actor, lib_id, &query).await.map_err(|e| {
                 JsonRpcError::forbidden(format!("library not accessible or not found: {e}"))

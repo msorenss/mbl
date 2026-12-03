@@ -365,6 +365,7 @@ impl PluginService {
             backdrop_id: None,
             view_offset_ms: 0,
             view_count: 0,
+            my_rating: None,
         }
     }
 }

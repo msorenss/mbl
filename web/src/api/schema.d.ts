@@ -1349,6 +1349,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/my-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rate a title for yourself (1–10) or remove your rating. */
+        put: operations["set_my_rating"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/next-episode": {
         parameters: {
             query?: never;
@@ -5608,6 +5625,11 @@ export interface components {
             keywords: string[];
             kind: components["schemas"]["MediaKind"];
             libraryId: components["schemas"]["LibraryId"];
+            /**
+             * Format: int64
+             * @description The viewer's own rating, 1–10.
+             */
+            myRating?: number | null;
             needsReview: boolean;
             /** @description ISO 639-1, e.g. `ko`. */
             originalLanguage?: string | null;
@@ -5705,6 +5727,11 @@ export interface components {
             idx?: number | null;
             kind: components["schemas"]["MediaKind"];
             libraryId: components["schemas"]["LibraryId"];
+            /**
+             * Format: int64
+             * @description The viewer's own rating, 1–10.
+             */
+            myRating?: number | null;
             parentId?: components["schemas"]["ItemId"] | null;
             /** Format: int64 */
             parentIdx?: number | null;
@@ -6211,6 +6238,11 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description Your own rating of a title: 1–10, or `null` to remove it. */
+        MyRating: {
+            /** Format: int64 */
+            rating?: number | null;
+        };
         /**
          * @description Network classification of the playback session.
          * @enum {string}
@@ -6587,6 +6619,11 @@ export interface components {
                 idx?: number | null;
                 kind: components["schemas"]["MediaKind"];
                 libraryId: components["schemas"]["LibraryId"];
+                /**
+                 * Format: int64
+                 * @description The viewer's own rating, 1–10.
+                 */
+                myRating?: number | null;
                 parentId?: components["schemas"]["ItemId"] | null;
                 /** Format: int64 */
                 parentIdx?: number | null;
@@ -7480,7 +7517,7 @@ export interface components {
             tmdbId?: number | null;
         };
         /** @enum {string} */
-        SortField: "title" | "added" | "year" | "rating";
+        SortField: "title" | "added" | "year" | "rating" | "myrating";
         /** @enum {string} */
         SortOrder: "asc" | "desc";
         SpeechStatus: {
@@ -11337,6 +11374,43 @@ export interface operations {
             };
         };
     };
+    set_my_rating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyRating"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRating"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     next_episode: {
         parameters: {
             query?: never;
@@ -11878,6 +11952,8 @@ export interface operations {
                 genre?: string;
                 year?: number;
                 unwatched?: boolean;
+                /** @description Only titles you rated at least this (1–10). */
+                minMyRating?: number;
                 cursor?: string;
                 /** @description 1–200, default 50. */
                 limit?: number;
