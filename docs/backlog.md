@@ -1,4 +1,8 @@
-# Open work (from 1.8.0)
+# The plan to 2.0
+
+Decided by the user 2026-12-03: this list is the plan for everything up to MBL 2.0. Version 2.0 is released when the items here are done or explicitly moved out of 2.0 (mark such items **Not in 2.0**). Releases on the way stay 1.x.
+
+## Open work (from 1.8.0)
 
 Started 2026-12-03 after release 1.8.0. This is the one list of open features and
 checks. It replaces the older lists, which are kept unchanged in

@@ -5,7 +5,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ## 1. Current status (quick overview)
 - Current work:
   - Latest release `v1.8.0` (2026-12-03): personal ratings and Trakt sync. Before that `v1.7.0` (2026-12-03): admin password resets (one-time link or temporary password), safer password and 2FA changes, system media controls, no Cast in the Windows app. Later, maybe 1.7.5 (the user's wish): password reset and possibly 2FA codes by email (SMTP settings, an email per user). Before that `v1.6.0` (2026-12-02): YouTube's separate video/audio combined in MBL (720p/1080p in WebTV), full NFO with an NFO mode per library, local season/episode/logo artwork, MDBList ratings (IMDb, Rotten Tomatoes, …), metadata language and richer TMDB details. Before that `v1.5.0`: the plugin system and WebTV P0–P5, search providers and age ratings. Built-in YouTube with `rustypipe` was tried and dropped (plan §7b: YouTube serves only the first megabytes without a PO token). Metadata phases 2–5 done (full NFO, local artwork, MDBList ratings, metadata language and TMDB details). Next: personal ratings + Trakt sync. The Android client is built in a separate repository and is off this list (decided 2026-12-02).
-  - Open work is in one list: [docs/backlog.md](docs/backlog.md) (from 2026-12-03; Windows AI parity and HDR tone mapping, email reset 1.7.5, WebTV/plugin follow-ups, library, player/DVR, notices, release). Older plans and feature lists are archived in [docs/archive/](docs/archive/README.md).
+  - **The plan to 2.0** (the user, 2026-12-03) is [docs/backlog.md](docs/backlog.md): the one list of open work; 2.0 is released when it is done or items are moved out of 2.0 (from 2026-12-03; Windows AI parity and HDR tone mapping, email reset 1.7.5, WebTV/plugin follow-ups, library, player/DVR, notices, release). Older plans and feature lists are archived in [docs/archive/](docs/archive/README.md).
   - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 are implemented ([plan](docs/plans/cast-device-profiles.md)). The Pi encodes at most 720p for Cast and 1280 px wide otherwise when it must re-encode.
   - AI: built-in assistant (A0–A5) with Claude/OpenAI-compatible/Ollama/Hailo-Ollama/agent programs, the co-watching companion (starts with playback), Piper voices, Whisper and Qwen2-VL on the Hailo-10H. NPU use backs off after failures so Frigate keeps the board.
   - Documentation is English throughout (translated 2026-11-26); the handbook is in `docs/book/src`.
@@ -31,7 +31,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 | [`IMPLEMENTATION.md`](IMPLEMENTATION.md) | Milestone checklist (`M0`–`M11+`) with `[x]`/`[ ]` tracking, acceptance criteria, and the detailed progress log (§9). |
 | [`PLAN.md`](PLAN.md) | Full architecture and product plan. |
 | [`CHANGELOG.md`](CHANGELOG.md) | User-visible changes per release (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, ...). |
-| [`docs/backlog.md`](docs/backlog.md) | The one list of open features and checks. Remove items when done. |
+| [`docs/backlog.md`](docs/backlog.md) | The plan to 2.0: the one list of open features and checks. Remove items when done. |
 | [`docs/archive/`](docs/archive/README.md) | Finished plans and old feature lists, kept as history. |
 | [`docs/adr/`](docs/adr/) | Architecture Decision Records (for example `0005-tv-ui-stack.md`, `0006-hailo-npu-resource-sharing.md`). |
 | [`docs/openapi.json`](docs/openapi.json) | Generated OpenAPI 3.1 schema (verified with `cargo xtask openapi-check`). |
