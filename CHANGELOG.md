@@ -4,9 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-03
+
 ### Added
 - **Password resets by an administrator.** **Users → Reset password** gives a one-time link (24 hours) to send, or sets a temporary password that must be changed at the next sign-in. **Turn off 2FA** helps someone who lost their authenticator.
 - **Account → Password** changes your own password.
+- **System media controls.** The player fills in the Media Session API: Windows' media overlay and media keys, Chrome's media hub and Android's notification show the title, episode, show and poster, and can play, pause, seek, stop and skip.
+- **MBL Windows app** (WebView2): the web client recognises it and offers no Cast there, since WebView2 cannot cast.
 
 ### Changed
 - Changing a password needs the current one and signs out the account's other devices; a reset signs it out everywhere.

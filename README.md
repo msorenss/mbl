@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.6.0
+Current release: v1.7.0
 
-This release plays YouTube episodes in WebTV in 720p/1080p (MBL combines YouTube's separate video and audio), reads NFO files fully with a choice per library, uses local season posters, episode stills and title logos, shows ratings from IMDb, Rotten Tomatoes, Metacritic and others through MDBList, and fetches metadata in your language with trailers, keywords, collections and episode credits from TMDB. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release lets administrators reset passwords (a one-time link or a temporary password) and turn off two-factor authentication for someone who lost their phone, makes password and 2FA changes safer, and fills in the system media controls (Windows, Chrome, Android). 1.6.0 brought WebTV in HD from YouTube, full NFO support, local artwork, ratings from IMDb and Rotten Tomatoes and metadata in your language. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 
