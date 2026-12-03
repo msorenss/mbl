@@ -1,9 +1,11 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Remaining work after the code and UI review
 
 Updated 2026-11-26 (after 1.4.3). The October review split the open work into
 25 named areas. A line is ticked only when the whole flow is implemented and
 verified. Native clients (M11) are not part of this list. The batch-by-batch
-history is in [the review report](2026-10-27-web-and-service-audit.md) and
+history is in [the review report](../audits/2026-10-27-web-and-service-audit.md) and
 AGENTS.md; [the feature audit of 2026-11-17](2026-11-17-feature-audit.md)
 superseded several lines.
 
@@ -71,7 +73,7 @@ superseded several lines.
 - [ ] 25. **Online providers.** Real adapter flows; YouTube and Spotify are demo
   entries. WebTV/WebDrama works but rarely finds playable episodes. Plan for a
   real plugin system and episode discovery:
-  [plugins-and-webdrama.md](../plans/plugins-and-webdrama.md).
+  [plugins-and-webdrama.md](plugins-and-webdrama.md).
 
 ## Other open items
 

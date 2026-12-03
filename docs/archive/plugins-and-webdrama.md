@@ -1,3 +1,5 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Plan: a real plugin system and WebDrama that finds episodes
 
 The user asked for this on 2026-11-30. There are two goals:
@@ -158,7 +160,7 @@ license = "MIT"
 - Mwmbl and SearXNG become `online.search` plugins.
 - The YouTube and Spotify demos are removed, or replaced with real plugins.
 - The metadata plan's rating sources (OMDb, MDBList, Trakt;
-  `docs/plans/metadata-expansion.md` §5) are implemented as `metadata.ratings`
+  `docs/archive/metadata-expansion.md` §5) are implemented as `metadata.ratings`
   plugins, so they do not need to be hard-coded in `mbl-metadata`. **Coordinate
   with that plan.** Ratings could be built in first and become plugins later,
   but the interface should be the same.

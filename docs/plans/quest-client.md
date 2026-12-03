@@ -5,7 +5,7 @@ Android Studio. Builds on the Android client in the separate repository
 [msorenss/MBL-Android](https://github.com/msorenss/MBL-Android) (version 0.2.3:
 `app-mobile`, `app-tv`, `core:server`, `core:viewer`, `core:designsystem`;
 Kotlin, Compose, Media3, Gradle convention plugins, minSdk 26, target/compile
-SDK 36). Sources: `IMPLEMENTATION.md` M11.3/M11.4, `docs/plans/android-client.md`,
+SDK 36). Sources: `IMPLEMENTATION.md` M11.3/M11.4, `docs/archive/android-client.md`,
 Meta's Horizon OS documentation (links at the end).
 
 ## 1. Goal and scope

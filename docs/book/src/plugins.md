@@ -4,7 +4,7 @@
 > the runtime and installation (repositories, uploads, approval, settings,
 > rollback) are in place. No MBL feature calls plugins yet: WebDrama and the
 > metadata sources move to plugins in the next steps of
-> [the plan](https://github.com/msorenss/mbl/blob/main/docs/plans/plugins-and-webdrama.md).
+> [the plan](https://github.com/msorenss/mbl/blob/main/docs/archive/plugins-and-webdrama.md).
 
 Plugins add metadata sources, ratings, artwork, subtitles, online video sources,
 channels, notifications and scheduled tasks to MBL. The extension points are

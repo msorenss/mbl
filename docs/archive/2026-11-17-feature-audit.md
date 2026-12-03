@@ -1,3 +1,5 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Feature audit before the apps (2026-11-17)
 
 Purpose: find features that exist in the API, settings or documentation but do

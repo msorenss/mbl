@@ -1,0 +1,22 @@
+# Archived plans and feature lists
+
+Archived 2026-12-03, after release 1.8.0. These documents are kept as history: they
+describe how each area was planned and what was decided. Their open items were
+checked against the code and moved to [the backlog](../backlog.md), which is now the
+only list of open work.
+
+| Document | What it was |
+|---|---|
+| [remaining-work.md](remaining-work.md) | The 25 areas from the October 2026 review |
+| [2026-11-17-feature-audit.md](2026-11-17-feature-audit.md) | The feature audit before the apps |
+| [cowatch-and-movie-night-backlog.md](cowatch-and-movie-night-backlog.md) | Co-watching, movie night, Arr links (1.4.0) |
+| [playback-performance.md](playback-performance.md) | Playback performance phases 1–4 |
+| [built-in-assistant.md](built-in-assistant.md) | The built-in assistant A0–A5 |
+| [metadata-expansion.md](metadata-expansion.md) | Metadata phases 1–5, personal ratings, Trakt |
+| [plugins-and-webdrama.md](plugins-and-webdrama.md) | The plugin system P0–P5 and WebTV |
+| [multi-server.md](multi-server.md) | Linked servers M1–M4 |
+| [android-client.md](android-client.md) | The Android plan (the app now lives in the MBL-Android repository) |
+
+Still active plans: [Windows AI parity](../plans/windows-ai-parity.md),
+[Cast device profiles](../plans/cast-device-profiles.md) (physical acceptance P5) and
+[Quest](../plans/quest-client.md) (MBL-Android repository).

@@ -1,3 +1,5 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Later: co-watching, NPU context, subtitles, movie night and Arr links
 
 Requests from the user on 2026-11-19. Everything went into 1.4.0 (decision

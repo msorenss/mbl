@@ -4,7 +4,7 @@ This document turns [PLAN.md](PLAN.md) into an ordered list of small, verifiable
 
 ---
 
-> **Verification note 2026-10-27:** the review of the server and web app showed that several `[x]` below only had API or helper support and lacked complete user flows. Most were completed in the following weeks; see the [code and UI review](docs/audits/2026-10-27-web-and-service-audit.md) and the current [remaining work](docs/audits/remaining-work.md). The M11 clients wait, per the user's instruction.
+> **Verification note 2026-10-27:** the review of the server and web app showed that several `[x]` below only had API or helper support and lacked complete user flows. Most were completed in the following weeks; see the [code and UI review](docs/audits/2026-10-27-web-and-service-audit.md) and the current [backlog](docs/backlog.md). The M11 clients wait, per the user's instruction.
 
 ## 0. How to use this document
 
@@ -795,7 +795,7 @@ See PLAN.md §5. Create a crate **only when the first task that needs it starts*
 
 ### M11: Native Mobile, TV & Spatial VR Clients (Post-1.0)
 - [ ] **M11.1 Android Mobile & Tablet App:**
-  - Detailed phased plan (A0–A8, server prerequisites S1–S7, build/test strategy): [`docs/plans/android-client.md`](docs/plans/android-client.md).
+  - Detailed phased plan (A0–A8, server prerequisites S1–S7, build/test strategy): [`docs/archive/android-client.md`](docs/archive/android-client.md).
   - [x] Server prerequisites S1–S7 (mDNS `_mbl._tcp`, stable `serverId` + `GET /api/v1/system/endpoints`, `android-exoplayer` profile, offline downloads API, offline progress sync, synced lyrics, account self-deletion).
   - Modern touch-first client matching MBL Design tokens.
   - Native player via AndroidX Media3 / ExoPlayer with hardware decode, HDR/Dolby Vision, gesture controls (swipe brightness/volume, double-tap seek), and Picture-in-Picture (PiP).
@@ -841,7 +841,7 @@ See PLAN.md §5. Create a crate **only when the first task that needs it starts*
     - Complete mdBook guide in `docs/book/src/chromecast.md`.
 
 ### M12+: Extended Ecosystem & Backlog
-Jellyfin API shim · ~~in-app AI assistant + natural-language search~~ (done in 1.3.10, see docs/plans/built-in-assistant.md) · WASM plugins (`wasmtime`) + catalog · OIDC SSO · smart collections/playlists · Watch Together (web/TV) · embedded Tailscale (`libtailscale`) · HTTP/3 · `mbl-relay` · Live TV time-shift · commercial detection · HEIC/RAW photos · Rockchip RKMPP tier-1.
+Jellyfin API shim · ~~in-app AI assistant + natural-language search~~ (done in 1.3.10, see docs/archive/built-in-assistant.md) · WASM plugins (`wasmtime`) + catalog · OIDC SSO · smart collections/playlists · Watch Together (web/TV) · embedded Tailscale (`libtailscale`) · HTTP/3 · `mbl-relay` · Live TV time-shift · commercial detection · HEIC/RAW photos · Rockchip RKMPP tier-1.
 
 ---
 

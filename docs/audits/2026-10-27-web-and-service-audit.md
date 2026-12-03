@@ -4,7 +4,7 @@ This is the report of the October 2026 review of the server and web app, and
 of the 25 batches of fixes that followed (2026-10-28 to 2026-10-29). It was
 translated from Swedish on 2026-11-26 and the batch notes were condensed; the
 full original notes are in the Git history of this file and in AGENTS.md. The
-current list of open areas is [remaining-work.md](remaining-work.md).
+current list of open work is [the backlog](../backlog.md).
 
 ## Scope and conclusion
 

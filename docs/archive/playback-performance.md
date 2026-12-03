@@ -1,6 +1,8 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Playback Performance & Format Optimization Plan
 
-This plan summarises the review of MBL's playback architecture (server and web client) made on 2026-11-08. It lists which formats and codecs are supported, how they are delivered, the performance bottlenecks found in the source, and a prioritised plan. Phases 1–4 are implemented (see the checkboxes at the end); later work (adaptive levels, Cast profiles) is in [cast-device-profiles.md](cast-device-profiles.md).
+This plan summarises the review of MBL's playback architecture (server and web client) made on 2026-11-08. It lists which formats and codecs are supported, how they are delivered, the performance bottlenecks found in the source, and a prioritised plan. Phases 1–4 are implemented (see the checkboxes at the end); later work (adaptive levels, Cast profiles) is in [cast-device-profiles.md](../plans/cast-device-profiles.md).
 
 ---
 

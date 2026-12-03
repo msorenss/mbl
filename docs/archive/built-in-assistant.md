@@ -1,3 +1,5 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Built-in AI assistant and companion
 
 Status: phases A0–A5 were implemented 2026-11-19 to 11-20 and released in

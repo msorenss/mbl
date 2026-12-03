@@ -1,3 +1,5 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Several MBL servers: remote control across servers, and clients that choose a server
 
 The user has more than one MBL (a Raspberry Pi and a Windows PC). Goals:

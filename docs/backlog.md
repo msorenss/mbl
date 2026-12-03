@@ -1,0 +1,101 @@
+# Open work (from 1.8.0)
+
+Started 2026-12-03 after release 1.8.0. This is the one list of open features and
+checks. It replaces the older lists, which are kept unchanged in
+[`docs/archive/`](archive/README.md). When something here is done, remove it (or
+move it to **Done since 1.8.0** at the end) and write the details in the AGENTS.md log.
+
+Native clients (Android, Android TV, the Windows app and Quest) are built in the
+separate MBL-Android repository and are not part of this list. Server changes they
+need are listed here.
+
+Labels: **[build]** = code to write, **[try]** = built but not tried against the
+real thing, **[user]** = waits for the user (hardware, account, keys or a choice).
+
+## 1. Windows server
+
+The Windows server plays, transcodes with NVENC and runs as a service. What it
+lacks next to the Pi:
+
+- **[build] AI features without a Hailo NPU**
+  ([plan](plans/windows-ai-parity.md), phases W0–W5, none started):
+  - W0: an engine layer for scene and speech (Hailo behind it).
+  - W1: scene sentences through Ollama with a vision model.
+  - W2: objects with ONNX Runtime + DirectML (YOLO).
+  - W3: speech to text with whisper.cpp (Vulkan or CPU).
+  - W4: Piper voices tried on Windows.
+  - W5: acceptance on the RTX 4060.
+- **[build] HDR tone mapping with the shipped FFmpeg.** Gyan's essentials build has no
+  `tonemap_cuda`, libplacebo or OpenCL, so HDR/DV titles play with pale colours. A
+  zscale tone map after `scale_cuda` + `hwdownload` would fix it (needs an NVIDIA GPU
+  to test).
+- **[try]** A real MSI upgrade from an older version.
+- **[try]** A physical transcode worker on the RTX 4060 (NVENC offload from the Pi).
+- **[try]** Linked servers between the Pi and the Windows PC (pause/seek/play in
+  both directions, revoking the token).
+- **[try]** Cast with two quality levels (ABR) and 1080p from the GPU server
+  ([Cast runbook](audits/cast-runbook.md)).
+
+## 2. Accounts and security
+
+- **[build] Version 1.7.5: email.** SMTP settings, an email address per user,
+  password reset by email, and possibly 2FA codes by email.
+- **[user] Trakt against the real service** (needs a Trakt app: client id and secret).
+- **[build] Optional: TMDB account sync** for personal ratings (not started).
+
+## 3. WebTV and plugins
+
+- **[build]** YouTube playlist continuation pages in the `youtube-official` plugin
+  (long playlists stop after the first page).
+- **[build]** A field for `watchRegion` in WebDrama's settings (today it is
+  inferred).
+- **[build]** Request headers from plugins (`Referer`) when fetching streams.
+- **[build]** Online series as a row on Home.
+- **[build]** Subtitles from sites (plugin phase P5).
+- **[try]** Cast and away-from-home playback of combined YouTube video and audio.
+- **[build] Later:** ratings as plugins (plugin phase P6; built in today through
+  MDBList). Built-in YouTube again only if rustypipe gets library PO tokens.
+
+## 4. Library and metadata
+
+- **[build]** Local trailer files (`<stem>-trailer.*`) in MBL's own player.
+- **[build]** Grey "Missing" rows in a show's season list.
+- **[build]** Full editions and extras on the title page.
+- **[build]** Collections and playlists: ordering, smart filters, queueing.
+- **[build]** Removing orphaned cache files (images, trickplay, subtitles,
+  downloads) in the database maintenance.
+
+## 5. Player, subtitles and live TV
+
+- **[build]** Generating subtitles (Whisper) and re-timing a downloaded subtitle
+  automatically.
+- **[build]** X-Ray, sleep guard and clips: web flows (recap and scene search
+  have them).
+- **[build]** Virtual channels: library choice and real transitions between titles.
+- **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,
+  teletext/CEA captions, a quota for the whole archive.
+- **[user]** Live TV/DVR with a real tuner and guide.
+- **[try]** Physical receivers: the full Cast matrix (Cast plan P5), the command
+  chain to physical players, browsers that sleep for a long time.
+
+## 6. Notices, AI and hardware
+
+- **[build]** Web push (VAPID) for movie-night notices (today they need an open
+  tab).
+- **[try]** The assistant against a real cloud provider and real Claude Code;
+  Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
+- **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
+- **[build]** `mbl-tv` has no finished interface.
+- **[build] Later:** linked servers M5 ("Continue watching" from linked servers,
+  casting a title from B through A's sender).
+
+## 7. Release and quality
+
+- **[build]** Release builds report `gitCommit: "release"`: the release workflow
+  does not pass `MBL_GIT_COMMIT`, and git in the build container finds no commit.
+- **[try]** A manual accessibility pass (dialog focus, screen readers, keyboard,
+  mobile) and a settings/preferences pass.
+
+## Done since 1.8.0
+
+(nothing yet)

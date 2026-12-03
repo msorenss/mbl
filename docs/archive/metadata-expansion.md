@@ -1,3 +1,5 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Plan: richer metadata (ratings, full NFO, local artwork, more TMDB fields)
 
 Status: decided 2026-12-01 (see §7). Phase 1 shipped in 1.5.0. Phases 2–5 are done (2026-12-02/03, in 1.6.0); personal ratings and Trakt sync follow.
@@ -59,7 +61,7 @@ Rotten Tomatoes has no open official API (licensing through Fandango). MBL only 
 ### Design
 
 - Migration `0025_item_ratings.sql`: `item_ratings(item_id, source, value REAL, max REAL, votes INTEGER, url TEXT, provider TEXT, fetched_at INTEGER, PRIMARY KEY(item_id, source))`, which cascades with the item. Sources: `imdb`, `tmdb`, `trakt`, `letterboxd`, `rt_critics`, `rt_audience`, `metacritic`, `metacritic_user`, `nfo:<name>`.
-- Interface: `RatingsProvider::ratings(ids: ExternalIds { imdb, tmdb, kind }) -> Vec<ExternalRating { source, value, max, votes, url }>`. This is the same shape as the `metadata.ratings` capability in `docs/plans/plugins-and-webdrama.md`, so a provider can later move into a plugin The user decided (plugin plan, choice 7): build it in first, then move it into a plugin later.
+- Interface: `RatingsProvider::ratings(ids: ExternalIds { imdb, tmdb, kind }) -> Vec<ExternalRating { source, value, max, votes, url }>`. This is the same shape as the `metadata.ratings` capability in `docs/archive/plugins-and-webdrama.md`, so a provider can later move into a plugin The user decided (plugin plan, choice 7): build it in first, then move it into a plugin later.
 - `mbl-metadata::ratings`: one `RatingsProvider` per source with a configurable base URL (for tests), looked up only by IMDb/TMDB id (never by name, so there are no false matches), with a 10 s timeout.
 - `mbl-service::ratings::RatingsService`: keys in `settings` as with OpenSubtitles (never returned, `clear…` removes them). Routes `GET/PUT /api/v1/system/ratings` and `POST …/test`. MCP: an EXCLUSIONS entry for the settings, since keys do not belong with agents. The ratings themselves go into `get_item` through `ItemDetail`.
 - Job `metadata.ratings` (Idle priority, yields to playback): runs after `metadata.match`, then again after 1 day, 7 days and every 30 days (≥1 year since release: every 90 days). A daily budget per provider (counter in `settings`, default 900 of 1,000) means a large library is filled over several days instead of hitting 429. A 429 pauses that provider until midnight UTC.

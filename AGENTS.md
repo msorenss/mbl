@@ -5,7 +5,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ## 1. Current status (quick overview)
 - Current work:
   - Latest release `v1.8.0` (2026-12-03): personal ratings and Trakt sync. Before that `v1.7.0` (2026-12-03): admin password resets (one-time link or temporary password), safer password and 2FA changes, system media controls, no Cast in the Windows app. Later, maybe 1.7.5 (the user's wish): password reset and possibly 2FA codes by email (SMTP settings, an email per user). Before that `v1.6.0` (2026-12-02): YouTube's separate video/audio combined in MBL (720p/1080p in WebTV), full NFO with an NFO mode per library, local season/episode/logo artwork, MDBList ratings (IMDb, Rotten Tomatoes, …), metadata language and richer TMDB details. Before that `v1.5.0`: the plugin system and WebTV P0–P5, search providers and age ratings. Built-in YouTube with `rustypipe` was tried and dropped (plan §7b: YouTube serves only the first megabytes without a PO token). Metadata phases 2–5 done (full NFO, local artwork, MDBList ratings, metadata language and TMDB details). Next: personal ratings + Trakt sync. The Android client is built in a separate repository and is off this list (decided 2026-12-02).
-  - Open items that wait for the user: linked servers M5 and trying linked servers Pi↔Windows, Cast ABR on a GPU server (test list in [the Cast runbook](docs/audits/cast-runbook.md)), web push for movie night, grey "Missing" rows, orphaned cache files, Hailo-8 and HailoRT 5.5.0 (with Frigate). The full list is [remaining-work.md](docs/audits/remaining-work.md).
+  - Open work is in one list: [docs/backlog.md](docs/backlog.md) (from 2026-12-03; Windows AI parity and HDR tone mapping, email reset 1.7.5, WebTV/plugin follow-ups, library, player/DVR, notices, release). Older plans and feature lists are archived in [docs/archive/](docs/archive/README.md).
   - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 are implemented ([plan](docs/plans/cast-device-profiles.md)). The Pi encodes at most 720p for Cast and 1280 px wide otherwise when it must re-encode.
   - AI: built-in assistant (A0–A5) with Claude/OpenAI-compatible/Ollama/Hailo-Ollama/agent programs, the co-watching companion (starts with playback), Piper voices, Whisper and Qwen2-VL on the Hailo-10H. NPU use backs off after failures so Frigate keeps the board.
   - Documentation is English throughout (translated 2026-11-26); the handbook is in `docs/book/src`.
@@ -31,6 +31,8 @@ This document lives at the repository root so every AI agent, contributor, and a
 | [`IMPLEMENTATION.md`](IMPLEMENTATION.md) | Milestone checklist (`M0`–`M11+`) with `[x]`/`[ ]` tracking, acceptance criteria, and the detailed progress log (§9). |
 | [`PLAN.md`](PLAN.md) | Full architecture and product plan. |
 | [`CHANGELOG.md`](CHANGELOG.md) | User-visible changes per release (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, ...). |
+| [`docs/backlog.md`](docs/backlog.md) | The one list of open features and checks. Remove items when done. |
+| [`docs/archive/`](docs/archive/README.md) | Finished plans and old feature lists, kept as history. |
 | [`docs/adr/`](docs/adr/) | Architecture Decision Records (for example `0005-tv-ui-stack.md`, `0006-hailo-npu-resource-sharing.md`). |
 | [`docs/openapi.json`](docs/openapi.json) | Generated OpenAPI 3.1 schema (verified with `cargo xtask openapi-check`). |
 | [`docs/worker-protocol.md`](docs/worker-protocol.md) | Protocol specification for distributed transcode workers and federated storage nodes. |
@@ -84,6 +86,11 @@ When a milestone is complete and the relevant checks are green:
 ---
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
+
+### 2026-12-03 — One backlog; old lists archived
+- New `docs/backlog.md`: every open feature and check, checked against the code after 1.8.0, grouped (Windows server, accounts, WebTV/plugins, library, player/DVR, notices/AI/hardware, release) and labelled build/try/user. Windows gaps: AI parity W0–W5 not started, HDR tone mapping with Gyan's FFmpeg, MSI upgrade, NVENC worker, linked servers Pi↔Windows, Cast ABR on the GPU server.
+- Moved to `docs/archive/` (with a banner and `README.md`): `remaining-work.md`, the 2026-11-17 feature audit, and the plans for co-watching/movie night, playback performance, the assistant, metadata, plugins/WebDrama, linked servers and Android. Links in AGENTS.md, IMPLEMENTATION.md, the handbook and the remaining plans updated. Active plans left in `docs/plans/`: Windows AI parity, Cast device profiles, Quest.
+- Pitfall: a bulk `sed` over paths also hit a comment in migration 0025; it was restored, since changing an applied migration changes its checksum and stops existing databases from starting. Never edit files under `crates/mbl-db/migrations/`.
 
 ### 2026-12-03 — Release v1.8.0
 - `release: v1.8.0` (`e3fbc35`) after `b8cedc6` (personal ratings) and `a0e2abe` (Trakt). CI 47114849255 green, release 47117740889 green, tag `v1.8.0`, 16 packages + SHA256SUMS. The arm64 deb is verified in `.dev/release-1.8.0` with `install.sh`. Trakt still untried against the real service (needs the user's Trakt app).
@@ -195,7 +202,7 @@ When a milestone is complete and the relevant checks are green:
 - Next: the yt-dlp external plugin (user-run container) so official YouTube episodes play; run the measurement on the Pi; request headers (`Referer`); online series on Home.
 
 ### 2026-12-01 — Metadata phase 1: age ratings from TMDB and NFO (in 1.5.0; first planned for 1.4.6)
-- Plan `docs/plans/metadata-expansion.md` (audit and phases 1–5; the user's choices in §7: MDBList, NFO priority per library, US certifications first, English with a configurable language, no NFO writing yet, phases 2–5 in 1.5.0).
+- Plan `docs/archive/metadata-expansion.md` (audit and phases 1–5; the user's choices in §7: MDBList, NFO priority per library, US certifications first, English with a configurable language, no NFO writing yet, phases 2–5 in 1.5.0).
 - Bug fixed: the matcher never set `media_items.content_rating`, and `allows_content_rating` lets unrated titles through for PG and higher limits, so age limits did not apply to automatically matched titles. TMDB now appends `release_dates` (films: theatrical first, `RELEASE_TYPE_ORDER`) and `content_ratings` (shows); NFO reads `<mpaa>`/`<certification>` (`Rated R`, `US:R / SE:15`). The country is the setting `metadata_certification_country` (`mbl_core::actor::CERTIFICATION_COUNTRY_KEY`, default `US`, US as fallback), exposed as `metadataCertificationCountry` in `GET/PATCH /api/v1/system/settings` and **Server settings → Age-rating country** (`utils/certificationCountries.ts`, names via `Intl.DisplayNames`). `TmdbConfig.certification_country`; `Matcher::get_tmdb` caches the client per key and country.
 - Seasons and episodes get the show's rating: `metadata::inherit_content_rating` after a show match and after editing a show's rating (children with a locked `content_rating` keep theirs), and `media::insert_item` copies the parent's rating into new children.
 - `mbl_core::actor::RATING_LEVELS` is now the one table for levels (US, Swedish `Btl`/`11`, FSK, BBFC `12A`/`R18`, `0`); `ItemFilter::push_acl` builds its SQL lists from it instead of hard-coded lists. `clean_content_rating` and `valid_country` are in the same module. Test `mbl-db/tests/items.rs::age_limits_in_browse_match_the_rating_table` checks that browse and detail agree for every label.
@@ -283,7 +290,7 @@ When a milestone is complete and the relevant checks are green:
   - Building wasmtime/cranelift the first time takes ~20 min on the Pi.
 
 ### 2026-11-30 — Plugin system P0: protocol and manifest (for 1.5.0)
-- Plan `docs/plans/plugins-and-webdrama.md`, including the user's decisions: MBL's own plugin system with Jellyfin's concepts, not running .NET plugins; WASM (Extism) plus external HTTP plugins; 1.5.0; a WebDrama test list of popular Korean dating shows and dramas from TMDB; SearXNG on the Pi allowed; yt-dlp/headless browser later; ratings built in first (metadata plan §5) and moved into a plugin in P6.
+- Plan `docs/archive/plugins-and-webdrama.md`, including the user's decisions: MBL's own plugin system with Jellyfin's concepts, not running .NET plugins; WASM (Extism) plus external HTTP plugins; 1.5.0; a WebDrama test list of popular Korean dating shows and dramas from TMDB; SearXNG on the Pi allowed; yt-dlp/headless browser later; ratings built in first (metadata plan §5) and moved into a plugin in P6.
 - `mbl-core::plugin_api` (ABI 1):
   - `PluginManifestV1` (`mbl-plugin.toml`, snake_case, `deny_unknown_fields`) with validation: reverse-domain id, SemVer, abi, entry inside the package, DNS-only `hosts` with `*.`, an object settings schema, 64 KiB cap.
   - `allows_host` and `supports_mbl`.
@@ -390,7 +397,7 @@ When a milestone is complete and the relevant checks are green:
 - Pi optimisation: the log showed one-row reads from `settings` taking 1–6 s and connection waits up to 6.9 s — the SD card stalls (Frigate records to the same card). Fixes: `SettingsCache` in `Db` (all writes via `SettingsRepo`, a generation counter against stale reads), read/write pools without `idle_timeout`/`max_lifetime`, and transcoding into `/run/mbl/transcode` (`app::transcode_in_memory`; the M5.3 rule `transcode_selection` was never wired, so segments went to the SD card). Needs `RuntimeDirectory=mbl`. Quota min(RAM/4, free/2, config). The best fix is still an SSD for recordings or `/var/lib/mbl`.
 - Subtitles (the user's report "no subtitles"): they existed, but every embedded track needed a read through the whole file (4.9 GB from the SD card, 81–132 s), and the player showed nothing meanwhile. `mbl_stream::subtitles::extract_embedded_vtt` takes all text tracks in one FFmpeg run (lock per part; on failure `resolve_subtitle` falls back to one track), `StreamService::prepare_subtitles(part, detached)`, the job `media.subtitles` (`SubtitleJobHandler`, queued after scans with changed files, steps aside for playback), and the player shows "Preparing subtitles…"/errors. Measured: 44 tracks in 68 s, then 0.01 s per track. Test `mbl-stream/tests/subtitle_batch.rs` (real FFmpeg).
 - Continue Watching picture (2026-11-22): `StreamService::snapshot` (first non-missing part, same access as playback via `resolve_part`, position rounded down to 10 s and at most duration−2 s, cache `<cache>/snapshots/{part}_{ms}.jpg` with at most 400 files, two FFmpeg at a time). `grab_jpeg` moved from companion to stream.rs. Route `GET /api/v1/items/{id}/snapshot?at=` (MCP exclusion). Web: `LandscapeCard` `snapshot` prop, falls back to the poster on error. `ArrLinkButton` crashed when the answer was not a list. Tests `tests/snapshot.rs`, `LandscapeCard.test.tsx`.
-- Left in the backlog (`docs/plans/cowatch-and-movie-night-backlog.md`): web push for movie-night notices, grey "Missing" rows, orphaned cache files, re-timing after a subtitle download, a Hailo-8 test and HailoRT 5.5.0 (with Frigate).
+- Left in the backlog (`docs/archive/cowatch-and-movie-night-backlog.md`): web push for movie-night notices, grey "Missing" rows, orphaned cache files, re-timing after a subtitle download, a Hailo-8 test and HailoRT 5.5.0 (with Frigate).
 
 ### 2026-11-20 — Queue for 1.3.11 (bug fixes; released in 1.4.0)
 - `f7583ed`: the player's chat button (and the assistant button) use an SVG icon and text instead of an emoji, which does not show without an emoji font (Raspberry Pi OS); the subtitle button without an emoji.
@@ -454,7 +461,7 @@ When a milestone is complete and the relevant checks are green:
 - Modes per session (`CompanionMode` on/replies/off, `PUT /companion/sessions/{id}/mode`) and viewer messages (`POST …/messages`, 1–500 characters). Only the session's owner may write or change the mode (admins are refused for others'). Feed entries have `id`, `fromViewer`, `replyTo`; `GET …/reactions?afterId=`. `off` refuses all bot posts (409), `replies` requires `replyTo` to a viewer message. The name "Viewer" is reserved.
 - MCP: new read tool `read_companion_chat`, `reply_to` in `send_companion_reaction`. `mode`/`messages` excluded in EXCLUSIONS (an agent must not speak for the viewer).
 - Web: `CompanionReactions.tsx` with chat button, mode picker (saved in `localStorage` `mbl.companion.mode` and sent to the next session) and input. The player sends the shown subtitle track with progress. Test `tests/companion_chat.rs` (real SRT via FFmpeg).
-- The user's backlog: `docs/plans/cowatch-and-movie-night-backlog.md`.
+- The user's backlog: `docs/archive/cowatch-and-movie-night-backlog.md`.
 
 ### 2026-11-19 — Remaining items of the feature audit (in 1.3.9)
 - B3 remote control: `web/src/utils/localRemote.ts` registers the web player (`deviceType: "web"`, one id per tab in sessionStorage) and takes commands over `/players/{id}/connect`; `Player.tsx` carries out pause/resume/seek/volume/stop/play/track changes when not casting. The `/remote` view (`pages/Remote.tsx`) and `PlayOnDevice.tsx` on the title page. `PlayerCommand` has `rename_all` per variant, since utoipa ignores `rename_all_fields` (the schema said `position_ms`).
@@ -486,7 +493,7 @@ When a milestone is complete and the relevant checks are green:
 - Lidarr: `ArrKind::Lidarr` (API v1, needs `metadata_profile_id`), request kinds `artist`/`album` with `musicbrainz_id` and `artist` (migration 0019), `GET /api/v1/requests/music/search` (Lidarr's lookup). Albums are posted to `/api/v1/album` with the artist `monitor: none`. Music availability is matched by artist name/album title.
 
 ### 2026-11-17 — Feature audit before the apps and the first fixes
-- The audit is `docs/audits/2026-11-17-feature-audit.md` (OpenAPI against web calls, code never called).
+- The audit is `docs/archive/2026-11-17-feature-audit.md` (OpenAPI against web calls, code never called).
 - Quick Connect: web page `/connect` (menu "Sign in a device"), new `POST /api/v1/auth/quick-connect/lookup`. `QuickConnectRepo` has `claim`/`set_token`/`release`/`count_pending`; poll removes the row with `DELETE … RETURNING` so the token is handed out once.
 - Profile switching: `POST /api/v1/auth/switch-profile` (`AuthService::switch_profile`), PIN if set, ends the current session. `PinLimiter` (5, then 10/h per profile) also covers `/users/{id}/pin/verify`. `UserProfileDto` has `isManaged` and a real `hasPin`.
 - Intro/credits: `MarkerAnalysisJobHandler` (`media.intro_detect`, `{libraryId}`) is queued after scans of film and show libraries; table `marker_analysis` (migration 0018) per item and part. Node media and missing files are skipped; FFmpeg has `kill_on_drop`.
@@ -617,7 +624,7 @@ When a milestone is complete and the relevant checks are green:
 - The release workflow reads the version from `Cargo.toml` and requires green CI on exactly the same commit on `main`; the branch `codex/release-vX.Y.Z` starts the build and the workflow publishes the tag and binaries.
 
 ### 2026-11-08 — Playback performance phases 1–4 and Cast test clips
-- Plan and audit in `docs/plans/playback-performance.md` (seven bottlenecks: synchronous segment polling, whole segments in RAM, 4 KB Direct Play buffer, FFmpeg restart on resume, discarded browser codec detection, hls.js flags, Android AV1).
+- Plan and audit in `docs/archive/playback-performance.md` (seven bottlenecks: synchronous segment polling, whole segments in RAM, 4 KB Direct Play buffer, FFmpeg restart on resume, discarded browser codec detection, hls.js flags, Android AV1).
 - Phase 1: hls.js prefetch, progressive loading, 30 s forward/back buffer (60 s limit); `mbl-stream` reads Direct Play and HLS in blocks of up to 128 KiB; HLS keeps `no-store` since FFmpeg can rewrite files at the same URL after a seek or encoder change. AV1 direct play verified for an Android overlay.
 - Phase 2: `mbl-transcode/src/session.rs` tracks published fragments and init data per video variant, reads the growing EVENT playlist asynchronously, requires a fragment to be published and on disk, resets on restarts and drops confirmations after an encoder change. Cast preparation uses the same tracking.
 - Phase 3: the web client sends `DeviceProfileOverlay.browserCodecs` with separate MIME probes for direct MP4, direct WebM and HLS, in previews, starts and renegotiations; Cast uses the receiver's profile. `mbl-playback` adjusts HEVC/AV1/AC-3/E-AC-3 rules.
@@ -636,13 +643,13 @@ When a milestone is complete and the relevant checks are green:
 - Release flow: push main, wait for green CI, then `git push -f origin main:codex/release-vX.Y.Z`; the release workflow creates the tag.
 
 ### 2026-11-03 — Android client: server prerequisites S1–S7 (M11.1)
-- Committed (`6c0526a`) and released in 1.2.3; details in `docs/plans/android-client.md` §3.1.
+- Committed (`6c0526a`) and released in 1.2.3; details in `docs/archive/android-client.md` §3.1.
 - S1 mDNS (`crates/mbl-server/src/mdns.rs`, `_mbl._tcp.local.`, config `server.mdns`; coexistence with avahi not tested). S2 stable `serverId` (`crates/mbl-service/src/server_id.rs`) and unauthenticated `GET /api/v1/system/endpoints`. S3 `android-exoplayer.toml` profile. S4 downloads (migration `0014_downloads.sql`, job `download.transcode` with its own killable FFmpeg, Range/HEAD file route). S5 `POST /api/v1/users/me/progress/sync` (≤500 entries, latest `updatedAt` wins). S6 `GET /api/v1/items/{id}/lyrics`. S7 `DELETE /api/v1/users/me` with password (not managed profiles or the last admin).
 - Pitfall fixed: the API enum said `universal720p` while storage used `universal_720p`; an explicit serde rename and a unit test keep them in sync.
 - Verified: `crates/mbl-server/tests/android.rs` 6/6, lib tests 68/68, Clippy, web 225 tests, OpenAPI check, MCP parity 173/173.
 
 ### 2026-11-03 — Android client: plan (M11.1)
-- `docs/plans/android-client.md`: Kotlin/Compose/Media3 in `clients/android/` with core/feature modules reused by Android TV (M11.2), phases A0–A8 (MVP = A0–A3), server prerequisites, tests and risks.
+- `docs/archive/android-client.md`: Kotlin/Compose/Media3 in `clients/android/` with core/feature modules reused by Android TV (M11.2), phases A0–A8 (MVP = A0–A3), server prerequisites, tests and risks.
 - The Pi (aarch64, 16K pages) has no JDK/Android SDK and Google ships no linux-arm64 `aapt2`; Android builds run in CI or Android Studio on a PC; the Pi only uses `adb`. The ripgrep tool crashes with jemalloc on 16K pages; use `grep` via bash.
 - Decisions: CI + Android Studio, Google Play (AAB, account deletion S7, reviewer demo), Google Cast yes, Android TV right after the MVP, test devices Galaxy S24, OnePlus Pad and Chromecast with Google TV, app id `se.mbl.android`.
 
@@ -1225,7 +1232,7 @@ When a milestone is complete and the relevant checks are green:
 - Playback no longer stops the user's old HLS sessions before a new one has started; full capacity gives an error and keeps the old session. `SessionManager` serialises admission from the capacity check to insertion; start errors release admission and clean the folder. Removed a false success (generated HLS URL without a session) when the manager/FFmpeg is missing.
 
 ### 2026-10-28 — Batch 6: quality changes and local audio delay
-- Quality limits Auto/2/4/8/20 Mbps renegotiate at the current position; the old session is released after success; errors restore the menu. A local WebAudio delay of 0–5 s (later replaced by server-side sync in batch 12). `docs/audits/remaining-work.md` lists the 25 open areas.
+- Quality limits Auto/2/4/8/20 Mbps renegotiate at the current position; the old session is released after success; errors restore the menu. A local WebAudio delay of 0–5 s (later replaced by server-side sync in batch 12). `docs/archive/remaining-work.md` lists the 25 open areas.
 
 ### 2026-10-28 — Batch 5: token networks and languages
 - AI Agents can choose LAN/Tailscale/WAN when minting tokens and shows them in the list. Fixed silent revocation errors, a false creation error after a failed snippet fetch, stale snippets and false clipboard success. The server accepted only some UI languages (fr/es were refused); fixed with a persistence test.

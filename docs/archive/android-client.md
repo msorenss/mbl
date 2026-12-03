@@ -1,3 +1,5 @@
+> **Archived 2026-12-03.** Kept as history; open items moved to [the backlog](../backlog.md).
+
 # Plan: MBL Android client (M11.1, prepared for M11.2)
 
 Status: proposal of 2026-11-03; server prerequisites S1–S7 done and released in
