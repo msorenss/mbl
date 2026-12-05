@@ -366,6 +366,9 @@ impl PluginService {
             view_offset_ms: 0,
             view_count: 0,
             my_rating: None,
+            thumb_id: None,
+            summary: None,
+            air_date: None,
         }
     }
 }

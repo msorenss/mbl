@@ -76,11 +76,8 @@ lacks next to the Pi:
 - **[build]** Collections and playlists: ordering, smart filters, queueing.
 - **[build]** Removing orphaned cache files (images, trickplay, subtitles,
   downloads) in the database maintenance.
-- **[build]** Episode level on a par with films and shows: pictures (still,
-  thumbnail, fallback to a frame), full metadata (overview, air date, guest
-  stars, crew, runtime) shown on the episode page and in the episode list, and
-  ratings per episode (TMDB's episode vote, IMDb's episode rating where a
-  source gives it, the personal rating) in the ratings row.
+- **[build]** IMDb ratings per episode: MDBList's API takes films and shows only, so an
+  episode's IMDb rating needs another source (today only an episode NFO's `<ratings>`).
 
 ## 5. Player, subtitles and live TV
 
@@ -123,6 +120,10 @@ lacks next to the Pi:
 - **[try]** A manual accessibility pass (dialog focus, screen readers, keyboard,
   mobile) and a settings/preferences pass.
 
+- **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
+  Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
+
 ## Done since 1.8.0
 
-(nothing yet)
+- Episode level: pictures (still, frame, show backdrop), overview, air date, runtime,
+  TMDB and personal ratings in the episode list and on the episode page (for 1.9.0).

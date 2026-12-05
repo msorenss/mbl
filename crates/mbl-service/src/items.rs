@@ -252,6 +252,9 @@ mod next_episode_tests {
             view_offset_ms,
             view_count,
             my_rating: None,
+            thumb_id: None,
+            summary: None,
+            air_date: None,
         }
     }
 

@@ -187,6 +187,18 @@ pub struct ItemSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(default)]
     pub my_rating: Option<i64>,
+    /// The item's own still (`thumb` artwork), for episodes: a picture from the episode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub thumb_id: Option<ArtworkId>,
+    /// Episodes only: the overview, for the episode list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub summary: Option<String>,
+    /// Episodes only: when it first aired (`YYYY-MM-DD`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub air_date: Option<String>,
 }
 
 // An episode or season without its own artwork uses its season's or show's.
@@ -201,6 +213,10 @@ const SUMMARY: &str = "SELECT i.id, i.library_id, i.kind, i.parent_id, i.title, 
       (SELECT id FROM artwork WHERE kind = 'backdrop' AND item_id = \
         (SELECT p.parent_id FROM media_items p WHERE p.id = i.parent_id) \
         ORDER BY selected DESC, local_hash IS NULL, id LIMIT 1)) AS backdrop_id, \
+    (SELECT id FROM artwork WHERE item_id = i.id AND kind = 'thumb' \
+      ORDER BY selected DESC, local_hash IS NULL, id LIMIT 1) AS thumb_id, \
+    CASE WHEN i.kind = 'episode' THEN i.summary END AS summary, \
+    CASE WHEN i.kind = 'episode' THEN i.originally_available_at END AS air_date, \
     COALESCE(w.view_offset_ms, 0) AS view_offset_ms, COALESCE(w.view_count, 0) AS view_count, \
     ur.rating AS my_rating \
     FROM media_items i \
@@ -612,6 +628,9 @@ pub struct ItemDetail {
     pub my_rating: Option<i64>,
     pub people: Vec<Credit>,
     pub artwork: Vec<ArtworkInfo>,
+    /// A season's or episode's poster and backdrop from its season or show, for the kinds
+    /// it has none of itself (the item's own `artwork` is what the editor changes).
+    pub inherited_artwork: Vec<ArtworkInfo>,
     pub versions: Vec<Version>,
     pub watch: WatchState,
 }
@@ -776,7 +795,7 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
     .fetch_all(&db.read)
     .await?;
 
-    let artwork = sqlx::query!(
+    let artwork: Vec<ArtworkInfo> = sqlx::query!(
         r#"SELECT id AS "id: ArtworkId", kind, local_hash, width, height, blurhash, palette,
                   selected AS "selected: bool"
            FROM artwork WHERE item_id = ? ORDER BY kind, selected DESC, id"#,
@@ -897,10 +916,58 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         collections,
         my_rating,
         people,
+        inherited_artwork: inherited_artwork(db, i.parent_id, &artwork).await?,
         artwork,
         versions,
         watch,
     }))
+}
+
+type ArtworkRow = (i64, Option<String>, Option<i64>, Option<i64>, Option<String>, Option<String>);
+
+/// The nearest ancestor's poster and backdrop for the kinds `own` lacks.
+async fn inherited_artwork(
+    db: &Db,
+    parent: Option<ItemId>,
+    own: &[ArtworkInfo],
+) -> Result<Vec<ArtworkInfo>> {
+    let Some(parent) = parent else { return Ok(Vec::new()) };
+    let grandparent: Option<i64> =
+        sqlx::query_scalar("SELECT parent_id FROM media_items WHERE id = ?")
+            .bind(parent)
+            .fetch_optional(&db.read)
+            .await?
+            .flatten();
+    let mut found = Vec::new();
+    for kind in ["poster", "backdrop"] {
+        if own.iter().any(|a| a.kind == kind) {
+            continue;
+        }
+        let row: Option<ArtworkRow> = sqlx::query_as(
+            "SELECT id, local_hash, width, height, blurhash, palette FROM artwork
+                 WHERE kind = ? AND item_id IN (?, ?)
+                 ORDER BY item_id = ? DESC, selected DESC, local_hash IS NULL, id LIMIT 1",
+        )
+        .bind(kind)
+        .bind(parent)
+        .bind(grandparent.unwrap_or(-1))
+        .bind(parent)
+        .fetch_optional(&db.read)
+        .await?;
+        if let Some((id, hash, width, height, blurhash, palette)) = row {
+            found.push(ArtworkInfo {
+                id: ArtworkId(id),
+                kind: kind.to_owned(),
+                hash,
+                width,
+                height,
+                blurhash,
+                palette: palette.as_deref().map(parse_palette).unwrap_or_default(),
+                selected: true,
+            });
+        }
+    }
+    Ok(found)
 }
 
 fn parse_palette(raw: &str) -> Vec<String> {

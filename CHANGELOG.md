@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Episodes look like episodes.** A season's episode list shows each episode's own picture (from TMDB or a local `<name>-thumb.jpg`; otherwise a picture from the video, then the show's backdrop), its number and title, air date, runtime, TMDB rating, your own rating, progress or a watched mark, and the start of the overview. An episode's page shows its picture instead of an empty poster, the season's or show's poster and backdrop when it has none of its own, and the full air date.
+
 ### Fixed
 - **Apps can find the server on the local network again (mDNS).** A server on the same network by both cable and Wi-Fi saw its own announcement as a name conflict and renamed itself, so apps got two names that kept changing. MBL now announces itself on one address per network (cable before Wi-Fi) and skips container, VPN and virtual-machine adapters (Docker, Tailscale, Hyper-V/WSL, VirtualBox).
 - **Windows firewall.** The installer now also opens TCP 8443 (HTTPS), TCP 8081 (Let's Encrypt verification) and, on the local subnet, UDP 5353 (mDNS) and UDP 1900 (DLNA). It used to open only 8420. Older installs: see *Installing on Windows* for the commands.

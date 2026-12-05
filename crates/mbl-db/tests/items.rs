@@ -223,6 +223,49 @@ async fn episodes_show_the_show_artwork_when_they_have_none() {
     assert_eq!(next[0].poster_id.map(|a| a.0), Some(poster));
 }
 
+#[tokio::test]
+async fn episodes_carry_their_still_overview_air_date_and_the_show_artwork() {
+    let f = fixture().await;
+    let all = user(LibraryAccess::All);
+    let (show_id, season_id): (i64, i64) = sqlx::query_as(
+        "SELECT s.id, se.id FROM media_items s JOIN media_items se ON se.parent_id = s.id \
+         WHERE s.kind = 'show' AND se.kind = 'season' LIMIT 1",
+    )
+    .fetch_one(&f.db.read)
+    .await
+    .unwrap();
+    let ep = f.ep[0].0;
+    exec(&f.db, &format!("UPDATE media_items SET summary = 'Mark wakes up.', originally_available_at = '2022-02-18' WHERE id = {ep}")).await;
+    exec(&f.db, &format!("UPDATE media_items SET summary = 'A show.' WHERE id = {show_id}")).await;
+    let poster = exec(&f.db, &format!("INSERT INTO artwork (item_id, kind, local_hash, selected) VALUES ({show_id}, 'poster', 'p1', 1)")).await;
+    let backdrop = exec(&f.db, &format!("INSERT INTO artwork (item_id, kind, local_hash, selected) VALUES ({show_id}, 'backdrop', 'b1', 1)")).await;
+    let season_poster = exec(&f.db, &format!("INSERT INTO artwork (item_id, kind, local_hash, selected) VALUES ({season_id}, 'poster', 's1', 1)")).await;
+    let still = exec(&f.db, &format!("INSERT INTO artwork (item_id, kind, local_hash, selected) VALUES ({ep}, 'thumb', 't1', 1)")).await;
+
+    let children = items::children(&f.db, &all, mbl_core::ItemId(season_id)).await.unwrap();
+    let row = children.iter().find(|c| c.id.0 == ep).unwrap();
+    assert_eq!(row.thumb_id.map(|a| a.0), Some(still));
+    assert_eq!(row.summary.as_deref(), Some("Mark wakes up."));
+    assert_eq!(row.air_date.as_deref(), Some("2022-02-18"));
+    // Only episodes carry the overview in lists.
+    let shows = items::list(&f.db, &all, f.shows, &ListQuery::default()).await.unwrap();
+    assert!(shows.items.iter().all(|s| s.summary.is_none() && s.air_date.is_none()));
+
+    // The episode page gets the season's poster (nearest) and the show's backdrop.
+    let detail = items::detail(&f.db, &all, mbl_core::ItemId(ep)).await.unwrap().unwrap();
+    let inherited: Vec<(String, i64)> =
+        detail.inherited_artwork.iter().map(|a| (a.kind.clone(), a.id.0)).collect();
+    assert_eq!(
+        inherited,
+        vec![("poster".to_owned(), season_poster), ("backdrop".to_owned(), backdrop)]
+    );
+    assert!(detail.artwork.iter().all(|a| a.kind == "thumb"));
+    // A show has no parent to inherit from.
+    let show = items::detail(&f.db, &all, mbl_core::ItemId(show_id)).await.unwrap().unwrap();
+    assert!(show.inherited_artwork.is_empty());
+    assert!(show.artwork.iter().any(|a| a.id.0 == poster));
+}
+
 /// Browse (SQL) and detail (Rust) must agree on every known and unknown label.
 #[tokio::test]
 async fn age_limits_in_browse_match_the_rating_table() {

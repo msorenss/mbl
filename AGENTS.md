@@ -41,6 +41,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ## 3. Critical environment and machine rules
 1. Hardware on the development machine:
   - The machine is a **Raspberry Pi 5 (ARM64, Linux)** with a **Hailo-10H NPU** (`/dev/hailo0`) where other co-tenants such as Frigate in Docker may run concurrently.
+  - The Hailo PCIe driver `hailo1x_pci` (device `/dev/h1x-0`) is registered in DKMS since 2026-12-05, so it is rebuilt on kernel updates. If `/dev/h1x-0` is missing after a kernel update (the Hailo tests then fail), check `dkms status`; the user's step-by-step guide is `~/HAILO_DRIVER_FIX_GUIDE.txt` (sudo steps go in a terminal tab).
 2. Limited disk space on `/` (`~15–18 GB` free):
   - Full debug symbols for all test binaries in `target/` can fill the SD card (`No space left on device`).
   - Always use the following flags when running `cargo nextest` or `cargo test`:
@@ -86,6 +87,13 @@ When a milestone is complete and the relevant checks are green:
 ---
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
+
+### 2026-12-05 — Episode level (start of 1.9.0)
+- The user chose the episode item first from the backlog. The matcher already stored TMDB's episode overview, air date, vote (`media_items.rating`), guest stars/crew and stills (artwork kind `thumb`, also local `<stem>-thumb`), but nothing showed the stills and the season page listed only number, title and runtime.
+- `mbl-db::items`: `ItemSummary` gains `thumb_id` (the item's own `thumb`), `summary` and `air_date` (both only for episodes, `CASE WHEN i.kind = 'episode'`, so browse payloads stay small; all `#[sqlx(default)]`, skipped when empty). `ItemDetail.inherited_artwork`: poster/backdrop from the parent, else the grandparent, for kinds the item has none of (`artwork` stays the item's own, which the editor changes).
+- Web: `components/EpisodeRow.tsx` (still → `frameUrl` → show backdrop → placeholder, number + title, air date via `airDate()`, runtime, ★ TMDB, ♥ own rating in fives, progress bar or ✓, two-line overview; wraps under 640 px) used for episodes in `ItemDetail`'s children; the episode page shows the still (or a frame) in a 16:9 card instead of the 2:3 poster, inherits poster/backdrop, and shows the full air date. Phrase "Watched" × 22 languages.
+- Tests: `mbl-db/tests/items.rs::episodes_carry_their_still_overview_air_date_and_the_show_artwork`, `EpisodeRow.test.tsx` (3). Workspace nextest 716/716 (1 ignored: the saved-DuckDuckGo-page test). Seen in the browser against the test server at 1280 px and 375 px with temporary sample metadata on one episode (removed afterwards); no real TMDB still there, so the still path was tested only in unit tests.
+- Left in the backlog: IMDb episode ratings (MDBList only takes films/shows; NFO `<ratings>` already work).
 
 ### 2026-12-05 — mDNS self-conflict, Windows firewall, Let's Encrypt CAA message, trickplay retries
 - mDNS: `mdns-sd`'s conflict handler treated the Pi's own answer from wlan0 (same /24 as eth0) as a conflict and renamed the service to "MBL … (2)" / `mbl-xxxx-2.local`; direct A queries for the original name got no answer. `mbl-server::mdns` now picks one IPv4 address per LAN subnet (wired before wireless, `pick_addrs`), skips container/VPN/VM adapters (also Windows `vEthernet`, VirtualBox, VMware), disables every other interface in the daemon (`disable_interface(All)` + `enable_interface(Addr)`), registers those addresses explicitly and rechecks the interfaces every 60 s. Tried with the test server on the Pi: no rename after 90 s, direct A query answered. Not tried from the Android app or on Windows.

@@ -1329,3 +1329,109 @@ dialog[open],
     overflow: hidden;
   }
 }
+
+/* Episode list on a season page: still, number and title, facts, overview. */
+.mbl-episode-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.mbl-episode-row-still {
+  position: relative;
+  flex-shrink: 0;
+  width: 192px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mbl-episode-row-still img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mbl-episode-row-placeholder {
+  font-size: 28px;
+  opacity: 0.5;
+}
+.mbl-episode-row-watched {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg-base);
+  font-size: 13px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mbl-episode-row-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.mbl-episode-row-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.mbl-episode-row-body {
+  flex: 1;
+  min-width: 0;
+}
+.mbl-episode-row-title {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+.mbl-episode-row-number {
+  color: var(--text-muted);
+}
+.mbl-episode-row-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.mbl-episode-row-rating {
+  color: var(--warning, #f5c518);
+}
+.mbl-episode-row-summary {
+  margin: 6px 0 0;
+  color: var(--text-secondary, var(--text-muted));
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  .mbl-episode-row {
+    flex-wrap: wrap;
+  }
+  .mbl-episode-row-still {
+    width: 128px;
+  }
+  .mbl-episode-row-body {
+    flex-basis: calc(100% - 128px - var(--space-4));
+  }
+  .mbl-episode-row > button {
+    width: 100%;
+  }
+}

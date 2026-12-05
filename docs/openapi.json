@@ -16242,6 +16242,7 @@
           "collections",
           "people",
           "artwork",
+          "inheritedArtwork",
           "versions",
           "watch"
         ],
@@ -16303,6 +16304,13 @@
               "string",
               "null"
             ]
+          },
+          "inheritedArtwork": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkInfo"
+            },
+            "description": "A season's or episode's poster and backdrop from its season or show, for the kinds\nit has none of itself (the item's own `artwork` is what the editor changes)."
           },
           "keywords": {
             "type": "array",
@@ -16651,6 +16659,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "airDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Episodes only: when it first aired (`YYYY-MM-DD`)."
+          },
           "backdropId": {
             "oneOf": [
               {
@@ -16738,6 +16753,24 @@
               "null"
             ],
             "format": "double"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Episodes only: the overview, for the episode list."
+          },
+          "thumbId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtworkId",
+                "description": "The item's own still (`thumb` artwork), for episodes: a picture from the episode."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -19570,6 +19603,13 @@
                   "type": "integer",
                   "format": "int64"
                 },
+                "airDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Episodes only: when it first aired (`YYYY-MM-DD`)."
+                },
                 "backdropId": {
                   "oneOf": [
                     {
@@ -19657,6 +19697,24 @@
                     "null"
                   ],
                   "format": "double"
+                },
+                "summary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Episodes only: the overview, for the episode list."
+                },
+                "thumbId": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ArtworkId",
+                      "description": "The item's own still (`thumb` artwork), for episodes: a picture from the episode."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "title": {
                   "type": "string"

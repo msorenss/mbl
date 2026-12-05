@@ -5708,6 +5708,11 @@ export interface components {
             /** Format: int64 */
             idx?: number | null;
             imdbId?: string | null;
+            /**
+             * @description A season's or episode's poster and backdrop from its season or show, for the kinds
+             *     it has none of itself (the item's own `artwork` is what the editor changes).
+             */
+            inheritedArtwork: components["schemas"]["ArtworkInfo"][];
             /** @description TMDB keywords. */
             keywords: string[];
             kind: components["schemas"]["MediaKind"];
@@ -5806,6 +5811,8 @@ export interface components {
         ItemSummary: {
             /** Format: int64 */
             addedAt: number;
+            /** @description Episodes only: when it first aired (`YYYY-MM-DD`). */
+            airDate?: string | null;
             backdropId?: components["schemas"]["ArtworkId"] | null;
             /** Format: int64 */
             durationMs?: number | null;
@@ -5827,6 +5834,9 @@ export interface components {
             posterId?: components["schemas"]["ArtworkId"] | null;
             /** Format: double */
             rating?: number | null;
+            /** @description Episodes only: the overview, for the episode list. */
+            summary?: string | null;
+            thumbId?: components["schemas"]["ArtworkId"] | null;
             title: string;
             /** Format: int64 */
             viewCount: number;
@@ -6698,6 +6708,8 @@ export interface components {
             items: {
                 /** Format: int64 */
                 addedAt: number;
+                /** @description Episodes only: when it first aired (`YYYY-MM-DD`). */
+                airDate?: string | null;
                 backdropId?: components["schemas"]["ArtworkId"] | null;
                 /** Format: int64 */
                 durationMs?: number | null;
@@ -6719,6 +6731,9 @@ export interface components {
                 posterId?: components["schemas"]["ArtworkId"] | null;
                 /** Format: double */
                 rating?: number | null;
+                /** @description Episodes only: the overview, for the episode list. */
+                summary?: string | null;
+                thumbId?: components["schemas"]["ArtworkId"] | null;
                 title: string;
                 /** Format: int64 */
                 viewCount: number;
