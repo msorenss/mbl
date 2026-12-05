@@ -29,6 +29,13 @@ function ReportView(props: { report: Report }) {
         <div style={{ color: "var(--text-secondary)" }}>{r().examples.join(", ")}</div>
       </Show>
       <div>{`${r().oldJobs} finished jobs older than 30 days.`}</div>
+      <Show when={(r().cacheFiles ?? 0) > 0}>
+        <div>
+          {r().dryRun
+            ? `Would remove ${r().cacheFiles} unused cache files (${size(r().cacheBytes ?? 0)}).`
+            : `Removed ${r().cacheFiles} unused cache files (${size(r().cacheBytes ?? 0)}).`}
+        </div>
+      </Show>
       <Show when={r().backup}>
         <div>{`Backup: ${r().backup}`}</div>
       </Show>

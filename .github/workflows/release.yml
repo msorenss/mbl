@@ -93,6 +93,8 @@ jobs:
         with:
           tool: cargo-deb
       - run: cargo build --release -p mbl-server -p mbl-cli -p mbl-worker -p mbl-node
+        env:
+          MBL_GIT_COMMIT: ${{ needs.prepare.outputs.sha }}
       - run: cargo deb --no-build -p mbl-server
       - run: cargo deb --no-build -p mbl-worker
       - run: cargo deb --no-build -p mbl-node
@@ -157,6 +159,8 @@ jobs:
         with:
           tool: cargo-deb
       - run: cargo build --release -p mbl-server -p mbl-cli -p mbl-worker -p mbl-node
+        env:
+          MBL_GIT_COMMIT: ${{ needs.prepare.outputs.sha }}
       - run: cargo deb --no-build -p mbl-server
       - run: cargo deb --no-build -p mbl-worker
       - run: cargo deb --no-build -p mbl-node
@@ -206,6 +210,8 @@ jobs:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p mbl-server -p mbl-cli -p mbl-tv -p mbl-worker -p mbl-node
+        env:
+          MBL_GIT_COMMIT: ${{ needs.prepare.outputs.sha }}
       - name: Build MSI Installer and Package Windows Zips
         shell: pwsh
         run: |

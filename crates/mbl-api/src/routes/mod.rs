@@ -2,6 +2,7 @@ pub mod assistant;
 pub mod auth;
 pub mod collections;
 pub mod companion;
+pub mod deletion;
 pub mod dlna;
 pub mod downloads;
 pub mod events;

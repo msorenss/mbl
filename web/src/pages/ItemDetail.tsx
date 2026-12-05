@@ -5,6 +5,7 @@ import { getDeviceProfileInput } from "../api/deviceProfile";
 import type { components } from "../api/schema";
 import { collectTracks, shuffled } from "../api/tracks";
 import ArrLinkButton from "../components/ArrLinkButton";
+import DeleteMedia, { size as fileSize } from "../components/DeleteMedia";
 import EpisodeRow, {
   airDate,
   MissingEpisodeRow,
@@ -235,6 +236,8 @@ export function ItemDetail() {
   const posterArt = () => art("poster");
   // An episode's own still goes in the wide card instead of the poster.
   const isEpisode = () => item()?.kind === "episode";
+  /** Local trailer files (`Movie-trailer.mkv`, `Trailers/…`); played in MBL's own player. */
+  const trailers = () => (item()?.extras ?? []).filter((e) => e.kind === "trailer");
   const [stillFailed, setStillFailed] = createSignal(false);
   const [frameFailed, setFrameFailed] = createSignal(false);
   const stillUrl = () => {
@@ -557,6 +560,28 @@ export function ItemDetail() {
                   <span>Cast to TV</span>
                 </Button>
               </Show>
+              <For each={trailers()}>
+                {(trailer) => (
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    title={trailer.title}
+                    onClick={() =>
+                      playItem({
+                        itemId: trailer.id,
+                        initialStartMs: 0,
+                        title: trailer.title,
+                        subtitle: item()?.title,
+                      })
+                    }
+                  >
+                    <span>▶</span>
+                    <span>
+                      {trailers().length > 1 ? `Trailer: ${trailer.title}` : t("Trailer")}
+                    </span>
+                  </Button>
+                )}
+              </For>
               <Show when={!isSeries() && primaryPart()}>
                 <PlayOnDevice itemId={itemId()} startMs={Math.max(0, viewOffsetMs())} />
               </Show>
@@ -600,6 +625,31 @@ export function ItemDetail() {
                   size="md"
                   service={item()?.kind === "show" ? "sonarr" : "radarr"}
                   target={{ item: itemId() }}
+                />
+              </Show>
+              <Show
+                when={
+                  user()?.isAdmin &&
+                  ["movie", "show", "season", "episode"].includes(item()?.kind ?? "")
+                }
+              >
+                <DeleteMedia
+                  itemId={itemId()}
+                  title={item()?.title ?? ""}
+                  onDeleted={(result, emptied) => {
+                    showToast({
+                      title: t("Deleted"),
+                      message:
+                        result.files === 1
+                          ? `Deleted 1 file (${fileSize(result.bytes)}).`
+                          : `Deleted ${result.files} files (${fileSize(result.bytes)}).`,
+                      type: "success",
+                    });
+                    const parent = item()?.parentId;
+                    navigate(
+                      parent && !emptied ? `/item/${parent}` : `/library/${item()?.libraryId}`,
+                    );
+                  }}
                 />
               </Show>
             </div>

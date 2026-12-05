@@ -6,9 +6,11 @@
 pub mod arr;
 pub mod assistant;
 pub mod auth;
+pub mod cache_sweep;
 pub mod certificates;
 pub mod collections;
 pub mod companion;
+pub mod deletion;
 pub mod dlna;
 pub mod downloads;
 mod dvr;
@@ -180,6 +182,7 @@ pub struct Services {
     pub subtitles: subtitle_search::SubtitleSearchService,
     pub missing: missing::MissingService,
     pub maintenance: maintenance::MaintenanceService,
+    pub deletion: deletion::DeletionService,
     pub speech: speech::SpeechService,
     pub voices: voices::VoiceService,
     pub hailo_models: hailo_models::HailoModelService,
@@ -240,6 +243,7 @@ impl Services {
             metadata_edit::MetadataEditService::new(db.clone(), jobs.clone(), events.clone());
         let ratings = RatingsService::new(db.clone(), Some(jobs.clone()));
 
+        let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
             auth,
             users: UserService::new(db.clone()),
@@ -275,7 +279,8 @@ impl Services {
             assistant: assistant::AssistantService::new(db_assistant),
             subtitles,
             missing: missing::MissingService::new(db_missing.clone()),
-            maintenance: maintenance::MaintenanceService::new(db_missing),
+            deletion: deletion::DeletionService::new(db_missing.clone()),
+            maintenance: maintenance::MaintenanceService::new(db_missing).with_cache_dir(cache_dir),
             speech: speech::SpeechService::new(),
             voices: voices::VoiceService::new(db_hailo.clone()),
             hailo_ollama: hailo_ollama::HailoOllamaService::new(db_hailo.clone()),

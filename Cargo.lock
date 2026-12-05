@@ -2771,6 +2771,7 @@ dependencies = [
  "mbl-images",
  "mbl-jobs",
  "mbl-metadata",
+ "mbl-parser",
  "mbl-platform",
  "mbl-playback",
  "mbl-plugins",

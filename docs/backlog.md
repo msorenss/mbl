@@ -70,16 +70,10 @@ lacks next to the Pi:
 
 ## 4. Library and metadata
 
-- **[build]** Local trailer files (`<stem>-trailer.*`) in MBL's own player.
 - **[build]** Full editions and extras on the title page.
 - **[build]** Collections and playlists: ordering, smart filters, queueing.
-- **[build]** Removing orphaned cache files (images, trickplay, subtitles,
-  downloads) in the database maintenance.
-- **[build] Deleting media to free space.** An admin can delete a film, an episode, a whole
-  season or a whole show (files and catalogue entries) from the title page, after a
-  confirmation that shows the files and how much space it frees. Only inside library folders,
-  never node libraries; optionally also unmonitor or delete it in Sonarr/Radarr so it is not
-  downloaded again. Today only DVR recordings can be deleted from MBL.
+- **[build]** Deleting media: optionally also unmonitor or delete the title in Sonarr/Radarr
+  when it is deleted in MBL, so it is not downloaded again.
 - **[build]** IMDb ratings per episode: MDBList's API takes films and shows only, so an
   episode's IMDb rating needs another source (today only an episode NFO's `<ratings>`).
 
@@ -103,6 +97,19 @@ lacks next to the Pi:
 - **[try]** The assistant against a real cloud provider and real Claude Code;
   Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
 - **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
+- **[build] Faster software encoding on the Pi.** The Pi 5 has no video encoder, so every
+  re-encode is x264 on the CPU, today `veryfast` with CRF 21 everywhere
+  (`mbl-transcode::pipeline`, `EncoderCaps` default). Try a Pi preset for software encoding
+  on ARM: `superfast`/`ultrafast`, shorter lookahead (`rc-lookahead`), possibly
+  `-tune zerolatency`; expected 30–50 % faster at somewhat lower quality per bit. Measure
+  speed (×real time, time to first segment) and quality (PSNR/VMAF) on the same clips as the
+  HDR10 work, with Frigate running, before choosing.
+- **[build] Hardware page by platform.** The page shows the Hailo cards (NPU, models,
+  `.hef` pickers, Hailo-Ollama) to everyone, also on Windows where they never apply. Show
+  sections by what the server actually has, from the hardware report: Hailo only with a
+  Hailo device; GPU encoders, driver/FFmpeg versions and tone mapping first on Windows and
+  x86; temperature, voltage, V4L2/DRM and the Pi encoding limits on the Pi. One page, not one
+  per OS (a Linux PC can have a Hailo card too); hidden sections reachable under "Show all".
 - **[build]** `mbl-tv` has no finished interface.
 - **[build] Remote control of a web client from the Android app.** The server side
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
@@ -119,8 +126,6 @@ lacks next to the Pi:
 
 ## 7. Release and quality
 
-- **[build]** Release builds report `gitCommit: "release"`: the release workflow
-  does not pass `MBL_GIT_COMMIT`, and git in the build container finds no commit.
 - **[try]** A manual accessibility pass (dialog focus, screen readers, keyboard,
   mobile) and a settings/preferences pass.
 
@@ -132,3 +137,10 @@ lacks next to the Pi:
 - Episode level: pictures (still, frame, show backdrop), overview, air date, runtime,
   TMDB and personal ratings in the episode list and on the episode page (for 1.9.0).
 - Grey "Missing" rows for aired episodes and whole seasons the library lacks (for 1.9.0).
+- Release builds report their real commit (`MBL_GIT_COMMIT` from the release workflow).
+- Local trailer files (`<stem>-trailer.*`, `trailer.*`, `Trailers/`) play in MBL's own
+  player; other extras are stored with their film (shown later by "Full editions and extras").
+- Database maintenance removes orphaned cache files (images, subtitles, trickplay,
+  snapshots, downloads).
+- Admins delete films, shows, seasons and episodes from disk after a preview (files,
+  whole folders, space); empty seasons/shows leave the library.

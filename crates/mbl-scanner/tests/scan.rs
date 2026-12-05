@@ -401,3 +401,43 @@ async fn shows_with_the_same_tmdb_id_are_merged_keeping_episode_ids() {
         .unwrap();
     assert_eq!(still, 1, "the moved episode keeps its id (and its history)");
 }
+
+#[tokio::test]
+async fn trailers_are_extras_of_their_movie() {
+    let Some((db, scanner, dir)) = setup().await else { return };
+    let cancel = CancellationToken::new();
+    let root = dir.path().join("lib");
+    copy_movie(&root, "Heat (1995)/Heat (1995).mp4");
+    copy_movie(&root, "Heat (1995)/Heat (1995)-trailer.mp4");
+    copy_movie(&root, "Heat (1995)/Trailers/Teaser.mp4");
+    copy_movie(&root, "Shared/Alpha (2001).mp4");
+    copy_movie(&root, "Shared/Beta (2002).mp4");
+    copy_movie(&root, "Shared/Alpha (2001)-trailer.mp4");
+    // Two movies in the folder: a bare `trailer.mp4` belongs to neither.
+    copy_movie(&root, "Shared/trailer.mp4");
+    let lib = library(&db, LibraryKind::Movie, &root).await;
+    scanner.scan(lib, &cancel, |_| {}).await.unwrap();
+    assert_eq!(count(&db, lib, MediaKind::Movie).await, 3);
+
+    let extras: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT m.title, e.title, e.extra_kind FROM media_items e
+         JOIN media_items m ON m.id = e.parent_id WHERE e.kind = 'extra' ORDER BY m.title, e.title",
+    )
+    .fetch_all(&db.read)
+    .await
+    .unwrap();
+    let extras: Vec<(&str, &str, &str)> =
+        extras.iter().map(|(m, e, k)| (m.as_str(), e.as_str(), k.as_str())).collect();
+    assert_eq!(
+        extras,
+        [
+            ("Alpha", "Alpha (2001)-trailer", "trailer"),
+            ("Heat", "Heat (1995)-trailer", "trailer"),
+            ("Heat", "Teaser", "trailer"),
+        ]
+    );
+
+    // Extras are known files now: only the trailer without a movie is probed again.
+    let again = scanner.scan(lib, &cancel, |_| {}).await.unwrap();
+    assert_eq!(again.probed, 1, "{again:?}");
+}

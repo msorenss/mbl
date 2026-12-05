@@ -616,6 +616,8 @@ pub struct ItemDetail {
     pub ratings: Vec<super::metadata::ItemRating>,
     /// A trailer page (YouTube/Vimeo).
     pub trailer_url: Option<String>,
+    /// Local extras next to the title (`Movie-trailer.mkv`, `Trailers/…`), trailers first.
+    pub extras: Vec<ExtraLink>,
     /// TMDB keywords.
     pub keywords: Vec<String>,
     /// `Ended`, `Returning Series`, `Released`, ...
@@ -633,6 +635,18 @@ pub struct ItemDetail {
     pub inherited_artwork: Vec<ArtworkInfo>,
     pub versions: Vec<Version>,
     pub watch: WatchState,
+}
+
+/// A local extra (an item of kind `extra`) that can be played like any title.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtraLink {
+    pub id: ItemId,
+    pub title: String,
+    /// `trailer`, `featurette`, `behindthescenes`, `deletedscene`, `interview`, `scene`,
+    /// `short` or `other`.
+    pub kind: String,
+    pub duration_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -784,6 +798,24 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
             .bind(id)
             .fetch_one(&db.read)
             .await?;
+    let extras: Vec<ExtraLink> = sqlx::query_as::<_, (i64, String, Option<String>, Option<i64>)>(
+        "SELECT i.id, i.title, i.extra_kind, i.duration_ms FROM media_items i
+         WHERE i.parent_id = ? AND i.kind = 'extra'
+           AND EXISTS (SELECT 1 FROM media_versions v JOIN media_parts p ON p.version_id = v.id
+                       WHERE v.item_id = i.id AND p.missing_since IS NULL)
+         ORDER BY i.extra_kind IS NOT 'trailer', i.sort_title, i.id",
+    )
+    .bind(id)
+    .fetch_all(&db.read)
+    .await?
+    .into_iter()
+    .map(|(id, title, kind, duration_ms)| ExtraLink {
+        id: ItemId(id),
+        title,
+        kind: kind.unwrap_or_else(|| "other".into()),
+        duration_ms,
+    })
+    .collect();
 
     let people = sqlx::query_as!(
         Credit,
@@ -910,6 +942,7 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         countries,
         ratings,
         trailer_url,
+        extras,
         keywords,
         status,
         original_language,

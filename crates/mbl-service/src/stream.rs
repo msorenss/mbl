@@ -522,7 +522,7 @@ pub fn verify_under_library_roots(raw_path: &str, roots: &[String]) -> Result<Pa
     Ok(canonical_file)
 }
 
-fn path_starts_with(path: &Path, root: &Path) -> bool {
+pub fn path_starts_with(path: &Path, root: &Path) -> bool {
     if cfg!(windows) {
         let p = path.to_string_lossy().to_lowercase();
         let r = root.to_string_lossy().to_lowercase();

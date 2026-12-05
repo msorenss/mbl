@@ -56,6 +56,12 @@ pub struct MaintenanceReport {
     pub cleaned: bool,
     /// Libraries left alone because their folders could not be read.
     pub unreachable_libraries: Vec<String>,
+    /// Cache files nothing uses any more (images, subtitles, trickplay, snapshots, downloads),
+    /// removed (or that would be) in this run.
+    #[serde(default)]
+    pub cache_files: i64,
+    #[serde(default)]
+    pub cache_bytes: i64,
     pub error: Option<String>,
 }
 
@@ -103,6 +109,7 @@ pub struct RunMaintenance {
 pub struct MaintenanceService {
     db: Db,
     running: Arc<tokio::sync::Mutex<()>>,
+    cache_dir: Option<PathBuf>,
 }
 
 fn settings_key(name: &str) -> String {
@@ -171,7 +178,14 @@ fn local_hour(now: i64, offset_minutes: i32) -> u32 {
 
 impl MaintenanceService {
     pub fn new(db: Db) -> Self {
-        Self { db, running: Arc::default() }
+        Self { db, running: Arc::default(), cache_dir: None }
+    }
+
+    /// The server's cache folder, whose unused files a run removes.
+    #[must_use]
+    pub fn with_cache_dir(mut self, dir: Option<PathBuf>) -> Self {
+        self.cache_dir = dir;
+        self
     }
 
     fn store(&self) -> SettingsRepo {
@@ -322,6 +336,20 @@ impl MaintenanceService {
 
         report.old_jobs = repo::old_jobs(&self.db, started - JOB_KEEP_MS, !dry_run).await?;
 
+        // Cache files of media that is gone and images nothing uses.
+        if let Some(cache) = self.cache_dir.clone() {
+            let (parts, hashes, downloads) = repo::cache_references(&self.db).await?;
+            let keep = crate::cache_sweep::Keep { parts, hashes, downloads };
+            let now = std::time::SystemTime::now();
+            let swept = tokio::task::spawn_blocking(move || {
+                crate::cache_sweep::sweep(&cache, &keep, now, !dry_run)
+            })
+            .await
+            .map_err(Error::internal)?;
+            report.cache_files = swept.files;
+            report.cache_bytes = swept.bytes;
+        }
+
         if !dry_run {
             repo::optimize(&self.db).await?;
             let share = if bytes > 0 { unused as f64 / bytes as f64 } else { 0.0 };
@@ -361,6 +389,7 @@ impl MaintenanceService {
             self.store().set_many(&refs).await?;
             tracing::info!(
                 cleaned = report.cleaned,
+                cache_files = report.cache_files,
                 gone = report.gone_items,
                 vacuumed = report.vacuumed,
                 "database maintenance finished"

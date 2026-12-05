@@ -638,3 +638,7 @@ reason = "Part of the person's own Trakt sign-in."
 [[exclusions]]
 path = "/api/v1/users/me/trakt/sync"
 reason = "Sync runs hourly on its own; the person can start it on the Account page."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/deletion"
+reason = "Deleting media files from disk is irreversible and stays with an admin in the web app, after a preview they confirm themselves."

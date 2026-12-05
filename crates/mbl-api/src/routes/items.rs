@@ -16,7 +16,8 @@ use crate::{ApiError, AppState};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/libraries/{id}/items", get(list))
-        .route("/api/v1/items/{id}", get(detail))
+        .route("/api/v1/items/{id}", get(detail).delete(super::deletion::delete_item))
+        .route("/api/v1/items/{id}/deletion", get(super::deletion::preview_deletion))
         .route("/api/v1/items/{id}/children", get(children))
         .route("/api/v1/items/{id}/next-episode", get(next_episode))
         .route("/api/v1/items/{id}/lyrics", get(lyrics))

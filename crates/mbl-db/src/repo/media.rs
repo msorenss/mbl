@@ -805,3 +805,46 @@ pub async fn set_scan_name(conn: &mut SqliteConnection, id: ItemId, name: &str) 
         .await?;
     Ok(())
 }
+
+/// Movies in `library` with a file directly in `dir`: `(item, file stem)`.
+pub async fn movies_in_folder(
+    conn: &mut SqliteConnection,
+    library: LibraryId,
+    dir: &str,
+) -> Result<Vec<(ItemId, String)>> {
+    let sep = if dir.contains('\\') && !dir.contains('/') { '\\' } else { '/' };
+    let prefix = format!("{dir}{sep}");
+    let pattern =
+        format!("{}%", prefix.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT i.id, p.path FROM media_items i \
+         JOIN media_versions v ON v.item_id = i.id \
+         JOIN media_parts p ON p.version_id = v.id \
+         WHERE i.library_id = ? AND i.kind = 'movie' AND p.path LIKE ? ESCAPE '\\'",
+    )
+    .bind(library.0)
+    .bind(pattern)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, path)| {
+            let rest = path.strip_prefix(&prefix)?;
+            if rest.contains(['/', '\\']) {
+                return None;
+            }
+            let stem = std::path::Path::new(rest).file_stem()?.to_str()?.to_owned();
+            Some((ItemId(id), stem))
+        })
+        .collect())
+}
+
+/// Mark an item as an extra of the given kind (`trailer`, `featurette`, …).
+pub async fn set_extra_kind(conn: &mut SqliteConnection, id: ItemId, kind: &str) -> Result<()> {
+    sqlx::query("UPDATE media_items SET extra_kind = ? WHERE id = ?")
+        .bind(kind)
+        .bind(id.0)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}

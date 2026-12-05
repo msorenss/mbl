@@ -70,6 +70,18 @@ that refreshes update) and, for episodes, guest stars, director and writers.
 **Edit metadata** can change tags and the trailer link; edited values are
 locked like other fields.
 
+### Local trailers
+
+A trailer file next to a film plays in MBL's own player with **▶ Trailer** on
+the film's page. MBL finds it as `<film file name>-trailer.<ext>` (for example
+`Heat (1995)-trailer.mkv` next to `Heat (1995).mkv`), as `trailer.<ext>` in the
+film's folder, or in a `Trailers` folder inside it. When a folder holds several
+films, a bare `trailer.<ext>` is left alone because MBL cannot tell whose it is.
+Other extras with the same naming (`-featurette`, `-behindthescenes`,
+`-deleted`, `-interview`, `-scene`, `-short`, or folders such as `Featurettes`)
+are kept with their film too, but are not shown yet. Extras are not titles of
+their own: they are not listed in the library or in Continue Watching.
+
 ### Local NFO files
 
 Kodi, Jellyfin, Emby and tinyMediaManager write `.nfo` files next to the media.
@@ -189,3 +201,26 @@ out. TMDB's answers are kept for 12 hours.
 **Check for missing episodes** on a show page and **What's missing?** on a
 library page compare with TMDB, see
 [Music, Photos & Media Breadth](media-breadth.md#missing-episodes-movies-and-storage).
+
+## Deleting media to free space
+
+An administrator can delete a film, a show, a season or an episode from disk with
+**Delete…** on its page. MBL first shows what would go: the number of files and
+how much space they take, the files themselves and any folders removed whole,
+and how many entries leave the library. Nothing is deleted until you press
+**Delete**, and it cannot be undone.
+
+- When every media file in the title's folder belongs to what you delete (a film
+  in its own folder, a whole season or show), the whole folder goes, with its NFO
+  files, artwork and subtitles.
+- Otherwise only the media files go, with their downloaded subtitles and their own
+  `<name>.nfo` and `<name>-thumb.jpg` and the like. Files of other titles in the
+  folder stay.
+- Folders left empty are removed, never the library folder itself. A season or
+  show with nothing left leaves the library too.
+- Only files inside the library's folders are touched; links are removed but not
+  followed. Titles on a storage node and DVR recordings (deleted under Live TV)
+  cannot be deleted here.
+
+If Sonarr or Radarr manages the title, stop monitoring it there first, or it will
+be downloaded again.

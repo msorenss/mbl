@@ -267,6 +267,8 @@ impl Scanner {
         let mut work: Vec<(FoundFile, Option<PartId>, Option<Vec<u8>>)> =
             to_probe.into_iter().map(|(f, id)| (f, id, None)).collect();
         work.extend(new_with_hash.into_iter().map(|(f, h)| (f, None, h)));
+        // Extras last, so the movie they belong to is already written.
+        work.sort_by_key(|(f, _, _)| mbl_parser::classify_extra(f.relative()).is_some());
         let total = work.len();
         let mut new_top_items: Vec<ItemId> = Vec::new();
         let mut done = 0usize;

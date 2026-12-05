@@ -2666,6 +2666,46 @@
           },
           "404": {}
         }
+      },
+      "delete": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Delete a title's files from disk and remove it from the library. Seasons and shows left\nempty go too. This cannot be undone.",
+        "operationId": "delete_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Film, show, season or episode",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {
+            "description": "Cannot be deleted, or a file could not be removed"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/items/{id}/arr-link": {
@@ -2822,6 +2862,45 @@
           },
           "404": {}
         }
+      }
+    },
+    "/api/v1/items/{id}/deletion": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "What deleting a title would remove: files, whole folders, space and catalogue entries, or\nwhy it cannot be deleted.",
+        "operationId": "preview_item_deletion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Film, show, season or episode",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionPlan"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/items/{id}/downloads": {
@@ -14491,6 +14570,88 @@
           }
         }
       },
+      "DeletionPlan": {
+        "type": "object",
+        "description": "What deleting an item removes.",
+        "required": [
+          "itemId",
+          "title",
+          "kind",
+          "items",
+          "files",
+          "fileCount",
+          "bytes",
+          "folders"
+        ],
+        "properties": {
+          "blocked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the item cannot be deleted; nothing is removed then."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files removed, at most 200 of them listed."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders removed whole."
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Catalogue entries removed (the item, its seasons, episodes and extras)."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "DeletionResult": {
+        "type": "object",
+        "description": "What a deletion removed.",
+        "required": [
+          "items",
+          "files",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DeviceProfile": {
         "type": "object",
         "description": "Full capability description of a playback client (Appendix A.7).",
@@ -15118,6 +15279,34 @@
           "startTime": {
             "type": "integer",
             "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ExtraLink": {
+        "type": "object",
+        "description": "A local extra (an item of kind `extra`) that can be played like any title.",
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`trailer`, `featurette`, `behindthescenes`, `deletedscene`, `interview`, `scene`,\n`short` or `other`."
           },
           "title": {
             "type": "string"
@@ -16249,6 +16438,7 @@
           "studios",
           "countries",
           "ratings",
+          "extras",
           "keywords",
           "collections",
           "people",
@@ -16293,6 +16483,13 @@
               "null"
             ],
             "format": "int64"
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtraLink"
+            },
+            "description": "Local extras next to the title (`Movie-trailer.mkv`, `Trailers/…`), trailers first."
           },
           "genres": {
             "type": "array",
@@ -17531,6 +17728,15 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "cacheBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cacheFiles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cache files nothing uses any more (images, subtitles, trickplay, snapshots, downloads),\nremoved (or that would be) in this run."
           },
           "cleaned": {
             "type": "boolean",

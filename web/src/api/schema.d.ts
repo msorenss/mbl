@@ -1166,7 +1166,11 @@ export interface paths {
         get: operations["detail"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a title's files from disk and remove it from the library. Seasons and shows left
+         *     empty go too. This cannot be undone.
+         */
+        delete: operations["delete_item"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1215,6 +1219,26 @@ export interface paths {
         };
         /** Seasons, episodes, albums or tracks under an item. */
         get: operations["children"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What deleting a title would remove: files, whole folders, space and catalogue entries, or
+         *     why it cannot be deleted.
+         */
+        get: operations["preview_item_deletion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5229,6 +5253,36 @@ export interface components {
         DeleteOwnAccountRequest: {
             password: string;
         };
+        /** @description What deleting an item removes. */
+        DeletionPlan: {
+            /** @description Why the item cannot be deleted; nothing is removed then. */
+            blocked?: string | null;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            fileCount: number;
+            /** @description Files removed, at most 200 of them listed. */
+            files: string[];
+            /** @description Folders removed whole. */
+            folders: string[];
+            itemId: components["schemas"]["ItemId"];
+            /**
+             * Format: int64
+             * @description Catalogue entries removed (the item, its seasons, episodes and extras).
+             */
+            items: number;
+            kind: string;
+            title: string;
+        };
+        /** @description What a deletion removed. */
+        DeletionResult: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            items: number;
+        };
         /** @description Full capability description of a playback client (Appendix A.7). */
         DeviceProfile: {
             codecLimits?: components["schemas"]["CodecLimit"][];
@@ -5405,6 +5459,18 @@ export interface components {
             seasonNumber?: number | null;
             /** Format: int64 */
             startTime: number;
+            title: string;
+        };
+        /** @description A local extra (an item of kind `extra`) that can be played like any title. */
+        ExtraLink: {
+            /** Format: int64 */
+            durationMs?: number | null;
+            id: components["schemas"]["ItemId"];
+            /**
+             * @description `trailer`, `featurette`, `behindthescenes`, `deletedscene`, `interview`, `scene`,
+             *     `short` or `other`.
+             */
+            kind: string;
             title: string;
         };
         /** @description Discovered capabilities of an `ffmpeg` binary (M4.2). */
@@ -5703,6 +5769,8 @@ export interface components {
             countries: string[];
             /** Format: int64 */
             durationMs?: number | null;
+            /** @description Local extras next to the title (`Movie-trailer.mkv`, `Trailers/…`), trailers first. */
+            extras: components["schemas"]["ExtraLink"][];
             genres: string[];
             id: components["schemas"]["ItemId"];
             /** Format: int64 */
@@ -6066,6 +6134,14 @@ export interface components {
             backup?: string | null;
             /** Format: int32 */
             backupsRemoved: number;
+            /** Format: int64 */
+            cacheBytes?: number;
+            /**
+             * Format: int64
+             * @description Cache files nothing uses any more (images, subtitles, trickplay, snapshots, downloads),
+             *     removed (or that would be) in this run.
+             */
+            cacheFiles?: number;
             /** @description Whether titles were removed in this run. */
             cleaned: boolean;
             /** Format: int64 */
@@ -11066,6 +11142,47 @@ export interface operations {
             };
         };
     };
+    delete_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Film, show, season or episode */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot be deleted, or a file could not be removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     item_arr_link: {
         parameters: {
             query?: never;
@@ -11210,6 +11327,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ItemSummary"][];
                 };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    preview_item_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Film, show, season or episode */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionPlan"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {

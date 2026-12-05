@@ -228,10 +228,8 @@ async fn child_item(
 
 async fn write_movie(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<Written> {
     let rel = ctx.file.relative();
-    if let Some(extra) = mbl_parser::classify_extra(rel) {
-        // Extras are attached to their movie in M7.6.
-        tracing::debug!(path = %ctx.file.path, ?extra, "skipping extra");
-        return Ok(Written::default());
+    if let Some(owner) = mbl_parser::extra_owner(rel) {
+        return write_extra(conn, ctx, &owner).await;
     }
     let guess = mbl_parser::parse_movie(rel);
     let stem = std::path::Path::new(&ctx.file.path)
@@ -273,6 +271,51 @@ async fn write_movie(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<W
     };
     ctx.add_part(conn, version_id, i64::from(guess.part.unwrap_or(0))).await?;
     Ok(written)
+}
+
+/// An extra (`Movie-trailer.mkv`, `trailer.mp4`, `Trailers/…`) becomes an `extra` item under
+/// its movie: the movie whose file name matches, else the only movie in that folder. Without
+/// one it is skipped (and tried again on the next scan).
+async fn write_extra(
+    conn: &mut SqliteConnection,
+    ctx: &FileCtx<'_>,
+    owner: &mbl_parser::ExtraOwner,
+) -> Result<Written> {
+    let path = std::path::Path::new(&ctx.file.path);
+    let mut dir = path.parent();
+    for _ in 0..owner.up {
+        dir = dir.and_then(std::path::Path::parent);
+    }
+    let Some(dir) = dir.and_then(|d| d.to_str()) else { return Ok(Written::default()) };
+    if !dir.starts_with(ctx.file.root.trim_end_matches(['/', '\\'])) {
+        return Ok(Written::default());
+    }
+    let movies = media::movies_in_folder(conn, ctx.library_id, dir).await?;
+    let by_stem = owner
+        .movie_stem
+        .as_deref()
+        .and_then(|s| movies.iter().find(|(_, stem)| stem.eq_ignore_ascii_case(s)));
+    let mut ids: Vec<ItemId> = movies.iter().map(|(id, _)| *id).collect();
+    ids.sort_by_key(|id| id.0);
+    ids.dedup();
+    let movie = match (by_stem, ids.as_slice()) {
+        (Some((id, _)), _) => *id,
+        (None, [only]) => *only,
+        _ => {
+            tracing::debug!(path = %ctx.file.path, "extra without a movie; skipped");
+            return Ok(Written::default());
+        }
+    };
+    let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Extra");
+    let sort = sort_title(title);
+    let mut item = ctx.item(MediaKind::Extra, Some(movie), title, &sort);
+    item.duration_ms = ctx.duration();
+    let item_id = child_item(conn, ctx, MediaKind::Extra, item).await?;
+    media::set_extra_kind(conn, item_id, owner.kind.as_str()).await?;
+    let summary = Summary::new(ctx.info);
+    let version_id = media::insert_version(conn, item_id, &summary.as_version(None)).await?;
+    ctx.add_part(conn, version_id, 0).await?;
+    Ok(Written::default())
 }
 
 async fn write_episode(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<Written> {
