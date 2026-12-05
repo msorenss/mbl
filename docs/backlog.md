@@ -46,6 +46,14 @@ lacks next to the Pi:
   password reset by email, and possibly 2FA codes by email.
 - **[user] Trakt against the real service** (needs a Trakt app: client id and secret).
 - **[build] Optional: TMDB account sync** for personal ratings (not started).
+- **[build] Sign in with a QR code.** The TV, the Windows app or a new browser shows a QR
+  code (a Quick Connect code); a phone that is already signed in scans it and approves.
+  Quick Connect exists with a typed code on `/connect`; today the only QR code is the 2FA
+  setup.
+- **[build] Watch history and progress to Trakt** (scrobbling while playing, and syncing
+  watched films/episodes both ways). Today only personal ratings sync with Trakt.
+- **[build] Send history and ratings to MDBList** if its API allows it (check first).
+  Today MBL only reads ratings from MDBList.
 
 ## 3. WebTV and plugins
 
@@ -90,6 +98,10 @@ lacks next to the Pi:
   Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
 - **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
 - **[build]** `mbl-tv` has no finished interface.
+- **[build] Remote control of a web client from the Android app.** The server side
+  exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
+  and the web's **Remote** page controls it. Missing: a remote view in the Android app
+  (MBL-Android repository) and a check that it works end to end.
 - **[build] Quick server switching in the settings.** A list of the user's MBL servers
   (linked servers, the server's own LAN/tailnet/public addresses from
   `/api/v1/system/endpoints`, and servers added by hand) under Settings, with one-click
