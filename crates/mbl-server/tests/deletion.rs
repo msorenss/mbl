@@ -122,8 +122,13 @@ async fn episodes_seasons_and_shows_are_deleted_from_disk_after_a_preview() {
     let plan =
         app.call(Method::GET, &format!("/api/v1/items/{s2}/deletion"), Some(&admin), None).await;
     assert_eq!(plan.body["items"], 2);
-    let folder = std::fs::canonicalize(root.join("Dark/Season 2")).unwrap();
-    assert_eq!(plan.body["folders"], json!([folder.to_str().unwrap()]));
+    let folders = plan.body["folders"].as_array().unwrap();
+    assert_eq!(folders.len(), 1, "{}", plan.body);
+    assert!(
+        Path::new(folders[0].as_str().unwrap()).ends_with(Path::new("Dark").join("Season 2")),
+        "{}",
+        plan.body
+    );
     let done = app.call(Method::DELETE, &format!("/api/v1/items/{s2}"), Some(&admin), None).await;
     assert_eq!(done.status, StatusCode::OK, "{}", done.body);
     assert!(!root.join("Dark/Season 2").exists());

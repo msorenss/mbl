@@ -7,7 +7,7 @@
 //! the sweep runs is never removed.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -105,11 +105,10 @@ pub fn sweep(cache: &Path, keep: &Keep, now: SystemTime, apply: bool) -> CacheSw
     sweep_files(&cache.join("subtitles"), cutoff, apply, &mut out, gone);
     sweep_files(&cache.join("snapshots"), cutoff, apply, &mut out, gone);
     let downloads = cache.join("downloads");
+    // Compared as paths, so `\` and `/` (Windows) or a trailing difference in form do not count.
+    let kept: HashSet<PathBuf> = keep.downloads.iter().map(PathBuf::from).collect();
     sweep_files(&downloads, cutoff, apply, &mut out, |name| {
-        let full = downloads.join(name);
-        name.ends_with(".mp4")
-            && gone(name)
-            && !full.to_str().is_some_and(|p| keep.downloads.contains(p))
+        name.ends_with(".mp4") && gone(name) && !kept.contains(&downloads.join(name))
     });
 
     // Trickplay: one folder per part, with a folder per revision inside.
@@ -238,8 +237,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("downloads/9-sd.mp4");
         write(&file, 10);
+        // The table may write the same file in another form (`/` on Windows, `./`).
+        let stored = dir.path().join("downloads").join(".").join("9-sd.mp4");
         let keep = Keep {
-            downloads: HashSet::from([file.to_str().unwrap().to_owned()]),
+            downloads: HashSet::from([stored.to_str().unwrap().to_owned()]),
             ..Keep::default()
         };
         let later = SystemTime::now() + Duration::from_secs(7200);
