@@ -2,7 +2,22 @@
 all-features = false
 
 [advisories]
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0633", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0634", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0635", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0636", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0637", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0638", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0639", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0640", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0641", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0642", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0643", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0646", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0647", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+    { id = "RUSTSEC-2026-0648", reason = "wasmtime 49 via extism 1.41.0 (newest; needs ^49, no fixed 49.x). Plugins are admin-approved; MBL runs no component model, WASI, fuel or GC; calls have time and memory limits. Remove when extism moves to a fixed wasmtime (backlog §7)." },
+]
 
 [licenses]
 allow = [
