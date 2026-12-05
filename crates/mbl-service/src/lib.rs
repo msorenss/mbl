@@ -64,7 +64,7 @@ pub use auth::{
 };
 pub use collections::{
     CollectionRow, CollectionService, CreateCollectionRequest, CreatePlaylistRequest, PlaylistRow,
-    PlaylistService, UpdateCollectionRequest, UpdatePlaylistRequest,
+    PlaylistService, ReorderItemsRequest, UpdateCollectionRequest, UpdatePlaylistRequest,
 };
 pub use companion::{
     COMPANION_WAIT_MAX_MS, CommentReason, CompanionActivity, CompanionFeed, CompanionFrame,
@@ -220,6 +220,7 @@ impl Services {
         let companion = CompanionService::new().with_playback(playback.clone()).with_db(db.clone());
         let webhooks = WebhookService::new(db_arc.clone());
         let requests = MediaRequestService::new(db_arc.clone());
+        let arr_for_deletion = requests.arr.clone();
         let matchmaker = MatchmakerService::new(db_arc.clone()).with_events(events.clone());
         let workers = WorkerService::new(db_arc.clone());
         let nodes = RemoteNodeService::new(db_arc.clone());
@@ -279,7 +280,7 @@ impl Services {
             assistant: assistant::AssistantService::new(db_assistant),
             subtitles,
             missing: missing::MissingService::new(db_missing.clone()),
-            deletion: deletion::DeletionService::new(db_missing.clone()),
+            deletion: deletion::DeletionService::new(db_missing.clone()).with_arr(arr_for_deletion),
             maintenance: maintenance::MaintenanceService::new(db_missing).with_cache_dir(cache_dir),
             speech: speech::SpeechService::new(),
             voices: voices::VoiceService::new(db_hailo.clone()),

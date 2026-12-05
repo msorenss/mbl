@@ -370,6 +370,65 @@ impl StreamService {
     }
 }
 
+impl StreamService {
+    /// Move the cues of a subtitle file next to the video (SRT or WebVTT, track `stream_index`
+    /// of `part_id`) to where people speak, and write it back in place. Only when the match is
+    /// clearly better than the file's own timing (see [`mbl_analysis::subsync`]); otherwise the
+    /// file is left alone. Cached conversions of the track are removed so players get the new
+    /// times. Reads the whole video the first time when its speech map is not cached yet. Returns
+    /// the shift at the first cue in milliseconds when the file was changed. No access check:
+    /// for callers that have already checked.
+    pub async fn retime_subtitle_file(
+        &self,
+        part_id: PartId,
+        stream_index: u32,
+        file: &Path,
+    ) -> Result<Option<i64>> {
+        let speech = self.speech_map(part_id).await?;
+        let text = tokio::fs::read_to_string(file).await.map_err(Error::internal)?;
+        let cues = mbl_stream::subtitles::vtt_cues(&text);
+        let Some(alignment) = mbl_analysis::subsync::align_to_speech(&speech, &cues, 30_000)
+            .filter(|a| a.is_improvement())
+        else {
+            tracing::info!(
+                part = part_id.0,
+                stream = stream_index,
+                "downloaded subtitles already match the speech"
+            );
+            return Ok(None);
+        };
+        let srt = !text.trim_start().starts_with("WEBVTT");
+        let output = if srt {
+            mbl_stream::subtitles::shift_srt(&text, |ms| alignment.apply(ms))
+        } else {
+            mbl_stream::subtitles::shift_vtt(&text, |ms| alignment.apply(ms))
+        };
+        let name = file.file_name().and_then(|n| n.to_str()).ok_or(Error::NotFound)?;
+        let tmp = file.with_file_name(format!(".{name}.mbl-retime"));
+        tokio::fs::write(&tmp, output).await.map_err(Error::internal)?;
+        if let Err(error) = tokio::fs::rename(&tmp, file).await {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(Error::internal(error));
+        }
+        let cache = self.subtitle_cache_dir().join("subtitles");
+        for ext in ["vtt", "ass", "synced.vtt"] {
+            let _ =
+                tokio::fs::remove_file(cache.join(format!("{}_{stream_index}.{ext}", part_id.0)))
+                    .await;
+        }
+        let first = cues.first().map_or(0, |c| c.0);
+        let shift = alignment.apply(first) - first;
+        tracing::info!(
+            part = part_id.0,
+            stream = stream_index,
+            offset_ms = alignment.offset_ms,
+            scale = alignment.scale,
+            "downloaded subtitles moved to the speech"
+        );
+        Ok(Some(shift))
+    }
+}
+
 fn speech_map_path(cache_dir: &Path, part_id: PartId) -> PathBuf {
     cache_dir.join("subtitles").join(format!("{}.speech", part_id.0))
 }

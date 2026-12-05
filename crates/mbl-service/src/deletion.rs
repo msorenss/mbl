@@ -17,6 +17,7 @@ use mbl_db::repo::maintenance;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::arr::{ArrMonitored, ArrService, ArrTitle};
 use crate::stream::{is_node_path, path_starts_with, verify_under_library_roots};
 
 /// Files shown in a preview; the rest are counted.
@@ -42,6 +43,9 @@ pub struct DeletionPlan {
     pub bytes: i64,
     /// Folders removed whole.
     pub folders: Vec<String>,
+    /// Radarr or Sonarr has the title and can stop monitoring it when it is deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub download_service: Option<ArrMonitored>,
     /// Why the item cannot be deleted; nothing is removed then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocked: Option<String>,
@@ -54,11 +58,14 @@ pub struct DeletionResult {
     pub items: i64,
     pub files: i64,
     pub bytes: i64,
+    /// Radarr or Sonarr stopped monitoring the title.
+    pub unmonitored: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct DeletionService {
     db: Db,
+    arr: Option<ArrService>,
     libraries: LibrariesRepo,
     lock: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
@@ -74,22 +81,74 @@ struct Prepared {
 
 impl DeletionService {
     pub fn new(db: Db) -> Self {
-        Self { libraries: LibrariesRepo::new(db.clone()), db, lock: std::sync::Arc::default() }
+        Self {
+            libraries: LibrariesRepo::new(db.clone()),
+            arr: None,
+            db,
+            lock: std::sync::Arc::default(),
+        }
+    }
+
+    /// Stop Radarr/Sonarr monitoring deleted titles when asked.
+    #[must_use]
+    pub fn with_arr(mut self, arr: ArrService) -> Self {
+        self.arr = Some(arr);
+        self
+    }
+
+    async fn arr_title(&self, item: ItemId) -> Result<Option<ArrTitle>> {
+        let Some(id) = maintenance::arr_identity(&self.db, item.0).await? else { return Ok(None) };
+        let (tmdb, tvdb) = (id.tmdb, id.tvdb);
+        Ok(match (id.kind.as_str(), id.season, id.episode) {
+            ("movie", _, _) => Some(ArrTitle::Movie { tmdb }),
+            ("show", _, _) => Some(ArrTitle::Show { tmdb, tvdb }),
+            ("season", Some(season), _) => Some(ArrTitle::Season { tmdb, tvdb, season }),
+            ("episode", Some(season), Some(episode)) => {
+                Some(ArrTitle::Episode { tmdb, tvdb, season, episode })
+            }
+            _ => None,
+        })
     }
 
     /// What deleting `item` would remove.
     pub async fn preview(&self, actor: &Actor, item: ItemId) -> Result<DeletionPlan> {
         actor.require_admin()?;
-        Ok(self.prepare(item).await?.plan)
+        let mut plan = self.prepare(item).await?.plan;
+        if plan.blocked.is_none()
+            && let (Some(arr), Some(title)) = (&self.arr, self.arr_title(item).await?)
+        {
+            match arr.monitored(title).await {
+                Ok(found) => plan.download_service = found,
+                Err(e) => tracing::warn!(error = %e, "could not ask the download service"),
+            }
+        }
+        Ok(plan)
     }
 
     /// Delete `item`'s files and catalogue entries.
-    pub async fn delete(&self, actor: &Actor, item: ItemId) -> Result<DeletionResult> {
+    /// With `unmonitor`, Radarr/Sonarr stop monitoring the title first; if that fails nothing is
+    /// deleted.
+    pub async fn delete(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+        unmonitor: bool,
+    ) -> Result<DeletionResult> {
         actor.require_admin()?;
         let _guard = self.lock.lock().await;
         let prepared = self.prepare(item).await?;
         if let Some(reason) = &prepared.plan.blocked {
             return Err(Error::Conflict(reason.clone()));
+        }
+        let mut unmonitored = false;
+        if unmonitor && let (Some(arr), Some(title)) = (&self.arr, self.arr_title(item).await?) {
+            unmonitored = arr.unmonitor(title).await.map_err(|e| {
+                Error::External(format!(
+                    "The download service did not stop monitoring the title, so nothing was \
+                     deleted: {}",
+                    e.to_string().trim_start_matches("external service: ")
+                ))
+            })?;
         }
         let Prepared { plan, ids, parent, files, folders, roots } = prepared;
         let (removed, bytes) =
@@ -108,7 +167,7 @@ impl DeletionService {
             items,
             "deleted media"
         );
-        Ok(DeletionResult { items, files: removed, bytes })
+        Ok(DeletionResult { items, files: removed, bytes, unmonitored })
     }
 
     async fn prepare(&self, item: ItemId) -> Result<Prepared> {
@@ -123,6 +182,7 @@ impl DeletionService {
             file_count: 0,
             bytes: 0,
             folders: Vec::new(),
+            download_service: None,
             blocked: None,
         };
         let empty = |plan: DeletionPlan| Prepared {

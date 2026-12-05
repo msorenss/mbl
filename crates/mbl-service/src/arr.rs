@@ -613,6 +613,150 @@ impl ArrService {
     }
 }
 
+/// A title MBL deletes, as Radarr or Sonarr know it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArrTitle {
+    Movie { tmdb: Option<i64> },
+    Show { tmdb: Option<i64>, tvdb: Option<i64> },
+    Season { tmdb: Option<i64>, tvdb: Option<i64>, season: i64 },
+    Episode { tmdb: Option<i64>, tvdb: Option<i64>, season: i64, episode: i64 },
+}
+
+/// The title in the download service, which stops monitoring it when MBL deletes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArrMonitored {
+    pub service: ArrKind,
+    /// The title's name in the service.
+    pub title: String,
+    /// What stops being monitored: `movie`, `show`, `season` or `episode`.
+    pub scope: String,
+}
+
+impl ArrService {
+    async fn put(&self, url: &str, key: &str, path: &str, body: &Value) -> Result<()> {
+        let resp = self
+            .http
+            .put(format!("{url}{path}"))
+            .header("X-Api-Key", key)
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| Error::External(format!("Could not reach {url}: {}", e.without_url())))?;
+        let status = resp.status();
+        if !status.is_success() {
+            let path = path.split('?').next().unwrap_or(path);
+            return Err(Error::External(format!("{path} answered {status}")));
+        }
+        Ok(())
+    }
+
+    /// The service's own entry for `what` (a movie or a series), with its connection.
+    async fn find_entry(&self, what: ArrTitle) -> Result<Option<(ArrKind, Conn, Value)>> {
+        let kind =
+            if matches!(what, ArrTitle::Movie { .. }) { ArrKind::Radarr } else { ArrKind::Sonarr };
+        let Ok(conn) = self.conn(kind).await else { return Ok(None) };
+        let entry = match what {
+            ArrTitle::Movie { tmdb: Some(tmdb) } => self
+                .call(&conn.url, &conn.key, &format!("/api/v3/movie?tmdbId={tmdb}"))
+                .await?
+                .as_array()
+                .and_then(|list| list.first().cloned()),
+            ArrTitle::Movie { tmdb: None } => None,
+            ArrTitle::Show { tmdb, tvdb }
+            | ArrTitle::Season { tmdb, tvdb, .. }
+            | ArrTitle::Episode { tmdb, tvdb, .. } => {
+                if tmdb.is_none() && tvdb.is_none() {
+                    return Ok(None);
+                }
+                let list = self.call(&conn.url, &conn.key, "/api/v3/series").await?;
+                list.as_array().and_then(|all| {
+                    all.iter()
+                        .find(|s| {
+                            (tmdb.is_some() && s["tmdbId"].as_i64() == tmdb)
+                                || (tvdb.is_some() && s["tvdbId"].as_i64() == tvdb)
+                        })
+                        .cloned()
+                })
+            }
+        };
+        Ok(entry.filter(|e| e["id"].as_i64().is_some()).map(|e| (kind, conn, e)))
+    }
+
+    /// Whether Radarr or Sonarr has `what`, and its name there. `None` when the service has no
+    /// address or key, or does not have the title.
+    pub async fn monitored(&self, what: ArrTitle) -> Result<Option<ArrMonitored>> {
+        let Some((service, _, entry)) = self.find_entry(what).await? else { return Ok(None) };
+        let scope = match what {
+            ArrTitle::Movie { .. } => "movie",
+            ArrTitle::Show { .. } => "show",
+            ArrTitle::Season { .. } => "season",
+            ArrTitle::Episode { .. } => "episode",
+        }
+        .to_owned();
+        Ok(Some(ArrMonitored {
+            service,
+            title: entry["title"].as_str().unwrap_or_default().to_owned(),
+            scope,
+        }))
+    }
+
+    /// Stop Radarr or Sonarr monitoring `what`, so it is not downloaded again. Does nothing
+    /// when the service is not set up or does not have the title.
+    pub async fn unmonitor(&self, what: ArrTitle) -> Result<bool> {
+        let Some((kind, Conn { url, key }, mut entry)) = self.find_entry(what).await? else {
+            return Ok(false);
+        };
+        let id = entry["id"].as_i64().unwrap_or_default();
+        match what {
+            ArrTitle::Movie { .. } => {
+                entry["monitored"] = json!(false);
+                self.put(&url, &key, &format!("/api/v3/movie/{id}"), &entry).await?;
+            }
+            ArrTitle::Show { .. } | ArrTitle::Season { .. } => {
+                let only = match what {
+                    ArrTitle::Season { season, .. } => Some(season),
+                    _ => None,
+                };
+                if only.is_none() {
+                    entry["monitored"] = json!(false);
+                }
+                if let Some(seasons) = entry["seasons"].as_array_mut() {
+                    for s in seasons {
+                        if only.is_none() || s["seasonNumber"].as_i64() == only {
+                            s["monitored"] = json!(false);
+                        }
+                    }
+                }
+                self.put(&url, &key, &format!("/api/v3/series/{id}"), &entry).await?;
+            }
+            ArrTitle::Episode { season, episode, .. } => {
+                let episodes =
+                    self.call(&url, &key, &format!("/api/v3/episode?seriesId={id}")).await?;
+                let Some(episode_id) = episodes.as_array().and_then(|all| {
+                    all.iter()
+                        .find(|e| {
+                            e["seasonNumber"].as_i64() == Some(season)
+                                && e["episodeNumber"].as_i64() == Some(episode)
+                        })
+                        .and_then(|e| e["id"].as_i64())
+                }) else {
+                    return Ok(false);
+                };
+                self.put(
+                    &url,
+                    &key,
+                    "/api/v3/episode/monitor",
+                    &json!({ "episodeIds": [episode_id], "monitored": false }),
+                )
+                .await?;
+            }
+        }
+        tracing::info!(service = kind.name(), id, "stopped monitoring a deleted title");
+        Ok(true)
+    }
+}
+
 /// Copy the fields of `extra` into the object `target`.
 fn merge(target: &mut Value, extra: &Value) {
     if let (Some(t), Some(e)) = (target.as_object_mut(), extra.as_object()) {

@@ -54,6 +54,7 @@ export default function SubtitleSearch(props: {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
+  const [retiming, setRetiming] = createSignal(false);
 
   const search = async () => {
     setBusy(true);
@@ -83,6 +84,7 @@ export default function SubtitleSearch(props: {
       });
       if (!result.data) throw new Error(reason(result.error, "Could not download the subtitle."));
       setNotice(`Saved as ${result.data.fileName}.`);
+      setRetiming(result.data.retiming);
       props.onDownloaded?.(result.data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not download the subtitle.");
@@ -127,6 +129,12 @@ export default function SubtitleSearch(props: {
           <p role="status" style={{ margin: 0, color: "var(--success)" }}>
             {notice()}
           </p>
+          <Show when={retiming()}>
+            <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
+              MBL moves its timing to where people speak in the background, when that fits better.
+              Restart the subtitles to see the new timing.
+            </p>
+          </Show>
         </Show>
         <Show when={hits()}>
           {(list) => (

@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::{ItemId, PlaylistId};
-use mbl_service::{CreatePlaylistRequest, PlaylistRow, UpdatePlaylistRequest};
+use mbl_service::{CreatePlaylistRequest, PlaylistRow, ReorderItemsRequest, UpdatePlaylistRequest};
 
 use crate::error::ApiError;
 use crate::extract::AuthUser;
@@ -19,6 +19,7 @@ pub fn router() -> Router<AppState> {
             get(get_playlist).patch(update_playlist).delete(delete_playlist),
         )
         .route("/api/v1/playlists/{id}/items", get(get_playlist_items))
+        .route("/api/v1/playlists/{id}/order", axum::routing::put(reorder_playlist_items))
         .route(
             "/api/v1/playlists/{id}/items/{itemId}",
             post(add_item_to_playlist).delete(remove_item_from_playlist),
@@ -190,5 +191,30 @@ async fn remove_item_from_playlist(
     Path((id, item_id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
     state.services.playlists.remove_item(&auth.actor, PlaylistId(id), ItemId(item_id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/playlists/{id}/order",
+    params(
+        ("id" = i64, Path, description = "Playlist ID")
+    ),
+    request_body = ReorderItemsRequest,
+    responses(
+        (status = 204, description = "Items put in the new order (its owner or an admin); items the caller cannot see keep their places"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Playlist not found"),
+        (status = 422, description = "The order does not list exactly the items in the list")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn reorder_playlist_items(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<ReorderItemsRequest>,
+) -> Result<StatusCode, ApiError> {
+    state.services.playlists.reorder(&auth.actor, PlaylistId(id), body).await?;
     Ok(StatusCode::NO_CONTENT)
 }

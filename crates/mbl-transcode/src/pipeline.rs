@@ -266,3 +266,21 @@ impl Default for FfmpegCaps {
         Self { preset: "veryfast".to_owned(), crf: 21, threads: None }
     }
 }
+
+impl FfmpegCaps {
+    /// Software encoding tuned for the machine. A Raspberry Pi or other ARM board has no video
+    /// encoder MBL can use, so every re-encode is x264 on a few slow cores: `superfast` with CRF
+    /// 23 keeps up with real time where `veryfast` does not. Measured on a Pi 5 with Frigate
+    /// running (30 s of 1080p H.264 scaled to 1280 px): `veryfast` CRF 21 0.91× real time,
+    /// 1.79 Mbit/s, PSNR 31.08 dB; `superfast` CRF 23 1.08×, 2.01 Mbit/s, 31.05 dB; `ultrafast`
+    /// 1.17× but 2.98 Mbit/s and 30.74 dB. Other machines keep the default.
+    pub fn for_profile(profile: mbl_platform::PlatformProfile) -> Self {
+        use mbl_platform::PlatformProfile as P;
+        match profile {
+            P::Pi4 | P::Pi5 | P::GenericArm => {
+                Self { preset: "superfast".to_owned(), crf: 23, threads: None }
+            }
+            P::X86Intel | P::X86Nvidia | P::X86Amd | P::Generic => Self::default(),
+        }
+    }
+}

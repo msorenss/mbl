@@ -24,6 +24,44 @@ pub struct UpdateCollectionRequest {
     pub overview: Option<String>,
 }
 
+/// A new order for the items of a collection or playlist, as the caller sees them.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReorderItemsRequest {
+    /// Every item the caller sees, once per time it is in the list, in the new order.
+    pub item_ids: Vec<ItemId>,
+}
+
+/// The rows (`key`, item) in their new order. Rows of items the caller may see take the
+/// requested order in the places those rows had; rows the caller cannot see (another library or
+/// a higher age rating) stay where they are, so nobody moves what they cannot see. The request
+/// must name exactly the visible rows' items, with repeats as often as in the list.
+fn reorder_slots<K: Copy>(
+    rows: &[(K, ItemId)],
+    visible: &std::collections::HashSet<ItemId>,
+    requested: &[ItemId],
+) -> Result<Vec<K>> {
+    use std::collections::{HashMap, VecDeque};
+    let mut free: HashMap<ItemId, VecDeque<K>> = HashMap::new();
+    let mut slots = Vec::new();
+    for (index, (key, item)) in rows.iter().enumerate() {
+        if visible.contains(item) {
+            free.entry(*item).or_default().push_back(*key);
+            slots.push(index);
+        }
+    }
+    let mismatch =
+        || Error::Validation("The new order must list exactly the items in the list".into());
+    if requested.len() != slots.len() {
+        return Err(mismatch());
+    }
+    let mut order: Vec<K> = rows.iter().map(|(key, _)| *key).collect();
+    for (slot, item) in slots.into_iter().zip(requested) {
+        order[slot] = free.get_mut(item).and_then(VecDeque::pop_front).ok_or_else(mismatch)?;
+    }
+    Ok(order)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatePlaylistRequest {
@@ -127,6 +165,22 @@ impl CollectionService {
             return Err(Error::NotFound);
         }
         Ok(())
+    }
+
+    /// Put the collection's items in a new order (admins).
+    pub async fn reorder(
+        &self,
+        actor: &Actor,
+        id: CollectionId,
+        req: ReorderItemsRequest,
+    ) -> Result<()> {
+        actor.require_admin()?;
+        m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let ids = m7::get_collection_item_ids(&self.db, id).await?;
+        let visible = visible_ids(&self.db, actor, &ids).await?.into_iter().collect();
+        let rows: Vec<(ItemId, ItemId)> = ids.iter().map(|i| (*i, *i)).collect();
+        let order = reorder_slots(&rows, &visible, &req.item_ids)?;
+        m7::set_collection_order(&self.db, id, &order).await
     }
 
     pub async fn get_items(&self, actor: &Actor, id: CollectionId) -> Result<Vec<ItemId>> {
@@ -237,6 +291,24 @@ impl PlaylistService {
         Ok(())
     }
 
+    /// Put the playlist's items in a new order (its owner or an admin).
+    pub async fn reorder(
+        &self,
+        actor: &Actor,
+        id: PlaylistId,
+        req: ReorderItemsRequest,
+    ) -> Result<()> {
+        let pl = m7::get_playlist(&self.db, id).await?.ok_or(Error::NotFound)?;
+        if !actor.is_admin && actor.user_id != pl.user_id {
+            return Err(Error::Forbidden);
+        }
+        let rows = m7::playlist_rows(&self.db, id).await?;
+        let ids: Vec<ItemId> = rows.iter().map(|(_, item)| *item).collect();
+        let visible = visible_ids(&self.db, actor, &ids).await?.into_iter().collect();
+        let order = reorder_slots(&rows, &visible, &req.item_ids)?;
+        m7::set_playlist_order(&self.db, id, &order).await
+    }
+
     pub async fn get_items(&self, actor: &Actor, id: PlaylistId) -> Result<Vec<ItemId>> {
         let pl = m7::get_playlist(&self.db, id).await?.ok_or(Error::NotFound)?;
         if !pl.is_public && !actor.is_admin && actor.user_id != pl.user_id {
@@ -252,4 +324,40 @@ async fn require_visible_item(db: &Db, actor: &Actor, id: ItemId) -> Result<()> 
         return Err(Error::NotFound);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn ids(list: &[i64]) -> Vec<ItemId> {
+        list.iter().map(|i| ItemId(*i)).collect()
+    }
+
+    #[test]
+    fn visible_items_move_and_hidden_ones_stay() {
+        // Rows 10..14 hold items 1, 2, 9 (hidden), 3, 1 (a repeat).
+        let rows: Vec<(i64, ItemId)> = vec![
+            (10, ItemId(1)),
+            (11, ItemId(2)),
+            (12, ItemId(9)),
+            (13, ItemId(3)),
+            (14, ItemId(1)),
+        ];
+        let visible: HashSet<ItemId> = ids(&[1, 2, 3]).into_iter().collect();
+        let order = reorder_slots(&rows, &visible, &ids(&[3, 1, 2, 1])).unwrap();
+        assert_eq!(order, vec![13, 10, 12, 11, 14]);
+    }
+
+    #[test]
+    fn the_order_must_name_exactly_the_visible_items() {
+        let rows: Vec<(i64, ItemId)> = vec![(1, ItemId(1)), (2, ItemId(2)), (3, ItemId(9))];
+        let visible: HashSet<ItemId> = ids(&[1, 2]).into_iter().collect();
+        assert!(reorder_slots(&rows, &visible, &ids(&[2])).is_err());
+        assert!(reorder_slots(&rows, &visible, &ids(&[2, 2])).is_err());
+        // A hidden item cannot be named, even in the right count.
+        assert!(reorder_slots(&rows, &visible, &ids(&[9, 1])).is_err());
+        assert!(reorder_slots(&rows, &visible, &ids(&[2, 1, 9])).is_err());
+    }
 }

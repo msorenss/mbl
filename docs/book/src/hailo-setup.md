@@ -70,7 +70,9 @@ sudo apt install g++
 
 ## 3. Install the models from MBL
 
-Open **Administration → Hardware → AI models for the NPU**. MBL shows the NPU, the HailoRT
+Open **Administration → Hardware → AI models for the NPU**. (The Hailo sections of the
+Hardware page only show when MBL finds a Hailo device; on other servers **Show all** brings
+them back.) MBL shows the NPU, the HailoRT
 version and the models it uses:
 
 - **Qwen2-VL 2B** (3.3 GB): describes the scene in a sentence for the companion and the assistant.

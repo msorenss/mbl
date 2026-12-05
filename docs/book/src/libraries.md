@@ -79,8 +79,18 @@ film's folder, or in a `Trailers` folder inside it. When a folder holds several
 films, a bare `trailer.<ext>` is left alone because MBL cannot tell whose it is.
 Other extras with the same naming (`-featurette`, `-behindthescenes`,
 `-deleted`, `-interview`, `-scene`, `-short`, or folders such as `Featurettes`)
-are kept with their film too, but are not shown yet. Extras are not titles of
-their own: they are not listed in the library or in Continue Watching.
+are kept with their film too and are listed under **Extras** on the film's page,
+grouped as trailers, featurettes, behind the scenes, deleted scenes, interviews,
+scenes, shorts and other extras; each plays in MBL's player. Extras are not titles
+of their own: they are not listed in the library or in Continue Watching.
+
+### Editions
+
+Several files of the same film (a theatrical cut and a director's cut, say) are
+versions of one title. Name each with `{edition-<name>}`, for example
+`Blade Runner (1982) {edition-Final Cut}.mkv`. The version picker on the film's
+page shows the edition name before the resolution, and a film with only one,
+named edition shows it under the title.
 
 ### Local NFO files
 
@@ -202,6 +212,17 @@ out. TMDB's answers are kept for 12 hours.
 library page compare with TMDB, see
 [Music, Photos & Media Breadth](media-breadth.md#missing-episodes-movies-and-storage).
 
+## Collections and playlists
+
+**Collections** (made by admins, seen by everyone who may see their titles) and
+**playlists** (your own, optionally shared) are under **Collections & playlists**.
+**▶ Play all** plays a list in its order and goes on through it; **Add all to queue**
+and **+ Queue** on a row add to what is playing. Shows, seasons and albums in a list
+are links only, not queued. The owner of a playlist, and admins for collections,
+change the order with the **↑**/**↓** arrows once every item is loaded. Titles a
+viewer may not see (another library or a higher age rating) are not shown to them
+and keep their place when they reorder the rest.
+
 ## Deleting media to free space
 
 An administrator can delete a film, a show, a season or an episode from disk with
@@ -222,5 +243,8 @@ and how many entries leave the library. Nothing is deleted until you press
   followed. Titles on a storage node and DVR recordings (deleted under Live TV)
   cannot be deleted here.
 
-If Sonarr or Radarr manages the title, stop monitoring it there first, or it will
-be downloaded again.
+When Radarr or Sonarr has the title (matched by TMDB or TVDB id), the dialog
+offers to stop monitoring it there too: the film, the whole show, only that season
+or only that episode. If the service does not answer, nothing is deleted. A title
+the service does not know is deleted as usual; stop monitoring it there yourself
+if another download service manages it.

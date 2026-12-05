@@ -75,7 +75,7 @@ impl SessionManagerConfig {
             segment_wait_timeout: DEFAULT_SEGMENT_WAIT_TIMEOUT,
             temp_quota_bytes: 4096 * 1024 * 1024,
             quota_active_grace: Duration::from_secs(60),
-            caps: FfmpegCaps::default(),
+            caps: FfmpegCaps::for_profile(profile),
         }
     }
 }

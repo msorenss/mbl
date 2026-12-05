@@ -379,6 +379,63 @@ pub async fn get_playlist_item_ids(db: &Db, playlist_id: PlaylistId) -> Result<V
     Ok(rows.into_iter().map(|r| ItemId(r.get("item_id"))).collect())
 }
 
+/// A playlist's rows in order as `(row id, item)`; an item can be in a playlist more than once.
+pub async fn playlist_rows(db: &Db, playlist_id: PlaylistId) -> Result<Vec<(i64, ItemId)>> {
+    let rows = sqlx::query(
+        "SELECT id, item_id FROM playlist_items WHERE playlist_id = ? ORDER BY sort_order ASC, id ASC",
+    )
+    .bind(playlist_id.0)
+    .fetch_all(&db.read)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.get("id"), ItemId(r.get("item_id")))).collect())
+}
+
+/// Number the collection's items 1, 2, … in the order given (items not given keep theirs).
+pub async fn set_collection_order(
+    db: &Db,
+    collection_id: CollectionId,
+    items: &[ItemId],
+) -> Result<()> {
+    let mut tx = db.write.begin().await?;
+    for (position, item) in items.iter().enumerate() {
+        sqlx::query(
+            "UPDATE collection_items SET sort_order = ? WHERE collection_id = ? AND item_id = ?",
+        )
+        .bind(position as i64 + 1)
+        .bind(collection_id.0)
+        .bind(item.0)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("UPDATE collections SET updated_at = ? WHERE id = ?")
+        .bind(now_ms())
+        .bind(collection_id.0)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Number the playlist's rows 1, 2, … in the order given by row id.
+pub async fn set_playlist_order(db: &Db, playlist_id: PlaylistId, rows: &[i64]) -> Result<()> {
+    let mut tx = db.write.begin().await?;
+    for (position, row) in rows.iter().enumerate() {
+        sqlx::query("UPDATE playlist_items SET sort_order = ? WHERE playlist_id = ? AND id = ?")
+            .bind(position as i64 + 1)
+            .bind(playlist_id.0)
+            .bind(row)
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::query("UPDATE playlists SET updated_at = ? WHERE id = ?")
+        .bind(now_ms())
+        .bind(playlist_id.0)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 // -----------------------------------------------------------------------------
 // 3. Metadata Field Locking (M7.7)
 // -----------------------------------------------------------------------------

@@ -11,6 +11,12 @@ MBL features the modular `mbl-hwaccel` hardware probing engine, dynamically disc
 | **Raspberry Pi 5** | V4L2 M2M (H.264, HEVC) | DRM / Software x264 | DRM tonemap | Kernel 6.6+ default V4L2 drivers |
 | **Windows** | D3D11VA, QSV, NVDEC, AMF | NVENC, QSV, AMF | Direct3D 11 Video Process | Vendor GPU drivers |
 
+On a Raspberry Pi (and other ARM boards) every re-encode is x264 on the CPU, as the
+Pi 5 has no video encoder. MBL uses the `superfast` preset with CRF 23 there instead
+of `veryfast` with CRF 21: measured on a Pi 5 with Frigate running, it encodes 1080p
+scaled to 1280 px at 1.08× real time instead of 0.91×, at the same picture quality
+(PSNR) and about 12 % more bits. Other machines keep `veryfast`.
+
 ## Hardware Capabilities Self-Test
 
 MBL includes an automated self-test framework executing real micro-transcode tests on device nodes:

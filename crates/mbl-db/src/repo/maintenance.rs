@@ -260,3 +260,41 @@ pub async fn item_head(db: &Db, id: i64) -> Result<Option<(String, String, i64, 
         .fetch_optional(&db.read)
         .await?)
 }
+
+/// What a download service needs to find an item: its kind, its own and its show's TMDB/TVDB
+/// ids, and season and episode numbers.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArrIdentity {
+    pub kind: String,
+    pub tmdb: Option<i64>,
+    pub tvdb: Option<i64>,
+    pub season: Option<i64>,
+    pub episode: Option<i64>,
+}
+
+pub async fn arr_identity(db: &Db, id: i64) -> Result<Option<ArrIdentity>> {
+    let row = sqlx::query(
+        "SELECT i.kind, i.idx, i.parent_idx, i.tmdb_id, i.tvdb_id, p.idx AS p_idx, \
+                p.tmdb_id AS p_tmdb, p.tvdb_id AS p_tvdb, g.tmdb_id AS g_tmdb, g.tvdb_id AS g_tvdb \
+         FROM media_items i LEFT JOIN media_items p ON p.id = i.parent_id \
+         LEFT JOIN media_items g ON g.id = p.parent_id WHERE i.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&db.read)
+    .await?;
+    Ok(row.map(|r| {
+        let kind: String = r.get("kind");
+        let idx: Option<i64> = r.get("idx");
+        let (tmdb, tvdb, season, episode) = match kind.as_str() {
+            "season" => (r.get("p_tmdb"), r.get("p_tvdb"), idx, None),
+            "episode" => (
+                r.get("g_tmdb"),
+                r.get("g_tvdb"),
+                r.get::<Option<i64>, _>("parent_idx").or(r.get("p_idx")),
+                idx,
+            ),
+            _ => (r.get("tmdb_id"), r.get("tvdb_id"), None, None),
+        };
+        ArrIdentity { kind, tmdb, tvdb, season, episode }
+    }))
+}

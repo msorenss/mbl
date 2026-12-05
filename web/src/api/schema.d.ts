@@ -552,6 +552,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reorder_collection_items"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companion/receiver/{id}/reactions": {
         parameters: {
             query?: never;
@@ -2829,6 +2845,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playlists/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reorder_playlist_items"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugin-host/catalog": {
         parameters: {
             query?: never;
@@ -4763,6 +4795,14 @@ export interface components {
             service: components["schemas"]["ArrKind"];
             url: string;
         };
+        /** @description The title in the download service, which stops monitoring it when MBL deletes it. */
+        ArrMonitored: {
+            /** @description What stops being monitored: `movie`, `show`, `season` or `episode`. */
+            scope: string;
+            service: components["schemas"]["ArrKind"];
+            /** @description The title's name in the service. */
+            title: string;
+        };
         ArrOption: {
             /** Format: int64 */
             id: number;
@@ -5259,6 +5299,7 @@ export interface components {
             blocked?: string | null;
             /** Format: int64 */
             bytes: number;
+            downloadService?: components["schemas"]["ArrMonitored"] | null;
             /** Format: int64 */
             fileCount: number;
             /** @description Files removed, at most 200 of them listed. */
@@ -5282,6 +5323,8 @@ export interface components {
             files: number;
             /** Format: int64 */
             items: number;
+            /** @description Radarr or Sonarr stopped monitoring the title. */
+            unmonitored: boolean;
         };
         /** @description Full capability description of a playback client (Appendix A.7). */
         DeviceProfile: {
@@ -5397,6 +5440,11 @@ export interface components {
              * @description Downloads left today, when OpenSubtitles says.
              */
             remaining?: number | null;
+            /**
+             * @description MBL is moving the cues to where people speak in the background; the file is rewritten
+             *     only when that clearly fits better.
+             */
+            retiming: boolean;
             /**
              * Format: int32
              * @description Track index to choose in the player.
@@ -7500,6 +7548,11 @@ export interface components {
             tailscale?: components["schemas"]["TailscaleStatus"] | null;
             /** Format: int64 */
             wanUploadLimitMbps: number;
+        };
+        /** @description A new order for the items of a collection or playlist, as the caller sees them. */
+        ReorderItemsRequest: {
+            /** @description Every item the caller sees, once per time it is in the list, in the new order. */
+            itemIds: components["schemas"]["ItemId"][];
         };
         /** Format: int64 */
         RequestId: number;
@@ -9851,6 +9904,52 @@ export interface operations {
             };
         };
     };
+    reorder_collection_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Collection ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Items put in the new order (admins); items the caller cannot see keep their places */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Collection not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order does not list exactly the items in the list */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     receiver_reactions: {
         parameters: {
             query: {
@@ -11144,7 +11243,13 @@ export interface operations {
     };
     delete_item: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Also stop Radarr/Sonarr monitoring the title (when they have it), so it is not
+                 *     downloaded again. If that fails, nothing is deleted.
+                 */
+                unmonitor?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Film, show, season or episode */
@@ -11176,6 +11281,13 @@ export interface operations {
             };
             /** @description Cannot be deleted, or a file could not be removed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Radarr/Sonarr did not stop monitoring; nothing was deleted */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15599,6 +15711,52 @@ export interface operations {
         responses: {
             /** @description Item removed from playlist */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reorder_playlist_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Items put in the new order (its owner or an admin); items the caller cannot see keep their places */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Playlist not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The order does not list exactly the items in the list */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

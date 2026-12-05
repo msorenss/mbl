@@ -1367,3 +1367,23 @@ async fn resume_with_copied_video_keeps_audio_and_video_starting_together() {
     assert!((video - 8.0).abs() < 0.05, "video should start at the keyframe, got {video}");
     assert!((audio - video).abs() < 0.1, "audio starts at {audio}, video at {video}");
 }
+
+#[test]
+fn arm_boards_encode_with_a_faster_preset_and_others_keep_veryfast() {
+    use mbl_platform::PlatformProfile;
+    use mbl_transcode::SessionManagerConfig;
+    for profile in [PlatformProfile::Pi5, PlatformProfile::Pi4, PlatformProfile::GenericArm] {
+        let caps = FfmpegCaps::for_profile(profile);
+        assert_eq!((caps.preset.as_str(), caps.crf), ("superfast", 23), "{profile:?}");
+    }
+    for profile in [PlatformProfile::X86Nvidia, PlatformProfile::X86Intel, PlatformProfile::Generic]
+    {
+        assert_eq!(FfmpegCaps::for_profile(profile), FfmpegCaps::default(), "{profile:?}");
+    }
+    let config = SessionManagerConfig::new(
+        "ffmpeg".into(),
+        Utf8PathBuf::from("/tmp/mbl-test"),
+        PlatformProfile::Pi5,
+    );
+    assert_eq!(config.caps.preset, "superfast");
+}

@@ -42,11 +42,13 @@ export default function DeleteMedia(props: {
   const [plan, setPlan] = createSignal<Plan | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
+  const [unmonitor, setUnmonitor] = createSignal(true);
 
   const openDialog = async () => {
     setOpen(true);
     setPlan(null);
     setError("");
+    setUnmonitor(true);
     const res = await client.GET("/api/v1/items/{id}/deletion", {
       params: { path: { id: props.itemId } },
     });
@@ -59,7 +61,10 @@ export default function DeleteMedia(props: {
     setError("");
     try {
       const res = await client.DELETE("/api/v1/items/{id}", {
-        params: { path: { id: props.itemId } },
+        params: {
+          path: { id: props.itemId },
+          query: { unmonitor: !!plan()?.downloadService && unmonitor() },
+        },
       });
       if (res.data) {
         setOpen(false);
@@ -114,10 +119,34 @@ export default function DeleteMedia(props: {
                     <li>{`…and ${more()} more.`}</li>
                   </Show>
                 </ul>
-                <div style={{ color: "var(--text-muted)", "font-size": "13px" }}>
-                  If Sonarr or Radarr manages this title, stop monitoring it there first, or it will
-                  be downloaded again.
-                </div>
+                <Show
+                  when={p().downloadService}
+                  fallback={
+                    <div style={{ color: "var(--text-muted)", "font-size": "13px" }}>
+                      If Sonarr or Radarr manages this title, stop monitoring it there first, or it
+                      will be downloaded again.
+                    </div>
+                  }
+                >
+                  {(arr) => (
+                    <label style={{ display: "flex", gap: "8px", "align-items": "flex-start" }}>
+                      <input
+                        type="checkbox"
+                        checked={unmonitor()}
+                        onChange={(e) => setUnmonitor(e.currentTarget.checked)}
+                      />
+                      <span>
+                        {arr().scope === "movie"
+                          ? "Also stop monitoring the film in Radarr, so it is not downloaded again."
+                          : arr().scope === "show"
+                            ? "Also stop monitoring the show in Sonarr, so it is not downloaded again."
+                            : arr().scope === "season"
+                              ? "Also stop monitoring this season in Sonarr, so it is not downloaded again."
+                              : "Also stop monitoring this episode in Sonarr, so it is not downloaded again."}
+                      </span>
+                    </label>
+                  )}
+                </Show>
                 <div style={{ "font-weight": "600" }}>This cannot be undone.</div>
               </Show>
             )}

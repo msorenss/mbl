@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Deleting stops Sonarr/Radarr too.** When Radarr or Sonarr has the title you delete, the dialog offers to stop monitoring it there (the film, the show, the season or the episode), so it is not downloaded again. If the service does not answer, nothing is deleted.
+- **Extras and editions on the film's page.** Local featurettes, behind-the-scenes clips, deleted scenes, interviews and other extras are listed under **Extras**, grouped by kind, and play in MBL's player. Editions from `{edition-…}` in the file name show in the version picker and under the title.
+- **Ordered collections and playlists.** Move items up and down (playlist owners; admins for collections), play a whole list as a queue or add items to the queue. Titles a viewer cannot see keep their place. New `PUT /api/v1/collections/{id}/order` and `PUT /api/v1/playlists/{id}/order`.
+- **Downloaded subtitles fit the film.** A subtitle downloaded from OpenSubtitles is matched to where people speak in the video and its file is re-timed when that fits clearly better (a shift or a 25/23.976 fps difference), so it fits everywhere it is played, also on Cast.
+
+### Changed
+- **The Hardware page fits the server.** The Hailo NPU sections (NPU card, NPU models, `.hef` pickers, Hailo-Ollama) only show when the server has a Hailo device; elsewhere, such as on Windows, **Show all** brings them back. Device nodes list only the kinds found.
+- **Faster re-encoding on the Raspberry Pi.** Software encoding on ARM boards uses x264 `superfast` with CRF 23 instead of `veryfast` with CRF 21: on a Pi 5 with Frigate running it keeps up with real time (1.08× instead of 0.91×) at the same picture quality and about 12 % more bits.
+
 ## [1.9.0] - 2026-12-05
 
 ### Added

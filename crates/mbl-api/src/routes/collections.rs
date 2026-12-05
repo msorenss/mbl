@@ -5,7 +5,9 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::{CollectionId, ItemId};
-use mbl_service::{CollectionRow, CreateCollectionRequest, UpdateCollectionRequest};
+use mbl_service::{
+    CollectionRow, CreateCollectionRequest, ReorderItemsRequest, UpdateCollectionRequest,
+};
 
 use crate::error::ApiError;
 use crate::extract::AuthUser;
@@ -19,6 +21,7 @@ pub fn router() -> Router<AppState> {
             get(get_collection).patch(update_collection).delete(delete_collection),
         )
         .route("/api/v1/collections/{id}/items", get(get_collection_items))
+        .route("/api/v1/collections/{id}/order", axum::routing::put(reorder_collection_items))
         .route(
             "/api/v1/collections/{id}/items/{itemId}",
             post(add_item_to_collection).delete(remove_item_from_collection),
@@ -193,5 +196,30 @@ async fn remove_item_from_collection(
     Path((id, item_id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
     state.services.collections.remove_item(&auth.actor, CollectionId(id), ItemId(item_id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/collections/{id}/order",
+    params(
+        ("id" = i64, Path, description = "Collection ID")
+    ),
+    request_body = ReorderItemsRequest,
+    responses(
+        (status = 204, description = "Items put in the new order (admins); items the caller cannot see keep their places"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Collection not found"),
+        (status = 422, description = "The order does not list exactly the items in the list")
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn reorder_collection_items(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<ReorderItemsRequest>,
+) -> Result<StatusCode, ApiError> {
+    state.services.collections.reorder(&auth.actor, CollectionId(id), body).await?;
     Ok(StatusCode::NO_CONTENT)
 }

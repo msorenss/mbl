@@ -77,6 +77,9 @@ pub struct DownloadedSubtitleTrack {
     pub file_name: String,
     /// Downloads left today, when OpenSubtitles says.
     pub remaining: Option<i64>,
+    /// MBL is moving the cues to where people speak in the background; the file is rewritten
+    /// only when that clearly fits better.
+    pub retiming: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -339,12 +342,22 @@ impl SubtitleSearchService {
         )
         .await?;
         tracing::info!(part = part.id.0, stream_index, "subtitle downloaded");
+        // Files from OpenSubtitles are often timed for another release of the film. Matching
+        // them to the speech can mean reading the whole video, so it runs after the answer.
+        let stream = self.stream.clone();
+        let (part_id, saved) = (part.id, target.clone());
+        tokio::spawn(async move {
+            if let Err(error) = stream.retime_subtitle_file(part_id, stream_index, &saved).await {
+                tracing::warn!(%error, part = part_id.0, stream_index, "downloaded subtitles were not re-timed");
+            }
+        });
         Ok(DownloadedSubtitleTrack {
             part_id: part.id,
             stream_index,
             language,
             file_name: target.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned(),
             remaining: file.remaining,
+            retiming: true,
         })
     }
 }

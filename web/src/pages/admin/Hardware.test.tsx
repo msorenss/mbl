@@ -2,7 +2,7 @@ import { render } from "solid-js/web";
 import { describe, expect, it, vi } from "vitest";
 import client from "../../api/client";
 import { ToastProvider } from "../../context/ToastContext";
-import { Hardware } from "./Hardware";
+import { deviceSummary, Hardware, hardwareSections } from "./Hardware";
 
 // The NPU models section has its own test.
 vi.mock("../../components/HailoModels", () => ({ default: () => null }));
@@ -271,5 +271,80 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
     expect(container.querySelector('[data-testid="pick-vlm-hef"]')).toBeTruthy();
     expect(container.querySelector('[data-testid="pick-llm-hef"]')).toBeTruthy();
     expect(container.querySelector('[data-testid="pick-whisper-hef"]')).toBeTruthy();
+  });
+
+  it("hides the Hailo sections on a server without a Hailo device until asked", async () => {
+    const report = {
+      fingerprint: {
+        profile: "x86Nvidia",
+        npuProfile: "none",
+        nvidiaGpus: [{ driverVersion: "610.10" }],
+        drmDevices: [],
+        v4l2Devices: [],
+        hailoDevices: [],
+      },
+      ffmpeg: { binaryHash: "h" },
+      capabilities: [],
+      capacity: { preferredBackend: "nvenc", encodeCodecs: ["h264"], fallbackBackends: [] },
+      recentFailures: [],
+      hailo: { activeCoTenants: [], supportedPipelines: [] },
+    };
+    const get = vi.spyOn(client, "GET").mockImplementation(
+      async (path) =>
+        ({
+          data: path === "/api/v1/hw/report" ? report : undefined,
+          response: new Response(),
+        }) as never,
+    );
+    const container = document.createElement("div");
+    // Solid delegates clicks from the document.
+    document.body.append(container);
+    const dispose = render(
+      () => (
+        <ToastProvider>
+          <Hardware />
+        </ToastProvider>
+      ),
+      container,
+    );
+    try {
+      await vi.waitFor(() => expect(container.querySelector("table")).toBeTruthy());
+      expect(container.querySelector('[data-testid="hw-hailo-card"]')).toBeNull();
+      const note = container.querySelector('[data-testid="hw-hidden-sections"]');
+      expect(note?.textContent).toContain("no Hailo device");
+      expect(container.textContent).toContain("1 NVIDIA");
+      expect(container.textContent).not.toContain("0 DRM");
+      note?.querySelector("button")?.click();
+      await vi.waitFor(() =>
+        expect(container.querySelector('[data-testid="hw-hailo-card"]')).toBeTruthy(),
+      );
+    } finally {
+      dispose();
+      container.remove();
+      get.mockRestore();
+    }
+  });
+
+  it("decides sections from the devices, not the operating system", () => {
+    const base = {
+      fingerprint: {
+        npuProfile: "none",
+        drmDevices: [],
+        v4l2Devices: [],
+        nvidiaGpus: [],
+        hailoDevices: [],
+      },
+    };
+    const withHailo = {
+      fingerprint: { ...base.fingerprint, profile: "x86Intel", hailoDevices: [{}] },
+    };
+    expect(hardwareSections(base as never).hailo).toBe(false);
+    expect(hardwareSections(withHailo as never).hailo).toBe(true);
+    expect(
+      hardwareSections({ fingerprint: { ...base.fingerprint, npuProfile: "hailo8" } } as never)
+        .hailo,
+    ).toBe(true);
+    expect(deviceSummary(base as never)).toBe("None");
+    expect(deviceSummary(withHailo as never)).toBe("1 Hailo");
   });
 });

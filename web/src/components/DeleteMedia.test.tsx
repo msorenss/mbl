@@ -33,7 +33,7 @@ it("shows what goes and deletes only after Delete is pressed", async () => {
     response: new Response(),
   } as never);
   const del = vi.spyOn(client, "DELETE").mockResolvedValue({
-    data: { items: 5, files: 5, bytes: 3 * 1024 ** 3 },
+    data: { items: 5, files: 5, bytes: 3 * 1024 ** 3, unmonitored: false },
     response: new Response(),
   } as never);
   const onDeleted = vi.fn();
@@ -52,9 +52,14 @@ it("shows what goes and deletes only after Delete is pressed", async () => {
 
   button("Delete")?.click();
   await tick();
-  expect(del).toHaveBeenCalledWith("/api/v1/items/{id}", { params: { path: { id: 7 } } });
+  expect(del).toHaveBeenCalledWith("/api/v1/items/{id}", {
+    params: { path: { id: 7 }, query: { unmonitor: false } },
+  });
   // More entries went than planned: the show and season were left empty.
-  expect(onDeleted).toHaveBeenCalledWith({ items: 5, files: 5, bytes: 3 * 1024 ** 3 }, true);
+  expect(onDeleted).toHaveBeenCalledWith(
+    { items: 5, files: 5, bytes: 3 * 1024 ** 3, unmonitored: false },
+    true,
+  );
 });
 
 it("explains a refusal and offers no Delete", async () => {
@@ -72,4 +77,29 @@ it("explains a refusal and offers no Delete", async () => {
   expect(document.body.textContent).toContain("storage node");
   expect(button("Delete")?.disabled).toBe(true);
   expect(del).not.toHaveBeenCalled();
+});
+
+it("offers to stop Sonarr monitoring the season and sends the choice", async () => {
+  vi.spyOn(client, "GET").mockResolvedValue({
+    data: { ...plan(), downloadService: { service: "sonarr", title: "Dark", scope: "season" } },
+    response: new Response(),
+  } as never);
+  const del = vi.spyOn(client, "DELETE").mockResolvedValue({
+    data: { items: 3, files: 5, bytes: 10, unmonitored: true },
+    response: new Response(),
+  } as never);
+  dispose = render(
+    () => createComponent(DeleteMedia, { itemId: 7, title: "Season 2", onDeleted: vi.fn() }),
+    document.body,
+  );
+  button("Delete…")?.click();
+  await tick();
+  expect(document.body.textContent).toContain("Also stop monitoring this season in Sonarr");
+  const box = document.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  expect(box?.checked).toBe(true);
+  button("Delete")?.click();
+  await tick();
+  expect(del).toHaveBeenCalledWith("/api/v1/items/{id}", {
+    params: { path: { id: 7 }, query: { unmonitor: true } },
+  });
 });

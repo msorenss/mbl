@@ -319,9 +319,10 @@ pub async fn extract_embedded_vtt(
     Ok(written)
 }
 
-/// Milliseconds from a WebVTT timestamp (`hh:mm:ss.mmm` or `mm:ss.mmm`).
+/// Milliseconds from a WebVTT timestamp (`hh:mm:ss.mmm` or `mm:ss.mmm`) or an SRT one
+/// (`hh:mm:ss,mmm`).
 fn vtt_time(text: &str) -> Option<i64> {
-    let (clock, millis) = text.trim().split_once('.')?;
+    let (clock, millis) = text.trim().split_once(['.', ','])?;
     let parts: Vec<i64> = clock.split(':').map(|p| p.parse().ok()).collect::<Option<_>>()?;
     let seconds = match parts.as_slice() {
         [h, m, s] => h * 3600 + m * 60 + s,
@@ -331,12 +332,18 @@ fn vtt_time(text: &str) -> Option<i64> {
     Some(seconds * 1000 + millis.get(..3)?.parse::<i64>().ok()?)
 }
 
-fn format_vtt_time(ms: i64) -> String {
+fn format_time(ms: i64, separator: char) -> String {
     let ms = ms.max(0);
-    format!("{:02}:{:02}:{:02}.{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+    format!(
+        "{:02}:{:02}:{:02}{separator}{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    )
 }
 
-/// The (start, end) of every cue in a WebVTT file, in milliseconds.
+/// The (start, end) of every cue in a WebVTT or SRT file, in milliseconds.
 pub fn vtt_cues(vtt: &str) -> Vec<(i64, i64)> {
     vtt.lines()
         .filter_map(|line| {
@@ -350,14 +357,26 @@ pub fn vtt_cues(vtt: &str) -> Vec<(i64, i64)> {
 /// The WebVTT file with every cue's times passed through `shift`; cue settings after the end
 /// time and everything else are kept as they are.
 pub fn shift_vtt(vtt: &str, shift: impl Fn(i64) -> i64) -> String {
+    shift_times(vtt, shift, '.')
+}
+
+/// The SRT file with every cue's times passed through `shift` (as [`shift_vtt`]).
+pub fn shift_srt(srt: &str, shift: impl Fn(i64) -> i64) -> String {
+    shift_times(srt, shift, ',')
+}
+
+fn shift_times(vtt: &str, shift: impl Fn(i64) -> i64, separator: char) -> String {
     let mut out = String::with_capacity(vtt.len());
     for line in vtt.lines() {
         let shifted = line.split_once("-->").and_then(|(start, rest)| {
             let rest = rest.trim_start();
             let (end, settings) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
             let (start, end) = (vtt_time(start)?, vtt_time(end)?);
-            let mut line =
-                format!("{} --> {}", format_vtt_time(shift(start)), format_vtt_time(shift(end)));
+            let mut line = format!(
+                "{} --> {}",
+                format_time(shift(start), separator),
+                format_time(shift(end), separator)
+            );
             if !settings.trim().is_empty() {
                 line.push(' ');
                 line.push_str(settings.trim());
@@ -399,6 +418,16 @@ mod tests {
             shifted,
             "WEBVTT\n\n00:00:00.000 --> 00:00:01.000 align:start\nHello\n\n01:00:00.250 --> 01:00:02.000\nBye\n"
         );
+    }
+
+    #[test]
+    fn srt_cues_are_read_and_shifted_with_commas() {
+        let srt = "1\n00:00:04,500 --> 00:00:06,000\nHi\n\n2\n00:01:00,000 --> 00:01:01,250\nYo\n";
+        assert_eq!(vtt_cues(srt), vec![(4_500, 6_000), (60_000, 61_250)]);
+        let shifted = shift_srt(srt, |ms| ms - 2_000);
+        assert!(shifted.contains("00:00:02,500 --> 00:00:04,000"), "{shifted}");
+        assert!(shifted.contains("00:00:58,000 --> 00:00:59,250"), "{shifted}");
+        assert!(shifted.contains("\nHi\n"));
     }
 
     #[test]

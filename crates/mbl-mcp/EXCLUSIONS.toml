@@ -642,3 +642,11 @@ reason = "Sync runs hourly on its own; the person can start it on the Account pa
 [[exclusions]]
 path = "/api/v1/items/{id}/deletion"
 reason = "Deleting media files from disk is irreversible and stays with an admin in the web app, after a preview they confirm themselves."
+
+[[exclusions]]
+path = "/api/v1/collections/{id}/order"
+reason = "Reordering a collection is a drag-and-drop edit in the web app; agents add and remove items with add_to_collection."
+
+[[exclusions]]
+path = "/api/v1/playlists/{id}/order"
+reason = "Reordering a playlist is an edit by its owner in the web app; agents add items with add_to_playlist."

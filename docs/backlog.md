@@ -70,17 +70,13 @@ lacks next to the Pi:
 
 ## 4. Library and metadata
 
-- **[build]** Full editions and extras on the title page.
-- **[build]** Collections and playlists: ordering, smart filters, queueing.
-- **[build]** Deleting media: optionally also unmonitor or delete the title in Sonarr/Radarr
-  when it is deleted in MBL, so it is not downloaded again.
+- **[build]** Collections and playlists: smart filters (rules that fill a list by themselves).
 - **[build]** IMDb ratings per episode: MDBList's API takes films and shows only, so an
   episode's IMDb rating needs another source (today only an episode NFO's `<ratings>`).
 
 ## 5. Player, subtitles and live TV
 
-- **[build]** Generating subtitles (Whisper) and re-timing a downloaded subtitle
-  automatically.
+- **[build]** Generating subtitles (Whisper).
 - **[build]** X-Ray, sleep guard and clips: web flows (recap and scene search
   have them).
 - **[build]** Virtual channels: library choice and real transitions between titles.
@@ -97,19 +93,6 @@ lacks next to the Pi:
 - **[try]** The assistant against a real cloud provider and real Claude Code;
   Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
 - **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
-- **[build] Faster software encoding on the Pi.** The Pi 5 has no video encoder, so every
-  re-encode is x264 on the CPU, today `veryfast` with CRF 21 everywhere
-  (`mbl-transcode::pipeline`, `EncoderCaps` default). Try a Pi preset for software encoding
-  on ARM: `superfast`/`ultrafast`, shorter lookahead (`rc-lookahead`), possibly
-  `-tune zerolatency`; expected 30–50 % faster at somewhat lower quality per bit. Measure
-  speed (×real time, time to first segment) and quality (PSNR/VMAF) on the same clips as the
-  HDR10 work, with Frigate running, before choosing.
-- **[build] Hardware page by platform.** The page shows the Hailo cards (NPU, models,
-  `.hef` pickers, Hailo-Ollama) to everyone, also on Windows where they never apply. Show
-  sections by what the server actually has, from the hardware report: Hailo only with a
-  Hailo device; GPU encoders, driver/FFmpeg versions and tone mapping first on Windows and
-  x86; temperature, voltage, V4L2/DRM and the Pi encoding limits on the Pi. One page, not one
-  per OS (a Linux PC can have a Hailo card too); hidden sections reachable under "Show all".
 - **[build]** `mbl-tv` has no finished interface.
 - **[build] Remote control of a web client from the Android app.** The server side
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
@@ -132,7 +115,16 @@ lacks next to the Pi:
 - **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
   Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
 
-## Done since 1.8.0
+## Done since 1.9.0
+
+- Deleting a title can also stop Radarr/Sonarr monitoring it (film, show, season, episode).
+- Extras grouped on the film's page and edition names in the version picker.
+- Downloaded subtitles are re-timed to the speech automatically.
+- The Hardware page hides the Hailo sections on servers without a Hailo device.
+- Collections and playlists: ordering and playing them as a queue.
+- Faster x264 on the Pi (`superfast`, CRF 23; measured).
+
+## Done in 1.9.0
 
 - Episode level: pictures (still, frame, show backdrop), overview, air date, runtime,
   TMDB and personal ratings in the episode list and on the episode page (for 1.9.0).

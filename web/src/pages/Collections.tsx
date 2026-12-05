@@ -4,12 +4,33 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import { Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { type PlayRequest, usePlayer } from "../context/PlayerContext";
 
 type Entry = { id: number; name: string; itemCount: number; userId?: number; isPublic?: boolean };
 type Item = components["schemas"]["ItemDetail"];
 type Hit = components["schemas"]["ItemSummary"];
+
+/** Kinds that are containers rather than something to play. */
+const NOT_PLAYABLE = new Set(["show", "season", "album", "artist", "photo", "collection"]);
+
+/** A playable entry as something for the player's queue. */
+export function playRequest(item: Item): PlayRequest | null {
+  if (NOT_PLAYABLE.has(item.kind)) return null;
+  return { itemId: item.id, initialStartMs: 0, title: item.title };
+}
+
+/** `list` with the entry at `index` moved one step `by` (-1 up, +1 down). */
+export function moved<T>(list: T[], index: number, by: -1 | 1): T[] {
+  const target = index + by;
+  if (target < 0 || target >= list.length) return list;
+  const next = [...list];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
 export default function Collections() {
   const { user } = useAuth();
+  const player = usePlayer();
   // `?open=<id>` opens a collection, e.g. from a title page.
   const [params] = useSearchParams();
   let opened = false;
@@ -175,6 +196,23 @@ export default function Collections() {
       await showEntry(entry);
       await loadList();
     });
+  const queueable = () => items().flatMap((item) => playRequest(item) ?? []);
+  /** Move an entry up or down; the server gets the whole new order. */
+  const move = (index: number, by: -1 | 1) =>
+    run(async () => {
+      const entry = selected();
+      if (!entry) return;
+      const nextIds = moved(ids(), index, by);
+      if (nextIds === ids()) return;
+      const options = { params: { path: { id: entry.id } }, body: { itemIds: nextIds } };
+      const result =
+        kind() === "collections"
+          ? await client.PUT("/api/v1/collections/{id}/order", options)
+          : await client.PUT("/api/v1/playlists/{id}/order", options);
+      if (result.error) throw new Error();
+      setIds(nextIds);
+      setItems((list) => moved(list, index, by));
+    });
   return (
     <div class="mbl-page" style={{ display: "grid", gap: "20px", "max-width": "1000px" }}>
       <div
@@ -238,12 +276,44 @@ export default function Collections() {
       <Show when={selected()}>
         {(entry) => (
           <section class="mbl-card-section">
-            <h2 style={{ margin: "0 0 12px", "font-size": "18px" }}>{entry().name}</h2>
+            <div
+              style={{
+                display: "flex",
+                "align-items": "center",
+                "justify-content": "space-between",
+                "flex-wrap": "wrap",
+                gap: "10px",
+                "margin-bottom": "12px",
+              }}
+            >
+              <h2 style={{ margin: 0, "font-size": "18px" }}>{entry().name}</h2>
+              <Show when={queueable().length > 0}>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <Button size="sm" onClick={() => player.playQueue(queueable())}>
+                    ▶ Play all
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      for (const request of queueable()) player.addToQueue(request);
+                    }}
+                  >
+                    Add all to queue
+                  </Button>
+                </div>
+              </Show>
+            </div>
+            <Show when={editable() && items().length < ids().length && ids().length > 1}>
+              <p style={{ margin: "0 0 8px", color: "var(--text-muted)", "font-size": "13px" }}>
+                Load every item to change the order.
+              </p>
+            </Show>
             <For
               each={items()}
               fallback={<p style={{ color: "var(--text-muted)" }}>No items loaded.</p>}
             >
-              {(item) => (
+              {(item, index) => (
                 <div
                   style={{
                     display: "flex",
@@ -260,16 +330,50 @@ export default function Collections() {
                   >
                     {item.title}
                   </A>
-                  <Show when={editable()}>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={busy()}
-                      onClick={() => membership(item.id, false)}
-                    >
-                      Remove
-                    </Button>
-                  </Show>
+                  <div style={{ display: "flex", gap: "6px", "align-items": "center" }}>
+                    <Show when={playRequest(item)}>
+                      {(request) => (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Add ${item.title} to the queue`}
+                          onClick={() => player.addToQueue(request())}
+                        >
+                          + Queue
+                        </Button>
+                      )}
+                    </Show>
+                    <Show when={editable() && items().length === ids().length && ids().length > 1}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Move ${item.title} up`}
+                        disabled={busy() || index() === 0}
+                        onClick={() => move(index(), -1)}
+                      >
+                        ↑
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Move ${item.title} down`}
+                        disabled={busy() || index() === ids().length - 1}
+                        onClick={() => move(index(), 1)}
+                      >
+                        ↓
+                      </Button>
+                    </Show>
+                    <Show when={editable()}>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={busy()}
+                        onClick={() => membership(item.id, false)}
+                      >
+                        Remove
+                      </Button>
+                    </Show>
+                  </div>
                 </div>
               )}
             </For>

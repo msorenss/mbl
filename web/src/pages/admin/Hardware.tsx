@@ -11,6 +11,33 @@ import { useI18n } from "../../i18n";
 type HwReport = components["schemas"]["HwReport"];
 type SystemHealthReport = components["schemas"]["SystemHealthReport"];
 
+/**
+ * Which platform-specific parts of the page apply to this server. A Windows or x86 PC rarely
+ * has a Hailo card, so its NPU sections are hidden there unless one is found (a Linux PC can
+ * have one too, so this follows the devices, not the operating system).
+ */
+export function hardwareSections(report: HwReport) {
+  return {
+    hailo:
+      report.fingerprint.hailoDevices.length > 0 ||
+      (report.fingerprint.npuProfile ?? "none") !== "none",
+  };
+}
+
+/** The kinds of device nodes found, e.g. "2 DRM, 1 NVIDIA"; kinds with none are left out. */
+export function deviceSummary(report: HwReport): string {
+  const f = report.fingerprint;
+  const parts = [
+    [f.drmDevices.length, "DRM"],
+    [f.v4l2Devices.length, "V4L2"],
+    [f.nvidiaGpus.length, "NVIDIA"],
+    [f.hailoDevices.length, "Hailo"],
+  ]
+    .filter(([count]) => Number(count) > 0)
+    .map(([count, kind]) => `${count} ${kind}`);
+  return parts.length > 0 ? parts.join(", ") : "None";
+}
+
 function nvencDriverWarning(report: HwReport) {
   const failure = report.capabilities.find(
     (cap) =>
@@ -57,6 +84,7 @@ export function Hardware() {
   const { showToast } = useToast();
   const { t } = useI18n();
   const [report, setReport] = createSignal<HwReport | null>(null);
+  const [showAll, setShowAll] = createSignal(false);
   const [sysHealth, setSysHealth] = createSignal<SystemHealthReport | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [testing, setTesting] = createSignal(false);
@@ -378,12 +406,7 @@ export function Hardware() {
                   </div>
                   <div style={{ display: "flex", "justify-content": "space-between" }}>
                     <span style={{ color: "var(--text-secondary)" }}>Device Nodes:</span>
-                    <span>
-                      {rep().fingerprint.drmDevices.length} DRM,{" "}
-                      {rep().fingerprint.v4l2Devices.length} V4L2,{" "}
-                      {rep().fingerprint.nvidiaGpus.length} NVIDIA,{" "}
-                      {rep().fingerprint.hailoDevices.length} Hailo
-                    </span>
+                    <span>{deviceSummary(rep())}</span>
                   </div>
                   <Show when={sysHealth()?.thermal.temperatureC != null}>
                     <div style={{ display: "flex", "justify-content": "space-between" }}>
@@ -494,300 +517,332 @@ export function Hardware() {
               </div>
 
               {/* Hailo NPU & Cooperative Sharing Card */}
-              <div
-                data-testid="hw-hailo-card"
-                style={{
-                  padding: "20px",
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border)",
-                  "border-radius": "var(--radius-md)",
-                }}
-              >
+              <Show when={hardwareSections(rep()).hailo || showAll()}>
                 <div
+                  data-testid="hw-hailo-card"
                   style={{
-                    display: "flex",
-                    "justify-content": "space-between",
-                    "align-items": "center",
-                    "margin-bottom": "14px",
+                    padding: "20px",
+                    background: "var(--bg-surface)",
+                    border: "1px solid var(--border)",
+                    "border-radius": "var(--radius-md)",
                   }}
                 >
-                  <h2 style={{ margin: 0, "font-size": "16px", "font-weight": "700" }}>
-                    Hailo NPU Co-Tenancy
-                  </h2>
-                  <span
+                  <div
                     style={{
-                      padding: "3px 10px",
-                      "border-radius": "12px",
-                      background: "var(--bg-overlay)",
-                      color: "var(--text-secondary)",
-                      "font-size": "12px",
-                      "font-weight": "600",
+                      display: "flex",
+                      "justify-content": "space-between",
+                      "align-items": "center",
+                      "margin-bottom": "14px",
                     }}
                   >
-                    {rep().hailo.sharingMode}
-                  </span>
-                </div>
+                    <h2 style={{ margin: 0, "font-size": "16px", "font-weight": "700" }}>
+                      Hailo NPU Co-Tenancy
+                    </h2>
+                    <span
+                      style={{
+                        padding: "3px 10px",
+                        "border-radius": "12px",
+                        background: "var(--bg-overlay)",
+                        color: "var(--text-secondary)",
+                        "font-size": "12px",
+                        "font-weight": "600",
+                      }}
+                    >
+                      {rep().hailo.sharingMode}
+                    </span>
+                  </div>
 
-                <div
+                  <div
+                    style={{
+                      display: "flex",
+                      "flex-direction": "column",
+                      gap: "8px",
+                      "font-size": "13px",
+                    }}
+                  >
+                    <div style={{ display: "flex", "justify-content": "space-between" }}>
+                      <span style={{ color: "var(--text-secondary)" }}>VDevice Group ID:</span>
+                      <span style={{ "font-family": "var(--font-mono)", "font-size": "12px" }}>
+                        {rep().hailo.vdeviceGroupId}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", "justify-content": "space-between" }}>
+                      <span style={{ color: "var(--text-secondary)" }}>Duty Cycle Budget:</span>
+                      <span style={{ "font-weight": "600" }}>{rep().hailo.dutyCyclePercent}%</span>
+                    </div>
+                    <div style={{ display: "flex", "justify-content": "space-between" }}>
+                      <span style={{ color: "var(--text-secondary)" }}>Active Co-Tenants:</span>
+                      <span>
+                        {rep().hailo.activeCoTenants.length > 0
+                          ? rep().hailo.activeCoTenants.join(", ")
+                          : "None detected"}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", "justify-content": "space-between" }}>
+                      <span style={{ color: "var(--text-secondary)" }}>AI Pipelines:</span>
+                      <span>
+                        {rep().hailo.supportedPipelines.length > 0
+                          ? rep().hailo.supportedPipelines.join(", ")
+                          : "CPU Fallback"}
+                      </span>
+                    </div>
+                    <Show when={rep().hailo.firmwareVersion}>
+                      <div style={{ display: "flex", "justify-content": "space-between" }}>
+                        <span style={{ color: "var(--text-secondary)" }}>HailoRT Firmware:</span>
+                        <span style={{ "font-family": "var(--font-mono)", "font-size": "12px" }}>
+                          v{rep().hailo.firmwareVersion}
+                        </span>
+                      </div>
+                    </Show>
+                    {/* HEF Model rows with file picker buttons */}
+                    <div
+                      style={{
+                        display: "flex",
+                        "justify-content": "space-between",
+                        "align-items": "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span style={{ color: "var(--text-secondary)" }}>Vision HEF Model:</span>
+                      <div
+                        style={{
+                          display: "flex",
+                          "align-items": "center",
+                          gap: "6px",
+                          "min-width": "0",
+                        }}
+                      >
+                        <span
+                          style={{
+                            "font-family": "var(--font-mono)",
+                            "font-size": "12px",
+                            overflow: "hidden",
+                            "text-overflow": "ellipsis",
+                            "white-space": "nowrap",
+                          }}
+                          title={rep().hailo.activeHefModel ?? ""}
+                        >
+                          {rep().hailo.activeHefModel?.split("/").pop() || "None selected"}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="pick-vision-hef"
+                          onClick={() => setPickerSlot("vision")}
+                          style={{
+                            padding: "2px 7px",
+                            "font-size": "11px",
+                            background: "var(--bg-overlay)",
+                            color: "var(--text-primary)",
+                            border: "1px solid var(--border)",
+                            "border-radius": "var(--radius-sm)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          📁 Select .hef
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        "justify-content": "space-between",
+                        "align-items": "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span style={{ color: "var(--text-secondary)" }}>GenAI VLM HEF:</span>
+                      <div
+                        style={{
+                          display: "flex",
+                          "align-items": "center",
+                          gap: "6px",
+                          "min-width": "0",
+                        }}
+                      >
+                        <span
+                          style={{
+                            "font-family": "var(--font-mono)",
+                            "font-size": "12px",
+                            overflow: "hidden",
+                            "text-overflow": "ellipsis",
+                            "white-space": "nowrap",
+                          }}
+                          title={rep().hailo.activeVlmHefModel ?? ""}
+                        >
+                          {rep().hailo.activeVlmHefModel?.split("/").pop() || "None selected"}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="pick-vlm-hef"
+                          onClick={() => setPickerSlot("vlm")}
+                          style={{
+                            padding: "2px 7px",
+                            "font-size": "11px",
+                            background: "var(--bg-overlay)",
+                            color: "var(--text-primary)",
+                            border: "1px solid var(--border)",
+                            "border-radius": "var(--radius-sm)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          📁 Select .hef
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        "justify-content": "space-between",
+                        "align-items": "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span style={{ color: "var(--text-secondary)" }}>GenAI LLM HEF:</span>
+                      <div
+                        style={{
+                          display: "flex",
+                          "align-items": "center",
+                          gap: "6px",
+                          "min-width": "0",
+                        }}
+                      >
+                        <span
+                          style={{
+                            "font-family": "var(--font-mono)",
+                            "font-size": "12px",
+                            overflow: "hidden",
+                            "text-overflow": "ellipsis",
+                            "white-space": "nowrap",
+                          }}
+                          title={rep().hailo.activeLlmHefModel ?? ""}
+                        >
+                          {rep().hailo.activeLlmHefModel?.split("/").pop() || "None selected"}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="pick-llm-hef"
+                          onClick={() => setPickerSlot("llm")}
+                          style={{
+                            padding: "2px 7px",
+                            "font-size": "11px",
+                            background: "var(--bg-overlay)",
+                            color: "var(--text-primary)",
+                            border: "1px solid var(--border)",
+                            "border-radius": "var(--radius-sm)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          📁 Select .hef
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        "justify-content": "space-between",
+                        "align-items": "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <span style={{ color: "var(--text-secondary)" }}>Whisper ASR HEF:</span>
+                      <div
+                        style={{
+                          display: "flex",
+                          "align-items": "center",
+                          gap: "6px",
+                          "min-width": "0",
+                        }}
+                      >
+                        <span
+                          style={{
+                            "font-family": "var(--font-mono)",
+                            "font-size": "12px",
+                            overflow: "hidden",
+                            "text-overflow": "ellipsis",
+                            "white-space": "nowrap",
+                          }}
+                          title={rep().hailo.activeWhisperHefModel ?? ""}
+                        >
+                          {rep().hailo.activeWhisperHefModel?.split("/").pop() || "None selected"}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="pick-whisper-hef"
+                          onClick={() => setPickerSlot("whisper")}
+                          style={{
+                            padding: "2px 7px",
+                            "font-size": "11px",
+                            background: "var(--bg-overlay)",
+                            color: "var(--text-primary)",
+                            border: "1px solid var(--border)",
+                            "border-radius": "var(--radius-sm)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          📁 Select .hef
+                        </button>
+                      </div>
+                    </div>
+                    <Show when={rep().hailo.nncUtilizationPercent != null}>
+                      <div style={{ display: "flex", "justify-content": "space-between" }}>
+                        <span style={{ color: "var(--text-secondary)" }}>NNC Load / Temp:</span>
+                        <span style={{ "font-weight": "600" }}>
+                          {rep().hailo.nncUtilizationPercent?.toFixed(1)}%
+                          {rep().hailo.temperatureC != null
+                            ? ` · ${rep().hailo.temperatureC?.toFixed(1)} °C`
+                            : ""}
+                        </span>
+                      </div>
+                    </Show>
+                    <Show when={rep().hailo.ramUsedMb != null && rep().hailo.ramTotalMb != null}>
+                      <div style={{ display: "flex", "justify-content": "space-between" }}>
+                        <span style={{ color: "var(--text-secondary)" }}>NPU DDR Memory:</span>
+                        <span style={{ "font-family": "var(--font-mono)", "font-size": "12px" }}>
+                          {rep().hailo.ramUsedMb} / {rep().hailo.ramTotalMb} MB
+                        </span>
+                      </div>
+                    </Show>
+                  </div>
+                </div>
+              </Show>
+            </div>
+
+            <Show when={hardwareSections(rep()).hailo || showAll()}>
+              <HailoModels />
+
+              <HailoOllama />
+            </Show>
+
+            <Show when={!hardwareSections(rep()).hailo}>
+              <p
+                data-testid="hw-hidden-sections"
+                style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}
+              >
+                <Show
+                  when={showAll()}
+                  fallback="The Hailo NPU sections are hidden because this server has no Hailo device. "
+                >
+                  This server has no Hailo device, so the Hailo NPU sections do not apply.{" "}
+                </Show>
+                <button
+                  type="button"
+                  onClick={() => setShowAll(!showAll())}
                   style={{
-                    display: "flex",
-                    "flex-direction": "column",
-                    gap: "8px",
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    color: "var(--accent)",
+                    cursor: "pointer",
                     "font-size": "13px",
                   }}
                 >
-                  <div style={{ display: "flex", "justify-content": "space-between" }}>
-                    <span style={{ color: "var(--text-secondary)" }}>VDevice Group ID:</span>
-                    <span style={{ "font-family": "var(--font-mono)", "font-size": "12px" }}>
-                      {rep().hailo.vdeviceGroupId}
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", "justify-content": "space-between" }}>
-                    <span style={{ color: "var(--text-secondary)" }}>Duty Cycle Budget:</span>
-                    <span style={{ "font-weight": "600" }}>{rep().hailo.dutyCyclePercent}%</span>
-                  </div>
-                  <div style={{ display: "flex", "justify-content": "space-between" }}>
-                    <span style={{ color: "var(--text-secondary)" }}>Active Co-Tenants:</span>
-                    <span>
-                      {rep().hailo.activeCoTenants.length > 0
-                        ? rep().hailo.activeCoTenants.join(", ")
-                        : "None detected"}
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", "justify-content": "space-between" }}>
-                    <span style={{ color: "var(--text-secondary)" }}>AI Pipelines:</span>
-                    <span>
-                      {rep().hailo.supportedPipelines.length > 0
-                        ? rep().hailo.supportedPipelines.join(", ")
-                        : "CPU Fallback"}
-                    </span>
-                  </div>
-                  <Show when={rep().hailo.firmwareVersion}>
-                    <div style={{ display: "flex", "justify-content": "space-between" }}>
-                      <span style={{ color: "var(--text-secondary)" }}>HailoRT Firmware:</span>
-                      <span style={{ "font-family": "var(--font-mono)", "font-size": "12px" }}>
-                        v{rep().hailo.firmwareVersion}
-                      </span>
-                    </div>
-                  </Show>
-                  {/* HEF Model rows with file picker buttons */}
-                  <div
-                    style={{
-                      display: "flex",
-                      "justify-content": "space-between",
-                      "align-items": "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <span style={{ color: "var(--text-secondary)" }}>Vision HEF Model:</span>
-                    <div
-                      style={{
-                        display: "flex",
-                        "align-items": "center",
-                        gap: "6px",
-                        "min-width": "0",
-                      }}
-                    >
-                      <span
-                        style={{
-                          "font-family": "var(--font-mono)",
-                          "font-size": "12px",
-                          overflow: "hidden",
-                          "text-overflow": "ellipsis",
-                          "white-space": "nowrap",
-                        }}
-                        title={rep().hailo.activeHefModel ?? ""}
-                      >
-                        {rep().hailo.activeHefModel?.split("/").pop() || "None selected"}
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="pick-vision-hef"
-                        onClick={() => setPickerSlot("vision")}
-                        style={{
-                          padding: "2px 7px",
-                          "font-size": "11px",
-                          background: "var(--bg-overlay)",
-                          color: "var(--text-primary)",
-                          border: "1px solid var(--border)",
-                          "border-radius": "var(--radius-sm)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        📁 Select .hef
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      "justify-content": "space-between",
-                      "align-items": "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <span style={{ color: "var(--text-secondary)" }}>GenAI VLM HEF:</span>
-                    <div
-                      style={{
-                        display: "flex",
-                        "align-items": "center",
-                        gap: "6px",
-                        "min-width": "0",
-                      }}
-                    >
-                      <span
-                        style={{
-                          "font-family": "var(--font-mono)",
-                          "font-size": "12px",
-                          overflow: "hidden",
-                          "text-overflow": "ellipsis",
-                          "white-space": "nowrap",
-                        }}
-                        title={rep().hailo.activeVlmHefModel ?? ""}
-                      >
-                        {rep().hailo.activeVlmHefModel?.split("/").pop() || "None selected"}
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="pick-vlm-hef"
-                        onClick={() => setPickerSlot("vlm")}
-                        style={{
-                          padding: "2px 7px",
-                          "font-size": "11px",
-                          background: "var(--bg-overlay)",
-                          color: "var(--text-primary)",
-                          border: "1px solid var(--border)",
-                          "border-radius": "var(--radius-sm)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        📁 Select .hef
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      "justify-content": "space-between",
-                      "align-items": "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <span style={{ color: "var(--text-secondary)" }}>GenAI LLM HEF:</span>
-                    <div
-                      style={{
-                        display: "flex",
-                        "align-items": "center",
-                        gap: "6px",
-                        "min-width": "0",
-                      }}
-                    >
-                      <span
-                        style={{
-                          "font-family": "var(--font-mono)",
-                          "font-size": "12px",
-                          overflow: "hidden",
-                          "text-overflow": "ellipsis",
-                          "white-space": "nowrap",
-                        }}
-                        title={rep().hailo.activeLlmHefModel ?? ""}
-                      >
-                        {rep().hailo.activeLlmHefModel?.split("/").pop() || "None selected"}
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="pick-llm-hef"
-                        onClick={() => setPickerSlot("llm")}
-                        style={{
-                          padding: "2px 7px",
-                          "font-size": "11px",
-                          background: "var(--bg-overlay)",
-                          color: "var(--text-primary)",
-                          border: "1px solid var(--border)",
-                          "border-radius": "var(--radius-sm)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        📁 Select .hef
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      "justify-content": "space-between",
-                      "align-items": "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <span style={{ color: "var(--text-secondary)" }}>Whisper ASR HEF:</span>
-                    <div
-                      style={{
-                        display: "flex",
-                        "align-items": "center",
-                        gap: "6px",
-                        "min-width": "0",
-                      }}
-                    >
-                      <span
-                        style={{
-                          "font-family": "var(--font-mono)",
-                          "font-size": "12px",
-                          overflow: "hidden",
-                          "text-overflow": "ellipsis",
-                          "white-space": "nowrap",
-                        }}
-                        title={rep().hailo.activeWhisperHefModel ?? ""}
-                      >
-                        {rep().hailo.activeWhisperHefModel?.split("/").pop() || "None selected"}
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="pick-whisper-hef"
-                        onClick={() => setPickerSlot("whisper")}
-                        style={{
-                          padding: "2px 7px",
-                          "font-size": "11px",
-                          background: "var(--bg-overlay)",
-                          color: "var(--text-primary)",
-                          border: "1px solid var(--border)",
-                          "border-radius": "var(--radius-sm)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        📁 Select .hef
-                      </button>
-                    </div>
-                  </div>
-                  <Show when={rep().hailo.nncUtilizationPercent != null}>
-                    <div style={{ display: "flex", "justify-content": "space-between" }}>
-                      <span style={{ color: "var(--text-secondary)" }}>NNC Load / Temp:</span>
-                      <span style={{ "font-weight": "600" }}>
-                        {rep().hailo.nncUtilizationPercent?.toFixed(1)}%
-                        {rep().hailo.temperatureC != null
-                          ? ` · ${rep().hailo.temperatureC?.toFixed(1)} °C`
-                          : ""}
-                      </span>
-                    </div>
-                  </Show>
-                  <Show when={rep().hailo.ramUsedMb != null && rep().hailo.ramTotalMb != null}>
-                    <div style={{ display: "flex", "justify-content": "space-between" }}>
-                      <span style={{ color: "var(--text-secondary)" }}>NPU DDR Memory:</span>
-                      <span style={{ "font-family": "var(--font-mono)", "font-size": "12px" }}>
-                        {rep().hailo.ramUsedMb} / {rep().hailo.ramTotalMb} MB
-                      </span>
-                    </div>
-                  </Show>
-                </div>
-              </div>
-            </div>
-
-            <HailoModels />
-
-            <HailoOllama />
+                  {showAll() ? "Hide them" : "Show all"}
+                </button>
+              </p>
+            </Show>
 
             <ServerVoices />
 

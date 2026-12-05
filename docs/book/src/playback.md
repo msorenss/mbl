@@ -147,6 +147,15 @@ episode, anything else by name. The MBL service must be allowed to write in the
 media folder; otherwise the error names the folder. Managed profiles cannot
 download.
 
+A downloaded subtitle is often timed for another release of the film (a few
+seconds early or late, or for 25 instead of 23.976 frames per second). After the
+download MBL compares its cues with where people speak in the video and, when
+that fits clearly better, moves the cues and writes the `.srt` file back in place
+(within 30 seconds either way). A well-timed file is left as it is. For a video
+whose speech has not been mapped yet this reads the whole file once, which can
+take a minute or two on a Raspberry Pi; turn the subtitles off and on again
+afterwards to get the new timing.
+
 ## Up next
 
 During the last 30 seconds of an episode (and when it ends) the player shows

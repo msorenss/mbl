@@ -112,7 +112,7 @@ async fn episodes_seasons_and_shows_are_deleted_from_disk_after_a_preview() {
 
     let done = app.call(Method::DELETE, &format!("/api/v1/items/{e1}"), Some(&admin), None).await;
     assert_eq!(done.status, StatusCode::OK, "{}", done.body);
-    assert_eq!(done.body, json!({ "items": 1, "files": 2, "bytes": 101 }));
+    assert_eq!(done.body, json!({ "items": 1, "files": 2, "bytes": 101, "unmonitored": false }));
     assert!(!root.join("Dark/Season 1/Dark S01E01.mkv").exists());
     assert!(root.join("Dark/Season 1/Dark S01E02.mkv").exists());
     assert_eq!(count(&db, e1).await, 0);
@@ -190,4 +190,150 @@ async fn a_whole_show_and_refusals() {
     assert!(!root.join("Dark").exists());
     assert!(root.exists());
     assert_eq!(count(&db, episode).await, 0);
+}
+
+type Puts = std::sync::Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>;
+
+/// A fake Radarr + Sonarr on one address: The Matrix (TMDB 603) refuses changes, Dark (TMDB
+/// 70523) has two seasons and episode S01E01.
+async fn fake_arr() -> (String, Puts) {
+    use axum::routing::{get, put};
+    use axum::{Json, Router};
+    let puts: Puts = std::sync::Arc::default();
+    let record = |path: &'static str, puts: Puts| {
+        move |Json(body): Json<serde_json::Value>| async move {
+            puts.lock().unwrap().push((path.to_owned(), body));
+            StatusCode::ACCEPTED
+        }
+    };
+    let router = Router::new()
+        .route(
+            "/api/v3/movie",
+            get(|| async {
+                Json(json!([{ "id": 9, "title": "The Matrix", "tmdbId": 603, "monitored": true }]))
+            }),
+        )
+        .route("/api/v3/movie/9", put(|| async { StatusCode::INTERNAL_SERVER_ERROR }))
+        .route(
+            "/api/v3/series",
+            get(|| async {
+                Json(json!([{ "id": 3, "title": "Dark", "tmdbId": 70523, "monitored": true,
+                    "seasons": [{ "seasonNumber": 1, "monitored": true },
+                                { "seasonNumber": 2, "monitored": true }] }]))
+            }),
+        )
+        .route("/api/v3/series/3", put(record("series", puts.clone())))
+        .route(
+            "/api/v3/episode",
+            get(|| async {
+                Json(json!([{ "id": 30, "seasonNumber": 1, "episodeNumber": 2 },
+                            { "id": 31, "seasonNumber": 1, "episodeNumber": 1 }]))
+            }),
+        )
+        .route("/api/v3/episode/monitor", put(record("episode", puts.clone())));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (format!("http://{addr}"), puts)
+}
+
+#[tokio::test]
+async fn sonarr_and_radarr_stop_monitoring_or_nothing_is_deleted() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let (url, puts) = fake_arr().await;
+    for service in ["radarr", "sonarr"] {
+        let res = app
+            .call(
+                Method::PUT,
+                &format!("/api/v1/requests/arr/{service}"),
+                Some(&admin),
+                Some(json!({ "enabled": false, "url": url, "apiKey": "secret", "rootFolder": "" })),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    }
+    let root_s = app.media_dir("Shows");
+    let lib = app
+        .call(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({ "name": "Shows", "kind": "show", "paths": [root_s] })),
+        )
+        .await;
+    let library = lib.body["id"].as_i64().unwrap();
+    let root = Path::new(&root_s);
+
+    let show = insert(&db, library, "show", None, "Dark").await;
+    let s1 = insert(&db, library, "season", Some(show), "Season 1").await;
+    let s2 = insert(&db, library, "season", Some(show), "Season 2").await;
+    let e1 = insert(&db, library, "episode", Some(s1), "Secrets").await;
+    let e3 = insert(&db, library, "episode", Some(s2), "Beginnings").await;
+    let matrix = insert(&db, library, "movie", None, "The Matrix").await;
+    for (id, idx, parent_idx, tmdb) in [
+        (show, None, None, Some(70523)),
+        (s1, Some(1), None, None),
+        (s2, Some(2), None, None),
+        (e1, Some(1), Some(1), None),
+        (e3, Some(1), Some(2), None),
+        (matrix, None, None, Some(603)),
+    ] {
+        sqlx::query("UPDATE media_items SET idx = ?, parent_idx = ?, tmdb_id = ? WHERE id = ?")
+            .bind(idx)
+            .bind(parent_idx)
+            .bind(tmdb)
+            .bind(id)
+            .execute(&db.write)
+            .await
+            .unwrap();
+    }
+    add_file(&db, e1, &root.join("Dark/Season 1/Dark S01E01.mkv"), 10).await;
+    add_file(&db, e3, &root.join("Dark/Season 2/Dark S02E01.mkv"), 10).await;
+    add_file(&db, matrix, &root.join("The Matrix/The Matrix.mkv"), 10).await;
+
+    let plan =
+        app.call(Method::GET, &format!("/api/v1/items/{e1}/deletion"), Some(&admin), None).await;
+    assert_eq!(
+        plan.body["downloadService"],
+        json!({ "service": "sonarr", "title": "Dark", "scope": "episode" })
+    );
+
+    let done = app
+        .call(Method::DELETE, &format!("/api/v1/items/{e1}?unmonitor=true"), Some(&admin), None)
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    assert_eq!(done.body["unmonitored"], true);
+    assert_eq!(
+        puts.lock().unwrap().last().unwrap(),
+        &("episode".to_owned(), json!({ "episodeIds": [31], "monitored": false }))
+    );
+
+    // A season: only that season stops being monitored, the show stays monitored.
+    let done = app
+        .call(Method::DELETE, &format!("/api/v1/items/{s2}?unmonitor=true"), Some(&admin), None)
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    let (path, series) = puts.lock().unwrap().last().unwrap().clone();
+    assert_eq!(path, "series");
+    assert_eq!(series["monitored"], true);
+    assert_eq!(series["seasons"][0]["monitored"], true);
+    assert_eq!(series["seasons"][1]["monitored"], false);
+
+    // Radarr refuses: nothing is deleted. Without unmonitoring it goes.
+    let plan = app
+        .call(Method::GET, &format!("/api/v1/items/{matrix}/deletion"), Some(&admin), None)
+        .await;
+    assert_eq!(plan.body["downloadService"]["service"], "radarr");
+    let refused = app
+        .call(Method::DELETE, &format!("/api/v1/items/{matrix}?unmonitor=true"), Some(&admin), None)
+        .await;
+    assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE, "{}", refused.body);
+    assert!(root.join("The Matrix/The Matrix.mkv").exists());
+    assert_eq!(count(&db, matrix).await, 1);
+    let done =
+        app.call(Method::DELETE, &format!("/api/v1/items/{matrix}"), Some(&admin), None).await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    assert_eq!(done.body["unmonitored"], false);
+    assert!(!root.join("The Matrix").exists());
 }

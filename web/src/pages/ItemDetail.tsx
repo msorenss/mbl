@@ -12,6 +12,7 @@ import EpisodeRow, {
   withMissing,
   withMissingSeasons,
 } from "../components/EpisodeRow";
+import ExtrasList from "../components/ExtrasList";
 import MetadataEditor from "../components/MetadataEditor";
 import MissingEpisodes from "../components/MissingEpisodes";
 import MyRating from "../components/MyRating";
@@ -519,6 +520,7 @@ export function ItemDetail() {
                   <For each={item()?.versions}>
                     {(version) => (
                       <option value={version.id}>
+                        {version.edition ? `${version.edition} · ` : ""}
                         {version.width ?? ""}×{version.height ?? ""} {version.videoCodec ?? ""}{" "}
                         {version.container ?? ""}
                       </option>
@@ -762,6 +764,15 @@ export function ItemDetail() {
                 )}
               </Show>
             </h1>
+            <Show
+              when={item()?.versions?.length === 1 ? item()?.versions?.[0]?.edition : undefined}
+            >
+              {(edition) => (
+                <div style={{ "margin-bottom": "8px" }}>
+                  <Badge variant="accent">{edition()}</Badge>
+                </div>
+              )}
+            </Show>
 
             <RatingsRow ratings={item()?.ratings ?? []} />
             <Show
@@ -880,6 +891,20 @@ export function ItemDetail() {
             </div>
 
             <Show when={item()}>{(it) => <TitleFacts item={it()} />}</Show>
+
+            <Show when={(item()?.extras ?? []).some((e) => e.kind !== "trailer")}>
+              <ExtrasList
+                extras={item()?.extras ?? []}
+                onPlay={(extra) =>
+                  playItem({
+                    itemId: extra.id,
+                    initialStartMs: 0,
+                    title: extra.title,
+                    subtitle: item()?.title,
+                  })
+                }
+              />
+            </Show>
 
             {/* Stream Pickers before playback (Audio / Subtitles) */}
             <div

@@ -1217,6 +1217,55 @@
         ]
       }
     },
+    "/api/v1/collections/{id}/order": {
+      "put": {
+        "tags": [
+          "collections"
+        ],
+        "operationId": "reorder_collection_items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Collection ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Items put in the new order (admins); items the caller cannot see keep their places"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Collection not found"
+          },
+          "422": {
+            "description": "The order does not list exactly the items in the list"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/companion/receiver/{id}/reactions": {
       "get": {
         "tags": [
@@ -2683,6 +2732,15 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "unmonitor",
+            "in": "query",
+            "description": "Also stop Radarr/Sonarr monitoring the title (when they have it), so it is not\ndownloaded again. If that fails, nothing is deleted.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2699,6 +2757,9 @@
           "404": {},
           "409": {
             "description": "Cannot be deleted, or a file could not be removed"
+          },
+          "503": {
+            "description": "Radarr/Sonarr did not stop monitoring; nothing was deleted"
           }
         },
         "security": [
@@ -7841,6 +7902,55 @@
         ]
       }
     },
+    "/api/v1/playlists/{id}/order": {
+      "put": {
+        "tags": [
+          "playlists"
+        ],
+        "operationId": "reorder_playlist_items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Playlist ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Items put in the new order (its owner or an admin); items the caller cannot see keep their places"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Playlist not found"
+          },
+          "422": {
+            "description": "The order does not list exactly the items in the list"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/plugin-host/catalog": {
       "get": {
         "tags": [
@@ -12840,6 +12950,28 @@
           }
         }
       },
+      "ArrMonitored": {
+        "type": "object",
+        "description": "The title in the download service, which stops monitoring it when MBL deletes it.",
+        "required": [
+          "service",
+          "title",
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "What stops being monitored: `movie`, `show`, `season` or `episode`."
+          },
+          "service": {
+            "$ref": "#/components/schemas/ArrKind"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title's name in the service."
+          }
+        }
+      },
       "ArrOption": {
         "type": "object",
         "required": [
@@ -14595,6 +14727,17 @@
             "type": "integer",
             "format": "int64"
           },
+          "downloadService": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArrMonitored",
+                "description": "Radarr or Sonarr has the title and can stop monitoring it when it is deleted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "fileCount": {
             "type": "integer",
             "format": "int64"
@@ -14635,7 +14778,8 @@
         "required": [
           "items",
           "files",
-          "bytes"
+          "bytes",
+          "unmonitored"
         ],
         "properties": {
           "bytes": {
@@ -14649,6 +14793,10 @@
           "items": {
             "type": "integer",
             "format": "int64"
+          },
+          "unmonitored": {
+            "type": "boolean",
+            "description": "Radarr or Sonarr stopped monitoring the title."
           }
         }
       },
@@ -15027,7 +15175,8 @@
           "partId",
           "streamIndex",
           "language",
-          "fileName"
+          "fileName",
+          "retiming"
         ],
         "properties": {
           "fileName": {
@@ -15046,6 +15195,10 @@
             ],
             "format": "int64",
             "description": "Downloads left today, when OpenSubtitles says."
+          },
+          "retiming": {
+            "type": "boolean",
+            "description": "MBL is moving the cues to where people speak in the background; the file is rewritten\nonly when that clearly fits better."
           },
           "streamIndex": {
             "type": "integer",
@@ -22410,6 +22563,22 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "ReorderItemsRequest": {
+        "type": "object",
+        "description": "A new order for the items of a collection or playlist, as the caller sees them.",
+        "required": [
+          "itemIds"
+        ],
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemId"
+            },
+            "description": "Every item the caller sees, once per time it is in the list, in the new order."
           }
         }
       },
