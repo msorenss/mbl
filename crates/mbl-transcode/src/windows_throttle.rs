@@ -123,8 +123,9 @@ mod tests {
             .unwrap();
 
         let output = &output;
-        let wait_for_output = |previous| async move {
-            tokio::time::timeout(Duration::from_secs(10), async {
+        // PowerShell can take well over 10 s to start on a busy CI runner.
+        let wait_for_output = |previous, secs| async move {
+            tokio::time::timeout(Duration::from_secs(secs), async {
                 loop {
                     if std::fs::metadata(output).is_ok_and(|file| file.len() > previous) {
                         break;
@@ -135,7 +136,7 @@ mod tests {
             .await
             .unwrap();
         };
-        wait_for_output(0).await;
+        wait_for_output(0, 90).await;
         let guard = SuspendedThreads::suspend(child.id().unwrap()).unwrap();
         // An I/O operation already handed to the OS may finish after suspension.
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -143,7 +144,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(250)).await;
         assert_eq!(std::fs::metadata(output).unwrap().len(), paused_len);
         drop(guard);
-        wait_for_output(paused_len).await;
+        wait_for_output(paused_len, 30).await;
         child.kill().await.unwrap();
     }
 }
