@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-05
+
 ### Added
 - **Deleting stops Sonarr/Radarr too.** When Radarr or Sonarr has the title you delete, the dialog offers to stop monitoring it there (the film, the show, the season or the episode), so it is not downloaded again. If the service does not answer, nothing is deleted.
 - **Extras and editions on the film's page.** Local featurettes, behind-the-scenes clips, deleted scenes, interviews and other extras are listed under **Extras**, grouped by kind, and play in MBL's player. Editions from `{edition-…}` in the file name show in the version picker and under the title.

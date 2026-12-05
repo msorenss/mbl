@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.9.0
+Current release: v1.10.0
 
-This release makes episodes look like episodes (pictures, overview, air date and ratings in the season list), shows missing episodes as grey rows, plays local trailer files, and lets administrators delete films, shows, seasons and episodes from disk after a preview of what goes. Maintenance now also removes cache files nothing uses any more. 1.8.0 brought your own ratings and Trakt sync. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release lets deleting a title also stop Sonarr or Radarr from downloading it again, shows a film's extras (featurettes, deleted scenes, interviews) and edition names, moves downloaded subtitles to the speech when they were timed for another release, lets you put collections and playlists in your own order and play or queue them whole, and keeps the Hardware page to the devices the machine has. Raspberry Pi servers re-encode with a faster x264 preset. 1.9.0 brought the episode view, missing episodes, local trailers and deleting media. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 
