@@ -76,6 +76,11 @@ lacks next to the Pi:
 - **[build]** Collections and playlists: ordering, smart filters, queueing.
 - **[build]** Removing orphaned cache files (images, trickplay, subtitles,
   downloads) in the database maintenance.
+- **[build]** Episode level on a par with films and shows: pictures (still,
+  thumbnail, fallback to a frame), full metadata (overview, air date, guest
+  stars, crew, runtime) shown on the episode page and in the episode list, and
+  ratings per episode (TMDB's episode vote, IMDb's episode rating where a
+  source gives it, the personal rating) in the ratings row.
 
 ## 5. Player, subtitles and live TV
 

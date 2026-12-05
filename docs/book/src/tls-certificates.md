@@ -59,6 +59,17 @@ For users with their own public domain name pointed to their home server (via DD
 2. **Custom PEM Import:**
    - Paste any valid PEM-encoded certificate chain and unencrypted private key directly into the settings form.
 
+**Dynamic DNS names that cannot get a certificate.** Before it issues a certificate, Let's
+Encrypt looks up the name's CAA record. If the DNS provider's name servers refuse that query,
+Let's Encrypt stops with "SERVFAIL looking up CAA", whatever your port forwarding looks like.
+TP-Link's `tplinkdns.com` names do this, so they cannot get a Let's Encrypt certificate. Use a
+dynamic DNS service that answers CAA queries (for example DuckDNS or Dynu), your own domain with
+an A record, a Tailscale certificate (Mode 2) or the local CA (Mode 1).
+
+**Windows:** Let's Encrypt reaches MBL on TCP 8081 (forward the router's external port 80 there).
+The MSI opens that port from 1.8.1. Older installs need the firewall rule from the Windows
+installation chapter.
+
 ---
 
 ## Client Compatibility: Chromecast & Local CAs

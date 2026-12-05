@@ -9,13 +9,29 @@ MBL provides an official **WiX-based MSI Installer** (`mbl-<version>-windows-x86
 3. Walk through the interactive wizard:
    - **Destination Folder:** Choose where MBL is installed (defaults to `C:\Program Files\MBL\`, click **Change...** to pick any drive or folder).
    - **Custom Setup & Windows Service:** Choose which components to install:
-     - **MBL Media Server:** Core server binary (`bin\mbl-server.exe`), Start Menu shortcuts, and Windows Firewall rule (TCP port 8420).
+     - **MBL Media Server:** Core server binary (`bin\mbl-server.exe`), Start Menu shortcuts, and Windows Firewall rules: TCP 8420 (web), TCP 8443 (HTTPS), TCP 8081 (Let's Encrypt verification), and UDP 5353 (mDNS discovery) and UDP 1900 (DLNA) on the local subnet.
      - **Windows Background Service (Auto-Start):** Registers and starts `MblServer` as an automatic Windows background service. Uncheck this option if you prefer to start `mbl-server.exe` manually in a console window.
      - **Transcode Worker (`mbl-worker.exe`):** Distributed hardware transcode worker.
      - **Federated Library Node (`mbl-node.exe`):** Remote storage node.
      - **MBL TV 10-foot Client (`mbl-tv.exe`):** an early TV client; its interface is not finished.
 
 FFmpeg (`ffmpeg.exe`, `ffprobe.exe`, GPL-3.0, with its licence and source notice) and `mbl-cli.exe` are installed next to the server.
+
+## Firewall rules for older installs and the ZIP
+
+MSI packages before 1.8.1 only opened TCP 8420, so apps could not find the server by mDNS and
+Let's Encrypt could not reach the verification port. Add the missing rules once from an
+administrator PowerShell:
+
+```powershell
+netsh advfirewall firewall add rule name="MBL Media Server (HTTPS)" dir=in action=allow protocol=TCP localport=8443
+netsh advfirewall firewall add rule name="MBL Media Server (Let's Encrypt verification)" dir=in action=allow protocol=TCP localport=8081
+netsh advfirewall firewall add rule name="MBL Media Server (discovery, mDNS)" dir=in action=allow protocol=UDP localport=5353 remoteip=localsubnet
+netsh advfirewall firewall add rule name="MBL Media Server (DLNA discovery)" dir=in action=allow protocol=UDP localport=1900 remoteip=localsubnet
+```
+
+The ZIP package also needs `localport=8420` for the web interface. If you changed the HTTPS
+port in **Server settings → HTTPS**, use that port instead of 8443.
 
 ## Managing the Windows Service via CLI
 

@@ -67,6 +67,13 @@ impl TrickplayManifest {
     }
 }
 
+/// FFmpeg's last message (`-loglevel error`), shortened, for the server log.
+fn last_line(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no message");
+    line.chars().filter(|c| !c.is_control()).take(300).collect()
+}
+
 /// Sample actual keyframes at 320x180; JPEGs are assembled into sheets after extraction.
 pub fn build_trickplay_ffmpeg_args(input: &Path, out_dir: &Path) -> Vec<OsString> {
     let mut input_arg = OsString::from("file:");
@@ -186,13 +193,16 @@ pub async fn generate_trickplay(
         .args(args)
         .kill_on_drop(true)
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    let status = tokio::time::timeout(Duration::from_secs(600), command.status())
+        .stderr(std::process::Stdio::piped());
+    let output = tokio::time::timeout(Duration::from_secs(600), command.output())
         .await
         .map_err(|_| Error::Unavailable("trickplay generation timed out".into()))?
         .map_err(|_| Error::Unavailable("could not start FFmpeg for trickplay".into()))?;
-    if !status.success() {
-        return Err(Error::Unavailable("FFmpeg could not decode trickplay source".into()));
+    if !output.status.success() {
+        return Err(Error::Unavailable(format!(
+            "FFmpeg could not decode trickplay source: {}",
+            last_line(&output.stderr)
+        )));
     }
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(1);
     let manifest = build_manifest(part_id, duration_ms, elapsed_ms);
@@ -208,8 +218,15 @@ pub async fn generate_trickplay(
             let first = sprite.index * DEFAULT_COLUMNS * DEFAULT_ROWS;
             for local in 0..sprite.tile_count {
                 let path = frames.join(format!("frame_{:06}.jpg", first + local));
+                let index = first + local;
                 let tile = image::open(path)
-                    .map_err(|_| Error::Unavailable("incomplete trickplay frames".into()))?
+                    .map_err(|_| {
+                        Error::Unavailable(format!(
+                            "incomplete trickplay frames: frame {index} of {} missing (is the \
+                             video shorter than the file's duration?)",
+                            manifest.frame_count
+                        ))
+                    })?
                     .to_rgb8();
                 if tile.dimensions() != (DEFAULT_TILE_WIDTH, DEFAULT_TILE_HEIGHT) {
                     return Err(Error::Unavailable("invalid trickplay frame dimensions".into()));

@@ -431,6 +431,16 @@ async fn issue_acme(
 }
 
 fn validation_error(reason: Option<&str>) -> Error {
+    if reason.is_some_and(is_caa_lookup_failure) {
+        let mut message = String::from(
+            "Let's Encrypt could not look up the hostname's CAA record: the DNS provider's name servers refused the query. Port forwarding is not the problem, and Let's Encrypt will not issue a certificate for this name until the provider answers CAA queries. TP-Link's tplinkdns.com has this problem. Use a dynamic DNS service that answers CAA queries (for example DuckDNS or Dynu) or your own domain with an A record, or use a Tailscale certificate or MBL's local CA instead.",
+        );
+        if let Some(reason) = reason {
+            message.push_str(" Reported cause: ");
+            message.extend(reason.chars().filter(|c| !c.is_control()).take(400));
+        }
+        return Error::Unavailable(message);
+    }
     let mut message = String::from(
         "Let's Encrypt could not verify your hostname. Point DNS at your public IP, forward external TCP port 80 to this MBL server on port 8081, allow port 8081 in the server firewall, and check for an incorrect IPv6/AAAA record or CGNAT. Keep forwarding enabled for renewal.",
     );
@@ -441,10 +451,32 @@ fn validation_error(reason: Option<&str>) -> Error {
     Error::Unavailable(message)
 }
 
+/// The CA's CAA lookup failed at the DNS provider (SERVFAIL, NOTIMP, REFUSED), not at MBL.
+fn is_caa_lookup_failure(reason: &str) -> bool {
+    let upper = reason.to_ascii_uppercase();
+    upper.contains("CAA")
+        && ["SERVFAIL", "NOTIMP", "REFUSED", "DNS PROBLEM"].iter().any(|w| upper.contains(w))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use mbl_remote::tls::{generate_local_ca, issue_server_cert};
+
+    #[test]
+    fn caa_failures_get_their_own_explanation() {
+        let reported = "API error: While processing CAA for mbl.tplinkdns.com: DNS problem: SERVFAIL looking up CAA for mbl.tplinkdns.com - the domain's nameservers may be malfunctioning (urn:ietf:params:acme:error:dns)";
+        let Error::Unavailable(text) = validation_error(Some(reported)) else { panic!() };
+        assert!(text.contains("CAA record"));
+        assert!(text.contains("Port forwarding is not the problem"));
+        assert!(text.contains("SERVFAIL looking up CAA"));
+        let Error::Unavailable(text) = validation_error(Some("Connection refused on port 80"))
+        else {
+            panic!()
+        };
+        assert!(text.contains("forward external TCP port 80"));
+        assert!(!is_caa_lookup_failure("Timeout during connect (likely firewall problem)"));
+    }
 
     #[test]
     fn domain_name_validation() {

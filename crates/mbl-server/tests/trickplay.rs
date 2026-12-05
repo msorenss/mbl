@@ -201,3 +201,41 @@ async fn preview_access_checks_rating_library_and_source_root_before_cache_or_ge
         .unwrap();
     assert_eq!(jobs, 0);
 }
+
+#[tokio::test]
+async fn the_library_sweep_does_not_retry_a_broken_file_until_it_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = mbl_server::Config::default();
+    config.paths.data_dir = dir.path().join("data").to_string_lossy().into_owned();
+    config.scanner.watch = false;
+    let server = mbl_server::build(config).await.unwrap();
+    let db = server.db.clone();
+    let services = server.services.clone();
+    let app = TestApp { router: server.router.clone(), dir };
+    let admin = app.setup_admin().await;
+    let seeded = seed_playback_fixtures(&app, &db, &admin).await;
+    let part = PartId(seeded.movie_part_id);
+    let path: String = sqlx::query_scalar("SELECT path FROM media_parts WHERE id=?")
+        .bind(part.0)
+        .fetch_one(&db.read)
+        .await
+        .unwrap();
+    std::fs::write(&path, b"not a video").unwrap();
+    sqlx::query("UPDATE media_parts SET duration_ms=11000 WHERE id=?")
+        .bind(part.0)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    let intelligence = &services.intelligence;
+    // First attempt runs FFmpeg and fails with its reason.
+    let error = intelligence.sweep_trickplay_part(part).await.unwrap_err().to_string();
+    assert!(error.contains("could not decode"), "{error}");
+    // The next sweep skips it; a request for this one part still tries.
+    assert!(intelligence.sweep_trickplay_part(part).await.unwrap().is_none());
+    assert!(intelligence.generate_trickplay_part(part).await.is_err());
+    // A replaced file is tried again, and success clears the failure.
+    make_video(&path, "blue").await;
+    let manifest = intelligence.sweep_trickplay_part(part).await.unwrap().unwrap();
+    assert_eq!(manifest.frame_count, 2);
+    assert!(intelligence.sweep_trickplay_part(part).await.unwrap().is_some());
+}

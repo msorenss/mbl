@@ -478,7 +478,25 @@ impl MediaIntelligenceService {
     }
 
     /// Called only by the background handler; source paths are revalidated against library roots.
+    /// Always tries, also a file that failed before (a request for this one part).
     pub async fn generate_trickplay_part(&self, part_id: PartId) -> Result<TrickplayManifest> {
+        self.build_trickplay(part_id, false)
+            .await?
+            .ok_or_else(|| Error::Unavailable("trickplay was skipped".into()))
+    }
+
+    /// For the library sweep after a scan: a file whose previews failed is not tried again
+    /// until it changes (otherwise every periodic scan decodes the same broken files).
+    /// `Ok(None)` means it was skipped.
+    pub async fn sweep_trickplay_part(&self, part_id: PartId) -> Result<Option<TrickplayManifest>> {
+        self.build_trickplay(part_id, true).await
+    }
+
+    async fn build_trickplay(
+        &self,
+        part_id: PartId,
+        skip_failed: bool,
+    ) -> Result<Option<TrickplayManifest>> {
         let part = self.stream.resolve_part(&Actor::admin(mbl_core::UserId(0)), part_id).await?;
         if part.path.to_str().is_some_and(crate::stream::is_node_path) {
             return Err(Error::Validation(
@@ -487,27 +505,48 @@ impl MediaIntelligenceService {
         }
         let source = TrickplaySource::read(&part.path, part.duration_ms).await?;
         if let Some(cache) = self.cached_trickplay(part_id, &source).await? {
-            return Ok(cache.manifest);
+            return Ok(Some(cache.manifest));
         }
-        let duration_ms =
-            part.duration_ms.and_then(|d| u64::try_from(d).ok()).filter(|d| *d > 0).ok_or_else(
-                || Error::Validation("missing trickplay duration; rescan media".into()),
-            )?;
         let root = self.trickplay_dir(part_id);
+        let failed_marker = root.join(format!("failed-{}", source.revision()));
+        if skip_failed && tokio::fs::try_exists(&failed_marker).await.unwrap_or(false) {
+            return Ok(None);
+        }
         tokio::fs::create_dir_all(&root).await.map_err(Error::internal)?;
+        let remember = |error: Error| {
+            let marker = failed_marker.clone();
+            async move {
+                if let Err(write_error) = tokio::fs::write(&marker, error.to_string()).await {
+                    tracing::debug!(error = %write_error, "trickplay failure could not be recorded");
+                }
+                error
+            }
+        };
+        let Some(duration_ms) =
+            part.duration_ms.and_then(|d| u64::try_from(d).ok()).filter(|d| *d > 0)
+        else {
+            return Err(remember(Error::Validation(
+                "missing trickplay duration; rescan media".into(),
+            ))
+            .await);
+        };
         // One registered trickplay handler runs at a time. HTTP readers only see the published revision.
         let staging = tempfile::Builder::new()
             .prefix(".generating-")
             .tempdir_in(&root)
             .map_err(Error::internal)?;
-        let manifest = generate_trickplay(
+        let manifest = match generate_trickplay(
             self.stream.ffmpeg_bin(),
             part_id,
             &part.path,
             duration_ms,
             staging.path(),
         )
-        .await?;
+        .await
+        {
+            Ok(manifest) => manifest,
+            Err(error) => return Err(remember(error).await),
+        };
         if TrickplaySource::read(&part.path, part.duration_ms).await? != source {
             return Err(Error::Unavailable("trickplay source changed during generation".into()));
         }
@@ -537,7 +576,9 @@ impl MediaIntelligenceService {
         let mut entries = tokio::fs::read_dir(&root).await.map_err(Error::internal)?;
         while let Some(entry) = entries.next_entry().await.map_err(Error::internal)? {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name != current
+            if name.starts_with("failed-") {
+                let _ = tokio::fs::remove_file(entry.path()).await;
+            } else if name != current
                 && name.len() == 16
                 && name.bytes().all(|b| b.is_ascii_hexdigit())
                 && let Err(error) = tokio::fs::remove_dir_all(entry.path()).await
@@ -545,7 +586,7 @@ impl MediaIntelligenceService {
                 tracing::debug!(%error, "obsolete trickplay cache could not be removed");
             }
         }
-        Ok(manifest)
+        Ok(Some(manifest))
     }
 
     /// Only already-published sprites are served; requests never start expensive generation.
@@ -1145,6 +1186,23 @@ struct TrickplayCache {
     source: TrickplaySource,
     manifest: TrickplayManifest,
 }
+/// A short reason code for the diagnostic log, which leaves out free text such as file paths.
+fn trickplay_failure(error: &Error) -> &'static str {
+    let text = error.to_string();
+    if text.contains("timed out") {
+        "timed_out"
+    } else if text.contains("incomplete trickplay frames") {
+        "incomplete_frames"
+    } else if text.contains("could not decode") {
+        "ffmpeg_failed"
+    } else if text.contains("duration") {
+        "no_duration"
+    } else if matches!(error, Error::NotFound) {
+        "file_missing"
+    } else {
+        "other"
+    }
+}
 fn valid_sprite_name(name: &str) -> bool {
     name.len() >= 12
         && name.starts_with("sprite_")
@@ -1365,11 +1423,22 @@ impl JobHandler for TrickplayJobHandler {
                         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                     }
                 } => return Err(mbl_jobs::yield_to_idle()),
-                result = self.intelligence.generate_trickplay_part(*part) => {
+                result = async {
+                    if parts.len() == 1 {
+                        self.intelligence.generate_trickplay_part(*part).await.map(|_| ())
+                    } else {
+                        self.intelligence.sweep_trickplay_part(*part).await.map(|_| ())
+                    }
+                } => {
                     // A broken file must not prevent remaining library parts from being generated.
                     if let Err(error) = result {
                         if parts.len() == 1 { return Err(error); }
-                        tracing::warn!(part_id=%part, error=%error, "trickplay part failed");
+                        tracing::warn!(
+                            part_id = part.0,
+                            failure = trickplay_failure(&error),
+                            %error,
+                            "trickplay part failed (not retried until the file changes)"
+                        );
                     }
                 }
             }

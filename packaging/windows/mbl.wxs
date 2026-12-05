@@ -97,6 +97,34 @@
                                 Protocol="tcp"
                                 Scope="any"
                                 IgnoreFailure="yes" />
+        <!-- HTTPS listener (default port; a changed port needs its own rule) -->
+        <fire:FirewallException Id="MblHttpsFirewallRule"
+                                Name="MBL Media Server (HTTPS)"
+                                Port="8443"
+                                Protocol="tcp"
+                                Scope="any"
+                                IgnoreFailure="yes" />
+        <!-- Let's Encrypt HTTP verification (router forwards external port 80 here) -->
+        <fire:FirewallException Id="MblAcmeFirewallRule"
+                                Name="MBL Media Server (Let's Encrypt verification)"
+                                Port="8081"
+                                Protocol="tcp"
+                                Scope="any"
+                                IgnoreFailure="yes" />
+        <!-- mDNS so apps on the local network can find the server -->
+        <fire:FirewallException Id="MblMdnsFirewallRule"
+                                Name="MBL Media Server (discovery, mDNS)"
+                                Port="5353"
+                                Protocol="udp"
+                                Scope="localSubnet"
+                                IgnoreFailure="yes" />
+        <!-- SSDP for DLNA TVs (only answers while DLNA is turned on) -->
+        <fire:FirewallException Id="MblSsdpFirewallRule"
+                                Name="MBL Media Server (DLNA discovery)"
+                                Port="1900"
+                                Protocol="udp"
+                                Scope="localSubnet"
+                                IgnoreFailure="yes" />
         <!-- Stop before removing files. Starting the service stays outside ServiceControl. -->
         <ServiceControl Id="MblLegacyServiceCleanup"
                         Name="MblServer"

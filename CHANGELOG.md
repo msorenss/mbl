@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **Apps can find the server on the local network again (mDNS).** A server on the same network by both cable and Wi-Fi saw its own announcement as a name conflict and renamed itself, so apps got two names that kept changing. MBL now announces itself on one address per network (cable before Wi-Fi) and skips container, VPN and virtual-machine adapters (Docker, Tailscale, Hyper-V/WSL, VirtualBox).
+- **Windows firewall.** The installer now also opens TCP 8443 (HTTPS), TCP 8081 (Let's Encrypt verification) and, on the local subnet, UDP 5353 (mDNS) and UDP 1900 (DLNA). It used to open only 8420. Older installs: see *Installing on Windows* for the commands.
+- **Let's Encrypt with tplinkdns.com.** When Let's Encrypt cannot look up a name's CAA record because the DNS provider refuses the query (TP-Link's `tplinkdns.com` does), MBL now says so instead of pointing at port forwarding, and suggests a DNS service that answers CAA queries, your own domain, Tailscale or the local CA.
+- **Seek previews no longer retry broken files every hour.** The periodic scan re-ran seek previews for the whole library, and files whose previews could not be made were decoded again each time (warnings "trickplay part failed" every hour). A failed file is now skipped until it changes; opening its seek bar still tries once more. The warning names the part and a reason (`timed_out`, `incomplete_frames`, `ffmpeg_failed`, `no_duration`), and the server log has FFmpeg's own message.
+
 ## [1.8.0] - 2026-12-03
 
 ### Added
