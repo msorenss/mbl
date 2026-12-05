@@ -31,6 +31,8 @@ it("does not enable two-factor authentication until the verification succeeds", 
         data: { secret: "TESTSECRET", uri: "otpauth://test" },
         response: new Response(),
       } as never;
+    if (path !== "/api/v1/auth/totp/verify")
+      return { data: undefined, response: new Response() } as never;
     enabled = true;
     return { data: true, response: new Response() } as never;
   });

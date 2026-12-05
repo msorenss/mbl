@@ -22,13 +22,27 @@ the assistant and movie night. (DLNA has no sign-in; it has its own rating limit
 
 ## Signing in
 
-- **Two-factor authentication** (TOTP) is set up under **Account**. The login
-  page says when a code is needed or wrong. Administrators signing in from
-  outside the home network must have it. Turning it off needs your password.
+- **Two-factor authentication** (TOTP) is set up under **Account**: scan the QR
+  code with an authenticator app (MBL draws it itself; the secret never goes to
+  another service) or type the secret. The login page says when a code is
+  needed or wrong. Administrators signing in from outside the home network must
+  have it. Turning it off needs your password.
+- **Sign-in codes by email** are the alternative for people without an
+  authenticator app: with a confirmed email address, turn them on under
+  **Account → Email** (it needs your password). After your password, MBL emails
+  a six-digit code (valid 10 minutes, once; a new one at most every half
+  minute) and the login page asks for it. An authenticator app, if you have
+  one, is used instead. Administrators outside the home network still need an
+  authenticator app.
 - **Account → Password** changes your password; it needs the current one, and
   your other devices are signed out.
 - **Sign in a device** (`/connect`, in the user menu) signs in a TV or another
   device that shows a short code, without typing the password there.
+- **Sign in with another device** on the login page does it the other way round:
+  the browser shows a code and a QR code; scan it with a phone that is signed in
+  (or type the code on its **Sign in a device** page), approve, and the browser
+  signs in by itself. The code works for 10 minutes. A signed-out phone that
+  scans it signs in first and then lands on the approval page.
 - **Account → Delete account** removes your account after you enter your
   password; managed profiles and the last administrator cannot.
 
@@ -44,8 +58,23 @@ On **Users**, an administrator can for another account:
 - **Turn off 2FA** for someone who lost their authenticator; they can set it up
   again under **Account**.
 
-MBL does not send email; administrators change their own password under
-**Account**.
+**Users → Set email** gives someone an address (counted as confirmed). People
+set their own under **Account → Email**; a new address gets a six-digit
+confirmation code by email, and one address belongs to one account.
+
+### By email
+
+When an administrator has set up email (**Server settings → Email**: SMTP
+server, STARTTLS/TLS/none, port, username, password and sender; **Send test**
+checks it), **Forgot password?** on the login page takes a username or a
+confirmed email address and emails a one-time link (valid an hour) to choose a
+new password. The page answers the same whether or not such an account exists,
+and sends at most one link per account every two minutes. Accounts without a
+confirmed address still need an administrator. Most providers want an app
+password for SMTP rather than the account password; the SMTP password is never
+shown again after saving.
+
+Administrators change their own password under **Account**.
 
 ## Your settings
 
@@ -53,5 +82,12 @@ Theme, accent, language (23 languages), subtitle style and playback choices
 follow your account between devices. **Edit menu** in the user menu reorders
 and hides the menu entries (drag, or use the arrows); **Reset** brings back the
 default. The start page cannot be hidden.
+
+**Account → Servers** switches to another MBL server, or to another address of
+this one (home network, Tailscale, the public address), with one click: it lists
+this server's addresses, the linked servers you may use and up to 16 servers you
+add yourself (a name and an `http(s)://host:port` address). Each address keeps
+its own sign-in in the browser, so you sign in once per address and switching
+back and forth afterwards needs no new login.
 
 MBL can be installed as an app from the browser on phones and tablets.

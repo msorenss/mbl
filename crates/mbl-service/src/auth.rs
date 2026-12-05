@@ -231,6 +231,23 @@ impl AuthService {
             if !mbl_auth::totp::verify_code(&secret, candidate_code, now_secs) {
                 return Err((Error::Unauthorized, Some("totp_invalid")));
             }
+        } else {
+            // Sign-in codes by email, for accounts without an authenticator app. The code goes
+            // in the same field as a TOTP code; without one, a code is sent.
+            let email = crate::email::EmailService::new(self.db.clone());
+            if let Some(address) = email.login_code_address(user.id).await.map_err(plain)? {
+                match totp_code.map(str::trim).filter(|code| !code.is_empty()) {
+                    None => {
+                        email.send_login_code(user.id, &address).await.map_err(plain)?;
+                        return Err((Error::Unauthorized, Some("email_code_sent")));
+                    }
+                    Some(code) => {
+                        if !email.check_login_code(user.id, code).await.map_err(plain)? {
+                            return Err((Error::Unauthorized, Some("email_code_invalid")));
+                        }
+                    }
+                }
+            }
         }
 
         self.start_session(user, device).await.map_err(plain)

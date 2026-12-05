@@ -1,8 +1,10 @@
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import ChangePasswordForm from "../components/ChangePasswordForm";
+import EmailAccount from "../components/EmailAccount";
 import HistoryImport from "../components/HistoryImport";
+import ServerSwitcher from "../components/ServerSwitcher";
 import TraktAccount from "../components/TraktAccount";
 import { Badge, Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -36,12 +38,22 @@ export default function Account() {
       setBusy(false);
     }
   };
+  const [totpQr, setTotpQr] = createSignal("");
+  onCleanup(() => {
+    if (totpQr()) URL.revokeObjectURL(totpQr());
+  });
   const beginSetup = () =>
     run(async () => {
       const result = await client.POST("/api/v1/auth/totp/setup");
       if (result.error || !result.data) throw new Error("Could not start two-factor setup.");
       setSetup(result.data);
       setCode("");
+      // A QR code made by MBL itself, so the secret never goes to a QR service.
+      const qr = await client
+        .POST("/api/v1/qr", { body: { text: result.data.uri }, parseAs: "blob" })
+        .catch(() => undefined);
+      if (totpQr()) URL.revokeObjectURL(totpQr());
+      setTotpQr(qr?.data instanceof Blob ? URL.createObjectURL(qr.data) : "");
     });
   const verify = () =>
     run(async () => {
@@ -170,9 +182,18 @@ export default function Account() {
               }}
             >
               <p style={{ margin: 0, "font-size": "var(--font-size-sm)" }}>
-                Add this secret to your authenticator app, then enter the six-digit code to activate
-                it.
+                Scan the QR code with your authenticator app, or add the secret by hand, then enter
+                the six-digit code to activate it.
               </p>
+              <Show when={totpQr()}>
+                <img
+                  src={totpQr()}
+                  alt="QR code for your authenticator app"
+                  width="200"
+                  height="200"
+                  style={{ background: "#fff", "border-radius": "var(--radius-sm)" }}
+                />
+              </Show>
               <code style={{ "overflow-wrap": "anywhere", padding: "8px 10px" }}>
                 {pending().secret}
               </code>
@@ -231,6 +252,10 @@ export default function Account() {
         <h2 style={{ margin: 0, "font-size": "18px" }}>Password</h2>
         <ChangePasswordForm onDone={() => void refreshSessions()} />
       </section>
+
+      <EmailAccount />
+
+      <ServerSwitcher />
 
       <TraktAccount />
 

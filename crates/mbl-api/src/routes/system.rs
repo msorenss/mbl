@@ -166,6 +166,9 @@ fn lan_urls(port: u16) -> Vec<String> {
     };
     let mut v4 = Vec::new();
     for iface in ifaces {
+        if mbl_remote::network::is_virtual_interface(&iface.name) {
+            continue;
+        }
         let ip = iface.ip();
         // Tailnet (100.64/10) addresses are reported separately; skip loopback and link-local.
         let skip = match ip {

@@ -71,6 +71,8 @@ insta = "1.49.0"
 notify = "8.2.0"
 proptest = "1.12.0"
 rcgen = "0.14.10"
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+qrcode = { version = "0.15.0", default-features = false, features = ["std", "svg"] }
 rumqttc = { version = "0.24", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 quick-xml = { version = "0.42.0", features = ["serialize"] }

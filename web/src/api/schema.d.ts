@@ -160,6 +160,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask for a password reset link by email. Answers 202 whether or not the account exists. */
+        post: operations["forgot_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -308,6 +325,26 @@ export interface paths {
         put?: never;
         /** Poll whether a Quick-Connect secret has been authorized by a user (M5.8). */
         post: operations["quick_connect_poll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/quick-connect/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A QR code with this server's approval link for a waiting Quick-Connect code
+         *     (`/connect?code=…`). Scanning it with a signed-in phone opens the approval page.
+         */
+        get: operations["quick_connect_qr"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3097,6 +3134,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Any short text as a QR code, e.g. the `otpauth://` address when setting up an
+         *     authenticator app. Made on the server so the secret never leaves it for a QR service.
+         */
+        post: operations["make_qr_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests": {
         parameters: {
             query?: never;
@@ -3640,6 +3697,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The mail server MBL sends from (admin); the password is never returned. */
+        get: operations["get_email_settings"];
+        /** Save the mail server settings (admin). Leave out the password to keep the stored one. */
+        put: operations["update_email_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test message (admin). */
+        post: operations["test_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/endpoints": {
         parameters: {
             query?: never;
@@ -4149,6 +4241,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your email address and whether sign-in asks for a code sent to it. */
+        get: operations["get_my_email"];
+        /** Set or remove your email address; a new one gets a confirmation code by email. */
+        put: operations["set_my_email"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/email/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a new confirmation code. */
+        post: operations["resend_email_verification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/email/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn sign-in codes by email on or off (needs your password and a confirmed address). */
+        put: operations["set_email_two_factor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm your address with the emailed code. */
+        post: operations["verify_my_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/home-layout": {
         parameters: {
             query?: never;
@@ -4304,6 +4465,23 @@ export interface paths {
         head?: never;
         /** Update a user; only admins may change `isAdmin`. */
         patch: operations["update_user"];
+        trace?: never;
+    };
+    "/api/v1/users/{id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or remove someone's email address (admin); it counts as confirmed. */
+        put: operations["set_user_email"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/users/{id}/password-reset": {
@@ -5479,6 +5657,25 @@ export interface components {
             /** Format: int32 */
             vendorId: number;
         };
+        /** @description The SMTP settings as an admin sees them; the password is never returned. */
+        EmailSettings: {
+            /** @description A host and sender are set, so MBL can send email. */
+            configured: boolean;
+            /** @description The sender address (`From`). */
+            from: string;
+            fromName: string;
+            hasPassword: boolean;
+            host: string;
+            /** Format: int32 */
+            port: number;
+            security: components["schemas"]["SmtpSecurity"];
+            username: string;
+        };
+        EmailTwoFactorRequest: {
+            enabled: boolean;
+            /** @description The account password, to prove it is the owner. */
+            password: string;
+        };
         EpgGridChannel: {
             channel: components["schemas"]["Channel"];
             programs: components["schemas"]["EpgProgram"][];
@@ -5535,6 +5732,10 @@ export interface components {
             supportsVppQsv: boolean;
             supportsZscaleTonemap: boolean;
             version: string;
+        };
+        ForgotPasswordRequest: {
+            /** @description The username or the account's email address. */
+            login: string;
         };
         /** @description Detected Hailo NPU device details (`/dev/h1x-*` or `/dev/hailo*`). */
         HailoDeviceInfo: {
@@ -6461,6 +6662,15 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description A user's email address as shown on their account page. */
+        MyEmail: {
+            /** @description The server can send email (an admin has set it up). */
+            available: boolean;
+            email?: string | null;
+            /** @description Sign-in asks for a code sent to this address. */
+            twoFactor: boolean;
+            verified: boolean;
+        };
         /** @description Your own rating of a title: 1–10, or `null` to remove it. */
         MyRating: {
             /** Format: int64 */
@@ -7319,6 +7529,10 @@ export interface components {
          * @enum {string}
          */
         ProviderKind: "openai_compatible" | "anthropic" | "command";
+        QrRequest: {
+            /** @description The text to encode, at most 1024 characters. */
+            text: string;
+        };
         /** @description Request from an authenticated user's phone/browser to authorize a 6-digit TV code (M5.8). */
         QuickConnectAuthorizeRequest: {
             code: string;
@@ -7569,6 +7783,12 @@ export interface components {
             /** @description Report what would happen without changing anything. */
             dryRun?: boolean;
         };
+        /** @description A server address the user saved for quick switching. */
+        SavedServer: {
+            name: string;
+            /** @description The server's web address, e.g. `http://192.168.1.20:8420`. */
+            url: string;
+        };
         SayRequest: {
             /** @description Two-letter language code. */
             language: string;
@@ -7722,6 +7942,10 @@ export interface components {
         };
         /** Format: int64 */
         SessionId: number;
+        SetEmailRequest: {
+            /** @description The new address; empty or left out removes it. */
+            email?: string | null;
+        };
         SetNpu: {
             enabled: boolean;
         };
@@ -7749,6 +7973,11 @@ export interface components {
             /** Format: int64 */
             tmdbId?: number | null;
         };
+        /**
+         * @description How the connection to the mail server is protected.
+         * @enum {string}
+         */
+        SmtpSecurity: "starttls" | "tls" | "none";
         /** @enum {string} */
         SortField: "title" | "added" | "year" | "rating" | "myrating";
         /** @enum {string} */
@@ -7948,6 +8177,10 @@ export interface components {
         TestArrConnection: {
             apiKey?: string | null;
             url: string;
+        };
+        TestEmailRequest: {
+            /** @description Where to send the test message. */
+            to: string;
         };
         TestTmdbRequest: {
             apiKey?: string | null;
@@ -8251,6 +8484,22 @@ export interface components {
             name: string;
             overview?: string | null;
         };
+        UpdateEmailSettings: {
+            /** @description Remove every SMTP setting (email stops). */
+            clear?: boolean;
+            from?: string;
+            fromName?: string;
+            host?: string;
+            /** @description New password; leave out to keep the stored one. */
+            password?: string | null;
+            /**
+             * Format: int32
+             * @description Leave out for the usual port of the security choice (587, 465 or 25).
+             */
+            port?: number | null;
+            security?: components["schemas"]["SmtpSecurity"];
+            username?: string;
+        };
         /**
          * @description Fields to change. Every field sent is stored and locked; an empty string clears an
          *     optional field. `lockedFields`, when sent, replaces the lock list before that.
@@ -8398,6 +8647,7 @@ export interface components {
             navOrder?: string[] | null;
             nightMode?: boolean | null;
             reducedMotion?: boolean | null;
+            savedServers?: components["schemas"]["SavedServer"][] | null;
             subtitleStyle?: components["schemas"]["SubtitleStylePreferences"] | null;
             theme?: string | null;
         };
@@ -8415,6 +8665,10 @@ export interface components {
             /** Format: int64 */
             createdAt: number;
             displayName: string;
+            /** @description The account's email address (only in the admin users list). */
+            email?: string | null;
+            /** @description Whether that address is confirmed (only in the admin users list). */
+            emailVerified?: boolean | null;
             id: components["schemas"]["UserId"];
             isAdmin: boolean;
             /** @description An administrator set a temporary password: ask for a new one. */
@@ -8467,6 +8721,11 @@ export interface components {
             /** @default false */
             reducedMotion: boolean;
             /**
+             * @description Other MBL servers (or other addresses of this one) the user switches to from Settings.
+             * @default []
+             */
+            savedServers: components["schemas"]["SavedServer"][];
+            /**
              * @default {
              *       "background": "dim",
              *       "color": "white",
@@ -8506,6 +8765,9 @@ export interface components {
             isM2m: boolean;
             name: string;
             path: string;
+        };
+        VerifyEmailRequest: {
+            code: string;
         };
         VerifyPinRequest: {
             pin: string;
@@ -9042,6 +9304,40 @@ export interface operations {
             };
         };
     };
+    forgot_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The server cannot send email */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -9335,6 +9631,35 @@ export interface operations {
                     "application/json": components["schemas"]["QuickConnectPollResponse"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quick_connect_qr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The six-digit code shown on the device waiting to sign in. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+            /** @description Unknown, approved or expired code */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16357,6 +16682,41 @@ export interface operations {
             };
         };
     };
+    make_qr_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_requests: {
         parameters: {
             query?: {
@@ -17573,6 +17933,113 @@ export interface operations {
             };
         };
     };
+    get_email_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_email_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmailSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestEmailRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The mail server refused */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Email is not set up */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     endpoints: {
         parameters: {
             query?: never;
@@ -18764,6 +19231,192 @@ export interface operations {
             };
         };
     };
+    get_my_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyEmail"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_my_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEmailRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyEmail"];
+                };
+            };
+            /** @description Another account uses it, or a code was just sent */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resend_email_verification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A code was just sent */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_email_two_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTwoFactorRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyEmail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    verify_my_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyEmail"];
+                };
+            };
+            /** @description Wrong or expired code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     update_home_layout: {
         parameters: {
             query?: never;
@@ -19139,6 +19792,53 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_user_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEmailRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

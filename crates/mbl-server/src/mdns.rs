@@ -152,7 +152,7 @@ fn advertised_addrs(bind: Option<Ipv4Addr>) -> Vec<Ipv4Addr> {
 /// LAN addresses to advertise: wired before wireless, then one address per subnet.
 fn pick_addrs(mut candidates: Vec<Candidate>, bind: Option<Ipv4Addr>) -> Vec<Ipv4Addr> {
     candidates.retain(|c| {
-        !is_virtual(&c.name)
+        !mbl_remote::network::is_virtual_interface(&c.name)
             && classify_ip(IpAddr::V4(c.ip)) == NetworkClass::Lan
             && !c.ip.is_loopback()
             && !c.ip.is_link_local()
@@ -173,43 +173,6 @@ fn pick_addrs(mut candidates: Vec<Candidate>, bind: Option<Ipv4Addr>) -> Vec<Ipv
         picked.push(c.ip);
     }
     picked
-}
-
-/// Container bridges, VPNs and virtual machine adapters (Linux and Windows names).
-fn is_virtual(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    let prefixes = [
-        "docker",
-        "br-",
-        "veth",
-        "virbr",
-        "tailscale",
-        "tun",
-        "tap",
-        "wg",
-        "zt",
-        "cni",
-        "flannel",
-        "lxc",
-        "lxd",
-        "podman",
-        "vmnet",
-        "vboxnet",
-    ];
-    let contains = [
-        "vethernet",
-        "virtualbox",
-        "vmware",
-        "hyper-v",
-        "wsl",
-        "tailscale",
-        "zerotier",
-        "wireguard",
-        "openvpn",
-        "loopback",
-        "bluetooth",
-    ];
-    prefixes.iter().any(|p| lower.starts_with(p)) || contains.iter().any(|p| lower.contains(p))
 }
 
 fn is_wireless(name: &str) -> bool {

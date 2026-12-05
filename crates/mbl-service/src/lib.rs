@@ -14,6 +14,7 @@ pub mod deletion;
 pub mod dlna;
 pub mod downloads;
 mod dvr;
+pub mod email;
 pub mod events;
 pub mod hailo_models;
 pub mod hailo_ollama;
@@ -40,6 +41,7 @@ pub mod players;
 pub mod plugin_admin;
 pub mod plugin_http;
 pub mod plugins;
+pub mod qr;
 pub mod remote;
 pub mod remote_probe;
 pub mod requests;
@@ -153,6 +155,7 @@ pub struct Services {
     pub items: ItemService,
     pub ratings: RatingsService,
     pub passwords: password::PasswordService,
+    pub email: email::EmailService,
     pub trakt: trakt::TraktService,
     pub events: EventService,
     pub stream: StreamService,
@@ -253,6 +256,7 @@ impl Services {
             items: ItemService::new(db.clone()).with_ratings(ratings.clone()),
             ratings,
             passwords: password::PasswordService::new(db.clone()),
+            email: email::EmailService::new(db.clone()),
             trakt: trakt::TraktService::new(db.clone()),
             events: EventService::new(db, events),
             stream,

@@ -11,7 +11,11 @@ export function AuthGuard(props: { children: JSX.Element; adminOnly?: boolean })
       if (needsSetup()) {
         navigate("/setup", { replace: true });
       } else if (!user()) {
-        navigate("/login", { replace: true });
+        // Come back here after signing in (e.g. the Quick Connect page opened from a QR code).
+        const here = `${window.location.pathname}${window.location.search}`;
+        navigate(here === "/" ? "/login" : `/login?next=${encodeURIComponent(here)}`, {
+          replace: true,
+        });
       } else if (props.adminOnly && !user()?.isAdmin) {
         navigate("/", { replace: true });
       }

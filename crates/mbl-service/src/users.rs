@@ -229,6 +229,9 @@ impl UserService {
         if let Some(order) = patch.nav_order {
             prefs.nav_order = clean_nav_paths(order, "navOrder")?;
         }
+        if let Some(servers) = patch.saved_servers {
+            prefs.saved_servers = clean_saved_servers(servers)?;
+        }
         if let Some(hidden) = patch.hidden_nav {
             prefs.hidden_nav = clean_nav_paths(hidden, "hiddenNav")?;
         }
@@ -465,6 +468,47 @@ fn validate_subtitle_style(sub: &SubtitleStylePreferences) -> Result<()> {
 }
 
 /// Menu entry paths as the web sends them: unique, starting with `/`, at most 64.
+/// At most 16 servers, each a name (1–60 characters) and an `http(s)://host[:port]` address
+/// without a path, credentials or query; the same address only once.
+fn clean_saved_servers(
+    servers: Vec<mbl_db::repo::users::SavedServer>,
+) -> Result<Vec<mbl_db::repo::users::SavedServer>> {
+    if servers.len() > 16 {
+        return Err(Error::Validation("At most 16 saved servers".into()));
+    }
+    let mut out: Vec<mbl_db::repo::users::SavedServer> = Vec::new();
+    for server in servers {
+        let name = server.name.trim().to_owned();
+        if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+            return Err(Error::Validation(
+                "Give each server a name of at most 60 characters".into(),
+            ));
+        }
+        let invalid = || {
+            Error::Validation(format!(
+                "{} is not a server address like http://192.168.1.20:8420",
+                server.url.trim()
+            ))
+        };
+        let parsed = reqwest::Url::parse(server.url.trim()).map_err(|_| invalid())?;
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+            || parsed.path() != "/"
+        {
+            return Err(invalid());
+        }
+        let url = parsed.origin().ascii_serialization();
+        if !out.iter().any(|s| s.url == url) {
+            out.push(mbl_db::repo::users::SavedServer { name, url });
+        }
+    }
+    Ok(out)
+}
+
 fn clean_nav_paths(paths: Vec<String>, field: &str) -> Result<Vec<String>> {
     if paths.len() > 64 {
         return Err(Error::Validation(format!("{field} has too many entries")));

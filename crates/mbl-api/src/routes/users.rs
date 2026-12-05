@@ -57,6 +57,9 @@ async fn list(
         dto.two_factor =
             Some(mbl_db::repo::m6::get_user_totp(&state.db, id).await?.is_some_and(|(_, on)| on));
         dto.must_change_password = state.services.passwords.must_change(id).await?;
+        let email = mbl_db::repo::email::get(&state.db, id).await?;
+        dto.email_verified = email.email.as_ref().map(|_| email.verified);
+        dto.email = email.email;
         out.push(dto);
     }
     Ok(Json(out))

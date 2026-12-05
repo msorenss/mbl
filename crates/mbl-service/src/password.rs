@@ -205,6 +205,7 @@ impl PasswordService {
         }
         self.users.get(user).await?.ok_or(Error::NotFound)?;
         m6::set_user_totp(&self.db, user, None, false).await?;
+        mbl_db::repo::email::set_two_factor(&self.db, user, false).await?;
         tracing::info!(user_id = %user, by = %actor.user_id, "TOTP 2FA disabled by an admin");
         Ok(())
     }

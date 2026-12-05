@@ -2,9 +2,14 @@ import { createSignal, Show } from "solid-js";
 import client from "../api/client";
 import { Button, Dialog } from "./ui";
 
-type Target = { id: number; username: string; twoFactor?: boolean | null };
+type Target = {
+  id: number;
+  username: string;
+  twoFactor?: boolean | null;
+  email?: string | null;
+};
 
-/** Admin actions for another account: reset the password, turn off 2FA. */
+/** Admin actions for another account: reset the password, set the email, turn off 2FA. */
 export default function UserAccountActions(props: { user: Target; onChanged: () => void }) {
   const [open, setOpen] = createSignal(false);
   const [mode, setMode] = createSignal<"link" | "temporary">("link");
@@ -51,6 +56,20 @@ export default function UserAccountActions(props: { user: Target; onChanged: () 
     else alert(reason(result.error, "Could not turn off two-factor authentication."));
   };
 
+  const setEmail = async () => {
+    const next = prompt(
+      `Email address for ${props.user.username} (empty removes it). It counts as confirmed.`,
+      props.user.email ?? "",
+    );
+    if (next === null) return;
+    const result = await client.PUT("/api/v1/users/{id}/email", {
+      params: { path: { id: props.user.id } },
+      body: { email: next.trim() || undefined },
+    });
+    if (result.response.ok) props.onChanged();
+    else alert(reason(result.error, "Could not set the email address."));
+  };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link());
@@ -73,6 +92,9 @@ export default function UserAccountActions(props: { user: Target; onChanged: () 
     <>
       <button type="button" style={small} onClick={() => setOpen(true)}>
         Reset password
+      </button>
+      <button type="button" style={small} onClick={() => void setEmail()}>
+        {props.user.email ? "Change email" : "Set email"}
       </button>
       <Show when={props.user.twoFactor}>
         <button type="button" style={small} onClick={() => void disableTotp()}>

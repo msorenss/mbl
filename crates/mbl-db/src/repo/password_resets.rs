@@ -61,6 +61,14 @@ pub async fn create(
     Ok(())
 }
 
+/// When the user's newest reset link was made (to space out emailed links).
+pub async fn last_created_at(db: &Db, user: UserId) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar("SELECT MAX(created_at) FROM password_resets WHERE user_id = ?")
+        .bind(user)
+        .fetch_one(&db.read)
+        .await?)
+}
+
 /// The user an unused, unexpired link belongs to: `(id, username, display name)`.
 pub async fn find(
     db: &Db,

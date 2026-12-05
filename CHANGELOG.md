@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Email.** Administrators enter an SMTP server under Server settings → Email (STARTTLS, TLS or none; password never shown again; **Send test**). Everyone can give their account an email address under Account; a new address is confirmed with a six-digit code. Administrators can set someone's address under Users.
+- **Forgot password?** on the login page emails a one-time link (valid an hour) to an account with a confirmed address. The answer is the same whether or not the account exists, and one link per account every two minutes at most.
+- **Sign-in codes by email.** People without an authenticator app can turn on a code by email after the password (Account → Email, needs the password). An authenticator app, when set up, is used instead.
+- **Sign in with a QR code.** **Sign in with another device** on the login page shows a code and a QR code; scanning it with a signed-in phone opens the approval page, and the browser signs in by itself. A signed-out phone signs in first and then lands on the approval page. The authenticator setup shows a QR code too, drawn by MBL itself.
+- **Switch servers** under Account → Servers: this server's home-network, Tailscale and public addresses, linked servers and up to 16 servers of your own, each one click away.
+
+### Changed
+- Pages that need sign-in send you back to where you were after signing in.
+- An administrator turning off someone's 2FA also turns off their sign-in codes by email.
+
 ## [1.10.0] - 2026-12-05
 
 ### Added

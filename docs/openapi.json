@@ -323,6 +323,33 @@
         ]
       }
     },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Ask for a password reset link by email. Answers 202 whether or not the account exists.",
+        "operationId": "forgot_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {},
+          "422": {},
+          "503": {
+            "description": "The server cannot send email"
+          }
+        },
+        "security": []
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -600,6 +627,41 @@
             }
           },
           "404": {}
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/quick-connect/qr": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "A QR code with this server's approval link for a waiting Quick-Connect code\n(`/connect?code=…`). Scanning it with a signed-in phone opens the approval page.",
+        "operationId": "quick_connect_qr",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The six-digit code shown on the device waiting to sign in.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, approved or expired code"
+          }
         },
         "security": []
       }
@@ -8665,6 +8727,38 @@
         ]
       }
     },
+    "/api/v1/qr": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Any short text as a QR code, e.g. the `otpauth://` address when setting up an\nauthenticator app. Made on the server so the secret never leaves it for a QR service.",
+        "operationId": "make_qr_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/requests": {
       "get": {
         "tags": [
@@ -10062,6 +10156,87 @@
         }
       }
     },
+    "/api/v1/system/email": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The mail server MBL sends from (admin); the password is never returned.",
+        "operationId": "get_email_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Save the mail server settings (admin). Leave out the password to keep the stored one.",
+        "operationId": "update_email_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/system/email/test": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Send a test message (admin).",
+        "operationId": "test_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {},
+          "422": {},
+          "502": {
+            "description": "The mail server refused"
+          },
+          "503": {
+            "description": "Email is not set up"
+          }
+        }
+      }
+    },
     "/api/v1/system/endpoints": {
       "get": {
         "tags": [
@@ -11231,6 +11406,145 @@
         }
       }
     },
+    "/api/v1/users/me/email": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Your email address and whether sign-in asks for a code sent to it.",
+        "operationId": "get_my_email",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyEmail"
+                }
+              }
+            }
+          },
+          "401": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Set or remove your email address; a new one gets a confirmation code by email.",
+        "operationId": "set_my_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyEmail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another account uses it, or a code was just sent"
+          },
+          "422": {},
+          "502": {},
+          "503": {}
+        }
+      }
+    },
+    "/api/v1/users/me/email/resend": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Send a new confirmation code.",
+        "operationId": "resend_email_verification",
+        "responses": {
+          "204": {},
+          "409": {
+            "description": "A code was just sent"
+          },
+          "422": {},
+          "502": {},
+          "503": {}
+        }
+      }
+    },
+    "/api/v1/users/me/email/two-factor": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Turn sign-in codes by email on or off (needs your password and a confirmed address).",
+        "operationId": "set_email_two_factor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTwoFactorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyEmail"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        }
+      }
+    },
+    "/api/v1/users/me/email/verify": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Confirm your address with the emailed code.",
+        "operationId": "verify_my_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyEmail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Wrong or expired code"
+          }
+        }
+      }
+    },
     "/api/v1/users/me/home-layout": {
       "put": {
         "tags": [
@@ -11590,6 +11904,43 @@
           },
           "403": {},
           "404": {}
+        }
+      }
+    },
+    "/api/v1/users/{id}/email": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Set or remove someone's email address (admin); it counts as confirmed.",
+        "operationId": "set_user_email",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {}
         }
       }
     },
@@ -15313,6 +15664,66 @@
           }
         }
       },
+      "EmailSettings": {
+        "type": "object",
+        "description": "The SMTP settings as an admin sees them; the password is never returned.",
+        "required": [
+          "configured",
+          "host",
+          "port",
+          "security",
+          "username",
+          "hasPassword",
+          "from",
+          "fromName"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "A host and sender are set, so MBL can send email."
+          },
+          "from": {
+            "type": "string",
+            "description": "The sender address (`From`)."
+          },
+          "fromName": {
+            "type": "string"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "security": {
+            "$ref": "#/components/schemas/SmtpSecurity"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "EmailTwoFactorRequest": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "password"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "password": {
+            "type": "string",
+            "description": "The account password, to prove it is the owner."
+          }
+        }
+      },
       "EpgGridChannel": {
         "type": "object",
         "required": [
@@ -15531,6 +15942,18 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "ForgotPasswordRequest": {
+        "type": "object",
+        "required": [
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "The username or the account's email address."
           }
         }
       },
@@ -18733,6 +19156,34 @@
           }
         }
       },
+      "MyEmail": {
+        "type": "object",
+        "description": "A user's email address as shown on their account page.",
+        "required": [
+          "verified",
+          "twoFactor",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "The server can send email (an admin has set it up)."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "twoFactor": {
+            "type": "boolean",
+            "description": "Sign-in asks for a code sent to this address."
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
       "MyRating": {
         "type": "object",
         "description": "Your own rating of a title: 1–10, or `null` to remove it.",
@@ -21700,6 +22151,18 @@
           "command"
         ]
       },
+      "QrRequest": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The text to encode, at most 1024 characters."
+          }
+        }
+      },
       "QuickConnectAuthorizeRequest": {
         "type": "object",
         "description": "Request from an authenticated user's phone/browser to authorize a 6-digit TV code (M5.8).",
@@ -22622,6 +23085,23 @@
           }
         }
       },
+      "SavedServer": {
+        "type": "object",
+        "description": "A server address the user saved for quick switching.",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The server's web address, e.g. `http://192.168.1.20:8420`."
+          }
+        }
+      },
       "SayRequest": {
         "type": "object",
         "required": [
@@ -23127,6 +23607,18 @@
         "type": "integer",
         "format": "int64"
       },
+      "SetEmailRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new address; empty or left out removes it."
+          }
+        }
+      },
       "SetNpu": {
         "type": "object",
         "required": [
@@ -23229,6 +23721,15 @@
             "format": "int64"
           }
         }
+      },
+      "SmtpSecurity": {
+        "type": "string",
+        "description": "How the connection to the mail server is protected.",
+        "enum": [
+          "starttls",
+          "tls",
+          "none"
+        ]
       },
       "SortField": {
         "type": "string",
@@ -23956,6 +24457,18 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "TestEmailRequest": {
+        "type": "object",
+        "required": [
+          "to"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Where to send the test message."
           }
         }
       },
@@ -24984,6 +25497,46 @@
           }
         }
       },
+      "UpdateEmailSettings": {
+        "type": "object",
+        "properties": {
+          "clear": {
+            "type": "boolean",
+            "description": "Remove every SMTP setting (email stops)."
+          },
+          "from": {
+            "type": "string"
+          },
+          "fromName": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New password; leave out to keep the stored one."
+          },
+          "port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Leave out for the usual port of the security choice (587, 465 or 25).",
+            "minimum": 0
+          },
+          "security": {
+            "$ref": "#/components/schemas/SmtpSecurity"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateItemMetadata": {
         "type": "object",
         "description": "Fields to change. Every field sent is stored and locked; an empty string clears an\noptional field. `lockedFields`, when sent, replaces the lock list before that.",
@@ -25579,6 +26132,15 @@
               "null"
             ]
           },
+          "savedServers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SavedServer"
+            }
+          },
           "subtitleStyle": {
             "oneOf": [
               {
@@ -25654,6 +26216,20 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account's email address (only in the admin users list)."
+          },
+          "emailVerified": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether that address is confirmed (only in the admin users list)."
           },
           "id": {
             "$ref": "#/components/schemas/UserId"
@@ -25738,6 +26314,14 @@
           "reducedMotion": {
             "type": "boolean",
             "default": false
+          },
+          "savedServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedServer"
+            },
+            "description": "Other MBL servers (or other addresses of this one) the user switches to from Settings.",
+            "default": []
           },
           "subtitleStyle": {
             "$ref": "#/components/schemas/SubtitleStylePreferences",
@@ -25847,6 +26431,17 @@
             "type": "string"
           },
           "path": {
+            "type": "string"
+          }
+        }
+      },
+      "VerifyEmailRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
             "type": "string"
           }
         }

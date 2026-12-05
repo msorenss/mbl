@@ -199,6 +199,45 @@ pub fn resolve_client_ip(
     peer_ip
 }
 
+/// Whether a network interface belongs to a container, VM, VPN or similar rather than the
+/// machine's own home-network connection (by its name: `docker0`, `br-…`, `veth…`,
+/// `vEthernet (WSL)`, `tailscale0` and so on).
+pub fn is_virtual_interface(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let prefixes = [
+        "docker",
+        "br-",
+        "veth",
+        "virbr",
+        "tailscale",
+        "tun",
+        "tap",
+        "wg",
+        "zt",
+        "cni",
+        "flannel",
+        "lxc",
+        "lxd",
+        "podman",
+        "vmnet",
+        "vboxnet",
+    ];
+    let contains = [
+        "vethernet",
+        "virtualbox",
+        "vmware",
+        "hyper-v",
+        "wsl",
+        "tailscale",
+        "zerotier",
+        "wireguard",
+        "openvpn",
+        "loopback",
+        "bluetooth",
+    ];
+    prefixes.iter().any(|p| lower.starts_with(p)) || contains.iter().any(|p| lower.contains(p))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

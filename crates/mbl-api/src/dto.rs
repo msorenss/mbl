@@ -20,6 +20,12 @@ pub struct UserDto {
     /// Whether 2FA is on (in the administrators' user list).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_factor: Option<bool>,
+    /// The account's email address (only in the admin users list).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Whether that address is confirmed (only in the admin users list).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_verified: Option<bool>,
 }
 
 impl From<User> for UserDto {
@@ -32,6 +38,8 @@ impl From<User> for UserDto {
             created_at: u.created_at,
             must_change_password: false,
             two_factor: None,
+            email: None,
+            email_verified: None,
         }
     }
 }

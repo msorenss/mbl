@@ -12,6 +12,8 @@ interface AuthContextValue {
   loginReason?: () => string | null;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Use a session token handed over by another device (Quick Connect). */
+  adoptToken: (token: string) => Promise<void>;
   /** Switch to a managed profile; returns an error message, or null on success. */
   switchProfile: (userId: number, pin?: string) => Promise<string | null>;
   checkSetup: () => Promise<boolean>;
@@ -73,6 +75,11 @@ export function AuthProvider(props: { children: JSX.Element }) {
     return false;
   };
 
+  const adoptToken = async (token: string) => {
+    setStoredToken(token);
+    await refreshUser();
+  };
+
   const switchProfile = async (userId: number, pin?: string): Promise<string | null> => {
     try {
       const { data, error, response } = await client.POST("/api/v1/auth/switch-profile", {
@@ -122,6 +129,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
         loginReason,
         logout,
         refreshUser,
+        adoptToken,
         switchProfile,
         checkSetup,
       }}

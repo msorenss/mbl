@@ -883,6 +883,14 @@ impl MediaIntelligenceService {
         })
     }
 
+    /// Whether a Quick-Connect code is waiting for approval (for its public QR code).
+    pub async fn quick_connect_is_pending(&self, code: &str) -> Result<bool> {
+        Ok(QuickConnectRepo::new(self.db.clone())
+            .get_by_code(code.trim(), now_ms())
+            .await?
+            .is_some_and(|row| row.user_id.is_none()))
+    }
+
     /// Authorize a pending 6-digit Quick-Connect code on behalf of `actor` (M5.8).
     /// The code is claimed first, so a used or expired code never creates a session.
     pub async fn quick_connect_authorize(&self, actor: &Actor, code: &str) -> Result<()> {

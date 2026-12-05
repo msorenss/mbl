@@ -60,6 +60,17 @@ pub struct UserPreferences {
     pub nav_order: Vec<String>,
     /// Menu entries the user has hidden.
     pub hidden_nav: Vec<String>,
+    /// Other MBL servers (or other addresses of this one) the user switches to from Settings.
+    pub saved_servers: Vec<SavedServer>,
+}
+
+/// A server address the user saved for quick switching.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedServer {
+    pub name: String,
+    /// The server's web address, e.g. `http://192.168.1.20:8420`.
+    pub url: String,
 }
 
 impl Default for UserPreferences {
@@ -76,6 +87,7 @@ impl Default for UserPreferences {
             hidden_hubs: Vec::new(),
             nav_order: Vec::new(),
             hidden_nav: Vec::new(),
+            saved_servers: Vec::new(),
         }
     }
 }
@@ -94,6 +106,7 @@ pub struct UpdateUserPreferences {
     pub hidden_hubs: Option<Vec<String>>,
     pub nav_order: Option<Vec<String>>,
     pub hidden_nav: Option<Vec<String>>,
+    pub saved_servers: Option<Vec<SavedServer>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

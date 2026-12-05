@@ -15,6 +15,8 @@ const KEEP_ENGLISH = new Set([
   "en-US",
   "DuckDuckGo",
   "Piper",
+  // An example sender address in the email settings.
+  "mbl@example.com",
   // Each language's own name in the subtitle language list.
   "Dansk",
   "Deutsch",

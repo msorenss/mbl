@@ -1,5 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, Show } from "solid-js";
+import { ForgotPassword } from "../components/ForgotPassword";
+import { QuickConnectSignIn } from "../components/QuickConnectSignIn";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
@@ -13,8 +15,15 @@ export function Login() {
   const [totpCode, setTotpCode] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [isSubmitting, setIsSubmitting] = createSignal(false);
-  const { login, user, needsSetup, loading, loginReason } = useAuth();
+  const { login, user, needsSetup, loading, loginReason, adoptToken } = useAuth();
   const [twoFactor, setTwoFactor] = createSignal(false);
+  const [forgot, setForgot] = createSignal(false);
+  const [otherDevice, setOtherDevice] = createSignal(false);
+  /** Where to go after signing in: `?next=` when it is a path on this site. */
+  const next = () => {
+    const value = new URLSearchParams(window.location.search).get("next") ?? "";
+    return value.startsWith("/") && !value.startsWith("//") ? value : "/";
+  };
   let totpInput: HTMLInputElement | undefined;
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -24,7 +33,7 @@ export function Login() {
     if (needsSetup()) {
       navigate("/setup", { replace: true });
     } else if (user()) {
-      navigate("/", { replace: true });
+      navigate(next(), { replace: true });
     }
   });
 
@@ -41,7 +50,7 @@ export function Login() {
 
     if (success) {
       showToast({ title: "Welcome back", message: "Successfully logged in", type: "success" });
-      navigate("/");
+      navigate(next());
     } else {
       const reason = loginReason?.() ?? null;
       if (reason === "totp_required" || reason === "totp_invalid") {
@@ -50,6 +59,14 @@ export function Login() {
           reason === "totp_required"
             ? "Two-factor authentication is enabled for this account. Enter the 6-digit code from your authenticator app."
             : "The authentication code was not accepted. Enter the current 6-digit code from your authenticator app.",
+        );
+        totpInput?.focus();
+      } else if (reason === "email_code_sent" || reason === "email_code_invalid") {
+        setTwoFactor(true);
+        setError(
+          reason === "email_code_sent"
+            ? "A sign-in code was sent to your email address. Enter it below."
+            : "The code from the email was not accepted. Check it, or sign in again for a new one.",
         );
         totpInput?.focus();
       } else if (reason === "admin_totp_setup_required") {
@@ -127,7 +144,19 @@ export function Login() {
           </div>
         </Show>
 
+        <Show when={otherDevice()}>
+          <QuickConnectSignIn
+            onSignedIn={(token) => {
+              void adoptToken(token).then(() => navigate(next()));
+            }}
+            onClose={() => setOtherDevice(false)}
+          />
+        </Show>
+        <Show when={forgot()}>
+          <ForgotPassword initialLogin={username()} onClose={() => setForgot(false)} />
+        </Show>
         <form
+          hidden={forgot() || otherDevice()}
           onSubmit={handleSubmit}
           style={{ display: "flex", "flex-direction": "column", gap: "16px" }}
         >
@@ -268,6 +297,32 @@ export function Login() {
             }}
           >
             {isSubmitting() ? t("signingIn") : t("signIn")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setForgot(true)}
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--accent)",
+              cursor: "pointer",
+              "font-size": "13px",
+            }}
+          >
+            Forgot password?
+          </button>
+          <button
+            type="button"
+            onClick={() => setOtherDevice(true)}
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--accent)",
+              cursor: "pointer",
+              "font-size": "13px",
+            }}
+          >
+            Sign in with another device
           </button>
         </form>
       </div>

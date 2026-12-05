@@ -4,6 +4,7 @@ pub mod artwork;
 pub mod assistant;
 pub mod downloads;
 pub mod dvr;
+pub mod email;
 pub mod hw;
 pub mod items;
 pub mod jobs;

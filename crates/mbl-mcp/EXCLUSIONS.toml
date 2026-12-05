@@ -650,3 +650,43 @@ reason = "Reordering a collection is a drag-and-drop edit in the web app; agents
 [[exclusions]]
 path = "/api/v1/playlists/{id}/order"
 reason = "Reordering a playlist is an edit by its owner in the web app; agents add items with add_to_playlist."
+
+[[exclusions]]
+path = "/api/v1/system/email"
+reason = "The SMTP password is a human-only credential."
+
+[[exclusions]]
+path = "/api/v1/system/email/test"
+reason = "Sends real email; tried by an admin from Server settings."
+
+[[exclusions]]
+path = "/api/v1/users/me/email"
+reason = "A person's own address, set on the Account page; agents must not change where account email goes."
+
+[[exclusions]]
+path = "/api/v1/users/me/email/verify"
+reason = "Confirming an address needs the code from the person's inbox."
+
+[[exclusions]]
+path = "/api/v1/users/me/email/resend"
+reason = "Part of confirming one's own address on the Account page."
+
+[[exclusions]]
+path = "/api/v1/users/me/email/two-factor"
+reason = "Sign-in security needs the person's password."
+
+[[exclusions]]
+path = "/api/v1/users/{id}/email"
+reason = "Where password reset links go is an account-security setting for a human admin."
+
+[[exclusions]]
+path = "/api/v1/auth/forgot-password"
+reason = "Public sign-in flow for people who forgot their password."
+
+[[exclusions]]
+path = "/api/v1/auth/quick-connect/qr"
+reason = "A picture for a person to scan with a phone while signing in a device."
+
+[[exclusions]]
+path = "/api/v1/qr"
+reason = "Draws a QR picture for a person to scan; nothing for an agent to read."

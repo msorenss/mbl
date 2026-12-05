@@ -5,6 +5,7 @@ import AssistantSettings from "../../components/AssistantSettings";
 import CastDiagnostics from "../../components/CastDiagnostics";
 import CastReceiverSettings from "../../components/CastReceiverSettings";
 import DlnaSettings from "../../components/DlnaSettings";
+import EmailSettings from "../../components/EmailSettings";
 import LinkedServersSettings from "../../components/LinkedServersSettings";
 import MaintenanceSettings from "../../components/MaintenanceSettings";
 import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
@@ -718,6 +719,7 @@ export default function Settings() {
       <WebhookSettings />
       <AssistantSettings />
       <RatingsSettings />
+      <EmailSettings />
       <TraktSettings />
       <OpenSubtitlesSettings />
       <MaintenanceSettings />

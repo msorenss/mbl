@@ -42,14 +42,8 @@ lacks next to the Pi:
 
 ## 2. Accounts and security
 
-- **[build] Version 1.7.5: email.** SMTP settings, an email address per user,
-  password reset by email, and possibly 2FA codes by email.
 - **[user] Trakt against the real service** (needs a Trakt app: client id and secret).
 - **[build] Optional: TMDB account sync** for personal ratings (not started).
-- **[build] Sign in with a QR code.** The TV, the Windows app or a new browser shows a QR
-  code (a Quick Connect code); a phone that is already signed in scans it and approves.
-  Quick Connect exists with a typed code on `/connect`; today the only QR code is the 2FA
-  setup.
 - **[build] Watch history and progress to Trakt** (scrobbling while playing, and syncing
   watched films/episodes both ways). Today only personal ratings sync with Trakt.
 - **[build] Send history and ratings to MDBList** if its API allows it (check first).
@@ -98,12 +92,6 @@ lacks next to the Pi:
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
   and the web's **Remote** page controls it. Missing: a remote view in the Android app
   (MBL-Android repository) and a check that it works end to end.
-- **[build] Quick server switching in the settings.** A list of the user's MBL servers
-  (linked servers, the server's own LAN/tailnet/public addresses from
-  `/api/v1/system/endpoints`, and servers added by hand) under Settings, with one-click
-  switching that remembers the sign-in per server, so moving between the Pi and the Windows
-  server needs no new login each time. Today the user menu only opens a linked server's web
-  app, where the user signs in again (linked servers M4).
 - **[build] Later:** linked servers M5 ("Continue watching" from linked servers,
   casting a title from B through A's sender).
 
@@ -115,7 +103,17 @@ lacks next to the Pi:
 - **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
   Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
 
-## Done since 1.9.0
+## Done since 1.10.0
+
+- Email (1.11): SMTP settings with a test message, an address per account (confirmed by
+  a code), password reset by email from the login page, sign-in codes by email as a second
+  factor.
+- Sign in with a QR code: the login page shows a Quick Connect code and QR code; a
+  signed-in phone approves. The TOTP setup shows a QR code too.
+- Quick server switching under Account → Servers (this server's addresses, linked servers,
+  servers added by hand).
+
+## Done in 1.10.0
 
 - Deleting a title can also stop Radarr/Sonarr monitoring it (film, show, season, episode).
 - Extras grouped on the film's page and edition names in the version picker.
