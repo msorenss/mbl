@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.8.0
+Current release: v1.9.0
 
-This release adds your own ratings (half stars on every title, private to each user, sortable in libraries) and syncs them with Trakt both ways. 1.7.0 brought password resets by administrators and safer 2FA changes; 1.6.0 WebTV in HD from YouTube, full NFO support, ratings from IMDb and Rotten Tomatoes and metadata in your language. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release makes episodes look like episodes (pictures, overview, air date and ratings in the season list), shows missing episodes as grey rows, plays local trailer files, and lets administrators delete films, shows, seasons and episodes from disk after a preview of what goes. Maintenance now also removes cache files nothing uses any more. 1.8.0 brought your own ratings and Trakt sync. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-05
+
 ### Added
 - **Episodes look like episodes.** A season's episode list shows each episode's own picture (from TMDB or a local `<name>-thumb.jpg`; otherwise a picture from the video, then the show's backdrop), its number and title, air date, runtime, TMDB rating, your own rating, progress or a watched mark, and the start of the overview. An episode's page shows its picture instead of an empty poster, the season's or show's poster and backdrop when it has none of its own, and the full air date.
 - **Local trailers play in MBL.** A trailer file next to a film (`Heat (1995)-trailer.mkv`, `trailer.mp4` in the film's folder, or a `Trailers` folder) gets a **▶ Trailer** button on the film's page and plays in MBL's own player. Other extras with the same naming (featurettes, deleted scenes, …) are kept with their film, and extras are no longer re-read on every scan.
