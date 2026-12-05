@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-05
+
 ### Added
 - **Email.** Administrators enter an SMTP server under Server settings → Email (STARTTLS, TLS or none; password never shown again; **Send test**). Everyone can give their account an email address under Account; a new address is confirmed with a six-digit code. Administrators can set someone's address under Users.
 - **Forgot password?** on the login page emails a one-time link (valid an hour) to an account with a confirmed address. The answer is the same whether or not the account exists, and one link per account every two minutes at most.

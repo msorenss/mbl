@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.10.0
+Current release: v1.11.0
 
-This release lets deleting a title also stop Sonarr or Radarr from downloading it again, shows a film's extras (featurettes, deleted scenes, interviews) and edition names, moves downloaded subtitles to the speech when they were timed for another release, lets you put collections and playlists in your own order and play or queue them whole, and keeps the Hardware page to the devices the machine has. Raspberry Pi servers re-encode with a faster x264 preset. 1.9.0 brought the episode view, missing episodes, local trailers and deleting media. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release adds email: administrators set up an SMTP server, people confirm their own address, can reset a forgotten password with an emailed link and can get their sign-in code by email instead of from an authenticator app. You can sign in by scanning a QR code with a device that is already signed in, and **Account → Servers** lists this server's addresses, linked servers and servers you saved, so switching is one click. 1.10.0 brought unmonitoring in Sonarr/Radarr on delete, extras and editions, re-timed downloaded subtitles and ordered collections. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 
