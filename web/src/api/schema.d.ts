@@ -6296,6 +6296,8 @@ export interface components {
             airDate?: string | null;
             /** Format: int32 */
             episode: number;
+            /** @description TMDB's overview of the episode. */
+            summary?: string | null;
             title?: string | null;
         };
         MissingEpisodeInfo: {
@@ -11480,7 +11482,10 @@ export interface operations {
     };
     show_missing: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only this season (the season page uses it). */
+                season?: number;
+            };
             header?: never;
             path: {
                 /** @description Show */

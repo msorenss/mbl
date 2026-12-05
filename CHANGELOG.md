@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Episodes look like episodes.** A season's episode list shows each episode's own picture (from TMDB or a local `<name>-thumb.jpg`; otherwise a picture from the video, then the show's backdrop), its number and title, air date, runtime, TMDB rating, your own rating, progress or a watched mark, and the start of the overview. An episode's page shows its picture instead of an empty poster, the season's or show's poster and backdrop when it has none of its own, and the full air date.
+- **Missing episodes in the season list.** When a TMDB key is set, a season's list shows aired episodes the library lacks as grey rows in their place, with title, air date and overview, and a show's season list shows the number missing per season and wholly missing seasons as grey rows. Specials and episodes that have not aired are left out.
 
 ### Fixed
 - **Apps can find the server on the local network again (mDNS).** A server on the same network by both cable and Wi-Fi saw its own announcement as a name conflict and renamed itself, so apps got two names that kept changing. MBL now announces itself on one address per network (cable before Wi-Fi) and skips container, VPN and virtual-machine adapters (Docker, Tailscale, Hyper-V/WSL, VirtualBox).

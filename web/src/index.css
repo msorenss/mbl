@@ -1421,6 +1421,38 @@ dialog[open],
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.mbl-episode-row-missing {
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.6;
+}
+.mbl-season-row-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 14px 18px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  opacity: 0.6;
+}
+.mbl-season-row-missing-number {
+  width: 32px;
+  font-size: var(--font-size-sm);
+  font-weight: bold;
+  color: var(--text-muted);
+}
+.mbl-season-row-gaps {
+  margin-left: 8px;
+  color: var(--warning, #f5c518);
+}
+.mbl-episode-row-badge {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 10px;
+}
 @media (max-width: 640px) {
   .mbl-episode-row {
     flex-wrap: wrap;

@@ -30,7 +30,7 @@ async fn fake_tmdb() -> String {
             "/tv/77/season/{n}",
             get(|Path(n): Path<u32>| async move {
                 let episodes: Vec<_> = (1..=6)
-                    .map(|e| json!({ "episode_number": e, "name": format!("S{n} E{e}"), "air_date": "2020-01-01" }))
+                    .map(|e| json!({ "episode_number": e, "name": format!("S{n} E{e}"), "air_date": "2020-01-01", "overview": format!("About S{n} E{e}") }))
                     .collect();
                 axum::Json(json!({ "episodes": episodes }))
             }),
@@ -93,10 +93,21 @@ async fn missing_episodes_and_collection_movies() {
     assert_eq!(seasons[0]["whole"], false);
     assert_eq!(
         seasons[0]["episodes"][0],
-        json!({ "episode": 3, "title": "S1 E3", "airDate": "2020-01-01" })
+        json!({ "episode": 3, "title": "S1 E3", "airDate": "2020-01-01", "summary": "About S1 E3" })
     );
     assert_eq!(seasons[1]["season"], 2);
     assert_eq!(seasons[1]["whole"], true);
+
+    // The season page asks for one season only.
+    let res = app.call(Method::GET, &format!("{path}?season=1"), Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(res.body["missingCount"], 2, "{}", res.body);
+    let only = res.body["seasons"].as_array().unwrap();
+    assert_eq!(only.len(), 1);
+    assert_eq!(only[0]["season"], 1);
+    assert_eq!(only[0]["episodes"][1]["title"], "S1 E4");
+    let res = app.call(Method::GET, &format!("{path}?season=3"), Some(&admin), None).await;
+    assert_eq!(res.body["missingCount"], 0, "{}", res.body);
 
     // A movie is not a show.
     let res = app

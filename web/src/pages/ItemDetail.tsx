@@ -5,7 +5,12 @@ import { getDeviceProfileInput } from "../api/deviceProfile";
 import type { components } from "../api/schema";
 import { collectTracks, shuffled } from "../api/tracks";
 import ArrLinkButton from "../components/ArrLinkButton";
-import EpisodeRow, { airDate } from "../components/EpisodeRow";
+import EpisodeRow, {
+  airDate,
+  MissingEpisodeRow,
+  withMissing,
+  withMissingSeasons,
+} from "../components/EpisodeRow";
 import MetadataEditor from "../components/MetadataEditor";
 import MissingEpisodes from "../components/MissingEpisodes";
 import MyRating from "../components/MyRating";
@@ -67,6 +72,8 @@ export function ItemDetail() {
 
   const [item, setItem] = createSignal<ItemDetailDto | null>(null);
   const [children, setChildren] = createSignal<ItemSummary[]>([]);
+  // Aired episodes the library lacks (TMDB), for grey rows; empty without a TMDB key.
+  const [missing, setMissing] = createSignal<components["schemas"]["MissingSeason"][]>([]);
   const [preview, setPreview] = createSignal<PlaybackPreview | null>(null);
   const [selectedVersionId, setSelectedVersionId] = createSignal<number | null>(null);
   const [selectedAudioIdx, setSelectedAudioIdx] = createSignal<number | null>(null);
@@ -116,6 +123,7 @@ export function ItemDetail() {
     setLoadError(null);
     setItem(null);
     setChildren([]);
+    setMissing([]);
     setPreview(null);
     setSelectedVersionId(null);
     setSelectedAudioIdx(null);
@@ -135,6 +143,7 @@ export function ItemDetail() {
       if (!detailRes.data) throw new Error("Media details could not be loaded.");
       if (detailRes.data) setItem(detailRes.data);
       if (childrenRes.data) setChildren(childrenRes.data);
+      void loadMissing(detailRes.data, version);
       if (detailRes.data.kind === "show" || detailRes.data.kind === "season") {
         const next = await client
           .GET("/api/v1/items/{id}/next-episode", { params: { path: { id } } })
@@ -147,6 +156,27 @@ export function ItemDetail() {
       if (version === loadVersion) setLoading(false);
     }
   };
+
+  /** Grey rows: a season page asks for its own season, a show page for every season. */
+  const loadMissing = async (detail: components["schemas"]["ItemDetail"], version: number) => {
+    const show =
+      detail.kind === "show" ? detail.id : detail.kind === "season" ? detail.parentId : null;
+    if (show == null || (detail.kind === "season" && detail.idx == null)) return;
+    const result = await client
+      .GET("/api/v1/items/{id}/missing", {
+        params: {
+          path: { id: show },
+          query: detail.kind === "season" ? { season: detail.idx ?? undefined } : {},
+        },
+      })
+      .catch(() => undefined);
+    const seasons = result?.data?.seasons;
+    if (version === loadVersion && Array.isArray(seasons)) setMissing(seasons);
+  };
+  const missingHere = () => missing().flatMap((s) => s.episodes);
+  const missingIn = (season?: number | null) =>
+    missing().find((s) => s.season === season)?.episodes.length ?? 0;
+  const wholeMissing = () => missing().filter((s) => s.whole);
 
   createEffect(() => {
     itemId();
@@ -1046,7 +1076,7 @@ export function ItemDetail() {
             </Show>
 
             {/* Children: Seasons / Episodes */}
-            <Show when={children().length > 0}>
+            <Show when={children().length > 0 || wholeMissing().length > 0}>
               <div style={{ "margin-top": "var(--space-8)" }}>
                 <h2
                   style={{
@@ -1058,122 +1088,167 @@ export function ItemDetail() {
                   {item()?.kind === "show" ? t("seasons") : t("episodes")}
                 </h2>
                 <div style={{ display: "flex", "flex-direction": "column", gap: "var(--space-3)" }}>
-                  <For each={children()}>
-                    {(child) => (
-                      <Show
-                        when={child.kind !== "episode"}
-                        fallback={
-                          <EpisodeRow
-                            episode={child}
-                            onPlay={() =>
-                              playItem({
-                                itemId: child.id,
-                                initialStartMs: Math.max(0, child.viewOffsetMs),
-                                title: child.title,
-                                subtitle: item()?.title,
-                              })
-                            }
-                          />
-                        }
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            "align-items": "center",
-                            "justify-content": "space-between",
-                            padding: "14px 18px",
-                            background: "var(--bg-surface)",
-                            border: "1px solid var(--border)",
-                            "border-radius": "var(--radius-md)",
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: "flex",
-                              "align-items": "center",
-                              gap: "var(--space-4)",
-                            }}
-                          >
-                            <span
-                              style={{
-                                "font-size": "var(--font-size-sm)",
-                                "font-weight": "bold",
-                                color: "var(--text-muted)",
-                                width: "32px",
-                              }}
-                            >
-                              {child.idx ? `#${child.idx}` : "-"}
-                            </span>
+                  <For
+                    each={
+                      item()?.kind === "season"
+                        ? withMissing(children(), missingHere())
+                        : item()?.kind === "show"
+                          ? withMissingSeasons(children(), wholeMissing())
+                          : withMissing(children(), [])
+                    }
+                  >
+                    {(entry) =>
+                      entry.kind === "missing" ? (
+                        <MissingEpisodeRow episode={entry.episode} />
+                      ) : entry.kind === "missingSeason" ? (
+                        ((season: components["schemas"]["MissingSeason"]) => (
+                          <div class="mbl-season-row-missing" data-testid="missing-season-row">
+                            <span class="mbl-season-row-missing-number">#{season.season}</span>
                             <div>
                               <div
                                 style={{ "font-weight": "600", "font-size": "var(--font-size-sm)" }}
                               >
-                                <a href={`/item/${child.id}`}>{child.title}</a>
+                                {season.name ?? `Season ${season.season}`}
                               </div>
-                              <div
-                                style={{
-                                  color: "var(--text-muted)",
-                                  "font-size": "var(--font-size-xs)",
-                                }}
-                              >
-                                {formatDuration(child.durationMs)}
+                              <div class="mbl-episode-row-facts">
+                                <span class="mbl-episode-row-badge">{t("Missing")}</span>
+                                <span>{`${season.episodes.length} episodes`}</span>
                               </div>
                             </div>
                           </div>
-
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => {
-                              if (["show", "season", "artist", "album"].includes(child.kind)) {
-                                navigate(`/item/${child.id}`);
-                                return;
-                              }
-                              if (child.kind === "track") {
-                                // Play the album from this track onwards.
-                                const tracks = children().filter((c) => c.kind === "track");
-                                playQueue(
-                                  tracks.map((t) => ({
-                                    itemId: t.id,
-                                    initialStartMs: 0,
-                                    title: t.title,
+                        ))(entry.season)
+                      ) : (
+                        ((child: ItemSummary) => (
+                          <Show
+                            when={child.kind !== "episode"}
+                            fallback={
+                              <EpisodeRow
+                                episode={child}
+                                onPlay={() =>
+                                  playItem({
+                                    itemId: child.id,
+                                    initialStartMs: Math.max(0, child.viewOffsetMs),
+                                    title: child.title,
                                     subtitle: item()?.title,
-                                  })),
-                                  tracks.findIndex((t) => t.id === child.id),
-                                );
-                                return;
-                              }
-                              playItem({
-                                itemId: child.id,
-                                initialStartMs: Math.max(0, child.viewOffsetMs),
-                                title: child.title,
-                                subtitle: item()?.title,
-                              });
-                            }}
+                                  })
+                                }
+                              />
+                            }
                           >
-                            {["show", "season", "artist", "album"].includes(child.kind)
-                              ? child.title
-                              : "▶ Play"}
-                          </Button>
-                          <Show when={child.kind === "track"}>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                addToQueue({
-                                  itemId: child.id,
-                                  initialStartMs: 0,
-                                  title: child.title,
-                                  subtitle: item()?.title,
-                                })
-                              }
+                            <div
+                              style={{
+                                display: "flex",
+                                "align-items": "center",
+                                "justify-content": "space-between",
+                                padding: "14px 18px",
+                                background: "var(--bg-surface)",
+                                border: "1px solid var(--border)",
+                                "border-radius": "var(--radius-md)",
+                              }}
                             >
-                              Add to queue
-                            </Button>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  "align-items": "center",
+                                  gap: "var(--space-4)",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    "font-size": "var(--font-size-sm)",
+                                    "font-weight": "bold",
+                                    color: "var(--text-muted)",
+                                    width: "32px",
+                                  }}
+                                >
+                                  {child.idx ? `#${child.idx}` : "-"}
+                                </span>
+                                <div>
+                                  <div
+                                    style={{
+                                      "font-weight": "600",
+                                      "font-size": "var(--font-size-sm)",
+                                    }}
+                                  >
+                                    <a href={`/item/${child.id}`}>{child.title}</a>
+                                  </div>
+                                  <div
+                                    style={{
+                                      color: "var(--text-muted)",
+                                      "font-size": "var(--font-size-xs)",
+                                    }}
+                                  >
+                                    {formatDuration(child.durationMs)}
+                                    <Show
+                                      when={
+                                        child.kind === "season" &&
+                                        !wholeMissing().some((m) => m.season === child.idx) &&
+                                        missingIn(child.idx)
+                                      }
+                                    >
+                                      {(count) => (
+                                        <span class="mbl-season-row-gaps">{`${count()} missing`}</span>
+                                      )}
+                                    </Show>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => {
+                                  if (["show", "season", "artist", "album"].includes(child.kind)) {
+                                    navigate(`/item/${child.id}`);
+                                    return;
+                                  }
+                                  if (child.kind === "track") {
+                                    // Play the album from this track onwards.
+                                    const tracks = children().filter((c) => c.kind === "track");
+                                    playQueue(
+                                      tracks.map((t) => ({
+                                        itemId: t.id,
+                                        initialStartMs: 0,
+                                        title: t.title,
+                                        subtitle: item()?.title,
+                                      })),
+                                      tracks.findIndex((t) => t.id === child.id),
+                                    );
+                                    return;
+                                  }
+                                  playItem({
+                                    itemId: child.id,
+                                    initialStartMs: Math.max(0, child.viewOffsetMs),
+                                    title: child.title,
+                                    subtitle: item()?.title,
+                                  });
+                                }}
+                              >
+                                {["show", "season", "artist", "album"].includes(child.kind)
+                                  ? child.title
+                                  : "▶ Play"}
+                              </Button>
+                              <Show when={child.kind === "track"}>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    addToQueue({
+                                      itemId: child.id,
+                                      initialStartMs: 0,
+                                      title: child.title,
+                                      subtitle: item()?.title,
+                                    })
+                                  }
+                                >
+                                  Add to queue
+                                </Button>
+                              </Show>
+                            </div>
                           </Show>
-                        </div>
-                      </Show>
-                    )}
+                        ))(entry.item)
+                      )
+                    }
                   </For>
                 </div>
               </div>

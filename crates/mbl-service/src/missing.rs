@@ -12,7 +12,7 @@ use mbl_core::time::now_ms;
 use mbl_core::{Actor, Error, ItemId, LibraryId, MediaKind, Result};
 use mbl_db::Db;
 use mbl_db::repo::items::{self, ItemFilter};
-use mbl_metadata::{TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbShowOverview};
+use mbl_metadata::{TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbSeason, TmdbShowOverview};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use utoipa::ToSchema;
@@ -29,6 +29,9 @@ pub struct MissingEpisode {
     pub episode: u32,
     pub title: Option<String>,
     pub air_date: Option<String>,
+    /// TMDB's overview of the episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -96,7 +99,12 @@ pub fn missing_in_show(
             };
             let episodes: Vec<MissingEpisode> = (1..=aired)
                 .filter(|e| !have.contains(&(s.number, *e)))
-                .map(|episode| MissingEpisode { episode, title: None, air_date: None })
+                .map(|episode| MissingEpisode {
+                    episode,
+                    title: None,
+                    air_date: None,
+                    summary: None,
+                })
                 .collect();
             if episodes.is_empty() {
                 return None;
@@ -117,6 +125,7 @@ struct Cache {
     shows: HashMap<i64, (i64, TmdbShowOverview)>,
     movie_collection: HashMap<i64, (i64, Option<(i64, String)>)>,
     collections: HashMap<i64, (i64, Vec<TmdbCollectionPart>)>,
+    seasons: HashMap<(i64, u32), (i64, TmdbSeason)>,
 }
 
 #[derive(Clone)]
@@ -176,6 +185,17 @@ impl MissingService {
         Ok(o)
     }
 
+    async fn season_info(&self, tmdb: &TmdbClient, id: i64, season: u32) -> Result<TmdbSeason> {
+        if let Some((at, s)) = self.cache.lock().await.seasons.get(&(id, season))
+            && fresh(*at)
+        {
+            return Ok(s.clone());
+        }
+        let s = tmdb.season(id, season).await?;
+        self.cache.lock().await.seasons.insert((id, season), (now_ms(), s.clone()));
+        Ok(s)
+    }
+
     async fn collection_of(&self, tmdb: &TmdbClient, movie: i64) -> Result<Option<(i64, String)>> {
         if let Some((at, c)) = self.cache.lock().await.movie_collection.get(&movie)
             && fresh(*at)
@@ -206,8 +226,13 @@ impl MissingService {
             .collect())
     }
 
-    /// Missing episodes of one show, with episode titles.
-    pub async fn show(&self, actor: &Actor, show: ItemId) -> Result<ShowMissing> {
+    /// Missing episodes of one show (or only one of its seasons), with episode titles.
+    pub async fn show(
+        &self,
+        actor: &Actor,
+        show: ItemId,
+        only_season: Option<u32>,
+    ) -> Result<ShowMissing> {
         let detail = crate::ItemService::new(self.db.clone()).get(actor, show).await?;
         if detail.kind != MediaKind::Show {
             return Err(Error::Validation("Only shows have episodes".into()));
@@ -223,12 +248,16 @@ impl MissingService {
         let tmdb = self.tmdb().await?;
         let overview = self.overview(&tmdb, tmdb_id).await?;
         let mut seasons = missing_in_show(&overview, &self.have(show).await?);
+        if let Some(only) = only_season {
+            seasons.retain(|s| s.season == only);
+        }
         for season in &mut seasons {
-            if let Ok(info) = tmdb.season(tmdb_id, season.season).await {
+            if let Ok(info) = self.season_info(&tmdb, tmdb_id, season.season).await {
                 for missing in &mut season.episodes {
                     if let Some(e) = info.episodes.iter().find(|e| e.number == missing.episode) {
                         missing.title = e.title.clone();
                         missing.air_date = e.air_date.clone();
+                        missing.summary = e.summary.clone();
                     }
                 }
             }

@@ -3116,6 +3116,17 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "description": "Only this season (the season page uses it).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -18216,6 +18227,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "TMDB's overview of the episode."
           },
           "title": {
             "type": [

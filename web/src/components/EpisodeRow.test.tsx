@@ -1,7 +1,12 @@
 import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import type { components } from "../api/schema";
-import EpisodeRow, { airDate } from "./EpisodeRow";
+import EpisodeRow, {
+  airDate,
+  MissingEpisodeRow,
+  withMissing,
+  withMissingSeasons,
+} from "./EpisodeRow";
 
 type ItemSummary = components["schemas"]["ItemSummary"];
 
@@ -86,4 +91,58 @@ it("falls back from the still to a frame and then the show's backdrop", () => {
 it("formats air dates and keeps text it cannot read", () => {
   expect(airDate("2022-02-18", "en")).toMatch(/2022/);
   expect(airDate("sometime", "en")).toBe("sometime");
+});
+
+it("puts missing episodes in by number, or last when some episodes have no number", () => {
+  const items = [1, 2, 5].map((idx) => ({ ...base, id: 100 + idx, idx }));
+  const missing = [
+    { episode: 4, title: "Four" },
+    { episode: 3, title: "Three" },
+  ];
+  const order = withMissing(items, missing).map((e) =>
+    e.kind === "have" ? `have ${e.item.idx}` : `missing ${e.episode.episode}`,
+  );
+  expect(order).toEqual(["have 1", "have 2", "missing 3", "missing 4", "have 5"]);
+
+  const unnumbered = [...items, { ...base, id: 200, idx: null }];
+  const last = withMissing(unnumbered, missing).map((e) => e.kind);
+  expect(last).toEqual(["have", "have", "have", "have", "missing", "missing"]);
+  expect(withMissing(items, [])).toHaveLength(3);
+});
+
+it("draws a missing episode greyed out with its title, date and overview but no play button", () => {
+  dispose = render(
+    () => (
+      <MissingEpisodeRow
+        episode={{
+          episode: 3,
+          title: "Half Loop",
+          airDate: "2022-02-25",
+          summary: "Mark takes a trip.",
+        }}
+      />
+    ),
+    document.body,
+  );
+  const row = document.querySelector('[data-testid="missing-episode-row"]') as HTMLElement;
+  expect(row.textContent).toContain("3.");
+  expect(row.textContent).toContain("Half Loop");
+  expect(row.textContent).toContain("Missing");
+  expect(row.textContent).toContain("2022");
+  expect(row.textContent).toContain("Mark takes a trip.");
+  expect(row.querySelector("button")).toBeNull();
+  expect(row.querySelector("a")).toBeNull();
+});
+
+it("puts wholly missing seasons among the show's seasons by number", () => {
+  const seasons = [2, 4].map((idx) => ({ ...base, id: 300 + idx, kind: "season" as const, idx }));
+  const missing = [3, 1].map((season) => ({ season, whole: true, episodes: [] }));
+  const order = withMissingSeasons(seasons, missing).map((e) =>
+    e.kind === "missingSeason"
+      ? `missing ${e.season.season}`
+      : e.kind === "have"
+        ? `have ${e.item.idx}`
+        : "",
+  );
+  expect(order).toEqual(["missing 1", "have 2", "missing 3", "have 4"]);
 });

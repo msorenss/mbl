@@ -180,6 +180,12 @@ administrator can choose another image under **Edit metadata → Artwork**.
 
 ## Missing episodes and films
 
+With a TMDB API key, a season page lists aired episodes the library lacks as
+grey **Missing** rows among the others (title, air date and overview from TMDB),
+and a show page shows how many episodes each season lacks and wholly missing
+seasons as grey rows. Specials and episodes that have not aired yet are left
+out. TMDB's answers are kept for 12 hours.
+
 **Check for missing episodes** on a show page and **What's missing?** on a
 library page compare with TMDB, see
 [Music, Photos & Media Breadth](media-breadth.md#missing-episodes-movies-and-storage).

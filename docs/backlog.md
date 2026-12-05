@@ -71,11 +71,15 @@ lacks next to the Pi:
 ## 4. Library and metadata
 
 - **[build]** Local trailer files (`<stem>-trailer.*`) in MBL's own player.
-- **[build]** Grey "Missing" rows in a show's season list.
 - **[build]** Full editions and extras on the title page.
 - **[build]** Collections and playlists: ordering, smart filters, queueing.
 - **[build]** Removing orphaned cache files (images, trickplay, subtitles,
   downloads) in the database maintenance.
+- **[build] Deleting media to free space.** An admin can delete a film, an episode, a whole
+  season or a whole show (files and catalogue entries) from the title page, after a
+  confirmation that shows the files and how much space it frees. Only inside library folders,
+  never node libraries; optionally also unmonitor or delete it in Sonarr/Radarr so it is not
+  downloaded again. Today only DVR recordings can be deleted from MBL.
 - **[build]** IMDb ratings per episode: MDBList's API takes films and shows only, so an
   episode's IMDb rating needs another source (today only an episode NFO's `<ratings>`).
 
@@ -127,3 +131,4 @@ lacks next to the Pi:
 
 - Episode level: pictures (still, frame, show backdrop), overview, air date, runtime,
   TMDB and personal ratings in the episode list and on the episode page (for 1.9.0).
+- Grey "Missing" rows for aired episodes and whole seasons the library lacks (for 1.9.0).

@@ -88,6 +88,12 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-05 — Missing episodes as grey rows (1.9.0)
+- `GET /api/v1/items/{id}/missing` takes `?season=N` (`ShowMissingQuery`; `MissingService::show(actor, show, only_season)`), `MissingEpisode.summary` (TMDB overview), and TMDB season answers are cached 12 h like the overview (`Cache.seasons`), so pages can ask on every view.
+- Web: `ItemDetail` loads the show's missing list after the details (season page: its own season; show page: all) and ignores failures (no TMDB key, 503). `EpisodeRow.tsx`: `MissingEpisodeRow` (dashed, faded, no link or play), `withMissing` (missing episodes by number; last if an episode has no number), `withMissingSeasons` (wholly missing seasons among the seasons). Season rows show "N missing". Patterns "{0} missing", "{0} episodes" × 22 languages.
+- Tests: `mbl-server/tests/missing.rs` (season filter, summary), `EpisodeRow.test.tsx` (merge, grey row, season order). Web 398+. Seen in the browser on the test server at 800 px and 375 px with a fake TMDB on 127.0.0.1:18999 and a temporary `tmdb_id`/key (removed afterwards).
+- Backlog: deleting media (films, episodes, seasons, shows) to free space added in §4 (the user's wish).
+
 ### 2026-12-05 — Episode level (start of 1.9.0)
 - The user chose the episode item first from the backlog. The matcher already stored TMDB's episode overview, air date, vote (`media_items.rating`), guest stars/crew and stills (artwork kind `thumb`, also local `<stem>-thumb`), but nothing showed the stills and the season page listed only number, title and runtime.
 - `mbl-db::items`: `ItemSummary` gains `thumb_id` (the item's own `thumb`), `summary` and `air_date` (both only for episodes, `CASE WHEN i.kind = 'episode'`, so browse payloads stay small; all `#[sqlx(default)]`, skipped when empty). `ItemDetail.inherited_artwork`: poster/backdrop from the parent, else the grandparent, for kinds the item has none of (`artwork` stays the item's own, which the editor changes).
