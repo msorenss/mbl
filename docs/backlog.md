@@ -90,6 +90,12 @@ lacks next to the Pi:
   Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
 - **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
 - **[build]** `mbl-tv` has no finished interface.
+- **[build] Quick server switching in the settings.** A list of the user's MBL servers
+  (linked servers, the server's own LAN/tailnet/public addresses from
+  `/api/v1/system/endpoints`, and servers added by hand) under Settings, with one-click
+  switching that remembers the sign-in per server, so moving between the Pi and the Windows
+  server needs no new login each time. Today the user menu only opens a linked server's web
+  app, where the user signs in again (linked servers M4).
 - **[build] Later:** linked servers M5 ("Continue watching" from linked servers,
   casting a title from B through A's sender).
 
