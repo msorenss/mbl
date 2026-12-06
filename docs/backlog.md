@@ -85,7 +85,10 @@ lacks next to the Pi:
 - **[try]** The assistant against a real cloud provider and real Claude Code;
   Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
 - **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
-- **[build]** `mbl-tv` has no finished interface.
+- **[try]** TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi
+  with a CEC remote, and `mbl-tv` on Windows (Edge).
+- **[build]** TV mode: choosing audio and subtitle tracks with the remote (the player's
+  controls are not reachable with the arrows), and a settings screen (profile switch).
 - **[build] Remote control of a web client from the Android app.** The server side
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
   and the web's **Remote** page controls it. Missing: a remote view in the Android app
@@ -106,6 +109,7 @@ lacks next to the Pi:
 - Web push: movie-night invitations and results reach devices with no MBL tab open
   (Account → Notices; VAPID, RFC 8291 encryption, known push services only).
 - Let's Encrypt with DuckDNS DNS-01 (no port forwarding; renews itself).
+- TV mode in the web app (`/tv`) with remote navigation; `mbl-tv` opens it in a kiosk browser.
 
 ## Done in 1.11.0
 

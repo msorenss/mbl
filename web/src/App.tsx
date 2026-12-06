@@ -38,6 +38,11 @@ const Logs = lazy(() => import("./pages/admin/Logs"));
 const Plugins = lazy(() => import("./pages/admin/Plugins"));
 const LiveTv = lazy(() => import("./pages/LiveTv"));
 const WebTv = lazy(() => import("./pages/WebTv"));
+const TvShell = lazy(() => import("./tv/TvShell"));
+const TvHome = lazy(() => import("./tv/TvHome"));
+const TvLibrary = lazy(() => import("./tv/TvLibrary"));
+const TvItem = lazy(() => import("./tv/TvItem"));
+const TvSearch = lazy(() => import("./tv/TvSearch"));
 
 /** After an administrator set a temporary password, ask for a new one before anything else. */
 function MustChangeGate(props: { children: JSX.Element }) {
@@ -61,6 +66,21 @@ export function App() {
               <Route path="/movie-night/:code" component={MovieNightGuest} />
               <Route path="/login" component={Login} />
               <Route path="/setup" component={Setup} />
+              <Route
+                path="/tv"
+                component={(props: RouteSectionProps) => (
+                  <AuthGuard>
+                    <MustChangeGate>
+                      <TvShell>{props.children}</TvShell>
+                    </MustChangeGate>
+                  </AuthGuard>
+                )}
+              >
+                <Route path="/" component={TvHome} />
+                <Route path="/library/:id" component={TvLibrary} />
+                <Route path="/item/:id" component={TvItem} />
+                <Route path="/search" component={TvSearch} />
+              </Route>
               <Route
                 path="/"
                 component={(props: RouteSectionProps) => (

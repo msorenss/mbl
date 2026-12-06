@@ -96,6 +96,7 @@ const KEEP_ENGLISH = new Set([
   "usePlayer must be used within a PlayerProvider",
   "useTheme must be used within a ThemeProvider",
   "useToast must be used within ToastProvider",
+  "useTv must be used inside TvShell",
 ]);
 
 /** Templates that are log lines or protocol values, not UI text. */

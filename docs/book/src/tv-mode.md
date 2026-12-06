@@ -1,0 +1,74 @@
+# TV mode
+
+MBL has a 10-foot interface for the TV: big type, one highlighted item at a time and nothing
+that needs a mouse. It is part of the web app, so it works in any modern browser on or next to
+a TV: Chromium on a Raspberry Pi, the browser of a smart TV or Android TV box, and the Windows
+app.
+
+## Opening it
+
+- In a browser: go to `http://<server>:8420/tv`, or choose **TV mode** in the user menu
+  (top right). Sign in first if asked; the browser remembers it.
+- **Leave TV mode** at the right of the top bar goes back to the normal web app.
+
+## Using the remote
+
+| Key | In the menus | While playing |
+|---|---|---|
+| Arrows | Move to the next item in that direction | Left/right: 10 s back/forward; up/down: volume |
+| OK / Enter | Open or press the highlighted item | Pause / play |
+| Back (Esc, Backspace, the remote's Back) | Previous screen | Close the player |
+| Play/Pause, ⏩, ⏪ media keys | | Pause/play, forward, back |
+
+The top bar has **Home**, one entry per library (photo libraries are left out) and
+**Search**. Search has a letter grid for remotes without a keyboard. A show's page starts the
+next episode to watch; Back returns to the card you came from.
+
+Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood.
+
+## A dedicated TV box: `mbl-tv`
+
+`mbl-tv` opens TV mode full screen in Chromium, Chrome or Edge, without any browser controls:
+
+```bash
+mbl-tv --server http://192.168.1.20:8420
+```
+
+- Without `--server` it tries `http://mbl.local:8420` and `http://127.0.0.1:8420` (for up to a
+  minute, so it can start before the server at boot).
+- `--browser <program>` picks the browser; `--window` opens a window instead of full screen;
+  `--print-config` shows what it would start.
+- The browser keeps its own profile (sign-in included) in `~/.local/state/mbl-tv/browser`, or
+  the folder given with `--profile-dir`.
+
+### Raspberry Pi without a desktop
+
+On Raspberry Pi OS Lite there is no desktop for a browser window. `cage` is a small kiosk
+compositor that shows exactly one program full screen:
+
+```bash
+sudo apt install chromium cage
+```
+
+```bash
+cage -s -- mbl-tv
+```
+
+The MBL Pi image has a ready service for this, `mbl-tv.service`, which starts `cage` with
+`mbl-tv` on the first screen at boot:
+
+```bash
+sudo systemctl enable --now mbl-tv.service
+```
+
+Sign in once with a keyboard (or use **Sign in with another device** and approve it from your
+phone); the sign-in is kept in the TV profile.
+
+## Limits
+
+- Playback is the browser's: HDR is shown as SDR and surround sound is converted where the
+  browser cannot pass it through. MBL converts what the browser cannot play.
+- Audio and subtitle tracks cannot be chosen with the remote's arrows yet; the player keeps
+  the choices saved for your account.
+- HDMI-CEC works when the TV or the Pi turns the remote's buttons into key presses (most do
+  for arrows, OK and Back).

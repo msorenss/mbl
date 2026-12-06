@@ -1,0 +1,218 @@
+import { A, useLocation, useNavigate } from "@solidjs/router";
+import {
+  createContext,
+  createEffect,
+  createSignal,
+  For,
+  type JSX,
+  on,
+  onCleanup,
+  onMount,
+  useContext,
+} from "solid-js";
+import client from "../api/client";
+import type { components } from "../api/schema";
+import { usePlayer } from "../context/PlayerContext";
+import { useI18n } from "../i18n";
+import { directionFor, focusElement, focusFirst, isBack, moveFocus } from "./spatialNav";
+import "./tv.css";
+
+type Library = components["schemas"]["LibraryDto"];
+
+interface TvContextType {
+  /** A screen calls this once its content is drawn, so focus lands where it was or on the first item. */
+  screenReady: () => void;
+  libraries: () => Library[];
+}
+
+const TvContext = createContext<TvContextType>();
+
+export function useTv() {
+  const ctx = useContext(TvContext);
+  if (!ctx) throw new Error("useTv must be used inside TvShell");
+  return ctx;
+}
+
+/** Libraries the TV mode can browse (photos need a pointer; music plays fine). */
+export function tvLibraries(all: Library[]) {
+  return all.filter((l) => l.kind !== "photo");
+}
+
+/**
+ * The 10-foot frame: a top bar of sections and a main area. The remote's arrows move focus
+ * between `data-tv-focus` elements, OK activates, Back goes back. While the player is open its
+ * own keys apply (arrows seek and change volume); OK, media keys and the remote's Back are
+ * translated to the player's keys.
+ */
+export function TvShell(props: { children?: JSX.Element }) {
+  const { t } = useI18n();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { activeItem } = usePlayer();
+  const [libraries, setLibraries] = createSignal<Library[]>([]);
+  let main: HTMLElement | undefined;
+  let frame: HTMLDivElement | undefined;
+
+  // The focused element per page, so Back returns to the card you left from.
+  const lastFocus = new Map<string, string>();
+
+  onMount(async () => {
+    document.documentElement.classList.add("tv-mode");
+    const res = await client.GET("/api/v1/libraries");
+    if (res.data) setLibraries(tvLibraries(res.data as Library[]));
+  });
+  onCleanup(() => document.documentElement.classList.remove("tv-mode"));
+
+  const screenReady = () => {
+    queueMicrotask(() => {
+      if (!frame || activeItem()) return;
+      const current = document.activeElement;
+      if (current && current !== document.body && main?.contains(current)) return;
+      const key = lastFocus.get(location.pathname);
+      const remembered = key
+        ? main?.querySelector<HTMLElement>(`[data-tv-key="${CSS.escape(key)}"]`)
+        : null;
+      if (remembered) focusElement(remembered);
+      else focusFirst(main);
+    });
+  };
+
+  const onFocusIn = (e: FocusEvent) => {
+    const el = e.target as HTMLElement | null;
+    const key = el?.closest<HTMLElement>("[data-tv-key]")?.dataset.tvKey;
+    if (key) lastFocus.set(location.pathname, key);
+  };
+
+  // Hand keys to the player while it is open: it ignores keys aimed at links and buttons, so
+  // nothing in the TV frame may keep focus underneath it.
+  let focusBeforePlayer: HTMLElement | null = null;
+  createEffect(
+    on(
+      () => activeItem() !== null,
+      (playing) => {
+        if (playing) {
+          focusBeforePlayer = document.activeElement as HTMLElement | null;
+          focusBeforePlayer?.blur();
+        } else if (focusBeforePlayer && document.contains(focusBeforePlayer)) {
+          focusElement(focusBeforePlayer);
+          focusBeforePlayer = null;
+        } else {
+          screenReady();
+        }
+      },
+      { defer: true },
+    ),
+  );
+
+  const replay = (key: string) =>
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    if (activeItem()) {
+      switch (e.key) {
+        case "Enter":
+        case "MediaPlayPause":
+        case "MediaPlay":
+        case "MediaPause":
+          e.preventDefault();
+          replay(" ");
+          return;
+        case "MediaFastForward":
+          e.preventDefault();
+          replay("ArrowRight");
+          return;
+        case "MediaRewind":
+          e.preventDefault();
+          replay("ArrowLeft");
+          return;
+      }
+      // Escape already reaches the player itself.
+      if (e.key !== "Escape" && isBack(e)) {
+        e.preventDefault();
+        replay("Escape");
+      }
+      return;
+    }
+
+    const target = e.target as HTMLElement | null;
+    const typing = target?.matches("input, textarea, [contenteditable='true']") ?? false;
+    const dir = directionFor(e);
+    if (dir) {
+      // In a text field left/right move the caret.
+      if (typing && (dir === "left" || dir === "right")) return;
+      e.preventDefault();
+      if (frame) moveFocus(frame, dir);
+      return;
+    }
+    if (isBack(e) && !(typing && e.key === "Backspace")) {
+      e.preventDefault();
+      if (location.pathname === "/tv" || location.pathname === "/tv/") return;
+      history.back();
+    }
+  };
+
+  onMount(() => window.addEventListener("keydown", onKeyDown));
+  onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+
+  const isActive = (path: string) =>
+    path === "/tv"
+      ? location.pathname === "/tv" || location.pathname === "/tv/"
+      : location.pathname.startsWith(path);
+
+  return (
+    <TvContext.Provider value={{ screenReady, libraries }}>
+      <div class="tv" ref={frame} onFocusIn={onFocusIn}>
+        <nav class="tv-bar" aria-label={t("TV mode")}>
+          <span class="tv-logo">MBL</span>
+          <A
+            href="/tv"
+            class="tv-tab"
+            classList={{ active: isActive("/tv") }}
+            data-tv-focus
+            data-tv-key="tab-home"
+            end
+          >
+            {t("home")}
+          </A>
+          <For each={libraries()}>
+            {(lib) => (
+              <A
+                href={`/tv/library/${lib.id}`}
+                class="tv-tab"
+                classList={{ active: isActive(`/tv/library/${lib.id}`) }}
+                data-tv-focus
+                data-tv-key={`tab-lib-${lib.id}`}
+              >
+                {lib.name}
+              </A>
+            )}
+          </For>
+          <A
+            href="/tv/search"
+            class="tv-tab"
+            classList={{ active: isActive("/tv/search") }}
+            data-tv-focus
+            data-tv-key="tab-search"
+          >
+            {t("search")}
+          </A>
+          <button
+            type="button"
+            class="tv-tab exit"
+            data-tv-focus
+            data-tv-key="tab-exit"
+            onClick={() => navigate("/")}
+          >
+            {t("Leave TV mode")}
+          </button>
+        </nav>
+        <main class="tv-main" ref={main}>
+          {props.children}
+        </main>
+      </div>
+    </TvContext.Provider>
+  );
+}
+
+export default TvShell;

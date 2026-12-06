@@ -1,6 +1,7 @@
 [Unit]
-Description=MBL 10-foot TV Client (Appliance Mode)
-After=network-online.target mbl.service
+Description=MBL TV mode in a kiosk browser (appliance mode)
+After=network-online.target mbl.service systemd-user-sessions.service
+Conflicts=getty@tty1.service
 Wants=mbl.service
 
 [Service]
@@ -9,7 +10,14 @@ User=mbl
 Group=mbl
 SupplementaryGroups=video render input audio plugdev
 Environment=MBL_SERVER_URL=http://127.0.0.1:8420
-ExecStart=/usr/bin/mbl-tv
+# No desktop on the appliance: cage is a kiosk Wayland compositor that shows one full-screen
+# program. mbl-tv opens MBL's TV mode (/tv) in Chromium inside it.
+Environment=MBL_TV_PROFILE=/var/lib/mbl-tv/browser
+StateDirectory=mbl-tv
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty-fail
+ExecStart=/usr/bin/cage -s -- /usr/bin/mbl-tv
 Restart=on-failure
 RestartSec=3
 

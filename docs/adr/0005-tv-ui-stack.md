@@ -1,6 +1,6 @@
 # 0005. TV client UI stack
 
-- Status: Accepted (decided in M5.0)
+- Status: Superseded by [0008](0008-tv-mode-in-the-web-app.md) (2026-12-06)
 - Date: 2026-10-25
 
 ## Context

@@ -1,10 +1,11 @@
-//! MBL 10-foot TV Client (`mbl-tv`, M5.8–M5.10):
-//! - Display backend selection (`LinuxKms` on headless Raspberry Pi, `WinitDesktop` on Windows/Linux desktop)
-//! - `libmpv` render/playback configuration with `hwdec=auto-safe`, HDR passthrough, and ALSA `IEC958` audio passthrough
-//! - mDNS (`_mbl._tcp.local.`) server discovery & Quick-Connect 6-digit code login flow
-//! - 10-foot TV screens (`ProfilePicker`, `Home`, `Library`, `Detail`, `Search` with on-screen keyboard, `PlayerOsd`, `Settings`)
-//!   consuming [`mbl_ui_kit::Theme`] tokens with 2D spatial focus navigation
-//! - HDMI-CEC, gamepad, and display refresh-rate matching (`M5.10`)
+//! MBL 10-foot TV client (`mbl-tv`).
+//!
+//! The TV interface itself is the web app's TV mode (`/tv`, see `web/src/tv`); [`launcher`]
+//! finds the server and opens that page full screen in a Chromium-family browser. The rest of
+//! this crate (display backend, libmpv options, refresh-rate matching, CEC/gamepad key maps) is
+//! kept from the earlier native plan (ADR 0005) and is not used by the launcher yet.
+
+pub mod launcher;
 
 use std::time::Duration;
 

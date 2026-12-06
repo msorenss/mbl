@@ -318,6 +318,12 @@ export function Layout(props: { children?: JSX.Element }) {
         icon: <AppIcon name="remote" size={18} />,
         onSelect: () => navigate("/connect"),
       },
+      {
+        id: "tv-mode",
+        label: t("TV mode"),
+        icon: <AppIcon name="livetv" size={18} />,
+        onSelect: () => navigate("/tv"),
+      },
       ...linkedServers().map((server, index) => ({
         id: `server-${server.id}`,
         label: t(`Open ${server.name}`),
