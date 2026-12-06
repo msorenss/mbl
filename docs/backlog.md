@@ -102,6 +102,12 @@ lacks next to the Pi:
   objects; summary, genres, cast, episode/season and what happened earlier only come if the
   model calls a tool. Put a short metadata block (show, S/E, episode summary, main cast) and a
   longer dialogue window in the prompt.
+- **[build] NPU scene sentences without filler**: Qwen-VL starts nearly every sentence with
+  "Based on the provided image, …". Ask for a direct description in the prompt, or strip such
+  openings before the sentence is used and logged.
+- **[build] NPU activity counters on the Hardware page update live**: "Since start: N frames
+  analysed, N scene descriptions …" is only read when the page loads, while the NPU log beside it
+  updates every few seconds.
 - **[build] Remote control of a web client from the Android app.** The server side
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
   and the web's **Remote** page controls it. Missing: a remote view in the Android app
