@@ -45,14 +45,27 @@ pub(crate) async fn restart(
     Ok((StatusCode::ACCEPTED, Json(RestartAccepted { previous_started_at: state.info.started_at })))
 }
 
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct LogsQuery {
+    /// `npu`: only NPU events (what its models saw, said and heard), kept apart so busy
+    /// playback cannot push them out.
+    kind: Option<String>,
+}
+
 /// Recent server events for the administrator's log viewer.
-#[utoipa::path(get, path = "/api/v1/system/logs", tag = "system",
+#[utoipa::path(get, path = "/api/v1/system/logs", tag = "system", params(LogsQuery),
     responses((status = 200, body = [ServerLogEntry]), (status = 401), (status = 403)))]
 pub(crate) async fn get_logs(
     AdminUser(_): AdminUser,
     State(state): State<AppState>,
+    Query(query): Query<LogsQuery>,
 ) -> ([(axum::http::HeaderName, &'static str); 1], Json<Vec<ServerLogEntry>>) {
-    ([(header::CACHE_CONTROL, "no-store")], Json(state.recent_logs.snapshot()))
+    let entries = match query.kind.as_deref() {
+        Some("npu") => state.recent_logs.npu_snapshot(),
+        _ => state.recent_logs.snapshot(),
+    };
+    ([(header::CACHE_CONTROL, "no-store")], Json(entries))
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]

@@ -88,8 +88,16 @@ them.
 HailoRT 5.5.0 and newer; with an older HailoRT the page says **Needs HailoRT 5.5.0** instead of
 offering a download. Hailo's figures for 5.5.0: about 2.3 words per second against 4.9 for Qwen3-VL
 2B and 7.1 for Qwen2-VL 2B, and about 22 seconds to load. It takes nearly all of the board's 8 GB,
-so it does not fit next to Whisper or a Hailo-Ollama model, and with Frigate running it may not
-load at all. When it is installed MBL uses it before the 2B models; remove it to go back.
+so it does not fit next to Whisper or a Hailo-Ollama model. On a Pi 5 running Frigate's detector
+(and MBL's own YOLO) it did not load: HailoRT answered `HAILO_RESOURCE_EXHAUSTED`, and the failed
+load also dropped the other connections, so Frigate restarted once. MBL then writes "does not fit
+in the board's memory" in the NPU log and waits at least 30 minutes before trying again. When it
+is installed MBL uses it before the 2B models; remove it to go back.
+
+Which to choose: Qwen's own tests (full precision) put the 4B model clearly ahead of the 2B
+(MMStar 69.8 against 58.3, RealWorldQA 70.9 against 63.9, fewer invented details), and the 2B
+slightly ahead at counting things. Hailo's builds use 4-bit weights, so the gap on the board may
+differ. With Frigate on the same board, Qwen3-VL 2B is the practical choice.
 
 Object detection uses YOLO. If Frigate is installed, MBL uses Frigate's compiled YOLO models from
 its `model_cache`; otherwise pick a `.hef` with **Choose .hef** on the same page.
@@ -101,6 +109,13 @@ its `model_cache`; otherwise pick a `.hef` with **Choose .hef** on the same page
   is going on): the context then includes what is on screen. The first scene sentence takes
   about 45 seconds while the model loads; after that 6–11 seconds per frame on a Raspberry Pi 5.
 - **Talk** in a chat should say "Speech is recognized on this server" in its tooltip.
+- **Hardware → AI models for the NPU → NPU log** shows what the models do, newest first: the
+  objects YOLO found, the vision model's scene sentences, what Whisper heard, model loads and
+  failures, each with the model file, the place in the film and how long it took. It updates every
+  few seconds while open and keeps the latest 300 events since MBL started (also
+  `GET /api/v1/system/logs?kind=npu`, admins only). Measured on a Pi 5 with Frigate running:
+  Qwen3-VL 2B about 14 seconds per scene sentence, about 50 seconds for the first one while it
+  loads.
 
 ## Sharing the board with Frigate
 
@@ -304,7 +319,8 @@ Upgrade everything together, in this order:
 | "HailoRT is not installed" | Install the packages in step 2; `hailortcli --version` must work |
 | "These models need a Hailo-10H" | A Hailo-8 runs detection only; the scene sentence and speech need a Hailo-10H |
 | Download says Hailo's server has no file for your version | Hailo publishes models for selected versions; install a HailoRT version that has them |
-| Scene sentences never appear | Check that the model shows **In use**, that `g++` is installed, and the MBL log (`journalctl -u mbl`) |
+| Scene sentences never appear | Open the **NPU log**: it says whether the model loaded or why it failed. Also check that the model shows **In use** and that `g++` is installed |
+| NPU log: "does not fit in the board's memory" | The model is too large next to what else uses the board (Frigate, Whisper, Hailo-Ollama). Use a 2B model, or free the board |
 | Frigate stops detecting after an upgrade | Frigate's image uses another HailoRT version than the driver; update the image |
 | Frigate says "Failed to connect to server" or "unsupported Hailo architecture: None" | The board has no free connections. Turn off **Let MBL use the NPU** for a moment, restart Frigate, and check that no test programs are left running |
 | `hailort.log` cannot be written ("Permission denied" in the MBL log) | HailoRT writes its log in the working directory. Since 1.4.3 the service runs in `/var/lib/mbl`; with an older unit add `WorkingDirectory=/var/lib/mbl` to `mbl.service` |

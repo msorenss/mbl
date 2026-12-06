@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use axum::extract::{MatchedPath, Request, State};
@@ -10,6 +10,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 const CAPACITY: usize = 1_000;
+/// NPU events are kept apart too, so a busy player cannot push them out of the list.
+const NPU_CAPACITY: usize = 300;
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -23,23 +25,43 @@ pub struct ServerLogEntry {
 
 /// A bounded snapshot of recent operational events for the admin UI.
 #[derive(Debug, Clone, Default)]
-pub struct RecentLogs(Arc<Mutex<VecDeque<ServerLogEntry>>>);
+pub struct RecentLogs {
+    all: Arc<Mutex<VecDeque<ServerLogEntry>>>,
+    npu: Arc<Mutex<VecDeque<ServerLogEntry>>>,
+}
+
+/// Events about the NPU: what its models saw, said and heard, and when they loaded or failed.
+pub fn is_npu_event(target: &str) -> bool {
+    target == "mbl::npu" || target.starts_with("mbl_hailo")
+}
+
+fn push(list: &Mutex<VecDeque<ServerLogEntry>>, capacity: usize, entry: ServerLogEntry) {
+    let mut entries = list.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if entries.len() == capacity {
+        entries.pop_front();
+    }
+    entries.push_back(entry);
+}
+
+fn newest_first(list: &Mutex<VecDeque<ServerLogEntry>>) -> Vec<ServerLogEntry> {
+    list.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().rev().cloned().collect()
+}
 
 impl RecentLogs {
-    fn entries(&self) -> MutexGuard<'_, VecDeque<ServerLogEntry>> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     pub fn record(&self, entry: ServerLogEntry) {
-        let mut entries = self.entries();
-        if entries.len() == CAPACITY {
-            entries.pop_front();
+        if is_npu_event(&entry.target) {
+            push(&self.npu, NPU_CAPACITY, entry.clone());
         }
-        entries.push_back(entry);
+        push(&self.all, CAPACITY, entry);
     }
 
     pub(crate) fn snapshot(&self) -> Vec<ServerLogEntry> {
-        self.entries().iter().rev().cloned().collect()
+        newest_first(&self.all)
+    }
+
+    /// The latest NPU events, newest first.
+    pub fn npu_snapshot(&self) -> Vec<ServerLogEntry> {
+        newest_first(&self.npu)
     }
 }
 
@@ -90,4 +112,34 @@ pub(crate) async fn log_http(
         }
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(target: &str, n: usize) -> ServerLogEntry {
+        ServerLogEntry {
+            timestamp_ms: n as i64,
+            level: "info".into(),
+            target: target.into(),
+            message: format!("event {n}"),
+            details: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn npu_events_survive_a_flood_of_other_events() {
+        let logs = RecentLogs::default();
+        logs.record(entry("mbl::npu", 0));
+        logs.record(entry("mbl_hailo::runtime", 1));
+        for n in 2..(CAPACITY + 50) {
+            logs.record(entry("mbl_api::http", n));
+        }
+        let npu = logs.npu_snapshot();
+        assert_eq!(npu.len(), 2);
+        assert_eq!(npu[0].message, "event 1");
+        assert!(logs.snapshot().iter().all(|e| e.target == "mbl_api::http"));
+        assert_eq!(logs.snapshot().len(), CAPACITY);
+    }
 }

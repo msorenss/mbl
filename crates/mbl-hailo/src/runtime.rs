@@ -187,6 +187,7 @@ mod dl {
 #[cfg(unix)]
 const INFER_BRIDGE_CPP_SOURCE: &str = r#"
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <chrono>
@@ -397,6 +398,8 @@ static std::mutex g_vlm_mutex;
 static std::string g_vlm_path;
 static std::shared_ptr<VDevice> g_vlm_vdevice;
 static std::unique_ptr<genai::VLM> g_vlm;
+// The HailoRT status of the last vision-model step that failed (HAILO_SUCCESS when none did).
+static hailo_status g_vlm_status = HAILO_SUCCESS;
 
 static genai::VLM *cached_vlm(const char *hef_path, const char *group_id) {
     if (g_vlm && g_vlm_path == hef_path) return g_vlm.get();
@@ -407,11 +410,11 @@ static genai::VLM *cached_vlm(const char *hef_path, const char *group_id) {
     params.group_id = group_id;
     params.scheduling_algorithm = HAILO_SCHEDULING_ALGORITHM_ROUND_ROBIN;
     auto vdevice_exp = VDevice::create_shared(params);
-    if (!vdevice_exp) return nullptr;
+    if (!vdevice_exp) { g_vlm_status = vdevice_exp.status(); return nullptr; }
     auto vdevice = vdevice_exp.release();
     genai::VLMParams vlm_params(std::string(hef_path), true);
     auto vlm_exp = genai::VLM::create(vdevice, vlm_params);
-    if (!vlm_exp) return nullptr;
+    if (!vlm_exp) { g_vlm_status = vlm_exp.status(); return nullptr; }
     g_vlm = std::make_unique<genai::VLM>(vlm_exp.release());
     g_vlm_vdevice = vdevice;
     g_vlm_path = hef_path;
@@ -426,6 +429,17 @@ int mbl_hailo_genai_vlm_release() {
     g_vlm_vdevice.reset();
     g_vlm_path.clear();
     return loaded ? 1 : 0;
+}
+
+// Why the last vision-model step failed: HailoRT's status code (0 when nothing failed), and its
+// name in `out_name`.
+int mbl_hailo_genai_vlm_last_status(char *out_name, size_t out_capacity) {
+    std::lock_guard<std::mutex> lock(g_vlm_mutex);
+    if (out_name && out_capacity > 0) {
+        const char *name = hailo_get_status_message(g_vlm_status);
+        std::snprintf(out_name, out_capacity, "%s", name ? name : "");
+    }
+    return static_cast<int>(g_vlm_status);
 }
 
 int mbl_hailo_genai_vlm_frame_shape(
@@ -462,6 +476,7 @@ int mbl_hailo_genai_vlm_describe(
     out_text[0] = '\0';
 
     std::lock_guard<std::mutex> lock(g_vlm_mutex);
+    g_vlm_status = HAILO_SUCCESS;
     genai::VLM *cached = cached_vlm(hef_path, group_id);
     if (!cached) return -3;
     genai::VLM &vlm = *cached;
@@ -472,7 +487,7 @@ int mbl_hailo_genai_vlm_describe(
     if (expected_sz == 0 || rgb_len < expected_sz) return -4;
 
     auto gen_params_exp = vlm.create_generator_params();
-    if (!gen_params_exp) return -5;
+    if (!gen_params_exp) { g_vlm_status = gen_params_exp.status(); return -5; }
     auto gen_params = gen_params_exp.release();
     if (max_tokens > 0) {
         gen_params.set_max_generated_tokens(max_tokens);
@@ -483,11 +498,11 @@ int mbl_hailo_genai_vlm_describe(
     std::vector<MemoryView> frames = { MemoryView(const_cast<uint8_t*>(rgb_data), expected_sz) };
 
     auto completion_exp = vlm.generate(gen_params, messages, frames);
-    if (!completion_exp) return -6;
+    if (!completion_exp) { g_vlm_status = completion_exp.status(); return -6; }
     auto completion = completion_exp.release();
 
     auto text_exp = completion.read_all(std::chrono::seconds(25));
-    if (!text_exp) return -7;
+    if (!text_exp) { g_vlm_status = text_exp.status(); return -7; }
     std::string result = text_exp.release();
 
     size_t copy_len = result.size() < (out_capacity - 1) ? result.size() : (out_capacity - 1);
@@ -935,12 +950,12 @@ mod unix_ffi {
 
     fn ensure_infer_bridge_loaded() -> Option<*mut c_void> {
         let addr_opt = *BRIDGE_HANDLE.get_or_init(|| {
-            let so_path = Path::new("/tmp/mbl_hailo_infer_bridge_v5.so");
+            let so_path = Path::new("/tmp/mbl_hailo_infer_bridge_v6.so");
             if !so_path.exists() {
                 if !Path::new("/usr/include/hailo/hailort.hpp").exists() {
                     return None;
                 }
-                let cpp_path = Path::new("/tmp/mbl_hailo_infer_bridge_v5.cpp");
+                let cpp_path = Path::new("/tmp/mbl_hailo_infer_bridge_v6.cpp");
                 std::fs::write(cpp_path, INFER_BRIDGE_CPP_SOURCE).ok()?;
                 let status = Command::new("g++")
                     .args([
@@ -948,10 +963,10 @@ mod unix_ffi {
                         "-fPIC",
                         "-O2",
                         "-std=c++17",
-                        "/tmp/mbl_hailo_infer_bridge_v5.cpp",
+                        "/tmp/mbl_hailo_infer_bridge_v6.cpp",
                         "-lhailort",
                         "-o",
-                        "/tmp/mbl_hailo_infer_bridge_v5.so.tmp",
+                        "/tmp/mbl_hailo_infer_bridge_v6.so.tmp",
                     ])
                     .status()
                     .ok()?;
@@ -959,7 +974,7 @@ mod unix_ffi {
                 if !status.success() {
                     return None;
                 }
-                std::fs::rename("/tmp/mbl_hailo_infer_bridge_v5.so.tmp", so_path).ok()?;
+                std::fs::rename("/tmp/mbl_hailo_infer_bridge_v6.so.tmp", so_path).ok()?;
             }
             let cstr = CString::new(so_path.to_str()?).ok()?;
             // SAFETY: `cstr` is a valid NUL-terminated path to the compiled bridge shared library.
@@ -969,7 +984,23 @@ mod unix_ffi {
         addr_opt.map(|a| a as *mut c_void)
     }
 
-    /// Describe an image using a Hailo-10H Vision-Language Model (`hailort::genai::VLM`: Qwen2-VL / Qwen3-VL).
+    /// Why the last vision-model step failed: HailoRT's status code and name, when one did.
+    pub fn vlm_last_status() -> Option<(i32, String)> {
+        let bridge = ensure_infer_bridge_loaded()?;
+        // SAFETY: `mbl_hailo_genai_vlm_last_status` writes at most `buf.len()` bytes, NUL-terminated.
+        unsafe {
+            type FnStatus = unsafe extern "C" fn(*mut c_char, usize) -> c_int;
+            let status: FnStatus = load_sym(bridge, b"mbl_hailo_genai_vlm_last_status\0")?;
+            let mut buf = vec![0u8; 96];
+            let code = status(buf.as_mut_ptr().cast::<c_char>(), buf.len());
+            if code == 0 {
+                return None;
+            }
+            let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+            Some((code, String::from_utf8_lossy(&buf[..end]).into_owned()))
+        }
+    }
+
     /// Unload the cached vision-language model (if the bridge is loaded at all).
     pub fn release_vlm() {
         let Some(bridge) = ensure_infer_bridge_loaded() else { return };
@@ -1695,6 +1726,38 @@ pub fn npu_activity() -> NpuActivity {
     activity
 }
 
+/// HailoRT's status for "not enough memory on the board".
+#[cfg_attr(not(unix), allow(dead_code))]
+const HAILO_RESOURCE_EXHAUSTED: i32 = 81;
+
+/// A short, log-safe name for a HailoRT status (lowercase letters and `_`).
+#[cfg_attr(not(unix), allow(dead_code))]
+fn hailo_status_slug(code: i32) -> &'static str {
+    match code {
+        3 => "hailo_out_of_host_memory",
+        4 => "hailo_timeout",
+        57 => "hailo_shutdown",
+        62 => "hailo_connection_closed",
+        HAILO_RESOURCE_EXHAUSTED => "hailo_out_of_board_memory",
+        _ => "hailo_error",
+    }
+}
+
+/// Why the vision model failed, in words an administrator can act on.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn vlm_failure_reason(code: i32, name: &str) -> String {
+    let name = if name.is_empty() { format!("status {code}") } else { name.to_owned() };
+    match code {
+        HAILO_RESOURCE_EXHAUSTED => format!(
+            "the model does not fit in the board's memory next to the other models in use \
+             ({name}); choose a smaller model or stop another program on the NPU"
+        ),
+        4 => format!("the NPU did not answer in time ({name})"),
+        57 | 62 => format!("the connection to the NPU was closed ({name})"),
+        _ => format!("HailoRT reported {name}"),
+    }
+}
+
 fn record(update: impl FnOnce(&mut NpuActivity), error: Option<&str>) {
     if let Ok(mut npu) = shared().lock() {
         update(&mut npu.activity);
@@ -1869,6 +1932,7 @@ impl HailoNativeRuntime {
                 Err(_) => return None,
             };
             let result = unix_ffi::run_vlm_describe(&hef_path, group_id, img, prompt, max_tokens);
+            let mut failure: Option<String> = None;
             if let Ok(mut npu) = shared().lock() {
                 npu.last_vlm_use = Some(std::time::Instant::now());
                 match &result {
@@ -1879,19 +1943,35 @@ impl HailoNativeRuntime {
                         npu.vlm_retry_at = None;
                     }
                     None => {
+                        let why = unix_ffi::vlm_last_status();
                         // Let go of what the bridge may hold and wait before the next try.
                         unix_ffi::release_vlm();
                         npu.vlm_loaded = false;
                         npu.activity.description_loaded = false;
                         npu.vlm_failures += 1;
-                        let delay = retry_delay(npu.vlm_failures);
+                        let mut delay = retry_delay(npu.vlm_failures);
+                        // A model that does not fit will not fit in five minutes either, and each
+                        // try disturbs the other programs on the board.
+                        if why.as_ref().is_some_and(|(code, _)| *code == HAILO_RESOURCE_EXHAUSTED) {
+                            delay = delay.max(std::time::Duration::from_secs(30 * 60));
+                        }
                         npu.vlm_retry_at = Some(std::time::Instant::now() + delay);
+                        let reason = why.as_ref().map_or_else(
+                            || "the vision model gave no answer".to_owned(),
+                            |(code, name)| vlm_failure_reason(*code, name),
+                        );
                         tracing::warn!(
                             target: "mbl::npu",
                             was_loaded,
                             retry_minutes = delay.as_secs() / 60,
+                            failure = why.as_ref().map_or("no_answer", |(code, _)| hailo_status_slug(*code)),
+                            npu_text = %reason,
                             "NPU scene description failed; trying again later"
                         );
+                        failure = Some(format!(
+                            "description: {reason}; paused {} minutes before the next try",
+                            delay.as_secs() / 60
+                        ));
                     }
                 }
             }
@@ -1899,9 +1979,9 @@ impl HailoNativeRuntime {
                 Some(_) => record(|a| a.descriptions += 1, None),
                 None => record(
                     |_| {},
-                    Some(
+                    Some(failure.as_deref().unwrap_or(
                         "description: the vision model gave no answer; paused before the next try",
-                    ),
+                    )),
                 ),
             }
             result

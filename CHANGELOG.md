@@ -10,10 +10,13 @@ All notable changes to this project are documented here. The format is based on 
 - **TV mode: tracks and settings with the remote.** While playing, Up or Down (or the remote's subtitle, audio or menu key) opens a list of audio and subtitle tracks to walk with the arrows. A new **Settings** screen in the top bar switches profile (PIN on on-screen digits), sets the subtitle size and turns night mode on or off.
 - **Linked servers: continue watching and casting (M5).** Home shows **Continue watching on <server>** for each linked MBL server, read with your own account there (**Account → Linked MBL servers**: make a token on one server, paste it on the other). **Cast** sends such a title to a Chromecast through this browser; the Chromecast plays from the other server, which keeps your place. New MCP tools `start_cast_stream`, `report_cast_progress` and `stop_cast_stream`.
 - **The scene question can be edited, and the model knows what it is watching.** **Hardware → AI without an NPU → Scene question** changes what the NPU or Ollama is asked about each frame (with **Restore the default**). The model is told the title, year, genres and a short plot; the characters and their actors can be added too (off by default).
+- **NPU log.** **Hardware → AI models for the NPU → NPU log** shows what the NPU's models saw, said and heard, newest first: YOLO's objects, the vision model's scene sentences, Whisper's text, model loads and failures, each with the model, the place in the film and the time it took. It updates every few seconds while open. The server keeps the latest 300 NPU events apart from the general diagnostic log (`GET /api/v1/system/logs?kind=npu`).
 
 ### Fixed
 - **HDR on Windows with NVIDIA.** The FFmpeg in the Windows packages has no `tonemap_cuda`, so HDR and Dolby Vision titles were converted with pale colours. NVENC now tone maps them with zscale on the processor (after scaling on the card).
 - **Piper on Windows** unpacks with Windows' own `tar.exe` (a Git or MSYS `tar` earlier on `PATH` could not read the zip) and runs without a console window. Browsers read aloud with Microsoft's neural ("Natural") voices first when they have them (Edge on Windows).
+- NPU events never reached **Diagnostic logs** (only targets named `mbl_*` were kept, and the NPU logs as `mbl::npu`), and their text (scene sentence, objects, model) was dropped on the way.
+- A vision model that does not fit next to the other models on the board (`HAILO_RESOURCE_EXHAUSTED`, e.g. Qwen3-VL 4B next to Frigate's detector) now says so in the log and waits at least 30 minutes before trying again.
 
 ## [1.12.0] - 2026-12-06
 
