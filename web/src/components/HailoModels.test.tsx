@@ -43,6 +43,17 @@ const status = (download: unknown = null) => ({
       installed: true,
       active: true,
     },
+    {
+      file: "Qwen3-VL-4B-Instruct.hef",
+      role: "vision",
+      name: "Qwen3-VL 4B",
+      description: "The largest scene description model.",
+      recommended: false,
+      sizeBytes: null,
+      installed: false,
+      active: false,
+      needsHailort: "5.5.0",
+    },
   ],
   download,
 });
@@ -112,6 +123,11 @@ it("downloads after a confirmation and shows the progress", async () => {
   expect(text).toContain("3.0 GB");
   expect(text).toContain("In use");
   expect(button("Remove")).toBeDefined();
+  // The 4B model is published only for HailoRT 5.5.0, so it has no Download button here.
+  expect(text).toContain("Needs HailoRT 5.5.0");
+  expect(
+    [...document.querySelectorAll("button")].filter((b) => b.textContent === "Download"),
+  ).toHaveLength(1);
 
   button("Download")?.click();
   for (let i = 0; i < 5; i++) await tick();

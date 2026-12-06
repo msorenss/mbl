@@ -209,13 +209,22 @@ export default function HailoModels() {
                         <Show
                           when={m.installed}
                           fallback={
-                            <Button
-                              size="sm"
-                              disabled={busy() || !s().supported || Boolean(running())}
-                              onClick={() => void download(m)}
+                            <Show
+                              when={!m.needsHailort}
+                              fallback={
+                                <span style={{ "font-size": "13px", color: "var(--text-muted)" }}>
+                                  {`Needs HailoRT ${m.needsHailort}`}
+                                </span>
+                              }
                             >
-                              Download
-                            </Button>
+                              <Button
+                                size="sm"
+                                disabled={busy() || !s().supported || Boolean(running())}
+                                onClick={() => void download(m)}
+                              >
+                                Download
+                              </Button>
+                            </Show>
                           }
                         >
                           <Button

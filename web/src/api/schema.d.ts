@@ -5827,6 +5827,8 @@ export interface components {
             file: string;
             installed: boolean;
             name: string;
+            /** @description Hailo publishes this model only for a newer HailoRT than the installed one. */
+            needsHailort?: string | null;
             recommended: boolean;
             role: components["schemas"]["HailoModelRole"];
             /**

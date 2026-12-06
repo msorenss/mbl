@@ -615,8 +615,9 @@ fn is_genai_or_whisper_hef_filename(path: &Path) -> bool {
 
 /// Discover a Hailo-10H Vision-Language Model (`hailort::genai::VLM`) `.hef` file on `root`.
 ///
-/// Supports `Qwen3-VL-2B-Instruct.hef`, `Qwen2-VL-2B-Instruct.hef`, and `Qwen3-VL-4B-Instruct.hef`
-/// (or custom path via `MBL_HAILO_VLM_HEF_PATH`).
+/// Prefers `Qwen3-VL-4B-Instruct.hef` (HailoRT 5.5.0+, only there when someone chose the large
+/// model), then `Qwen3-VL-2B-Instruct.hef`, then `Qwen2-VL-2B-Instruct.hef` (or a custom path via
+/// `MBL_HAILO_VLM_HEF_PATH`).
 pub fn discover_vlm_hef_model(root: &Path, profile: NpuProfile) -> Option<PathBuf> {
     if profile != NpuProfile::Hailo10H {
         return None;
@@ -632,7 +633,7 @@ pub fn discover_vlm_hef_model(root: &Path, profile: NpuProfile) -> Option<PathBu
     discover_named_genai_hef(
         root,
         "MBL_HAILO_VLM_HEF_PATH",
-        &["Qwen3-VL-2B-Instruct.hef", "Qwen2-VL-2B-Instruct.hef", "Qwen3-VL-4B-Instruct.hef"],
+        &["Qwen3-VL-4B-Instruct.hef", "Qwen3-VL-2B-Instruct.hef", "Qwen2-VL-2B-Instruct.hef"],
     )
 }
 

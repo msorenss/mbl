@@ -84,6 +84,13 @@ version and the models it uses:
 Pick one model per job; the alternatives (Qwen3-VL, Whisper Small) are there if you want to try
 them.
 
+**Qwen3-VL 4B** (6.5 GB) gives the most accurate scene sentences but is published only for
+HailoRT 5.5.0 and newer; with an older HailoRT the page says **Needs HailoRT 5.5.0** instead of
+offering a download. Hailo's figures for 5.5.0: about 2.3 words per second against 4.9 for Qwen3-VL
+2B and 7.1 for Qwen2-VL 2B, and about 22 seconds to load. It takes nearly all of the board's 8 GB,
+so it does not fit next to Whisper or a Hailo-Ollama model, and with Frigate running it may not
+load at all. When it is installed MBL uses it before the 2B models; remove it to go back.
+
 Object detection uses YOLO. If Frigate is installed, MBL uses Frigate's compiled YOLO models from
 its `model_cache`; otherwise pick a `.hef` with **Choose .hef** on the same page.
 

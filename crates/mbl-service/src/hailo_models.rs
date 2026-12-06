@@ -36,6 +36,8 @@ struct CatalogEntry {
     name: &'static str,
     description: &'static str,
     recommended: bool,
+    /// The oldest HailoRT Hailo publishes this model for.
+    min_hailort: &'static str,
 }
 
 const CATALOG: &[CatalogEntry] = &[
@@ -45,6 +47,7 @@ const CATALOG: &[CatalogEntry] = &[
         name: "Qwen2-VL 2B",
         description: "Describes the picture in a sentence for the AI companion and the assistant.",
         recommended: true,
+        min_hailort: "5.2.0",
     },
     CatalogEntry {
         file: "Qwen3-VL-2B-Instruct.hef",
@@ -52,6 +55,17 @@ const CATALOG: &[CatalogEntry] = &[
         name: "Qwen3-VL 2B",
         description: "Newer scene description model; use it instead of Qwen2-VL, not both.",
         recommended: false,
+        min_hailort: "5.3.0",
+    },
+    CatalogEntry {
+        file: "Qwen3-VL-4B-Instruct.hef",
+        role: HailoModelRole::Vision,
+        name: "Qwen3-VL 4B",
+        description: "The largest scene description model: more accurate, about half as fast and \
+            slower to load (6.5 GB). Needs a Hailo-10H with 8 GB of memory; use it instead of the \
+            2B models.",
+        recommended: false,
+        min_hailort: "5.5.0",
     },
     CatalogEntry {
         file: "Whisper-Base.hef",
@@ -59,6 +73,7 @@ const CATALOG: &[CatalogEntry] = &[
         name: "Whisper Base",
         description: "Speech to text for Talk in the chats, on the server.",
         recommended: true,
+        min_hailort: "5.2.0",
     },
     CatalogEntry {
         file: "Whisper-Small.hef",
@@ -66,6 +81,7 @@ const CATALOG: &[CatalogEntry] = &[
         name: "Whisper Small",
         description: "More accurate speech to text, slower; use it instead of Whisper Base.",
         recommended: false,
+        min_hailort: "5.2.0",
     },
 ];
 
@@ -82,6 +98,9 @@ pub struct HailoModel {
     pub installed: bool,
     /// The NPU code would use this file for its role.
     pub active: bool,
+    /// Hailo publishes this model only for a newer HailoRT than the installed one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_hailort: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -158,6 +177,18 @@ fn parse_version(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// `"5.4.0"` → `(5, 4, 0)`; missing parts count as 0.
+fn version_key(version: &str) -> (u32, u32, u32) {
+    let mut parts = version.split('.').map(|p| p.trim().parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+}
+
+/// The HailoRT this model needs, when the installed one is older.
+fn needs_newer(entry: &CatalogEntry, installed: Option<&str>) -> Option<&'static str> {
+    let installed = installed?;
+    (version_key(installed) < version_key(entry.min_hailort)).then_some(entry.min_hailort)
+}
+
 fn url(version: &str, file: &str) -> String {
     format!("{DOWNLOAD_BASE}/v{version}/blob/{file}")
 }
@@ -193,7 +224,7 @@ impl HailoModelService {
             return sizes.clone();
         }
         let mut found = Vec::new();
-        for entry in CATALOG {
+        for entry in CATALOG.iter().filter(|e| needs_newer(e, Some(version)).is_none()) {
             let head = self
                 .http
                 .head(url(version, entry.file))
@@ -259,6 +290,7 @@ impl HailoModelService {
                     size_bytes: sizes.iter().find(|(f, _)| f == e.file).map(|(_, s)| *s),
                     installed: path.is_file(),
                     active: active.iter().flatten().any(|a| a.file_name() == path.file_name()),
+                    needs_hailort: needs_newer(e, version.as_deref()).map(str::to_owned),
                 }
             })
             .collect();
@@ -283,6 +315,13 @@ impl HailoModelService {
         let entry = Self::entry(file)?;
         if !status.supported {
             return Err(Error::Validation(status.reason.unwrap_or_default()));
+        }
+        if let Some(needed) = needs_newer(entry, status.hailort_version.as_deref()) {
+            return Err(Error::Validation(format!(
+                "{} needs HailoRT {needed} or newer; this server has {}",
+                entry.name,
+                status.hailort_version.as_deref().unwrap_or("none")
+            )));
         }
         let version = status.hailort_version.unwrap_or_default();
         let dir = PathBuf::from(&status.directory);
@@ -442,5 +481,17 @@ mod tests {
             "https://dev-public.hailo.ai/v5.4.0/blob/Whisper-Base.hef"
         );
         assert!(HailoModelService::entry("../etc/passwd").is_err());
+    }
+
+    #[test]
+    fn newer_models_wait_for_their_hailort() {
+        let big = HailoModelService::entry("Qwen3-VL-4B-Instruct.hef").unwrap();
+        let small = HailoModelService::entry("Qwen2-VL-2B-Instruct.hef").unwrap();
+        assert_eq!(needs_newer(big, Some("5.4.0")), Some("5.5.0"));
+        assert_eq!(needs_newer(big, Some("5.5.0")), None);
+        assert_eq!(needs_newer(big, Some("5.10.1")), None);
+        assert_eq!(needs_newer(small, Some("5.4.0")), None);
+        assert_eq!(needs_newer(big, None), None);
+        assert!(version_key("5.10.0") > version_key("5.9.9"));
     }
 }

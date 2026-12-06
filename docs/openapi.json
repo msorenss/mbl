@@ -16182,6 +16182,13 @@
           "name": {
             "type": "string"
           },
+          "needsHailort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hailo publishes this model only for a newer HailoRT than the installed one."
+          },
           "recommended": {
             "type": "boolean"
           },
