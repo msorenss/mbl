@@ -24,6 +24,9 @@ const OLLAMA_URL: &str = "ai_ollama_url";
 const OLLAMA_MODEL: &str = "ai_ollama_model";
 const OBJECTS_ENABLED: &str = "ai_objects_enabled";
 const SPEECH_MODEL: &str = "ai_speech_model";
+const SCENE_PROMPT: &str = "ai_scene_prompt";
+const SCENE_METADATA: &str = "ai_scene_metadata";
+const SCENE_CHARACTERS: &str = "ai_scene_characters";
 /// Tests point the downloads at a fake server: `{base}/nuget/…`, `{base}/hf/…`, `{base}/gh/…`.
 const SOURCE_OVERRIDE: &str = "ai_download_base";
 
@@ -116,6 +119,14 @@ pub struct AiSettings {
     pub objects_enabled: bool,
     /// `ggml-base.bin` or `ggml-small.bin`.
     pub speech_model: String,
+    /// The question for scene sentences (NPU and Ollama); empty means the default.
+    pub scene_prompt: String,
+    /// What is asked when `scene_prompt` is empty.
+    pub default_scene_prompt: String,
+    /// Give the model the title, year, genres and a short plot.
+    pub scene_metadata: bool,
+    /// Also give it the characters and who plays them.
+    pub scene_characters: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -129,6 +140,13 @@ pub struct UpdateAiSettings {
     pub objects_enabled: Option<bool>,
     #[serde(default)]
     pub speech_model: Option<String>,
+    /// Empty restores the default question.
+    #[serde(default)]
+    pub scene_prompt: Option<String>,
+    #[serde(default)]
+    pub scene_metadata: Option<bool>,
+    #[serde(default)]
+    pub scene_characters: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -382,6 +400,10 @@ impl AiEngineService {
                 .await?
                 .filter(|m| WHISPER_MODELS.iter().any(|(f, _, _)| f == m))
                 .unwrap_or_else(|| WHISPER_MODELS[0].0.to_owned()),
+            scene_prompt: repo.get(SCENE_PROMPT).await?.unwrap_or_default(),
+            default_scene_prompt: mbl_ai::DEFAULT_SCENE_PROMPT.to_owned(),
+            scene_metadata: repo.get(SCENE_METADATA).await?.as_deref() != Some("false"),
+            scene_characters: repo.get(SCENE_CHARACTERS).await?.as_deref() == Some("true"),
         })
     }
 
@@ -420,6 +442,23 @@ impl AiEngineService {
                 return Err(Error::Validation("Choose ggml-base.bin or ggml-small.bin".into()));
             }
             repo.set(SPEECH_MODEL, &model).await?;
+        }
+        if let Some(prompt) = update.scene_prompt {
+            let prompt = prompt.trim();
+            if prompt.chars().count() > mbl_ai::scene::MAX_PROMPT_CHARS {
+                return Err(Error::Validation(format!(
+                    "The question can be at most {} characters",
+                    mbl_ai::scene::MAX_PROMPT_CHARS
+                )));
+            }
+            let prompt = if prompt == mbl_ai::DEFAULT_SCENE_PROMPT { "" } else { prompt };
+            repo.set(SCENE_PROMPT, prompt).await?;
+        }
+        if let Some(on) = update.scene_metadata {
+            repo.set(SCENE_METADATA, if on { "true" } else { "false" }).await?;
+        }
+        if let Some(on) = update.scene_characters {
+            repo.set(SCENE_CHARACTERS, if on { "true" } else { "false" }).await?;
         }
         self.apply().await;
         self.status(actor).await
@@ -696,6 +735,11 @@ impl AiEngineService {
         let (Ok(base), Ok(settings)) = (self.base_dir().await, self.settings().await) else {
             return;
         };
+        mbl_ai::set_scene_settings(mbl_ai::SceneSettings {
+            prompt: Some(settings.scene_prompt.clone()).filter(|p| !p.trim().is_empty()),
+            metadata: settings.scene_metadata,
+            characters: settings.scene_characters,
+        });
         let mut engines = mbl_ai::Engines::default();
         let mut errors = Vec::new();
         if !settings.ollama_model.trim().is_empty() {

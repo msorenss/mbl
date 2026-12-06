@@ -36,6 +36,10 @@ const status = (over: Record<string, unknown> = {}) => ({
     ollamaModel: "qwen2.5vl:7b",
     objectsEnabled: true,
     speechModel: "ggml-base.bin",
+    scenePrompt: "",
+    defaultScenePrompt: "Describe this frame.",
+    sceneMetadata: true,
+    sceneCharacters: false,
   },
   components: [
     {
@@ -214,4 +218,27 @@ it("lists vision models with their graphics memory and pulls one into Ollama", a
   expect(post.mock.calls[0][1]).toMatchObject({
     params: { path: { name: "qwen3-vl:4b-instruct" } },
   });
+});
+
+it("edits the scene question and what the model is told", async () => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
+    path === "/api/v1/hw/ai/vision-models"
+      ? { data: vision({ models: [], otherLoaded: [] }), response: new Response() }
+      : { data: status(), response: new Response() }) as never);
+  const put = vi
+    .spyOn(client, "PUT")
+    .mockResolvedValue({ data: status(), response: new Response() } as never);
+  dispose = render(() => createComponent(AiEngines, {}), document.body);
+  await tick();
+  await tick();
+  const area = document.querySelector<HTMLTextAreaElement>("#ai-scene-prompt");
+  expect(area?.value).toBe("Describe this frame.");
+  if (!area) throw new Error("no question");
+  area.value = "Beskriv bilden kort.";
+  area.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  button("Save question")?.click();
+  await tick();
+  expect(put.mock.calls[0][1]).toMatchObject({ body: { scenePrompt: "Beskriv bilden kort." } });
+  expect(document.body.textContent).toContain("Tell the model the title, year, genres and plot");
+  expect(document.body.textContent).toContain("Also the characters and who plays them");
 });

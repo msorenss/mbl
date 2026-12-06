@@ -5263,12 +5263,20 @@ export interface components {
          */
         AiJob: "sceneDescription" | "objects" | "speech";
         AiSettings: {
+            /** @description What is asked when `scene_prompt` is empty. */
+            defaultScenePrompt: string;
             /** @description Find objects with ONNX Runtime when it and a model are installed. */
             objectsEnabled: boolean;
             /** @description The vision model; empty means scene sentences without the NPU are off. */
             ollamaModel: string;
             /** @description Ollama's address for scene sentences (default: the assistant's Ollama, else this computer). */
             ollamaUrl: string;
+            /** @description Also give it the characters and who plays them. */
+            sceneCharacters: boolean;
+            /** @description Give the model the title, year, genres and a short plot. */
+            sceneMetadata: boolean;
+            /** @description The question for scene sentences (NPU and Ollama); empty means the default. */
+            scenePrompt: string;
             /** @description `ggml-base.bin` or `ggml-small.bin`. */
             speechModel: string;
         };
@@ -8930,6 +8938,10 @@ export interface components {
             objectsEnabled?: boolean | null;
             ollamaModel?: string | null;
             ollamaUrl?: string | null;
+            sceneCharacters?: boolean | null;
+            sceneMetadata?: boolean | null;
+            /** @description Empty restores the default question. */
+            scenePrompt?: string | null;
             speechModel?: string | null;
         };
         UpdateArrSettings: {

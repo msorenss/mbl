@@ -64,6 +64,7 @@ export default function AiEngines() {
   const [busy, setBusy] = createSignal(false);
   const [url, setUrl] = createSignal("");
   const [model, setModel] = createSignal("");
+  const [prompt, setPrompt] = createSignal("");
   const [models, setModels] = createSignal<OllamaModel[]>([]);
   const [vision, setVision] = createSignal<Vision | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -85,6 +86,7 @@ export default function AiEngines() {
     setStatus(s);
     setUrl(s.settings.ollamaUrl);
     setModel(s.settings.ollamaModel);
+    setPrompt(s.settings.scenePrompt || s.settings.defaultScenePrompt);
   };
 
   const load = async () => {
@@ -269,6 +271,55 @@ export default function AiEngines() {
                 {`Last problem: ${s().lastError}`}
               </p>
             </Show>
+
+            <h3 style={{ "font-size": "15px", margin: "0 0 8px" }}>Scene question</h3>
+            <p style={{ margin: "0 0 8px", "font-size": "13px", color: "var(--text-secondary)" }}>
+              What the NPU or Ollama is asked about each frame the companion looks at.
+            </p>
+            <label style={label} for="ai-scene-prompt">
+              Question
+            </label>
+            <textarea
+              id="ai-scene-prompt"
+              rows={3}
+              maxLength={1000}
+              value={prompt()}
+              onInput={(e) => setPrompt(e.currentTarget.value)}
+              style={{ ...field, resize: "vertical", "font-family": "inherit" }}
+            />
+            <div style={{ display: "grid", gap: "8px", "margin-bottom": "12px" }}>
+              <Switch
+                checked={s().settings.sceneMetadata}
+                onChange={(on: boolean) => void save({ sceneMetadata: on })}
+                label="Tell the model the title, year, genres and plot"
+              />
+              <Show when={s().settings.sceneMetadata}>
+                <Switch
+                  checked={s().settings.sceneCharacters}
+                  onChange={(on: boolean) => void save({ sceneCharacters: on })}
+                  label="Also the characters and who plays them (small models may name the wrong person)"
+                />
+              </Show>
+            </div>
+            <div style={{ display: "flex", gap: "8px", "margin-bottom": "16px" }}>
+              <Button
+                size="sm"
+                disabled={busy()}
+                onClick={() => void save({ scenePrompt: prompt() })}
+              >
+                Save question
+              </Button>
+              <Show when={s().settings.scenePrompt}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy()}
+                  onClick={() => void save({ scenePrompt: "" })}
+                >
+                  Restore the default
+                </Button>
+              </Show>
+            </div>
 
             <h3 style={{ "font-size": "15px", margin: "0 0 8px" }}>
               Scene description with Ollama

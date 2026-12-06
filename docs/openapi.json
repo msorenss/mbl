@@ -13902,9 +13902,17 @@
           "ollamaUrl",
           "ollamaModel",
           "objectsEnabled",
-          "speechModel"
+          "speechModel",
+          "scenePrompt",
+          "defaultScenePrompt",
+          "sceneMetadata",
+          "sceneCharacters"
         ],
         "properties": {
+          "defaultScenePrompt": {
+            "type": "string",
+            "description": "What is asked when `scene_prompt` is empty."
+          },
           "objectsEnabled": {
             "type": "boolean",
             "description": "Find objects with ONNX Runtime when it and a model are installed."
@@ -13916,6 +13924,18 @@
           "ollamaUrl": {
             "type": "string",
             "description": "Ollama's address for scene sentences (default: the assistant's Ollama, else this computer)."
+          },
+          "sceneCharacters": {
+            "type": "boolean",
+            "description": "Also give it the characters and who plays them."
+          },
+          "sceneMetadata": {
+            "type": "boolean",
+            "description": "Give the model the title, year, genres and a short plot."
+          },
+          "scenePrompt": {
+            "type": "string",
+            "description": "The question for scene sentences (NPU and Ollama); empty means the default."
           },
           "speechModel": {
             "type": "string",
@@ -26569,6 +26589,25 @@
               "string",
               "null"
             ]
+          },
+          "sceneCharacters": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sceneMetadata": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "scenePrompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty restores the default question."
           },
           "speechModel": {
             "type": [

@@ -116,6 +116,8 @@ lacks next to the Pi:
   screen (profile switch with PIN digits, subtitle size, night mode).
 - Linked servers M5: "Continue watching on <server>" on Home (each account's own token there)
   and casting a linked server's title through this browser's Cast sender.
+- Editable scene question for the NPU and Ollama, with the title's metadata (and optionally its
+  characters) in it.
 
 ## Done since 1.11.0
 

@@ -248,9 +248,17 @@ fn no_dialogue() -> DialogueStatus {
 /// One analysis is reused this long (and not across a jump in position).
 const SCENE_REUSE_MS: i64 = 60_000;
 
-/// What the vision-language model is asked about a frame.
-const SCENE_PROMPT: &str = "Describe this frame from a film in one or two short sentences: who \
-is there (without guessing names), where they are and what they are doing.";
+/// Characters played by actors, in billing order (for the scene question).
+fn characters(people: &[mbl_db::repo::items::Credit]) -> Vec<(String, String)> {
+    people
+        .iter()
+        .filter(|c| c.role == "actor")
+        .filter_map(|c| {
+            let character = c.character.as_deref()?.trim();
+            (!character.is_empty()).then(|| (character.to_owned(), c.name.clone()))
+        })
+        .collect()
+}
 const SCENE_TOKENS: u32 = 60;
 
 /// The text up to its last full stop (a model cut off by its token limit stops mid-sentence).
@@ -956,13 +964,74 @@ impl CompanionService {
             }
             map.insert(session_id.to_owned(), scene.clone());
         }
-        self.describe_in_background(session_id, position, vlm_jpeg);
+        if mbl_ai::describer().is_some() {
+            let settings = mbl_ai::scene_settings();
+            let context =
+                if settings.metadata { self.scene_context(actor, session_id).await } else { None };
+            let prompt = mbl_ai::scene_prompt(&settings, context.as_ref());
+            self.describe_in_background(session_id, position, vlm_jpeg, prompt);
+        }
         Some(scene)
+    }
+
+    /// What the library knows about the title playing in `session_id` (for an episode, with the
+    /// show's name, genres and cast), for the scene question.
+    async fn scene_context(&self, actor: &Actor, session_id: &str) -> Option<mbl_ai::SceneContext> {
+        use mbl_db::repo::items::{self, ItemFilter};
+        let db = self.db.as_ref()?;
+        let item_id = self.playback.as_ref()?.get_session(actor, session_id)?.item_id;
+        let filter = ItemFilter::for_user(actor);
+        let item = items::detail(db, &filter, item_id).await.ok()??;
+        let mut ctx = mbl_ai::SceneContext {
+            title: item.title.clone(),
+            year: item.year,
+            genres: item.genres.clone(),
+            summary: item.summary.clone(),
+            characters: characters(&item.people),
+            ..Default::default()
+        };
+        if item.kind == mbl_core::MediaKind::Episode {
+            ctx.season = item.parent_idx;
+            ctx.episode = item.idx;
+            let season = match item.parent_id {
+                Some(id) => items::detail(db, &filter, id).await.ok().flatten(),
+                None => None,
+            };
+            let show = match season.as_ref().and_then(|s| s.parent_id) {
+                Some(id) => items::detail(db, &filter, id).await.ok().flatten(),
+                None => None,
+            };
+            if let Some(show) = show {
+                ctx.show = Some(show.title.clone());
+                if ctx.genres.is_empty() {
+                    ctx.genres = show.genres.clone();
+                }
+                if ctx.summary.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    ctx.summary = show.summary.clone();
+                }
+                if ctx.year.is_none() {
+                    ctx.year = show.year;
+                }
+                // Guests first, then the regular cast.
+                for c in characters(&show.people) {
+                    if !ctx.characters.contains(&c) {
+                        ctx.characters.push(c);
+                    }
+                }
+            }
+        }
+        Some(ctx)
     }
 
     /// A vision-language model takes seconds per frame (and the first time long enough to load),
     /// so its sentence is made in the background and added to the stored analysis when ready.
-    fn describe_in_background(&self, session_id: &str, position: i64, jpeg: Vec<u8>) {
+    fn describe_in_background(
+        &self,
+        session_id: &str,
+        position: i64,
+        jpeg: Vec<u8>,
+        prompt: String,
+    ) {
         let Some(describer) = mbl_ai::describer() else { return };
         static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if BUSY.swap(true, std::sync::atomic::Ordering::AcqRel) {
@@ -973,7 +1042,7 @@ impl CompanionService {
         tokio::spawn(async move {
             let started = std::time::Instant::now();
             let engine = describer.name();
-            let answer = describer.describe(&jpeg, SCENE_PROMPT, SCENE_TOKENS).await;
+            let answer = describer.describe(&jpeg, &prompt, SCENE_TOKENS).await;
             let took_ms = started.elapsed().as_millis() as u64;
             let text = answer.as_deref().map(whole_sentences).filter(|t| !t.is_empty());
             let npu = engine.starts_with("hailo");

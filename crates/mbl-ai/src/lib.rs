@@ -19,6 +19,11 @@
 //! at full capacity ([`set_gpu_busy_probe`]), the engines that run on the card skip their work,
 //! as the NPU gives way to Frigate.
 
+pub mod scene;
+pub use scene::{
+    DEFAULT_SCENE_PROMPT, SceneContext, SceneSettings, scene_prompt, scene_settings,
+    set_scene_settings,
+};
 pub mod ollama;
 #[cfg(feature = "onnx")]
 pub mod onnx;
