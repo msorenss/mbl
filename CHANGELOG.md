@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format is based on 
 - **NPU log.** **Hardware → AI models for the NPU → NPU log** shows what the NPU's models saw, said and heard, newest first: YOLO's objects, the vision model's scene sentences, Whisper's text, model loads and failures, each with the model, the place in the film and the time it took. It updates every few seconds while open. The server keeps the latest 300 NPU events apart from the general diagnostic log (`GET /api/v1/system/logs?kind=npu`).
 
 ### Fixed
-- NPU events never reached **Diagnostic logs** (only targets named `mbl_*` were kept, and the NPU logs as `mbl::npu`).
+- NPU events never reached **Diagnostic logs** (only targets named `mbl_*` were kept, and the NPU logs as `mbl::npu`), and their text (scene sentence, objects, model) was dropped on the way.
 - A vision model that does not fit next to the other models on the board (`HAILO_RESOURCE_EXHAUSTED`, e.g. Qwen3-VL 4B next to Frigate's detector) now says so in the log and waits at least 30 minutes before trying again.
 
 ## [1.12.0] - 2026-12-06

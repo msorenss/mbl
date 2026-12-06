@@ -84,7 +84,7 @@ lacks next to the Pi:
 
 - **[try]** The assistant against a real cloud provider and real Claude Code;
   Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
-- **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
+- **[user]** NPU: a Hailo-8. (HailoRT 5.5.0 with Frigate's image runs on the Pi since 2026-12-06.)
 - **[try]** TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi
   with a CEC remote, and `mbl-tv` on Windows (Edge).
 - **[build]** TV mode: choosing audio and subtitle tracks with the remote (the player's
@@ -122,6 +122,13 @@ lacks next to the Pi:
 
 - **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
   Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
+
+## Done since 1.12.0
+
+- NPU log on the Hardware page (scene sentences, objects, speech, loads and failures, with model,
+  place in the film and time taken), and a clear reason when a vision model does not fit on the
+  board. Tried on the Pi with HailoRT 5.5.0: Qwen3-VL 2B works next to Frigate; Qwen3-VL 4B does
+  not fit there.
 
 ## Done since 1.11.0
 
