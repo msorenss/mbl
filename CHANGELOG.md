@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-06
+
 ### Added
 - **Notices when MBL is closed (web push).** Under **Account → Notices**, **Turn on for this device** lets movie-night invitations and results reach a phone or computer even when no MBL tab is open. Each browser is listed and can be removed; **Send a test notice** checks it. The time in an invitation is shown in the device's own language and time zone. Notices are encrypted for each browser (RFC 8291) and signed with the server's own key (VAPID, RFC 8292); MBL only sends to the browsers' push services (Google, Mozilla, Apple, Microsoft). Needs HTTPS (or `localhost`); on iPhone and iPad, MBL must be added to the Home Screen first.
 - **TV mode.** `/tv` (or **TV mode** in the user menu) is a 10-foot interface for the TV: big type, a clear highlight, and remote-control navigation with the arrows, OK and Back (also Samsung's and LG's Back). It has Home, each library, search with an on-screen letter grid, title pages that start the next episode, and the normal player, where OK pauses and Back closes. `mbl-tv` now opens it full screen in Chromium, Chrome or Edge (`mbl-tv --server …`); on a Pi without a desktop the image's `mbl-tv.service` runs it inside the `cage` kiosk compositor.

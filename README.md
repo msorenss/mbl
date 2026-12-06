@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.11.0
+Current release: v1.12.0
 
-This release adds email: administrators set up an SMTP server, people confirm their own address, can reset a forgotten password with an emailed link and can get their sign-in code by email instead of from an authenticator app. You can sign in by scanning a QR code with a device that is already signed in, and **Account → Servers** lists this server's addresses, linked servers and servers you saved, so switching is one click. 1.10.0 brought unmonitoring in Sonarr/Radarr on delete, extras and editions, re-timed downloaded subtitles and ordered collections. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release adds a TV mode: `/tv` is a 10-foot interface driven by a remote's arrows, OK and Back, and `mbl-tv` opens it full screen in a kiosk browser (on a Pi through `cage`). Movie-night invitations and results can reach a phone or computer as web push notices even when MBL is closed. Let's Encrypt can prove a DuckDNS name through its TXT record, so no port has to be forwarded, and the HTTPS page explains what works and what does not. The Hailo-10H model list offers Qwen3-VL 4B for HailoRT 5.5.0. 1.11.0 brought email, password resets by email, QR sign-in and server switching. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 
