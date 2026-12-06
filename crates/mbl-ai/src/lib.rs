@@ -22,7 +22,7 @@
 pub mod scene;
 pub use scene::{
     DEFAULT_SCENE_PROMPT, SceneContext, SceneSettings, scene_prompt, scene_settings,
-    set_scene_settings,
+    set_scene_settings, strip_filler,
 };
 pub mod ollama;
 #[cfg(feature = "onnx")]

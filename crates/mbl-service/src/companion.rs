@@ -1044,7 +1044,10 @@ impl CompanionService {
             let engine = describer.name();
             let answer = describer.describe(&jpeg, &prompt, SCENE_TOKENS).await;
             let took_ms = started.elapsed().as_millis() as u64;
-            let text = answer.as_deref().map(whole_sentences).filter(|t| !t.is_empty());
+            let text = answer
+                .as_deref()
+                .map(|a| whole_sentences(&mbl_ai::strip_filler(a)))
+                .filter(|t| !t.is_empty());
             let npu = engine.starts_with("hailo");
             match (&text, npu) {
                 (Some(text), true) => tracing::info!(
