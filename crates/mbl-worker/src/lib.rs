@@ -356,7 +356,11 @@ async fn run_job(
     for rendition in &job.renditions {
         std::fs::create_dir_all(dir.path().join(rendition))?;
     }
-    let args = build_args(&pipeline, &FfmpegCaps::default())?;
+    // Gyan's essentials FFmpeg has no `tonemap_cuda`; NVENC then tone maps with zscale.
+    static CUDA_TONEMAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let cuda_tonemap = *CUDA_TONEMAP
+        .get_or_init(|| mbl_hwaccel::ffmpeg::probe_ffmpeg(&opts.ffmpeg).supports_tonemap_cuda);
+    let args = build_args(&pipeline, &FfmpegCaps { cuda_tonemap, ..FfmpegCaps::default() })?;
     info!(
         job_id = job.job_id,
         backend = pipeline.backend.as_str(),

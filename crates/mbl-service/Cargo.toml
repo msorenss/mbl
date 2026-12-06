@@ -18,6 +18,7 @@ dunce.workspace = true
 getrandom.workspace = true
 image.workspace = true
 mbl-agent.workspace = true
+mbl-ai = { workspace = true, default-features = false }
 mbl-analysis.workspace = true
 mbl-auth.workspace = true
 mbl-core.workspace = true
@@ -53,10 +54,15 @@ futures-util.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-zip.workspace = true
+
+[features]
+default = ["onnx"]
+# Objects with YOLO through ONNX Runtime (loaded at run time).
+onnx = ["mbl-ai/onnx"]
 
 [lints]
 workspace = true

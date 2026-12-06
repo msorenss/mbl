@@ -94,6 +94,7 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
                         *width,
                         *bounds,
                         Some((p.input.as_str(), *index)),
+                        caps,
                     )?;
                     push_pair(&mut args, "-map", "0:v:0");
                     push_pair(&mut args, "-vf", &vf);
@@ -106,6 +107,7 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
                         *width,
                         *bounds,
                         Some((path.as_str(), 0)),
+                        caps,
                     )?;
                     push_pair(&mut args, "-map", "0:v:0");
                     push_pair(&mut args, "-vf", &vf);
@@ -118,6 +120,7 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
                         *width,
                         *bounds,
                         None,
+                        caps,
                     )?;
                     push_pair(&mut args, "-map", "0:v:0");
                     push_pair(&mut args, "-vf", &vf);
@@ -268,7 +271,7 @@ fn build_abr_ladder_args(
                 pre_filters.push("yadif_cuda=mode=send_frame:parity=auto:deint=all".to_owned());
             }
             if tonemap {
-                pre_filters.push("tonemap_cuda=tonemap=hable:desat=0:format=nv12".to_owned());
+                pre_filters.extend(nvenc_tonemap(caps.cuda_tonemap, None));
             }
         }
         _ => {
@@ -308,6 +311,7 @@ fn build_abr_ladder_args(
                 None,
                 Some((branch_width, branch_height)),
                 None,
+                caps,
             )?
         } else {
             match (p.backend, r.width) {
@@ -479,11 +483,34 @@ fn bounded_scale(w: u32, h: u32) -> String {
 /// Frames from the Pi's HEVC decoder (`PiDrmHevc`), downloaded as 8-bit NV12.
 const PI_HEVC_DOWNLOAD: &str = "hwdownload,format=nv12";
 
+/// HDR → SDR for NVENC: on the card with `tonemap_cuda`, otherwise (FFmpeg builds without it,
+/// such as Gyan's essentials build that MBL ships on Windows) download the frames, tone map
+/// with zscale on the processor and upload them again. Scaling first on the card (`width`)
+/// keeps the processor's share small. Ends in CUDA `nv12` frames either way.
+fn nvenc_tonemap(cuda: bool, width: Option<u32>) -> Vec<String> {
+    if cuda {
+        let mut out = vec!["tonemap_cuda=tonemap=hable:desat=0:format=nv12".to_owned()];
+        if let Some(w) = width {
+            out.push(format!("scale_cuda=w={w}:h=-2:format=nv12"));
+        }
+        return out;
+    }
+    let mut out = Vec::new();
+    if let Some(w) = width {
+        out.push(format!("scale_cuda=w={w}:h=-2"));
+    }
+    out.push("hwdownload,format=p010le".to_owned());
+    out.push(software_tonemap_chain());
+    out.push("format=nv12,hwupload_cuda".to_owned());
+    out
+}
+
 fn software_tonemap_chain() -> String {
     "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
         .to_owned()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_video_filter_chain_for_backend(
     backend: Backend,
     deinterlace: bool,
@@ -491,10 +518,18 @@ fn build_video_filter_chain_for_backend(
     width: Option<u32>,
     bounds: Option<(u32, u32)>,
     burn_text: Option<(&str, u32)>,
+    caps: &FfmpegCaps,
 ) -> Result<String> {
     if let Some((w, h)) = bounds {
-        let mut chain =
-            build_video_filter_chain_for_backend(backend, deinterlace, tonemap, None, None, None)?;
+        let mut chain = build_video_filter_chain_for_backend(
+            backend,
+            deinterlace,
+            tonemap,
+            None,
+            None,
+            None,
+            caps,
+        )?;
         let (download, upload) = match backend {
             Backend::Vaapi => (",hwdownload,format=nv12", ",format=nv12,hwupload"),
             Backend::Qsv => {
@@ -565,11 +600,9 @@ fn build_video_filter_chain_for_backend(
                 filters.push("yadif_cuda=mode=send_frame:parity=auto:deint=all".to_owned());
             }
             if tonemap {
-                filters.push("tonemap_cuda=tonemap=hable:desat=0:format=nv12".to_owned());
-            }
-            if let Some(w) = width {
-                let fmt = if tonemap { "nv12" } else { "yuv420p" };
-                filters.push(format!("scale_cuda=w={w}:h=-2:format={fmt}"));
+                filters.extend(nvenc_tonemap(caps.cuda_tonemap, width));
+            } else if let Some(w) = width {
+                filters.push(format!("scale_cuda=w={w}:h=-2:format=yuv420p"));
             } else if !tonemap {
                 filters.push("scale_cuda=format=yuv420p".to_owned());
             }

@@ -2130,6 +2130,177 @@
         }
       }
     },
+    "/api/v1/hw/ai": {
+      "get": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Which engine does each AI job (scene sentence, objects, speech), the settings for the\nengines that stand in for the NPU, and what is installed.",
+        "operationId": "ai_engines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEnginesStatus"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Change the Ollama address and vision model, object detection and the speech model size.",
+        "operationId": "update_ai_engines",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAiSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEnginesStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/components/{id}": {
+      "delete": {
+        "tags": [
+          "hardware"
+        ],
+        "operationId": "remove_ai_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/components/{id}/install": {
+      "post": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Download and install a component in the background (ONNX Runtime, YOLO, whisper.cpp, a\nWhisper model).",
+        "operationId": "install_ai_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "onnx-runtime, yolo, whisper-cpp, whisper-base or whisper-small",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Installing; follow it in GET /hw/ai"
+          },
+          "403": {},
+          "404": {},
+          "409": {
+            "description": "Something else is downloading"
+          },
+          "422": {
+            "description": "Not available on this server, or not enough space"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/ollama-models": {
+      "get": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "The models in Ollama, vision models first.",
+        "operationId": "ai_ollama_models",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Ollama's address to ask; the saved one when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OllamaModelInfo"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "503": {
+            "description": "Ollama did not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/hw/capacity": {
       "get": {
         "tags": [
@@ -13240,6 +13411,196 @@
           }
         }
       },
+      "AiComponent": {
+        "type": "object",
+        "required": [
+          "id",
+          "job",
+          "name",
+          "description",
+          "installed",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Can be installed from here on this server."
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AiComponentId"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/AiJob"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not, or how to get it otherwise."
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "About this much is downloaded.",
+            "minimum": 0
+          }
+        }
+      },
+      "AiComponentId": {
+        "type": "string",
+        "description": "What an install puts on the server.",
+        "enum": [
+          "onnx-runtime",
+          "yolo",
+          "whisper-cpp",
+          "whisper-base",
+          "whisper-small"
+        ]
+      },
+      "AiDownload": {
+        "type": "object",
+        "required": [
+          "component",
+          "receivedBytes",
+          "finished"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "receivedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AiEnginesStatus": {
+        "type": "object",
+        "required": [
+          "inUse",
+          "settings",
+          "components",
+          "directory",
+          "gpuBusy"
+        ],
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiComponent"
+            }
+          },
+          "directory": {
+            "type": "string"
+          },
+          "download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiDownload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "gpuBusy": {
+            "type": "boolean",
+            "description": "Transcoding uses the graphics card fully; GPU engines wait."
+          },
+          "inUse": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineInUse"
+            },
+            "description": "Which engine does each job now."
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last engine that could not start, and why."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AiSettings"
+          }
+        }
+      },
+      "AiJob": {
+        "type": "string",
+        "description": "One of MBL's AI jobs.",
+        "enum": [
+          "sceneDescription",
+          "objects",
+          "speech"
+        ]
+      },
+      "AiSettings": {
+        "type": "object",
+        "required": [
+          "ollamaUrl",
+          "ollamaModel",
+          "objectsEnabled",
+          "speechModel"
+        ],
+        "properties": {
+          "objectsEnabled": {
+            "type": "boolean",
+            "description": "Find objects with ONNX Runtime when it and a model are installed."
+          },
+          "ollamaModel": {
+            "type": "string",
+            "description": "The vision model; empty means scene sentences without the NPU are off."
+          },
+          "ollamaUrl": {
+            "type": "string",
+            "description": "Ollama's address for scene sentences (default: the assistant's Ollama, else this computer)."
+          },
+          "speechModel": {
+            "type": "string",
+            "description": "`ggml-base.bin` or `ggml-small.bin`."
+          }
+        }
+      },
       "ApiTokenInfo": {
         "type": "object",
         "required": [
@@ -15827,6 +16188,35 @@
           "password": {
             "type": "string",
             "description": "The account password, to prove it is the owner."
+          }
+        }
+      },
+      "EngineInUse": {
+        "type": "object",
+        "description": "Which engine does a job now, for the Hardware page.",
+        "required": [
+          "job",
+          "npu",
+          "pausedForTranscoding"
+        ],
+        "properties": {
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`hailo-vlm`, `ollama(qwen2.5vl:7b)`, `onnx-directml(yolo11s_640.onnx)`, … or none."
+          },
+          "job": {
+            "$ref": "#/components/schemas/AiJob"
+          },
+          "npu": {
+            "type": "boolean",
+            "description": "True when it is the Hailo NPU."
+          },
+          "pausedForTranscoding": {
+            "type": "boolean",
+            "description": "The engine runs on the graphics card and is paused while transcoding needs all of it."
           }
         }
       },
@@ -19948,6 +20338,30 @@
           }
         }
       },
+      "OllamaModelInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "vision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "vision": {
+            "type": "boolean",
+            "description": "Ollama says the model takes images."
+          }
+        }
+      },
       "OnlineAvailability": {
         "type": "string",
         "enum": [
@@ -23295,7 +23709,7 @@
       },
       "SceneAnalysis": {
         "type": "object",
-        "description": "What is on screen, as text: from the NPU when there is one (objects, people, a description),\notherwise a rough guess from colours that is marked as such.",
+        "description": "What is on screen, as text: from the NPU when there is one (objects, people, a description),\nor from the engines that stand in for it (ONNX Runtime for objects, Ollama for the sentence),\notherwise a rough guess from colours that is marked as such.",
         "required": [
           "positionMs",
           "objects",
@@ -23306,7 +23720,7 @@
         "properties": {
           "backend": {
             "type": "string",
-            "description": "`cpu-heuristic`, or the NPU model that looked at the frame."
+            "description": "`cpu-heuristic`, the NPU model that looked at the frame, or e.g.\n`onnx-directml(yolo11s_640.onnx)`."
           },
           "colourGuess": {
             "type": "array",
@@ -23324,7 +23738,7 @@
           },
           "npu": {
             "type": "boolean",
-            "description": "True when an NPU analysed the frame; false for the colour guess."
+            "description": "True when a detection model (the NPU or ONNX Runtime) analysed the frame; false for the\ncolour guess."
           },
           "objects": {
             "type": "array",
@@ -23933,11 +24347,11 @@
               "string",
               "null"
             ],
-            "description": "Which model, e.g. `Whisper-Base.hef`."
+            "description": "Which model, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`."
           },
           "serverRecognition": {
             "type": "boolean",
-            "description": "The server can turn speech into text (Whisper on the NPU)."
+            "description": "The server can turn speech into text (Whisper on the NPU, or whisper.cpp)."
           },
           "serverVoices": {
             "type": "array",
@@ -25494,6 +25908,35 @@
         "properties": {
           "endpoint": {
             "type": "string"
+          }
+        }
+      },
+      "UpdateAiSettings": {
+        "type": "object",
+        "properties": {
+          "objectsEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ollamaModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ollamaUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "speechModel": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

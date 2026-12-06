@@ -898,6 +898,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hw/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which engine does each AI job (scene sentence, objects, speech), the settings for the
+         *     engines that stand in for the NPU, and what is installed.
+         */
+        get: operations["ai_engines"];
+        /** Change the Ollama address and vision model, object detection and the speech model size. */
+        put: operations["update_ai_engines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/components/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_ai_component"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/components/{id}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download and install a component in the background (ONNX Runtime, YOLO, whisper.cpp, a
+         *     Whisper model).
+         */
+        post: operations["install_ai_component"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/ollama-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models in Ollama, vision models first. */
+        get: operations["ai_ollama_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hw/capacity": {
         parameters: {
             query?: never;
@@ -4987,6 +5061,65 @@ export interface components {
             /** Format: int64 */
             expiresAt?: number | null;
         };
+        AiComponent: {
+            /** @description Can be installed from here on this server. */
+            available: boolean;
+            description: string;
+            id: components["schemas"]["AiComponentId"];
+            installed: boolean;
+            job: components["schemas"]["AiJob"];
+            name: string;
+            /** @description Why not, or how to get it otherwise. */
+            note?: string | null;
+            /**
+             * Format: int64
+             * @description About this much is downloaded.
+             */
+            sizeBytes?: number | null;
+        };
+        /**
+         * @description What an install puts on the server.
+         * @enum {string}
+         */
+        AiComponentId: "onnx-runtime" | "yolo" | "whisper-cpp" | "whisper-base" | "whisper-small";
+        AiDownload: {
+            component: string;
+            error?: string | null;
+            finished: boolean;
+            /** Format: int64 */
+            receivedBytes: number;
+            /** Format: int64 */
+            totalBytes?: number | null;
+        };
+        AiEnginesStatus: {
+            components: components["schemas"]["AiComponent"][];
+            directory: string;
+            download?: components["schemas"]["AiDownload"] | null;
+            /** Format: int64 */
+            freeBytes?: number | null;
+            /** @description Transcoding uses the graphics card fully; GPU engines wait. */
+            gpuBusy: boolean;
+            /** @description Which engine does each job now. */
+            inUse: components["schemas"]["EngineInUse"][];
+            /** @description The last engine that could not start, and why. */
+            lastError?: string | null;
+            settings: components["schemas"]["AiSettings"];
+        };
+        /**
+         * @description One of MBL's AI jobs.
+         * @enum {string}
+         */
+        AiJob: "sceneDescription" | "objects" | "speech";
+        AiSettings: {
+            /** @description Find objects with ONNX Runtime when it and a model are installed. */
+            objectsEnabled: boolean;
+            /** @description The vision model; empty means scene sentences without the NPU are off. */
+            ollamaModel: string;
+            /** @description Ollama's address for scene sentences (default: the assistant's Ollama, else this computer). */
+            ollamaUrl: string;
+            /** @description `ggml-base.bin` or `ggml-small.bin`. */
+            speechModel: string;
+        };
         ApiTokenInfo: {
             allowedNetworks: string[];
             /** Format: int64 */
@@ -5734,6 +5867,16 @@ export interface components {
             enabled: boolean;
             /** @description The account password, to prove it is the owner. */
             password: string;
+        };
+        /** @description Which engine does a job now, for the Hardware page. */
+        EngineInUse: {
+            /** @description `hailo-vlm`, `ollama(qwen2.5vl:7b)`, `onnx-directml(yolo11s_640.onnx)`, … or none. */
+            engine?: string | null;
+            job: components["schemas"]["AiJob"];
+            /** @description True when it is the Hailo NPU. */
+            npu: boolean;
+            /** @description The engine runs on the graphics card and is paused while transcoding needs all of it. */
+            pausedForTranscoding: boolean;
         };
         EpgGridChannel: {
             channel: components["schemas"]["Channel"];
@@ -6942,6 +7085,13 @@ export interface components {
             resource: string;
             scopes_supported: string[];
         };
+        OllamaModelInfo: {
+            name: string;
+            /** Format: int64 */
+            sizeBytes?: number | null;
+            /** @description Ollama says the model takes images. */
+            vision: boolean;
+        };
         /** @enum {string} */
         OnlineAvailability: "unchecked" | "external_page" | "external_player" | "media_detected" | "restricted" | "unavailable" | "unknown";
         OnlineEpisode: {
@@ -7876,16 +8026,23 @@ export interface components {
         };
         /**
          * @description What is on screen, as text: from the NPU when there is one (objects, people, a description),
+         *     or from the engines that stand in for it (ONNX Runtime for objects, Ollama for the sentence),
          *     otherwise a rough guess from colours that is marked as such.
          */
         SceneAnalysis: {
-            /** @description `cpu-heuristic`, or the NPU model that looked at the frame. */
+            /**
+             * @description `cpu-heuristic`, the NPU model that looked at the frame, or e.g.
+             *     `onnx-directml(yolo11s_640.onnx)`.
+             */
             backend: string;
             /** @description Rough impressions from the colours (`night`, `snow`…); a guess even with an NPU. */
             colourGuess: string[];
             /** @description A sentence from a vision-language model, when one is installed. */
             description?: string | null;
-            /** @description True when an NPU analysed the frame; false for the colour guess. */
+            /**
+             * @description True when a detection model (the NPU or ONNX Runtime) analysed the frame; false for the
+             *     colour guess.
+             */
             npu: boolean;
             /** @description What the NPU detected, with counts (`2 person`, `cup`). Empty without an NPU. */
             objects: string[];
@@ -8062,9 +8219,9 @@ export interface components {
         /** @enum {string} */
         SortOrder: "asc" | "desc";
         SpeechStatus: {
-            /** @description Which model, e.g. `Whisper-Base.hef`. */
+            /** @description Which model, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`. */
             engine?: string | null;
-            /** @description The server can turn speech into text (Whisper on the NPU). */
+            /** @description The server can turn speech into text (Whisper on the NPU, or whisper.cpp). */
             serverRecognition: boolean;
             /** @description Languages the server can read aloud (Piper voices installed). */
             serverVoices?: string[];
@@ -8515,6 +8672,12 @@ export interface components {
         TunerStatus: "online" | "offline" | "scanning";
         UnsubscribeRequest: {
             endpoint: string;
+        };
+        UpdateAiSettings: {
+            objectsEnabled?: boolean | null;
+            ollamaModel?: string | null;
+            ollamaUrl?: string | null;
+            speechModel?: string | null;
         };
         UpdateArrSettings: {
             /** @description New key; omit or leave empty to keep the stored one. */
@@ -11022,6 +11185,185 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Hub"][];
                 };
+            };
+        };
+    };
+    ai_engines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiEnginesStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_ai_engines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAiSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiEnginesStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_ai_component: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    install_ai_component: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description onnx-runtime, yolo, whisper-cpp, whisper-base or whisper-small */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installing; follow it in GET /hw/ai */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Something else is downloading */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not available on this server, or not enough space */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_ollama_models: {
+        parameters: {
+            query?: {
+                /** @description Ollama's address to ask; the saved one when left out. */
+                url?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OllamaModelInfo"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ollama did not answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -80,7 +80,12 @@ async fn cast_resume_prepares_head_and_target_for_both_variants() {
     let transcode_dir = Utf8PathBuf::from_path_buf(tmp.path().join("transcode")).unwrap();
     let mut cfg =
         SessionManagerConfig::new(tools.ffmpeg.clone(), transcode_dir, PlatformProfile::Generic);
-    cfg.caps = FfmpegCaps { preset: "ultrafast".to_owned(), crf: 28, threads: Some(2) };
+    cfg.caps = FfmpegCaps {
+        preset: "ultrafast".to_owned(),
+        crf: 28,
+        threads: Some(2),
+        ..Default::default()
+    };
     let mgr = SessionManager::new(cfg).unwrap();
 
     let mut pipeline = sample_pipeline(
@@ -171,7 +176,8 @@ async fn ahead_throttling_pauses_and_resumes_ffmpeg() {
     let transcode_dir = Utf8PathBuf::from_path_buf(tmp.path().join("transcode")).unwrap();
     let mut cfg = SessionManagerConfig::new(tools.ffmpeg, transcode_dir, PlatformProfile::Generic);
     cfg.ahead_segments = 2;
-    cfg.caps = FfmpegCaps { preset: "medium".to_owned(), crf: 23, threads: Some(1) };
+    cfg.caps =
+        FfmpegCaps { preset: "medium".to_owned(), crf: 23, threads: Some(1), ..Default::default() };
     let mgr = SessionManager::new(cfg).unwrap();
 
     let session = mgr
@@ -270,7 +276,12 @@ async fn inactivity_timeout_kills_ffmpeg_and_deletes_session_dir() {
     let transcode_dir = Utf8PathBuf::from_path_buf(tmp.path().join("transcode")).unwrap();
     let mut cfg = SessionManagerConfig::new(tools.ffmpeg, transcode_dir, PlatformProfile::Pi5);
     cfg.inactivity_timeout = Duration::from_millis(120);
-    cfg.caps = FfmpegCaps { preset: "ultrafast".to_owned(), crf: 28, threads: Some(1) };
+    cfg.caps = FfmpegCaps {
+        preset: "ultrafast".to_owned(),
+        crf: 28,
+        threads: Some(1),
+        ..Default::default()
+    };
     let mgr = SessionManager::new(cfg).unwrap();
 
     let session = mgr
@@ -337,7 +348,12 @@ async fn concurrency_cap_and_disk_quota_enforcement() {
     // Pi 5 profile defaults to max_video_sessions = 1, max_remux_sessions = 8.
     let mut cfg =
         SessionManagerConfig::new(tools.ffmpeg, transcode_dir.clone(), PlatformProfile::Pi5);
-    cfg.caps = FfmpegCaps { preset: "ultrafast".to_owned(), crf: 28, threads: Some(1) };
+    cfg.caps = FfmpegCaps {
+        preset: "ultrafast".to_owned(),
+        crf: 28,
+        threads: Some(1),
+        ..Default::default()
+    };
     // Tiny quota (1 KiB) to exercise quota enforcement.
     cfg.temp_quota_bytes = 1024;
     // Treat every session as idle so the quota may evict the one just used.

@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **AI without a Hailo NPU (Windows and PCs).** **Hardware → AI without an NPU** shows which engine describes the scene, finds objects and turns speech into text, and sets up the engines that do it where there is no Hailo board: a vision model in **Ollama** for the companion's scene sentences, **YOLO11s through ONNX Runtime** (DirectML on any DirectX 12 graphics card on Windows) for people and objects in the companion and scene search, and **whisper.cpp** for Talk in the chats. ONNX Runtime, YOLO, whisper.cpp and its models install with one click (sizes shown). The NPU is still used first where MBL may use it. While transcoding uses every encoder slot, the engines on the graphics card pause.
+
+### Fixed
+- **HDR on Windows with NVIDIA.** The FFmpeg in the Windows packages has no `tonemap_cuda`, so HDR and Dolby Vision titles were converted with pale colours. NVENC now tone maps them with zscale on the processor (after scaling on the card).
+- **Piper on Windows** unpacks with Windows' own `tar.exe` (a Git or MSYS `tar` earlier on `PATH` could not read the zip) and runs without a console window. Browsers read aloud with Microsoft's neural ("Natural") voices first when they have them (Edge on Windows).
+
 ## [1.12.0] - 2026-12-06
 
 ### Added

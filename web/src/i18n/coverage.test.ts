@@ -15,6 +15,10 @@ const KEEP_ENGLISH = new Set([
   "en-US",
   "DuckDuckGo",
   "Piper",
+  // Model names on the Hardware page.
+  "Whisper Base",
+  "Whisper Small",
+  "qwen2.5vl:7b",
   // An example sender address in the email settings.
   "mbl@example.com",
   // Each language's own name in the subtitle language list.

@@ -21,18 +21,19 @@ real thing, **[user]** = waits for the user (hardware, account, keys or a choice
 The Windows server plays, transcodes with NVENC and runs as a service. What it
 lacks next to the Pi:
 
-- **[build] AI features without a Hailo NPU**
-  ([plan](plans/windows-ai-parity.md), phases W0–W5, none started):
-  - W0: an engine layer for scene and speech (Hailo behind it).
-  - W1: scene sentences through Ollama with a vision model.
-  - W2: objects with ONNX Runtime + DirectML (YOLO).
-  - W3: speech to text with whisper.cpp (Vulkan or CPU).
-  - W4: Piper voices tried on Windows.
-  - W5: acceptance on the RTX 4060.
-- **[build] HDR tone mapping with the shipped FFmpeg.** Gyan's essentials build has no
-  `tonemap_cuda`, libplacebo or OpenCL, so HDR/DV titles play with pale colours. A
-  zscale tone map after `scale_cuda` + `hwdownload` would fix it (needs an NVIDIA GPU
-  to test).
+- **[try] AI features without a Hailo NPU** ([plan](plans/windows-ai-parity.md), W0–W4
+  built 2026-12-06, handbook `ai-without-npu.md`). Try on the RTX 4060 from **Hardware → AI
+  without an NPU**: Ollama with `qwen2.5vl:7b` (scene sentences in the companion), installing
+  ONNX Runtime with DirectML + YOLO11s (objects in the companion and scene search; check that
+  the DirectML DLL loads), installing whisper.cpp (does GitHub's latest release have a Vulkan
+  build? which file was picked is in `ai/whisper/variant.txt`) + Whisper Base and Talk in the
+  chat, and Piper voices on Windows (W4: unpacked with the system's `tar.exe`, no console
+  window). Then W5: frame→sentence time, objects per frame, 60 s of speech and GPU memory next
+  to NVENC transcoding (AI should pause while every encoder slot is busy).
+- **[try] HDR tone mapping with the shipped FFmpeg** (built 2026-12-06): NVENC without
+  `tonemap_cuda` now scales on the card, downloads and tone maps with zscale on the processor.
+  Check colours and speed on the RTX 4060 with an HDR10 and a DV title, both 4K → 1080p and
+  4K without scaling (the CPU share is largest there).
 - **[try]** A real MSI upgrade from an older version.
 - **[try]** A physical transcode worker on the RTX 4060 (NVENC offload from the Pi).
 - **[try]** Linked servers between the Pi and the Windows PC (pause/seek/play in
@@ -103,6 +104,14 @@ lacks next to the Pi:
 
 - **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
   Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
+
+## Done since 1.12.0
+
+- AI without a Hailo NPU (Windows plan W0–W4): new crate `mbl-ai` with one engine layer for
+  scene sentences, objects and speech (Hailo first); Ollama vision models, YOLO through ONNX
+  Runtime (DirectML) and whisper.cpp, installed and chosen under Hardware → AI without an NPU;
+  GPU engines give way to transcoding. Piper on Windows; Microsoft's neural browser voices first.
+- HDR tone mapping with NVENC when FFmpeg has no `tonemap_cuda` (zscale on the processor).
 
 ## Done since 1.11.0
 
