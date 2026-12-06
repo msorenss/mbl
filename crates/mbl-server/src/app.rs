@@ -348,6 +348,8 @@ impl Server {
             stop.clone(),
         ));
 
+        let push_notices =
+            tokio::spawn(crate::push_notices::run(self.services.clone(), stop.clone()));
         let movie_nights = tokio::spawn(close_movie_nights(self.services.clone(), stop.clone()));
         let maintenance = tokio::spawn(scheduled_maintenance(self.services.clone(), stop.clone()));
         if let Err(e) = self.services.hailo_models.apply_saved_setting().await {
@@ -409,6 +411,7 @@ impl Server {
         let _ = home_network.await;
         let _ = mqtt.await;
         let _ = webhooks.await;
+        let _ = push_notices.await;
         let _ = ssdp.await;
         let _ = companion.await;
         let _ = movie_nights.await;

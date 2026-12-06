@@ -3134,6 +3134,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's push key and your devices that get notices. */
+        get: operations["push_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get notices on this browser (the browser's `PushSubscription`). */
+        post: operations["subscribe_push"];
+        /** Stop notices on a browser of yours. */
+        delete: operations["unsubscribe_push"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test notice to every browser of yours that gets notices. */
+        post: operations["test_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qr": {
         parameters: {
             query?: never;
@@ -7529,6 +7581,24 @@ export interface components {
          * @enum {string}
          */
         ProviderKind: "openai_compatible" | "anthropic" | "command";
+        PushDevice: {
+            /** Format: int64 */
+            createdAt: number;
+            device?: string | null;
+            /** @description The subscription's endpoint (so the browser can tell which one is itself). */
+            endpoint: string;
+        };
+        /** @description What the account page needs: the key to subscribe with and the user's devices. */
+        PushStatus: {
+            devices: components["schemas"]["PushDevice"][];
+            /** @description The server's VAPID public key (base64url), the browser's `applicationServerKey`. */
+            publicKey: string;
+        };
+        /** @description Result of a test notice. */
+        PushTestResult: {
+            failed: number;
+            sent: number;
+        };
         QrRequest: {
             /** @description The text to encode, at most 1024 characters. */
             text: string;
@@ -8041,6 +8111,19 @@ export interface components {
         };
         /** @enum {string} */
         StreamKind: "video" | "audio" | "subtitle" | "attachment";
+        /** @description The browser's subscription, as `PushSubscription.toJSON()` gives it. */
+        SubscribeRequest: {
+            /** @description A short name for the device, shown in the account page. */
+            device?: string | null;
+            endpoint: string;
+            keys: components["schemas"]["SubscriptionKeys"];
+        };
+        SubscriptionKeys: {
+            /** @description The browser's 16-byte authentication secret, base64url. */
+            auth: string;
+            /** @description The browser's P-256 public key, base64url. */
+            p256dh: string;
+        };
         /** @description How subtitles will be delivered for the session. */
         SubtitleDelivery: {
             /** @enum {string} */
@@ -8417,6 +8500,9 @@ export interface components {
         TunerKind: "hdhomerun" | "m3u";
         /** @enum {string} */
         TunerStatus: "online" | "offline" | "scanning";
+        UnsubscribeRequest: {
+            endpoint: string;
+        };
         UpdateArrSettings: {
             /** @description New key; omit or leave empty to keep the stored one. */
             apiKey?: string | null;
@@ -16675,6 +16761,124 @@ export interface operations {
             };
             /** @description Stream not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    push_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subscribe_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscribeRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a push service MBL sends to, or bad keys */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unsubscribe_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnsubscribeRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushTestResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No device has notices turned on */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

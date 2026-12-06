@@ -1,6 +1,6 @@
 // MBL App Shell Service Worker — enables standalone mobile & tablet PWA installation
 // Strictly bypasses API, media streams, images, Range requests, and MCP endpoints.
-const CACHE_NAME = "mbl-shell-v2";
+const CACHE_NAME = "mbl-shell-v3";
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",
@@ -85,4 +85,51 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// Web push: notices from the MBL server (movie nights). "{time}" in the body is written in this
+// device's own language and time zone.
+self.addEventListener("push", (event) => {
+  let notice = {};
+  try {
+    notice = event.data ? event.data.json() : {};
+  } catch {
+    notice = { body: event.data ? event.data.text() : "" };
+  }
+  let body = typeof notice.body === "string" ? notice.body : "";
+  if (typeof notice.at === "number") {
+    const when = new Date(notice.at).toLocaleString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    body = body.replace("{time}", when);
+  }
+  const url = typeof notice.url === "string" && notice.url.startsWith("/") ? notice.url : "/";
+  event.waitUntil(
+    self.registration.showNotification(notice.title || "MBL", {
+      body,
+      tag: notice.tag || undefined,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const client of windows) {
+        if (new URL(client.url).origin === self.location.origin && "focus" in client) {
+          return client.focus().then((focused) => focused.navigate?.(url) ?? focused);
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

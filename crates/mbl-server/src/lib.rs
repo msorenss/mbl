@@ -6,6 +6,7 @@ pub mod home_network;
 pub mod logging;
 pub mod mdns;
 pub mod mqtt;
+pub mod push_notices;
 pub mod recorder;
 pub mod shutdown;
 pub mod ssdp;

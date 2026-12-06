@@ -90,4 +90,14 @@ add yourself (a name and an `http(s)://host:port` address). Each address keeps
 its own sign-in in the browser, so you sign in once per address and switching
 back and forth afterwards needs no new login.
 
+**Account → Notices** lets movie-night invitations and results reach a device
+even when MBL is closed (web push). Choose **Turn on for this device** on each
+phone or computer and allow notices when the browser asks; **Send a test
+notice** checks every device on the list, and **Remove** stops one. This needs
+MBL opened over HTTPS (or on `localhost`). On iPhone and iPad, add MBL to the
+Home Screen first and turn notices on from there. Notices go through the
+browser maker's push service (Google, Mozilla, Apple or Microsoft) encrypted,
+so that service cannot read them; the server's push key is made on first use
+and kept in its settings.
+
 MBL can be installed as an app from the browser on phones and tablets.

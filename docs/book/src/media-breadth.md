@@ -30,7 +30,7 @@ MBL is a complete personal media platform spanning video, music, and photography
 
 People without an account can join too. The person who started the movie night chooses **Invite guests** and shares the guest link. A guest types a name and swipes like everyone else; their votes belong to that browser, not to the name, so nobody can vote in someone else's place. Guests see the titles the host's profile may see (the same libraries and age limit), and count toward the 16 people. **Turn off guest link** removes the guests and their votes.
 
-A movie night can also be planned: choose **When** and who to **Invite** before starting it. Invited people become members right away and see a notice in MBL (and a system notification when their browser allows them). Voting closes at the chosen time: the title most people liked wins, or nothing when no one liked anything. Members get a notice with the result, and webhooks can react to `movienight.scheduled` and `movienight.decided` (for example to announce it through Home Assistant).
+A movie night can also be planned: choose **When** and who to **Invite** before starting it. Invited people become members right away and see a notice in MBL, and a system notification on devices where they turned on **Account → Notices** (also when MBL is closed). Voting closes at the chosen time: the title most people liked wins, or nothing when no one liked anything. Members get a notice with the result, and webhooks can react to `movienight.scheduled` and `movienight.decided` (for example to announce it through Home Assistant).
 
 ## Missing episodes, movies and storage
 

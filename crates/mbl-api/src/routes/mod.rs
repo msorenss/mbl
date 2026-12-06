@@ -32,6 +32,7 @@ pub mod players;
 pub mod playlists;
 pub mod plugin_host;
 pub mod plugins;
+pub mod push;
 pub mod qr;
 pub mod ratings;
 pub mod remote;

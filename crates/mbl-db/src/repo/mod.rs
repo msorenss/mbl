@@ -21,6 +21,7 @@ pub mod media;
 pub mod metadata;
 pub mod online;
 pub mod password_resets;
+pub mod push;
 pub mod sessions;
 pub mod settings;
 pub mod trakt;

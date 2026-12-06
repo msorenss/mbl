@@ -82,8 +82,6 @@ lacks next to the Pi:
 
 ## 6. Notices, AI and hardware
 
-- **[build]** Web push (VAPID) for movie-night notices (today they need an open
-  tab).
 - **[try]** The assistant against a real cloud provider and real Claude Code;
   Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
 - **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
@@ -103,7 +101,12 @@ lacks next to the Pi:
 - **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
   Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
 
-## Done since 1.10.0
+## Done since 1.11.0
+
+- Web push: movie-night invitations and results reach devices with no MBL tab open
+  (Account → Notices; VAPID, RFC 8291 encryption, known push services only).
+
+## Done in 1.11.0
 
 - Email (1.11): SMTP settings with a test message, an address per account (confirmed by
   a code), password reset by email from the login page, sign-in codes by email as a second

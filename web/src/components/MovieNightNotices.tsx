@@ -3,6 +3,7 @@ import { websocketProtocols } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { formatPlannedTime } from "../utils/plannedTime";
+import { refreshPush } from "../utils/push";
 
 type ServerEvent =
   | {
@@ -79,7 +80,11 @@ export default function MovieNightNotices() {
     };
   };
 
-  onMount(connect);
+  onMount(() => {
+    connect();
+    // Notices on this browser go to whoever is signed in here now.
+    void refreshPush().catch(() => undefined);
+  });
   onCleanup(() => {
     stopped = true;
     if (retry) clearTimeout(retry);

@@ -8727,6 +8727,98 @@
         ]
       }
     },
+    "/api/v1/push": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "The server's push key and your devices that get notices.",
+        "operationId": "push_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushStatus"
+                }
+              }
+            }
+          },
+          "401": {}
+        }
+      }
+    },
+    "/api/v1/push/subscriptions": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Get notices on this browser (the browser's `PushSubscription`).",
+        "operationId": "subscribe_push",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {},
+          "422": {
+            "description": "Not a push service MBL sends to, or bad keys"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Stop notices on a browser of yours.",
+        "operationId": "unsubscribe_push",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {}
+        }
+      }
+    },
+    "/api/v1/push/test": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Send a test notice to every browser of yours that gets notices.",
+        "operationId": "test_push",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTestResult"
+                }
+              }
+            }
+          },
+          "401": {},
+          "409": {
+            "description": "No device has notices turned on"
+          }
+        }
+      }
+    },
     "/api/v1/qr": {
       "post": {
         "tags": [
@@ -22151,6 +22243,67 @@
           "command"
         ]
       },
+      "PushDevice": {
+        "type": "object",
+        "required": [
+          "endpoint",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "The subscription's endpoint (so the browser can tell which one is itself)."
+          }
+        }
+      },
+      "PushStatus": {
+        "type": "object",
+        "description": "What the account page needs: the key to subscribe with and the user's devices.",
+        "required": [
+          "publicKey",
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PushDevice"
+            }
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "The server's VAPID public key (base64url), the browser's `applicationServerKey`."
+          }
+        }
+      },
+      "PushTestResult": {
+        "type": "object",
+        "description": "Result of a test notice.",
+        "required": [
+          "sent",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "QrRequest": {
         "type": "object",
         "required": [
@@ -23978,6 +24131,46 @@
           "attachment"
         ]
       },
+      "SubscribeRequest": {
+        "type": "object",
+        "description": "The browser's subscription, as `PushSubscription.toJSON()` gives it.",
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A short name for the device, shown in the account page."
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/SubscriptionKeys"
+          }
+        }
+      },
+      "SubscriptionKeys": {
+        "type": "object",
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "properties": {
+          "auth": {
+            "type": "string",
+            "description": "The browser's 16-byte authentication secret, base64url."
+          },
+          "p256dh": {
+            "type": "string",
+            "description": "The browser's P-256 public key, base64url."
+          }
+        }
+      },
       "SubtitleDelivery": {
         "oneOf": [
           {
@@ -25261,6 +25454,17 @@
           "offline",
           "scanning"
         ]
+      },
+      "UnsubscribeRequest": {
+        "type": "object",
+        "required": [
+          "endpoint"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        }
       },
       "UpdateArrSettings": {
         "type": "object",

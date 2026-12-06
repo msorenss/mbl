@@ -41,6 +41,7 @@ pub mod players;
 pub mod plugin_admin;
 pub mod plugin_http;
 pub mod plugins;
+pub mod push;
 pub mod qr;
 pub mod remote;
 pub mod remote_probe;
@@ -156,6 +157,7 @@ pub struct Services {
     pub ratings: RatingsService,
     pub passwords: password::PasswordService,
     pub email: email::EmailService,
+    pub push: push::PushService,
     pub trakt: trakt::TraktService,
     pub events: EventService,
     pub stream: StreamService,
@@ -257,6 +259,7 @@ impl Services {
             ratings,
             passwords: password::PasswordService::new(db.clone()),
             email: email::EmailService::new(db.clone()),
+            push: push::PushService::new(db.clone()),
             trakt: trakt::TraktService::new(db.clone()),
             events: EventService::new(db, events),
             stream,

@@ -690,3 +690,15 @@ reason = "A picture for a person to scan with a phone while signing in a device.
 [[exclusions]]
 path = "/api/v1/qr"
 reason = "Draws a QR picture for a person to scan; nothing for an agent to read."
+
+[[exclusions]]
+path = "/api/v1/push"
+reason = "Browser notice setup: the key a browser subscribes with and the person's devices."
+
+[[exclusions]]
+path = "/api/v1/push/subscriptions"
+reason = "Only a browser can subscribe itself to notices (its push service and keys)."
+
+[[exclusions]]
+path = "/api/v1/push/test"
+reason = "A test notice a person checks on their own devices."
