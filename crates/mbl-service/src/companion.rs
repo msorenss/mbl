@@ -177,6 +177,16 @@ impl CompanionFrames {
     }
 }
 
+/// Title, show, episode, genres, plot and cast from the library.
+pub type TitleFacts = mbl_ai::SceneContext;
+
+/// Shortest time between unprompted comments the viewer may choose.
+pub const MIN_COMMENT_INTERVAL_SECS: u32 = 30;
+/// Shortest time one screenshot is reused that the viewer may choose.
+pub const MIN_FRAME_INTERVAL_SECS: u32 = 10;
+/// Longest interval for either (a day).
+pub const MAX_INTERVAL_SECS: u32 = 24 * 3600;
+
 /// What is on screen, as text: from the NPU when there is one (objects, people, a description),
 /// or from the engines that stand in for it (ONNX Runtime for objects, Ollama for the sentence),
 /// otherwise a rough guess from colours that is marked as such.
@@ -218,7 +228,8 @@ pub struct LiveSessionContext {
     pub current_chapter: Option<String>,
     /// Subtitle line on screen at the current position.
     pub current_subtitle_cue: Option<String>,
-    /// Up to the last six lines from the previous 90 seconds, oldest first. Never later lines.
+    /// Up to the last twelve lines from the previous three minutes, oldest first. Never later
+    /// lines.
     #[serde(default)]
     pub recent_dialogue: Vec<DialogueLine>,
     #[serde(default = "no_dialogue")]
@@ -232,9 +243,15 @@ pub struct LiveSessionContext {
     pub mode: CompanionMode,
     #[serde(default)]
     pub frequency: CompanionFrequency,
+    /// Time between unprompted comments: the viewer's own interval, or the frequency's.
+    #[serde(default)]
+    pub comment_interval_ms: i64,
     /// Whether (and how often) a screenshot of the scene may be fetched.
     #[serde(default)]
     pub frames: CompanionFrames,
+    /// How long one screenshot is reused; `None` when screenshots are off.
+    #[serde(default)]
+    pub frame_interval_ms: Option<i64>,
     /// What is on screen, analysed on the server (the picture does not leave it).
     #[serde(default)]
     pub scene: Option<SceneAnalysis>,
@@ -306,8 +323,8 @@ const CUE_TRACKS: usize = 8;
 const CUE_RETRY_MS: i64 = 5 * 60_000;
 /// Subtitle files larger than this are not parsed.
 const CUE_FILE_LIMIT: u64 = 8 * 1024 * 1024;
-const DIALOGUE_WINDOW_MS: i64 = 90_000;
-const DIALOGUE_LINES: usize = 6;
+const DIALOGUE_WINDOW_MS: i64 = 180_000;
+const DIALOGUE_LINES: usize = 12;
 const VIEWER_NAME: &str = "Viewer";
 const VIEWER_MESSAGE_LIMIT: usize = 500;
 /// Longest a companion may wait for something to happen in one call.
@@ -320,7 +337,11 @@ struct SessionState {
     companions: Vec<String>,
     mode: CompanionMode,
     frequency: CompanionFrequency,
+    /// The viewer's own time between comments, overriding `frequency`.
+    comment_every_ms: Option<i64>,
     frames: CompanionFrames,
+    /// The viewer's own screenshot interval, overriding the one in `frames`.
+    frame_every_ms: Option<i64>,
     /// The viewer asked for a comment that no waiting companion has been told about yet.
     comment_requested: bool,
     /// A requested comment was handed out and may be posted even in replies-only mode.
@@ -330,6 +351,40 @@ struct SessionState {
     last_due_at: i64,
     /// Companion name and when it last waited for events.
     listening: HashMap<String, i64>,
+}
+
+impl SessionState {
+    fn comment_interval_ms(&self) -> i64 {
+        self.comment_every_ms.unwrap_or_else(|| self.frequency.interval_ms())
+    }
+
+    fn frame_interval_ms(&self) -> Option<i64> {
+        self.frames.interval_ms().map(|preset| self.frame_every_ms.unwrap_or(preset))
+    }
+}
+
+/// What the viewer chose in the player's chat settings. Anything left out stays as it was.
+#[derive(Debug, Clone, Default)]
+pub struct CompanionOptions {
+    pub frequency: Option<CompanionFrequency>,
+    pub frames: Option<CompanionFrames>,
+    /// Seconds between unprompted comments (at least [`MIN_COMMENT_INTERVAL_SECS`]); `0` goes
+    /// back to the frequency's interval.
+    pub comment_interval_secs: Option<u32>,
+    /// Seconds one screenshot is reused (at least [`MIN_FRAME_INTERVAL_SECS`]); `0` goes back to
+    /// the interval in `frames`.
+    pub frame_interval_secs: Option<u32>,
+}
+
+/// A chosen interval in milliseconds; `None` for 0 (back to the preset).
+fn own_interval(secs: u32, min: u32, what: &str) -> Result<Option<i64>> {
+    match secs {
+        0 => Ok(None),
+        s if s < min || s > MAX_INTERVAL_SECS => {
+            Err(Error::Validation(format!("{what} must be between {min} seconds and 24 hours")))
+        }
+        s => Ok(Some(i64::from(s) * 1000)),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -684,17 +739,30 @@ impl CompanionService {
         actor: &Actor,
         session_id: &str,
         mode: CompanionMode,
-        frequency: Option<CompanionFrequency>,
-        frames: Option<CompanionFrames>,
+        options: CompanionOptions,
     ) -> Result<()> {
         self.require_viewer(actor, session_id)?;
+        let comment_every = options
+            .comment_interval_secs
+            .map(|s| own_interval(s, MIN_COMMENT_INTERVAL_SECS, "The time between comments"))
+            .transpose()?;
+        let frame_every = options
+            .frame_interval_secs
+            .map(|s| own_interval(s, MIN_FRAME_INTERVAL_SECS, "The screenshot interval"))
+            .transpose()?;
         self.update_state(session_id, |state| {
             state.mode = mode;
-            if let Some(frequency) = frequency {
+            if let Some(frequency) = options.frequency {
                 state.frequency = frequency;
             }
-            if let Some(frames) = frames {
+            if let Some(frames) = options.frames {
                 state.frames = frames;
+            }
+            if let Some(every) = comment_every {
+                state.comment_every_ms = every;
+            }
+            if let Some(every) = frame_every {
+                state.frame_every_ms = every;
             }
             if mode == CompanionMode::Off {
                 state.comment_requested = false;
@@ -791,9 +859,9 @@ impl CompanionService {
                     // The first comment comes after a minute, not a whole interval.
                     let first = state.last_comment_at == 0 && state.last_due_at == 0;
                     let wait = if first {
-                        FIRST_COMMENT_MS.min(state.frequency.interval_ms())
+                        FIRST_COMMENT_MS.min(state.comment_interval_ms())
                     } else {
-                        state.frequency.interval_ms()
+                        state.comment_interval_ms()
                     };
                     if now - since >= wait {
                         state.last_due_at = now;
@@ -881,7 +949,9 @@ impl CompanionService {
             dialogue_language: None,
             mode: state.mode,
             frequency: state.frequency,
+            comment_interval_ms: state.comment_interval_ms(),
             frames: state.frames,
+            frame_interval_ms: state.frame_interval_ms(),
             scene: None,
             connected_companions: state.companions,
         })
@@ -972,6 +1042,12 @@ impl CompanionService {
             self.describe_in_background(session_id, position, vlm_jpeg, prompt);
         }
         Some(scene)
+    }
+
+    /// What the library knows about the title playing in `session_id` (for an episode, with the
+    /// show's name, genres and cast), for the built-in companion's prompt.
+    pub async fn title_facts(&self, actor: &Actor, session_id: &str) -> Option<TitleFacts> {
+        self.scene_context(actor, session_id).await
     }
 
     /// What the library knows about the title playing in `session_id` (for an episode, with the
@@ -1091,7 +1167,7 @@ impl CompanionService {
     /// `Unavailable` when another screenshot is being taken and there is none to reuse.
     pub async fn frame(&self, actor: &Actor, session_id: &str) -> Result<CompanionFrame> {
         let context = self.get_live_context(actor, session_id)?;
-        let Some(interval) = context.frames.interval_ms() else {
+        let Some(interval) = context.frame_interval_ms else {
             return Err(Error::Conflict(
                 "screenshots are off for this session; the viewer can turn them on in the \
                  player chat"
@@ -1501,20 +1577,21 @@ mod tests {
         let recent = recent_dialogue(&lines, 3500);
         assert_eq!(recent.len(), 2);
         assert!(recent.iter().all(|l| l.start_ms <= 3500));
-        // Lines that ended more than 90 seconds ago drop out.
-        assert!(recent_dialogue(&lines, 100_000).is_empty());
-        assert_eq!(recent_dialogue(&lines, 121_000).len(), 1);
-        // Only the last six lines are kept.
-        let many: Vec<DialogueLine> = (0..10)
+        // Lines that ended more than three minutes ago drop out.
+        assert_eq!(recent_dialogue(&lines, 100_000).len(), 2);
+        assert!(recent_dialogue(&lines, 119_000).iter().all(|l| l.end_ms >= 119_000 - 180_000));
+        assert_eq!(recent_dialogue(&lines, 300_000).len(), 1);
+        // Only the last twelve lines are kept.
+        let many: Vec<DialogueLine> = (0..16)
             .map(|i| DialogueLine {
                 start_ms: i * 1000,
                 end_ms: i * 1000 + 500,
                 text: i.to_string(),
             })
             .collect();
-        let tail = recent_dialogue(&many, 9_200);
+        let tail = recent_dialogue(&many, 15_200);
         assert_eq!(tail.first().map(|l| l.text.as_str()), Some("4"));
-        assert_eq!(tail.len(), 6);
+        assert_eq!(tail.len(), 12);
     }
 
     #[test]

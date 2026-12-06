@@ -1705,6 +1705,9 @@
           },
           "404": {
             "description": "Session not found"
+          },
+          "422": {
+            "description": "An interval outside the allowed range"
           }
         },
         "security": [
@@ -14405,6 +14408,10 @@
             "type": "string",
             "description": "The agent program run for the `command` provider."
           },
+          "companionPersonality": {
+            "type": "string",
+            "description": "How the watch companion talks to people who have not written their own; empty for\nMBL's plain style."
+          },
           "effort": {
             "type": [
               "string",
@@ -15048,6 +15055,24 @@
           "mode"
         ],
         "properties": {
+          "commentIntervalSecs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The viewer's own seconds between comments (at least 30); `0` goes back to `frequency`.\nUnchanged when left out.",
+            "minimum": 0
+          },
+          "frameIntervalSecs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The viewer's own seconds between screenshots (at least 10, while screenshots are on);\n`0` goes back to `frames`. Unchanged when left out.",
+            "minimum": 0
+          },
           "frames": {
             "oneOf": [
               {
@@ -19137,6 +19162,11 @@
           "connectedCompanions"
         ],
         "properties": {
+          "commentIntervalMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Time between unprompted comments: the viewer's own interval, or the frequency's."
+          },
           "connectedCompanions": {
             "type": "array",
             "items": {
@@ -19178,6 +19208,14 @@
             "type": "integer",
             "format": "int64"
           },
+          "frameIntervalMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long one screenshot is reused; `None` when screenshots are off."
+          },
           "frames": {
             "$ref": "#/components/schemas/CompanionFrames",
             "description": "Whether (and how often) a screenshot of the scene may be fetched."
@@ -19200,7 +19238,7 @@
             "items": {
               "$ref": "#/components/schemas/DialogueLine"
             },
-            "description": "Up to the last six lines from the previous 90 seconds, oldest first. Never later lines."
+            "description": "Up to the last twelve lines from the previous three minutes, oldest first. Never later\nlines."
           },
           "scene": {
             "oneOf": [
@@ -26709,6 +26747,13 @@
             ],
             "description": "For the `command` provider, e.g. `claude -p --mcp-config {mcp_config}`."
           },
+          "companionPersonality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "At most 500 characters. Unchanged when left out."
+          },
           "effort": {
             "type": [
               "string",
@@ -27444,6 +27489,13 @@
             ],
             "format": "int64"
           },
+          "companionPersonality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "At most 500 characters; empty uses the server's default."
+          },
           "hiddenHubs": {
             "type": [
               "array",
@@ -27635,6 +27687,11 @@
             "type": "integer",
             "format": "int64",
             "default": 0
+          },
+          "companionPersonality": {
+            "type": "string",
+            "description": "How the built-in watch companion should talk to this user (\"talk like a cowboy in\nItalian\"); empty for the server's default. MBL's own rules always come first.",
+            "default": ""
           },
           "hiddenHubs": {
             "type": "array",

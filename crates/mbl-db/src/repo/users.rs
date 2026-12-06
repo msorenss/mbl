@@ -62,6 +62,9 @@ pub struct UserPreferences {
     pub hidden_nav: Vec<String>,
     /// Other MBL servers (or other addresses of this one) the user switches to from Settings.
     pub saved_servers: Vec<SavedServer>,
+    /// How the built-in watch companion should talk to this user ("talk like a cowboy in
+    /// Italian"); empty for the server's default. MBL's own rules always come first.
+    pub companion_personality: String,
 }
 
 /// A server address the user saved for quick switching.
@@ -88,6 +91,7 @@ impl Default for UserPreferences {
             nav_order: Vec::new(),
             hidden_nav: Vec::new(),
             saved_servers: Vec::new(),
+            companion_personality: String::new(),
         }
     }
 }
@@ -107,6 +111,8 @@ pub struct UpdateUserPreferences {
     pub nav_order: Option<Vec<String>>,
     pub hidden_nav: Option<Vec<String>>,
     pub saved_servers: Option<Vec<SavedServer>>,
+    /// At most 500 characters; empty uses the server's default.
+    pub companion_personality: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

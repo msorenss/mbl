@@ -44,6 +44,14 @@ pub struct CompanionModeRequest {
     /// Whether and how often a screenshot may go to the AI; unchanged when left out.
     #[serde(default)]
     pub frames: Option<CompanionFrames>,
+    /// The viewer's own seconds between comments (at least 30); `0` goes back to `frequency`.
+    /// Unchanged when left out.
+    #[serde(default)]
+    pub comment_interval_secs: Option<u32>,
+    /// The viewer's own seconds between screenshots (at least 10, while screenshots are on);
+    /// `0` goes back to `frames`. Unchanged when left out.
+    #[serde(default)]
+    pub frame_interval_secs: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -294,6 +302,7 @@ async fn get_companion_reactions(
     request_body = CompanionModeRequest,
     responses(
         (status = 204, description = "Mode saved"),
+        (status = 422, description = "An interval outside the allowed range"),
         (status = 403, description = "Only the person watching can change the mode"),
         (status = 404, description = "Session not found")
     ),
@@ -305,7 +314,13 @@ async fn set_companion_mode(
     Path(id): Path<String>,
     Json(body): Json<CompanionModeRequest>,
 ) -> Result<StatusCode, ApiError> {
-    state.services.companion.set_mode(&auth.actor, &id, body.mode, body.frequency, body.frames)?;
+    let options = mbl_service::CompanionOptions {
+        frequency: body.frequency,
+        frames: body.frames,
+        comment_interval_secs: body.comment_interval_secs,
+        frame_interval_secs: body.frame_interval_secs,
+    };
+    state.services.companion.set_mode(&auth.actor, &id, body.mode, options)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

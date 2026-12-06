@@ -113,7 +113,13 @@ it("lets the viewer write to companions and choose a mode", async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(put).toHaveBeenCalledWith("/api/v1/companion/sessions/{id}/mode", {
     params: { path: { id: "s1" } },
-    body: { mode: "replies", frequency: "medium" },
+    body: {
+      mode: "replies",
+      frequency: "medium",
+      frames: "off",
+      commentIntervalSecs: 0,
+      frameIntervalSecs: 0,
+    },
   });
   expect(repliesOnly?.getAttribute("aria-pressed")).toBe("true");
   expect(localStorage.getItem("mbl.companion.mode")).toBe("replies");
@@ -169,7 +175,13 @@ it("sends a stored mode to a new session and hides companion comments when off",
   );
   expect(put).toHaveBeenCalledWith("/api/v1/companion/sessions/{id}/mode", {
     params: { path: { id: "s2" } },
-    body: { mode: "off", frequency: "medium", frames: "off" },
+    body: {
+      mode: "off",
+      frequency: "medium",
+      frames: "off",
+      commentIntervalSecs: 0,
+      frameIntervalSecs: 0,
+    },
   });
   await vi.advanceTimersByTimeAsync(4000);
   expect(document.body.textContent).not.toContain("Fun fact");
@@ -225,7 +237,13 @@ it("opens the chat without companions, sets how often and asks for a comment", a
   await vi.advanceTimersByTimeAsync(0);
   expect(put).toHaveBeenCalledWith("/api/v1/companion/sessions/{id}/mode", {
     params: { path: { id: "s3" } },
-    body: { mode: "on", frequency: "high" },
+    body: {
+      mode: "on",
+      frequency: "high",
+      frames: "off",
+      commentIntervalSecs: 0,
+      frameIntervalSecs: 0,
+    },
   });
   expect(localStorage.getItem("mbl.companion.frequency")).toBe("high");
   button("Comment now")?.click();
@@ -314,4 +332,74 @@ it("keeps comments on the device when the receiver cannot show them", async () =
   ) as HTMLButtonElement;
   expect(tvButton.disabled).toBe(true);
   expect(document.body.textContent).toContain("only with MBL's own Cast receiver");
+});
+
+it("lets the viewer choose their own intervals and personality", async () => {
+  vi.useFakeTimers();
+  localStorage.removeItem("mbl.companion.mode");
+  localStorage.removeItem("mbl.companion.commentSecs");
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) => {
+    if (path === "/api/v1/users/me/preferences")
+      return { data: { companionPersonality: "" }, response: new Response() };
+    return {
+      data: { companions: ["MBL"], mode: "on", frequency: "medium", listening: [], reactions: [] },
+      response: new Response(),
+    };
+  }) as never);
+  const put = vi
+    .spyOn(client, "PUT")
+    .mockResolvedValue({ response: new Response(null, { status: 204 }) } as never);
+  const patch = vi.spyOn(client, "PATCH").mockResolvedValue({
+    data: { companionPersonality: "Talk like a cowboy" },
+    response: new Response(),
+  } as never);
+  dispose = render(
+    () => createComponent(CompanionReactions, { sessionId: "s9", open: true, onClose: () => {} }),
+    document.body,
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  const custom = [...document.querySelectorAll("button")].find((b) => b.textContent === "Custom");
+  custom?.click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(put).toHaveBeenLastCalledWith("/api/v1/companion/sessions/{id}/mode", {
+    params: { path: { id: "s9" } },
+    body: expect.objectContaining({ commentIntervalSecs: 120 }),
+  });
+  const seconds = document.querySelector("input[type=number]") as HTMLInputElement;
+  seconds.value = "5";
+  seconds.dispatchEvent(new Event("change"));
+  await vi.advanceTimersByTimeAsync(0);
+  // Below the limit becomes the limit.
+  expect(put).toHaveBeenLastCalledWith("/api/v1/companion/sessions/{id}/mode", {
+    params: { path: { id: "s9" } },
+    body: expect.objectContaining({ commentIntervalSecs: 30 }),
+  });
+  expect(localStorage.getItem("mbl.companion.commentSecs")).toBe("30");
+  const select = document.querySelector("select") as HTMLSelectElement;
+  select.value = "custom";
+  select.dispatchEvent(new Event("change"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(put).toHaveBeenLastCalledWith("/api/v1/companion/sessions/{id}/mode", {
+    params: { path: { id: "s9" } },
+    body: expect.objectContaining({ frames: "1m", frameIntervalSecs: 20 }),
+  });
+
+  const details = document.querySelector("details") as HTMLDetailsElement;
+  details.open = true;
+  details.dispatchEvent(new Event("toggle"));
+  await vi.advanceTimersByTimeAsync(0);
+  const area = document.querySelector("textarea") as HTMLTextAreaElement;
+  area.value = "Talk like a cowboy";
+  area.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  const save = [...document.querySelectorAll("button")].find(
+    (b) => b.textContent === "Save personality",
+  );
+  save?.click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(patch).toHaveBeenCalledWith("/api/v1/users/me/preferences", {
+    body: { companionPersonality: "Talk like a cowboy" },
+  });
+  localStorage.removeItem("mbl.companion.commentSecs");
+  localStorage.removeItem("mbl.companion.frameSecs");
+  localStorage.removeItem("mbl.companion.frames");
 });

@@ -187,9 +187,8 @@ pub fn strip_filler(text: &str) -> String {
             break;
         };
         // Lowercasing keeps byte lengths for these ASCII openings.
-        let after = rest[opening.len()..]
-            .trim_start_matches(|c: char| c == ',' || c == ':' || c == ';' || c == '-' || c == '—')
-            .trim_start();
+        let after =
+            rest[opening.len()..].trim_start_matches([',', ':', ';', '-', '—']).trim_start();
         let after = after
             .strip_prefix("that ")
             .or_else(|| after.strip_prefix("there is "))

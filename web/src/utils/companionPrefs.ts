@@ -40,3 +40,24 @@ export function storePref(key: string, value: string) {
     localStorage.setItem(key, value);
   } catch {}
 }
+
+/** The viewer's own intervals in seconds; 0 (or nothing stored) means the preset's. */
+export const COMMENT_SECS_KEY = "mbl.companion.commentSecs";
+export const FRAME_SECS_KEY = "mbl.companion.frameSecs";
+export const MIN_COMMENT_SECS = 30;
+export const MIN_FRAME_SECS = 10;
+export const MAX_INTERVAL_SECS = 24 * 3600;
+
+/** A whole number of seconds within the limits, or 0 for "use the preset". */
+export function clampSecs(value: number, min: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(MAX_INTERVAL_SECS, Math.max(min, Math.round(value)));
+}
+
+export function storedSecs(key: string, min: number): number {
+  try {
+    return clampSecs(Number(localStorage.getItem(key) ?? 0), min);
+  } catch {
+    return 0;
+  }
+}
