@@ -26,6 +26,32 @@ picking engines by hand.
 - **Piper for reading aloud** already has a Windows build in the voice installer; it runs on the
   processor and needs no graphics card.
 
+## Status (2026-12-06)
+
+W0–W4 are built and tested off the real hardware (W2 against a real ONNX Runtime 1.24.4 on Linux
+with a YOLO-shaped stand-in model). W5 waits for the RTX 4060. What was built:
+
+- **W0:** crate `mbl-ai` with `SceneDescriber`, `ObjectDetector` and `SpeechRecognizer`, the
+  Hailo engines behind them, and `describer()`/`recognizer()`/`engines_in_use()`, which put the NPU
+  first. `mbl-hailo::set_fallback_detector` lets every frame analysis use the other detector.
+  `mbl_ai::set_gpu_busy_probe` (wired to the transcoder's free encoder slots) pauses GPU engines.
+- **W1:** `mbl_ai::ollama` (`/api/chat` with the frame as an image, `/api/tags` + `/api/show`
+  for the model list with vision models first).
+- **W2:** `mbl_ai::onnx` (`ort` 2.0.0-rc.15 with `load-dynamic`, DirectML on Windows) and
+  `mbl_ai::yolo` (letterbox, `[1,84,N]`/`[1,N,84]` decoding, NMS). ONNX Runtime 1.24.4 comes
+  from NuGet (`Microsoft.ML.OnnxRuntime.DirectML` + `Microsoft.AI.DirectML` 1.15.4 on Windows;
+  `Microsoft.ML.OnnxRuntime` on Linux), YOLO11s from Hugging Face (`giangndm/yolo11-onnx`,
+  `yolo11s_640.onnx`, Ultralytics' export; any `.onnx` in `ai/models` works too). 1.24 is the last
+  DirectML build of ONNX Runtime; later Windows builds moved to WinML.
+- **W3:** `mbl_ai::whisper_cpp` (`whisper-cli -nt -np` on a 16 kHz WAV). The program comes from
+  whisper.cpp's latest GitHub release (a Vulkan zip when there is one, else `whisper-bin-x64.zip`),
+  `ggml-base.bin`/`ggml-small.bin` from Hugging Face. Linux: `whisper-cli` on `PATH`.
+- **W4:** Piper unpacks with `%SystemRoot%\System32\tar.exe` and runs without a console window;
+  the browser prefers Microsoft's neural ("Natural") voices.
+- Service `mbl-service::ai_engines` (settings `ai_ollama_url`, `ai_ollama_model`,
+  `ai_objects_enabled`, `ai_speech_model`; downloads into `<data dir>/ai`), REST `/api/v1/hw/ai…`,
+  web `AiEngines.tsx` on the Hardware page.
+
 ## Phases
 
 1. **W0 – Engine abstraction.** A `SceneEngine` and `SpeechEngine` interface in `mbl-service`

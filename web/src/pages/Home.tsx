@@ -2,6 +2,7 @@ import { A, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import LinkedContinueWatching from "../components/LinkedContinueWatching";
 import { PosterCard } from "../components/PosterCard";
 import { Hero, HubRow, LandscapeCard, Skeleton } from "../components/ui";
 import { usePlayer } from "../context/PlayerContext";
@@ -223,6 +224,7 @@ export function Home() {
             }}
           </For>
         </Show>
+        <LinkedContinueWatching />
       </Show>
     </div>
   );

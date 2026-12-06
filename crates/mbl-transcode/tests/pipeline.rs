@@ -425,7 +425,12 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 },
                 backend: Backend::Software,
             },
-            caps: FfmpegCaps { preset: "superfast".to_owned(), crf: 23, threads: Some(4) },
+            caps: FfmpegCaps {
+                preset: "superfast".to_owned(),
+                crf: 23,
+                threads: Some(4),
+                ..Default::default()
+            },
         },
         PipelineCase {
             name: "18_sw_hevc_hvc1_encode",
@@ -738,6 +743,37 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
         && a.contains("tonemap_cuda")
         && a.contains("scale_cuda")));
 
+    // FFmpeg without tonemap_cuda (Gyan's essentials build on Windows): scale on the card,
+    // tone map with zscale on the processor, upload again for NVENC.
+    let no_cuda_tonemap = FfmpegCaps { cuda_tonemap: false, ..caps.clone() };
+    let zscale_args = args_to_strings(&nvenc, &no_cuda_tonemap);
+    let vf = zscale_args.iter().find(|a| a.contains("zscale")).expect("zscale tone map");
+    assert!(!vf.contains("tonemap_cuda"), "{vf}");
+    assert!(
+        vf.contains("yadif_cuda=mode=send_frame:parity=auto:deint=all,scale_cuda=w=1920:h=-2,hwdownload,format=p010le,zscale=t=linear"),
+        "{vf}"
+    );
+    assert!(vf.ends_with("format=nv12,hwupload_cuda"), "{vf}");
+    assert!(zscale_args.windows(2).any(|w| w == ["-c:v", "av1_nvenc"]));
+    // The ABR ladder tone maps once before the split.
+    let ladder = Pipeline {
+        output: HlsOutput {
+            renditions: vec![
+                Rendition { name: "1080p".into(), width: Some(1920), max_bitrate: 6_000_000 },
+                Rendition { name: "720p".into(), width: Some(1280), max_bitrate: 3_000_000 },
+            ],
+            ..nvenc.output.clone()
+        },
+        ..nvenc.clone()
+    };
+    let ladder_args = args_to_strings(&ladder, &no_cuda_tonemap);
+    let graph = ladder_args.iter().find(|a| a.contains("split=2")).expect("ladder graph");
+    assert!(
+        graph.contains("hwdownload,format=p010le,zscale")
+            && graph.contains("hwupload_cuda,split=2"),
+        "{graph}"
+    );
+
     // M4.7: Pi 4 V4L2M2M and Pi 5 DRM decode + libx264 software encode
     let pi4 = Pipeline {
         backend: Backend::V4l2m2m,
@@ -894,7 +930,12 @@ async fn transcodes_10s_test_media_to_fmp4_hls_and_verifies_with_ffprobe() {
         backend: Backend::Software,
     };
 
-    let caps = FfmpegCaps { preset: "ultrafast".to_owned(), crf: 28, threads: Some(2) };
+    let caps = FfmpegCaps {
+        preset: "ultrafast".to_owned(),
+        crf: 28,
+        threads: Some(2),
+        ..Default::default()
+    };
     let args = build_args(&pipeline, &caps).unwrap();
 
     let output = tokio::process::Command::new(&tools.ffmpeg)

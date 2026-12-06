@@ -178,6 +178,7 @@ impl CompanionFrames {
 }
 
 /// What is on screen, as text: from the NPU when there is one (objects, people, a description),
+/// or from the engines that stand in for it (ONNX Runtime for objects, Ollama for the sentence),
 /// otherwise a rough guess from colours that is marked as such.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -190,9 +191,11 @@ pub struct SceneAnalysis {
     pub description: Option<String>,
     /// Rough impressions from the colours (`night`, `snow`…); a guess even with an NPU.
     pub colour_guess: Vec<String>,
-    /// `cpu-heuristic`, or the NPU model that looked at the frame.
+    /// `cpu-heuristic`, the NPU model that looked at the frame, or e.g.
+    /// `onnx-directml(yolo11s_640.onnx)`.
     pub backend: String,
-    /// True when an NPU analysed the frame; false for the colour guess.
+    /// True when a detection model (the NPU or ONNX Runtime) analysed the frame; false for the
+    /// colour guess.
     pub npu: bool,
 }
 
@@ -245,9 +248,17 @@ fn no_dialogue() -> DialogueStatus {
 /// One analysis is reused this long (and not across a jump in position).
 const SCENE_REUSE_MS: i64 = 60_000;
 
-/// What the vision-language model is asked about a frame.
-const SCENE_PROMPT: &str = "Describe this frame from a film in one or two short sentences: who \
-is there (without guessing names), where they are and what they are doing.";
+/// Characters played by actors, in billing order (for the scene question).
+fn characters(people: &[mbl_db::repo::items::Credit]) -> Vec<(String, String)> {
+    people
+        .iter()
+        .filter(|c| c.role == "actor")
+        .filter_map(|c| {
+            let character = c.character.as_deref()?.trim();
+            (!character.is_empty()).then(|| (character.to_owned(), c.name.clone()))
+        })
+        .collect()
+}
 const SCENE_TOKENS: u32 = 60;
 
 /// The text up to its last full stop (a model cut off by its token limit stops mid-sentence).
@@ -265,20 +276,15 @@ fn npu_model_name(backend: &str) -> String {
     backend.rsplit([',', '(']).next().unwrap_or(backend).trim_end_matches(')').to_owned()
 }
 
-/// Whether a vision-language model is installed for the NPU.
+/// Whether something can describe the scene now: the NPU's vision-language model, or a vision
+/// model in Ollama (not while transcoding needs the whole graphics card).
 fn vlm_installed() -> bool {
-    let fp = mbl_hwaccel::detect_fingerprint_from_root(
-        std::path::Path::new("/"),
-        std::env::consts::ARCH,
-        None,
-    );
-    mbl_hwaccel::hailo::discover_vlm_hef_model(std::path::Path::new("/"), fp.npu_profile).is_some()
+    mbl_ai::describer().is_some()
 }
 
-/// The NPU engine, opened once (it shares the device with other programs such as Frigate).
+/// The NPU engine (shared with `mbl-ai`, opened once).
 fn hailo() -> &'static mbl_hailo::HailoEngine {
-    static ENGINE: std::sync::OnceLock<mbl_hailo::HailoEngine> = std::sync::OnceLock::new();
-    ENGINE.get_or_init(mbl_hailo::HailoEngine::default)
+    mbl_ai::hailo()
 }
 
 /// One JPEG frame at `position_ms`, scaled to at most [`FRAME_WIDTH`] pixels wide.
@@ -655,7 +661,7 @@ impl CompanionService {
     /// current scene is analysed in the background, so the model loads now rather than in the
     /// middle of a conversation; it then stays loaded while the companion keeps using it.
     fn warm_scene(&self, actor: &Actor, session_id: &str) {
-        if !mbl_hailo::npu_enabled() || !vlm_installed() {
+        if !vlm_installed() {
             return;
         }
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
@@ -958,41 +964,112 @@ impl CompanionService {
             }
             map.insert(session_id.to_owned(), scene.clone());
         }
-        self.describe_in_background(session_id, position, vlm_jpeg);
+        if mbl_ai::describer().is_some() {
+            let settings = mbl_ai::scene_settings();
+            let context =
+                if settings.metadata { self.scene_context(actor, session_id).await } else { None };
+            let prompt = mbl_ai::scene_prompt(&settings, context.as_ref());
+            self.describe_in_background(session_id, position, vlm_jpeg, prompt);
+        }
         Some(scene)
+    }
+
+    /// What the library knows about the title playing in `session_id` (for an episode, with the
+    /// show's name, genres and cast), for the scene question.
+    async fn scene_context(&self, actor: &Actor, session_id: &str) -> Option<mbl_ai::SceneContext> {
+        use mbl_db::repo::items::{self, ItemFilter};
+        let db = self.db.as_ref()?;
+        let item_id = self.playback.as_ref()?.get_session(actor, session_id)?.item_id;
+        let filter = ItemFilter::for_user(actor);
+        let item = items::detail(db, &filter, item_id).await.ok()??;
+        let mut ctx = mbl_ai::SceneContext {
+            title: item.title.clone(),
+            year: item.year,
+            genres: item.genres.clone(),
+            summary: item.summary.clone(),
+            characters: characters(&item.people),
+            ..Default::default()
+        };
+        if item.kind == mbl_core::MediaKind::Episode {
+            ctx.season = item.parent_idx;
+            ctx.episode = item.idx;
+            let season = match item.parent_id {
+                Some(id) => items::detail(db, &filter, id).await.ok().flatten(),
+                None => None,
+            };
+            let show = match season.as_ref().and_then(|s| s.parent_id) {
+                Some(id) => items::detail(db, &filter, id).await.ok().flatten(),
+                None => None,
+            };
+            if let Some(show) = show {
+                ctx.show = Some(show.title.clone());
+                if ctx.genres.is_empty() {
+                    ctx.genres = show.genres.clone();
+                }
+                if ctx.summary.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    ctx.summary = show.summary.clone();
+                }
+                if ctx.year.is_none() {
+                    ctx.year = show.year;
+                }
+                // Guests first, then the regular cast.
+                for c in characters(&show.people) {
+                    if !ctx.characters.contains(&c) {
+                        ctx.characters.push(c);
+                    }
+                }
+            }
+        }
+        Some(ctx)
     }
 
     /// A vision-language model takes seconds per frame (and the first time long enough to load),
     /// so its sentence is made in the background and added to the stored analysis when ready.
-    fn describe_in_background(&self, session_id: &str, position: i64, jpeg: Vec<u8>) {
-        if !vlm_installed() {
-            return;
-        }
+    fn describe_in_background(
+        &self,
+        session_id: &str,
+        position: i64,
+        jpeg: Vec<u8>,
+        prompt: String,
+    ) {
+        let Some(describer) = mbl_ai::describer() else { return };
         static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if BUSY.swap(true, std::sync::atomic::Ordering::AcqRel) {
             return;
         }
         let scenes = self.scenes.clone();
         let session_id = session_id.to_owned();
-        tokio::task::spawn_blocking(move || {
+        tokio::spawn(async move {
             let started = std::time::Instant::now();
-            let answer = image::load_from_memory(&jpeg)
-                .ok()
-                .and_then(|image| hailo().describe_image_vlm(&image, SCENE_PROMPT, SCENE_TOKENS));
+            let engine = describer.name();
+            let answer = describer.describe(&jpeg, &prompt, SCENE_TOKENS).await;
             let took_ms = started.elapsed().as_millis() as u64;
-            let text =
-                answer.as_ref().map(|(text, _)| whole_sentences(text)).filter(|t| !t.is_empty());
-            match (&answer, &text) {
-                (Some((_, backend)), Some(text)) => tracing::info!(
+            let text = answer.as_deref().map(whole_sentences).filter(|t| !t.is_empty());
+            let npu = engine.starts_with("hailo");
+            match (&text, npu) {
+                (Some(text), true) => tracing::info!(
                     target: "mbl::npu",
-                    npu_model = %npu_model_name(backend),
+                    npu_model = %mbl_ai::hailo_vlm_model()
+                        .and_then(|m| m.file_name().and_then(|n| n.to_str()).map(str::to_owned))
+                        .unwrap_or(engine),
                     position_ms = position,
                     took_ms,
                     npu_text = %text,
                     "NPU described the scene"
                 ),
-                _ => {
+                (Some(text), false) => tracing::info!(
+                    target: "mbl::ai",
+                    %engine,
+                    position_ms = position,
+                    took_ms,
+                    text = %text,
+                    "scene described"
+                ),
+                (None, true) => {
                     tracing::info!(target: "mbl::npu", position_ms = position, took_ms, "NPU gave no scene description")
+                }
+                (None, false) => {
+                    tracing::info!(target: "mbl::ai", %engine, position_ms = position, took_ms, "no scene description")
                 }
             }
             if let (Some(text), Ok(mut map)) = (text, scenes.lock())

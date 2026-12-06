@@ -1,10 +1,11 @@
 //! Speech to text on the server, for talking to the chat instead of typing.
 //!
-//! Runs Whisper on a Hailo-10H NPU when a Whisper `.hef` is installed, so speech never leaves
-//! the house. Without one the web app uses the browser's own speech recognition instead and says
-//! so. Reading replies aloud happens in the browser.
+//! Runs Whisper on a Hailo-10H NPU when a Whisper `.hef` is installed, otherwise whisper.cpp when
+//! the Hardware page installed it (Windows, or any server without the NPU), so speech never leaves
+//! the house. Without either the web app uses the browser's own speech recognition instead and
+//! says so. Reading replies aloud happens in the browser or with Piper (`voices`).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -22,9 +23,9 @@ const DECODE_TIMEOUT: Duration = Duration::from_secs(20);
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpeechStatus {
-    /// The server can turn speech into text (Whisper on the NPU).
+    /// The server can turn speech into text (Whisper on the NPU, or whisper.cpp).
     pub server_recognition: bool,
-    /// Which model, e.g. `Whisper-Base.hef`.
+    /// Which model, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`.
     pub engine: Option<String>,
     /// Languages the server can read aloud (Piper voices installed).
     #[serde(default)]
@@ -49,13 +50,6 @@ impl Default for SpeechService {
     }
 }
 
-/// The installed Whisper model, if any.
-fn whisper_model() -> Option<PathBuf> {
-    let fp =
-        mbl_hwaccel::detect_fingerprint_from_root(Path::new("/"), std::env::consts::ARCH, None);
-    mbl_hwaccel::hailo::discover_whisper_hef_model(Path::new("/"), fp.npu_profile)
-}
-
 /// Raw little-endian f32 samples as floats.
 fn samples(bytes: &[u8]) -> Vec<f32> {
     bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect()
@@ -73,10 +67,10 @@ impl SpeechService {
     }
 
     pub async fn status(&self) -> SpeechStatus {
-        let model = tokio::task::spawn_blocking(whisper_model).await.ok().flatten();
+        let engine = tokio::task::spawn_blocking(mbl_ai::recognizer).await.ok().flatten();
         SpeechStatus {
-            server_recognition: model.is_some(),
-            engine: model.and_then(|m| m.file_name().and_then(|n| n.to_str()).map(str::to_owned)),
+            server_recognition: engine.is_some(),
+            engine: engine.map(|e| e.name()),
             server_voices: Vec::new(),
         }
     }
@@ -135,48 +129,43 @@ impl SpeechService {
         if audio.is_empty() || audio.len() > MAX_AUDIO_BYTES {
             return Err(Error::Validation("Send a recording of up to about a minute".into()));
         }
-        let Some(model) = tokio::task::spawn_blocking(whisper_model).await.ok().flatten() else {
+        let Some(engine) = tokio::task::spawn_blocking(mbl_ai::recognizer).await.ok().flatten()
+        else {
             return Err(Error::Unavailable(
-                "speech recognition on the server needs a Whisper model on a Hailo-10H".into(),
+                "speech recognition on the server needs Whisper on a Hailo-10H or whisper.cpp \
+                 (Hardware page)"
+                    .into(),
             ));
         };
+        let name = engine.name();
         let pcm = self.decode(audio).await?;
         // Under a quarter of a second (a tap on the button): nothing was said.
         if pcm.len() < 4_000 {
             tracing::info!(bytes = audio.len(), samples = pcm.len(), "speech recording too short");
-            return Ok(Transcript {
-                text: String::new(),
-                engine: model.file_name().and_then(|n| n.to_str()).unwrap_or("Whisper").to_owned(),
-            });
+            return Ok(Transcript { text: String::new(), engine: name });
         }
         let language = language
             .map(|l| l.trim().to_ascii_lowercase())
             .filter(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase()));
         let started = std::time::Instant::now();
-        let result = tokio::task::spawn_blocking(move || {
-            mbl_hailo::HailoEngine::default().transcribe_audio(&pcm, language.as_deref(), false)
-        })
-        .await
-        .map_err(Error::internal)?;
-        let (segments, _) =
-            result.ok_or_else(|| Error::Unavailable("the NPU could not transcribe this".into()))?;
-        let text = segments
-            .iter()
-            .map(|s| s.text.trim())
-            .filter(|t| !t.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        tracing::info!(
-            target: "mbl::npu",
-            npu_model = %model.file_name().and_then(|n| n.to_str()).unwrap_or("Whisper"),
-            took_ms = started.elapsed().as_millis() as u64,
-            npu_text = %if text.is_empty() { "(nothing heard)" } else { text.as_str() },
-            "NPU recognized speech"
-        );
-        Ok(Transcript {
-            text,
-            engine: model.file_name().and_then(|n| n.to_str()).unwrap_or("Whisper").to_owned(),
-        })
+        let text = engine
+            .transcribe(&pcm, language.as_deref())
+            .await
+            .ok_or_else(|| Error::Unavailable(format!("{name} could not transcribe this")))?;
+        let took_ms = started.elapsed().as_millis() as u64;
+        let heard = if text.is_empty() { "(nothing heard)" } else { text.as_str() };
+        if name.starts_with("whisper.cpp") {
+            tracing::info!(target: "mbl::ai", engine = %name, took_ms, text = %heard, "whisper.cpp recognized speech");
+        } else {
+            tracing::info!(
+                target: "mbl::npu",
+                npu_model = %name,
+                took_ms,
+                npu_text = %heard,
+                "NPU recognized speech"
+            );
+        }
+        Ok(Transcript { text, engine: name })
     }
 }
 

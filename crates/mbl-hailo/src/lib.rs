@@ -17,6 +17,27 @@ use runtime::{HailoNativeRuntime, map_detections_to_tags_and_faces};
 pub use runtime::{NpuActivity, npu_activity, npu_enabled, set_npu_enabled};
 use serde::{Deserialize, Serialize};
 
+/// Finds objects in a frame when the NPU cannot (no Hailo board, or MBL may not use it): for
+/// example YOLO through ONNX Runtime on a graphics card. Gives the same detections as the NPU.
+pub trait FrameDetector: Send + Sync {
+    fn detect(&self, img: &DynamicImage) -> Option<runtime::NpuFrameResult>;
+}
+
+static FALLBACK_DETECTOR: std::sync::RwLock<Option<std::sync::Arc<dyn FrameDetector>>> =
+    std::sync::RwLock::new(None);
+
+/// Use `detector` for frames the NPU does not analyse; `None` removes it.
+pub fn set_fallback_detector(detector: Option<std::sync::Arc<dyn FrameDetector>>) {
+    if let Ok(mut slot) = FALLBACK_DETECTOR.write() {
+        *slot = detector;
+    }
+}
+
+fn fallback_detect(img: &DynamicImage) -> Option<runtime::NpuFrameResult> {
+    let detector = FALLBACK_DETECTOR.read().ok()?.clone()?;
+    detector.detect(img)
+}
+
 /// Dimension of the L2-normalized multimodal scene/text embedding vector.
 pub const EMBEDDING_DIM: usize = 64;
 
@@ -90,7 +111,7 @@ pub struct SpoilerFreeRecap {
 }
 
 /// Detected labels with counts, most frequent first: `2 person`, `cup`.
-fn count_labels(detections: &[runtime::CocoDetection]) -> Vec<String> {
+pub fn count_labels(detections: &[runtime::CocoDetection]) -> Vec<String> {
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for d in detections {
         match counts.iter_mut().find(|(label, _)| *label == d.label) {
@@ -237,7 +258,8 @@ impl HailoEngine {
         };
 
         // Execute hardware inference on Hailo-8 / 8L / 10H NPU if available
-        let npu_result = self.runtime.infer_image(img);
+        // Without the NPU, another engine (ONNX Runtime) may find the objects instead.
+        let npu_result = self.runtime.infer_image(img).or_else(|| fallback_detect(img));
         let mut backend = "cpu-heuristic".to_owned();
         if let Some(ref npu) = npu_result {
             backend = npu.backend_name.clone();

@@ -259,11 +259,20 @@ pub struct FfmpegCaps {
     pub crf: u8,
     /// Optional explicit thread count (`-threads`).
     pub threads: Option<u32>,
+    /// FFmpeg has `tonemap_cuda`. Without it (Gyan's essentials build on Windows) NVENC
+    /// pipelines tone map HDR with zscale on the processor between `hwdownload` and
+    /// `hwupload_cuda`.
+    #[serde(default = "yes")]
+    pub cuda_tonemap: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Default for FfmpegCaps {
     fn default() -> Self {
-        Self { preset: "veryfast".to_owned(), crf: 21, threads: None }
+        Self { preset: "veryfast".to_owned(), crf: 21, threads: None, cuda_tonemap: true }
     }
 }
 
@@ -278,7 +287,7 @@ impl FfmpegCaps {
         use mbl_platform::PlatformProfile as P;
         match profile {
             P::Pi4 | P::Pi5 | P::GenericArm => {
-                Self { preset: "superfast".to_owned(), crf: 23, threads: None }
+                Self { preset: "superfast".to_owned(), crf: 23, ..Self::default() }
             }
             P::X86Intel | P::X86Nvidia | P::X86Amd | P::Generic => Self::default(),
         }

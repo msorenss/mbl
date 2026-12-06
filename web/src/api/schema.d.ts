@@ -898,6 +898,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hw/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which engine does each AI job (scene sentence, objects, speech), the settings for the
+         *     engines that stand in for the NPU, and what is installed.
+         */
+        get: operations["ai_engines"];
+        /** Change the Ollama address and vision model, object detection and the speech model size. */
+        put: operations["update_ai_engines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/components/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_ai_component"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/components/{id}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download and install a component in the background (ONNX Runtime, YOLO, whisper.cpp, a
+         *     Whisper model).
+         */
+        post: operations["install_ai_component"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/ollama-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models in Ollama, vision models first. */
+        get: operations["ai_ollama_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/vision-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vision models MBL can pull into Ollama, with download size, estimated graphics memory and
+         *     whether each fits this computer's card; installed and loaded models are marked.
+         */
+        get: operations["ai_vision_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/vision-models/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a catalog vision model from Ollama. */
+        delete: operations["remove_ai_vision_model"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/vision-models/{name}/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull a vision model from the catalog into Ollama in the background. The first one pulled
+         *     becomes the scene model.
+         */
+        post: operations["pull_ai_vision_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hw/capacity": {
         parameters: {
             query?: never;
@@ -1743,6 +1874,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linked-servers/continue-watching": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What you have started on each linked server ("Continue watching" there), read with your own
+         *     token on it (administrators: the link's token when they have none).
+         */
+        get: operations["linked_continue_watching"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Linked servers you may use, and whether you added your own token on each. */
+        get: operations["my_linked_servers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/linked-servers/names": {
         parameters: {
             query?: never;
@@ -1755,6 +1923,64 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}/cast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a stream of a linked server's title for a Cast receiver this browser's sender controls.
+         *     The receiver plays from the linked server.
+         */
+        post: operations["start_linked_cast"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}/cast/{session}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report a linked cast stream's position (keeps it open), or end it with `stop`. */
+        post: operations["linked_cast_progress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}/my-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save your own token on a linked server (made there while signed in as yourself, scope read).
+         *     It is checked first and never shown again.
+         */
+        put: operations["set_my_linked_token"];
+        post?: never;
+        /** Forget your own token on a linked server. */
+        delete: operations["remove_my_linked_token"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4987,6 +5213,73 @@ export interface components {
             /** Format: int64 */
             expiresAt?: number | null;
         };
+        AiComponent: {
+            /** @description Can be installed from here on this server. */
+            available: boolean;
+            description: string;
+            id: components["schemas"]["AiComponentId"];
+            installed: boolean;
+            job: components["schemas"]["AiJob"];
+            name: string;
+            /** @description Why not, or how to get it otherwise. */
+            note?: string | null;
+            /**
+             * Format: int64
+             * @description About this much is downloaded.
+             */
+            sizeBytes?: number | null;
+        };
+        /**
+         * @description What an install puts on the server.
+         * @enum {string}
+         */
+        AiComponentId: "onnx-runtime" | "yolo" | "whisper-cpp" | "whisper-base" | "whisper-small";
+        AiDownload: {
+            component: string;
+            error?: string | null;
+            finished: boolean;
+            /** Format: int64 */
+            receivedBytes: number;
+            /** Format: int64 */
+            totalBytes?: number | null;
+        };
+        AiEnginesStatus: {
+            components: components["schemas"]["AiComponent"][];
+            directory: string;
+            download?: components["schemas"]["AiDownload"] | null;
+            /** Format: int64 */
+            freeBytes?: number | null;
+            /** @description Transcoding uses the graphics card fully; GPU engines wait. */
+            gpuBusy: boolean;
+            /** @description Which engine does each job now. */
+            inUse: components["schemas"]["EngineInUse"][];
+            /** @description The last engine that could not start, and why. */
+            lastError?: string | null;
+            settings: components["schemas"]["AiSettings"];
+        };
+        /**
+         * @description One of MBL's AI jobs.
+         * @enum {string}
+         */
+        AiJob: "sceneDescription" | "objects" | "speech";
+        AiSettings: {
+            /** @description What is asked when `scene_prompt` is empty. */
+            defaultScenePrompt: string;
+            /** @description Find objects with ONNX Runtime when it and a model are installed. */
+            objectsEnabled: boolean;
+            /** @description The vision model; empty means scene sentences without the NPU are off. */
+            ollamaModel: string;
+            /** @description Ollama's address for scene sentences (default: the assistant's Ollama, else this computer). */
+            ollamaUrl: string;
+            /** @description Also give it the characters and who plays them. */
+            sceneCharacters: boolean;
+            /** @description Give the model the title, year, genres and a short plot. */
+            sceneMetadata: boolean;
+            /** @description The question for scene sentences (NPU and Ollama); empty means the default. */
+            scenePrompt: string;
+            /** @description `ggml-base.bin` or `ggml-small.bin`. */
+            speechModel: string;
+        };
         ApiTokenInfo: {
             allowedNetworks: string[];
             /** Format: int64 */
@@ -5735,6 +6028,16 @@ export interface components {
             /** @description The account password, to prove it is the owner. */
             password: string;
         };
+        /** @description Which engine does a job now, for the Hardware page. */
+        EngineInUse: {
+            /** @description `hailo-vlm`, `ollama(qwen2.5vl:7b)`, `onnx-directml(yolo11s_640.onnx)`, … or none. */
+            engine?: string | null;
+            job: components["schemas"]["AiJob"];
+            /** @description True when it is the Hailo NPU. */
+            npu: boolean;
+            /** @description The engine runs on the graphics card and is paused while transcoding needs all of it. */
+            pausedForTranscoding: boolean;
+        };
         EpgGridChannel: {
             channel: components["schemas"]["Channel"];
             programs: components["schemas"]["EpgProgram"][];
@@ -5795,6 +6098,12 @@ export interface components {
         ForgotPasswordRequest: {
             /** @description The username or the account's email address. */
             login: string;
+        };
+        /** @description The graphics card a vision model would run on, and its memory. */
+        GpuMemory: {
+            name: string;
+            /** Format: int64 */
+            vramBytes: number;
         };
         /** @description Detected Hailo NPU device details (`/dev/h1x-*` or `/dev/hailo*`). */
         HailoDeviceInfo: {
@@ -6306,6 +6615,55 @@ export interface components {
              */
             pendingItems: number;
         };
+        LinkedCastProgress: {
+            /** Format: int64 */
+            positionMs: number;
+            /** @description `playing`, `paused` or `buffering`; with `stop`, the stream ends. */
+            state?: string | null;
+            stop?: boolean;
+        };
+        LinkedCastRequest: {
+            /** Format: int64 */
+            itemId: number;
+            /** @description The receiver's playback profile, as the Cast sender chose it. */
+            profile?: string | null;
+            /** Format: int64 */
+            startMs?: number | null;
+        };
+        /** @description A stream on a linked server for a Cast receiver this server's sender controls. */
+        LinkedCastStream: {
+            /** Format: int32 */
+            burnedSubtitleStreamIndex?: number | null;
+            contentType: string;
+            /** Format: int64 */
+            durationMs: number;
+            sessionId: string;
+            /** Format: int64 */
+            startMs: number;
+            subtitles: components["schemas"]["LinkedCastSubtitle"][];
+            title?: string | null;
+            /** @description Absolute address on the linked server, for the receiver. */
+            url: string;
+        };
+        LinkedCastSubtitle: {
+            format?: string | null;
+            /** Format: int32 */
+            index: number;
+            isDefault: boolean;
+            language?: string | null;
+            title?: string | null;
+            /** @description Absolute address on the linked server. */
+            url: string;
+        };
+        /** @description "Continue watching" on one linked server. */
+        LinkedContinueWatching: {
+            error?: string | null;
+            items: components["schemas"]["LinkedResumeItem"][];
+            serverId: string;
+            serverName: string;
+            /** @description The other server's web address; its item page is `{url}/item/{id}`. */
+            url: string;
+        };
         /** @description A title in a linked server's library. */
         LinkedItem: {
             /** Format: int64 */
@@ -6346,6 +6704,26 @@ export interface components {
             positionMs?: number | null;
             /** Format: int32 */
             volume?: number | null;
+        };
+        /** @description A title someone started on a linked server. */
+        LinkedResumeItem: {
+            /** Format: int64 */
+            durationMs?: number | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description Episode number, and season number for episodes.
+             */
+            idx?: number | null;
+            kind: string;
+            /** Format: int64 */
+            parentIdx?: number | null;
+            title: string;
+            /** Format: int64 */
+            viewOffsetMs?: number | null;
+            /** Format: int64 */
+            year?: number | null;
         };
         /** @description A link as administrators see it. */
         LinkedServer: {
@@ -6405,6 +6783,20 @@ export interface components {
             sessionId: string;
             streamUrl: string;
             targetFormat: string;
+        };
+        /** @description A model Ollama has loaded now (`/api/ps`). */
+        LoadedModel: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Memory in use in all.
+             */
+            sizeBytes: number;
+            /**
+             * Format: int64
+             * @description Of that, on the graphics card; the rest runs on the processor.
+             */
+            vramBytes: number;
         };
         LocalCaRequest: {
             /** @description DNS names and/or IP addresses the certificate must be valid for. */
@@ -6732,6 +7124,14 @@ export interface components {
             twoFactor: boolean;
             verified: boolean;
         };
+        /** @description A linked server as one account sees it, with whether that account added its own token. */
+        MyLinkedServer: {
+            /** @description This account saved a token made for its own account on that server. */
+            hasOwnToken: boolean;
+            id: string;
+            name: string;
+            url: string;
+        };
         /** @description Your own rating of a title: 1–10, or `null` to remove it. */
         MyRating: {
             /** Format: int64 */
@@ -6941,6 +7341,13 @@ export interface components {
             authorization_servers: string[];
             resource: string;
             scopes_supported: string[];
+        };
+        OllamaModelInfo: {
+            name: string;
+            /** Format: int64 */
+            sizeBytes?: number | null;
+            /** @description Ollama says the model takes images. */
+            vision: boolean;
         };
         /** @enum {string} */
         OnlineAvailability: "unchecked" | "external_page" | "external_player" | "media_detected" | "restricted" | "unavailable" | "unknown";
@@ -7876,16 +8283,23 @@ export interface components {
         };
         /**
          * @description What is on screen, as text: from the NPU when there is one (objects, people, a description),
+         *     or from the engines that stand in for it (ONNX Runtime for objects, Ollama for the sentence),
          *     otherwise a rough guess from colours that is marked as such.
          */
         SceneAnalysis: {
-            /** @description `cpu-heuristic`, or the NPU model that looked at the frame. */
+            /**
+             * @description `cpu-heuristic`, the NPU model that looked at the frame, or e.g.
+             *     `onnx-directml(yolo11s_640.onnx)`.
+             */
             backend: string;
             /** @description Rough impressions from the colours (`night`, `snow`…); a guess even with an NPU. */
             colourGuess: string[];
             /** @description A sentence from a vision-language model, when one is installed. */
             description?: string | null;
-            /** @description True when an NPU analysed the frame; false for the colour guess. */
+            /**
+             * @description True when a detection model (the NPU or ONNX Runtime) analysed the frame; false for the
+             *     colour guess.
+             */
             npu: boolean;
             /** @description What the NPU detected, with counts (`2 person`, `cup`). Empty without an NPU. */
             objects: string[];
@@ -8025,6 +8439,10 @@ export interface components {
             /** @description The new address; empty or left out removes it. */
             email?: string | null;
         };
+        SetLinkedTokenRequest: {
+            /** @description An API token made on the other server while signed in as yourself (scope `read`). */
+            token: string;
+        };
         SetNpu: {
             enabled: boolean;
         };
@@ -8062,9 +8480,9 @@ export interface components {
         /** @enum {string} */
         SortOrder: "asc" | "desc";
         SpeechStatus: {
-            /** @description Which model, e.g. `Whisper-Base.hef`. */
+            /** @description Which model, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`. */
             engine?: string | null;
-            /** @description The server can turn speech into text (Whisper on the NPU). */
+            /** @description The server can turn speech into text (Whisper on the NPU, or whisper.cpp). */
             serverRecognition: boolean;
             /** @description Languages the server can read aloud (Piper voices installed). */
             serverVoices?: string[];
@@ -8516,6 +8934,16 @@ export interface components {
         UnsubscribeRequest: {
             endpoint: string;
         };
+        UpdateAiSettings: {
+            objectsEnabled?: boolean | null;
+            ollamaModel?: string | null;
+            ollamaUrl?: string | null;
+            sceneCharacters?: boolean | null;
+            sceneMetadata?: boolean | null;
+            /** @description Empty restores the default question. */
+            scenePrompt?: string | null;
+            speechModel?: string | null;
+        };
         UpdateArrSettings: {
             /** @description New key; omit or leave empty to keep the stored one. */
             apiKey?: string | null;
@@ -8931,6 +9359,37 @@ export interface components {
             /** Format: double */
             offsetSecs: number;
         };
+        /** @description One model in the vision catalog, as it stands on this server. */
+        VisionModel: {
+            description: string;
+            /** Format: int64 */
+            downloadBytes: number;
+            fit: components["schemas"]["VramFit"];
+            /** @description In Ollama already. */
+            installed: boolean;
+            loaded?: components["schemas"]["LoadedModel"] | null;
+            name: string;
+            /** @description The largest model that fits this card with room to spare. */
+            recommended: boolean;
+            /** @description The model scene sentences use now. */
+            selected: boolean;
+            title: string;
+            /**
+             * Format: int64
+             * @description Estimated graphics memory while it describes a frame.
+             */
+            vramBytes: number;
+        };
+        VisionModels: {
+            gpu?: components["schemas"]["GpuMemory"] | null;
+            models: components["schemas"]["VisionModel"][];
+            /** @description Why Ollama could not be asked what it has, if it could not. */
+            ollamaError?: string | null;
+            /** @description Ollama is on this computer (so the card above is the one it uses). */
+            ollamaLocal: boolean;
+            /** @description Loaded models that are not in the catalog (the assistant's, for example). */
+            otherLoaded: components["schemas"]["LoadedModel"][];
+        };
         VoiceDownload: {
             error?: string | null;
             finished: boolean;
@@ -8949,6 +9408,11 @@ export interface components {
             supported: boolean;
             voices: components["schemas"]["ServerVoice"][];
         };
+        /**
+         * @description Will a model run well on a card with `vram` bytes?
+         * @enum {string}
+         */
+        VramFit: "fits" | "tight" | "too-big" | "unknown";
         WatchState: {
             /** Format: int64 */
             lastViewedAt?: number | null;
@@ -11025,6 +11489,303 @@ export interface operations {
             };
         };
     };
+    ai_engines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiEnginesStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_ai_engines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAiSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiEnginesStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_ai_component: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    install_ai_component: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description onnx-runtime, yolo, whisper-cpp, whisper-base or whisper-small */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installing; follow it in GET /hw/ai */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Something else is downloading */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not available on this server, or not enough space */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_ollama_models: {
+        parameters: {
+            query?: {
+                /** @description Ollama's address to ask; the saved one when left out. */
+                url?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OllamaModelInfo"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ollama did not answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_vision_models: {
+        parameters: {
+            query?: {
+                /** @description Ollama's address to ask; the saved one when left out. */
+                url?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionModels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_ai_vision_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pull_ai_vision_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A name from GET /hw/ai/vision-models, e.g. qwen3-vl:4b-instruct */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pulling; follow it in GET /hw/ai */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Something else is downloading */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ollama did not answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_capacity: {
         parameters: {
             query?: never;
@@ -13042,6 +13803,44 @@ export interface operations {
             };
         };
     };
+    linked_continue_watching: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedContinueWatching"][];
+                };
+            };
+        };
+    };
+    my_linked_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLinkedServer"][];
+                };
+            };
+        };
+    };
     linked_server_names: {
         parameters: {
             query?: never;
@@ -13058,6 +13857,145 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LinkedServer"][];
                 };
+            };
+        };
+    };
+    start_linked_cast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedCastRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedCastStream"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    linked_cast_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedCastProgress"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_my_linked_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLinkedTokenRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_my_linked_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

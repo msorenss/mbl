@@ -1,0 +1,32 @@
+[package]
+name = "mbl-ai"
+description = "AI engines without a Hailo NPU: scene sentences through Ollama, objects with ONNX Runtime (DirectML) and speech with whisper.cpp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["onnx"]
+# YOLO through ONNX Runtime, loaded at run time (the library is installed from the Hardware page).
+onnx = ["dep:ort"]
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+image.workspace = true
+mbl-core.workspace = true
+mbl-hailo.workspace = true
+mbl-hwaccel.workspace = true
+ort = { workspace = true, optional = true }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+
+[lints]
+workspace = true

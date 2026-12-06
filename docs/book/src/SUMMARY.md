@@ -30,6 +30,7 @@
 # AI & Automation
 - [AI assistant](assistant.md)
 - [AI Watch Companion & Hailo NPU](ai-companion.md)
+- [AI without a Hailo NPU (Windows)](ai-without-npu.md)
 - [Speech and voices](speech.md)
 - [Model Context Protocol (MCP)](mcp-ai-agents.md)
 - [Writing plugins](plugins.md)

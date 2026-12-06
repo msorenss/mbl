@@ -80,6 +80,8 @@ export interface PlayerProps {
   castFirst?: boolean;
 }
 
+type TvTrackRow = { kind: "audio" | "subtitle"; index: number; label: string; selected: boolean };
+
 export function Player(props: PlayerProps) {
   let videoRef: HTMLVideoElement | undefined;
   let playerContainerRef: HTMLDivElement | undefined;
@@ -922,6 +924,7 @@ export function Player(props: PlayerProps) {
         return;
 
       resetHideControlsTimer();
+      if (tvTrackKey(e)) return;
 
       switch (e.key) {
         case " ":
@@ -1553,6 +1556,67 @@ export function Player(props: PlayerProps) {
     ),
   );
 
+  // TV mode: the remote cannot reach the settings sheet, so Up/Down (or the remote's audio,
+  // subtitle or menu key) open a list of audio and subtitle tracks that the arrows walk.
+  const [tvTracks, setTvTracks] = createSignal(false);
+  const [tvTrackIndex, setTvTrackIndex] = createSignal(0);
+  const isTvMode = () => document.documentElement.classList.contains("tv-mode");
+  const tvTrackRows = (): TvTrackRow[] => {
+    const audio = playbackData()?.audioTracks ?? [];
+    const rows: TvTrackRow[] =
+      audio.length > 1
+        ? audio.map((track) => ({
+            kind: "audio",
+            index: track.index,
+            label: `${track.title || track.language || `Track ${track.index}`} · ${track.codec}${track.channels ? ` · ${track.channels}ch` : ""}`,
+            selected: track.index === selectedAudioIndex(),
+          }))
+        : [];
+    rows.push({ kind: "subtitle", index: -1, label: "Off", selected: selectedSubtitleIndex() < 0 });
+    for (const sub of subtitleChoices())
+      rows.push({
+        kind: "subtitle",
+        index: sub.index,
+        label: `${sub.title || sub.language || `Track ${sub.index}`}${sub.isForced ? " (Forced)" : ""}`,
+        selected: sub.index === selectedSubtitleIndex(),
+      });
+    return rows;
+  };
+  const openTvTracks = () => {
+    const rows = tvTrackRows();
+    const current = rows.findIndex((r) => r.kind === "subtitle" && r.selected);
+    setTvTrackIndex(Math.max(0, current));
+    setTvTracks(true);
+  };
+  const chooseTvTrack = () => {
+    const row = tvTrackRows()[tvTrackIndex()];
+    setTvTracks(false);
+    if (!row || row.selected) return;
+    void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
+  };
+  /** Keys while the TV track list is open, or that open it. True when the key was used. */
+  const tvTrackKey = (e: KeyboardEvent): boolean => {
+    if (tvTracks()) {
+      const last = tvTrackRows().length - 1;
+      if (e.key === "ArrowUp") setTvTrackIndex((i) => (i <= 0 ? last : i - 1));
+      else if (e.key === "ArrowDown") setTvTrackIndex((i) => (i >= last ? 0 : i + 1));
+      else if (e.key === " " || e.key === "Enter") chooseTvTrack();
+      else if (["Escape", "ArrowLeft", "ArrowRight", "Backspace", "BrowserBack"].includes(e.key))
+        setTvTracks(false);
+      else return false;
+      e.preventDefault();
+      return true;
+    }
+    if (
+      isTvMode() &&
+      ["ArrowUp", "ArrowDown", "ContextMenu", "Subtitle", "MediaAudioTrack"].includes(e.key)
+    ) {
+      e.preventDefault();
+      openTvTracks();
+      return true;
+    }
+    return false;
+  };
   const subtitleChoices = () =>
     playbackData()?.subtitleOptions ??
     (playbackData()?.subtitles ?? []).map((sub) => ({ ...sub, requiresTranscode: false }));
@@ -2232,6 +2296,32 @@ export function Player(props: PlayerProps) {
       </Show>
 
       {/* Stats for Nerds Overlay (M3.8) */}
+      <Show when={tvTracks() && !minimized()}>
+        <div class="mbl-tv-tracks" role="listbox" aria-label="Audio and subtitles">
+          <For each={tvTrackRows()}>
+            {(row, i) => (
+              <>
+                <Show when={i() === 0 || tvTrackRows()[i() - 1].kind !== row.kind}>
+                  <div class="mbl-tv-tracks-heading">
+                    {row.kind === "audio" ? "Audio track" : "Subtitles"}
+                  </div>
+                </Show>
+                <div
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={row.selected}
+                  class="mbl-tv-track"
+                  classList={{ focused: i() === tvTrackIndex(), chosen: row.selected }}
+                >
+                  {row.selected ? "✓ " : ""}
+                  {row.label}
+                </div>
+              </>
+            )}
+          </For>
+          <div class="mbl-tv-tracks-hint">OK chooses · Back closes</div>
+        </div>
+      </Show>
       <Show when={showStats()}>
         <div
           class="mbl-player-stats"

@@ -3,6 +3,7 @@
 //! Every method takes the acting [`Actor`](mbl_core::Actor) (or is explicitly pre-auth) and
 //! performs its own permission checks; adapters never authorize on their own.
 
+pub mod ai_engines;
 pub mod arr;
 pub mod assistant;
 pub mod auth;
@@ -191,6 +192,7 @@ pub struct Services {
     pub speech: speech::SpeechService,
     pub voices: voices::VoiceService,
     pub hailo_models: hailo_models::HailoModelService,
+    pub ai_engines: ai_engines::AiEngineService,
     pub hailo_ollama: hailo_ollama::HailoOllamaService,
     pub linked_servers: linked_servers::LinkedServerService,
     /// Installed plugins (ABI 1). Loaded by [`Services::load_plugins`] at start.
@@ -237,6 +239,7 @@ impl Services {
         let db_assistant = db.clone();
         let db_missing = db.clone();
         let db_hailo = db.clone();
+        let ai_gpu = ai_engines::gpu_memory(hw.fingerprint());
         let db_plugins = db.clone();
         let plugin_admin = {
             let http: Arc<dyn mbl_plugins::PluginHttp> = Arc::new(plugin_http::PublicPluginHttp);
@@ -293,6 +296,7 @@ impl Services {
             voices: voices::VoiceService::new(db_hailo.clone()),
             hailo_ollama: hailo_ollama::HailoOllamaService::new(db_hailo.clone()),
             linked_servers: linked_servers::LinkedServerService::new(db_hailo.clone()),
+            ai_engines: ai_engines::AiEngineService::new(db_hailo.clone(), ai_gpu),
             hailo_models: hailo_models::HailoModelService::new(db_hailo),
             metadata,
             plugin_admin: plugin_admin.clone(),

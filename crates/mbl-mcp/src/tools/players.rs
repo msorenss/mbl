@@ -18,6 +18,79 @@ pub fn definitions() -> Vec<RegisteredTool> {
         RegisteredTool {
             scope: Scope::Playback,
             definition: ToolDefinition {
+                name: "start_cast_stream".into(),
+                description: "Start a stream of a title for a Cast receiver that another MBL server's sender controls (linked servers). Returns the stream's address on this server, its subtitles and length; report progress with report_cast_progress and end it with stop_cast_stream.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "item_id": { "type": "integer" },
+                        "profile": { "type": "string", "description": "The receiver's playback profile, e.g. chromecast-gen3 or cast-safe-720" },
+                        "start_ms": { "type": "integer" },
+                        "audio_stream_index": { "type": "integer" },
+                        "subtitle_stream_index": { "type": "integer" }
+                    },
+                    "required": ["item_id"],
+                    "additionalProperties": false
+                }),
+                annotations: Some(ToolAnnotations {
+                    title: Some("Start Cast Stream".into()),
+                    read_only_hint: Some(false),
+                    destructive_hint: Some(false),
+                    idempotent_hint: Some(false),
+                    open_world_hint: Some(false),
+                }),
+            },
+        },
+        RegisteredTool {
+            scope: Scope::Playback,
+            definition: ToolDefinition {
+                name: "report_cast_progress".into(),
+                description: "Report where a stream from start_cast_stream is, so it stays open and Continue Watching follows it.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "session_id": { "type": "string" },
+                        "position_ms": { "type": "integer" },
+                        "state": { "type": "string", "enum": ["playing", "paused", "buffering"] }
+                    },
+                    "required": ["session_id", "position_ms"],
+                    "additionalProperties": false
+                }),
+                annotations: Some(ToolAnnotations {
+                    title: Some("Report Cast Progress".into()),
+                    read_only_hint: Some(false),
+                    destructive_hint: Some(false),
+                    idempotent_hint: Some(true),
+                    open_world_hint: Some(false),
+                }),
+            },
+        },
+        RegisteredTool {
+            scope: Scope::Playback,
+            definition: ToolDefinition {
+                name: "stop_cast_stream".into(),
+                description: "End a stream from start_cast_stream (the caller's own), saving where it stopped.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "session_id": { "type": "string" },
+                        "position_ms": { "type": "integer" }
+                    },
+                    "required": ["session_id"],
+                    "additionalProperties": false
+                }),
+                annotations: Some(ToolAnnotations {
+                    title: Some("Stop Cast Stream".into()),
+                    read_only_hint: Some(false),
+                    destructive_hint: Some(false),
+                    idempotent_hint: Some(true),
+                    open_world_hint: Some(false),
+                }),
+            },
+        },
+        RegisteredTool {
+            scope: Scope::Playback,
+            definition: ToolDefinition {
                 name: "list_players".into(),
                 description: "List active players (TV clients, web sessions, Chromecast, DLNA renderers) discoverable on the network.".into(),
                 input_schema: json!({
@@ -416,6 +489,93 @@ pub async fn execute(
                     "Updated audio ({audio_idx:?}) and subtitle ({sub_idx:?}) tracks on player '{player_id}'"
                 ),
             ))
+        }
+        "start_cast_stream" => {
+            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+            let item_id = args
+                .get("item_id")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| JsonRpcError::invalid_params("missing item_id"))?;
+            let index =
+                |k: &str| args.get(k).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok());
+            let profile = args
+                .get("profile")
+                .and_then(Value::as_str)
+                .filter(|p| p.len() <= 64)
+                .unwrap_or("cast-safe-720");
+            let mut req: mbl_service::PlaybackRequest = serde_json::from_value(json!({
+                "itemId": item_id,
+                "profile": profile,
+            }))
+            .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
+            req.start_ms = args.get("start_ms").and_then(Value::as_u64);
+            req.audio_stream_index = index("audio_stream_index");
+            req.subtitle_stream_index = index("subtitle_stream_index");
+            // Linked servers reach each other on the LAN or tailnet.
+            req.network = Some(mbl_service::PlaybackNetwork::Lan);
+            let res =
+                services.playback.start(&caller.actor, req).await.map_err(map_service_error)?;
+            let title = services
+                .items
+                .get(&caller.actor, ItemId(item_id))
+                .await
+                .ok()
+                .map(|i| crate::sanitize::untrusted_title(&i.title));
+            let subtitles: Vec<Value> = res
+                .subtitles
+                .iter()
+                .map(|s| {
+                    json!({ "index": s.index, "url": s.url, "language": s.language,
+                        "title": s.title, "isDefault": s.is_default, "format": s.format })
+                })
+                .collect();
+            Ok(CallToolResult::structured(
+                &json!({
+                    "sessionId": res.session_id,
+                    "url": res.url,
+                    "contentType": res.content_type,
+                    "startMs": res.start_ms,
+                    "durationMs": res.duration_ms,
+                    "title": title,
+                    "subtitles": subtitles,
+                    "burnedSubtitleStreamIndex": res.burned_subtitle_stream_index,
+                }),
+                format!("Started a cast stream of item {item_id}"),
+            ))
+        }
+        "report_cast_progress" => {
+            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+            let session_id = args
+                .get("session_id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
+            let req: mbl_service::PlaybackProgressRequest = serde_json::from_value(json!({
+                "positionMs": args.get("position_ms").and_then(Value::as_u64).unwrap_or(0),
+                "state": args.get("state").and_then(Value::as_str).unwrap_or("playing"),
+            }))
+            .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
+            services
+                .playback
+                .progress(&caller.actor, session_id, req)
+                .await
+                .map_err(map_service_error)?;
+            Ok(CallToolResult::structured(&json!({ "ok": true }), "Progress saved".to_owned()))
+        }
+        "stop_cast_stream" => {
+            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+            let session_id = args
+                .get("session_id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
+            let req = PlaybackStopRequest {
+                position_ms: args.get("position_ms").and_then(Value::as_u64),
+            };
+            services
+                .playback
+                .stop(&caller.actor, session_id, req)
+                .await
+                .map_err(map_service_error)?;
+            Ok(CallToolResult::structured(&json!({ "ok": true }), "Stream stopped".to_owned()))
         }
         "stop_session" => {
             caller.require(Scope::Admin).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;

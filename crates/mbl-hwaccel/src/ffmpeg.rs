@@ -130,7 +130,12 @@ impl FfmpegProbeCaps {
         match backend {
             "vaapi" => self.supports_tonemap_vaapi || self.supports_tonemap_opencl,
             "qsv" => self.supports_vpp_qsv || self.supports_tonemap_opencl,
-            "nvenc" => self.supports_tonemap_cuda || self.supports_libplacebo,
+            // Without `tonemap_cuda` the NVENC pipeline tone maps with zscale on the processor.
+            "nvenc" => {
+                self.supports_tonemap_cuda
+                    || self.supports_libplacebo
+                    || self.supports_zscale_tonemap
+            }
             "d3d11Amf" => self.supports_libplacebo || self.supports_zscale_tonemap,
             "software" => self.supports_zscale_tonemap || self.supports_libplacebo,
             _ => false,
@@ -427,6 +432,16 @@ Filters:
         assert!(caps.can_tonemap_on_backend("vaapi", PlatformProfile::X86Intel));
         assert!(caps.can_tonemap_on_backend("nvenc", PlatformProfile::X86Nvidia));
         assert!(!caps.can_tonemap_on_backend("software", PlatformProfile::Pi5));
+        // Gyan's essentials build: no tonemap_cuda, libplacebo or OpenCL, but zscale.
+        let essentials = FfmpegProbeCaps {
+            supports_tonemap_cuda: false,
+            supports_libplacebo: false,
+            supports_tonemap_opencl: false,
+            ..caps.clone()
+        };
+        assert!(essentials.can_tonemap_on_backend("nvenc", PlatformProfile::X86Nvidia));
+        let bare = FfmpegProbeCaps { supports_zscale_tonemap: false, ..essentials };
+        assert!(!bare.can_tonemap_on_backend("nvenc", PlatformProfile::X86Nvidia));
     }
 
     #[test]

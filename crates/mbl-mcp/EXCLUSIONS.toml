@@ -464,6 +464,34 @@ path = "/api/v1/speech/transcribe"
 reason = "Turns a person's recorded speech into chat text; agents work with text already."
 
 [[exclusions]]
+path = "/api/v1/hw/ai"
+reason = "Hardware page settings for the AI engines without an NPU (Ollama address and model, objects, speech model); get_hw_report covers hardware for agents."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/ollama-models"
+reason = "Lists Ollama's models for the Hardware page's model picker."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/components/{id}/install"
+reason = "Downloads hundreds of megabytes (ONNX Runtime, YOLO, whisper.cpp) onto the server; an admin starts it from the Hardware page."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/components/{id}"
+reason = "Removes an installed AI component; an admin does it from the Hardware page."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/vision-models"
+reason = "Hardware page catalog of Ollama vision models with graphics-memory estimates."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/vision-models/{name}/pull"
+reason = "Downloads gigabytes into Ollama; an admin starts it from the Hardware page."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/vision-models/{name}"
+reason = "Removes a vision model from Ollama; an admin does it from the Hardware page."
+
+[[exclusions]]
 path = "/api/v1/hw/models"
 reason = "Hardware page view of the Hailo models; get_hw_report covers the NPU for agents."
 
@@ -554,6 +582,26 @@ reason = "Plays on another MBL server; an agent uses that server's play_on_playe
 [[exclusions]]
 path = "/api/v1/linked-servers/names"
 reason = "Names and addresses of other MBL servers for the web app's server menu."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/mine"
+reason = "The web app's list of linked servers for the account page; agents work on one server."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/continue-watching"
+reason = "Reads another server's continue-watching for the home page; an agent asks that server's get_continue_watching."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/{id}/my-token"
+reason = "Stores a personal token for another MBL server (a secret)."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/{id}/cast"
+reason = "Starts another server's stream for this browser's Cast receiver; agents use that server's start_cast_stream."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/{id}/cast/{session}"
+reason = "Keeps a Cast receiver's stream on another server open; agents use that server's report_cast_progress."
 
 [[exclusions]]
 path = "/api/v1/players/{id}/comments"

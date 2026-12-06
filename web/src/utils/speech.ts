@@ -258,12 +258,21 @@ export function browserVoices(): Promise<SpeechSynthesisVoice[]> {
 }
 
 /** A voice for `language` (two-letter code), preferring one that works offline. */
+/**
+ * The voice to read `language` with. Microsoft's neural voices ("Microsoft Sofie Online
+ * (Natural)" in Edge on Windows) sound far better than the old desktop voices, so they come
+ * first; otherwise a voice on the device, otherwise any.
+ */
 export function voiceFor(
   voices: SpeechSynthesisVoice[],
   language: string,
 ): SpeechSynthesisVoice | undefined {
   const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(language.toLowerCase()));
-  return matching.find((v) => v.localService) ?? matching[0];
+  return (
+    matching.find((v) => /\bnatural\b/i.test(v.name)) ??
+    matching.find((v) => v.localService) ??
+    matching[0]
+  );
 }
 
 /**

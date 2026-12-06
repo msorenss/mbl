@@ -83,6 +83,12 @@ pub(crate) async fn build_runtime(
         hls_cfg.max_video_sessions = usize::try_from(config.transcode.max_sessions).unwrap_or(1);
     }
     hls_cfg.ahead_segments = config.transcode.ahead_segments.max(1);
+    // Gyan's essentials FFmpeg (Windows) has no `tonemap_cuda`: NVENC then tone maps HDR with
+    // zscale on the processor instead of leaving the colours pale.
+    if tools.is_some() && !profile.is_pi_or_arm() {
+        hls_cfg.caps.cuda_tonemap =
+            mbl_hwaccel::probe_ffmpeg(&hls_cfg.ffmpeg_bin).supports_tonemap_cuda;
+    }
     hls_cfg.temp_quota_bytes = transcode_quota;
     let hls_manager = mbl_transcode::SessionManager::new(hls_cfg)?;
     // Paired transcode workers take eligible encodes; the shared broker lives in both the
@@ -90,6 +96,12 @@ pub(crate) async fn build_runtime(
     let workers = mbl_service::WorkerService::new(Arc::new(db.clone()));
     let dispatcher = Arc::new(mbl_transcode::RemoteDispatcher::new(workers.source_signer()));
     let hls_manager = hls_manager.with_remote(dispatcher.clone());
+    // AI engines on the graphics card (Ollama, DirectML) give way while every encoder slot is
+    // taken, as the NPU gives way to Frigate.
+    {
+        let hls = hls_manager.clone();
+        mbl_ai::set_gpu_busy_probe(move || !hls.has_video_transcode_capacity());
+    }
 
     let events = EventBus::default();
     let mut runner =
@@ -354,6 +366,11 @@ impl Server {
         let maintenance = tokio::spawn(scheduled_maintenance(self.services.clone(), stop.clone()));
         if let Err(e) = self.services.hailo_models.apply_saved_setting().await {
             tracing::warn!(failure = e.code(), "could not read the NPU setting");
+        }
+        // Ollama, ONNX Runtime and whisper.cpp where the NPU cannot do a job.
+        {
+            let ai = self.services.ai_engines.clone();
+            tokio::spawn(async move { ai.apply().await });
         }
         {
             let ollama = self.services.hailo_ollama.clone();

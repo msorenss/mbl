@@ -15,13 +15,18 @@ app.
 
 | Key | In the menus | While playing |
 |---|---|---|
-| Arrows | Move to the next item in that direction | Left/right: 10 s back/forward; up/down: volume |
+| Arrows | Move to the next item in that direction | Left/right: 10 s back/forward; up/down: audio and subtitle tracks |
 | OK / Enter | Open or press the highlighted item | Pause / play |
 | Back (Esc, Backspace, the remote's Back) | Previous screen | Close the player |
 | Play/Pause, ⏩, ⏪ media keys | | Pause/play, forward, back |
 
-The top bar has **Home**, one entry per library (photo libraries are left out) and
-**Search**. Search has a letter grid for remotes without a keyboard. A show's page starts the
+While playing, **Up** or **Down** (or the remote's subtitle, audio or menu key) opens a list of
+audio tracks (when there is more than one) and subtitles. The arrows move in it, OK chooses and
+Back closes it. Use the TV's own volume buttons for volume.
+
+The top bar has **Home**, one entry per library (photo libraries are left out), **Search** and
+**Settings**. Settings switches profile (a PIN is typed on on-screen digits), sets the subtitle
+size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard. A show's page starts the
 next episode to watch; Back returns to the card you came from.
 
 Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood.
@@ -68,7 +73,5 @@ phone); the sign-in is kept in the TV profile.
 
 - Playback is the browser's: HDR is shown as SDR and surround sound is converted where the
   browser cannot pass it through. MBL converts what the browser cannot play.
-- Audio and subtitle tracks cannot be chosen with the remote's arrows yet; the player keeps
-  the choices saved for your account.
 - HDMI-CEC works when the TV or the Pi turns the remote's buttons into key presses (most do
   for arrows, OK and Back).

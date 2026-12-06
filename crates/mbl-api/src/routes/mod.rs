@@ -1,3 +1,4 @@
+pub mod ai_engines;
 pub mod assistant;
 pub mod auth;
 pub mod collections;

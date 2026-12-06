@@ -313,3 +313,57 @@
   color: var(--text-muted);
   font-size: 0.9em;
 }
+
+/* The player's track list in TV mode (Up/Down opens it). */
+.mbl-tv-tracks {
+  position: absolute;
+  top: 50%;
+  right: 4vw;
+  transform: translateY(-50%);
+  z-index: 10003;
+  min-width: 28vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 1.2vw 0;
+  background: rgba(15, 15, 15, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 14px;
+  color: #fff;
+  font-size: 1.6vw;
+}
+.mbl-tv-tracks-heading {
+  padding: 0.8vw 1.6vw 0.4vw;
+  font-size: 1.1vw;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.6;
+}
+.mbl-tv-track {
+  padding: 0.7vw 1.6vw;
+}
+.mbl-tv-track.chosen {
+  color: var(--accent);
+}
+.mbl-tv-track.focused {
+  background: var(--accent);
+  color: #fff;
+}
+.mbl-tv-tracks-hint {
+  padding: 0.8vw 1.6vw 0;
+  font-size: 1.1vw;
+  opacity: 0.6;
+}
+
+.tv-settings .tv-pin {
+  margin-top: calc(var(--tv-unit) * 1);
+  max-width: calc(var(--tv-unit) * 40);
+}
+.tv-pin-dots {
+  font-size: 2em;
+  letter-spacing: 0.3em;
+  margin-bottom: calc(var(--tv-unit) * 0.6);
+}
+.tv-settings fieldset.tv-pin {
+  border: none;
+  padding: 0;
+}

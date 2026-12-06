@@ -21,18 +21,19 @@ real thing, **[user]** = waits for the user (hardware, account, keys or a choice
 The Windows server plays, transcodes with NVENC and runs as a service. What it
 lacks next to the Pi:
 
-- **[build] AI features without a Hailo NPU**
-  ([plan](plans/windows-ai-parity.md), phases W0–W5, none started):
-  - W0: an engine layer for scene and speech (Hailo behind it).
-  - W1: scene sentences through Ollama with a vision model.
-  - W2: objects with ONNX Runtime + DirectML (YOLO).
-  - W3: speech to text with whisper.cpp (Vulkan or CPU).
-  - W4: Piper voices tried on Windows.
-  - W5: acceptance on the RTX 4060.
-- **[build] HDR tone mapping with the shipped FFmpeg.** Gyan's essentials build has no
-  `tonemap_cuda`, libplacebo or OpenCL, so HDR/DV titles play with pale colours. A
-  zscale tone map after `scale_cuda` + `hwdownload` would fix it (needs an NVIDIA GPU
-  to test).
+- **[try] AI features without a Hailo NPU** ([plan](plans/windows-ai-parity.md), W0–W4
+  built 2026-12-06, handbook `ai-without-npu.md`). Try on the RTX 4060 from **Hardware → AI
+  without an NPU**: Ollama with `qwen2.5vl:7b` (scene sentences in the companion), installing
+  ONNX Runtime with DirectML + YOLO11s (objects in the companion and scene search; check that
+  the DirectML DLL loads), installing whisper.cpp (does GitHub's latest release have a Vulkan
+  build? which file was picked is in `ai/whisper/variant.txt`) + Whisper Base and Talk in the
+  chat, and Piper voices on Windows (W4: unpacked with the system's `tar.exe`, no console
+  window). Then W5: frame→sentence time, objects per frame, 60 s of speech and GPU memory next
+  to NVENC transcoding (AI should pause while every encoder slot is busy).
+- **[try] HDR tone mapping with the shipped FFmpeg** (built 2026-12-06): NVENC without
+  `tonemap_cuda` now scales on the card, downloads and tone maps with zscale on the processor.
+  Check colours and speed on the RTX 4060 with an HDR10 and a DV title, both 4K → 1080p and
+  4K without scaling (the CPU share is largest there).
 - **[try]** A real MSI upgrade from an older version.
 - **[try]** A physical transcode worker on the RTX 4060 (NVENC offload from the Pi).
 - **[try]** Linked servers between the Pi and the Windows PC (pause/seek/play in
@@ -87,8 +88,6 @@ lacks next to the Pi:
 - **[user]** NPU: a Hailo-8. (HailoRT 5.5.0 with Frigate's image runs on the Pi since 2026-12-06.)
 - **[try]** TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi
   with a CEC remote, and `mbl-tv` on Windows (Edge).
-- **[build]** TV mode: choosing audio and subtitle tracks with the remote (the player's
-  controls are not reachable with the arrows), and a settings screen (profile switch).
 - **[build] The companion's personality** (the user, 2026-12-06): the viewer (and an admin
   as a default) writes their own instruction for how the AI talks, e.g. "talk like a cowboy in
   Italian". Stored per user, added to the companion's rules after MBL's own rules (spoiler and
@@ -112,8 +111,8 @@ lacks next to the Pi:
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
   and the web's **Remote** page controls it. Missing: a remote view in the Android app
   (MBL-Android repository) and a check that it works end to end.
-- **[build] Later:** linked servers M5 ("Continue watching" from linked servers,
-  casting a title from B through A's sender).
+- **[try]** Linked servers M5 between two real servers: "Continue watching" from the other
+  server on Home, and casting its titles to a Chromecast through this browser.
 
 ## 7. Release and quality
 
@@ -125,6 +124,19 @@ lacks next to the Pi:
 
 ## Done since 1.12.0
 
+- AI without a Hailo NPU (Windows plan W0–W4): new crate `mbl-ai` with one engine layer for
+  scene sentences, objects and speech (Hailo first); Ollama vision models, YOLO through ONNX
+  Runtime (DirectML) and whisper.cpp, installed and chosen under Hardware → AI without an NPU;
+  GPU engines give way to transcoding. Piper on Windows; Microsoft's neural browser voices first.
+- HDR tone mapping with NVENC when FFmpeg has no `tonemap_cuda` (zscale on the processor).
+- Ollama vision models to install from the Hardware page, with download size, graphics memory
+  and whether each fits the server's card.
+- TV mode: audio and subtitle tracks with the remote (Up/Down while playing) and a Settings
+  screen (profile switch with PIN digits, subtitle size, night mode).
+- Linked servers M5: "Continue watching on <server>" on Home (each account's own token there)
+  and casting a linked server's title through this browser's Cast sender.
+- Editable scene question for the NPU and Ollama, with the title's metadata (and optionally its
+  characters) in it.
 - NPU log on the Hardware page (scene sentences, objects, speech, loads and failures, with model,
   place in the film and time taken), and a clear reason when a vision model does not fit on the
   board. Tried on the Pi with HailoRT 5.5.0: Qwen3-VL 2B works next to Frigate; Qwen3-VL 4B does

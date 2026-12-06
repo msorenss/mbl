@@ -4,6 +4,7 @@ import type { components } from "../api/schema";
 import ChangePasswordForm from "../components/ChangePasswordForm";
 import EmailAccount from "../components/EmailAccount";
 import HistoryImport from "../components/HistoryImport";
+import LinkedServerTokens from "../components/LinkedServerTokens";
 import PushNotices from "../components/PushNotices";
 import ServerSwitcher from "../components/ServerSwitcher";
 import TraktAccount from "../components/TraktAccount";
@@ -259,6 +260,7 @@ export default function Account() {
       <PushNotices />
 
       <ServerSwitcher />
+      <LinkedServerTokens />
 
       <TraktAccount />
 

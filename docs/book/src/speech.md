@@ -14,6 +14,9 @@ while the button shows **Listening…**.
   in `/var/lib/mbl/models`), speech is recognised on the server and never
   leaves the house. Install the model from the Hardware page, see
   [Setting up a Hailo NPU](hailo-setup.md).
+- Without the NPU (Windows, PCs), whisper.cpp does the same on the server once it
+  and a `ggml` model are installed, see
+  [AI without a Hailo NPU](ai-without-npu.md).
 - Otherwise the browser's own recognition is used (Chrome sends the audio to
   Google). The button's tooltip says which one is used.
 

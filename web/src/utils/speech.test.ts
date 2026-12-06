@@ -29,6 +29,16 @@ it("picks a voice for the language and says when the browser has none", async ()
   const voices = [voice("en-US", true), voice("sv-SE", false), voice("sv-SE", true)];
   expect(voiceFor(voices, "sv")).toBe(voices[2]);
   expect(voiceFor(voices, "de")).toBeUndefined();
+  // Edge on Windows: Microsoft's neural (online) voice before the old desktop voice.
+  const edge = [
+    { lang: "sv-SE", localService: true, name: "Microsoft Bengt - Swedish (Sweden)" },
+    {
+      lang: "sv-SE",
+      localService: false,
+      name: "Microsoft Sofie Online (Natural) - Swedish (Sweden)",
+    },
+  ] as SpeechSynthesisVoice[];
+  expect(voiceFor(edge, "sv")).toBe(edge[1]);
 
   let installed: SpeechSynthesisVoice[] = [];
   Object.defineProperty(window, "speechSynthesis", {

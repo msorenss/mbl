@@ -77,14 +77,17 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
       );
       try {
         await vi.waitFor(() => expect(container.querySelector("table")).toBeTruthy());
-        const alert = container.querySelector('[role="alert"]');
+        // Other sections (the AI engines, with no answer mocked) may show their own alerts.
+        const alert = [...container.querySelectorAll('[role="alert"]')].find((a) =>
+          a.textContent?.includes("NVENC"),
+        );
         if (show) {
           expect(alert?.textContent).toContain("NVIDIA driver is too old for NVENC");
           expect(alert?.textContent).toContain("Installed driver 595.12");
           expect(alert?.textContent).toContain("Minimum driver required by FFmpeg 610.00");
           expect(alert?.textContent).toContain("using software encoding");
         } else {
-          expect(alert).toBeNull();
+          expect(alert).toBeUndefined();
         }
       } finally {
         dispose();

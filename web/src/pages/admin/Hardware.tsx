@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
+import AiEngines from "../../components/AiEngines";
 import HailoModels from "../../components/HailoModels";
 import HailoOllama from "../../components/HailoOllama";
 import { HefModelPickerDialog, type HefModelSlot } from "../../components/HefModelPickerDialog";
@@ -843,6 +844,8 @@ export function Hardware() {
                 </button>
               </p>
             </Show>
+
+            <AiEngines />
 
             <ServerVoices />
 

@@ -2130,6 +2130,283 @@
         }
       }
     },
+    "/api/v1/hw/ai": {
+      "get": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Which engine does each AI job (scene sentence, objects, speech), the settings for the\nengines that stand in for the NPU, and what is installed.",
+        "operationId": "ai_engines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEnginesStatus"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Change the Ollama address and vision model, object detection and the speech model size.",
+        "operationId": "update_ai_engines",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAiSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEnginesStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/components/{id}": {
+      "delete": {
+        "tags": [
+          "hardware"
+        ],
+        "operationId": "remove_ai_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/components/{id}/install": {
+      "post": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Download and install a component in the background (ONNX Runtime, YOLO, whisper.cpp, a\nWhisper model).",
+        "operationId": "install_ai_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "onnx-runtime, yolo, whisper-cpp, whisper-base or whisper-small",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Installing; follow it in GET /hw/ai"
+          },
+          "403": {},
+          "404": {},
+          "409": {
+            "description": "Something else is downloading"
+          },
+          "422": {
+            "description": "Not available on this server, or not enough space"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/ollama-models": {
+      "get": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "The models in Ollama, vision models first.",
+        "operationId": "ai_ollama_models",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Ollama's address to ask; the saved one when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OllamaModelInfo"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "503": {
+            "description": "Ollama did not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/vision-models": {
+      "get": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Vision models MBL can pull into Ollama, with download size, estimated graphics memory and\nwhether each fits this computer's card; installed and loaded models are marked.",
+        "operationId": "ai_vision_models",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Ollama's address to ask; the saved one when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionModels"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/vision-models/{name}": {
+      "delete": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Remove a catalog vision model from Ollama.",
+        "operationId": "remove_ai_vision_model",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {},
+          "502": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/vision-models/{name}/pull": {
+      "post": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Pull a vision model from the catalog into Ollama in the background. The first one pulled\nbecomes the scene model.",
+        "operationId": "pull_ai_vision_model",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "A name from GET /hw/ai/vision-models, e.g. qwen3-vl:4b-instruct",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Pulling; follow it in GET /hw/ai"
+          },
+          "403": {},
+          "404": {},
+          "409": {
+            "description": "Something else is downloading"
+          },
+          "503": {
+            "description": "Ollama did not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/hw/capacity": {
       "get": {
         "tags": [
@@ -4388,6 +4665,62 @@
         ]
       }
     },
+    "/api/v1/linked-servers/continue-watching": {
+      "get": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "What you have started on each linked server (\"Continue watching\" there), read with your own\ntoken on it (administrators: the link's token when they have none).",
+        "operationId": "linked_continue_watching",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkedContinueWatching"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/linked-servers/mine": {
+      "get": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Linked servers you may use, and whether you added your own token on each.",
+        "operationId": "my_linked_servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyLinkedServer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/linked-servers/names": {
       "get": {
         "tags": [
@@ -4408,6 +4741,166 @@
               }
             }
           }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/linked-servers/{id}/cast": {
+      "post": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Start a stream of a linked server's title for a Cast receiver this browser's sender controls.\nThe receiver plays from the linked server.",
+        "operationId": "start_linked_cast",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedCastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedCastStream"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/linked-servers/{id}/cast/{session}": {
+      "post": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Report a linked cast stream's position (keeps it open), or end it with `stop`.",
+        "operationId": "linked_cast_progress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedCastProgress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/linked-servers/{id}/my-token": {
+      "put": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Save your own token on a linked server (made there while signed in as yourself, scope read).\nIt is checked first and never shown again.",
+        "operationId": "set_my_linked_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLinkedTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Forget your own token on a linked server.",
+        "operationId": "remove_my_linked_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {}
         },
         "security": [
           {
@@ -13251,6 +13744,216 @@
           }
         }
       },
+      "AiComponent": {
+        "type": "object",
+        "required": [
+          "id",
+          "job",
+          "name",
+          "description",
+          "installed",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Can be installed from here on this server."
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AiComponentId"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/AiJob"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not, or how to get it otherwise."
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "About this much is downloaded.",
+            "minimum": 0
+          }
+        }
+      },
+      "AiComponentId": {
+        "type": "string",
+        "description": "What an install puts on the server.",
+        "enum": [
+          "onnx-runtime",
+          "yolo",
+          "whisper-cpp",
+          "whisper-base",
+          "whisper-small"
+        ]
+      },
+      "AiDownload": {
+        "type": "object",
+        "required": [
+          "component",
+          "receivedBytes",
+          "finished"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "receivedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AiEnginesStatus": {
+        "type": "object",
+        "required": [
+          "inUse",
+          "settings",
+          "components",
+          "directory",
+          "gpuBusy"
+        ],
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiComponent"
+            }
+          },
+          "directory": {
+            "type": "string"
+          },
+          "download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiDownload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "gpuBusy": {
+            "type": "boolean",
+            "description": "Transcoding uses the graphics card fully; GPU engines wait."
+          },
+          "inUse": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineInUse"
+            },
+            "description": "Which engine does each job now."
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last engine that could not start, and why."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AiSettings"
+          }
+        }
+      },
+      "AiJob": {
+        "type": "string",
+        "description": "One of MBL's AI jobs.",
+        "enum": [
+          "sceneDescription",
+          "objects",
+          "speech"
+        ]
+      },
+      "AiSettings": {
+        "type": "object",
+        "required": [
+          "ollamaUrl",
+          "ollamaModel",
+          "objectsEnabled",
+          "speechModel",
+          "scenePrompt",
+          "defaultScenePrompt",
+          "sceneMetadata",
+          "sceneCharacters"
+        ],
+        "properties": {
+          "defaultScenePrompt": {
+            "type": "string",
+            "description": "What is asked when `scene_prompt` is empty."
+          },
+          "objectsEnabled": {
+            "type": "boolean",
+            "description": "Find objects with ONNX Runtime when it and a model are installed."
+          },
+          "ollamaModel": {
+            "type": "string",
+            "description": "The vision model; empty means scene sentences without the NPU are off."
+          },
+          "ollamaUrl": {
+            "type": "string",
+            "description": "Ollama's address for scene sentences (default: the assistant's Ollama, else this computer)."
+          },
+          "sceneCharacters": {
+            "type": "boolean",
+            "description": "Also give it the characters and who plays them."
+          },
+          "sceneMetadata": {
+            "type": "boolean",
+            "description": "Give the model the title, year, genres and a short plot."
+          },
+          "scenePrompt": {
+            "type": "string",
+            "description": "The question for scene sentences (NPU and Ollama); empty means the default."
+          },
+          "speechModel": {
+            "type": "string",
+            "description": "`ggml-base.bin` or `ggml-small.bin`."
+          }
+        }
+      },
       "ApiTokenInfo": {
         "type": "object",
         "required": [
@@ -15841,6 +16544,35 @@
           }
         }
       },
+      "EngineInUse": {
+        "type": "object",
+        "description": "Which engine does a job now, for the Hardware page.",
+        "required": [
+          "job",
+          "npu",
+          "pausedForTranscoding"
+        ],
+        "properties": {
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`hailo-vlm`, `ollama(qwen2.5vl:7b)`, `onnx-directml(yolo11s_640.onnx)`, … or none."
+          },
+          "job": {
+            "$ref": "#/components/schemas/AiJob"
+          },
+          "npu": {
+            "type": "boolean",
+            "description": "True when it is the Hailo NPU."
+          },
+          "pausedForTranscoding": {
+            "type": "boolean",
+            "description": "The engine runs on the graphics card and is paused while transcoding needs all of it."
+          }
+        }
+      },
       "EpgGridChannel": {
         "type": "object",
         "required": [
@@ -16071,6 +16803,24 @@
           "login": {
             "type": "string",
             "description": "The username or the account's email address."
+          }
+        }
+      },
+      "GpuMemory": {
+        "type": "object",
+        "description": "The graphics card a vision model would run on, and its memory.",
+        "required": [
+          "name",
+          "vramBytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vramBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -17953,6 +18703,184 @@
           }
         }
       },
+      "LinkedCastProgress": {
+        "type": "object",
+        "required": [
+          "positionMs"
+        ],
+        "properties": {
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`playing`, `paused` or `buffering`; with `stop`, the stream ends."
+          },
+          "stop": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LinkedCastRequest": {
+        "type": "object",
+        "required": [
+          "itemId"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The receiver's playback profile, as the Cast sender chose it."
+          },
+          "startMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "LinkedCastStream": {
+        "type": "object",
+        "description": "A stream on a linked server for a Cast receiver this server's sender controls.",
+        "required": [
+          "sessionId",
+          "url",
+          "contentType",
+          "startMs",
+          "durationMs",
+          "subtitles"
+        ],
+        "properties": {
+          "burnedSubtitleStreamIndex": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedCastSubtitle"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Absolute address on the linked server, for the receiver."
+          }
+        }
+      },
+      "LinkedCastSubtitle": {
+        "type": "object",
+        "required": [
+          "index",
+          "url",
+          "isDefault"
+        ],
+        "properties": {
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Absolute address on the linked server."
+          }
+        }
+      },
+      "LinkedContinueWatching": {
+        "type": "object",
+        "description": "\"Continue watching\" on one linked server.",
+        "required": [
+          "serverId",
+          "serverName",
+          "url",
+          "items"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedResumeItem"
+            }
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The other server's web address; its item page is `{url}/item/{id}`."
+          }
+        }
+      },
       "LinkedItem": {
         "type": "object",
         "description": "A title in a linked server's library.",
@@ -18079,6 +19007,63 @@
             ],
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "LinkedResumeItem": {
+        "type": "object",
+        "description": "A title someone started on a linked server.",
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "idx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episode number, and season number for episodes."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "parentIdx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "viewOffsetMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -18277,6 +19262,32 @@
           },
           "targetFormat": {
             "type": "string"
+          }
+        }
+      },
+      "LoadedModel": {
+        "type": "object",
+        "description": "A model Ollama has loaded now (`/api/ps`).",
+        "required": [
+          "name",
+          "sizeBytes",
+          "vramBytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memory in use in all.",
+            "minimum": 0
+          },
+          "vramBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of that, on the graphics card; the rest runs on the processor.",
+            "minimum": 0
           }
         }
       },
@@ -19308,6 +20319,31 @@
           }
         }
       },
+      "MyLinkedServer": {
+        "type": "object",
+        "description": "A linked server as one account sees it, with whether that account added its own token.",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "hasOwnToken"
+        ],
+        "properties": {
+          "hasOwnToken": {
+            "type": "boolean",
+            "description": "This account saved a token made for its own account on that server."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "MyRating": {
         "type": "object",
         "description": "Your own rating of a title: 1–10, or `null` to remove it.",
@@ -19956,6 +20992,30 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "OllamaModelInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "vision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "vision": {
+            "type": "boolean",
+            "description": "Ollama says the model takes images."
           }
         }
       },
@@ -23306,7 +24366,7 @@
       },
       "SceneAnalysis": {
         "type": "object",
-        "description": "What is on screen, as text: from the NPU when there is one (objects, people, a description),\notherwise a rough guess from colours that is marked as such.",
+        "description": "What is on screen, as text: from the NPU when there is one (objects, people, a description),\nor from the engines that stand in for it (ONNX Runtime for objects, Ollama for the sentence),\notherwise a rough guess from colours that is marked as such.",
         "required": [
           "positionMs",
           "objects",
@@ -23317,7 +24377,7 @@
         "properties": {
           "backend": {
             "type": "string",
-            "description": "`cpu-heuristic`, or the NPU model that looked at the frame."
+            "description": "`cpu-heuristic`, the NPU model that looked at the frame, or e.g.\n`onnx-directml(yolo11s_640.onnx)`."
           },
           "colourGuess": {
             "type": "array",
@@ -23335,7 +24395,7 @@
           },
           "npu": {
             "type": "boolean",
-            "description": "True when an NPU analysed the frame; false for the colour guess."
+            "description": "True when a detection model (the NPU or ONNX Runtime) analysed the frame; false for the\ncolour guess."
           },
           "objects": {
             "type": "array",
@@ -23804,6 +24864,18 @@
           }
         }
       },
+      "SetLinkedTokenRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "An API token made on the other server while signed in as yourself (scope `read`)."
+          }
+        }
+      },
       "SetNpu": {
         "type": "object",
         "required": [
@@ -23944,11 +25016,11 @@
               "string",
               "null"
             ],
-            "description": "Which model, e.g. `Whisper-Base.hef`."
+            "description": "Which model, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`."
           },
           "serverRecognition": {
             "type": "boolean",
-            "description": "The server can turn speech into text (Whisper on the NPU)."
+            "description": "The server can turn speech into text (Whisper on the NPU, or whisper.cpp)."
           },
           "serverVoices": {
             "type": "array",
@@ -25508,6 +26580,54 @@
           }
         }
       },
+      "UpdateAiSettings": {
+        "type": "object",
+        "properties": {
+          "objectsEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ollamaModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ollamaUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sceneCharacters": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sceneMetadata": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "scenePrompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty restores the default question."
+          },
+          "speechModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "UpdateArrSettings": {
         "type": "object",
         "required": [
@@ -26925,6 +28045,114 @@
           }
         }
       },
+      "VisionModel": {
+        "type": "object",
+        "description": "One model in the vision catalog, as it stands on this server.",
+        "required": [
+          "name",
+          "title",
+          "description",
+          "downloadBytes",
+          "vramBytes",
+          "fit",
+          "installed",
+          "selected",
+          "recommended"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "fit": {
+            "$ref": "#/components/schemas/VramFit"
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "In Ollama already."
+          },
+          "loaded": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LoadedModel",
+                "description": "Loaded in Ollama now: the real memory use, and how much is on the graphics card."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean",
+            "description": "The largest model that fits this card with room to spare."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "The model scene sentences use now."
+          },
+          "title": {
+            "type": "string"
+          },
+          "vramBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated graphics memory while it describes a frame.",
+            "minimum": 0
+          }
+        }
+      },
+      "VisionModels": {
+        "type": "object",
+        "required": [
+          "ollamaLocal",
+          "models",
+          "otherLoaded"
+        ],
+        "properties": {
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GpuMemory",
+                "description": "This computer's graphics card, when Ollama runs here and a card with known memory was found."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisionModel"
+            }
+          },
+          "ollamaError": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Ollama could not be asked what it has, if it could not."
+          },
+          "ollamaLocal": {
+            "type": "boolean",
+            "description": "Ollama is on this computer (so the card above is the one it uses)."
+          },
+          "otherLoaded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadedModel"
+            },
+            "description": "Loaded models that are not in the catalog (the assistant's, for example)."
+          }
+        }
+      },
       "VoiceDownload": {
         "type": "object",
         "required": [
@@ -26994,6 +28222,16 @@
             }
           }
         }
+      },
+      "VramFit": {
+        "type": "string",
+        "description": "Will a model run well on a card with `vram` bytes?",
+        "enum": [
+          "fits",
+          "tight",
+          "too-big",
+          "unknown"
+        ]
       },
       "WatchState": {
         "type": "object",

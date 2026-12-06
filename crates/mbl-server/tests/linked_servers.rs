@@ -212,6 +212,87 @@ async fn a_server_controls_and_plays_on_a_linked_servers_players() {
     let res = a.call(Method::GET, "/api/v1/system/linked-servers", Some(&viewer), None).await;
     assert_eq!(res.status, StatusCode::FORBIDDEN);
 
+    // M5: what B's admin started shows on A's home page ("Continue watching" there).
+    let res = b
+        .call(
+            Method::POST,
+            &format!("/api/v1/playback/{session}/progress"),
+            Some(&b_admin),
+            Some(json!({ "positionMs": 600000, "state": "paused" })),
+        )
+        .await;
+    assert!(res.status.is_success(), "{}", res.body);
+    let res =
+        a.call(Method::GET, "/api/v1/linked-servers/continue-watching", Some(&a_admin), None).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(res.body[0]["serverName"], "Windows", "{}", res.body);
+    assert_eq!(res.body[0]["items"][0]["id"], fixture.movie_id, "{}", res.body);
+    assert_eq!(res.body[0]["items"][0]["viewOffsetMs"], 600000, "{}", res.body);
+    // Someone without a token there (and no access to the link) sees nothing.
+    let res =
+        a.call(Method::GET, "/api/v1/linked-servers/continue-watching", Some(&viewer), None).await;
+    assert_eq!(res.body, json!([]));
+    // An own token is checked before it is kept, and never shown.
+    let my_token = format!("/api/v1/linked-servers/{id}/my-token");
+    let res =
+        a.call(Method::PUT, &my_token, Some(&a_admin), Some(json!({"token": "mbl_wrong"}))).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    let res = a.call(Method::PUT, &my_token, Some(&a_admin), Some(json!({"token": token}))).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let res = a.call(Method::GET, "/api/v1/linked-servers/mine", Some(&a_admin), None).await;
+    assert_eq!(res.body[0]["hasOwnToken"], true, "{}", res.body);
+    assert!(res.body[0].get("token").is_none());
+    let res = a.call(Method::PUT, &my_token, Some(&viewer), Some(json!({"token": token}))).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "an unshared link is not the viewer's");
+    let res = a.call(Method::DELETE, &my_token, Some(&a_admin), None).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+
+    // M5: A's Cast sender plays one of B's titles: B makes the stream, A passes it on.
+    let res = a
+        .call(
+            Method::POST,
+            &format!("/api/v1/linked-servers/{id}/cast"),
+            Some(&a_admin),
+            Some(json!({"itemId": fixture.movie_id, "profile": "chrome", "startMs": 0})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let url = res.body["url"].as_str().unwrap();
+    assert!(url.starts_with(&format!("{b_url}/api/v1/stream/")), "{url}");
+    let cast_session = res.body["sessionId"].as_str().unwrap().to_owned();
+    let progress = format!("/api/v1/linked-servers/{id}/cast/{cast_session}");
+    let res = a
+        .call(
+            Method::POST,
+            &progress,
+            Some(&a_admin),
+            Some(json!({"positionMs": 700000, "state": "playing"})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let res = a
+        .call(
+            Method::POST,
+            &progress,
+            Some(&a_admin),
+            Some(json!({"positionMs": 700000, "stop": true})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    // The stream is gone on B; reporting again fails.
+    let res = a.call(Method::POST, &progress, Some(&a_admin), Some(json!({"positionMs": 1}))).await;
+    assert!(!res.status.is_success(), "{}", res.body);
+    // The viewer has no access to the link.
+    let res = a
+        .call(
+            Method::POST,
+            &format!("/api/v1/linked-servers/{id}/cast"),
+            Some(&viewer),
+            Some(json!({"itemId": fixture.movie_id})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+
     // Removing the link.
     let res = a
         .call(Method::DELETE, &format!("/api/v1/system/linked-servers/{id}"), Some(&a_admin), None)

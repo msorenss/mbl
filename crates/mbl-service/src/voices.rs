@@ -270,7 +270,7 @@ impl VoiceService {
         // The archive holds a `piper/` folder with the program, its libraries and espeak data.
         let _ = tokio::fs::remove_dir_all(&target).await;
         tokio::fs::create_dir_all(&target).await.map_err(Error::internal)?;
-        let status = tokio::process::Command::new("tar")
+        let status = tokio::process::Command::new(tar_program())
             .arg(if archive.ends_with(".zip") { "-xf" } else { "-xzf" })
             .arg(&file)
             .arg("-C")
@@ -428,9 +428,15 @@ impl VoiceService {
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
         if let Some(dir) = program.parent() {
-            // The libraries and espeak data ship next to the program.
-            command.env("LD_LIBRARY_PATH", dir).current_dir(dir);
+            // The libraries and espeak data ship next to the program (Windows finds the DLLs
+            // there by itself).
+            command.current_dir(dir);
+            if !cfg!(windows) {
+                command.env("LD_LIBRARY_PATH", dir);
+            }
         }
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: the service has no console.
         let mut child = command
             .spawn()
             .map_err(|e| Error::Unavailable(format!("Piper could not start: {e}")))?;
@@ -459,6 +465,21 @@ impl VoiceService {
         }
         Ok(wav)
     }
+}
+
+/// The `tar` that unpacks the download. On Windows that is the system's own bsdtar
+/// (`System32\\tar.exe`, Windows 10 1803 and later), which reads zip archives; a GNU tar from Git
+/// or MSYS earlier on `PATH` cannot.
+fn tar_program() -> std::path::PathBuf {
+    if cfg!(windows) {
+        let system = std::env::var_os("SystemRoot")
+            .map(|root| Path::new(&root).join("System32").join("tar.exe"))
+            .filter(|p| p.is_file());
+        if let Some(tar) = system {
+            return tar;
+        }
+    }
+    std::path::PathBuf::from("tar")
 }
 
 /// A request error with its causes ("error sending request" alone says nothing about DNS, TLS

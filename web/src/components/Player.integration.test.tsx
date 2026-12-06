@@ -1038,3 +1038,56 @@ it("notifies the parent only after close has persisted the stopped session", asy
   await tick();
   expect(stopped).toHaveBeenCalledOnce();
 });
+
+describe("TV mode track list", () => {
+  afterEach(() => document.documentElement.classList.remove("tv-mode"));
+
+  it("opens with the remote's arrows and chooses a subtitle with OK", async () => {
+    document.documentElement.classList.add("tv-mode");
+    vi.mocked(client.POST).mockResolvedValue({
+      data: {
+        ...playback,
+        subtitles: [
+          {
+            index: 3,
+            language: "swe",
+            title: "Svenska",
+            codec: "subrip",
+            isForced: false,
+            url: "/s3.vtt",
+          },
+        ],
+      },
+      response: new Response(),
+    } as never);
+    dispose = render(() => createComponent(Player, { itemId: 7, onClose: vi.fn() }), container);
+    await tick();
+    const key = (k: string) =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+    const options = () => [...container.querySelectorAll<HTMLElement>(".mbl-tv-track")];
+    key("ArrowDown");
+    await tick();
+    expect(options().map((o) => o.textContent)).toEqual(["✓ Off", "Svenska"]);
+    expect(options()[0].classList.contains("focused")).toBe(true);
+    key("ArrowDown");
+    await tick();
+    expect(options()[1].classList.contains("focused")).toBe(true);
+    key(" ");
+    await tick();
+    expect(container.querySelector(".mbl-tv-tracks")).toBeNull();
+    key("ArrowUp");
+    await tick();
+    expect(options()[1].getAttribute("aria-selected")).toBe("true");
+    key("Escape");
+    await tick();
+    expect(container.querySelector(".mbl-tv-tracks")).toBeNull();
+  });
+
+  it("leaves the arrows to seeking and volume outside TV mode", async () => {
+    dispose = render(() => createComponent(Player, { itemId: 7, onClose: vi.fn() }), container);
+    await tick();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await tick();
+    expect(container.querySelector(".mbl-tv-tracks")).toBeNull();
+  });
+});

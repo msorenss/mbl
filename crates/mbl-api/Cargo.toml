@@ -19,6 +19,7 @@ mbl-auth.workspace = true
 mbl-core.workspace = true
 mbl-db.workspace = true
 mbl-hailo.workspace = true
+mbl-ai = { workspace = true, default-features = false }
 mbl-hwaccel.workspace = true
 mbl-images.workspace = true
 mbl-jobs.workspace = true
