@@ -60,7 +60,7 @@ impl RecentLogs {
     }
 
     /// The latest NPU events, newest first.
-    pub(crate) fn npu_snapshot(&self) -> Vec<ServerLogEntry> {
+    pub fn npu_snapshot(&self) -> Vec<ServerLogEntry> {
         newest_first(&self.npu)
     }
 }

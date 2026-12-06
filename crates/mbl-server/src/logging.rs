@@ -103,9 +103,14 @@ impl Visit for WebLogFields {
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
         // First-party event messages are short descriptions. Untrusted input goes in separate
         // fields, which are excluded unless explicitly allowed here.
-        if field.name() == "message" {
-            let message = format!("{value:?}");
-            self.record_str(field, &message);
+        // `%value` fields (Display) arrive here too, so the allowed string fields are checked the
+        // same way as in `record_str`.
+        if matches!(
+            field.name(),
+            "message" | "stream_asset" | "service" | "failure" | "npu_model" | "npu_text"
+        ) {
+            let text = format!("{value:?}");
+            self.record_str(field, &text);
         }
     }
 
@@ -149,7 +154,7 @@ impl Visit for WebLogFields {
 
 #[cfg(test)]
 mod tests {
-    use super::keep_target;
+    use super::*;
 
     #[test]
     fn npu_events_reach_the_web_log() {
@@ -157,5 +162,35 @@ mod tests {
         assert!(keep_target("mbl_hailo::runtime"));
         assert!(!keep_target("hyper::proto"));
         assert!(!keep_target("mblx"));
+    }
+
+    #[test]
+    fn npu_text_and_model_logged_as_display_values_are_kept() {
+        let recent = RecentLogs::default();
+        let subscriber = tracing_subscriber::registry().with(WebLogLayer(recent.clone()));
+        let text = String::from("Two people talk\nin a kitchen.");
+        let model = "Qwen3-VL-2B-Instruct.hef";
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(
+                target: "mbl::npu",
+                npu_model = %model,
+                position_ms = 2_780_000u64,
+                took_ms = 14_400u64,
+                npu_text = %text,
+                secret = %"not kept",
+                "NPU described the scene"
+            );
+        });
+        let entries = recent.npu_snapshot();
+        assert_eq!(entries.len(), 1);
+        let details = &entries[0].details;
+        assert_eq!(details.get("npu_model").map(String::as_str), Some(model));
+        assert_eq!(
+            details.get("npu_text").map(String::as_str),
+            Some("Two people talk in a kitchen.")
+        );
+        assert_eq!(details.get("took_ms").map(String::as_str), Some("14400"));
+        assert!(!details.contains_key("secret"));
+        assert_eq!(entries[0].message, "NPU described the scene");
     }
 }
