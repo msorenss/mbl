@@ -5,8 +5,8 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mbl_service::linked_servers::{
-    AddLinkedServerRequest, LinkedItem, LinkedPlayRequest, LinkedPlayerCommand, LinkedServer,
-    LinkedServerView,
+    AddLinkedServerRequest, LinkedContinueWatching, LinkedItem, LinkedPlayRequest,
+    LinkedPlayerCommand, LinkedServer, LinkedServerView, MyLinkedServer, SetLinkedTokenRequest,
 };
 use serde::Deserialize;
 
@@ -20,6 +20,12 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/system/linked-servers/{id}", delete(remove_linked_server))
         .route("/api/v1/linked-servers", get(linked_server_overview))
         .route("/api/v1/linked-servers/names", get(linked_server_names))
+        .route("/api/v1/linked-servers/mine", get(my_linked_servers))
+        .route("/api/v1/linked-servers/continue-watching", get(linked_continue_watching))
+        .route(
+            "/api/v1/linked-servers/{id}/my-token",
+            axum::routing::put(set_my_linked_token).delete(remove_my_linked_token),
+        )
         .route("/api/v1/linked-servers/{id}/search", get(search_linked_server))
         .route("/api/v1/linked-servers/{id}/players/{player}/command", post(command_linked_player))
         .route("/api/v1/linked-servers/{id}/players/{player}/play", post(play_on_linked_player))
@@ -160,4 +166,58 @@ pub(crate) async fn linked_player_comments(
             .player_comments(&auth.actor, &id, &player, query.after_id)
             .await?,
     ))
+}
+
+/// Linked servers you may use, and whether you added your own token on each.
+#[utoipa::path(get, path = "/api/v1/linked-servers/mine", tag = "linked-servers",
+    responses((status = 200, body = [MyLinkedServer])),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn my_linked_servers(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<MyLinkedServer>>, ApiError> {
+    Ok(Json(state.services.linked_servers.mine(&auth.actor).await?))
+}
+
+/// What you have started on each linked server ("Continue watching" there), read with your own
+/// token on it (administrators: the link's token when they have none).
+#[utoipa::path(get, path = "/api/v1/linked-servers/continue-watching", tag = "linked-servers",
+    responses((status = 200, body = [LinkedContinueWatching])),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn linked_continue_watching(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<LinkedContinueWatching>>, ApiError> {
+    Ok(Json(state.services.linked_servers.continue_watching(&auth.actor).await?))
+}
+
+/// Save your own token on a linked server (made there while signed in as yourself, scope read).
+/// It is checked first and never shown again.
+#[utoipa::path(put, path = "/api/v1/linked-servers/{id}/my-token", tag = "linked-servers",
+    params(("id" = String, Path)),
+    request_body = SetLinkedTokenRequest,
+    responses((status = 204), (status = 404), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn set_my_linked_token(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<SetLinkedTokenRequest>,
+) -> Result<StatusCode, ApiError> {
+    state.services.linked_servers.set_own_token(&auth.actor, &id, Some(&body.token)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Forget your own token on a linked server.
+#[utoipa::path(delete, path = "/api/v1/linked-servers/{id}/my-token", tag = "linked-servers",
+    params(("id" = String, Path)),
+    responses((status = 204), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn remove_my_linked_token(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state.services.linked_servers.set_own_token(&auth.actor, &id, None).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

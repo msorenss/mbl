@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 const SETTING: &str = "linked_servers";
+/// Each account's own tokens on linked servers: `{ "<user id>": { "<link id>": "<token>" } }`.
+const USER_TOKENS: &str = "linked_server_user_tokens";
 const MAX_LINKS: usize = 16;
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -114,6 +116,51 @@ pub struct LinkedItem {
     pub year: Option<i64>,
 }
 
+/// A linked server as one account sees it, with whether that account added its own token.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyLinkedServer {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    /// This account saved a token made for its own account on that server.
+    pub has_own_token: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetLinkedTokenRequest {
+    /// An API token made on the other server while signed in as yourself (scope `read`).
+    pub token: String,
+}
+
+/// A title someone started on a linked server.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedResumeItem {
+    pub id: i64,
+    pub title: String,
+    pub kind: String,
+    pub year: Option<i64>,
+    /// Episode number, and season number for episodes.
+    pub idx: Option<i64>,
+    pub parent_idx: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub view_offset_ms: Option<i64>,
+}
+
+/// "Continue watching" on one linked server.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedContinueWatching {
+    pub server_id: String,
+    pub server_name: String,
+    /// The other server's web address; its item page is `{url}/item/{id}`.
+    pub url: String,
+    pub items: Vec<LinkedResumeItem>,
+    pub error: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct LinkedServerService {
     db: Db,
@@ -171,8 +218,18 @@ impl LinkedServerService {
     }
 
     async fn call(&self, link: &StoredLink, tool: &str, args: Value) -> Result<Value> {
+        self.call_as(link, &link.token, tool, args).await
+    }
+
+    async fn call_as(
+        &self,
+        link: &StoredLink,
+        token: &str,
+        tool: &str,
+        args: Value,
+    ) -> Result<Value> {
         let client = self.client()?;
-        tokio::time::timeout(CALL_TIMEOUT, client.call(&link.url, &link.token, tool, args))
+        tokio::time::timeout(CALL_TIMEOUT, client.call(&link.url, token, tool, args))
             .await
             .map_err(|_| Error::Unavailable(format!("{} did not answer in time", link.name)))?
     }
@@ -221,6 +278,96 @@ impl LinkedServerService {
             return Err(Error::NotFound);
         }
         self.save(&links).await
+    }
+
+    async fn user_tokens(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>>
+    {
+        let raw = SettingsRepo::new(self.db.clone()).get(USER_TOKENS).await?;
+        Ok(raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
+    }
+
+    /// The linked servers this account may use, and whether it added its own token on each.
+    pub async fn mine(&self, actor: &Actor) -> Result<Vec<MyLinkedServer>> {
+        let tokens = self.user_tokens().await?;
+        let own = tokens.get(&actor.user_id.0.to_string());
+        Ok(self
+            .usable(actor)
+            .await?
+            .into_iter()
+            .map(|l| MyLinkedServer {
+                has_own_token: own.is_some_and(|m| m.contains_key(&l.id)),
+                id: l.id,
+                name: l.name,
+                url: l.url,
+            })
+            .collect())
+    }
+
+    /// Save (after checking it) or forget this account's own token on a linked server.
+    pub async fn set_own_token(&self, actor: &Actor, id: &str, token: Option<&str>) -> Result<()> {
+        let link = self.link(actor, id).await?;
+        let token = token.map(str::trim).filter(|t| !t.is_empty());
+        if let Some(t) = token {
+            if t.len() > 512 {
+                return Err(Error::Validation("paste the token made on the other server".into()));
+            }
+            self.call_as(&link, t, "get_continue_watching", json!({ "limit": 1 })).await.map_err(
+                |e| {
+                    Error::Validation(format!(
+                        "{} did not accept the token: {}",
+                        link.name,
+                        plain(&e)
+                    ))
+                },
+            )?;
+        }
+        let mut tokens = self.user_tokens().await?;
+        let mine = tokens.entry(actor.user_id.0.to_string()).or_default();
+        match token {
+            Some(t) => {
+                mine.insert(link.id.clone(), t.to_owned());
+            }
+            None => {
+                mine.remove(&link.id);
+            }
+        }
+        tokens.retain(|_, m| !m.is_empty());
+        let raw = serde_json::to_string(&tokens).map_err(Error::internal)?;
+        SettingsRepo::new(self.db.clone()).set(USER_TOKENS, &raw).await
+    }
+
+    /// "Continue watching" on each linked server, with the account's own token there; an
+    /// administrator without one sees what the link's token sees. Servers without a usable
+    /// token are left out.
+    pub async fn continue_watching(&self, actor: &Actor) -> Result<Vec<LinkedContinueWatching>> {
+        let links = self.usable(actor).await?;
+        let tokens = self.user_tokens().await?;
+        let own = tokens.get(&actor.user_id.0.to_string()).cloned().unwrap_or_default();
+        let jobs = links.into_iter().filter_map(|link| {
+            let token = own
+                .get(&link.id)
+                .cloned()
+                .or_else(|| actor.is_admin.then(|| link.token.clone()))?;
+            Some(async move {
+                let answer = self
+                    .call_as(&link, &token, "get_continue_watching", json!({ "limit": 20 }))
+                    .await;
+                let (items, error) = match answer {
+                    Ok(v) => (parse_resume_items(&v), None),
+                    Err(e) => (Vec::new(), Some(plain(&e))),
+                };
+                LinkedContinueWatching {
+                    server_id: link.id,
+                    server_name: link.name,
+                    url: link.url,
+                    items,
+                    error,
+                }
+            })
+        });
+        Ok(futures_util::future::join_all(jobs).await)
     }
 
     /// The linked servers someone may use, without contacting them (for the server menu).
@@ -366,6 +513,38 @@ impl LinkedServerService {
     }
 }
 
+fn parse_resume_items(v: &Value) -> Vec<LinkedResumeItem> {
+    let int = |item: &Value, k: &str| item.get(k).and_then(Value::as_i64);
+    v.get("items")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|item| {
+                    Some(LinkedResumeItem {
+                        id: int(item, "id")?,
+                        title: item
+                            .get("title")
+                            .and_then(Value::as_str)?
+                            .chars()
+                            .take(200)
+                            .collect(),
+                        kind: item
+                            .get("kind")
+                            .and_then(Value::as_str)
+                            .unwrap_or("movie")
+                            .to_owned(),
+                        year: int(item, "year"),
+                        idx: int(item, "idx"),
+                        parent_idx: int(item, "parentIdx"),
+                        duration_ms: int(item, "durationMs"),
+                        view_offset_ms: int(item, "viewOffsetMs"),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn public(link: StoredLink) -> LinkedServer {
     LinkedServer { id: link.id, name: link.name, url: link.url, shared: link.shared }
 }
@@ -456,5 +635,21 @@ mod tests {
         .unwrap();
         assert_eq!((p.now_playing_item_id, p.position_ms, p.duration_ms), (Some(9), 5, 10));
         assert_eq!(p.device_type, "web");
+    }
+
+    #[test]
+    fn resume_items_are_read_from_get_continue_watching() {
+        let items = parse_resume_items(&json!({ "items": [
+            { "id": 4, "libraryId": 1, "kind": "episode", "title": "Pilot", "idx": 1, "parentIdx": 2,
+              "durationMs": 3_000_000, "viewOffsetMs": 600_000 },
+            { "title": "no id" },
+            { "id": 5, "title": "Film", "year": 2020 }
+        ]}));
+        assert_eq!(items.len(), 2);
+        assert_eq!(
+            (items[0].idx, items[0].parent_idx, items[0].view_offset_ms),
+            (Some(1), Some(2), Some(600_000))
+        );
+        assert_eq!((items[1].kind.as_str(), items[1].year), ("movie", Some(2020)));
     }
 }

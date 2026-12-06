@@ -584,6 +584,18 @@ path = "/api/v1/linked-servers/names"
 reason = "Names and addresses of other MBL servers for the web app's server menu."
 
 [[exclusions]]
+path = "/api/v1/linked-servers/mine"
+reason = "The web app's list of linked servers for the account page; agents work on one server."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/continue-watching"
+reason = "Reads another server's continue-watching for the home page; an agent asks that server's get_continue_watching."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/{id}/my-token"
+reason = "Stores a personal token for another MBL server (a secret)."
+
+[[exclusions]]
 path = "/api/v1/players/{id}/comments"
 reason = "Comments for a remote control; agents use read_companion_chat with player_id."
 

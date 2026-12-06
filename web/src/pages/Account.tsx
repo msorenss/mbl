@@ -5,6 +5,7 @@ import ChangePasswordForm from "../components/ChangePasswordForm";
 import EmailAccount from "../components/EmailAccount";
 import HistoryImport from "../components/HistoryImport";
 import PushNotices from "../components/PushNotices";
+import LinkedServerTokens from "../components/LinkedServerTokens";
 import ServerSwitcher from "../components/ServerSwitcher";
 import TraktAccount from "../components/TraktAccount";
 import { Badge, Button } from "../components/ui";
@@ -259,6 +260,7 @@ export default function Account() {
       <PushNotices />
 
       <ServerSwitcher />
+      <LinkedServerTokens />
 
       <TraktAccount />
 

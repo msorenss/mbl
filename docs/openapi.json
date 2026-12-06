@@ -4665,6 +4665,62 @@
         ]
       }
     },
+    "/api/v1/linked-servers/continue-watching": {
+      "get": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "What you have started on each linked server (\"Continue watching\" there), read with your own\ntoken on it (administrators: the link's token when they have none).",
+        "operationId": "linked_continue_watching",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkedContinueWatching"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/linked-servers/mine": {
+      "get": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Linked servers you may use, and whether you added your own token on each.",
+        "operationId": "my_linked_servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyLinkedServer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/linked-servers/names": {
       "get": {
         "tags": [
@@ -4685,6 +4741,71 @@
               }
             }
           }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/linked-servers/{id}/my-token": {
+      "put": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Save your own token on a linked server (made there while signed in as yourself, scope read).\nIt is checked first and never shown again.",
+        "operationId": "set_my_linked_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLinkedTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Forget your own token on a linked server.",
+        "operationId": "remove_my_linked_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {}
         },
         "security": [
           {
@@ -18456,6 +18577,40 @@
           }
         }
       },
+      "LinkedContinueWatching": {
+        "type": "object",
+        "description": "\"Continue watching\" on one linked server.",
+        "required": [
+          "serverId",
+          "serverName",
+          "url",
+          "items"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedResumeItem"
+            }
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The other server's web address; its item page is `{url}/item/{id}`."
+          }
+        }
+      },
       "LinkedItem": {
         "type": "object",
         "description": "A title in a linked server's library.",
@@ -18582,6 +18737,63 @@
             ],
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "LinkedResumeItem": {
+        "type": "object",
+        "description": "A title someone started on a linked server.",
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "idx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episode number, and season number for episodes."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "parentIdx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "viewOffsetMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -19834,6 +20046,31 @@
           },
           "verified": {
             "type": "boolean"
+          }
+        }
+      },
+      "MyLinkedServer": {
+        "type": "object",
+        "description": "A linked server as one account sees it, with whether that account added its own token.",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "hasOwnToken"
+        ],
+        "properties": {
+          "hasOwnToken": {
+            "type": "boolean",
+            "description": "This account saved a token made for its own account on that server."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -24354,6 +24591,18 @@
               "null"
             ],
             "description": "The new address; empty or left out removes it."
+          }
+        }
+      },
+      "SetLinkedTokenRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "An API token made on the other server while signed in as yourself (scope `read`)."
           }
         }
       },

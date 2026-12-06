@@ -1874,6 +1874,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linked-servers/continue-watching": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What you have started on each linked server ("Continue watching" there), read with your own
+         *     token on it (administrators: the link's token when they have none).
+         */
+        get: operations["linked_continue_watching"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Linked servers you may use, and whether you added your own token on each. */
+        get: operations["my_linked_servers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/linked-servers/names": {
         parameters: {
             query?: never;
@@ -1886,6 +1923,27 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}/my-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save your own token on a linked server (made there while signed in as yourself, scope read).
+         *     It is checked first and never shown again.
+         */
+        put: operations["set_my_linked_token"];
+        post?: never;
+        /** Forget your own token on a linked server. */
+        delete: operations["remove_my_linked_token"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6512,6 +6570,15 @@ export interface components {
              */
             pendingItems: number;
         };
+        /** @description "Continue watching" on one linked server. */
+        LinkedContinueWatching: {
+            error?: string | null;
+            items: components["schemas"]["LinkedResumeItem"][];
+            serverId: string;
+            serverName: string;
+            /** @description The other server's web address; its item page is `{url}/item/{id}`. */
+            url: string;
+        };
         /** @description A title in a linked server's library. */
         LinkedItem: {
             /** Format: int64 */
@@ -6552,6 +6619,26 @@ export interface components {
             positionMs?: number | null;
             /** Format: int32 */
             volume?: number | null;
+        };
+        /** @description A title someone started on a linked server. */
+        LinkedResumeItem: {
+            /** Format: int64 */
+            durationMs?: number | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description Episode number, and season number for episodes.
+             */
+            idx?: number | null;
+            kind: string;
+            /** Format: int64 */
+            parentIdx?: number | null;
+            title: string;
+            /** Format: int64 */
+            viewOffsetMs?: number | null;
+            /** Format: int64 */
+            year?: number | null;
         };
         /** @description A link as administrators see it. */
         LinkedServer: {
@@ -6951,6 +7038,14 @@ export interface components {
             /** @description Sign-in asks for a code sent to this address. */
             twoFactor: boolean;
             verified: boolean;
+        };
+        /** @description A linked server as one account sees it, with whether that account added its own token. */
+        MyLinkedServer: {
+            /** @description This account saved a token made for its own account on that server. */
+            hasOwnToken: boolean;
+            id: string;
+            name: string;
+            url: string;
         };
         /** @description Your own rating of a title: 1–10, or `null` to remove it. */
         MyRating: {
@@ -8258,6 +8353,10 @@ export interface components {
         SetEmailRequest: {
             /** @description The new address; empty or left out removes it. */
             email?: string | null;
+        };
+        SetLinkedTokenRequest: {
+            /** @description An API token made on the other server while signed in as yourself (scope `read`). */
+            token: string;
         };
         SetNpu: {
             enabled: boolean;
@@ -13615,6 +13714,44 @@ export interface operations {
             };
         };
     };
+    linked_continue_watching: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedContinueWatching"][];
+                };
+            };
+        };
+    };
+    my_linked_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLinkedServer"][];
+                };
+            };
+        };
+    };
     linked_server_names: {
         parameters: {
             query?: never;
@@ -13631,6 +13768,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LinkedServer"][];
                 };
+            };
+        };
+    };
+    set_my_linked_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLinkedTokenRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_my_linked_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
