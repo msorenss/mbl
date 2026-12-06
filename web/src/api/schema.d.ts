@@ -18413,7 +18413,13 @@ export interface operations {
     };
     get_logs: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description `npu`: only NPU events (what its models saw, said and heard), kept apart so busy
+                 *     playback cannot push them out.
+                 */
+                kind?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

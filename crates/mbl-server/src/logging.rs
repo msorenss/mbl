@@ -44,10 +44,15 @@ pub fn init(cfg: &LogConfig, logs_dir: &Utf8Path) -> anyhow::Result<(WorkerGuard
 
 struct WebLogLayer(RecentLogs);
 
+/// MBL's own events: its crates (`mbl_…`) and named targets such as `mbl::npu`.
+fn keep_target(target: &str) -> bool {
+    target.starts_with("mbl_") || target.starts_with("mbl::")
+}
+
 impl<S: tracing::Subscriber> Layer<S> for WebLogLayer {
     fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
         let metadata = event.metadata();
-        if !metadata.target().starts_with("mbl_") {
+        if !keep_target(metadata.target()) {
             return;
         }
 
@@ -87,6 +92,7 @@ impl WebLogFields {
                 | "variant_index"
                 | "took_ms"
                 | "position_ms"
+                | "retry_minutes"
         ) {
             self.details.insert(field.name().to_owned(), value.to_string());
         }
@@ -127,7 +133,7 @@ impl Visit for WebLogFields {
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {
-        if field.name() == "enabled" {
+        if matches!(field.name(), "enabled" | "was_loaded") {
             self.details.insert(field.name().to_owned(), value.to_string());
         }
     }
@@ -138,5 +144,18 @@ impl Visit for WebLogFields {
 
     fn record_u64(&mut self, field: &Field, value: u64) {
         self.number(field, value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keep_target;
+
+    #[test]
+    fn npu_events_reach_the_web_log() {
+        assert!(keep_target("mbl::npu"));
+        assert!(keep_target("mbl_hailo::runtime"));
+        assert!(!keep_target("hyper::proto"));
+        assert!(!keep_target("mblx"));
     }
 }

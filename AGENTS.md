@@ -88,6 +88,13 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-06 — NPU log on the Hardware page; Qwen3-VL 4B does not fit next to Frigate (after 1.12)
+- The user tried Qwen3-VL 4B on the Pi (HailoRT now 5.5.0, board 7,221 MB usable): loading failed with `HAILO_RESOURCE_EXHAUSTED(81)`, then `COMMUNICATION_CLOSED`; MBL's YOLO connection dropped and Frigate restarted once. The user went back to the 2B models. Quality from Qwen's own tables (full precision; Hailo's builds are 4-bit weights): 4B over 2B MMMU 67.4/53.4, MMStar 69.8/58.3, RealWorldQA 70.9/63.9, HallusionBench 57.6/51.4, OCRBench 881/858, CountBench 84.9/88.4 (2B better); speed on the Hailo-10H 2.3 vs 4.9 tokens/s.
+- Why there was no NPU log: `mbl-server::logging` kept only targets starting with `mbl_`, so `mbl::npu` never reached the web log; HTTP entries would have pushed them out of the 1,000-entry buffer anyway. Now `keep_target` also keeps `mbl::`, and `mbl_api::logs::RecentLogs` keeps 300 NPU entries (`mbl::npu`, `mbl_hailo*`) apart (`npu_snapshot`); `GET /api/v1/system/logs?kind=npu`.
+- C++ bridge v6: `g_vlm_status` and `mbl_hailo_genai_vlm_last_status` (name via `hailo_get_status_message`); a failed scene description logs `failure` (status slug) and a reason, and after `RESOURCE_EXHAUSTED` waits at least 30 minutes.
+- Web: `components/NpuLog.tsx` (a `<details>` under the NPU activity; reads only while open, every 3 s; model · place in the film · time taken, the text; warnings red). 4 phrases × 22 languages.
+- Tests: `logs::tests::npu_events_survive_a_flood_of_other_events`, `logging::tests::npu_events_reach_the_web_log`, `tests/logs.rs` (`?kind=npu`, member 403), `NpuLog.test.tsx` (2). Clippy (hailo/api/server/service), OpenAPI, MCP parity, i18n coverage. Local package `.dev/test-npulog/mbl_1.12.0-1+npulog1_arm64.deb` (the 1.12.0 deb with a new `mbl-server`; not released). Not tried yet: the log on the Pi with real NPU traffic.
+
 ### 2026-12-06 — Release v1.12.0
 - `release: v1.12.0` (`8762a1d`) after `8f6496c` (Qwen3-VL 4B), `857a0ac` (TV mode), `2830b73` (DuckDNS) and `fb71152` (web push). CI 47656826260 green, release 47659797301 green, tag `v1.12.0`, 16 packages + SHA256SUMS. Not tried before release: a real DuckDNS issuance, TV mode on a real TV, real push delivery, Qwen3-VL 4B on the NPU.
 

@@ -10493,6 +10493,17 @@
         ],
         "summary": "Recent server events for the administrator's log viewer.",
         "operationId": "get_logs",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`npu`: only NPU events (what its models saw, said and heard), kept apart so busy\nplayback cannot push them out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

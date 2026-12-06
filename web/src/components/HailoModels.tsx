@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import NpuLog from "./NpuLog";
 import { Badge, Button, Switch } from "./ui";
 
 type Status = components["schemas"]["HailoModelsStatus"];
@@ -157,6 +158,7 @@ export default function HailoModels() {
           </div>
         )}
       </Show>
+      <NpuLog />
       <Show when={status()}>
         {(s) => (
           <>

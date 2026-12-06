@@ -30,4 +30,13 @@ async fn only_admins_can_read_recent_logs_and_http_entries_use_route_templates()
     for hidden in ["secret-query", "987654321", admin.as_str(), member.as_str(), LOGS] {
         assert!(!exported.contains(hidden));
     }
+
+    // The NPU list holds only NPU events, so the HTTP entry above is not in it.
+    let npu = app.call(Method::GET, &format!("{LOGS}?kind=npu"), Some(&admin), None).await;
+    assert_eq!(npu.status, StatusCode::OK);
+    assert!(npu.body.as_array().unwrap().iter().all(|e| e["target"] != json!("mbl_api::http")));
+    assert_eq!(
+        app.call(Method::GET, &format!("{LOGS}?kind=npu"), Some(&member), None).await.status,
+        StatusCode::FORBIDDEN
+    );
 }
