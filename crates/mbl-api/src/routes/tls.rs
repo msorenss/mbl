@@ -47,6 +47,10 @@ pub struct TlsStatus {
     pub job_error: Option<String>,
     pub automatic_renewal: bool,
     pub challenge_port: u16,
+    /// How the saved Let's Encrypt certificate is verified at renewal: `http` or `duckdns`.
+    pub challenge: String,
+    /// A DuckDNS token is stored (the token itself is never returned).
+    pub duckdns_token_set: bool,
     /// Why the HTTPS listener is not serving the configured certificate and port, if it is not.
     pub listener_error: Option<String>,
 }
@@ -79,6 +83,11 @@ pub struct AcmeRequest {
     pub cert_pem: Option<String>,
     /// Optional PEM private key (if importing an existing Let's Encrypt / ACME private key).
     pub key_pem: Option<String>,
+    /// `http` (default; port 80 forwarded to 8081) or `duckdns` (DNS-01 through DuckDNS; no
+    /// open port, the name must end in `.duckdns.org`).
+    pub challenge: Option<String>,
+    /// DuckDNS account token; stored and kept for renewals. Leave out to keep the stored one.
+    pub duckdns_token: Option<String>,
 }
 
 async fn status(repo: &SettingsRepo) -> Result<TlsStatus, ApiError> {
@@ -108,6 +117,16 @@ async fn status(repo: &SettingsRepo) -> Result<TlsStatus, ApiError> {
         job_error: repo.get("tls_job_error").await?.filter(|s| !s.is_empty()),
         automatic_renewal: repo.get("tls_renewal").await?.is_some_and(|v| !v.is_empty()),
         challenge_port: certificates::CHALLENGE_PORT,
+        challenge: repo
+            .get("tls_renewal")
+            .await?
+            .and_then(|v| serde_json::from_str::<CertificateRequest>(&v).ok())
+            .filter(CertificateRequest::uses_duckdns)
+            .map_or_else(|| "http".to_owned(), |_| certificates::CHALLENGE_DUCKDNS.to_owned()),
+        duckdns_token_set: repo
+            .get(certificates::DUCKDNS_TOKEN_KEY)
+            .await?
+            .is_some_and(|v| !v.is_empty()),
         listener_error: repo.get("tls_listener_error").await?.filter(|s| !s.is_empty()),
     })
 }
@@ -205,7 +224,12 @@ async fn issue_tailscale(
         .to_owned();
     certificates::enqueue(
         &repo,
-        &CertificateRequest { mode: "tailscale".into(), domain, email: String::new() },
+        &CertificateRequest {
+            mode: "tailscale".into(),
+            domain,
+            email: String::new(),
+            challenge: String::new(),
+        },
     )
     .await?;
     Ok(Json(status(&repo).await?))
@@ -228,7 +252,21 @@ async fn issue_acme(
         return Err(Error::Validation("Enter a valid contact email address".into()).into());
     }
     let repo = SettingsRepo::new(state.db.clone());
-    let request = CertificateRequest { mode: "letsencrypt".into(), domain, email: email.clone() };
+    let challenge = match req.challenge.as_deref().map(str::trim) {
+        None | Some("") | Some("http") => String::new(),
+        Some(certificates::CHALLENGE_DUCKDNS) => certificates::CHALLENGE_DUCKDNS.to_owned(),
+        Some(_) => {
+            return Err(Error::Validation("Verification must be http or duckdns".into()).into());
+        }
+    };
+    let token = req
+        .duckdns_token
+        .as_deref()
+        .filter(|t| !t.trim().is_empty())
+        .map(certificates::duckdns_token)
+        .transpose()?;
+    let request =
+        CertificateRequest { mode: "letsencrypt".into(), domain, email: email.clone(), challenge };
     let cert = req.cert_pem.unwrap_or_default();
     let key = req.key_pem.unwrap_or_default();
     if cert.trim().is_empty() && key.trim().is_empty() {
@@ -238,6 +276,17 @@ async fn issue_acme(
                     .into(),
             )
             .into());
+        }
+        if request.uses_duckdns() {
+            certificates::duckdns_subdomain(&request.domain)?;
+            if let Some(token) = &token {
+                repo.set(certificates::DUCKDNS_TOKEN_KEY, token).await?;
+            } else if repo.get(certificates::DUCKDNS_TOKEN_KEY).await?.is_none_or(|v| v.is_empty())
+            {
+                return Err(
+                    Error::Validation("Enter the DuckDNS token from duckdns.org".into()).into()
+                );
+            }
         }
         certificates::enqueue(&repo, &request).await?;
     } else {

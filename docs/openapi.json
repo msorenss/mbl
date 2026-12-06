@@ -13021,9 +13021,23 @@
             ],
             "description": "Optional PEM certificate chain (if importing an existing Let's Encrypt / ACME certificate)."
           },
+          "challenge": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`http` (default; port 80 forwarded to 8081) or `duckdns` (DNS-01 through DuckDNS; no\nopen port, the name must end in `.duckdns.org`)."
+          },
           "domain": {
             "type": "string",
             "description": "Public DNS domain name for the Let's Encrypt certificate."
+          },
+          "duckdnsToken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "DuckDNS account token; stored and kept for renewals. Leave out to keep the stored one."
           },
           "email": {
             "type": [
@@ -24765,7 +24779,9 @@
           "caAvailable",
           "jobState",
           "automaticRenewal",
-          "challengePort"
+          "challengePort",
+          "challenge",
+          "duckdnsTokenSet"
         ],
         "properties": {
           "acmeEmail": {
@@ -24782,10 +24798,18 @@
             "type": "boolean",
             "description": "The local root CA exists and can be downloaded for installation on devices."
           },
+          "challenge": {
+            "type": "string",
+            "description": "How the saved Let's Encrypt certificate is verified at renewal: `http` or `duckdns`."
+          },
           "challengePort": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "duckdnsTokenSet": {
+            "type": "boolean",
+            "description": "A DuckDNS token is stored (the token itself is never returned)."
           },
           "enabled": {
             "type": "boolean",

@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Notices when MBL is closed (web push).** Under **Account → Notices**, **Turn on for this device** lets movie-night invitations and results reach a phone or computer even when no MBL tab is open. Each browser is listed and can be removed; **Send a test notice** checks it. The time in an invitation is shown in the device's own language and time zone. Notices are encrypted for each browser (RFC 8291) and signed with the server's own key (VAPID, RFC 8292); MBL only sends to the browsers' push services (Google, Mozilla, Apple, Microsoft). Needs HTTPS (or `localhost`); on iPhone and iPad, MBL must be added to the Home Screen first.
+- **Let's Encrypt through DuckDNS.** Under Server settings → HTTPS → Let's Encrypt, **Verification → DuckDNS (no open port)** proves a `.duckdns.org` name (also `mbl.yourname.duckdns.org`) through DuckDNS's TXT record, so no port has to be forwarded for the certificate or its renewals. The DuckDNS token is stored for renewals and never shown again.
 
 ## [1.11.0] - 2026-12-05
 

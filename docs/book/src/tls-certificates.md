@@ -59,6 +59,24 @@ For users with their own public domain name pointed to their home server (via DD
 2. **Custom PEM Import:**
    - Paste any valid PEM-encoded certificate chain and unencrypted private key directly into the settings form.
 
+**Requesting the certificate from MBL.** Under **Server settings → HTTPS → Let's Encrypt**, enter
+the public name, accept the subscriber agreement and choose how Let's Encrypt checks the name:
+
+- **Port 80 forwarded to 8081** (HTTP-01): forward the router's external TCP port 80 to the MBL
+  server's port 8081 and keep it forwarded for renewals.
+- **DuckDNS (no open port)** (DNS-01): for names ending in `.duckdns.org`, including names
+  under your own DuckDNS name such as `mbl.yourname.duckdns.org`. Paste the token from your
+  account page on duckdns.org. MBL puts Let's Encrypt's code in your DuckDNS TXT record, waits
+  30 seconds, lets Let's Encrypt look, and clears the record again. No port has to be
+  forwarded, and nothing else (for example Traefik) needs port 80. The token is stored for
+  renewals and never shown again; leave the field empty to keep it.
+
+MBL renews the certificate 30 days before it expires in the same way. With DuckDNS, your
+phones and computers at home still need to reach the name: either a router that loops the
+public address back (NAT loopback), or a local DNS entry (for example a rewrite in AdGuard Home
+or Pi-hole) that points the name at the server's LAN address. Away from home, forward the
+HTTPS port (8443 by default) to the server.
+
 **Dynamic DNS names that cannot get a certificate.** Before it issues a certificate, Let's
 Encrypt looks up the name's CAA record. If the DNS provider's name servers refuse that query,
 Let's Encrypt stops with "SERVFAIL looking up CAA", whatever your port forwarding looks like.

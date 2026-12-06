@@ -49,6 +49,98 @@ pub struct Request {
     pub mode: String,
     pub domain: String,
     pub email: String,
+    /// How Let's Encrypt checks the name: empty or `http` (HTTP-01 on port 8081) or `duckdns`
+    /// (DNS-01 through DuckDNS's TXT record; no open port). Saved renewals from before this
+    /// field have none and keep using HTTP-01.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub challenge: String,
+}
+
+impl Request {
+    pub fn uses_duckdns(&self) -> bool {
+        self.challenge == CHALLENGE_DUCKDNS
+    }
+}
+
+/// `Request::challenge` for DNS-01 through DuckDNS.
+pub const CHALLENGE_DUCKDNS: &str = "duckdns";
+/// Setting with the DuckDNS account token (never returned by the API).
+pub const DUCKDNS_TOKEN_KEY: &str = "tls_duckdns_token";
+/// DuckDNS's update address; a setting only so tests can point it at a fake server.
+const DUCKDNS_URL_KEY: &str = "duckdns_base_url";
+const DUCKDNS_URL: &str = "https://www.duckdns.org";
+/// Seconds to wait after setting the TXT record before Let's Encrypt is asked to look
+/// (DuckDNS's name servers pick it up within seconds; Traefik waits 30 s too). Tests set 0.
+const DUCKDNS_WAIT_KEY: &str = "duckdns_wait_seconds";
+const DUCKDNS_WAIT: u64 = 30;
+
+/// The DuckDNS subdomain that owns a name: `wewerman` for `wewerman.duckdns.org` and for
+/// `mbl.wewerman.duckdns.org` (DuckDNS answers every name under a subdomain with its records).
+pub fn duckdns_subdomain(domain: &str) -> Result<String> {
+    let lower = domain.trim_end_matches('.').to_ascii_lowercase();
+    let label = lower
+        .strip_suffix(".duckdns.org")
+        .and_then(|rest| rest.rsplit('.').next())
+        .filter(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
+        .ok_or_else(|| {
+            Error::Validation(
+                "DuckDNS verification needs a name ending in .duckdns.org, for example mbl.yourname.duckdns.org".into(),
+            )
+        })?;
+    Ok(label.to_owned())
+}
+
+/// A DuckDNS token is a UUID; anything else is refused before it is stored or sent.
+pub fn duckdns_token(raw: &str) -> Result<String> {
+    let token = raw.trim();
+    if token.len() == 36
+        && token.chars().enumerate().all(|(i, c)| {
+            if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() }
+        })
+    {
+        Ok(token.to_ascii_lowercase())
+    } else {
+        Err(Error::Validation(
+            "Enter the DuckDNS token from duckdns.org (the long code under your account)".into(),
+        ))
+    }
+}
+
+/// Sets (or with `None` clears) the TXT record of a DuckDNS subdomain. The token is in the
+/// address, so errors never include the address.
+async fn duckdns_txt(repo: &SettingsRepo, subdomain: &str, value: Option<&str>) -> Result<()> {
+    let token = repo.get(DUCKDNS_TOKEN_KEY).await?.filter(|t| !t.is_empty()).ok_or_else(|| {
+        Error::Validation("Enter the DuckDNS token before requesting the certificate".into())
+    })?;
+    let base = repo.get(DUCKDNS_URL_KEY).await?.unwrap_or_else(|| DUCKDNS_URL.into());
+    let mut query = vec![("domains", subdomain), ("token", token.as_str())];
+    match value {
+        Some(txt) => query.push(("txt", txt)),
+        None => query.extend([("txt", "removed"), ("clear", "true")]),
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| Error::internal(e.without_url()))?;
+    let answer = client
+        .get(format!("{}/update", base.trim_end_matches('/')))
+        .query(&query)
+        .send()
+        .await
+        .map_err(|e| Error::Unavailable(format!("DuckDNS did not answer: {}", e.without_url())))?;
+    let status = answer.status();
+    let body = answer.text().await.unwrap_or_default();
+    if status.is_success() && body.trim() == "OK" {
+        Ok(())
+    } else {
+        Err(Error::Unavailable(format!(
+            "DuckDNS refused the update ({status}). Check the token and that {subdomain}.duckdns.org belongs to that DuckDNS account."
+        )))
+    }
 }
 
 pub fn now() -> i64 {
@@ -329,9 +421,16 @@ async fn issue_acme(
     request: &Request,
     directory: &str,
 ) -> Result<(String, String)> {
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", CHALLENGE_PORT)).await
-        .map_err(|_| Error::Unavailable("Cannot open certificate verification port 8081. Free this port on the MBL server and try again.".into()))?;
+    let duckdns =
+        if request.uses_duckdns() { Some(duckdns_subdomain(&request.domain)?) } else { None };
+    let listener = if duckdns.is_some() {
+        None
+    } else {
+        Some(tokio::net::TcpListener::bind(("0.0.0.0", CHALLENGE_PORT)).await
+            .map_err(|_| Error::Unavailable("Cannot open certificate verification port 8081. Free this port on the MBL server and try again.".into()))?)
+    };
     let values: Challenges = Arc::default();
+    let txt_set = std::sync::atomic::AtomicBool::new(false);
     let router = Router::new()
         .route("/.well-known/acme-challenge/{token}", get(challenge))
         .with_state(values.clone());
@@ -375,6 +474,24 @@ async fn issue_acme(
                 if auth.status == AuthorizationStatus::Valid {
                     continue;
                 }
+                if let Some(subdomain) = &duckdns {
+                    let mut handle = auth.challenge(ChallengeType::Dns01).ok_or_else(|| {
+                        Error::Unavailable(
+                            "Certificate authority did not offer DNS verification".into(),
+                        )
+                    })?;
+                    duckdns_txt(repo, subdomain, Some(&handle.key_authorization().dns_value()))
+                        .await?;
+                    txt_set.store(true, std::sync::atomic::Ordering::Relaxed);
+                    let wait = repo
+                        .get(DUCKDNS_WAIT_KEY)
+                        .await?
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .unwrap_or(DUCKDNS_WAIT);
+                    tokio::time::sleep(Duration::from_secs(wait.min(300))).await;
+                    handle.set_ready().await.map_err(Error::internal)?;
+                    continue;
+                }
                 let mut handle = auth.challenge(ChallengeType::Http01).ok_or_else(|| {
                     Error::Unavailable(
                         "Certificate authority did not offer HTTP verification".into(),
@@ -391,7 +508,7 @@ async fn issue_acme(
             Ok(status) => status,
             Err(error) => {
                 tracing::warn!(%error, domain = %request.domain, "ACME order did not become ready");
-                return Err(validation_error(Some(&error.to_string())));
+                return Err(validation_error(Some(&error.to_string()), duckdns.is_some()));
             }
         };
         if ready != OrderStatus::Ready {
@@ -414,23 +531,44 @@ async fn issue_acme(
                 reason = reason.as_deref().unwrap_or("not reported"),
                 "ACME hostname verification failed"
             );
-            return Err(validation_error(reason.as_deref()));
+            return Err(validation_error(reason.as_deref(), duckdns.is_some()));
         }
         let key = order.finalize().await.map_err(Error::internal)?;
         let cert =
             order.poll_certificate(&RetryPolicy::default()).await.map_err(Error::internal)?;
         Ok((cert, key))
     };
-    tokio::select! {
-        result = issuance => result,
-        result = axum::serve(listener, router).into_future() => {
-            result.map_err(Error::internal)?;
-            Err(Error::Unavailable("Certificate verification listener stopped".into()))
-        }
+    let result = match listener {
+        None => issuance.await,
+        Some(listener) => tokio::select! {
+            result = issuance => result,
+            result = axum::serve(listener, router).into_future() => {
+                result.map_err(Error::internal)?;
+                Err(Error::Unavailable("Certificate verification listener stopped".into()))
+            }
+        },
+    };
+    // Leave no stale challenge in DNS; a failed clean-up does not change the outcome.
+    if let Some(subdomain) = &duckdns
+        && txt_set.load(std::sync::atomic::Ordering::Relaxed)
+        && let Err(error) = duckdns_txt(repo, subdomain, None).await
+    {
+        tracing::warn!(%error, "could not clear the DuckDNS TXT record");
     }
+    result
 }
 
-fn validation_error(reason: Option<&str>) -> Error {
+fn validation_error(reason: Option<&str>, dns: bool) -> Error {
+    if dns && !reason.is_some_and(is_caa_lookup_failure) {
+        let mut message = String::from(
+            "Let's Encrypt could not find the DuckDNS TXT record for your name. Check that the token belongs to the DuckDNS account that owns the name, then try again (DuckDNS sometimes needs a minute).",
+        );
+        if let Some(reason) = reason {
+            message.push_str(" Reported cause: ");
+            message.extend(reason.chars().filter(|c| !c.is_control()).take(400));
+        }
+        return Error::Unavailable(message);
+    }
     if reason.is_some_and(is_caa_lookup_failure) {
         let mut message = String::from(
             "Let's Encrypt could not look up the hostname's CAA record: the DNS provider's name servers refused the query. Port forwarding is not the problem, and Let's Encrypt will not issue a certificate for this name until the provider answers CAA queries. TP-Link's tplinkdns.com has this problem. Use a dynamic DNS service that answers CAA queries (for example DuckDNS or Dynu) or your own domain with an A record, or use a Tailscale certificate or MBL's local CA instead.",
@@ -466,16 +604,79 @@ mod tests {
     #[test]
     fn caa_failures_get_their_own_explanation() {
         let reported = "API error: While processing CAA for mbl.tplinkdns.com: DNS problem: SERVFAIL looking up CAA for mbl.tplinkdns.com - the domain's nameservers may be malfunctioning (urn:ietf:params:acme:error:dns)";
-        let Error::Unavailable(text) = validation_error(Some(reported)) else { panic!() };
+        let Error::Unavailable(text) = validation_error(Some(reported), false) else { panic!() };
         assert!(text.contains("CAA record"));
         assert!(text.contains("Port forwarding is not the problem"));
         assert!(text.contains("SERVFAIL looking up CAA"));
-        let Error::Unavailable(text) = validation_error(Some("Connection refused on port 80"))
+        let Error::Unavailable(text) =
+            validation_error(Some("Connection refused on port 80"), false)
         else {
             panic!()
         };
         assert!(text.contains("forward external TCP port 80"));
         assert!(!is_caa_lookup_failure("Timeout during connect (likely firewall problem)"));
+    }
+
+    #[test]
+    fn duckdns_names_tokens_and_old_saved_requests() {
+        assert_eq!(duckdns_subdomain("wewerman.duckdns.org").unwrap(), "wewerman");
+        assert_eq!(duckdns_subdomain("MBL.Wewerman.DuckDNS.org.").unwrap(), "wewerman");
+        assert!(duckdns_subdomain("duckdns.org").is_err());
+        assert!(duckdns_subdomain("mbl.tplinkdns.com").is_err());
+        assert!(duckdns_subdomain("evil-duckdns.org").is_err());
+        let token = "A1B2C3D4-0000-4111-8222-123456789ABC";
+        assert_eq!(duckdns_token(&format!(" {token} ")).unwrap(), token.to_ascii_lowercase());
+        assert!(duckdns_token("a1b2c3d4").is_err());
+        assert!(duckdns_token("a1b2c3d4-0000-4111-8222-123456789abcg").is_err());
+        assert!(duckdns_token("a1b2c3d4x0000-4111-8222-123456789abc").is_err());
+        // A renewal saved by an earlier version has no `challenge` and stays on HTTP-01.
+        let old: Request =
+            serde_json::from_str(r#"{"mode":"letsencrypt","domain":"a.example.com","email":""}"#)
+                .unwrap();
+        assert!(!old.uses_duckdns());
+        assert!(!serde_json::to_string(&old).unwrap().contains("challenge"));
+    }
+
+    #[tokio::test]
+    async fn duckdns_txt_record_is_set_cleared_and_errors_keep_the_token_out() {
+        use axum::extract::Query;
+        type Seen = Arc<std::sync::Mutex<Vec<HashMap<String, String>>>>;
+        let seen: Seen = Arc::default();
+        let app = Router::new()
+            .route(
+                "/update",
+                get(|State(seen): State<Seen>, Query(q): Query<HashMap<String, String>>| async move {
+                    let ok = q.get("domains").map(String::as_str) == Some("wewerman");
+                    seen.lock().unwrap().push(q);
+                    if ok { "OK" } else { "KO" }
+                }),
+            )
+            .with_state(seen.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let (_dir, repo) = test_repo().await;
+        assert!(duckdns_txt(&repo, "wewerman", Some("v")).await.is_err(), "no token yet");
+        let token = "a1b2c3d4-0000-4111-8222-123456789abc";
+        repo.set(DUCKDNS_TOKEN_KEY, token).await.unwrap();
+        repo.set(DUCKDNS_URL_KEY, &format!("http://{addr}")).await.unwrap();
+
+        duckdns_txt(&repo, "wewerman", Some("challenge-value")).await.unwrap();
+        duckdns_txt(&repo, "wewerman", None).await.unwrap();
+        let error = duckdns_txt(&repo, "someoneelse", Some("x")).await.unwrap_err().to_string();
+        assert!(error.contains("refused"), "{error}");
+        assert!(!error.contains(token));
+
+        repo.set(DUCKDNS_URL_KEY, "http://127.0.0.1:9").await.unwrap();
+        let error = duckdns_txt(&repo, "wewerman", Some("x")).await.unwrap_err().to_string();
+        assert!(error.contains("did not answer") && !error.contains(token), "{error}");
+
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0].get("txt").map(String::as_str), Some("challenge-value"));
+        assert_eq!(seen[0].get("token").map(String::as_str), Some(token));
+        assert!(!seen[0].contains_key("clear"));
+        assert_eq!(seen[1].get("clear").map(String::as_str), Some("true"));
     }
 
     #[test]

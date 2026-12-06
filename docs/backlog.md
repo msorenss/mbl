@@ -105,6 +105,7 @@ lacks next to the Pi:
 
 - Web push: movie-night invitations and results reach devices with no MBL tab open
   (Account → Notices; VAPID, RFC 8291 encryption, known push services only).
+- Let's Encrypt with DuckDNS DNS-01 (no port forwarding; renews itself).
 
 ## Done in 1.11.0
 

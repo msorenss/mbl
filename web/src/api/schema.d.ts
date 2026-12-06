@@ -4913,8 +4913,15 @@ export interface components {
             acceptTerms?: boolean;
             /** @description Optional PEM certificate chain (if importing an existing Let's Encrypt / ACME certificate). */
             certPem?: string | null;
+            /**
+             * @description `http` (default; port 80 forwarded to 8081) or `duckdns` (DNS-01 through DuckDNS; no
+             *     open port, the name must end in `.duckdns.org`).
+             */
+            challenge?: string | null;
             /** @description Public DNS domain name for the Let's Encrypt certificate. */
             domain: string;
+            /** @description DuckDNS account token; stored and kept for renewals. Leave out to keep the stored one. */
+            duckdnsToken?: string | null;
             /** @description Contact email address for Let's Encrypt expiration notices. */
             email?: string | null;
             /** @description Optional PEM private key (if importing an existing Let's Encrypt / ACME private key). */
@@ -8305,8 +8312,12 @@ export interface components {
             automaticRenewal: boolean;
             /** @description The local root CA exists and can be downloaded for installation on devices. */
             caAvailable: boolean;
+            /** @description How the saved Let's Encrypt certificate is verified at renewal: `http` or `duckdns`. */
+            challenge: string;
             /** Format: int32 */
             challengePort: number;
+            /** @description A DuckDNS token is stored (the token itself is never returned). */
+            duckdnsTokenSet: boolean;
             /** @description Serve HTTPS when a certificate is available. */
             enabled: boolean;
             /**

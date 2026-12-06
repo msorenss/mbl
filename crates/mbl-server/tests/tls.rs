@@ -224,6 +224,45 @@ async fn listener_settings_are_validated_as_a_whole() {
 }
 
 #[tokio::test]
+async fn duckdns_requests_need_a_duckdns_name_and_token_and_never_return_it() {
+    let (app, db, _services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let token = "a1b2c3d4-0000-4111-8222-123456789abc";
+    let request = |body: Value| app.call(Method::POST, ACME, Some(&admin), Some(body));
+    let duckdns = |domain: &str, token: Option<&str>| json!({ "domain": domain, "acceptTerms": true, "challenge": "duckdns", "duckdnsToken": token });
+
+    for body in [
+        duckdns("mbl.example.com", Some(token)),
+        duckdns("mbl.home.duckdns.org", None),
+        duckdns("mbl.home.duckdns.org", Some("not-a-token")),
+        json!({ "domain": "mbl.home.duckdns.org", "acceptTerms": true, "challenge": "ftp" }),
+    ] {
+        let res = request(body.clone()).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    }
+    let status = app.call(Method::GET, TLS, Some(&admin), None).await.body;
+    assert_eq!(status["duckdnsTokenSet"], json!(false));
+    assert_eq!(status["jobState"], json!("idle"));
+
+    let res = request(duckdns("MBL.Home.DuckDNS.org", Some(token))).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["jobState"], json!("queued"));
+    assert_eq!(res.body["duckdnsTokenSet"], json!(true));
+    assert!(!res.body.to_string().contains(token), "the token must never come back");
+    let pending: Value = serde_json::from_str(
+        &mbl_db::repo::settings::SettingsRepo::new(db.clone())
+            .get("tls_pending")
+            .await
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pending["challenge"], json!("duckdns"));
+    assert_eq!(pending["domain"], json!("mbl.home.duckdns.org"));
+    assert!(!pending.to_string().contains(token), "the token is kept apart from the request");
+}
+
+#[tokio::test]
 async fn imported_certificates_are_checked_and_report_their_real_expiry() {
     let app = TestApp::new().await;
     let admin = app.setup_admin().await;

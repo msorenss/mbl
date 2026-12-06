@@ -2,6 +2,7 @@ import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js
 import client, { getStoredToken } from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import { useToast } from "../context/ToastContext";
+import LetsEncryptHelp from "./LetsEncryptHelp";
 import { Button } from "./ui";
 
 type CertTab = "local_ca" | "tailscale" | "letsencrypt";
@@ -22,6 +23,8 @@ export default function TlsSettings() {
   const [acmeCertPem, setAcmeCertPem] = createSignal("");
   const [acmeKeyPem, setAcmeKeyPem] = createSignal("");
   const [acceptTerms, setAcceptTerms] = createSignal(false);
+  const [acmeChallenge, setAcmeChallenge] = createSignal<"http" | "duckdns">("http");
+  const [duckdnsToken, setDuckdnsToken] = createSignal("");
   const [importCertificate, setImportCertificate] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
 
@@ -45,6 +48,9 @@ export default function TlsSettings() {
       }
       if (res.data.acmeEmail) {
         setAcmeEmail(res.data.acmeEmail);
+      }
+      if (res.data.challenge === "duckdns") {
+        setAcmeChallenge("duckdns");
       }
       if (
         !initialized &&
@@ -193,6 +199,11 @@ export default function TlsSettings() {
           acceptTerms: acceptTerms(),
           certPem: importCertificate() ? acmeCertPem().trim() || null : null,
           keyPem: importCertificate() ? acmeKeyPem().trim() || null : null,
+          challenge: importCertificate() ? null : acmeChallenge(),
+          duckdnsToken:
+            !importCertificate() && acmeChallenge() === "duckdns"
+              ? duckdnsToken().trim() || null
+              : null,
         },
       });
       if (res.error || !res.data) {
@@ -202,6 +213,7 @@ export default function TlsSettings() {
       }
       setAcmeCertPem("");
       setAcmeKeyPem("");
+      setDuckdnsToken("");
       await reload();
       showToast({
         title: "Certificate Request Accepted",
@@ -483,40 +495,9 @@ export default function TlsSettings() {
       <Show when={tab() === "letsencrypt"}>
         <form onSubmit={handleIssueAcme} style={{ "margin-bottom": "18px" }}>
           <p>
-            Enter your public hostname. MBL requests the certificate, enables HTTPS and renews it
-            automatically.
+            Enter your public hostname and choose how Let's Encrypt checks it. MBL requests the
+            certificate, enables HTTPS and renews it automatically.
           </p>
-          <details style={{ "margin-bottom": "12px" }}>
-            <summary>Show setup instructions</summary>
-            <ol>
-              <li>Point your hostname or DDNS address at your home public IP.</li>
-              <li>
-                In your router, forward external TCP port 80 to the MBL computer on port 8081.
-              </li>
-              <li>
-                Allow inbound TCP port 8081 in the server firewall. Keep this rule for renewal.
-              </li>
-              <li>
-                Enter your hostname and email, accept the subscriber agreement and click Request
-                Certificate.
-              </li>
-            </ol>
-            <p>
-              If your provider uses CGNAT or blocks port 80, use Tailscale on supported clients or
-              import a certificate issued with DNS validation.
-            </p>
-            <p>
-              For Cast, the receiver must reach the hostname from your Wi-Fi. Configure local DNS or
-              NAT loopback if needed.
-            </p>
-            <a
-              href="https://letsencrypt.org/docs/challenge-types/#http-01-challenge"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open verification help
-            </a>
-          </details>
           <div
             style={{
               display: "grid",
@@ -569,6 +550,67 @@ export default function TlsSettings() {
               />
             </div>
           </div>
+
+          <Show when={!importCertificate()}>
+            <div
+              style={{
+                display: "grid",
+                "grid-template-columns": "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "12px",
+                "margin-bottom": "10px",
+              }}
+            >
+              <div>
+                <label
+                  for="tls-acme-challenge"
+                  style={{
+                    display: "block",
+                    "font-size": "13px",
+                    "font-weight": "600",
+                    "margin-bottom": "6px",
+                  }}
+                >
+                  Verification
+                </label>
+                <select
+                  id="tls-acme-challenge"
+                  value={acmeChallenge()}
+                  onChange={(e) =>
+                    setAcmeChallenge(e.currentTarget.value === "duckdns" ? "duckdns" : "http")
+                  }
+                  style={inputStyle}
+                >
+                  <option value="http">Port 80 forwarded to 8081</option>
+                  <option value="duckdns">DuckDNS (no open port)</option>
+                </select>
+              </div>
+              <Show when={acmeChallenge() === "duckdns"}>
+                <div>
+                  <label
+                    for="tls-duckdns-token"
+                    style={{
+                      display: "block",
+                      "font-size": "13px",
+                      "font-weight": "600",
+                      "margin-bottom": "6px",
+                    }}
+                  >
+                    DuckDNS token
+                  </label>
+                  <input
+                    id="tls-duckdns-token"
+                    type="password"
+                    autocomplete="off"
+                    value={duckdnsToken()}
+                    onInput={(e) => setDuckdnsToken(e.currentTarget.value)}
+                    placeholder={tls()?.duckdnsTokenSet ? "Saved (leave empty to keep)" : ""}
+                    style={inputStyle}
+                  />
+                </div>
+              </Show>
+            </div>
+            <LetsEncryptHelp challenge={acmeChallenge()} port={port()} />
+          </Show>
 
           <label>
             <input
