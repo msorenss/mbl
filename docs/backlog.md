@@ -88,29 +88,8 @@ lacks next to the Pi:
 - **[user]** NPU: a Hailo-8. (HailoRT 5.5.0 with Frigate's image runs on the Pi since 2026-12-06.)
 - **[try]** TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi
   with a CEC remote, and `mbl-tv` on Windows (Edge).
-- **[build] The companion's personality** (the user, 2026-12-06): the viewer (and an admin
-  as a default) writes their own instruction for how the AI talks, e.g. "talk like a cowboy in
-  Italian". Stored per user, added to the companion's rules after MBL's own rules (spoiler and
-  safety rules always win), editable in the player's chat settings.
-- **[build] Custom intervals for comments and screenshots** (the user, 2026-12-06): today the
-  comment frequency is fixed (low/medium/high = 10 min / 4 min / 90 s) and screenshots
-  off/30 s/1 min/5 min. Let the viewer pick any interval (with sane limits, e.g. comments
-  ≥ 30 s, screenshots ≥ 10 s) in the chat settings.
-- **[build] Richer context for companion comments**: the prompt has the title, position,
-  chapter, the last ~6 subtitle lines (90 s), the current cue and the NPU's scene sentence and
-  objects; summary, genres, cast, episode/season and what happened earlier only come if the
-  model calls a tool. Put a short metadata block (show, S/E, episode summary, main cast) and a
-  longer dialogue window in the prompt.
-- **[build] NPU scene sentences without filler**: Qwen-VL starts nearly every sentence with
-  "Based on the provided image, …". Ask for a direct description in the prompt, or strip such
-  openings before the sentence is used and logged.
-- **[build] NPU activity counters on the Hardware page update live**: "Since start: N frames
-  analysed, N scene descriptions …" is only read when the page loads, while the NPU log beside it
-  updates every few seconds.
-- **[build] Remote control of a web client from the Android app.** The server side
-  exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
-  and the web's **Remote** page controls it. Missing: a remote view in the Android app
-  (MBL-Android repository) and a check that it works end to end.
+- **[try]** The Android app's remote (MBL-Android 6) against a real web player: titles,
+  seek, volume and "Play on this player", also for a linked server's players.
 - **[try]** Linked servers M5 between two real servers: "Continue watching" from the other
   server on Home, and casting its titles to a Chromecast through this browser.
 
@@ -123,6 +102,15 @@ lacks next to the Pi:
   Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
 
 ## Done since 1.12.0
+
+- Remote control of a web player from the Android app (MBL-Android): players of this and
+  linked servers, titles, play/pause, ±10 s, seek and volume, search and "Play on this player".
+
+- The companion's personality (per user, with an administrator's default, after MBL's rules),
+  custom intervals for comments (≥ 30 s) and screenshots (≥ 10 s), and richer context for its
+  comments (show, S/E, year, genres, plot, main cast; 12 dialogue lines from 3 minutes).
+- NPU scene sentences without "Based on the provided image" filler; NPU counters on the
+  Hardware page update every 3 seconds.
 
 - AI without a Hailo NPU (Windows plan W0–W4): new crate `mbl-ai` with one engine layer for
   scene sentences, objects and speech (Hailo first); Ollama vision models, YOLO through ONNX

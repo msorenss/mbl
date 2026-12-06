@@ -7,7 +7,8 @@ use std::sync::RwLock;
 
 /// The question when an administrator has not written their own.
 pub const DEFAULT_SCENE_PROMPT: &str = "Describe this frame from a film in one or two short \
-sentences: who is there (without guessing names), where they are and what they are doing.";
+sentences: who is there (without guessing names), where they are and what they are doing. Start \
+with what is happening, not with words about the image.";
 
 /// Longest question kept (characters).
 pub const MAX_PROMPT_CHARS: usize = 1000;
@@ -136,6 +137,75 @@ pub fn scene_prompt(settings: &SceneSettings, context: Option<&SceneContext>) ->
     )
 }
 
+/// Openings that say nothing about the scene ("Based on the provided image, …"). Matched
+/// without regard to case, longest first.
+const FILLER_OPENINGS: &[&str] = &[
+    "based on the provided image",
+    "based on the image provided",
+    "based on the given image",
+    "based on the image",
+    "based on this image",
+    "based on the frame",
+    "from the provided image",
+    "from the image",
+    "according to the image",
+    "looking at the image",
+    "in the provided image",
+    "in this image",
+    "in the image",
+    "in this frame",
+    "in the frame",
+    "in this scene",
+    "in the scene",
+    "this image shows",
+    "the image shows",
+    "this image depicts",
+    "the image depicts",
+    "the image features",
+    "this frame shows",
+    "the frame shows",
+    "the scene shows",
+    "the picture shows",
+    "this is an image of",
+    "this is a frame of",
+    "this is a frame from a film showing",
+    "this is a frame from a film",
+    "this is a still of",
+];
+
+/// The vision model's sentence without a filler opening such as "Based on the provided image,"
+/// or "The image shows": what is left starts with a capital letter. Text that is nothing but
+/// filler, or has none, comes back unchanged.
+pub fn strip_filler(text: &str) -> String {
+    let mut rest = text.trim();
+    loop {
+        let lower = rest.to_lowercase();
+        let Some(opening) = FILLER_OPENINGS.iter().find(|o| {
+            lower.starts_with(*o)
+                && lower[o.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric())
+        }) else {
+            break;
+        };
+        // Lowercasing keeps byte lengths for these ASCII openings.
+        let after =
+            rest[opening.len()..].trim_start_matches([',', ':', ';', '-', '—']).trim_start();
+        let after = after
+            .strip_prefix("that ")
+            .or_else(|| after.strip_prefix("there is "))
+            .or_else(|| after.strip_prefix("there are "))
+            .unwrap_or(after);
+        if after.is_empty() {
+            return text.trim().to_owned();
+        }
+        rest = after;
+    }
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,5 +269,32 @@ mod tests {
         let plot = p.lines().find(|l| l.starts_with("Plot: ")).unwrap();
         assert!(plot.chars().count() <= MAX_SUMMARY_CHARS + 6, "{plot}");
         assert!(plot.ends_with('.'));
+    }
+
+    #[test]
+    fn filler_openings_are_removed() {
+        assert_eq!(
+            strip_filler("Based on the provided image, a man in a coat stands by a car."),
+            "A man in a coat stands by a car."
+        );
+        assert_eq!(
+            strip_filler("The image shows two women talking in a kitchen."),
+            "Two women talking in a kitchen."
+        );
+        assert_eq!(
+            strip_filler("In this image, there are three soldiers on a beach."),
+            "Three soldiers on a beach."
+        );
+        assert_eq!(
+            strip_filler("Based on the image provided, in the frame: a dog runs."),
+            "A dog runs."
+        );
+        assert_eq!(strip_filler("A man stands."), "A man stands.");
+        // Only whole words: "Inside" is not "In".
+        assert_eq!(
+            strip_filler("In the imagery of war, men run."),
+            "In the imagery of war, men run."
+        );
+        assert_eq!(strip_filler("The image shows"), "The image shows");
     }
 }

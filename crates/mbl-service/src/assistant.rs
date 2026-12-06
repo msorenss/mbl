@@ -25,6 +25,20 @@ const EFFORT: &str = "assistant_effort";
 const COMMAND: &str = "assistant_command";
 const SCOPES_ADMIN: &str = "assistant_scopes_admin";
 const SCOPES_USER: &str = "assistant_scopes_user";
+const COMPANION_PERSONALITY: &str = "assistant_companion_personality";
+/// Longest companion personality kept (characters).
+pub const MAX_PERSONALITY_CHARS: usize = 500;
+
+/// A personality as stored: trimmed, at most [`MAX_PERSONALITY_CHARS`] characters.
+pub fn clean_personality(text: &str) -> Result<String> {
+    let text = text.trim();
+    if text.chars().count() > MAX_PERSONALITY_CHARS {
+        return Err(Error::Validation(format!(
+            "The companion's personality can be at most {MAX_PERSONALITY_CHARS} characters"
+        )));
+    }
+    Ok(text.to_owned())
+}
 /// What the assistant may do until an admin chooses otherwise.
 const DEFAULT_SCOPES: &str = "read,playback";
 /// Longest accepted agent command.
@@ -51,6 +65,10 @@ pub struct AssistantSettings {
     /// What it may do for other users; never `admin`, `users` or `remote`.
     #[serde(default)]
     pub user_scopes: Vec<String>,
+    /// How the watch companion talks to people who have not written their own; empty for
+    /// MBL's plain style.
+    #[serde(default)]
+    pub companion_personality: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -77,6 +95,9 @@ pub struct UpdateAssistantSettings {
     /// Unchanged when left out.
     #[serde(default)]
     pub user_scopes: Option<Vec<String>>,
+    /// At most 500 characters. Unchanged when left out.
+    #[serde(default)]
+    pub companion_personality: Option<String>,
 }
 
 /// Connection details to try before saving. Without `apiKey` the stored key is used.
@@ -294,6 +315,7 @@ impl AssistantService {
             command: self.stored(COMMAND).await?.unwrap_or_default(),
             admin_scopes: self.stored_scopes(SCOPES_ADMIN).await?.to_strings(),
             user_scopes: self.stored_scopes(SCOPES_USER).await?.to_strings(),
+            companion_personality: self.stored(COMPANION_PERSONALITY).await?.unwrap_or_default(),
         })
     }
 
@@ -301,6 +323,20 @@ impl AssistantService {
         let raw = self.stored(key).await?.unwrap_or_else(|| DEFAULT_SCOPES.to_owned());
         let names: Vec<String> = raw.split(',').map(str::to_owned).collect();
         Ok(with_read(ScopeSet::parse_list(&names).unwrap_or_default()))
+    }
+
+    /// How the watch companion should talk to `user`: their own personality, or the server's
+    /// default; `None` for MBL's plain style.
+    pub async fn companion_personality(&self, user: mbl_core::UserId) -> Result<Option<String>> {
+        let own = mbl_db::repo::users::UsersRepo::new(self.db.clone())
+            .get_preferences(user)
+            .await?
+            .map(|p| p.companion_personality)
+            .filter(|p| !p.trim().is_empty());
+        match own {
+            Some(own) => Ok(Some(own)),
+            None => self.stored(COMPANION_PERSONALITY).await,
+        }
     }
 
     /// What the assistant may do for `actor`: the role's scopes, never more than the person's
@@ -349,6 +385,9 @@ impl AssistantService {
         }
         if let Some(scopes) = update.user_scopes {
             entries.push((SCOPES_USER, clean_scopes(&scopes, false)?));
+        }
+        if let Some(personality) = update.companion_personality {
+            entries.push((COMPANION_PERSONALITY, clean_personality(&personality)?));
         }
         if let Some(key) = new_key {
             entries.push((API_KEY, key));

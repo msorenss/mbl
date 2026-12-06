@@ -20,6 +20,9 @@ function reason(error: unknown, fallback: string): string {
   return typeof text === "string" && text ? text.replace(/^[a-z_]+:\s*/, "") : fallback;
 }
 
+/** How often the NPU counters are read while the page is open. */
+export const ACTIVITY_POLL_MS = 3000;
+
 /**
  * AI models for a Hailo-10H: scene descriptions and speech to text, downloaded from Hailo for the
  * installed HailoRT version with one click.
@@ -32,13 +35,23 @@ export default function HailoModels() {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const loadActivity = async () => {
+    if (document.hidden) return;
     try {
       const result = await client.GET("/api/v1/hw/npu");
       if (result.data) setActivity(result.data);
     } catch {}
   };
-  const activityTimer = setInterval(() => void loadActivity(), 10_000);
-  onCleanup(() => clearInterval(activityTimer));
+  // The counters follow the NPU as it works, like the NPU log beside them; a hidden tab asks
+  // nothing and catches up as soon as it is shown again.
+  const activityTimer = setInterval(() => void loadActivity(), ACTIVITY_POLL_MS);
+  const onVisible = () => {
+    if (!document.hidden) void loadActivity();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  onCleanup(() => {
+    clearInterval(activityTimer);
+    document.removeEventListener("visibilitychange", onVisible);
+  });
 
   const toggle = async (enabled: boolean) => {
     setError("");

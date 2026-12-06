@@ -115,7 +115,9 @@ its `model_cache`; otherwise pick a `.hef` with **Choose .hef** on the same page
   few seconds while open and keeps the latest 300 events since MBL started (also
   `GET /api/v1/system/logs?kind=npu`, admins only). Measured on a Pi 5 with Frigate running:
   Qwen3-VL 2B about 14 seconds per scene sentence, about 50 seconds for the first one while it
-  loads.
+  loads. The counters above it ("Since start: … frames analysed, … scene descriptions") update every
+  3 seconds while the page is visible. Openings such as "Based on the provided image," are taken
+  off scene sentences before they are used and logged.
 
 ## Sharing the board with Frigate
 

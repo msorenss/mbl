@@ -5412,6 +5412,11 @@ export interface components {
             baseUrl: string;
             /** @description The agent program run for the `command` provider. */
             command?: string;
+            /**
+             * @description How the watch companion talks to people who have not written their own; empty for
+             *     MBL's plain style.
+             */
+            companionPersonality?: string;
             /** @description `low`, `medium` or `high`; empty means the provider's default. */
             effort?: string | null;
             enabled: boolean;
@@ -5592,6 +5597,18 @@ export interface components {
          */
         CompanionMode: "on" | "replies" | "off";
         CompanionModeRequest: {
+            /**
+             * Format: int32
+             * @description The viewer's own seconds between comments (at least 30); `0` goes back to `frequency`.
+             *     Unchanged when left out.
+             */
+            commentIntervalSecs?: number | null;
+            /**
+             * Format: int32
+             * @description The viewer's own seconds between screenshots (at least 10, while screenshots are on);
+             *     `0` goes back to `frames`. Unchanged when left out.
+             */
+            frameIntervalSecs?: number | null;
             frames?: components["schemas"]["CompanionFrames"] | null;
             frequency?: components["schemas"]["CompanionFrequency"] | null;
             mode: components["schemas"]["CompanionMode"];
@@ -6743,6 +6760,11 @@ export interface components {
             url: string;
         };
         LiveSessionContext: {
+            /**
+             * Format: int64
+             * @description Time between unprompted comments: the viewer's own interval, or the frequency's.
+             */
+            commentIntervalMs?: number;
             connectedCompanions: string[];
             currentChapter?: string | null;
             /** @description Subtitle line on screen at the current position. */
@@ -6756,6 +6778,11 @@ export interface components {
             dialogueStreamIndex?: number | null;
             /** Format: int64 */
             durationMs: number;
+            /**
+             * Format: int64
+             * @description How long one screenshot is reused; `None` when screenshots are off.
+             */
+            frameIntervalMs?: number | null;
             /** @description Whether (and how often) a screenshot of the scene may be fetched. */
             frames?: components["schemas"]["CompanionFrames"];
             frequency?: components["schemas"]["CompanionFrequency"];
@@ -6763,7 +6790,10 @@ export interface components {
             mode?: components["schemas"]["CompanionMode"];
             /** Format: int64 */
             positionMs: number;
-            /** @description Up to the last six lines from the previous 90 seconds, oldest first. Never later lines. */
+            /**
+             * @description Up to the last twelve lines from the previous three minutes, oldest first. Never later
+             *     lines.
+             */
             recentDialogue?: components["schemas"]["DialogueLine"][];
             scene?: components["schemas"]["SceneAnalysis"] | null;
             sessionId: string;
@@ -8968,6 +8998,8 @@ export interface components {
             clearApiKey?: boolean;
             /** @description For the `command` provider, e.g. `claude -p --mcp-config {mcp_config}`. */
             command?: string | null;
+            /** @description At most 500 characters. Unchanged when left out. */
+            companionPersonality?: string | null;
             effort?: string | null;
             enabled: boolean;
             model: string;
@@ -9167,6 +9199,8 @@ export interface components {
             accent?: string | null;
             /** Format: int64 */
             audioOffsetMs?: number | null;
+            /** @description At most 500 characters; empty uses the server's default. */
+            companionPersonality?: string | null;
             hiddenHubs?: string[] | null;
             hiddenNav?: string[] | null;
             homeLayout?: string[] | null;
@@ -9217,6 +9251,12 @@ export interface components {
              * @default 0
              */
             audioOffsetMs: number;
+            /**
+             * @description How the built-in watch companion should talk to this user ("talk like a cowboy in
+             *     Italian"); empty for the server's default. MBL's own rules always come first.
+             * @default
+             */
+            companionPersonality: string;
             /**
              * @description Hub keys hidden by the user on the Home screen.
              * @default []
@@ -11118,6 +11158,13 @@ export interface operations {
             };
             /** @description Session not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An interval outside the allowed range */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

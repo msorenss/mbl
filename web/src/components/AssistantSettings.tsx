@@ -154,6 +154,7 @@ export default function AssistantSettings() {
   const [command, setCommand] = createSignal("");
   const [adminScopes, setAdminScopes] = createSignal<string[]>(["read", "playback"]);
   const [userScopes, setUserScopes] = createSignal<string[]>(["read", "playback"]);
+  const [personality, setPersonality] = createSignal("");
   const isCommand = () => provider() === "command";
   const [models, setModels] = createSignal<string[]>([]);
   const [report, setReport] = createSignal<Report>();
@@ -178,6 +179,7 @@ export default function AssistantSettings() {
     setCommand(s.command ?? "");
     if (s.adminScopes?.length) setAdminScopes(s.adminScopes);
     if (s.userScopes?.length) setUserScopes(s.userScopes);
+    setPersonality(s.companionPersonality ?? "");
     const configured = s.provider === "command" || s.baseUrl;
     setPreset(configured ? presetFor(s.provider, s.baseUrl, s.command) : "anthropic");
     if (!configured) choosePreset("anthropic");
@@ -263,6 +265,7 @@ export default function AssistantSettings() {
           clearApiKey: clearKey(),
           adminScopes: adminScopes(),
           userScopes: userScopes(),
+          companionPersonality: personality().trim(),
         },
       });
       if (!result.data)
@@ -510,6 +513,21 @@ export default function AssistantSettings() {
               </For>
             </div>
           </fieldset>
+
+          <label style={{ display: "grid", gap: "4px", "margin-bottom": "16px" }}>
+            <span>The watch companion's personality</span>
+            <textarea
+              rows={2}
+              maxLength={500}
+              placeholder="For example: dry British humour, short sentences."
+              value={personality()}
+              onInput={(e) => setPersonality(e.currentTarget.value)}
+            />
+            <span style={{ "font-size": "13px", color: "var(--text-secondary)" }}>
+              How MBL's companion talks in the player chat, for everyone who has not written their
+              own there. It comes after MBL's rules: no spoilers and read-only always win.
+            </span>
+          </label>
 
           <label style={{ display: "flex", gap: "8px", "margin-bottom": "16px" }}>
             <input

@@ -72,9 +72,10 @@ pub use collections::{
 };
 pub use companion::{
     COMPANION_WAIT_MAX_MS, CommentReason, CompanionActivity, CompanionFeed, CompanionFrame,
-    CompanionFrames, CompanionFrequency, CompanionMode, CompanionReaction, CompanionService,
-    CompanionWake, DialogueLine, DialogueStatus, LiveSessionContext, PlayerComment, PlayerComments,
-    SceneAnalysis,
+    CompanionFrames, CompanionFrequency, CompanionMode, CompanionOptions, CompanionReaction,
+    CompanionService, CompanionWake, DialogueLine, DialogueStatus, LiveSessionContext,
+    MIN_COMMENT_INTERVAL_SECS, MIN_FRAME_INTERVAL_SECS, PlayerComment, PlayerComments,
+    SceneAnalysis, TitleFacts,
 };
 pub use downloads::{
     CreateDownloadRequest, DownloadDto, DownloadFile, DownloadJobHandler, DownloadQuality,

@@ -2,7 +2,7 @@ import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import client from "../api/client";
-import HailoModels from "./HailoModels";
+import HailoModels, { ACTIVITY_POLL_MS } from "./HailoModels";
 
 let dispose: (() => void) | undefined;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -155,4 +155,26 @@ it("explains why nothing can be installed", async () => {
   await tick();
   expect(document.body.textContent).toContain("These models need a Hailo-10H");
   expect(button("Download")?.disabled).toBe(true);
+});
+
+it("keeps the NPU counters live while the page is open", async () => {
+  vi.useFakeTimers();
+  try {
+    let reads = 0;
+    vi.spyOn(client, "GET").mockImplementation((async (path: string) => {
+      if (path !== "/api/v1/hw/npu") return { data: status(), response: new Response() };
+      reads += 1;
+      return {
+        data: { ...activity, descriptions: reads === 1 ? 3 : 4 },
+        response: new Response(),
+      };
+    }) as never);
+    dispose = render(() => createComponent(HailoModels, {}), document.body);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.body.textContent).toContain("3 scene descriptions");
+    await vi.advanceTimersByTimeAsync(ACTIVITY_POLL_MS);
+    expect(document.body.textContent).toContain("4 scene descriptions");
+  } finally {
+    vi.useRealTimers();
+  }
 });

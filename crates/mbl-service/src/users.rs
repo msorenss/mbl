@@ -232,6 +232,9 @@ impl UserService {
         if let Some(servers) = patch.saved_servers {
             prefs.saved_servers = clean_saved_servers(servers)?;
         }
+        if let Some(personality) = patch.companion_personality {
+            prefs.companion_personality = crate::assistant::clean_personality(&personality)?;
+        }
         if let Some(hidden) = patch.hidden_nav {
             prefs.hidden_nav = clean_nav_paths(hidden, "hiddenNav")?;
         }

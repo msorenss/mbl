@@ -3,12 +3,19 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import {
+  COMMENT_SECS_KEY,
+  clampSecs,
+  FRAME_SECS_KEY,
   FREQUENCIES,
   FREQUENCY_KEY,
+  MAX_INTERVAL_SECS,
+  MIN_COMMENT_SECS,
+  MIN_FRAME_SECS,
   MODE_KEY,
   MODES,
   storedFrequency,
   storedMode,
+  storedSecs,
 } from "../utils/companionPrefs";
 import {
   canSpeak,
@@ -114,6 +121,13 @@ export default function CompanionReactions(props: {
   const [mode, setMode] = createSignal<Mode>(storedMode());
   const [frequency, setFrequency] = createSignal<Frequency>(storedFrequency());
   const [frames, setFrames] = createSignal<Frames>(storedFrames());
+  const [commentSecs, setCommentSecs] = createSignal(
+    storedSecs(COMMENT_SECS_KEY, MIN_COMMENT_SECS),
+  );
+  const [frameSecs, setFrameSecs] = createSignal(storedSecs(FRAME_SECS_KEY, MIN_FRAME_SECS));
+  const [personality, setPersonality] = createSignal("");
+  const [personalitySaved, setPersonalitySaved] = createSignal("");
+  const [personalityOpen, setPersonalityOpen] = createSignal(false);
   const [display, setDisplay] = createSignal<Display>(storedDisplay());
   const onTv = () => display() === "tv" && props.tv?.available === true;
   const [listening, setListening] = createSignal<string[]>([]);
@@ -174,7 +188,13 @@ export default function CompanionReactions(props: {
         void client
           .PUT("/api/v1/companion/sessions/{id}/mode", {
             params: { path: { id: sessionId } },
-            body: { mode: mode(), frequency: frequency(), frames: frames() },
+            body: {
+              mode: mode(),
+              frequency: frequency(),
+              frames: frames(),
+              commentIntervalSecs: commentSecs(),
+              frameIntervalSecs: frameSecs(),
+            },
           })
           .catch(() => undefined);
         // Only entries sent after the player opened; older ones are not news.
@@ -262,44 +282,91 @@ export default function CompanionReactions(props: {
     }),
   );
 
-  const choose = async (nextMode: Mode, nextFrequency: Frequency) => {
+  type Options = {
+    mode: Mode;
+    frequency: Frequency;
+    frames: Frames;
+    commentSecs: number;
+    frameSecs: number;
+  };
+  const options = (): Options => ({
+    mode: mode(),
+    frequency: frequency(),
+    frames: frames(),
+    commentSecs: commentSecs(),
+    frameSecs: frameSecs(),
+  });
+  const apply = (o: Options) => {
+    setMode(o.mode);
+    setFrequency(o.frequency);
+    setFrames(o.frames);
+    setCommentSecs(o.commentSecs);
+    setFrameSecs(o.frameSecs);
+  };
+
+  /** Saves the viewer's choice for this session and this browser; undone if it fails. */
+  const save = async (patch: Partial<Options>) => {
     const sessionId = props.sessionId;
-    if (!sessionId || (nextMode === mode() && nextFrequency === frequency())) return;
-    const previous = [mode(), frequency()] as const;
-    setMode(nextMode);
-    setFrequency(nextFrequency);
+    const previous = options();
+    const next = { ...previous, ...patch };
+    if (!sessionId || JSON.stringify(next) === JSON.stringify(previous)) return;
+    apply(next);
     setError("");
     try {
       const result = await client.PUT("/api/v1/companion/sessions/{id}/mode", {
         params: { path: { id: sessionId } },
-        body: { mode: nextMode, frequency: nextFrequency },
+        body: {
+          mode: next.mode,
+          frequency: next.frequency,
+          frames: next.frames,
+          commentIntervalSecs: next.commentSecs,
+          frameIntervalSecs: next.frameSecs,
+        },
       });
       if (!result.response.ok) throw new Error();
-      store(MODE_KEY, nextMode);
-      store(FREQUENCY_KEY, nextFrequency);
+      store(MODE_KEY, next.mode);
+      store(FREQUENCY_KEY, next.frequency);
+      store(FRAMES_KEY, next.frames);
+      store(COMMENT_SECS_KEY, String(next.commentSecs));
+      store(FRAME_SECS_KEY, String(next.frameSecs));
     } catch {
-      setMode(previous[0]);
-      setFrequency(previous[1]);
+      apply(previous);
       setError("Could not change the setting.");
     }
   };
 
-  const chooseFrames = async (next: Frames) => {
-    const sessionId = props.sessionId;
-    if (!sessionId || next === frames()) return;
-    const previous = frames();
-    setFrames(next);
+  const choose = (nextMode: Mode, nextFrequency: Frequency) =>
+    save({ mode: nextMode, frequency: nextFrequency, commentSecs: 0 });
+
+  /** The screenshot menu: a preset, or "custom" for the viewer's own interval. */
+  const chooseFrames = (value: string) =>
+    value === "custom"
+      ? save({
+          frames: frames() === "off" ? "1m" : frames(),
+          frameSecs: frameSecs() || 20,
+        })
+      : save({ frames: value as Frames, frameSecs: 0 });
+
+  /** The viewer's own instruction for how the built-in companion talks, kept per user. */
+  const loadPersonality = async () => {
+    try {
+      const result = await client.GET("/api/v1/users/me/preferences");
+      const text = result.data?.companionPersonality ?? "";
+      setPersonality(text);
+      setPersonalitySaved(text);
+    } catch {}
+  };
+  const savePersonality = async () => {
     setError("");
     try {
-      const result = await client.PUT("/api/v1/companion/sessions/{id}/mode", {
-        params: { path: { id: sessionId } },
-        body: { mode: mode(), frequency: frequency(), frames: next },
+      const result = await client.PATCH("/api/v1/users/me/preferences", {
+        body: { companionPersonality: personality().trim() },
       });
-      if (!result.response.ok) throw new Error();
-      store(FRAMES_KEY, next);
+      if (!result.data) throw new Error();
+      setPersonality(result.data.companionPersonality);
+      setPersonalitySaved(result.data.companionPersonality);
     } catch {
-      setFrames(previous);
-      setError("Could not change the setting.");
+      setError("Could not save the personality.");
     }
   };
 
@@ -342,6 +409,8 @@ export default function CompanionReactions(props: {
       setSending(false);
     }
   };
+
+  const frameChoice = () => (frames() !== "off" && frameSecs() > 0 ? "custom" : frames());
 
   const author = (r: Reaction) => (r.fromViewer ? "You" : r.botName);
 
@@ -455,14 +524,22 @@ export default function CompanionReactions(props: {
                         {(option) => (
                           <button
                             type="button"
-                            aria-pressed={frequency() === option.value}
+                            aria-pressed={commentSecs() === 0 && frequency() === option.value}
                             onClick={() => void choose(mode(), option.value)}
-                            style={choice(frequency() === option.value)}
+                            style={choice(commentSecs() === 0 && frequency() === option.value)}
                           >
                             {option.label}
                           </button>
                         )}
                       </For>
+                      <button
+                        type="button"
+                        aria-pressed={commentSecs() > 0}
+                        onClick={() => void save({ commentSecs: commentSecs() || 120 })}
+                        style={choice(commentSecs() > 0)}
+                      >
+                        Custom
+                      </button>
                     </fieldset>
                   </Show>
                   <button
@@ -474,6 +551,28 @@ export default function CompanionReactions(props: {
                     Comment now
                   </button>
                 </div>
+                <Show when={mode() === "on" && commentSecs() > 0}>
+                  <label style={{ display: "flex", gap: "6px", "align-items": "center" }}>
+                    <span style={{ flex: 1, "font-size": "0.85rem" }}>
+                      Seconds between comments
+                    </span>
+                    <input
+                      type="number"
+                      min={MIN_COMMENT_SECS}
+                      max={MAX_INTERVAL_SECS}
+                      step={10}
+                      value={commentSecs()}
+                      onChange={(e) =>
+                        void save({
+                          commentSecs:
+                            clampSecs(Number(e.currentTarget.value), MIN_COMMENT_SECS) ||
+                            MIN_COMMENT_SECS,
+                        })
+                      }
+                      style={{ width: "6em" }}
+                    />
+                  </label>
+                </Show>
               </Show>
               <Show when={props.tv}>
                 {(tv) => (
@@ -526,24 +625,85 @@ export default function CompanionReactions(props: {
               <label style={{ display: "flex", gap: "6px", "align-items": "center" }}>
                 <span style={{ flex: 1 }}>Screenshots to the AI</span>
                 <select
-                  value={frames()}
-                  onChange={(e) => void chooseFrames(e.currentTarget.value as Frames)}
+                  value={frameChoice()}
+                  onChange={(e) => void chooseFrames(e.currentTarget.value)}
                 >
                   <For each={FRAMES}>
                     {(option) => (
-                      <option value={option.value} selected={frames() === option.value}>
+                      <option value={option.value} selected={frameChoice() === option.value}>
                         {option.label}
                       </option>
                     )}
                   </For>
+                  <option value="custom" selected={frameChoice() === "custom"}>
+                    Custom interval
+                  </option>
                 </select>
               </label>
+              <Show when={frameChoice() === "custom"}>
+                <label style={{ display: "flex", gap: "6px", "align-items": "center" }}>
+                  <span style={{ flex: 1, "font-size": "0.85rem" }}>
+                    Seconds between screenshots
+                  </span>
+                  <input
+                    type="number"
+                    min={MIN_FRAME_SECS}
+                    max={MAX_INTERVAL_SECS}
+                    step={5}
+                    value={frameSecs()}
+                    onChange={(e) =>
+                      void save({
+                        frameSecs:
+                          clampSecs(Number(e.currentTarget.value), MIN_FRAME_SECS) ||
+                          MIN_FRAME_SECS,
+                      })
+                    }
+                    style={{ width: "6em" }}
+                  />
+                </label>
+              </Show>
               <Show when={frames() !== "off"}>
                 <p style={{ margin: 0, "font-size": "0.85rem", opacity: 0.8 }}>
                   A picture of the scene goes to the AI provider, never one from later than where
                   you are.
                 </p>
               </Show>
+              <details
+                onToggle={(e) => {
+                  const open = (e.currentTarget as HTMLDetailsElement).open;
+                  setPersonalityOpen(open);
+                  if (open) void loadPersonality();
+                }}
+              >
+                <summary style={{ cursor: "pointer", "font-size": "0.85rem" }}>
+                  The companion's personality
+                </summary>
+                <Show when={personalityOpen()}>
+                  <div style={{ display: "grid", gap: "6px", "margin-top": "6px" }}>
+                    <textarea
+                      aria-label="How the companion talks"
+                      rows={2}
+                      maxLength={500}
+                      placeholder="For example: talk like a cowboy, in Italian."
+                      value={personality()}
+                      onInput={(e) => setPersonality(e.currentTarget.value)}
+                      style={{ width: "100%", "box-sizing": "border-box", resize: "vertical" }}
+                    />
+                    <p style={{ margin: 0, "font-size": "0.8rem", opacity: 0.8 }}>
+                      Changes how MBL's own companion talks to you. It still never spoils and can
+                      only read. Leave it empty for the server's default.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={personality().trim() === personalitySaved().trim()}
+                      onClick={() => void savePersonality()}
+                      style={choice(false)}
+                    >
+                      Save personality
+                    </button>
+                  </div>
+                </Show>
+              </details>
               <Show when={!heard()}>
                 <p style={{ margin: 0, "font-size": "0.85rem", opacity: 0.8 }}>
                   No companion has joined yet. Your messages will wait for one.
