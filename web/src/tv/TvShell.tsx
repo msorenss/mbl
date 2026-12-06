@@ -23,6 +23,8 @@ interface TvContextType {
   /** A screen calls this once its content is drawn, so focus lands where it was or on the first item. */
   screenReady: () => void;
   libraries: () => Library[];
+  /** Load the libraries again (after a profile switch). */
+  refresh: () => Promise<void>;
 }
 
 const TvContext = createContext<TvContextType>();
@@ -56,10 +58,13 @@ export function TvShell(props: { children?: JSX.Element }) {
   // The focused element per page, so Back returns to the card you left from.
   const lastFocus = new Map<string, string>();
 
-  onMount(async () => {
+  const refresh = async () => {
+    const res = await client.GET("/api/v1/libraries").catch(() => undefined);
+    if (res?.data) setLibraries(tvLibraries(res.data as Library[]));
+  };
+  onMount(() => {
     document.documentElement.classList.add("tv-mode");
-    const res = await client.GET("/api/v1/libraries");
-    if (res.data) setLibraries(tvLibraries(res.data as Library[]));
+    void refresh();
   });
   onCleanup(() => document.documentElement.classList.remove("tv-mode"));
 
@@ -161,7 +166,7 @@ export function TvShell(props: { children?: JSX.Element }) {
       : location.pathname.startsWith(path);
 
   return (
-    <TvContext.Provider value={{ screenReady, libraries }}>
+    <TvContext.Provider value={{ screenReady, libraries, refresh }}>
       <div class="tv" ref={frame} onFocusIn={onFocusIn}>
         <nav class="tv-bar" aria-label={t("TV mode")}>
           <span class="tv-logo">MBL</span>
@@ -196,6 +201,15 @@ export function TvShell(props: { children?: JSX.Element }) {
             data-tv-key="tab-search"
           >
             {t("search")}
+          </A>
+          <A
+            href="/tv/settings"
+            class="tv-tab"
+            classList={{ active: isActive("/tv/settings") }}
+            data-tv-focus
+            data-tv-key="tab-settings"
+          >
+            {t("Settings")}
           </A>
           <button
             type="button"

@@ -88,8 +88,6 @@ lacks next to the Pi:
 - **[user]** NPU: a Hailo-8, and HailoRT 5.5.0 together with Frigate's image.
 - **[try]** TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi
   with a CEC remote, and `mbl-tv` on Windows (Edge).
-- **[build]** TV mode: choosing audio and subtitle tracks with the remote (the player's
-  controls are not reachable with the arrows), and a settings screen (profile switch).
 - **[build] Remote control of a web client from the Android app.** The server side
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
   and the web's **Remote** page controls it. Missing: a remote view in the Android app
@@ -112,6 +110,10 @@ lacks next to the Pi:
   Runtime (DirectML) and whisper.cpp, installed and chosen under Hardware → AI without an NPU;
   GPU engines give way to transcoding. Piper on Windows; Microsoft's neural browser voices first.
 - HDR tone mapping with NVENC when FFmpeg has no `tonemap_cuda` (zscale on the processor).
+- Ollama vision models to install from the Hardware page, with download size, graphics memory
+  and whether each fits the server's card.
+- TV mode: audio and subtitle tracks with the remote (Up/Down while playing) and a Settings
+  screen (profile switch with PIN digits, subtitle size, night mode).
 
 ## Done since 1.11.0
 

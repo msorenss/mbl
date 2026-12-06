@@ -43,6 +43,7 @@ const TvHome = lazy(() => import("./tv/TvHome"));
 const TvLibrary = lazy(() => import("./tv/TvLibrary"));
 const TvItem = lazy(() => import("./tv/TvItem"));
 const TvSearch = lazy(() => import("./tv/TvSearch"));
+const TvSettings = lazy(() => import("./tv/TvSettings"));
 
 /** After an administrator set a temporary password, ask for a new one before anything else. */
 function MustChangeGate(props: { children: JSX.Element }) {
@@ -80,6 +81,7 @@ export function App() {
                 <Route path="/library/:id" component={TvLibrary} />
                 <Route path="/item/:id" component={TvItem} />
                 <Route path="/search" component={TvSearch} />
+                <Route path="/settings" component={TvSettings} />
               </Route>
               <Route
                 path="/"
