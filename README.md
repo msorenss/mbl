@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.12.0
+Current release: v1.13.0
 
-This release adds a TV mode: `/tv` is a 10-foot interface driven by a remote's arrows, OK and Back, and `mbl-tv` opens it full screen in a kiosk browser (on a Pi through `cage`). Movie-night invitations and results can reach a phone or computer as web push notices even when MBL is closed. Let's Encrypt can prove a DuckDNS name through its TXT record, so no port has to be forwarded, and the HTTPS page explains what works and what does not. The Hailo-10H model list offers Qwen3-VL 4B for HailoRT 5.5.0. 1.11.0 brought email, password resets by email, QR sign-in and server switching. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release brings AI without a Hailo NPU: on Windows and other PCs, Ollama vision models (with a graphics-memory check), YOLO through ONNX Runtime with DirectML and whisper.cpp describe scenes, find objects and turn speech into text, and NVENC tone maps HDR without `tonemap_cuda`. The watch companion gets a personality of your choice, custom intervals and richer context, and the scene question can be edited. TV mode picks audio and subtitle tracks with the remote and has a Settings screen; linked servers show "Continue watching" from each other and cast each other's titles; the Android app can remote-control a web player. 1.12.0 brought TV mode, web push and Let's Encrypt through DuckDNS. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 

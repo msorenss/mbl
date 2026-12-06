@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-06
+
 ### Added
 - **AI without a Hailo NPU (Windows and PCs).** **Hardware → AI without an NPU** shows which engine describes the scene, finds objects and turns speech into text, and sets up the engines that do it where there is no Hailo board: a vision model in **Ollama** for the companion's scene sentences, **YOLO11s through ONNX Runtime** (DirectML on any DirectX 12 graphics card on Windows) for people and objects in the companion and scene search, and **whisper.cpp** for Talk in the chats. ONNX Runtime, YOLO, whisper.cpp and its models install with one click (sizes shown). The NPU is still used first where MBL may use it. While transcoding uses every encoder slot, the engines on the graphics card pause.
 - **Vision models for Ollama with a graphics-memory check.** **Hardware → AI without an NPU → Vision models** lists Qwen3-VL, Qwen2.5-VL and Gemma 3 models with their download size and the graphics memory each needs, marks whether it fits the server's card (*Fits*, *Tight*, *Too big*) and recommends the largest that fits. **Install** pulls the model into Ollama with progress; a loaded model shows how much of it really sits on the card.
