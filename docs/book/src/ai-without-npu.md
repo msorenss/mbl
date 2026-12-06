@@ -17,11 +17,41 @@ which engine does each job right now.
 
 ## Scene sentences with Ollama
 
-1. Install [Ollama](https://ollama.com) on the server (or another computer on the LAN) and pull a
-   vision model, for example `ollama pull qwen2.5vl:7b` (Apache-2.0) or `gemma3:4b`. On an RTX 4060
-   the 7B model fits next to NVENC transcoding.
+1. Install [Ollama](https://ollama.com) on the server (or another computer on the LAN).
 2. On the Hardware page, check **Address** (it defaults to the assistant's Ollama, otherwise
-   `http://127.0.0.1:11434`), press **Fetch models**, pick the vision model and **Save**.
+   `http://127.0.0.1:11434`).
+3. Under **Vision models**, pick a model and press **Install**. MBL asks Ollama to download it and
+   shows the progress; the first model you install becomes the scene model. **Use** switches to
+   another installed model, **Remove** deletes it from Ollama.
+
+Each model shows its download size and about how much graphics memory it needs, and, when
+Ollama runs on the server itself, whether that fits the card MBL found:
+
+| Badge | Meaning |
+|---|---|
+| **Fits** | Fits with at least 1 GB to spare for the desktop and transcoding. |
+| **Tight** | Fits only just. Transcoding or another program can push part of it onto the processor. |
+| **Too big** | Ollama runs part of it on the processor; a sentence then takes many seconds. |
+
+**Recommended** marks the largest model that fits with room to spare (on an 8 GB RTX 4060: the
+4B models; the 7–8B models are tight). The estimates assume a 4096-token context. Once a model has
+described a frame, its row shows what it really uses and how much of it is on the graphics card,
+as Ollama reports it; other models Ollama has loaded (the assistant's, say) are listed too, since
+they share the card. Where Ollama runs on another computer, MBL cannot see that computer's card,
+so only the loaded figures are shown.
+
+| Model | Download | Graphics memory (about) |
+|---|---|---|
+| Qwen3-VL 2B (`qwen3-vl:2b-instruct`) | 1.9 GB | 3.5 GB |
+| Qwen3-VL 4B (`qwen3-vl:4b-instruct`) | 3.3 GB | 5 GB |
+| Gemma 3 4B (`gemma3:4b`) | 3.4 GB | 5.5 GB |
+| Qwen2.5-VL 7B (`qwen2.5vl:7b`) | 6.0 GB | 8 GB |
+| Qwen3-VL 8B (`qwen3-vl:8b-instruct`) | 6.2 GB | 8.2 GB |
+| Gemma 3 12B (`gemma3:12b`) | 8.2 GB | 11 GB |
+| Qwen3-VL 30B-A3B (`qwen3-vl:30b-a3b-instruct`) | 20 GB | 22 GB |
+
+Any other vision model you pull yourself (`ollama pull …`) can still be typed in **Vision model**
+or picked with **Fetch models**.
 
 MBL sends the frame (at most 768 px wide) with the same question the NPU gets and keeps the
 model loaded for 15 minutes. Frames never leave your network unless Ollama runs elsewhere.

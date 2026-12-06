@@ -972,6 +972,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hw/ai/vision-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vision models MBL can pull into Ollama, with download size, estimated graphics memory and
+         *     whether each fits this computer's card; installed and loaded models are marked.
+         */
+        get: operations["ai_vision_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/vision-models/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a catalog vision model from Ollama. */
+        delete: operations["remove_ai_vision_model"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hw/ai/vision-models/{name}/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull a vision model from the catalog into Ollama in the background. The first one pulled
+         *     becomes the scene model.
+         */
+        post: operations["pull_ai_vision_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hw/capacity": {
         parameters: {
             query?: never;
@@ -5939,6 +5996,12 @@ export interface components {
             /** @description The username or the account's email address. */
             login: string;
         };
+        /** @description The graphics card a vision model would run on, and its memory. */
+        GpuMemory: {
+            name: string;
+            /** Format: int64 */
+            vramBytes: number;
+        };
         /** @description Detected Hailo NPU device details (`/dev/h1x-*` or `/dev/hailo*`). */
         HailoDeviceInfo: {
             architecture: string;
@@ -6548,6 +6611,20 @@ export interface components {
             sessionId: string;
             streamUrl: string;
             targetFormat: string;
+        };
+        /** @description A model Ollama has loaded now (`/api/ps`). */
+        LoadedModel: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Memory in use in all.
+             */
+            sizeBytes: number;
+            /**
+             * Format: int64
+             * @description Of that, on the graphics card; the rest runs on the processor.
+             */
+            vramBytes: number;
         };
         LocalCaRequest: {
             /** @description DNS names and/or IP addresses the certificate must be valid for. */
@@ -9094,6 +9171,37 @@ export interface components {
             /** Format: double */
             offsetSecs: number;
         };
+        /** @description One model in the vision catalog, as it stands on this server. */
+        VisionModel: {
+            description: string;
+            /** Format: int64 */
+            downloadBytes: number;
+            fit: components["schemas"]["VramFit"];
+            /** @description In Ollama already. */
+            installed: boolean;
+            loaded?: components["schemas"]["LoadedModel"] | null;
+            name: string;
+            /** @description The largest model that fits this card with room to spare. */
+            recommended: boolean;
+            /** @description The model scene sentences use now. */
+            selected: boolean;
+            title: string;
+            /**
+             * Format: int64
+             * @description Estimated graphics memory while it describes a frame.
+             */
+            vramBytes: number;
+        };
+        VisionModels: {
+            gpu?: components["schemas"]["GpuMemory"] | null;
+            models: components["schemas"]["VisionModel"][];
+            /** @description Why Ollama could not be asked what it has, if it could not. */
+            ollamaError?: string | null;
+            /** @description Ollama is on this computer (so the card above is the one it uses). */
+            ollamaLocal: boolean;
+            /** @description Loaded models that are not in the catalog (the assistant's, for example). */
+            otherLoaded: components["schemas"]["LoadedModel"][];
+        };
         VoiceDownload: {
             error?: string | null;
             finished: boolean;
@@ -9112,6 +9220,11 @@ export interface components {
             supported: boolean;
             voices: components["schemas"]["ServerVoice"][];
         };
+        /**
+         * @description Will a model run well on a card with `vram` bytes?
+         * @enum {string}
+         */
+        VramFit: "fits" | "tight" | "too-big" | "unknown";
         WatchState: {
             /** Format: int64 */
             lastViewedAt?: number | null;
@@ -11353,6 +11466,124 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ollama did not answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ai_vision_models: {
+        parameters: {
+            query?: {
+                /** @description Ollama's address to ask; the saved one when left out. */
+                url?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisionModels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_ai_vision_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pull_ai_vision_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A name from GET /hw/ai/vision-models, e.g. qwen3-vl:4b-instruct */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pulling; follow it in GET /hw/ai */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Something else is downloading */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

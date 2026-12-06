@@ -2301,6 +2301,112 @@
         ]
       }
     },
+    "/api/v1/hw/ai/vision-models": {
+      "get": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Vision models MBL can pull into Ollama, with download size, estimated graphics memory and\nwhether each fits this computer's card; installed and loaded models are marked.",
+        "operationId": "ai_vision_models",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Ollama's address to ask; the saved one when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionModels"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/vision-models/{name}": {
+      "delete": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Remove a catalog vision model from Ollama.",
+        "operationId": "remove_ai_vision_model",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {},
+          "502": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hw/ai/vision-models/{name}/pull": {
+      "post": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Pull a vision model from the catalog into Ollama in the background. The first one pulled\nbecomes the scene model.",
+        "operationId": "pull_ai_vision_model",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "A name from GET /hw/ai/vision-models, e.g. qwen3-vl:4b-instruct",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Pulling; follow it in GET /hw/ai"
+          },
+          "403": {},
+          "404": {},
+          "409": {
+            "description": "Something else is downloading"
+          },
+          "503": {
+            "description": "Ollama did not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/hw/capacity": {
       "get": {
         "tags": [
@@ -16453,6 +16559,24 @@
           }
         }
       },
+      "GpuMemory": {
+        "type": "object",
+        "description": "The graphics card a vision model would run on, and its memory.",
+        "required": [
+          "name",
+          "vramBytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vramBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "HailoDeviceInfo": {
         "type": "object",
         "description": "Detected Hailo NPU device details (`/dev/h1x-*` or `/dev/hailo*`).",
@@ -18656,6 +18780,32 @@
           },
           "targetFormat": {
             "type": "string"
+          }
+        }
+      },
+      "LoadedModel": {
+        "type": "object",
+        "description": "A model Ollama has loaded now (`/api/ps`).",
+        "required": [
+          "name",
+          "sizeBytes",
+          "vramBytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memory in use in all.",
+            "minimum": 0
+          },
+          "vramBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of that, on the graphics card; the rest runs on the processor.",
+            "minimum": 0
           }
         }
       },
@@ -27357,6 +27507,114 @@
           }
         }
       },
+      "VisionModel": {
+        "type": "object",
+        "description": "One model in the vision catalog, as it stands on this server.",
+        "required": [
+          "name",
+          "title",
+          "description",
+          "downloadBytes",
+          "vramBytes",
+          "fit",
+          "installed",
+          "selected",
+          "recommended"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "fit": {
+            "$ref": "#/components/schemas/VramFit"
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "In Ollama already."
+          },
+          "loaded": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LoadedModel",
+                "description": "Loaded in Ollama now: the real memory use, and how much is on the graphics card."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean",
+            "description": "The largest model that fits this card with room to spare."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "The model scene sentences use now."
+          },
+          "title": {
+            "type": "string"
+          },
+          "vramBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated graphics memory while it describes a frame.",
+            "minimum": 0
+          }
+        }
+      },
+      "VisionModels": {
+        "type": "object",
+        "required": [
+          "ollamaLocal",
+          "models",
+          "otherLoaded"
+        ],
+        "properties": {
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GpuMemory",
+                "description": "This computer's graphics card, when Ollama runs here and a card with known memory was found."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisionModel"
+            }
+          },
+          "ollamaError": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Ollama could not be asked what it has, if it could not."
+          },
+          "ollamaLocal": {
+            "type": "boolean",
+            "description": "Ollama is on this computer (so the card above is the one it uses)."
+          },
+          "otherLoaded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadedModel"
+            },
+            "description": "Loaded models that are not in the catalog (the assistant's, for example)."
+          }
+        }
+      },
       "VoiceDownload": {
         "type": "object",
         "required": [
@@ -27426,6 +27684,16 @@
             }
           }
         }
+      },
+      "VramFit": {
+        "type": "string",
+        "description": "Will a model run well on a card with `vram` bytes?",
+        "enum": [
+          "fits",
+          "tight",
+          "too-big",
+          "unknown"
+        ]
       },
       "WatchState": {
         "type": "object",

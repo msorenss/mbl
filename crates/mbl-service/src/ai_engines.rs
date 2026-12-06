@@ -147,6 +147,81 @@ pub struct AiEnginesStatus {
     pub last_error: Option<String>,
 }
 
+/// The graphics card a vision model would run on, and its memory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuMemory {
+    pub name: String,
+    pub vram_bytes: u64,
+}
+
+/// The card with the most memory: NVIDIA's own figure first, then Windows' adapters (leaving out
+/// Microsoft's software adapter).
+pub fn gpu_memory(fp: &mbl_hwaccel::HardwareFingerprint) -> Option<GpuMemory> {
+    let nvidia = fp.nvidia_gpus.iter().filter_map(|g| {
+        g.memory_total_mib
+            .map(|mib| GpuMemory { name: g.name.clone(), vram_bytes: mib * 1024 * 1024 })
+    });
+    let dxgi = fp
+        .dxgi_adapters
+        .iter()
+        .filter(|a| a.vendor_id != 0x1414 && a.dedicated_video_memory_bytes > 0)
+        .map(|a| GpuMemory { name: a.name.clone(), vram_bytes: a.dedicated_video_memory_bytes });
+    let best = |it: &mut dyn Iterator<Item = GpuMemory>| it.max_by_key(|g| g.vram_bytes);
+    best(&mut nvidia.into_iter()).or_else(|| best(&mut dxgi.into_iter()))
+}
+
+/// One model in the vision catalog, as it stands on this server.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionModel {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub download_bytes: u64,
+    /// Estimated graphics memory while it describes a frame.
+    pub vram_bytes: u64,
+    pub fit: mbl_ai::ollama::VramFit,
+    /// In Ollama already.
+    pub installed: bool,
+    /// The model scene sentences use now.
+    pub selected: bool,
+    /// The largest model that fits this card with room to spare.
+    pub recommended: bool,
+    /// Loaded in Ollama now: the real memory use, and how much is on the graphics card.
+    pub loaded: Option<mbl_ai::ollama::LoadedModel>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VisionModels {
+    /// This computer's graphics card, when Ollama runs here and a card with known memory was found.
+    pub gpu: Option<GpuMemory>,
+    /// Ollama is on this computer (so the card above is the one it uses).
+    pub ollama_local: bool,
+    /// Why Ollama could not be asked what it has, if it could not.
+    pub ollama_error: Option<String>,
+    pub models: Vec<VisionModel>,
+    /// Loaded models that are not in the catalog (the assistant's, for example).
+    pub other_loaded: Vec<mbl_ai::ollama::LoadedModel>,
+}
+
+/// Which vision model to suggest: the largest that fits with room to spare, or the smallest
+/// when nothing is known about the card.
+fn recommend(models: &mut [VisionModel]) {
+    use mbl_ai::ollama::VramFit;
+    let pick = models.iter().rposition(|m| m.fit == VramFit::Fits).or_else(|| {
+        models
+            .iter()
+            .all(|m| m.fit == VramFit::Unknown)
+            .then(|| models.iter().position(|m| m.name == "qwen3-vl:4b-instruct"))
+            .flatten()
+    });
+    if let Some(i) = pick {
+        models[i].recommended = true;
+    }
+}
+
 #[derive(Clone)]
 pub struct AiEngineService {
     db: Db,
@@ -155,6 +230,8 @@ pub struct AiEngineService {
     last_error: Arc<Mutex<Option<String>>>,
     /// One `apply` at a time.
     applying: Arc<tokio::sync::Mutex<()>>,
+    /// The graphics card with the most memory, found at start.
+    gpu: Option<GpuMemory>,
 }
 
 impl std::fmt::Debug for AiEngineService {
@@ -242,7 +319,7 @@ fn unzip(zip: &Path, dir: &Path, wanted: &[&str]) -> Result<usize> {
 }
 
 impl AiEngineService {
-    pub fn new(db: Db) -> Self {
+    pub fn new(db: Db, gpu: Option<GpuMemory>) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(20))
             .user_agent(concat!("MBL/", env!("CARGO_PKG_VERSION")))
@@ -254,6 +331,7 @@ impl AiEngineService {
             download: Arc::default(),
             last_error: Arc::default(),
             applying: Arc::default(),
+            gpu,
         }
     }
 
@@ -359,6 +437,120 @@ impl AiEngineService {
             None => self.settings().await?.ollama_url,
         };
         mbl_ai::ollama::list_models(&url).await.map_err(Error::Unavailable)
+    }
+
+    /// The vision models MBL offers for Ollama, with what each needs, whether it fits this
+    /// computer's graphics card and what Ollama has installed and loaded.
+    pub async fn vision_models(&self, actor: &Actor, url: Option<&str>) -> Result<VisionModels> {
+        use mbl_ai::ollama;
+        actor.require_admin()?;
+        let settings = self.settings().await?;
+        let url = url.map(str::trim).filter(|u| !u.is_empty()).unwrap_or(&settings.ollama_url);
+        let local = ollama::is_local(url);
+        let gpu = if local { self.gpu.clone() } else { None };
+        let (installed, loaded) =
+            tokio::join!(ollama::list_models(url), ollama::loaded_models(url));
+        let ollama_error = installed.as_ref().err().cloned();
+        let installed: Vec<String> =
+            installed.unwrap_or_default().into_iter().map(|m| m.name).collect();
+        let mut loaded = loaded.unwrap_or_default();
+        let same = |a: &str, b: &str| a == b || a.strip_suffix(":latest") == Some(b);
+        let mut models: Vec<VisionModel> = ollama::VISION_CATALOG
+            .iter()
+            .map(|e| VisionModel {
+                name: e.name.to_owned(),
+                title: e.title.to_owned(),
+                description: e.description.to_owned(),
+                download_bytes: e.download_bytes,
+                vram_bytes: e.vram_bytes,
+                fit: ollama::vram_fit(e.vram_bytes, gpu.as_ref().map(|g| g.vram_bytes)),
+                installed: installed.iter().any(|n| same(n, e.name)),
+                selected: same(&settings.ollama_model, e.name),
+                recommended: false,
+                loaded: loaded.iter().position(|l| same(&l.name, e.name)).map(|i| loaded.remove(i)),
+            })
+            .collect();
+        recommend(&mut models);
+        Ok(VisionModels { gpu, ollama_local: local, ollama_error, models, other_loaded: loaded })
+    }
+
+    /// Pull a catalog model into Ollama in the background; progress is in `status` as the
+    /// download `ollama:<name>`. The first model pulled becomes the scene model.
+    pub async fn pull_vision(&self, actor: &Actor, name: &str) -> Result<()> {
+        actor.require_admin()?;
+        let entry = mbl_ai::ollama::vision_entry(name).ok_or(Error::NotFound)?;
+        let url = self.settings().await?.ollama_url;
+        // Fail now, not in the background, when Ollama is not there.
+        mbl_ai::ollama::list_models(&url).await.map_err(Error::Unavailable)?;
+        {
+            let mut lock = self.download.lock().map_err(|_| Error::Internal("lock".into()))?;
+            if lock.as_ref().is_some_and(|d| !d.finished) {
+                return Err(Error::Conflict("something is already downloading".into()));
+            }
+            *lock = Some(AiDownload {
+                component: format!("ollama:{}", entry.name),
+                total_bytes: Some(entry.download_bytes),
+                ..Default::default()
+            });
+        }
+        let service = self.clone();
+        tokio::spawn(async move {
+            let progress = service.download.clone();
+            let outcome = mbl_ai::ollama::pull(&url, entry.name, move |p| {
+                if let Ok(mut lock) = progress.lock()
+                    && let Some(d) = lock.as_mut()
+                {
+                    d.received_bytes = p.received();
+                    if let Some(t) = p.total() {
+                        d.total_bytes = Some(t);
+                    }
+                }
+            })
+            .await;
+            match &outcome {
+                Ok(()) => {
+                    tracing::info!(target: "mbl::ai", model = entry.name, "vision model pulled into Ollama");
+                    let repo = service.settings_repo();
+                    if repo.get(OLLAMA_MODEL).await.ok().flatten().unwrap_or_default().is_empty() {
+                        let _ = repo.set(OLLAMA_MODEL, entry.name).await;
+                        service.apply().await;
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!(target: "mbl::ai", model = entry.name, error = %e, "Ollama pull failed");
+                }
+            }
+            if let Ok(mut lock) = service.download.lock()
+                && let Some(d) = lock.as_mut()
+            {
+                d.finished = true;
+                d.error = outcome.err();
+            }
+        });
+        Ok(())
+    }
+
+    /// Remove a catalog model from Ollama. When it was the scene model, scene sentences without
+    /// the NPU turn off.
+    pub async fn remove_vision(&self, actor: &Actor, name: &str) -> Result<()> {
+        actor.require_admin()?;
+        let entry = mbl_ai::ollama::vision_entry(name).ok_or(Error::NotFound)?;
+        if self
+            .download
+            .lock()
+            .ok()
+            .and_then(|d| d.clone())
+            .is_some_and(|d| !d.finished && d.component == format!("ollama:{}", entry.name))
+        {
+            return Err(Error::Conflict("the model is downloading".into()));
+        }
+        let settings = self.settings().await?;
+        mbl_ai::ollama::delete(&settings.ollama_url, entry.name).await.map_err(Error::External)?;
+        if settings.ollama_model == entry.name {
+            self.settings_repo().set(OLLAMA_MODEL, "").await?;
+            self.apply().await;
+        }
+        Ok(())
     }
 
     fn ort_dir(base: &Path) -> PathBuf {
@@ -900,5 +1092,64 @@ mod tests {
         let all = dir.path().join("all");
         assert_eq!(unzip(&zip_path, &all, &[]).unwrap(), 3);
         assert!(all.join("Release/whisper-cli.exe").is_file());
+    }
+
+    #[test]
+    fn gpu_memory_prefers_nvidia_then_largest_adapter() {
+        use mbl_hwaccel::{DxgiAdapter, NvidiaGpu};
+        let mut fp = mbl_hwaccel::detect_fingerprint();
+        fp.nvidia_gpus.clear();
+        let adapter = |name: &str, vendor_id, gb: u64| DxgiAdapter {
+            name: name.into(),
+            vendor_id,
+            device_id: 1,
+            dedicated_video_memory_bytes: gb << 30,
+        };
+        fp.dxgi_adapters = vec![
+            adapter("Microsoft Basic Render Driver", 0x1414, 64),
+            adapter("Intel(R) UHD", 0x8086, 1),
+            adapter("AMD Radeon RX 7800 XT", 0x1002, 16),
+        ];
+        assert_eq!(gpu_memory(&fp).map(|g| g.name), Some("AMD Radeon RX 7800 XT".into()));
+        fp.nvidia_gpus = vec![NvidiaGpu {
+            index: 0,
+            name: "NVIDIA GeForce RTX 4060".into(),
+            uuid: None,
+            driver_version: None,
+            memory_total_mib: Some(8188),
+            max_enc_sessions: 8,
+        }];
+        assert_eq!(gpu_memory(&fp).map(|g| g.vram_bytes), Some(8188 << 20));
+        fp.nvidia_gpus.clear();
+        fp.dxgi_adapters.clear();
+        assert_eq!(gpu_memory(&fp), None);
+    }
+
+    #[test]
+    fn recommends_the_largest_model_that_fits() {
+        let catalog = |vram: Option<u64>| {
+            let mut models: Vec<VisionModel> = mbl_ai::ollama::VISION_CATALOG
+                .iter()
+                .map(|e| VisionModel {
+                    name: e.name.into(),
+                    title: e.title.into(),
+                    description: String::new(),
+                    download_bytes: e.download_bytes,
+                    vram_bytes: e.vram_bytes,
+                    fit: mbl_ai::ollama::vram_fit(e.vram_bytes, vram),
+                    installed: false,
+                    selected: false,
+                    recommended: false,
+                    loaded: None,
+                })
+                .collect();
+            recommend(&mut models);
+            models.into_iter().find(|m| m.recommended).map(|m| m.name)
+        };
+        // An RTX 4060 (8 GB): the 7–8B models only just fit, so the 4B ones are suggested.
+        assert_eq!(catalog(Some(8188 << 20)).as_deref(), Some("gemma3:4b"));
+        assert_eq!(catalog(Some(12 << 30)).as_deref(), Some("gemma3:12b"));
+        assert_eq!(catalog(None).as_deref(), Some("qwen3-vl:4b-instruct"));
+        assert_eq!(catalog(Some(2 << 30)), None);
     }
 }

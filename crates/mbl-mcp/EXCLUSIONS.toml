@@ -480,6 +480,18 @@ path = "/api/v1/hw/ai/components/{id}"
 reason = "Removes an installed AI component; an admin does it from the Hardware page."
 
 [[exclusions]]
+path = "/api/v1/hw/ai/vision-models"
+reason = "Hardware page catalog of Ollama vision models with graphics-memory estimates."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/vision-models/{name}/pull"
+reason = "Downloads gigabytes into Ollama; an admin starts it from the Hardware page."
+
+[[exclusions]]
+path = "/api/v1/hw/ai/vision-models/{name}"
+reason = "Removes a vision model from Ollama; an admin does it from the Hardware page."
+
+[[exclusions]]
 path = "/api/v1/hw/models"
 reason = "Hardware page view of the Hailo models; get_hw_report covers the NPU for agents."
 

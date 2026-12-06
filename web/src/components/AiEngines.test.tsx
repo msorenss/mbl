@@ -67,6 +67,52 @@ const status = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const vision = (over: Record<string, unknown> = {}) => ({
+  gpu: { name: "NVIDIA GeForce RTX 4060", vramBytes: 8188 * 1024 ** 2 },
+  ollamaLocal: true,
+  ollamaError: null,
+  models: [
+    {
+      name: "qwen3-vl:4b-instruct",
+      title: "Qwen3-VL 4B",
+      description: "Good sentences at a low cost.",
+      downloadBytes: 3.3e9,
+      vramBytes: 5e9,
+      fit: "fits",
+      installed: false,
+      selected: false,
+      recommended: true,
+      loaded: null,
+    },
+    {
+      name: "qwen2.5vl:7b",
+      title: "Qwen2.5-VL 7B",
+      description: "The older Qwen.",
+      downloadBytes: 6e9,
+      vramBytes: 8e9,
+      fit: "tight",
+      installed: true,
+      selected: true,
+      recommended: false,
+      loaded: { name: "qwen2.5vl:7b", sizeBytes: 8e9, vramBytes: 6e9 },
+    },
+    {
+      name: "gemma3:12b",
+      title: "Gemma 3 12B",
+      description: "Rich descriptions.",
+      downloadBytes: 8.2e9,
+      vramBytes: 11e9,
+      fit: "too-big",
+      installed: false,
+      selected: false,
+      recommended: false,
+      loaded: null,
+    },
+  ],
+  otherLoaded: [{ name: "llama3.2:3b", sizeBytes: 3e9, vramBytes: 2.5e9 }],
+  ...over,
+});
+
 it("shows which engine does each job and saves the Ollama model", async () => {
   vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
     path === "/api/v1/hw/ai/ollama-models"
@@ -77,7 +123,9 @@ it("shows which engine does each job and saves the Ollama model", async () => {
           ],
           response: new Response(),
         }
-      : { data: status(), response: new Response() }) as never);
+      : path === "/api/v1/hw/ai/vision-models"
+        ? { data: vision({ models: [] }), response: new Response() }
+        : { data: status(), response: new Response() }) as never);
   const put = vi
     .spyOn(client, "PUT")
     .mockResolvedValue({ data: status(), response: new Response() } as never);
@@ -101,7 +149,9 @@ it("shows which engine does each job and saves the Ollama model", async () => {
 
 it("installs a component after a confirmation and follows the download", async () => {
   let calls = 0;
-  vi.spyOn(client, "GET").mockImplementation((async () => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) => {
+    if (path === "/api/v1/hw/ai/vision-models")
+      return { data: vision({ models: [], otherLoaded: [] }), response: new Response() };
     calls += 1;
     return {
       data:
@@ -131,4 +181,37 @@ it("installs a component after a confirmation and follows the download", async (
   expect(confirm.mock.calls[0][0]).toContain("Whisper Base (141 MB)");
   expect(post.mock.calls[0][1]).toMatchObject({ params: { path: { id: "whisper-base" } } });
   expect(document.body.textContent).toContain("Downloading 50 %");
+});
+
+it("lists vision models with their graphics memory and pulls one into Ollama", async () => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
+    path === "/api/v1/hw/ai/vision-models"
+      ? { data: vision(), response: new Response() }
+      : { data: status(), response: new Response() }) as never);
+  const post = vi
+    .spyOn(client, "POST")
+    .mockResolvedValue({ response: new Response(null, { status: 202 }) } as never);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  dispose = render(() => createComponent(AiEngines, {}), document.body);
+  for (let i = 0; i < 4; i++) await tick();
+  const list = document.querySelector("[data-testid=vision-models]");
+  const text = list?.textContent ?? "";
+  expect(text).toContain("NVIDIA GeForce RTX 4060 · 8.0 GB graphics memory");
+  const row = (name: string) => list?.querySelector(`[data-model="${name}"]`)?.textContent ?? "";
+  expect(row("qwen3-vl:4b-instruct")).toContain("Recommended");
+  expect(row("qwen3-vl:4b-instruct")).toContain("needs about 4.7 GB graphics memory · Fits");
+  expect(row("qwen2.5vl:7b")).toContain("In use");
+  expect(row("qwen2.5vl:7b")).toContain("Loaded: 7.5 GB, 75 % on the graphics card");
+  expect(row("gemma3:12b")).toContain("Too big: runs partly on the processor");
+  expect(text).toContain("Also loaded: llama3.2:3b (2.3 GB)");
+  const install = list?.querySelector<HTMLButtonElement>(
+    '[data-model="qwen3-vl:4b-instruct"] button',
+  );
+  install?.click();
+  for (let i = 0; i < 4; i++) await tick();
+  expect(confirm.mock.calls[0][0]).toContain("qwen3-vl:4b-instruct");
+  expect(post.mock.calls[0][0]).toBe("/api/v1/hw/ai/vision-models/{name}/pull");
+  expect(post.mock.calls[0][1]).toMatchObject({
+    params: { path: { name: "qwen3-vl:4b-instruct" } },
+  });
 });

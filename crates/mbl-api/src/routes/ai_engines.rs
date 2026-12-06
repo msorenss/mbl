@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use mbl_service::ai_engines::{AiEnginesStatus, UpdateAiSettings};
+use mbl_service::ai_engines::{AiEnginesStatus, UpdateAiSettings, VisionModels};
 
 use crate::error::ApiError;
 use crate::extract::AuthUser;
@@ -17,6 +17,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/hw/ai/ollama-models", get(ai_ollama_models))
         .route("/api/v1/hw/ai/components/{id}/install", post(install_ai_component))
         .route("/api/v1/hw/ai/components/{id}", delete(remove_ai_component))
+        .route("/api/v1/hw/ai/vision-models", get(ai_vision_models))
+        .route("/api/v1/hw/ai/vision-models/{name}/pull", post(pull_ai_vision_model))
+        .route("/api/v1/hw/ai/vision-models/{name}", delete(remove_ai_vision_model))
 }
 
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
@@ -93,5 +96,50 @@ pub(crate) async fn remove_ai_component(
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     state.services.ai_engines.remove(&auth.actor, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Vision models MBL can pull into Ollama, with download size, estimated graphics memory and
+/// whether each fits this computer's card; installed and loaded models are marked.
+#[utoipa::path(get, path = "/api/v1/hw/ai/vision-models", operation_id = "ai_vision_models", tag = "hardware",
+    params(OllamaModelsQuery),
+    responses((status = 200, body = VisionModels), (status = 403)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn ai_vision_models(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<OllamaModelsQuery>,
+) -> Result<Json<VisionModels>, ApiError> {
+    Ok(Json(state.services.ai_engines.vision_models(&auth.actor, query.url.as_deref()).await?))
+}
+
+/// Pull a vision model from the catalog into Ollama in the background. The first one pulled
+/// becomes the scene model.
+#[utoipa::path(post, path = "/api/v1/hw/ai/vision-models/{name}/pull", operation_id = "pull_ai_vision_model", tag = "hardware",
+    params(("name" = String, Path, description = "A name from GET /hw/ai/vision-models, e.g. qwen3-vl:4b-instruct")),
+    responses((status = 202, description = "Pulling; follow it in GET /hw/ai"), (status = 403), (status = 404),
+        (status = 409, description = "Something else is downloading"),
+        (status = 503, description = "Ollama did not answer")),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn pull_ai_vision_model(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state.services.ai_engines.pull_vision(&auth.actor, &name).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Remove a catalog vision model from Ollama.
+#[utoipa::path(delete, path = "/api/v1/hw/ai/vision-models/{name}", operation_id = "remove_ai_vision_model", tag = "hardware",
+    params(("name" = String, Path)),
+    responses((status = 204), (status = 403), (status = 404), (status = 409), (status = 502)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn remove_ai_vision_model(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state.services.ai_engines.remove_vision(&auth.actor, &name).await?;
     Ok(StatusCode::NO_CONTENT)
 }

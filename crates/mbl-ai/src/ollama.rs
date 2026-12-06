@@ -193,6 +193,264 @@ impl SceneDescriber for OllamaVision {
     }
 }
 
+/// A vision model MBL offers to pull into Ollama, with what it needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VisionModelEntry {
+    /// Ollama's name, with the tag (`qwen3-vl:4b-instruct`).
+    pub name: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    /// What `ollama pull` downloads (from ollama.com/library, December 2026).
+    pub download_bytes: u64,
+    /// Graphics memory while describing a frame: the weights, the image encoder and a
+    /// 4096-token context. An estimate; Ollama reports the real figure once it is loaded.
+    pub vram_bytes: u64,
+}
+
+const GB: u64 = 1_000_000_000;
+
+/// Vision models for scene sentences, smallest first. Instruct tags, because thinking tags spend
+/// seconds reasoning before a one-line description.
+pub const VISION_CATALOG: &[VisionModelEntry] = &[
+    VisionModelEntry {
+        name: "qwen3-vl:2b-instruct",
+        title: "Qwen3-VL 2B",
+        description: "Smallest and fastest. Plain sentences; misses details.",
+        download_bytes: 1_900_000_000,
+        vram_bytes: 3_500_000_000,
+    },
+    VisionModelEntry {
+        name: "qwen3-vl:4b-instruct",
+        title: "Qwen3-VL 4B",
+        description: "Good sentences at a low cost. The choice for 6–8 GB cards.",
+        download_bytes: 3_300_000_000,
+        vram_bytes: 5_000_000_000,
+    },
+    VisionModelEntry {
+        name: "gemma3:4b",
+        title: "Gemma 3 4B",
+        description: "Google's small model; good at many languages.",
+        download_bytes: 3_400_000_000,
+        vram_bytes: 5_500_000_000,
+    },
+    VisionModelEntry {
+        name: "qwen2.5vl:7b",
+        title: "Qwen2.5-VL 7B",
+        description: "The older Qwen, well tested with MBL's prompts.",
+        download_bytes: 6_000_000_000,
+        vram_bytes: 8_000_000_000,
+    },
+    VisionModelEntry {
+        name: "qwen3-vl:8b-instruct",
+        title: "Qwen3-VL 8B",
+        description: "Detailed, accurate sentences. Wants a 10–12 GB card.",
+        download_bytes: 6_200_000_000,
+        vram_bytes: 8_200_000_000,
+    },
+    VisionModelEntry {
+        name: "gemma3:12b",
+        title: "Gemma 3 12B",
+        description: "Rich descriptions for 12–16 GB cards.",
+        download_bytes: 8_200_000_000,
+        vram_bytes: 11_000_000_000,
+    },
+    VisionModelEntry {
+        name: "qwen3-vl:30b-a3b-instruct",
+        title: "Qwen3-VL 30B-A3B",
+        description: "Large but quick (only 3B active per word). For 24 GB cards.",
+        download_bytes: 20 * GB,
+        vram_bytes: 22 * GB,
+    },
+];
+
+pub fn vision_entry(name: &str) -> Option<&'static VisionModelEntry> {
+    VISION_CATALOG.iter().find(|e| e.name == name.trim())
+}
+
+/// Will a model run well on a card with `vram` bytes?
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum VramFit {
+    /// Fits with room for the desktop and transcoding.
+    Fits,
+    /// Fits only just: transcoding or other programs may push part of it onto the processor.
+    Tight,
+    /// Ollama runs part of it on the processor: a sentence takes many seconds.
+    TooBig,
+    /// No graphics memory known here (Ollama on another computer, or no card found).
+    Unknown,
+}
+
+/// Room left for the desktop, the transcoder's sessions and Ollama's own buffers.
+const VRAM_HEADROOM: u64 = 1_000_000_000;
+
+pub fn vram_fit(need: u64, vram: Option<u64>) -> VramFit {
+    match vram {
+        None | Some(0) => VramFit::Unknown,
+        Some(have) if need + VRAM_HEADROOM <= have => VramFit::Fits,
+        Some(have) if need <= have => VramFit::Tight,
+        Some(_) => VramFit::TooBig,
+    }
+}
+
+/// Is `url` this computer, so this computer's graphics card is the one Ollama uses?
+pub fn is_local(url: &str) -> bool {
+    reqwest::Url::parse(&native_base(url))
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .is_some_and(|h| {
+            matches!(h.as_str(), "127.0.0.1" | "localhost" | "[::1]" | "::1" | "0.0.0.0")
+        })
+}
+
+/// A model Ollama has loaded now (`/api/ps`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadedModel {
+    pub name: String,
+    /// Memory in use in all.
+    pub size_bytes: u64,
+    /// Of that, on the graphics card; the rest runs on the processor.
+    pub vram_bytes: u64,
+}
+
+#[derive(Deserialize)]
+struct Ps {
+    #[serde(default)]
+    models: Vec<PsModel>,
+}
+
+#[derive(Deserialize)]
+struct PsModel {
+    name: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    size_vram: u64,
+}
+
+/// The models Ollama has in memory now, with how much of each is on the graphics card.
+pub async fn loaded_models(url: &str) -> Result<Vec<LoadedModel>, String> {
+    let base = native_base(url);
+    let ps: Ps = client()
+        .get(format!("{base}/api/ps"))
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| format!("Ollama did not answer at {base}: {}", e.without_url()))?
+        .json()
+        .await
+        .map_err(|_| "Ollama's list of loaded models could not be read".to_owned())?;
+    Ok(ps
+        .models
+        .into_iter()
+        .map(|m| LoadedModel { name: m.name, size_bytes: m.size, vram_bytes: m.size_vram })
+        .collect())
+}
+
+/// Adds up `ollama pull`'s progress lines, which come one layer at a time.
+#[derive(Debug, Default)]
+pub struct PullProgress {
+    layers: Vec<(String, u64, u64)>,
+    pub status: String,
+}
+
+impl PullProgress {
+    /// Take one line; an `error` line ends the pull.
+    pub fn line(&mut self, line: &str) -> Result<(), String> {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) else { return Ok(()) };
+        if let Some(e) = v["error"].as_str() {
+            return Err(e.to_owned());
+        }
+        if let Some(s) = v["status"].as_str() {
+            self.status = s.chars().take(80).collect();
+        }
+        if let (Some(digest), Some(total)) = (v["digest"].as_str(), v["total"].as_u64()) {
+            let done = v["completed"].as_u64().unwrap_or(0).min(total);
+            match self.layers.iter_mut().find(|l| l.0 == digest) {
+                Some(l) => {
+                    l.1 = total;
+                    l.2 = l.2.max(done);
+                }
+                None => self.layers.push((digest.to_owned(), total, done)),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn received(&self) -> u64 {
+        self.layers.iter().map(|l| l.2).sum()
+    }
+
+    pub fn total(&self) -> Option<u64> {
+        let t: u64 = self.layers.iter().map(|l| l.1).sum();
+        (t > 0).then_some(t)
+    }
+
+    pub fn succeeded(&self) -> bool {
+        self.status == "success"
+    }
+}
+
+/// `ollama pull model`, calling `progress` as it goes. No overall time limit (models are
+/// gigabytes), but a pause of two minutes ends it.
+pub async fn pull(
+    url: &str,
+    model: &str,
+    mut progress: impl FnMut(&PullProgress) + Send,
+) -> Result<(), String> {
+    let base = native_base(url);
+    let mut resp = client()
+        .post(format!("{base}/api/pull"))
+        .json(&serde_json::json!({ "model": model, "stream": true }))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| format!("Ollama did not answer at {base}: {}", e.without_url()))?;
+    let mut state = PullProgress::default();
+    let mut pending = String::new();
+    loop {
+        let chunk = tokio::time::timeout(Duration::from_secs(120), resp.chunk())
+            .await
+            .map_err(|_| "The download stalled".to_owned())?
+            .map_err(|e| format!("The download broke off: {}", e.without_url()))?;
+        let Some(chunk) = chunk else { break };
+        pending.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(end) = pending.find('\n') {
+            let line: String = pending.drain(..=end).collect();
+            state.line(&line)?;
+            progress(&state);
+        }
+    }
+    if !pending.trim().is_empty() {
+        state.line(&pending)?;
+        progress(&state);
+    }
+    if state.succeeded() {
+        Ok(())
+    } else {
+        Err("Ollama stopped before the model was complete".into())
+    }
+}
+
+/// `ollama rm model`.
+pub async fn delete(url: &str, model: &str) -> Result<(), String> {
+    let base = native_base(url);
+    let resp = client()
+        .delete(format!("{base}/api/delete"))
+        .json(&serde_json::json!({ "model": model }))
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|e| format!("Ollama did not answer at {base}: {}", e.without_url()))?;
+    if resp.status().is_success() || resp.status() == reqwest::StatusCode::NOT_FOUND {
+        Ok(())
+    } else {
+        Err(format!("Ollama answered {}", resp.status()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +464,42 @@ mod tests {
         assert!(looks_like_vision("gemma3:4b", &[]));
         assert!(looks_like_vision("x", &["clip".into()]));
         assert!(!looks_like_vision("llama3.2:3b", &["llama".into()]));
+    }
+
+    #[test]
+    fn vram_fit_and_catalog() {
+        assert_eq!(vram_fit(5 * GB, Some(8 * GB)), VramFit::Fits);
+        assert_eq!(vram_fit(8 * GB / 10 * 9, Some(8 * GB)), VramFit::Tight);
+        assert_eq!(vram_fit(11 * GB, Some(8 * GB)), VramFit::TooBig);
+        assert_eq!(vram_fit(1, None), VramFit::Unknown);
+        assert!(VISION_CATALOG.windows(2).all(|w| w[0].vram_bytes <= w[1].vram_bytes));
+        assert!(VISION_CATALOG.iter().all(|e| e.vram_bytes > e.download_bytes));
+        assert!(VISION_CATALOG.iter().all(|e| looks_like_vision(e.name, &[])));
+        assert_eq!(vision_entry(" gemma3:4b").map(|e| e.title), Some("Gemma 3 4B"));
+        assert!(is_local("http://127.0.0.1:11434") && is_local("http://localhost:11434/v1"));
+        assert!(!is_local("http://gpu-box:11434"));
+    }
+
+    #[test]
+    fn pull_progress_adds_up_layers() {
+        let mut p = PullProgress::default();
+        for line in [
+            r#"{"status":"pulling manifest"}"#,
+            r#"{"status":"pulling a","digest":"sha256:a","total":1000,"completed":500}"#,
+            r#"{"status":"pulling b","digest":"sha256:b","total":100}"#,
+            r#"{"status":"pulling a","digest":"sha256:a","total":1000,"completed":1000}"#,
+            "not json",
+        ] {
+            p.line(line).unwrap();
+        }
+        assert_eq!((p.received(), p.total()), (1000, Some(1100)));
+        assert!(!p.succeeded());
+        p.line(r#"{"status":"success"}"#).unwrap();
+        assert!(p.succeeded());
+        assert_eq!(
+            p.line(r#"{"error":"pull model manifest: file does not exist"}"#).unwrap_err(),
+            "pull model manifest: file does not exist"
+        );
     }
 
     /// A tiny Ollama on localhost: the frame arrives as an image and the answer comes back.

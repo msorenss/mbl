@@ -239,6 +239,7 @@ impl Services {
         let db_assistant = db.clone();
         let db_missing = db.clone();
         let db_hailo = db.clone();
+        let ai_gpu = ai_engines::gpu_memory(hw.fingerprint());
         let db_plugins = db.clone();
         let plugin_admin = {
             let http: Arc<dyn mbl_plugins::PluginHttp> = Arc::new(plugin_http::PublicPluginHttp);
@@ -295,7 +296,7 @@ impl Services {
             voices: voices::VoiceService::new(db_hailo.clone()),
             hailo_ollama: hailo_ollama::HailoOllamaService::new(db_hailo.clone()),
             linked_servers: linked_servers::LinkedServerService::new(db_hailo.clone()),
-            ai_engines: ai_engines::AiEngineService::new(db_hailo.clone()),
+            ai_engines: ai_engines::AiEngineService::new(db_hailo.clone(), ai_gpu),
             hailo_models: hailo_models::HailoModelService::new(db_hailo),
             metadata,
             plugin_admin: plugin_admin.clone(),
