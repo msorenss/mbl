@@ -21,6 +21,18 @@ linked, so one server's web app can see and control the other's players.
 - While you control one of its players, the companion's comments about what it
   plays pop up on your remote, as for local players.
 - The user menu has **Open <name>**, which opens the linked server's web app.
+- **Home** shows **Continue watching on <name>** for each linked server: what
+  you started there. A card opens the title on that server; **Cast** (when a
+  Chromecast is around) sends it to the Chromecast through this browser. The
+  Chromecast then plays from the other server, which keeps your place there.
+
+### Your own account on a linked server
+
+Home reads the other server with **your** account there, not the link's. On the
+other server, open **Account → Linked MBL servers** and press **Make a token**
+(it can read and start playback, nothing else). On this server, paste it under
+**Account → Linked MBL servers** next to that server's name. Administrators
+without their own token see what the link's token sees.
 
 ## How it works
 
@@ -34,4 +46,9 @@ API: `GET/POST /api/v1/system/linked-servers`,
 `GET /api/v1/linked-servers/{id}/search`,
 `POST /api/v1/linked-servers/{id}/players/{player}/command`,
 `POST /api/v1/linked-servers/{id}/players/{player}/play`,
-`GET /api/v1/linked-servers/{id}/players/{player}/comments`.
+`GET /api/v1/linked-servers/{id}/players/{player}/comments`,
+`GET /api/v1/linked-servers/mine`, `GET /api/v1/linked-servers/continue-watching`,
+`PUT/DELETE /api/v1/linked-servers/{id}/my-token`,
+`POST /api/v1/linked-servers/{id}/cast` and `POST /api/v1/linked-servers/{id}/cast/{session}`
+(progress, or `stop`). On the other server these use the MCP tools
+`get_continue_watching`, `start_cast_stream`, `report_cast_progress` and `stop_cast_stream`.

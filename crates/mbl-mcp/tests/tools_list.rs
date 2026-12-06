@@ -57,7 +57,8 @@ async fn snapshot_tools_list_admin_scope() {
         .map(|t| t.definition)
         .collect();
 
-    // 75 baseline tools plus online discovery, inspection and history, and four plugin tools.
-    assert_eq!(tools.len(), 89);
+    // 75 baseline tools plus online discovery, inspection and history, four plugin tools and
+    // three cast-stream tools for linked servers.
+    assert_eq!(tools.len(), 92);
     insta::assert_json_snapshot!("tools_list_admin", tools);
 }

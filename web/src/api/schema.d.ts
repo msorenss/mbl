@@ -1928,6 +1928,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/linked-servers/{id}/cast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a stream of a linked server's title for a Cast receiver this browser's sender controls.
+         *     The receiver plays from the linked server.
+         */
+        post: operations["start_linked_cast"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}/cast/{session}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report a linked cast stream's position (keeps it open), or end it with `stop`. */
+        post: operations["linked_cast_progress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/linked-servers/{id}/my-token": {
         parameters: {
             query?: never;
@@ -6569,6 +6606,46 @@ export interface components {
              * @description Movies and episodes that have no indexed scenes yet.
              */
             pendingItems: number;
+        };
+        LinkedCastProgress: {
+            /** Format: int64 */
+            positionMs: number;
+            /** @description `playing`, `paused` or `buffering`; with `stop`, the stream ends. */
+            state?: string | null;
+            stop?: boolean;
+        };
+        LinkedCastRequest: {
+            /** Format: int64 */
+            itemId: number;
+            /** @description The receiver's playback profile, as the Cast sender chose it. */
+            profile?: string | null;
+            /** Format: int64 */
+            startMs?: number | null;
+        };
+        /** @description A stream on a linked server for a Cast receiver this server's sender controls. */
+        LinkedCastStream: {
+            /** Format: int32 */
+            burnedSubtitleStreamIndex?: number | null;
+            contentType: string;
+            /** Format: int64 */
+            durationMs: number;
+            sessionId: string;
+            /** Format: int64 */
+            startMs: number;
+            subtitles: components["schemas"]["LinkedCastSubtitle"][];
+            title?: string | null;
+            /** @description Absolute address on the linked server, for the receiver. */
+            url: string;
+        };
+        LinkedCastSubtitle: {
+            format?: string | null;
+            /** Format: int32 */
+            index: number;
+            isDefault: boolean;
+            language?: string | null;
+            title?: string | null;
+            /** @description Absolute address on the linked server. */
+            url: string;
         };
         /** @description "Continue watching" on one linked server. */
         LinkedContinueWatching: {
@@ -13768,6 +13845,85 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LinkedServer"][];
                 };
+            };
+        };
+    };
+    start_linked_cast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedCastRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedCastStream"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    linked_cast_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedCastProgress"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

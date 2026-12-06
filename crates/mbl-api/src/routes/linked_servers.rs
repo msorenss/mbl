@@ -5,8 +5,9 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mbl_service::linked_servers::{
-    AddLinkedServerRequest, LinkedContinueWatching, LinkedItem, LinkedPlayRequest,
-    LinkedPlayerCommand, LinkedServer, LinkedServerView, MyLinkedServer, SetLinkedTokenRequest,
+    AddLinkedServerRequest, LinkedCastProgress, LinkedCastRequest, LinkedCastStream,
+    LinkedContinueWatching, LinkedItem, LinkedPlayRequest, LinkedPlayerCommand, LinkedServer,
+    LinkedServerView, MyLinkedServer, SetLinkedTokenRequest,
 };
 use serde::Deserialize;
 
@@ -22,6 +23,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/linked-servers/names", get(linked_server_names))
         .route("/api/v1/linked-servers/mine", get(my_linked_servers))
         .route("/api/v1/linked-servers/continue-watching", get(linked_continue_watching))
+        .route("/api/v1/linked-servers/{id}/cast", post(start_linked_cast))
+        .route("/api/v1/linked-servers/{id}/cast/{session}", post(linked_cast_progress))
         .route(
             "/api/v1/linked-servers/{id}/my-token",
             axum::routing::put(set_my_linked_token).delete(remove_my_linked_token),
@@ -219,5 +222,37 @@ pub(crate) async fn remove_my_linked_token(
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     state.services.linked_servers.set_own_token(&auth.actor, &id, None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Start a stream of a linked server's title for a Cast receiver this browser's sender controls.
+/// The receiver plays from the linked server.
+#[utoipa::path(post, path = "/api/v1/linked-servers/{id}/cast", tag = "linked-servers",
+    params(("id" = String, Path)),
+    request_body = LinkedCastRequest,
+    responses((status = 200, body = LinkedCastStream), (status = 404), (status = 422), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn start_linked_cast(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<LinkedCastRequest>,
+) -> Result<Json<LinkedCastStream>, ApiError> {
+    Ok(Json(state.services.linked_servers.cast_start(&auth.actor, &id, body).await?))
+}
+
+/// Report a linked cast stream's position (keeps it open), or end it with `stop`.
+#[utoipa::path(post, path = "/api/v1/linked-servers/{id}/cast/{session}", tag = "linked-servers",
+    params(("id" = String, Path), ("session" = String, Path)),
+    request_body = LinkedCastProgress,
+    responses((status = 204), (status = 404), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn linked_cast_progress(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path((id, session)): Path<(String, String)>,
+    Json(body): Json<LinkedCastProgress>,
+) -> Result<StatusCode, ApiError> {
+    state.services.linked_servers.cast_progress(&auth.actor, &id, &session, body).await?;
     Ok(StatusCode::NO_CONTENT)
 }

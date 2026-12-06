@@ -1653,6 +1653,103 @@ expression: tools
     }
   },
   {
+    "name": "start_cast_stream",
+    "description": "Start a stream of a title for a Cast receiver that another MBL server's sender controls (linked servers). Returns the stream's address on this server, its subtitles and length; report progress with report_cast_progress and end it with stop_cast_stream.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "audio_stream_index": {
+          "type": "integer"
+        },
+        "item_id": {
+          "type": "integer"
+        },
+        "profile": {
+          "description": "The receiver's playback profile, e.g. chromecast-gen3 or cast-safe-720",
+          "type": "string"
+        },
+        "start_ms": {
+          "type": "integer"
+        },
+        "subtitle_stream_index": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Start Cast Stream",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "report_cast_progress",
+    "description": "Report where a stream from start_cast_stream is, so it stays open and Continue Watching follows it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "position_ms": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "playing",
+            "paused",
+            "buffering"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "position_ms"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Report Cast Progress",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "stop_cast_stream",
+    "description": "End a stream from start_cast_stream (the caller's own), saving where it stopped.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "position_ms": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Stop Cast Stream",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "list_players",
     "description": "List active players (TV clients, web sessions, Chromecast, DLNA renderers) discoverable on the network.",
     "inputSchema": {

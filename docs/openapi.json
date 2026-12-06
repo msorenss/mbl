@@ -4749,6 +4749,101 @@
         ]
       }
     },
+    "/api/v1/linked-servers/{id}/cast": {
+      "post": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Start a stream of a linked server's title for a Cast receiver this browser's sender controls.\nThe receiver plays from the linked server.",
+        "operationId": "start_linked_cast",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedCastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedCastStream"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/linked-servers/{id}/cast/{session}": {
+      "post": {
+        "tags": [
+          "linked-servers"
+        ],
+        "summary": "Report a linked cast stream's position (keeps it open), or end it with `stop`.",
+        "operationId": "linked_cast_progress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkedCastProgress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/linked-servers/{id}/my-token": {
       "put": {
         "tags": [
@@ -18574,6 +18669,150 @@
             "format": "int64",
             "description": "Movies and episodes that have no indexed scenes yet.",
             "minimum": 0
+          }
+        }
+      },
+      "LinkedCastProgress": {
+        "type": "object",
+        "required": [
+          "positionMs"
+        ],
+        "properties": {
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`playing`, `paused` or `buffering`; with `stop`, the stream ends."
+          },
+          "stop": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LinkedCastRequest": {
+        "type": "object",
+        "required": [
+          "itemId"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The receiver's playback profile, as the Cast sender chose it."
+          },
+          "startMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "LinkedCastStream": {
+        "type": "object",
+        "description": "A stream on a linked server for a Cast receiver this server's sender controls.",
+        "required": [
+          "sessionId",
+          "url",
+          "contentType",
+          "startMs",
+          "durationMs",
+          "subtitles"
+        ],
+        "properties": {
+          "burnedSubtitleStreamIndex": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedCastSubtitle"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Absolute address on the linked server, for the receiver."
+          }
+        }
+      },
+      "LinkedCastSubtitle": {
+        "type": "object",
+        "required": [
+          "index",
+          "url",
+          "isDefault"
+        ],
+        "properties": {
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Absolute address on the linked server."
           }
         }
       },

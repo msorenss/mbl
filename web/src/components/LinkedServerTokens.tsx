@@ -22,7 +22,9 @@ export default function LinkedServerTokens() {
   const make = async () => {
     setError("");
     const res = await client
-      .POST("/api/v1/auth/tokens", { body: { name: "Linked MBL server", scopes: ["read"] } })
+      .POST("/api/v1/auth/tokens", {
+        body: { name: "Linked MBL server", scopes: ["read", "playback"] },
+      })
       .catch(() => undefined);
     if (res?.data) setMade(res.data.token);
     else setError("Could not make a token.");
@@ -88,7 +90,7 @@ export default function LinkedServerTokens() {
       </div>
       <Show when={made()}>
         <p style={{ margin: 0, "font-size": "13px", color: "var(--text-muted)" }}>
-          Copy it now; it is not shown again. It can only read.
+          Copy it now; it is not shown again. It can read and start playback, nothing else.
         </p>
       </Show>
       <Show when={servers().length > 0}>

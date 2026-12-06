@@ -81,6 +81,6 @@ it("saves an own token on a linked server and makes one for the other way", asyn
   expect(document.body.textContent).toContain("Connected");
   [...document.querySelectorAll("button")].find((b) => b.textContent === "Make a token")?.click();
   await tick();
-  expect(post.mock.calls[0][1]).toMatchObject({ body: { scopes: ["read"] } });
+  expect(post.mock.calls[0][1]).toMatchObject({ body: { scopes: ["read", "playback"] } });
   expect(document.querySelector('[data-testid="made-token"]')?.textContent).toBe("mbl_new");
 });

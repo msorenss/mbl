@@ -596,6 +596,14 @@ path = "/api/v1/linked-servers/{id}/my-token"
 reason = "Stores a personal token for another MBL server (a secret)."
 
 [[exclusions]]
+path = "/api/v1/linked-servers/{id}/cast"
+reason = "Starts another server's stream for this browser's Cast receiver; agents use that server's start_cast_stream."
+
+[[exclusions]]
+path = "/api/v1/linked-servers/{id}/cast/{session}"
+reason = "Keeps a Cast receiver's stream on another server open; agents use that server's report_cast_progress."
+
+[[exclusions]]
 path = "/api/v1/players/{id}/comments"
 reason = "Comments for a remote control; agents use read_companion_chat with player_id."
 

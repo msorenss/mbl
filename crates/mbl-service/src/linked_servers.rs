@@ -161,6 +161,55 @@ pub struct LinkedContinueWatching {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedCastRequest {
+    pub item_id: i64,
+    /// The receiver's playback profile, as the Cast sender chose it.
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub start_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedCastSubtitle {
+    pub index: u32,
+    /// Absolute address on the linked server.
+    pub url: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub is_default: bool,
+    pub format: Option<String>,
+}
+
+/// A stream on a linked server for a Cast receiver this server's sender controls.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedCastStream {
+    pub session_id: String,
+    /// Absolute address on the linked server, for the receiver.
+    pub url: String,
+    pub content_type: String,
+    pub start_ms: u64,
+    pub duration_ms: u64,
+    pub title: Option<String>,
+    pub subtitles: Vec<LinkedCastSubtitle>,
+    pub burned_subtitle_stream_index: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedCastProgress {
+    pub position_ms: u64,
+    /// `playing`, `paused` or `buffering`; with `stop`, the stream ends.
+    #[serde(default)]
+    pub state: Option<String>,
+    #[serde(default)]
+    pub stop: bool,
+}
+
 #[derive(Clone)]
 pub struct LinkedServerService {
     db: Db,
@@ -370,6 +419,79 @@ impl LinkedServerService {
         Ok(futures_util::future::join_all(jobs).await)
     }
 
+    /// The token to act with on a linked server: the account's own, else (administrators) the
+    /// link's.
+    async fn acting_token(&self, actor: &Actor, link: &StoredLink) -> Result<String> {
+        let own = self
+            .user_tokens()
+            .await?
+            .get(&actor.user_id.0.to_string())
+            .and_then(|m| m.get(&link.id))
+            .cloned();
+        own.or_else(|| actor.is_admin.then(|| link.token.clone())).ok_or_else(|| {
+            Error::Validation(format!("add your own token on {} under Account first", link.name))
+        })
+    }
+
+    /// Start a stream of one of the linked server's titles for a Cast receiver (M5). The
+    /// receiver plays from the linked server; this server only passes the addresses on.
+    pub async fn cast_start(
+        &self,
+        actor: &Actor,
+        id: &str,
+        req: LinkedCastRequest,
+    ) -> Result<LinkedCastStream> {
+        let link = self.link(actor, id).await?;
+        let token = self.acting_token(actor, &link).await?;
+        let mut args = json!({ "item_id": req.item_id });
+        if let Some(p) = req.profile.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+            args["profile"] = json!(p.chars().take(64).collect::<String>());
+        }
+        if let Some(ms) = req.start_ms {
+            args["start_ms"] = json!(ms);
+        }
+        let v = self.call_as(&link, &token, "start_cast_stream", args).await?;
+        parse_cast_stream(&link.url, &v)
+            .ok_or_else(|| Error::External(format!("{} sent no stream", link.name)))
+    }
+
+    /// Keep a cast stream on a linked server open and its position saved, or end it.
+    pub async fn cast_progress(
+        &self,
+        actor: &Actor,
+        id: &str,
+        session: &str,
+        p: LinkedCastProgress,
+    ) -> Result<()> {
+        let link = self.link(actor, id).await?;
+        let token = self.acting_token(actor, &link).await?;
+        let session = session.chars().take(128).collect::<String>();
+        if p.stop {
+            self.call_as(
+                &link,
+                &token,
+                "stop_cast_stream",
+                json!({ "session_id": session, "position_ms": p.position_ms }),
+            )
+            .await
+            .map(|_| ())
+        } else {
+            let state = match p.state.as_deref() {
+                Some("paused") => "paused",
+                Some("buffering") => "buffering",
+                _ => "playing",
+            };
+            self.call_as(
+                &link,
+                &token,
+                "report_cast_progress",
+                json!({ "session_id": session, "position_ms": p.position_ms, "state": state }),
+            )
+            .await
+            .map(|_| ())
+        }
+    }
+
     /// The linked servers someone may use, without contacting them (for the server menu).
     pub async fn names(&self, actor: &Actor) -> Result<Vec<LinkedServer>> {
         Ok(self.usable(actor).await?.into_iter().map(public).collect())
@@ -513,6 +635,54 @@ impl LinkedServerService {
     }
 }
 
+/// An address from the linked server made absolute, refusing anything that points elsewhere.
+fn on_server(base: &str, path: &str) -> Option<String> {
+    if path.starts_with('/') && !path.starts_with("//") {
+        Some(format!("{base}{path}"))
+    } else if path.starts_with(&format!("{base}/")) {
+        Some(path.to_owned())
+    } else {
+        None
+    }
+}
+
+fn parse_cast_stream(base: &str, v: &Value) -> Option<LinkedCastStream> {
+    let text = |k: &str| v.get(k).and_then(Value::as_str);
+    Some(LinkedCastStream {
+        session_id: text("sessionId")?.to_owned(),
+        url: on_server(base, text("url")?)?,
+        content_type: text("contentType").unwrap_or("application/x-mpegurl").to_owned(),
+        start_ms: v.get("startMs").and_then(Value::as_u64).unwrap_or(0),
+        duration_ms: v.get("durationMs").and_then(Value::as_u64).unwrap_or(0),
+        title: text("title").map(|t| t.chars().take(200).collect()),
+        burned_subtitle_stream_index: v
+            .get("burnedSubtitleStreamIndex")
+            .and_then(Value::as_u64)
+            .and_then(|i| u32::try_from(i).ok()),
+        subtitles: v
+            .get("subtitles")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|s| {
+                        Some(LinkedCastSubtitle {
+                            index: u32::try_from(s.get("index")?.as_u64()?).ok()?,
+                            url: on_server(base, s.get("url")?.as_str()?)?,
+                            language: s.get("language").and_then(Value::as_str).map(str::to_owned),
+                            title: s.get("title").and_then(Value::as_str).map(str::to_owned),
+                            is_default: s
+                                .get("isDefault")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false),
+                            format: s.get("format").and_then(Value::as_str).map(str::to_owned),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    })
+}
+
 fn parse_resume_items(v: &Value) -> Vec<LinkedResumeItem> {
     let int = |item: &Value, k: &str| item.get(k).and_then(Value::as_i64);
     v.get("items")
@@ -651,5 +821,26 @@ mod tests {
             (Some(1), Some(2), Some(600_000))
         );
         assert_eq!((items[1].kind.as_str(), items[1].year), ("movie", Some(2020)));
+    }
+
+    #[test]
+    fn cast_streams_point_only_at_the_linked_server() {
+        let base = "http://pc:8420";
+        let s = parse_cast_stream(base, &json!({
+            "sessionId": "abc", "url": "/api/v1/stream/hls/abc/master.m3u8", "durationMs": 5000,
+            "subtitles": [
+                { "index": 3, "url": "/api/v1/stream/subtitles/1/3.vtt?token=t", "isDefault": true },
+                { "index": 4, "url": "http://evil/x.vtt" }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(s.url, "http://pc:8420/api/v1/stream/hls/abc/master.m3u8");
+        assert_eq!(s.subtitles.len(), 1);
+        assert!(s.subtitles[0].url.starts_with("http://pc:8420/api/v1/stream/subtitles/"));
+        assert!(parse_cast_stream(base, &json!({ "sessionId": "a", "url": "//evil/x" })).is_none());
+        assert!(
+            parse_cast_stream(base, &json!({ "sessionId": "a", "url": "http://pc:8420/ok" }))
+                .is_some()
+        );
     }
 }

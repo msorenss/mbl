@@ -92,8 +92,8 @@ lacks next to the Pi:
   exists: the web player registers as a player and takes commands (`/players/{id}/connect`),
   and the web's **Remote** page controls it. Missing: a remote view in the Android app
   (MBL-Android repository) and a check that it works end to end.
-- **[build] Later:** linked servers M5 ("Continue watching" from linked servers,
-  casting a title from B through A's sender).
+- **[try]** Linked servers M5 between two real servers: "Continue watching" from the other
+  server on Home, and casting its titles to a Chromecast through this browser.
 
 ## 7. Release and quality
 
@@ -114,6 +114,8 @@ lacks next to the Pi:
   and whether each fits the server's card.
 - TV mode: audio and subtitle tracks with the remote (Up/Down while playing) and a Settings
   screen (profile switch with PIN digits, subtitle size, night mode).
+- Linked servers M5: "Continue watching on <server>" on Home (each account's own token there)
+  and casting a linked server's title through this browser's Cast sender.
 
 ## Done since 1.11.0
 
