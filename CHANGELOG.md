@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-07
+
+### Added
+- **Smart collections and playlists.** Tick **Smart (fills itself from rules)** when making a collection or playlist and choose its rules: libraries, kinds (films, shows, episodes), genres to include or leave out, years, a lowest rating, watched or not, added in the last days, words in the title, the order and how many titles. The list fills itself for each viewer, within their profile's age limit, and changes as the library does. A smart list's rules are edited where it is renamed; titles cannot be added to it by hand. `isSmart` and `smartFilter` (JSON of the new `SmartRules` schema) on the collection and playlist endpoints.
+- **Virtual channels from your libraries.** **Create Virtual Channel** now takes libraries and the same rules (without the per-viewer ones), in order or shuffled. Only titles with a file and a known length air, and a show airs its episodes in order. **Refresh** fills a channel again with new titles that match. **Watch Channel** (and ▶ in the guide) starts the title airing now at the channel's place and plays on into the next ones, so the channel moves from title to title like a broadcast. `POST /api/v1/livetv/virtual-channels/{id}/refresh`; the playhead has `currentStartedAt` and `upNext`.
+- **Subtitles made with Whisper.** Administrators find **Make subtitles** on a film's or episode's page: Whisper (the Hailo NPU's model, whisper.cpp or another speech engine from **Hardware → AI without an NPU**) listens only where people speak and writes the text as `<film>.<lang>.whisper.srt` next to the video, added as a subtitle track named *Whisper*. Progress shows while it works; it can be stopped, one title at a time, and engines on the graphics card wait for transcoding. `GET`/`POST`/`DELETE /api/v1/items/{id}/subtitles/generate`.
+- **Online series on Home.** Shows played in WebTV → By series appear as a row on Home with the last season and episode; a card opens that season in WebTV with the episode marked. `GET /api/v1/online/series/recent`, `DELETE /api/v1/online/series/recent/{tmdbId}`.
+- **Region for "Available on".** WebTV's search settings have a region for the streaming services listed for a show (automatic follows the server's age-rating country).
+
+### Changed
+- **Long YouTube playlists are read to the end.** The `youtube-official` plugin (0.2.0) follows YouTube's continuation pages (up to 15 more pages), so episodes after the first 100 in a playlist are found.
+- **Plugins can send `Referer`, `Origin` and `User-Agent` with a stream.** MBL sends them on every request it relays for that stream (playlists, segments and combined video and audio); other headers are ignored.
+- Virtual channels no longer fill missing lengths with 30 minutes, and deleting one also removes it from the guide.
+- A downloaded hearing-impaired subtitle keeps the track name *SDH*; the speech map used to retime subtitles is made again when the video file changes.
+
 ## [1.13.0] - 2026-12-06
 
 ### Added

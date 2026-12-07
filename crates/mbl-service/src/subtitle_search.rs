@@ -14,6 +14,9 @@ use utoipa::ToSchema;
 
 use crate::{ItemService, StreamService};
 
+mod generate;
+pub use generate::{GenerateSubtitlesRequest, GenerationState, SubtitleGeneration};
+
 const KEY_API: &str = "opensubtitles_api_key";
 const KEY_USER: &str = "opensubtitles_username";
 const KEY_PASSWORD: &str = "opensubtitles_password";
@@ -88,10 +91,11 @@ pub struct SubtitleSearchService {
     items: ItemService,
     stream: StreamService,
     base_url: Option<String>,
+    generations: std::sync::Arc<generate::Generations>,
 }
 
 /// `sv`, `en`, `pt-br`: letters and one optional region.
-fn clean_language(raw: &str) -> Result<String> {
+pub(crate) fn clean_language(raw: &str) -> Result<String> {
     let lang = raw.trim().to_ascii_lowercase();
     let ok = match lang.split_once('-') {
         Some((l, r)) => {
@@ -138,7 +142,13 @@ fn subtitle_text(bytes: &[u8]) -> Result<String> {
 
 impl SubtitleSearchService {
     pub fn new(db: Db, stream: StreamService) -> Self {
-        Self { items: ItemService::new(db.clone()), db, stream, base_url: None }
+        Self {
+            items: ItemService::new(db.clone()),
+            db,
+            stream,
+            base_url: None,
+            generations: Default::default(),
+        }
     }
 
     /// Use another OpenSubtitles address (tests).
@@ -337,7 +347,7 @@ impl SubtitleSearchService {
             &self.db,
             part.id,
             &language,
-            req.hearing_impaired,
+            req.hearing_impaired.then_some("SDH"),
             &target_str,
         )
         .await?;

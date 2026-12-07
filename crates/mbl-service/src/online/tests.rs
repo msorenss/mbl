@@ -55,6 +55,8 @@ impl OnlineHttp for FakeHttp {
         let mut reply = self.fetch(url, usize::MAX, false).await?;
         if let Some((from, to)) = range {
             reply.status = 206;
+            // Like a server: a range past the end gives what there is.
+            let to = to.min(reply.body.len().saturating_sub(1));
             reply.body = reply.body.get(from..=to).unwrap_or_default().to_vec();
         }
         if reply.body.len() > limit {
@@ -928,12 +930,26 @@ async fn playing_an_episode_uses_the_provider_stream_after_verification() {
                 provider: "se.example.site".into(),
                 url: "https://site.example.com/si/1x1".into(),
                 stream_url: None,
+                series: Some(mbl_core::online::OnlineSeriesProgress {
+                    tmdb_id: 4242,
+                    title: "Singles Inferno".into(),
+                    poster: Some("https://image.tmdb.org/t/p/w342/p.jpg".into()),
+                    season: 1,
+                    episode: 1,
+                }),
             },
         )
         .await
         .unwrap();
     assert!(!playback.hls);
     assert_eq!(playback.stream_url, "https://cdn.example.com/si-1x1.mp4");
+    // The show is on the viewer's "Online series" row, and can be taken off it.
+    let recent = service.recent_series(&actor).await.unwrap();
+    assert_eq!(recent.len(), 1);
+    assert_eq!((recent[0].tmdb_id, recent[0].season, recent[0].episode), (4242, 1, 1));
+    service.forget_series(&actor, 4242).await.unwrap();
+    assert!(service.recent_series(&actor).await.unwrap().is_empty());
+    assert!(service.forget_series(&actor, 4242).await.is_err());
 }
 
 #[test]
@@ -1087,6 +1103,7 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
                 provider: link.provider.clone(),
                 url: link.url.clone(),
                 stream_url: None,
+                series: None,
             },
         )
         .await
@@ -1338,6 +1355,7 @@ async fn separate_video_and_audio_are_combined_into_hls_segments() {
             page,
             "https://media.example.com/v.mp4",
             "https://media.example.com/a.mp4",
+            &[],
         )
         .await
         .unwrap();
@@ -1412,6 +1430,7 @@ async fn separate_video_and_audio_are_combined_into_hls_segments() {
             page,
             "https://media.example.com/v.mp4",
             "https://media.example.com/a.mp4",
+            &[],
         )
         .await
         .unwrap();
@@ -1427,6 +1446,7 @@ async fn separate_video_and_audio_are_combined_into_hls_segments() {
             page,
             "https://media.example.com/v-start.mp4",
             "https://media.example.com/a.mp4",
+            &[],
         )
         .await
         .unwrap_err();
@@ -1440,7 +1460,64 @@ async fn separate_video_and_audio_are_combined_into_hls_segments() {
             page,
             "https://media.example.com/a-only.mp4",
             "https://media.example.com/a.mp4",
+            &[],
         )
         .await;
     assert!(refused.is_err());
+}
+
+#[test]
+fn only_safe_stream_headers_are_kept() {
+    let raw: std::collections::BTreeMap<String, String> = [
+        ("referer", "https://site.example/watch/1"),
+        ("Origin", "https://site.example"),
+        ("User-Agent", "Mozilla/5.0"),
+        ("Cookie", "session=secret"),
+        ("Authorization", "Bearer x"),
+        ("Referer2", "x"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let mut kept = super::http::stream_headers(&raw);
+    kept.sort();
+    assert_eq!(
+        kept,
+        vec![
+            ("Origin", "https://site.example".to_owned()),
+            ("Referer", "https://site.example/watch/1".to_owned()),
+            ("User-Agent", "Mozilla/5.0".to_owned()),
+        ]
+    );
+    let bad: std::collections::BTreeMap<String, String> =
+        [("Referer".to_owned(), "https://a.example/\r\nX-Evil: 1".to_owned())].into();
+    assert!(super::http::stream_headers(&bad).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugin_headers_go_with_every_relayed_fetch() {
+    let (_dir, service, http, actor) = fixture().await;
+    let (video, audio) = dash_pair();
+    http.set("https://media.example.com/v.mp4", 200, "video/mp4", video);
+    http.set("https://media.example.com/a.mp4", 200, "audio/mp4", audio);
+    let auth = login(&service, &actor, 27).await;
+    let headers = [("Referer", "https://site.example/watch/1".to_owned())];
+    let playback = service
+        .start_combined(
+            &auth,
+            "https://site.example/watch/1",
+            "https://media.example.com/v.mp4",
+            "https://media.example.com/a.mp4",
+            &headers,
+        )
+        .await
+        .unwrap();
+    http.headers.lock().unwrap().clear();
+    service.online_resource(&auth, &playback.id, 1).await.unwrap();
+    let sent = http.headers.lock().unwrap().clone();
+    assert!(
+        sent.iter().any(|(k, v)| k == "Referer" && v == "https://site.example/watch/1"),
+        "{sent:?}"
+    );
+    assert!(sent.iter().any(|(k, _)| k == "Range"), "{sent:?}");
 }

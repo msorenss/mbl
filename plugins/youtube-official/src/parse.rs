@@ -165,6 +165,48 @@ pub fn playlist_owner(data: &Value) -> Option<String> {
     counts.into_iter().filter(|(c, _)| !c.is_empty()).max_by_key(|(_, n)| *n).map(|(c, _)| c)
 }
 
+/// The token for the next page of a long playlist (YouTube shows about 100 videos per page),
+/// from the page data or a `browse` continuation answer.
+pub fn continuation_token(data: &Value) -> Option<String> {
+    find_all(data, "continuationItemRenderer")
+        .into_iter()
+        .find_map(|c| {
+            find_all(c, "continuationCommand")
+                .into_iter()
+                .find_map(|cmd| cmd["token"].as_str())
+                .map(str::to_owned)
+        })
+        .or_else(|| {
+            find_all(data, "nextContinuationData")
+                .into_iter()
+                .find_map(|n| n["continuation"].as_str().map(str::to_owned))
+        })
+}
+
+/// The page's InnerTube client version and API key (`ytcfg`), for continuation requests.
+pub fn innertube(html: &str) -> (Option<String>, Option<String>) {
+    let quoted = |key: &str| {
+        let marker = format!("\"{key}\":\"");
+        let start = html.find(&marker)? + marker.len();
+        let end = html[start..].find('"')?;
+        let value = &html[start..start + end];
+        value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            .then(|| value.to_owned())
+    };
+    (quoted("INNERTUBE_CLIENT_VERSION"), quoted("INNERTUBE_API_KEY"))
+}
+
+/// The body of a `youtubei/v1/browse` request for the next page.
+pub fn continuation_body(token: &str, client_version: &str) -> String {
+    json!({
+        "context": {"client": {"clientName": "WEB", "clientVersion": client_version, "hl": "en"}},
+        "continuation": token,
+    })
+    .to_string()
+}
+
 /// The video a watch page shows.
 pub fn current_video(data: &Value) -> Option<Item> {
     let primary = find_all(data, "videoPrimaryInfoRenderer").into_iter().next()?;
@@ -356,6 +398,31 @@ mod tests {
         let verified = Trust { verified: true, extra: vec![] };
         assert!(verified.allows(&videos[1]));
         assert!(episodes(&videos, &names, Some(2), |v| trust.allows(v)).is_empty());
+    }
+
+    #[test]
+    fn long_playlists_continue_on_further_pages() {
+        let page = json!({"contents": {"playlistVideoListRenderer": {"contents": [
+            {"playlistVideoRenderer": {"videoId": "a1", "title": {"runs": [{"text": "Ep 1"}]}}},
+            {"continuationItemRenderer": {"continuationEndpoint": {
+                "continuationCommand": {"token": "TOKEN-2", "request": "CONTINUATION_REQUEST_TYPE_BROWSE"}}}}
+        ]}}});
+        assert_eq!(continuation_token(&page).as_deref(), Some("TOKEN-2"));
+        let answer = json!({"onResponseReceivedActions": [{"appendContinuationItemsAction": {
+            "continuationItems": [
+                {"playlistVideoRenderer": {"videoId": "a101", "title": {"runs": [{"text": "Ep 101"}]}}}
+            ]}}]});
+        assert_eq!(continuation_token(&answer), None);
+        assert_eq!(videos(&answer)[0].id, "a101");
+        let html = r#"ytcfg.set({"INNERTUBE_API_KEY":"AIzaSyX-1_y","INNERTUBE_CLIENT_VERSION":"2.20261201.00.00"});"#;
+        assert_eq!(
+            innertube(html),
+            (Some("2.20261201.00.00".to_owned()), Some("AIzaSyX-1_y".to_owned()))
+        );
+        assert_eq!(innertube(r#""INNERTUBE_API_KEY":"bad key\"""#).1, None);
+        let body: Value = serde_json::from_str(&continuation_body("T", "2.1")).unwrap();
+        assert_eq!(body["continuation"], "T");
+        assert_eq!(body["context"]["client"]["clientName"], "WEB");
     }
 
     #[test]

@@ -8,7 +8,7 @@ type Hit = components["schemas"]["SubtitleSearchHit"];
 export type DownloadedTrack = components["schemas"]["DownloadedSubtitleTrack"];
 
 /** Languages offered first; any two-letter code works on the server. */
-const LANGUAGES: { code: string; label: string }[] = [
+export const LANGUAGES: { code: string; label: string }[] = [
   { code: "sv", label: "Svenska" },
   { code: "en", label: "English" },
   { code: "no", label: "Norsk" },
@@ -31,7 +31,7 @@ const LANGUAGES: { code: string; label: string }[] = [
 ];
 
 /** The server's error text without its prefix ("validation: …"). */
-function reason(error: unknown, fallback: string): string {
+export function reason(error: unknown, fallback: string): string {
   const text =
     (error as { message?: string; error?: string } | undefined)?.message ??
     (error as { error?: string } | undefined)?.error;

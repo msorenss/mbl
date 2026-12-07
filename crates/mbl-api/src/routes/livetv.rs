@@ -110,6 +110,10 @@ pub fn router() -> Router<AppState> {
             get(get_virtual_channel).delete(delete_virtual_channel),
         )
         .route("/api/v1/livetv/virtual-channels/{id}/playhead", get(get_virtual_playhead))
+        .route(
+            "/api/v1/livetv/virtual-channels/{id}/refresh",
+            axum::routing::post(refresh_virtual_channel),
+        )
 }
 
 // ---------------------------------------------------------------------------
@@ -773,4 +777,27 @@ async fn get_virtual_playhead(
     let now = mbl_core::time::now_ms();
     let playhead = state.services.livetv.get_virtual_playhead(VirtualChannelId(id), now).await?;
     Ok(Json(playhead))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/livetv/virtual-channels/{id}/refresh",
+    params(("id" = i64, Path, description = "Virtual Channel ID")),
+    responses(
+        (status = 200, description = "The channel filled again from its libraries and rules", body = VirtualChannel),
+        (status = 403, description = "Admin required"),
+        (status = 404, description = "Channel not found"),
+        (status = 422, description = "The channel has a fixed list of titles"),
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn refresh_virtual_channel(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<i64>,
+) -> Result<Json<VirtualChannel>, ApiError> {
+    if !auth.actor.is_admin {
+        return Err(ApiError::from(mbl_core::Error::Forbidden));
+    }
+    Ok(Json(state.services.livetv.refresh_virtual_channel(VirtualChannelId(id)).await?))
 }

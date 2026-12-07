@@ -13,4 +13,8 @@ The plugin reads YouTube's public search, playlist and video pages (the data You
 embeds in the HTML; no JavaScript runs). It sends YouTube's "reject all" consent cookie
 and no account data. It only calls `www.youtube.com`.
 
+Long playlists: YouTube's page holds the first 100 videos. From 0.2.0 the plugin asks
+YouTube's own page API (`youtubei/v1/browse`, the request the page itself makes) for the
+continuation pages, up to 15 more, so every episode of a long playlist is found.
+
 Build: `plugins/package.sh youtube-official` (needs the `wasm32-unknown-unknown` target).

@@ -107,6 +107,12 @@ impl ItemFilter {
         }
     }
 
+    /// Every library and age rating, for server-side work such as virtual channels (watch
+    /// state and own ratings join no one).
+    pub fn everything() -> Self {
+        Self { user_id: UserId(0), libraries: None, content_rating_ceiling: None }
+    }
+
     pub fn allows(&self, library: LibraryId) -> bool {
         self.libraries.as_ref().is_none_or(|ids| ids.contains(&library))
     }
@@ -253,7 +259,7 @@ fn push_episode_has_file(qb: &mut QueryBuilder<Sqlite>, item_id: &'static str) {
     .push("))");
 }
 
-fn push_available_series(qb: &mut QueryBuilder<Sqlite>) {
+pub(crate) fn push_available_series(qb: &mut QueryBuilder<Sqlite>) {
     qb.push(" AND (i.kind != 'episode' OR ");
     push_episode_has_file(qb, "i.id");
     qb.push(

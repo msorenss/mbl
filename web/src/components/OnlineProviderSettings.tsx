@@ -2,10 +2,51 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import { useI18n } from "../i18n";
+import { CERTIFICATION_COUNTRIES } from "../utils/certificationCountries";
 import { Button } from "./ui/Button";
 
+/** Regions TMDB (JustWatch) lists streaming services for, after the age-rating countries. */
+const WATCH_REGIONS = [
+  ...CERTIFICATION_COUNTRIES,
+  "KR",
+  "JP",
+  "TW",
+  "HK",
+  "SG",
+  "PH",
+  "TH",
+  "MY",
+  "ID",
+  "IN",
+  "BE",
+  "CH",
+  "PL",
+  "BR",
+  "MX",
+  "AR",
+] as const;
+
+/** Region options with names in the viewer's language; "" is automatic. */
+export function watchRegionOptions(current: string, locale: string) {
+  let names: Intl.DisplayNames | undefined;
+  try {
+    names = new Intl.DisplayNames([locale, "en"], { type: "region" });
+  } catch {
+    names = undefined;
+  }
+  const codes: string[] = [...WATCH_REGIONS];
+  if (current && !codes.includes(current)) codes.push(current);
+  return codes
+    .map((code) => {
+      const name = names?.of(code);
+      return { code, label: name && name !== code ? `${name} (${code})` : code };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
+}
+
 export function OnlineProviderSettings() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [watchRegion, setWatchRegion] = createSignal("");
   const [provider, setProvider] = createSignal("auto");
   const [url, setUrl] = createSignal("");
   /** The Brave key as typed; `"<set>"` means a key is stored (the API never returns it). */
@@ -44,6 +85,9 @@ export function OnlineProviderSettings() {
       );
       setUrl(typeof settings.searxngUrl === "string" ? settings.searxngUrl : "");
       setBraveKey(typeof settings.braveApiKey === "string" ? settings.braveApiKey : "");
+      setWatchRegion(
+        typeof settings.watchRegion === "string" ? settings.watchRegion.toUpperCase() : "",
+      );
     } catch (error) {
       if (!disposed) setMessage(apiErrorMessage(error, t("onlineSearchError")));
     } finally {
@@ -73,6 +117,7 @@ export function OnlineProviderSettings() {
             searchProvider: provider(),
             searxngUrl: url().trim(),
             braveApiKey: braveKey().trim(),
+            watchRegion: watchRegion(),
           },
         },
       });
@@ -145,6 +190,23 @@ export function OnlineProviderSettings() {
             )}
           </p>
         </Show>
+        <label for="online-watch-region">{t("Region for “Available on”")}</label>
+        <select
+          id="online-watch-region"
+          value={watchRegion()}
+          disabled={!config() || busy()}
+          onChange={(e) => setWatchRegion(e.currentTarget.value)}
+        >
+          <option value="">{t("Automatic (the server's age-rating country)")}</option>
+          {watchRegionOptions(watchRegion(), locale()).map((o) => (
+            <option value={o.code}>{o.label}</option>
+          ))}
+        </select>
+        <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
+          {t(
+            "Which country's streaming services are listed for a show. Search again with refresh to see a change.",
+          )}
+        </p>
         <Button type="submit" disabled={!config() || busy()}>
           {t("onlineProviderSave")}
         </Button>

@@ -52,12 +52,6 @@ lacks next to the Pi:
 
 ## 3. WebTV and plugins
 
-- **[build]** YouTube playlist continuation pages in the `youtube-official` plugin
-  (long playlists stop after the first page).
-- **[build]** A field for `watchRegion` in WebDrama's settings (today it is
-  inferred).
-- **[build]** Request headers from plugins (`Referer`) when fetching streams.
-- **[build]** Online series as a row on Home.
 - **[build]** Subtitles from sites (plugin phase P5).
 - **[try]** Cast and away-from-home playback of combined YouTube video and audio.
 - **[build] Later:** ratings as plugins (plugin phase P6; built in today through
@@ -65,16 +59,17 @@ lacks next to the Pi:
 
 ## 4. Library and metadata
 
-- **[build]** Collections and playlists: smart filters (rules that fill a list by themselves).
 - **[build]** IMDb ratings per episode: MDBList's API takes films and shows only, so an
   episode's IMDb rating needs another source (today only an episode NFO's `<ratings>`).
 
 ## 5. Player, subtitles and live TV
 
-- **[build]** Generating subtitles (Whisper).
+- **[try]** Generated subtitles (Whisper) with the real Hailo Whisper model and whisper.cpp
+  on a real film (tested with a stand-in recognizer).
 - **[build]** X-Ray, sleep guard and clips: web flows (recap and scene search
   have them).
-- **[build]** Virtual channels: library choice and real transitions between titles.
+- **[try]** Virtual channels on a TV and a Chromecast: tuning in mid-title and the move to
+  the next title.
 - **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,
   teletext/CEA captions, a quota for the whole archive.
 - **[user]** Live TV/DVR with a real tuner and guide.
@@ -100,6 +95,19 @@ lacks next to the Pi:
 
 - **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
   Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
+
+## Done since 1.13.0
+
+- Smart collections and playlists: rules (libraries, kinds, genres, years, rating, watched,
+  added within, title, order, limit) fill the list for each viewer, within their age limit.
+- Virtual channels from libraries and rules (refresh picks up new titles); only titles with a
+  file and a length air; Watch Channel starts at the channel's place and plays on into the
+  next titles; the guide's ▶ works for virtual channels.
+- Generated subtitles with Whisper (Hailo NPU, whisper.cpp or another `mbl-ai` engine), only
+  where people speak, saved as `<film>.<lang>.whisper.srt` and added as a track.
+- WebTV: continuation pages of long YouTube playlists (`youtube-official` 0.2.0), a region
+  setting for "Available on", plugin `Referer`/`Origin`/`User-Agent` headers on every relayed
+  fetch, and "Online series" on Home.
 
 ## Done since 1.12.0
 

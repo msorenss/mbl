@@ -112,3 +112,80 @@ impl OnlineRepo {
             .collect()
     }
 }
+
+impl OnlineRepo {
+    /// Remember the show and episode a viewer played (one row per show; at most 50 kept).
+    pub async fn note_series(
+        &self,
+        owner: UserId,
+        series: &mbl_core::online::OnlineSeriesProgress,
+    ) -> Result<()> {
+        let now = mbl_core::time::now_ms();
+        sqlx::query(
+            "INSERT INTO online_series_recent (user_id, tmdb_id, title, poster, season, episode, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(user_id, tmdb_id) DO UPDATE SET title = excluded.title, \
+             poster = excluded.poster, season = excluded.season, episode = excluded.episode, \
+             updated_at = excluded.updated_at",
+        )
+        .bind(owner)
+        .bind(series.tmdb_id)
+        .bind(&series.title)
+        .bind(&series.poster)
+        .bind(i64::from(series.season))
+        .bind(i64::from(series.episode))
+        .bind(now)
+        .execute(&self.db.write)
+        .await?;
+        sqlx::query(
+            "DELETE FROM online_series_recent WHERE user_id = ? AND tmdb_id NOT IN \
+             (SELECT tmdb_id FROM online_series_recent WHERE user_id = ? \
+              ORDER BY updated_at DESC LIMIT 50)",
+        )
+        .bind(owner)
+        .bind(owner)
+        .execute(&self.db.write)
+        .await?;
+        Ok(())
+    }
+
+    /// Shows the viewer watched online, latest first.
+    pub async fn recent_series(
+        &self,
+        owner: UserId,
+        limit: u32,
+    ) -> Result<Vec<mbl_core::online::OnlineRecentSeries>> {
+        let rows: Vec<(i64, String, Option<String>, i64, i64, i64)> = sqlx::query_as(
+            "SELECT tmdb_id, title, poster, season, episode, updated_at FROM online_series_recent \
+             WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?",
+        )
+        .bind(owner)
+        .bind(i64::from(limit))
+        .fetch_all(&self.db.read)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(tmdb_id, title, poster, season, episode, updated_at)| {
+                mbl_core::online::OnlineRecentSeries {
+                    tmdb_id,
+                    title,
+                    poster,
+                    season: u32::try_from(season).unwrap_or(1),
+                    episode: u32::try_from(episode).unwrap_or(1),
+                    updated_at,
+                }
+            })
+            .collect())
+    }
+
+    /// Take a show off the viewer's row.
+    pub async fn forget_series(&self, owner: UserId, tmdb_id: i64) -> Result<bool> {
+        let done =
+            sqlx::query("DELETE FROM online_series_recent WHERE user_id = ? AND tmdb_id = ?")
+                .bind(owner)
+                .bind(tmdb_id)
+                .execute(&self.db.write)
+                .await?;
+        Ok(done.rows_affected() > 0)
+    }
+}

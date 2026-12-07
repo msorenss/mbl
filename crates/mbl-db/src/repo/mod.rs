@@ -24,6 +24,7 @@ pub mod password_resets;
 pub mod push;
 pub mod sessions;
 pub mod settings;
+pub mod smart;
 pub mod trakt;
 pub mod users;
 pub mod watch;

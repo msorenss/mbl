@@ -132,6 +132,9 @@ pub struct VirtualChannel {
     pub total_duration_ms: u64,
     #[serde(rename = "createdAt")]
     pub created_at: i64,
+    /// The libraries and rules the channel fills itself from (refresh to pick up new titles).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<crate::smart::SmartRules>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -144,6 +147,10 @@ pub struct CreateVirtualChannelRequest {
     pub item_ids: Vec<ItemId>,
     #[serde(rename = "insertCommercials", default)]
     pub insert_commercials: bool,
+    /// Fill the channel from libraries and rules instead of `itemIds` (films and episodes; shows
+    /// and seasons count as their episodes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<crate::smart::SmartRules>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -166,4 +173,10 @@ pub struct VirtualPlayhead {
     pub next_title: Option<String>,
     #[serde(rename = "calculatedAt")]
     pub calculated_at: i64,
+    /// When the current title started on the channel (ms since the epoch).
+    #[serde(rename = "currentStartedAt", default)]
+    pub current_started_at: i64,
+    /// The titles after the current one, in the order the channel airs them (at most 20).
+    #[serde(rename = "upNext", default)]
+    pub up_next: Vec<VirtualChannelItem>,
 }

@@ -29,6 +29,82 @@ pub(super) trait OnlineHttp: std::fmt::Debug + Send + Sync {
         let _ = headers;
         self.fetch(url, limit, false).await
     }
+
+    /// The first `limit` bytes (a range request, cut off if the server sends more) with extra
+    /// request headers.
+    async fn fetch_prefix_with(
+        &self,
+        url: Url,
+        limit: usize,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        let mut all = headers.to_vec();
+        all.push(("Range", format!("bytes=0-{}", limit.saturating_sub(1))));
+        self.fetch_with(url, limit, &all).await
+    }
+}
+
+/// Request headers a plugin asked for with a stream ([`StreamCandidate::headers`]): only
+/// `Referer`, `Origin` and `User-Agent`, with values of at most 1 KiB and no control characters.
+///
+/// [`StreamCandidate::headers`]: mbl_core::plugin_api::StreamCandidate::headers
+pub(crate) fn stream_headers(
+    raw: &std::collections::BTreeMap<String, String>,
+) -> Vec<(&'static str, String)> {
+    raw.iter()
+        .filter_map(|(name, value)| {
+            let name = match name.to_ascii_lowercase().as_str() {
+                "referer" => "Referer",
+                "origin" => "Origin",
+                "user-agent" => "User-Agent",
+                _ => return None,
+            };
+            let value = value.trim();
+            (!value.is_empty() && value.len() <= 1024 && !value.chars().any(char::is_control))
+                .then(|| (name, value.to_owned()))
+        })
+        .collect()
+}
+
+/// Every fetch through `inner` carries the same extra headers (a plugin's `Referer` for a
+/// site's media servers).
+#[derive(Debug)]
+pub(super) struct WithHeaders {
+    pub inner: std::sync::Arc<dyn OnlineHttp>,
+    pub headers: Vec<(&'static str, String)>,
+}
+
+#[async_trait]
+impl OnlineHttp for WithHeaders {
+    async fn fetch(&self, url: Url, limit: usize, prefix: bool) -> Result<Fetched> {
+        if prefix {
+            self.inner.fetch_prefix_with(url, limit, &self.headers).await
+        } else {
+            self.inner.fetch_with(url, limit, &self.headers).await
+        }
+    }
+
+    async fn fetch_with(
+        &self,
+        url: Url,
+        limit: usize,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        let mut all = self.headers.clone();
+        all.extend(headers.iter().cloned());
+        self.inner.fetch_with(url, limit, &all).await
+    }
+
+    async fn fetch_prefix_with(
+        &self,
+        url: Url,
+        limit: usize,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        let mut all = self.headers.clone();
+        all.extend(headers.iter().cloned());
+        self.inner.fetch_prefix_with(url, limit, &all).await
+    }
 }
 
 #[derive(Debug)]
@@ -124,6 +200,15 @@ impl OnlineHttp for PublicHttp {
         headers: &[(&'static str, String)],
     ) -> Result<Fetched> {
         self.get(url, limit, false, headers).await
+    }
+
+    async fn fetch_prefix_with(
+        &self,
+        url: Url,
+        limit: usize,
+        headers: &[(&'static str, String)],
+    ) -> Result<Fetched> {
+        self.get(url, limit, true, headers).await
     }
 }
 

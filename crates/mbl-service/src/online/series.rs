@@ -505,9 +505,9 @@ impl OnlineService {
     ) -> Result<OnlinePlayback> {
         Self::authorize(&auth.actor)?;
         self.require_enabled().await?;
-        // (stream, separate audio) pairs, best first.
-        let mut candidates: Vec<(String, Option<String>)> =
-            request.stream_url.iter().map(|url| (url.clone(), None)).collect();
+        // (stream, separate audio, request headers), best first.
+        let mut candidates: Vec<Candidate> =
+            request.stream_url.iter().map(|url| (url.clone(), None, Vec::new())).collect();
         let mut restriction = None;
         if request.provider != GENERIC_PROVIDER
             && let Some(admin) = &self.plugin_admin
@@ -532,11 +532,12 @@ impl OnlineService {
                 .await
             {
                 restriction = page.restriction.clone();
-                candidates.extend(page.streams.into_iter().map(|s| (s.url, s.audio_url)).take(3));
+                candidates.extend(page.streams.into_iter().map(candidate).take(3));
             }
         }
         let mut last = Error::Unavailable("No playable source was found for this episode".into());
         if let Some(playback) = self.start_first(auth, &request.url, candidates, &mut last).await {
+            self.note_series(auth, &request).await;
             return Ok(playback);
         }
         let host = Url::parse(&request.url)
@@ -569,15 +570,11 @@ impl OnlineService {
                 {
                     Ok(page) if !page.streams.is_empty() => {
                         restriction = None;
-                        let streams = page
-                            .streams
-                            .into_iter()
-                            .map(|s| (s.url, s.audio_url))
-                            .take(3)
-                            .collect();
+                        let streams = page.streams.into_iter().map(candidate).take(3).collect();
                         if let Some(playback) =
                             self.start_first(auth, &request.url, streams, &mut last).await
                         {
+                            self.note_series(auth, &request).await;
                             return Ok(playback);
                         }
                     }
@@ -589,9 +586,16 @@ impl OnlineService {
             }
         }
         // The page itself, when MBL can read media from it.
-        if let Some(playback) =
-            self.start_first(auth, &request.url, vec![(request.url.clone(), None)], &mut last).await
+        if let Some(playback) = self
+            .start_first(
+                auth,
+                &request.url,
+                vec![(request.url.clone(), None, Vec::new())],
+                &mut last,
+            )
+            .await
         {
+            self.note_series(auth, &request).await;
             return Ok(playback);
         }
         if let Some(why) = restriction {
@@ -602,6 +606,44 @@ impl OnlineService {
         Err(last)
     }
 
+    /// Remember the show for the viewer's "Online series" row (best effort).
+    async fn note_series(&self, auth: &Authenticated, request: &PlayOnlineEpisode) {
+        let Some(series) = &request.series else { return };
+        let poster_ok = series
+            .poster
+            .as_deref()
+            .is_none_or(|p| p.len() <= 512 && (p.starts_with("https://") || p.starts_with('/')));
+        if series.tmdb_id <= 0
+            || series.title.trim().is_empty()
+            || series.title.len() > 300
+            || !poster_ok
+        {
+            return;
+        }
+        if let Err(error) = self.repo.note_series(auth.actor.user_id, series).await {
+            tracing::warn!(target: "mbl::online", %error, "could not remember the online series");
+        }
+    }
+
+    /// Shows the viewer watched in WebTV "By series", latest first.
+    pub async fn recent_series(
+        &self,
+        actor: &Actor,
+    ) -> Result<Vec<mbl_core::online::OnlineRecentSeries>> {
+        Self::authorize(actor)?;
+        self.require_enabled().await?;
+        self.repo.recent_series(actor.user_id, 20).await
+    }
+
+    /// Take a show off the viewer's "Online series" row.
+    pub async fn forget_series(&self, actor: &Actor, tmdb_id: i64) -> Result<()> {
+        Self::authorize(actor)?;
+        if !self.repo.forget_series(actor.user_id, tmdb_id).await? {
+            return Err(Error::NotFound);
+        }
+        Ok(())
+    }
+
     /// Starts the first of `streams` (stream, separate audio) that plays; failures are logged
     /// and the latest kept in `last`. Resume and history follow `page`, not the stream address
     /// (which a site like YouTube signs anew for every visit).
@@ -609,15 +651,15 @@ impl OnlineService {
         &self,
         auth: &Authenticated,
         page: &str,
-        mut streams: Vec<(String, Option<String>)>,
+        mut streams: Vec<Candidate>,
         last: &mut Error,
     ) -> Option<OnlinePlayback> {
         streams.dedup();
-        for (url, audio) in streams {
+        for (url, audio, headers) in streams {
             let combined = audio.is_some();
             let started = match audio {
-                Some(audio) => self.start_combined(auth, page, &url, &audio).await,
-                None => self.start_online_for(auth, &url, Some(page)).await,
+                Some(audio) => self.start_combined(auth, page, &url, &audio, &headers).await,
+                None => self.start_online_for(auth, &url, Some(page), &headers).await,
             };
             match started {
                 Ok(playback) => return Some(playback),
@@ -634,6 +676,14 @@ impl OnlineService {
         }
         None
     }
+}
+
+/// A stream to try: address, separate audio, request headers.
+type Candidate = (String, Option<String>, Vec<(&'static str, String)>);
+
+fn candidate(s: mbl_core::plugin_api::StreamCandidate) -> Candidate {
+    let headers = super::http::stream_headers(&s.headers);
+    (s.url, s.audio_url, headers)
 }
 
 /// MBL's page reader result in the resolver's shape.

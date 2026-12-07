@@ -1664,6 +1664,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/subtitles/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the latest subtitle generation for the title is going. */
+        get: operations["subtitle_generation"];
+        put?: never;
+        /**
+         * Make subtitles from the title's speech with Whisper (admins). Answers at once; the track is
+         *     added when the generation is done.
+         */
+        post: operations["generate_subtitles"];
+        /** Stop the running subtitle generation for the title. */
+        delete: operations["cancel_subtitle_generation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/subtitles/search": {
         parameters: {
             query?: never;
@@ -2374,6 +2396,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/livetv/virtual-channels/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refresh_virtual_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matchmaker/guest": {
         parameters: {
             query?: never;
@@ -2867,6 +2905,40 @@ export interface paths {
          */
         post: operations["play_online_episode"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/series/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shows the viewer watched in WebTV "By series", latest first (the "Online series" row on Home). */
+        get: operations["recent_online_series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/series/recent/{tmdbId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a show off the viewer's "Online series" row. */
+        delete: operations["forget_online_series"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5817,6 +5889,7 @@ export interface components {
             itemIds: components["schemas"]["ItemId"][];
             mode: components["schemas"]["VirtualChannelMode"];
             name: string;
+            rules?: components["schemas"]["SmartRules"] | null;
         };
         CreateWebhookRequest: {
             events: string[];
@@ -6116,6 +6189,12 @@ export interface components {
             /** @description The username or the account's email address. */
             login: string;
         };
+        GenerateSubtitlesRequest: {
+            /** @description The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect. */
+            language: string;
+        };
+        /** @enum {string} */
+        GenerationState: "running" | "done" | "failed" | "cancelled";
         /** @description The graphics card a vision model would run on, and its memory. */
         GpuMemory: {
             name: string;
@@ -7435,6 +7514,19 @@ export interface components {
             /** Format: int32 */
             pages: number;
         };
+        /** @description A show watched online, for the "Online series" row on Home. */
+        OnlineRecentSeries: {
+            /** Format: int32 */
+            episode: number;
+            poster?: string | null;
+            /** Format: int32 */
+            season: number;
+            title: string;
+            /** Format: int64 */
+            tmdbId: number;
+            /** Format: int64 */
+            updatedAt: number;
+        };
         OnlineSearchResponse: {
             indexed: components["schemas"]["OnlineSource"][];
             provider: string;
@@ -7488,6 +7580,17 @@ export interface components {
             tmdbId: number;
             /** Format: int32 */
             year?: number | null;
+        };
+        /** @description A show and the episode last played in WebTV "By series". */
+        OnlineSeriesProgress: {
+            /** Format: int32 */
+            episode: number;
+            poster?: string | null;
+            /** Format: int32 */
+            season: number;
+            title: string;
+            /** Format: int64 */
+            tmdbId: number;
         };
         OnlineSource: {
             availability: components["schemas"]["OnlineAvailability"];
@@ -7664,6 +7767,7 @@ export interface components {
         /** @description Play one episode source. */
         PlayOnlineEpisode: {
             provider: string;
+            series?: components["schemas"]["OnlineSeriesProgress"] | null;
             streamUrl?: string | null;
             url: string;
         };
@@ -8500,6 +8604,82 @@ export interface components {
             /** Format: int64 */
             tmdbId?: number | null;
         };
+        /** @description Rules for a smart list. Every rule that is set must hold; lists in a rule mean "any of". */
+        SmartRules: {
+            /**
+             * Format: int32
+             * @description Added to the library within this many days.
+             * @default null
+             */
+            addedWithinDays: number | null;
+            /**
+             * @description One of these age ratings (`PG-13`, `15`…).
+             * @default []
+             */
+            contentRatings: string[];
+            /**
+             * @description None of these genres.
+             * @default []
+             */
+            excludeGenres: string[];
+            /**
+             * @description At least one of these genres.
+             * @default []
+             */
+            genres: string[];
+            /**
+             * @description Kinds of titles (empty: films and shows).
+             * @default []
+             */
+            kinds: components["schemas"]["MediaKind"][];
+            /**
+             * @description Only these libraries (empty: every library the viewer may see).
+             * @default []
+             */
+            libraryIds: components["schemas"]["LibraryId"][];
+            /**
+             * Format: int32
+             * @description How many titles at most ([`DEFAULT_LIMIT`] when left out, at most [`MAX_LIMIT`]).
+             * @default null
+             */
+            limit: number | null;
+            /**
+             * Format: int64
+             * @description The viewer's own rating (1–10) at least this.
+             * @default null
+             */
+            minMyRating: number | null;
+            /**
+             * Format: double
+             * @description Community rating (0–10) at least this.
+             * @default null
+             */
+            minRating: number | null;
+            /** @default added_desc */
+            sort: components["schemas"]["SmartSort"];
+            /**
+             * @description The title contains this text (case ignored).
+             * @default null
+             */
+            titleContains: string | null;
+            /** @default null */
+            watched: components["schemas"]["WatchedRule"] | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            yearFrom: number | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            yearTo: number | null;
+        };
+        /**
+         * @description The order of a smart list.
+         * @enum {string}
+         */
+        SmartSort: "added_desc" | "title" | "year_desc" | "year_asc" | "rating_desc" | "episode";
         /**
          * @description How the connection to the mail server is protected.
          * @enum {string}
@@ -8595,6 +8775,35 @@ export interface components {
         } | {
             /** @enum {string} */
             delivery: "burnIn";
+        };
+        /** @description How a subtitle generation is going. */
+        SubtitleGeneration: {
+            /**
+             * Format: int32
+             * @description Cues written so far.
+             */
+            cues: number;
+            /** @description The recognizer, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`. */
+            engine: string;
+            error?: string | null;
+            fileName?: string | null;
+            /** Format: int64 */
+            finishedAt?: number | null;
+            itemId: components["schemas"]["ItemId"];
+            language: string;
+            /**
+             * Format: float
+             * @description 0–1, by the place in the film.
+             */
+            progress: number;
+            /** Format: int64 */
+            startedAt: number;
+            state: components["schemas"]["GenerationState"];
+            /**
+             * Format: int32
+             * @description The new track, when done.
+             */
+            streamIndex?: number | null;
         };
         /**
          * @description How a subtitle format can be delivered to the client.
@@ -9042,6 +9251,8 @@ export interface components {
         UpdateCollectionRequest: {
             name: string;
             overview?: string | null;
+            /** @description New rules for a smart collection (JSON of [`SmartRules`]); leave out to keep them. */
+            smartFilter?: string | null;
         };
         UpdateEmailSettings: {
             /** @description Remove every SMTP setting (email stops). */
@@ -9116,6 +9327,8 @@ export interface components {
         UpdatePlaylistRequest: {
             isPublic: boolean;
             name: string;
+            /** @description New rules for a smart playlist (JSON of [`SmartRules`]); leave out to keep them. */
+            smartFilter?: string | null;
         };
         UpdatePluginConfigRequest: {
             enabled: boolean;
@@ -9371,6 +9584,7 @@ export interface components {
             items: components["schemas"]["VirtualChannelItem"][];
             mode: components["schemas"]["VirtualChannelMode"];
             name: string;
+            rules?: components["schemas"]["SmartRules"] | null;
             /** Format: int64 */
             totalDurationMs: number;
         };
@@ -9391,6 +9605,11 @@ export interface components {
             channelId: components["schemas"]["ChannelId"];
             channelName: string;
             currentItemId: components["schemas"]["ItemId"];
+            /**
+             * Format: int64
+             * @description When the current title started on the channel (ms since the epoch).
+             */
+            currentStartedAt?: number;
             currentTitle: string;
             /** Format: double */
             durationSecs: number;
@@ -9398,6 +9617,8 @@ export interface components {
             nextTitle?: string | null;
             /** Format: double */
             offsetSecs: number;
+            /** @description The titles after the current one, in the order the channel airs them (at most 20). */
+            upNext?: components["schemas"]["VirtualChannelItem"][];
         };
         /** @description One model in the vision catalog, as it stands on this server. */
         VisionModel: {
@@ -9461,6 +9682,11 @@ export interface components {
             /** Format: int64 */
             viewOffsetMs: number;
         };
+        /**
+         * @description Whether the viewer has seen a title.
+         * @enum {string}
+         */
+        WatchedRule: "unwatched" | "watched" | "in_progress";
         /** Format: int64 */
         WebhookId: number;
         WebhookRow: {
@@ -13295,6 +13521,136 @@ export interface operations {
             };
         };
     };
+    subtitle_generation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleGeneration"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description None since the server started */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    generate_subtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateSubtitlesRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleGeneration"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another title is being done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a film or episode, or a storage-node file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No Whisper on the server */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_subtitle_generation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     search_subtitles: {
         parameters: {
             query: {
@@ -15240,6 +15596,50 @@ export interface operations {
             };
         };
     };
+    refresh_virtual_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Virtual Channel ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channel filled again from its libraries and rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VirtualChannel"];
+                };
+            };
+            /** @description Admin required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Channel not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The channel has a fixed list of titles */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     guest_view: {
         parameters: {
             query?: never;
@@ -16525,6 +16925,80 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recent_online_series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineRecentSeries"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_online_series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tmdbId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

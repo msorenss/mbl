@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.13.0
+Current release: v1.14.0
 
-This release brings AI without a Hailo NPU: on Windows and other PCs, Ollama vision models (with a graphics-memory check), YOLO through ONNX Runtime with DirectML and whisper.cpp describe scenes, find objects and turn speech into text, and NVENC tone maps HDR without `tonemap_cuda`. The watch companion gets a personality of your choice, custom intervals and richer context, and the scene question can be edited. TV mode picks audio and subtitle tracks with the remote and has a Settings screen; linked servers show "Continue watching" from each other and cast each other's titles; the Android app can remote-control a web player. 1.12.0 brought TV mode, web push and Let's Encrypt through DuckDNS. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+This release adds smart collections and playlists that fill themselves from rules, virtual channels built from your libraries that play from title to title like a broadcast, and subtitles written by Whisper from the film's speech. WebTV reads long YouTube playlists to the end, sends the headers plugins ask for, lets you pick the region for "Available on" and shows your online series on Home. 1.13.0 brought AI without a Hailo NPU on Windows and PCs. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 

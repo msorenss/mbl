@@ -26,6 +26,8 @@ mod plugin {
         method: &'a str,
         url: String,
         headers: BTreeMap<&'a str, &'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        body: Option<String>,
     }
 
     #[derive(Deserialize)]
@@ -86,10 +88,17 @@ mod plugin {
         json!({"error": {"code": code, "message": message.into()}}).to_string()
     }
 
+    /// Pages of a long playlist read after the first (about 100 videos each).
+    const MORE_PAGES: usize = 15;
+
     fn fetch(url: String) -> Result<String, String> {
+        request("GET", url, None)
+    }
+
+    fn request(method: &'static str, url: String, body: Option<String>) -> Result<String, String> {
         // SOCS=CAI is YouTube's "reject all" consent answer, so EU visitors get the page and
         // not the consent form, with nothing personalised.
-        let headers = BTreeMap::from([
+        let mut headers = BTreeMap::from([
             ("Accept-Language", "en"),
             ("Cookie", "SOCS=CAI"),
             (
@@ -97,7 +106,11 @@ mod plugin {
                 "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
             ),
         ]);
-        let answer = unsafe { mbl_http_request(Json(HttpRequest { method: "GET", url, headers })) }
+        if body.is_some() {
+            headers.insert("Content-Type", "application/json");
+        }
+        let answer =
+            unsafe { mbl_http_request(Json(HttpRequest { method, url, headers, body })) }
             .map_err(|e| e.to_string())?
             .0;
         match (answer.ok, answer.error) {
@@ -193,6 +206,43 @@ mod plugin {
         Ok(json!({ "hits": hits }))
     }
 
+    /// Videos on a long playlist's further pages, read with YouTube's `browse` continuation the
+    /// way its own page does. Stops quietly at an error: the first page still counts.
+    fn more_playlist_videos(html: &str, data: &Value, first: &[parse::Item]) -> Vec<parse::Item> {
+        let (version, key) = parse::innertube(html);
+        let version = version.unwrap_or_else(|| "2.20261201.00.00".to_owned());
+        let url = match key {
+            Some(key) => format!("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false&key={key}"),
+            None => "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false".to_owned(),
+        };
+        let mut seen: std::collections::HashSet<String> =
+            first.iter().map(|v| v.id.clone()).collect();
+        let mut out = Vec::new();
+        let mut token = parse::continuation_token(data);
+        for page in 0..MORE_PAGES {
+            let Some(t) = token.take() else { break };
+            let answer = match request("POST", url.clone(), Some(parse::continuation_body(&t, &version))) {
+                Ok(body) => body,
+                Err(e) => {
+                    log("warn", format!("playlist page {} could not be read: {e}", page + 2));
+                    break;
+                }
+            };
+            let Ok(next) = serde_json::from_str::<Value>(&answer) else {
+                log("warn", format!("playlist page {} was not JSON", page + 2));
+                break;
+            };
+            let found: Vec<parse::Item> =
+                parse::videos(&next).into_iter().filter(|v| seen.insert(v.id.clone())).collect();
+            if found.is_empty() {
+                break;
+            }
+            out.extend(found);
+            token = parse::continuation_token(&next);
+        }
+        out
+    }
+
     fn resolve(input: &Value, trust: &Trust) -> Answer {
         let url = input["url"].as_str().unwrap_or("");
         if !url.starts_with("https://www.youtube.com/") {
@@ -207,11 +257,14 @@ mod plugin {
         let html = fetch(url.to_owned()).map_err(|e| ("unavailable", e))?;
         let data = page_data(url, &html)?;
         let playlist = url.contains("/playlist?");
-        let videos = if url.contains("/watch?") {
+        let mut videos = if url.contains("/watch?") {
             parse::current_video(&data).into_iter().collect()
         } else {
             parse::videos(&data)
         };
+        if playlist {
+            videos.extend(more_playlist_videos(&html, &data, &videos));
+        }
         // A playlist found by `search` belongs to a trusted channel; its videos are that
         // channel's own uploads.
         let owner = playlist.then(|| parse::playlist_owner(&data)).flatten();

@@ -17,6 +17,8 @@ pub struct SidecarMeta {
     pub forced: bool,
     pub default: bool,
     pub sdh: bool,
+    /// MBL generated it from the speech (`.whisper.`).
+    pub generated: bool,
 }
 
 /// Discover external sidecar subtitle files sitting alongside `media_path` and build
@@ -61,7 +63,11 @@ pub fn discover_sidecars(media_path: &Path, next_stream_index: u32) -> Vec<Strea
             profile: None,
             level: None,
             language: meta.language,
-            title: meta.sdh.then(|| "SDH".to_owned()),
+            title: if meta.generated {
+                Some("Whisper".to_owned())
+            } else {
+                meta.sdh.then(|| "SDH".to_owned())
+            },
             default: meta.default,
             forced: meta.forced,
             external_path: Some(path_str),
@@ -112,6 +118,8 @@ pub fn parse_sidecar_filename(media_stem: &str, candidate_filename: &str) -> Opt
             "forced" | "force" => meta.forced = true,
             "default" => meta.default = true,
             "sdh" | "cc" | "hi" => meta.sdh = true,
+            // Written by MBL's subtitle generation (`Movie.en.whisper.srt`).
+            "whisper" => meta.generated = true,
             _ if is_language_token(&lower) && meta.language.is_none() => {
                 meta.language = Some(lower);
             }
@@ -152,6 +160,7 @@ mod tests {
                 forced: false,
                 default: false,
                 sdh: false,
+                generated: false,
             }
         );
 
@@ -164,6 +173,7 @@ mod tests {
                 forced: true,
                 default: false,
                 sdh: false,
+                generated: false,
             }
         );
 
@@ -176,6 +186,7 @@ mod tests {
                 forced: false,
                 default: false,
                 sdh: true,
+                generated: false,
             }
         );
 
@@ -188,8 +199,13 @@ mod tests {
                 forced: false,
                 default: true,
                 sdh: false,
+                generated: false,
             }
         );
+
+        let whisper = parse_sidecar_filename("Movie", "Movie.sv.whisper.srt").unwrap();
+        assert_eq!(whisper.language.as_deref(), Some("sv"));
+        assert!(whisper.generated);
 
         assert!(parse_sidecar_filename("Movie", "OtherMovie.en.srt").is_none());
         assert!(parse_sidecar_filename("Movie", "Movie.mkv").is_none());

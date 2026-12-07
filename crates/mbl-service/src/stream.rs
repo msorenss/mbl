@@ -247,6 +247,16 @@ impl StreamService {
         }
     }
 
+    /// Drop cached conversions of an external subtitle track whose file was rewritten.
+    pub async fn forget_subtitle_conversions(&self, part_id: PartId, stream_index: u32) {
+        let cache = self.subtitle_cache_dir().join("subtitles");
+        for ext in ["vtt", "ass", "synced.vtt"] {
+            let _ =
+                tokio::fs::remove_file(cache.join(format!("{}_{stream_index}.{ext}", part_id.0)))
+                    .await;
+        }
+    }
+
     fn subtitle_cache_dir(&self) -> PathBuf {
         self.cache_dir.clone().unwrap_or_else(|| std::env::temp_dir().join("mbl-subtitle-cache"))
     }
@@ -258,6 +268,17 @@ impl StreamService {
     /// the work runs in its own task, so a viewer who gives up waiting does not throw it away;
     /// otherwise dropping the future stops FFmpeg (a background job that gives way to playback).
     pub async fn prepare_subtitles(&self, part_id: PartId, detached: bool) -> Result<usize> {
+        self.prepare_subtitles_and_speech(part_id, detached, false).await
+    }
+
+    /// [`Self::prepare_subtitles`]; with `need_speech` the speech map is made even when the
+    /// part has no text subtitles (for generating subtitles from the speech).
+    async fn prepare_subtitles_and_speech(
+        &self,
+        part_id: PartId,
+        detached: bool,
+        need_speech: bool,
+    ) -> Result<usize> {
         let part = media::part_for_stream(&self.db, part_id).await?.ok_or(Error::NotFound)?;
         let streams = media::streams_for_part(&self.db, part_id).await?;
         let text: Vec<_> = streams
@@ -272,9 +293,9 @@ impl StreamService {
             .collect();
         let cache_dir = self.subtitle_cache_dir();
         let speech_file = speech_map_path(&cache_dir, part_id);
-        let want_speech = !text.is_empty()
+        let want_speech = (need_speech || !text.is_empty())
             && streams.iter().any(|s| s.kind == StreamKind::Audio)
-            && !tokio::fs::try_exists(&speech_file).await.unwrap_or(false);
+            && !cache_is_current(&speech_file, Path::new(&part.path)).await;
         if indices.is_empty() && !want_speech {
             return Ok(0);
         }
@@ -314,12 +335,16 @@ impl StreamService {
     /// with the subtitle extraction (one read of the file) and cached.
     pub async fn speech_map(&self, part_id: PartId) -> Result<Vec<bool>> {
         let file = speech_map_path(&self.subtitle_cache_dir(), part_id);
-        if let Some(map) =
-            tokio::fs::read(&file).await.ok().and_then(|b| mbl_analysis::subsync::unpack_speech(&b))
+        let media = media::part_for_stream(&self.db, part_id).await?.ok_or(Error::NotFound)?;
+        if cache_is_current(&file, Path::new(&media.path)).await
+            && let Some(map) = tokio::fs::read(&file)
+                .await
+                .ok()
+                .and_then(|b| mbl_analysis::subsync::unpack_speech(&b))
         {
             return Ok(map);
         }
-        self.prepare_subtitles(part_id, true).await?;
+        self.prepare_subtitles_and_speech(part_id, true, true).await?;
         tokio::fs::read(&file)
             .await
             .ok()
@@ -426,6 +451,19 @@ impl StreamService {
             "downloaded subtitles moved to the speech"
         );
         Ok(Some(shift))
+    }
+}
+
+/// Whether `cache` exists and is not older than the media file it was made from (a replaced
+/// file, or a reused part id, needs a new one). A media file that cannot be read, such as one
+/// on a storage node, keeps the cache.
+async fn cache_is_current(cache: &Path, media: &Path) -> bool {
+    let Ok(cached) = tokio::fs::metadata(cache).await else { return false };
+    let made = cached.modified().ok();
+    let changed = tokio::fs::metadata(media).await.ok().and_then(|m| m.modified().ok());
+    match (made, changed) {
+        (Some(made), Some(changed)) => made >= changed,
+        _ => true,
     }
 }
 

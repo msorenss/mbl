@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
@@ -21,12 +21,16 @@ export function nextPlayable(season: Season, number: number): Episode | undefine
   return season.episodes.find((e) => e.number > number && playableSource(e));
 }
 
+/** A show to open at once, e.g. from the "Online series" row on Home. */
+export type OpenSeries = { tmdbId: number; title: string; season: number; episode?: number };
+
 /**
  * Series search for WebTV: pick a show on TMDB, then see each episode of a season with the
  * sources web search and installed plugins found. Playing continues with the next episode.
  */
-export function OnlineSeries() {
+export function OnlineSeries(props: { open?: OpenSeries }) {
   const { t } = useI18n();
+  const [lastEpisode, setLastEpisode] = createSignal<number | undefined>(props.open?.episode);
   const [query, setQuery] = createSignal("");
   const [hits, setHits] = createSignal<Hit[]>([]);
   const [season, setSeason] = createSignal<Season | null>(null);
@@ -80,16 +84,49 @@ export function OnlineSeries() {
       setSeason(res.data);
     });
 
+  onMount(() => {
+    const open = props.open;
+    if (!open) return;
+    loadSeason(
+      {
+        tmdbId: open.tmdbId,
+        title: open.title,
+        originalTitle: null,
+        year: null,
+        overview: null,
+        poster: null,
+        originCountry: [],
+      },
+      open.season,
+    );
+  });
+
   const play = (episode: Episode) => {
     const source = playableSource(episode);
     if (source) setPlaying({ episode, source });
   };
 
-  const startEpisode = (source: Source) => async (signal: AbortSignal) => {
+  const startEpisode = (source: Source, episode: Episode) => async (signal: AbortSignal) => {
+    const s = season();
+    const series = s
+      ? {
+          tmdbId: s.tmdbId,
+          title: s.title,
+          poster: s.poster ?? show()?.poster ?? null,
+          season: s.season,
+          episode: episode.number,
+        }
+      : null;
     const res = await client.POST("/api/v1/online/series/play", {
-      body: { provider: source.provider, url: source.url, streamUrl: source.streamUrl ?? null },
+      body: {
+        provider: source.provider,
+        url: source.url,
+        streamUrl: source.streamUrl ?? null,
+        series,
+      },
       signal,
     });
+    if (series) setLastEpisode(series.episode);
     if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
     return res.data;
   };
@@ -270,7 +307,7 @@ export function OnlineSeries() {
                     hasVideo: null,
                     detail: "",
                   }}
-                  start={startEpisode(p().source)}
+                  start={startEpisode(p().source, p().episode)}
                   onClose={() => setPlaying(null)}
                   onEnded={() => {
                     const next = nextPlayable(s(), p().episode.number);
@@ -326,6 +363,9 @@ export function OnlineSeries() {
                       </Show>
                       <Show when={episode.sources.length === 0}>
                         <Badge>{t("Missing")}</Badge>
+                      </Show>
+                      <Show when={lastEpisode() === episode.number}>
+                        <Badge>{t("Last played")}</Badge>
                       </Show>
                     </li>
                   );
