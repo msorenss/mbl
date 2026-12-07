@@ -349,6 +349,25 @@ impl OnlineService {
     }
 
     pub async fn inspect(&self, actor: &Actor, raw_url: &str) -> Result<OnlineSource> {
+        self.inspect_with(actor, raw_url, &[]).await
+    }
+
+    /// The fetcher for a stream that needs extra request headers (or the plain one).
+    fn http_with(&self, headers: &[(&'static str, String)]) -> Arc<dyn OnlineHttp> {
+        if headers.is_empty() {
+            self.http.clone()
+        } else {
+            Arc::new(http::WithHeaders { inner: self.http.clone(), headers: headers.to_vec() })
+        }
+    }
+
+    /// [`Self::inspect`] sending `headers` with every request.
+    async fn inspect_with(
+        &self,
+        actor: &Actor,
+        raw_url: &str,
+        headers: &[(&'static str, String)],
+    ) -> Result<OnlineSource> {
         Self::authorize(actor)?;
         self.require_enabled().await?;
         let url = public_url(raw_url)?;
@@ -360,8 +379,12 @@ impl OnlineService {
         source.checked_at = Some(mbl_core::time::now_ms());
         tracing::info!(target: "mbl::online", url = %url, "starting online source inspection");
         let start = Instant::now();
-        match tokio::time::timeout(Duration::from_secs(18), self.inspect_source(&mut source, url))
-            .await
+        let http = self.http_with(headers);
+        match tokio::time::timeout(
+            Duration::from_secs(18),
+            self.inspect_source(http.as_ref(), &mut source, url),
+        )
+        .await
         {
             Ok(Err(error @ Error::Validation(_))) => return Err(error),
             Ok(Err(error)) => {
@@ -406,8 +429,13 @@ impl OnlineService {
         }
     }
 
-    async fn inspect_source(&self, source: &mut OnlineSource, url: Url) -> Result<()> {
-        let response = self.http.fetch(url, MAX_SAMPLE, true).await?;
+    async fn inspect_source(
+        &self,
+        http: &dyn OnlineHttp,
+        source: &mut OnlineSource,
+        url: Url,
+    ) -> Result<()> {
+        let response = http.fetch(url, MAX_SAMPLE, true).await?;
         if !status(source, &response) {
             return Ok(());
         }
@@ -416,7 +444,7 @@ impl OnlineService {
             source.availability = Availability::ExternalPage;
             source.detail = "Page found. No directly verifiable video source was exposed; open the website to continue.".into();
             if let Some(media) = metadata::extract(source, &response.url, &html) {
-                let media = self.http.fetch(public_url(&media)?, MAX_SAMPLE, true).await?;
+                let media = http.fetch(public_url(&media)?, MAX_SAMPLE, true).await?;
                 return self.check_media(source, media).await;
             }
             if matches!(source.kind.as_str(), "video" | "episode" | "movie")

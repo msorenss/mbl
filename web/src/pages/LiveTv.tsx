@@ -6,6 +6,7 @@ import ChannelEditor from "../components/ChannelEditor";
 import LiveStreamPlayer from "../components/LiveStreamPlayer";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { PluginFeedBrowser } from "../components/PluginFeedBrowser";
+import { rulesJson, type SmartRules, SmartRulesEditor } from "../components/SmartRulesEditor";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
@@ -28,7 +29,7 @@ type PluginManifest = components["schemas"]["PluginManifest"];
 export function LiveTv() {
   const { t } = useI18n();
   const { showToast } = useToast();
-  const { playItem } = usePlayer();
+  const { playItem, playQueue } = usePlayer();
   const { user } = useAuth();
 
   const [activeTab, setActiveTab] = createSignal<"guide" | "tuners" | "recordings" | "virtual">(
@@ -214,6 +215,7 @@ export function LiveTv() {
   const [newVcName, setNewVcName] = createSignal("");
   const [newVcNumber, setNewVcNumber] = createSignal("100");
   const [newVcMode, setNewVcMode] = createSignal<"linear_loop" | "shuffle">("linear_loop");
+  const [newVcRules, setNewVcRules] = createSignal<SmartRules>({});
 
   const [plugins, setPlugins] = createSignal<PluginManifest[]>([]);
   const [pluginModalOpen, setPluginModalOpen] = createSignal(false);
@@ -807,8 +809,17 @@ export function LiveTv() {
           mode: newVcMode(),
           itemIds: [],
           insertCommercials: false,
+          rules: JSON.parse(rulesJson(newVcRules())) as components["schemas"]["SmartRules"],
         },
       });
+      if (result.response.status === 422) {
+        showToast({
+          title: "Nothing to air",
+          message: "No playable titles match these rules.",
+          type: "warning",
+        });
+        return;
+      }
       if (result.error) throw new Error("Request failed");
       showToast({
         title: "Created",
@@ -817,11 +828,70 @@ export function LiveTv() {
       });
       setCreateVcModalOpen(false);
       setNewVcName("");
+      setNewVcRules({});
       loadVirtualAndPlugins();
     } catch {
       showToast({ title: "Error", message: "Failed to create virtual channel", type: "error" });
     }
   };
+
+  /** Fill a rule-based channel again, so new titles in its libraries air too. */
+  const handleRefreshVirtualChannel = async (id: number) => {
+    try {
+      const result = await client.POST("/api/v1/livetv/virtual-channels/{id}/refresh", {
+        params: { path: { id } },
+      });
+      if (result.error) throw new Error("Request failed");
+      showToast({
+        title: "Refreshed",
+        message: `${result.data?.items.length ?? 0} titles on the channel`,
+        type: "success",
+      });
+      loadVirtualAndPlugins();
+    } catch {
+      showToast({ title: "Error", message: "Failed to refresh the channel", type: "error" });
+    }
+  };
+
+  /**
+   * Tune in to a virtual channel: the title airing now from where the channel is, then
+   * the titles after it, so the player moves on by itself like a broadcast.
+   */
+  const watchVirtual = async (channelId: number) => {
+    try {
+      let list = virtualChannels();
+      if (!list.some((vc) => vc.channelId === channelId)) {
+        const res = await client.GET("/api/v1/livetv/virtual-channels");
+        list = res.data ?? [];
+        setVirtualChannels(list);
+      }
+      const vc = list.find((v) => v.channelId === channelId);
+      if (!vc) throw new Error();
+      const res = await client.GET("/api/v1/livetv/virtual-channels/{id}/playhead", {
+        params: { path: { id: vc.id } },
+      });
+      const ph = res.data;
+      if (!ph) throw new Error();
+      playQueue([
+        {
+          itemId: ph.currentItemId,
+          initialStartMs: Math.max(0, Math.floor(ph.offsetSecs * 1000)),
+          title: ph.currentTitle,
+          subtitle: vc.name,
+        },
+        ...(ph.upNext ?? []).map((item) => ({
+          itemId: item.itemId,
+          initialStartMs: 0,
+          title: item.title,
+          subtitle: vc.name,
+        })),
+      ]);
+    } catch {
+      showToast({ title: "Error", message: "The channel could not be played", type: "error" });
+    }
+  };
+  const watchChannel = (chan: { id: number; isVirtual?: boolean }) =>
+    chan.isVirtual ? watchVirtual(chan.id) : handleWatchLive(chan.id);
 
   const handleDeleteVirtualChannel = async (id: number) => {
     if (!confirm(`Delete virtual channel #${id}?`)) return;
@@ -1207,15 +1277,13 @@ export function LiveTv() {
                         <Button
                           variant="ghost"
                           aria-label={`Watch ${chan.name}`}
-                          disabled={chan.isVirtual || chan.canPlay === false}
+                          disabled={!chan.isVirtual && chan.canPlay === false}
                           title={
-                            chan.isVirtual
-                              ? "Virtual channel playback is not available yet."
-                              : chan.canPlay === false
-                                ? "No current programme is available to your profile."
-                                : undefined
+                            !chan.isVirtual && chan.canPlay === false
+                              ? "No current programme is available to your profile."
+                              : undefined
                           }
-                          onClick={() => handleWatchLive(chan.id)}
+                          onClick={() => watchChannel(chan)}
                         >
                           ▶
                         </Button>
@@ -1483,15 +1551,13 @@ export function LiveTv() {
                         <td style={{ padding: "10px 16px", "text-align": "right" }}>
                           <Button
                             variant="ghost"
-                            disabled={ch.isVirtual || ch.canPlay === false}
+                            disabled={!ch.isVirtual && ch.canPlay === false}
                             title={
-                              ch.isVirtual
-                                ? "Virtual channel playback is not available yet."
-                                : ch.canPlay === false
-                                  ? "No current programme is available to your profile."
-                                  : undefined
+                              !ch.isVirtual && ch.canPlay === false
+                                ? "No current programme is available to your profile."
+                                : undefined
                             }
-                            onClick={() => handleWatchLive(ch.id)}
+                            onClick={() => watchChannel(ch)}
                           >
                             Stream
                           </Button>
@@ -1946,6 +2012,19 @@ export function LiveTv() {
                             >
                               {ph()?.currentTitle || "Airing schedule"}
                             </div>
+                            <Show when={ph()?.nextTitle}>
+                              {(next) => (
+                                <div
+                                  style={{
+                                    "font-size": "11px",
+                                    color: "var(--text-muted)",
+                                    "margin-bottom": "6px",
+                                  }}
+                                >
+                                  Next: {next()}
+                                </div>
+                              )}
+                            </Show>
 
                             {/* Progress bar */}
                             <div
@@ -1989,16 +2068,27 @@ export function LiveTv() {
                             "margin-top": "8px",
                           }}
                         >
-                          <Button
-                            variant="danger"
-                            onClick={() => handleDeleteVirtualChannel(vc.id)}
-                          >
-                            Delete
-                          </Button>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            <Button
+                              variant="danger"
+                              onClick={() => handleDeleteVirtualChannel(vc.id)}
+                            >
+                              Delete
+                            </Button>
+                            <Show when={vc.rules}>
+                              <Button
+                                variant="secondary"
+                                title="Pick up new titles that match the channel's rules."
+                                onClick={() => handleRefreshVirtualChannel(vc.id)}
+                              >
+                                Refresh
+                              </Button>
+                            </Show>
+                          </div>
                           <Button
                             variant="primary"
-                            disabled
-                            title="Virtual channel playback is not available yet."
+                            disabled={vc.items.length === 0}
+                            onClick={() => watchVirtual(vc.channelId)}
                           >
                             ▶ Watch Channel
                           </Button>
@@ -2260,15 +2350,13 @@ export function LiveTv() {
                     {(chan) => (
                       <Button
                         variant="secondary"
-                        disabled={chan().isVirtual || chan().canPlay === false}
+                        disabled={!chan().isVirtual && chan().canPlay === false}
                         title={
-                          chan().isVirtual
-                            ? "Virtual channel playback is not available yet."
-                            : chan().canPlay === false
-                              ? "No current programme is available to your profile."
-                              : undefined
+                          !chan().isVirtual && chan().canPlay === false
+                            ? "No current programme is available to your profile."
+                            : undefined
                         }
-                        onClick={() => handleWatchLive(chan().id)}
+                        onClick={() => watchChannel(chan())}
                       >
                         ▶ Watch Live
                       </Button>
@@ -2662,7 +2750,7 @@ export function LiveTv() {
         open={createVcModalOpen()}
         onOpenChange={setCreateVcModalOpen}
         title="Create Virtual 24/7 Channel"
-        description="Create a synthetic continuous linear broadcast channel from library items."
+        description="A channel that airs titles from your libraries around the clock. Pick the libraries and rules; each title runs to the end before the next one starts."
       >
         <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
           <div>
@@ -2751,6 +2839,8 @@ export function LiveTv() {
               <option value="shuffle">Deterministic Shuffle</option>
             </select>
           </div>
+
+          <SmartRulesEditor value={newVcRules()} onChange={setNewVcRules} forChannel />
 
           <div
             style={{

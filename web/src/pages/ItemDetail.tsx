@@ -39,6 +39,7 @@ import { canCast } from "../utils/hostApp";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 
 const SubtitleSearch = lazy(() => import("../components/SubtitleSearch"));
+const SubtitleGenerate = lazy(() => import("../components/SubtitleGenerate"));
 
 type ItemDetailDto = components["schemas"]["ItemDetail"];
 type ItemSummary = components["schemas"]["ItemSummary"];
@@ -115,6 +116,7 @@ export function ItemDetail() {
   const [watchUpdating, setWatchUpdating] = createSignal(false);
   const [subtitlesAvailable] = createResource(subtitleSearchAvailable);
   const [findingSubtitles, setFindingSubtitles] = createSignal(false);
+  const [generatingSubtitles, setGeneratingSubtitles] = createSignal(false);
   // What Play starts on a show or season page.
   const [nextEpisode, setNextEpisode] = createSignal<components["schemas"]["NextEpisode"]>();
 
@@ -611,6 +613,23 @@ export function ItemDetail() {
                 <Button size="md" variant="outline" onClick={() => setFindingSubtitles(true)}>
                   Find subtitles
                 </Button>
+              </Show>
+              <Show
+                when={user()?.isAdmin && (item()?.kind === "movie" || item()?.kind === "episode")}
+              >
+                <Button size="md" variant="outline" onClick={() => setGeneratingSubtitles(true)}>
+                  Make subtitles
+                </Button>
+              </Show>
+              <Show when={generatingSubtitles()}>
+                <Suspense>
+                  <SubtitleGenerate
+                    itemId={itemId()}
+                    title={item()?.title ?? ""}
+                    onClose={() => setGeneratingSubtitles(false)}
+                    onDone={() => void loadData()}
+                  />
+                </Suspense>
               </Show>
               <Show when={findingSubtitles()}>
                 <Suspense>

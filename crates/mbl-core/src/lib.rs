@@ -11,6 +11,7 @@ pub mod online;
 pub mod pagination;
 pub mod plugin_api;
 pub mod plugins;
+pub mod smart;
 pub mod time;
 pub mod worker;
 

@@ -160,6 +160,21 @@ pub async fn update_collection(
     Ok(res.rows_affected() > 0)
 }
 
+/// New rules for a smart collection.
+pub async fn set_collection_smart_filter(
+    db: &Db,
+    id: CollectionId,
+    filter: Option<&str>,
+) -> Result<()> {
+    sqlx::query("UPDATE collections SET smart_filter = ?, updated_at = ? WHERE id = ?")
+        .bind(filter)
+        .bind(now_ms())
+        .bind(id.0)
+        .execute(&db.write)
+        .await?;
+    Ok(())
+}
+
 pub async fn delete_collection(db: &Db, id: CollectionId) -> Result<bool> {
     let res =
         sqlx::query("DELETE FROM collections WHERE id = ?").bind(id.0).execute(&db.write).await?;
@@ -325,6 +340,21 @@ pub async fn update_playlist(db: &Db, id: PlaylistId, name: &str, is_public: boo
             .execute(&db.write)
             .await?;
     Ok(res.rows_affected() > 0)
+}
+
+/// New rules for a smart playlist.
+pub async fn set_playlist_smart_filter(
+    db: &Db,
+    id: PlaylistId,
+    filter: Option<&str>,
+) -> Result<()> {
+    sqlx::query("UPDATE playlists SET smart_filter = ?, updated_at = ? WHERE id = ?")
+        .bind(filter)
+        .bind(now_ms())
+        .bind(id.0)
+        .execute(&db.write)
+        .await?;
+    Ok(())
 }
 
 pub async fn delete_playlist(db: &Db, id: PlaylistId) -> Result<bool> {

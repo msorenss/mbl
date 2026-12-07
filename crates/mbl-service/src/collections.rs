@@ -2,8 +2,10 @@
 
 use mbl_core::{Actor, CollectionId, Error, ItemId, PlaylistId, Result};
 use mbl_db::Db;
+use mbl_db::repo::items::{ItemFilter, visible_ids};
+use mbl_db::repo::m7;
 pub use mbl_db::repo::m7::{CollectionRow, PlaylistRow};
-use mbl_db::repo::{items::visible_ids, m7};
+pub use mbl_db::repo::smart::{SmartRules, SmartSort, WatchedRule};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -22,6 +24,9 @@ pub struct CreateCollectionRequest {
 pub struct UpdateCollectionRequest {
     pub name: String,
     pub overview: Option<String>,
+    /// New rules for a smart collection (JSON of [`SmartRules`]); leave out to keep them.
+    #[serde(default)]
+    pub smart_filter: Option<String>,
 }
 
 /// A new order for the items of a collection or playlist, as the caller sees them.
@@ -76,6 +81,38 @@ pub struct CreatePlaylistRequest {
 pub struct UpdatePlaylistRequest {
     pub name: String,
     pub is_public: bool,
+    /// New rules for a smart playlist (JSON of [`SmartRules`]); leave out to keep them.
+    #[serde(default)]
+    pub smart_filter: Option<String>,
+}
+
+/// Checked rules as stored JSON, or `None` for an ordinary list.
+fn smart_json(is_smart: bool, filter: Option<&str>) -> Result<Option<String>> {
+    if !is_smart {
+        return Ok(None);
+    }
+    let rules = SmartRules::parse(filter.unwrap_or("{}"))?;
+    Ok(Some(rules.to_json()))
+}
+
+/// The titles of a list: its rules for a smart list (for this viewer), otherwise its items.
+async fn list_items(
+    db: &Db,
+    actor: &Actor,
+    smart: Option<&str>,
+    stored: Vec<ItemId>,
+) -> Result<Vec<ItemId>> {
+    match smart {
+        Some(json) => {
+            let rules = SmartRules::parse(json).unwrap_or_default();
+            mbl_db::repo::smart::smart_ids(db, &ItemFilter::for_user(actor), &rules).await
+        }
+        None => visible_ids(db, actor, &stored).await,
+    }
+}
+
+fn not_for_smart() -> Error {
+    Error::Validation("A smart list fills itself; change its rules instead".into())
 }
 
 #[derive(Debug, Clone)]
@@ -94,16 +131,18 @@ impl CollectionService {
         req: CreateCollectionRequest,
     ) -> Result<CollectionRow> {
         actor.require_admin()?;
+        let is_smart = req.is_smart.unwrap_or(false);
+        let filter = smart_json(is_smart, req.smart_filter.as_deref())?;
         let id = m7::create_collection(
             &self.db,
             &req.name,
             req.overview.as_deref(),
-            req.is_smart.unwrap_or(false),
-            req.smart_filter.as_deref(),
+            is_smart,
+            filter.as_deref(),
         )
         .await?;
 
-        m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)
+        self.get_collection(actor, id).await?.ok_or(Error::NotFound)
     }
 
     pub async fn get_collection(
@@ -133,8 +172,16 @@ impl CollectionService {
         req: UpdateCollectionRequest,
     ) -> Result<()> {
         actor.require_admin()?;
+        let current = m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?;
         if !m7::update_collection(&self.db, id, &req.name, req.overview.as_deref()).await? {
             return Err(Error::NotFound);
+        }
+        if let Some(filter) = req.smart_filter.as_deref() {
+            if !current.is_smart {
+                return Err(Error::Validation("This collection is not a smart collection".into()));
+            }
+            let json = smart_json(true, Some(filter))?;
+            m7::set_collection_smart_filter(&self.db, id, json.as_deref()).await?;
         }
         Ok(())
     }
@@ -149,7 +196,9 @@ impl CollectionService {
 
     pub async fn add_item(&self, actor: &Actor, id: CollectionId, item_id: ItemId) -> Result<()> {
         actor.require_admin()?;
-        m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?;
+        if m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?.is_smart {
+            return Err(not_for_smart());
+        }
         require_visible_item(&self.db, actor, item_id).await?;
         m7::add_item_to_collection(&self.db, id, item_id).await
     }
@@ -175,7 +224,9 @@ impl CollectionService {
         req: ReorderItemsRequest,
     ) -> Result<()> {
         actor.require_admin()?;
-        m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?;
+        if m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?.is_smart {
+            return Err(not_for_smart());
+        }
         let ids = m7::get_collection_item_ids(&self.db, id).await?;
         let visible = visible_ids(&self.db, actor, &ids).await?.into_iter().collect();
         let rows: Vec<(ItemId, ItemId)> = ids.iter().map(|i| (*i, *i)).collect();
@@ -184,9 +235,14 @@ impl CollectionService {
     }
 
     pub async fn get_items(&self, actor: &Actor, id: CollectionId) -> Result<Vec<ItemId>> {
-        m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?;
-        let ids = m7::get_collection_item_ids(&self.db, id).await?;
-        visible_ids(&self.db, actor, &ids).await
+        let row = m7::get_collection(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let smart = row.is_smart.then(|| row.smart_filter.clone().unwrap_or_default());
+        let stored = if smart.is_some() {
+            Vec::new()
+        } else {
+            m7::get_collection_item_ids(&self.db, id).await?
+        };
+        list_items(&self.db, actor, smart.as_deref(), stored).await
     }
 }
 
@@ -206,17 +262,19 @@ impl PlaylistService {
         req: CreatePlaylistRequest,
     ) -> Result<PlaylistRow> {
         let user_id = actor.user_id;
+        let is_smart = req.is_smart.unwrap_or(false);
+        let filter = smart_json(is_smart, req.smart_filter.as_deref())?;
         let id = m7::create_playlist(
             &self.db,
             user_id,
             &req.name,
             req.is_public.unwrap_or(false),
-            req.is_smart.unwrap_or(false),
-            req.smart_filter.as_deref(),
+            is_smart,
+            filter.as_deref(),
         )
         .await?;
 
-        m7::get_playlist(&self.db, id).await?.ok_or(Error::NotFound)
+        self.get_playlist(actor, id).await?.ok_or(Error::NotFound)
     }
 
     pub async fn get_playlist(&self, actor: &Actor, id: PlaylistId) -> Result<Option<PlaylistRow>> {
@@ -256,6 +314,13 @@ impl PlaylistService {
         if !m7::update_playlist(&self.db, id, &req.name, req.is_public).await? {
             return Err(Error::NotFound);
         }
+        if let Some(filter) = req.smart_filter.as_deref() {
+            if !pl.is_smart {
+                return Err(Error::Validation("This playlist is not a smart playlist".into()));
+            }
+            let json = smart_json(true, Some(filter))?;
+            m7::set_playlist_smart_filter(&self.db, id, json.as_deref()).await?;
+        }
         Ok(())
     }
 
@@ -275,6 +340,9 @@ impl PlaylistService {
         let pl = m7::get_playlist(&self.db, id).await?.ok_or(Error::NotFound)?;
         if !actor.is_admin && actor.user_id != pl.user_id {
             return Err(Error::Forbidden);
+        }
+        if pl.is_smart {
+            return Err(not_for_smart());
         }
         require_visible_item(&self.db, actor, item_id).await?;
         m7::add_item_to_playlist(&self.db, id, item_id).await
@@ -302,6 +370,9 @@ impl PlaylistService {
         if !actor.is_admin && actor.user_id != pl.user_id {
             return Err(Error::Forbidden);
         }
+        if pl.is_smart {
+            return Err(not_for_smart());
+        }
         let rows = m7::playlist_rows(&self.db, id).await?;
         let ids: Vec<ItemId> = rows.iter().map(|(_, item)| *item).collect();
         let visible = visible_ids(&self.db, actor, &ids).await?.into_iter().collect();
@@ -314,8 +385,13 @@ impl PlaylistService {
         if !pl.is_public && !actor.is_admin && actor.user_id != pl.user_id {
             return Err(Error::Forbidden);
         }
-        let ids = m7::get_playlist_item_ids(&self.db, id).await?;
-        visible_ids(&self.db, actor, &ids).await
+        let smart = pl.is_smart.then(|| pl.smart_filter.clone().unwrap_or_default());
+        let stored = if smart.is_some() {
+            Vec::new()
+        } else {
+            m7::get_playlist_item_ids(&self.db, id).await?
+        };
+        list_items(&self.db, actor, smart.as_deref(), stored).await
     }
 }
 

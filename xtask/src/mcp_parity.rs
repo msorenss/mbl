@@ -210,7 +210,8 @@ pub fn run(root: &Utf8Path) -> anyhow::Result<()> {
             | "/api/v1/livetv/rules/{id}"
             | "/api/v1/livetv/virtual-channels"
             | "/api/v1/livetv/virtual-channels/{id}"
-            | "/api/v1/livetv/virtual-channels/{id}/playhead" => {
+            | "/api/v1/livetv/virtual-channels/{id}/playhead"
+            | "/api/v1/livetv/virtual-channels/{id}/refresh" => {
                 mcp_tool_names.contains("search_guide")
                     && mcp_tool_names.contains("list_recordings")
                     && mcp_tool_names.contains("schedule_recording")

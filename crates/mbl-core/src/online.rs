@@ -175,4 +175,31 @@ pub struct PlayOnlineEpisode {
     pub url: String,
     #[serde(default)]
     pub stream_url: Option<String>,
+    /// The show and episode being played, so it can be continued from Home.
+    #[serde(default)]
+    pub series: Option<OnlineSeriesProgress>,
+}
+
+/// A show and the episode last played in WebTV "By series".
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineSeriesProgress {
+    pub tmdb_id: i64,
+    pub title: String,
+    #[serde(default)]
+    pub poster: Option<String>,
+    pub season: u32,
+    pub episode: u32,
+}
+
+/// A show watched online, for the "Online series" row on Home.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineRecentSeries {
+    pub tmdb_id: i64,
+    pub title: String,
+    pub poster: Option<String>,
+    pub season: u32,
+    pub episode: u32,
+    pub updated_at: i64,
 }

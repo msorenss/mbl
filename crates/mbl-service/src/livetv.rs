@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
 
 use mbl_core::ids::{
-    ChannelId, ProgramId, RecordingId, RecordingRuleId, TunerId, UserId, VirtualChannelId,
+    ChannelId, ItemId, ProgramId, RecordingId, RecordingRuleId, TunerId, UserId, VirtualChannelId,
 };
 use mbl_core::livetv::{
     Channel, CreateTunerRequest, EpgGridChannel, EpgGridResponse, EpgProgram, LiveStreamInfo,
@@ -27,6 +27,7 @@ use mbl_core::plugins::{
     CreateVirtualChannelRequest, VirtualChannel, VirtualChannelItem, VirtualChannelMode,
     VirtualPlayhead,
 };
+use mbl_core::smart::SmartRules;
 use mbl_core::{Error, Result, SessionId};
 use mbl_db::Db;
 use mbl_db::repo::m9::{self, EpgProgramInsert};
@@ -910,6 +911,33 @@ impl LiveTvService {
         req: CreateVirtualChannelRequest,
     ) -> Result<VirtualChannel> {
         let mode_str = req.mode.as_str();
+        if req.name.trim().is_empty() || req.channel_number.trim().is_empty() {
+            return Err(Error::Validation("A virtual channel needs a name and a number".into()));
+        }
+        let rules = req.rules.clone().map(channel_rules).transpose()?;
+        let items = match &rules {
+            Some(rules) => {
+                let items = self.items_from_rules(rules, req.mode, &req.channel_number).await?;
+                if items.is_empty() {
+                    return Err(Error::Validation(
+                        "No playable films or episodes match these choices".into(),
+                    ));
+                }
+                items
+            }
+            None => {
+                let mut items = Vec::new();
+                for item_id in &req.item_ids {
+                    if let Some(item) = self.channel_item(*item_id).await? {
+                        items.push(item);
+                    }
+                }
+                if req.mode == VirtualChannelMode::Shuffle {
+                    shuffle(&mut items, &req.channel_number);
+                }
+                items
+            }
+        };
 
         // Create the backing Channel entity so it appears in guide and playback APIs
         let stream_url = format!("/api/v1/livetv/channels/virtual/{}/stream", req.channel_number);
@@ -926,27 +954,7 @@ impl LiveTvService {
         )
         .await?;
 
-        let mut items = Vec::new();
-        for (i, item_id) in req.item_ids.iter().enumerate() {
-            let item_info = m9::get_item_media_info(&self.db, *item_id).await.unwrap_or(None);
-
-            if let Some((title, duration_ms, path)) = item_info {
-                items.push(VirtualChannelItem {
-                    item_id: *item_id,
-                    title,
-                    duration_ms: duration_ms.unwrap_or(1800 * 1000) as u64,
-                    media_path: path.unwrap_or_else(|| format!("/media/item_{}.mp4", item_id.0)),
-                });
-            } else {
-                items.push(VirtualChannelItem {
-                    item_id: *item_id,
-                    title: format!("Virtual Feature #{}", i + 1),
-                    duration_ms: 1800 * 1000, // 30 mins
-                    media_path: format!("/media/item_{}.mp4", item_id.0),
-                });
-            }
-        }
-
+        let source = rules.as_ref().map(|r| r.to_json());
         let id = m9::create_virtual_channel(
             &self.db,
             channel_id,
@@ -954,10 +962,74 @@ impl LiveTvService {
             mode_str,
             &items,
             req.insert_commercials,
+            source.as_deref(),
         )
         .await?;
 
         self.get_virtual_channel(id).await
+    }
+
+    /// Fill a channel that has rules again from its libraries (new titles join, removed ones
+    /// leave). The playhead follows from the new total length.
+    pub async fn refresh_virtual_channel(&self, id: VirtualChannelId) -> Result<VirtualChannel> {
+        let vc = self.get_virtual_channel(id).await?;
+        let Some(rules) = vc.rules.clone() else {
+            return Err(Error::Validation(
+                "This channel has a fixed list of titles; only channels made from a library can \
+                 be refreshed"
+                    .into(),
+            ));
+        };
+        let channel = self.get_channel(vc.channel_id).await?;
+        let items = self.items_from_rules(&rules, vc.mode, &channel.channel_number).await?;
+        m9::set_virtual_channel_items(&self.db, id, &items).await?;
+        self.get_virtual_channel(id).await
+    }
+
+    /// One title as a channel item, with its real length; `None` for a title without a playable
+    /// file or a known length.
+    async fn channel_item(&self, item_id: ItemId) -> Result<Option<VirtualChannelItem>> {
+        let Some((title, duration_ms, path)) = m9::get_item_media_info(&self.db, item_id).await?
+        else {
+            return Ok(None);
+        };
+        let (Some(duration_ms), Some(path)) = (duration_ms.filter(|d| *d > 0), path) else {
+            return Ok(None);
+        };
+        Ok(Some(VirtualChannelItem {
+            item_id,
+            title,
+            duration_ms: duration_ms as u64,
+            media_path: path,
+        }))
+    }
+
+    /// The films and episodes `rules` find, in the rules' order (shuffled for `shuffle`).
+    async fn items_from_rules(
+        &self,
+        rules: &SmartRules,
+        mode: VirtualChannelMode,
+        seed: &str,
+    ) -> Result<Vec<VirtualChannelItem>> {
+        let filter = mbl_db::repo::items::ItemFilter::everything();
+        let ids = mbl_db::repo::smart::smart_ids(&self.db, &filter, rules).await?;
+        let mut items = Vec::new();
+        for id in ids {
+            // A show or season airs as its episodes, in order.
+            let episodes = m9::airable_items(&self.db, id).await?;
+            for episode in episodes {
+                if items.len() >= MAX_CHANNEL_ITEMS {
+                    break;
+                }
+                if let Some(item) = self.channel_item(episode).await? {
+                    items.push(item);
+                }
+            }
+        }
+        if mode == VirtualChannelMode::Shuffle {
+            shuffle(&mut items, seed);
+        }
+        Ok(items)
     }
 
     pub async fn list_virtual_channels(&self) -> Result<Vec<VirtualChannel>> {
@@ -971,6 +1043,12 @@ impl LiveTvService {
     }
 
     pub async fn delete_virtual_channel(&self, id: VirtualChannelId) -> Result<bool> {
+        // The guide channel goes too (it cascades to the virtual channel).
+        if let Ok(vc) = self.get_virtual_channel(id).await {
+            let removed = m9::delete_virtual_channel(&self.db, id).await?;
+            let _ = m9::delete_channel(&self.db, vc.channel_id).await;
+            return Ok(removed);
+        }
         m9::delete_virtual_channel(&self.db, id).await
     }
 
@@ -999,6 +1077,8 @@ impl LiveTvService {
                 let offset_secs = ((loop_offset_ms - acc) as f64) / 1000.0;
                 let duration_secs = (item.duration_ms as f64) / 1000.0;
                 let next_title = vc.items.get(idx + 1).map(|n| n.title.clone());
+                let up_next = up_next(&vc.items, idx);
+                let offset_ms = (loop_offset_ms - acc) as i64;
 
                 return Ok(VirtualPlayhead {
                     channel_id: vc.channel_id,
@@ -1010,6 +1090,8 @@ impl LiveTvService {
                     duration_secs,
                     next_title,
                     calculated_at: now_ms,
+                    current_started_at: now_ms - offset_ms,
+                    up_next,
                 });
             }
             acc += item.duration_ms;
@@ -1027,6 +1109,8 @@ impl LiveTvService {
             duration_secs: (first.duration_ms as f64) / 1000.0,
             next_title: vc.items.get(1).map(|n| n.title.clone()),
             calculated_at: now_ms,
+            current_started_at: now_ms,
+            up_next: up_next(&vc.items, 0),
         })
     }
 
@@ -1524,6 +1608,58 @@ fn row_to_recording_rule(r: m9::RecordingRuleRow) -> RecordingRule {
     }
 }
 
+/// Most titles one virtual channel airs.
+const MAX_CHANNEL_ITEMS: usize = 2_000;
+
+/// Rules for a channel: films and episodes (shows and seasons become their episodes), at most
+/// the largest smart list.
+fn channel_rules(mut rules: SmartRules) -> Result<SmartRules> {
+    use mbl_core::MediaKind;
+    if rules.kinds.is_empty() {
+        rules.kinds = vec![MediaKind::Movie, MediaKind::Show];
+    }
+    if rules.kinds.iter().any(|k| {
+        !matches!(k, MediaKind::Movie | MediaKind::Show | MediaKind::Season | MediaKind::Episode)
+    }) {
+        return Err(Error::Validation("Virtual channels air films and episodes".into()));
+    }
+    if rules.limit.is_none() {
+        rules.limit = Some(mbl_core::smart::MAX_LIMIT);
+    }
+    // Watch state and own ratings belong to a viewer; a channel is the same for everyone.
+    rules.watched = None;
+    rules.min_my_rating = None;
+    rules.validated()
+}
+
+/// The (at most 20) titles after `idx`, wrapping round to the start.
+fn up_next(items: &[VirtualChannelItem], idx: usize) -> Vec<VirtualChannelItem> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    (1..=items.len().min(20)).map(|n| items[(idx + n) % items.len()].clone()).collect()
+}
+
+/// The same order every time for the same seed (the channel number), so a refreshed channel
+/// keeps a stable schedule.
+fn shuffle(items: &mut [VirtualChannelItem], seed: &str) {
+    let mut state = seed.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    let mut next = || {
+        // SplitMix64
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    };
+    for i in (1..items.len()).rev() {
+        let j = (next() % (i as u64 + 1)) as usize;
+        items.swap(i, j);
+    }
+}
+
 fn row_to_virtual_channel(r: m9::VirtualChannelRow) -> VirtualChannel {
     let mode = VirtualChannelMode::parse(&r.mode).unwrap_or(VirtualChannelMode::LinearLoop);
     let items: Vec<VirtualChannelItem> = serde_json::from_str(&r.items).unwrap_or_default();
@@ -1538,5 +1674,6 @@ fn row_to_virtual_channel(r: m9::VirtualChannelRow) -> VirtualChannel {
         insert_commercials: r.insert_commercials != 0,
         total_duration_ms,
         created_at: r.created_at,
+        rules: r.source.as_deref().and_then(|s| SmartRules::parse(s).ok()),
     }
 }

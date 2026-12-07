@@ -10,11 +10,19 @@ type View = {
   onFailure: (message: string) => void;
   onEnded: () => void;
 };
-const ui = vi.hoisted(() => ({ views: [] as View[], toast: vi.fn(), play: vi.fn(), admin: true }));
+const ui = vi.hoisted(() => ({
+  views: [] as View[],
+  toast: vi.fn(),
+  play: vi.fn(),
+  queue: vi.fn(),
+  admin: true,
+}));
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: () => ({ isAdmin: ui.admin }) }),
 }));
-vi.mock("../context/PlayerContext", () => ({ usePlayer: () => ({ playItem: ui.play }) }));
+vi.mock("../context/PlayerContext", () => ({
+  usePlayer: () => ({ playItem: ui.play, playQueue: ui.queue }),
+}));
 vi.mock("../context/ToastContext", () => ({ useToast: () => ({ showToast: ui.toast }) }));
 vi.mock("../context/ThemeContext", () => ({ useTheme: () => ({ locale: () => "en" }) }));
 vi.mock("../components/LiveStreamPlayer", () => ({
@@ -50,6 +58,7 @@ beforeEach(() => {
   ui.admin = true;
   ui.toast.mockClear();
   ui.play.mockClear();
+  ui.queue.mockClear();
   vi.spyOn(client, "POST").mockResolvedValue({ response: new Response() } as never);
   vi.spyOn(client, "GET").mockImplementation(
     (path, options) =>
@@ -371,17 +380,45 @@ it("shows the real capacity error and cancels startup on unmount", async () => {
   expect(signal?.aborted).toBe(true);
 });
 
-it("does not offer an unimplemented virtual channel as a tuner stream", async () => {
-  vi.mocked(client.GET).mockResolvedValueOnce({
-    data: { channels: [{ channel: { ...channels[0], isVirtual: true }, programs: [] }] },
-    response: new Response(),
-  } as never);
+it("tunes in to a virtual channel where it is, then plays what airs next", async () => {
+  const original = vi.mocked(client.GET).getMockImplementation() as unknown as (
+    path: string,
+    options?: unknown,
+  ) => Promise<unknown>;
+  vi.mocked(client.GET).mockImplementation(((path: string, options?: unknown) => {
+    if (path === "/api/v1/livetv/epg")
+      return Promise.resolve({
+        data: { channels: [{ channel: { ...channels[0], isVirtual: true }, programs: [] }] },
+        response: new Response(),
+      });
+    if (path === "/api/v1/livetv/virtual-channels")
+      return Promise.resolve({
+        data: [{ id: 9, channelId: 1, name: "One", mode: "linear_loop", items: [] }],
+        response: new Response(),
+      });
+    if (path === "/api/v1/livetv/virtual-channels/{id}/playhead")
+      return Promise.resolve({
+        data: {
+          currentItemId: 5,
+          currentTitle: "Film",
+          offsetSecs: 90.5,
+          durationSecs: 600,
+          upNext: [{ itemId: 6, title: "Next", durationMs: 1000, mediaPath: "" }],
+        },
+        response: new Response(),
+      });
+    return original(path, options);
+  }) as never);
   await mount();
   const button = document.querySelector<HTMLButtonElement>('[aria-label="Watch One"]');
-  expect(button?.disabled).toBe(true);
+  expect(button?.disabled).toBe(false);
   button?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(liveGets()).toHaveLength(0);
+  expect(ui.queue).toHaveBeenCalledWith([
+    { itemId: 5, initialStartMs: 90500, title: "Film", subtitle: "One" },
+    { itemId: 6, initialStartMs: 0, title: "Next", subtitle: "One" },
+  ]);
 });
 
 it("plays a completed DVR item through the normal player after releasing live capacity", async () => {

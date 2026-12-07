@@ -32,9 +32,14 @@ There are two ways to search.
 
 Sources are not checked until you press **Play**. MBL then verifies the
 provider's stream, or the page, exactly as for the web search below: public
-addresses only, a bounded sample, and an HLS check. Request headers that a
-provider asks for (such as `Referer`) are not sent yet, so streams that need
-them do not play.
+addresses only, a bounded sample, and an HLS check. When a plugin says a stream
+needs `Referer`, `Origin` or `User-Agent`, MBL sends them on every request it
+relays for that stream (other headers are ignored). A direct video file that
+needs them cannot play, since the browser fetches it itself.
+
+Shows you play here appear on **Home** under **Online series** with the last
+season and episode. A card opens the season here with that episode marked as
+**Last played**; **Remove** takes a show off the row.
 
 Results are kept for 30 minutes per viewer. **Search again** asks the providers
 again. **Where MBL looked** lists each provider with the number of pages and
@@ -185,8 +190,9 @@ streaming services that carry a show.
 show in your region, from TMDB's watch-provider data (JustWatch). Free services
 are marked *free*. **Where to watch ↗** opens TMDB's page with a link to each
 service. Most of them need a subscription and DRM, so MBL only links to them.
-The region is the WebDrama setting `watchRegion` when set, otherwise the
-**Age-rating country** under **Server settings**, otherwise US.
+The region is **Region for "Available on"** in the WebDrama search settings when
+set, otherwise the **Age-rating country** under **Server settings**, otherwise
+US. Press **Search again** to see a change.
 
 ### Official YouTube channels
 

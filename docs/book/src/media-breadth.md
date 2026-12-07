@@ -18,7 +18,7 @@ MBL is a complete personal media platform spanning video, music, and photography
 
 ## Collections & Playlists
 
-- **Manual & Smart Collections:** Create rule-based dynamic collections (e.g., "Horror Movies from the 80s") or curated static collections.
+- **Manual & Smart Collections:** Create rule-based dynamic collections (e.g., "Horror Movies from the 80s") or curated static collections. Tick **Smart (fills itself from rules)** when creating a collection or playlist and set its rules: libraries, kinds, genres to include or leave out, years, a lowest rating, watched or not, added in the last days, words in the title, order and the number of titles. A smart list fills itself for each viewer, within their age limit; edit its rules where it is renamed.
 - **Metadata editing and locks:** administrators open **Edit metadata** on an item page to change title, sort title, original title, year, content rating, studio, genres, tagline and summary. Changed fields are locked so metadata refreshes keep them; a lock can be cleared to let the next refresh replace the value. Movies and shows can be matched to another TMDB entry, and a poster or backdrop can be chosen from TMDB's images (needs a TMDB API key).
 - **Lyrics:** music tracks with a sidecar `.lrc` file or embedded lyrics show them in the player; synced lyrics follow playback.
 - **Subtitle search:** with an OpenSubtitles API key, subtitles can be searched and downloaded from title pages and the player (see [Web player](playback.md#finding-subtitles)).

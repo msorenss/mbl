@@ -35,6 +35,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/online/series", get(find_online_series))
         .route("/api/v1/online/series/{tmdbId}/seasons/{season}", get(online_series_season))
         .route("/api/v1/online/series/play", post(play_online_episode))
+        .route("/api/v1/online/series/recent", get(recent_online_series))
+        .route("/api/v1/online/series/recent/{tmdbId}", axum::routing::delete(forget_online_series))
         .route("/api/v1/online/playback", post(start_online))
         .route(
             "/api/v1/online/playback/{id}",
@@ -303,4 +305,29 @@ pub async fn play_online_episode(
     Json(request): Json<mbl_core::online::PlayOnlineEpisode>,
 ) -> Result<Json<mbl_core::online::OnlinePlayback>, ApiError> {
     Ok(Json(state.services.online.play_episode(&auth, request).await?))
+}
+
+/// Shows the viewer watched in WebTV "By series", latest first (the "Online series" row on Home).
+#[utoipa::path(get, path = "/api/v1/online/series/recent", operation_id = "recent_online_series", tag = "online",
+    responses((status = 200, body = Vec<mbl_core::online::OnlineRecentSeries>), (status = 401), (status = 403), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub async fn recent_online_series(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<mbl_core::online::OnlineRecentSeries>>, ApiError> {
+    Ok(Json(state.services.online.recent_series(&auth.actor).await?))
+}
+
+/// Take a show off the viewer's "Online series" row.
+#[utoipa::path(delete, path = "/api/v1/online/series/recent/{tmdbId}", operation_id = "forget_online_series", tag = "online",
+    params(("tmdbId" = i64, Path)),
+    responses((status = 204), (status = 401), (status = 403), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub async fn forget_online_series(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    axum::extract::Path(tmdb_id): axum::extract::Path<i64>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    state.services.online.forget_series(&auth.actor, tmdb_id).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }

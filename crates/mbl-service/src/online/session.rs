@@ -14,6 +14,8 @@ pub(super) struct Session {
     source: Arc<OnlineSource>,
     playlist: Option<Arc<hls::Playlist>>,
     combined: Option<Arc<dash::Combined>>,
+    /// Request headers the stream needs (a plugin's `Referer`), sent with every relayed fetch.
+    headers: Vec<(&'static str, String)>,
     expires: i64,
     active: Instant,
 }
@@ -51,7 +53,7 @@ impl OnlineService {
         Ok(session.clone())
     }
     pub async fn start_online(&self, auth: &Authenticated, url: &str) -> Result<OnlinePlayback> {
-        self.start_online_for(auth, url, None).await
+        self.start_online_for(auth, url, None, &[]).await
     }
 
     /// Like [`Self::start_online`]; with `page`, resume and history follow that page instead
@@ -61,9 +63,11 @@ impl OnlineService {
         auth: &Authenticated,
         url: &str,
         page: Option<&str>,
+        headers: &[(&'static str, String)],
     ) -> Result<OnlinePlayback> {
         let hash = self.login_identity(auth).await?;
-        let mut checked = self.inspect(&auth.actor, url).await?;
+        let mut checked = self.inspect_with(&auth.actor, url, headers).await?;
+        let http = self.http_with(headers);
         if let Some(page) = page.filter(|p| *p != url) {
             let named = source(page);
             checked.id = named.id;
@@ -76,13 +80,20 @@ impl OnlineService {
             .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
         let prepared = tokio::time::timeout(Duration::from_secs(45), async {
             if checked.availability == Availability::MediaDetected {
+                // The browser fetches a single file itself and cannot send these headers.
+                if !headers.is_empty() {
+                    return Err(Error::Unavailable(
+                        "This file needs request headers only MBL's relay can send (HLS or \
+                         combined streams)"
+                            .into(),
+                    ));
+                }
                 return Ok((None, checked.media_url.clone().ok_or(Error::NotFound)?));
             }
             if checked.availability != Availability::ExternalPlayer {
                 return Err(Error::Unavailable("No supported playable source was verified".into()));
             }
-            let mut response =
-                self.http.fetch(public_url(url)?, hls::MAX_PLAYLIST_BYTES, false).await?;
+            let mut response = http.fetch(public_url(url)?, hls::MAX_PLAYLIST_BYTES, false).await?;
             if is_html(&response) {
                 let mut metadata = source(url);
                 let media = metadata::extract(
@@ -91,8 +102,7 @@ impl OnlineService {
                     &String::from_utf8_lossy(&response.body),
                 )
                 .ok_or(Error::NotFound)?;
-                response =
-                    self.http.fetch(public_url(&media)?, hls::MAX_PLAYLIST_BYTES, false).await?;
+                response = http.fetch(public_url(&media)?, hls::MAX_PLAYLIST_BYTES, false).await?;
             }
             for _ in 0..3 {
                 if response.status != 200 {
@@ -101,10 +111,8 @@ impl OnlineService {
                 let body = std::str::from_utf8(&response.body)
                     .map_err(|_| Error::Validation("Invalid HLS text".into()))?;
                 if let Some(variant) = hls::variant(&response.url, body)? {
-                    response = self
-                        .http
-                        .fetch(public_url(&variant)?, hls::MAX_PLAYLIST_BYTES, false)
-                        .await?;
+                    response =
+                        http.fetch(public_url(&variant)?, hls::MAX_PLAYLIST_BYTES, false).await?;
                     continue;
                 }
                 let playlist = hls::parse(&response.url, body)?;
@@ -113,8 +121,7 @@ impl OnlineService {
                 }
                 let mut sample = Vec::new();
                 for index in playlist.init.into_iter().chain(std::iter::once(playlist.first)) {
-                    let segment = self
-                        .http
+                    let segment = http
                         .fetch(public_url(&playlist.urls[index])?, 16 * 1024 * 1024, false)
                         .await?;
                     if segment.status != 200 {
@@ -130,7 +137,7 @@ impl OnlineService {
         .await
         .map_err(|_| Error::Unavailable("Online playback preparation timed out".into()))??;
         let (playlist, direct) = prepared;
-        self.open_session(auth, hash, checked, playlist, None, direct).await
+        self.open_session(auth, hash, checked, playlist, None, direct, headers).await
     }
 
     /// Plays a video-only stream with a separate audio stream (DASH), combined by MBL into
@@ -141,22 +148,23 @@ impl OnlineService {
         page: &str,
         video: &str,
         audio: &str,
+        headers: &[(&'static str, String)],
     ) -> Result<OnlinePlayback> {
         let hash = self.login_identity(auth).await?;
         public_url(page)?;
+        let http = self.http_with(headers);
         let _permit = self
             .inspections
             .try_acquire()
             .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
         let combined = tokio::time::timeout(Duration::from_secs(45), async {
             let (video, audio) = tokio::try_join!(
-                dash::read_track(self.http.as_ref(), video, &[b"avc1", b"avc3"]),
-                dash::read_track(self.http.as_ref(), audio, &[b"mp4a"]),
+                dash::read_track(http.as_ref(), video, &[b"avc1", b"avc3"]),
+                dash::read_track(http.as_ref(), audio, &[b"mp4a"]),
             )?;
             let combined = dash::Combined::new(video, audio)?;
-            dash::check_ends(self.http.as_ref(), &combined).await?;
-            let first =
-                dash::segment(self.http.as_ref(), self.tools.as_ref(), &combined, 0).await?;
+            dash::check_ends(http.as_ref(), &combined).await?;
+            let first = dash::segment(http.as_ref(), self.tools.as_ref(), &combined, 0).await?;
             if !probe::media_sample(&first, self.tools.as_ref()).await? {
                 return Err(Error::Unavailable("The combined stream has no picture".into()));
             }
@@ -175,9 +183,19 @@ impl OnlineService {
             duration = combined.duration,
             "prepared combined video and audio"
         );
-        self.open_session(auth, hash, checked, None, Some(Arc::new(combined)), String::new()).await
+        self.open_session(
+            auth,
+            hash,
+            checked,
+            None,
+            Some(Arc::new(combined)),
+            String::new(),
+            headers,
+        )
+        .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn open_session(
         &self,
         auth: &Authenticated,
@@ -186,6 +204,7 @@ impl OnlineService {
         playlist: Option<Arc<hls::Playlist>>,
         combined: Option<Arc<dash::Combined>>,
         direct: String,
+        headers: &[(&'static str, String)],
     ) -> Result<OnlinePlayback> {
         if self.login_identity(auth).await? != hash {
             return Err(Error::Unauthorized);
@@ -216,6 +235,7 @@ impl OnlineService {
                 source: Arc::new(checked),
                 playlist,
                 combined,
+                headers: headers.to_vec(),
                 expires,
                 active: Instant::now(),
             },
@@ -270,13 +290,13 @@ impl OnlineService {
         index: usize,
     ) -> Result<Vec<u8>> {
         let session = self.owned(auth, id).await?;
+        let http = self.http_with(&session.headers);
         if let Some(combined) = &session.combined {
             let _permit = self
                 .transfers
                 .try_acquire()
                 .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
-            let body =
-                dash::segment(self.http.as_ref(), self.tools.as_ref(), combined, index).await?;
+            let body = dash::segment(http.as_ref(), self.tools.as_ref(), combined, index).await?;
             self.owned(auth, id).await?;
             return Ok(body);
         }
@@ -286,7 +306,7 @@ impl OnlineService {
             self.transfers.try_acquire().map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
         let response = tokio::time::timeout(
             Duration::from_secs(12),
-            self.http.fetch(public_url(url)?, 16 * 1024 * 1024, false),
+            http.fetch(public_url(url)?, 16 * 1024 * 1024, false),
         )
         .await
         .map_err(|_| Error::Unavailable("HLS segment timed out".into()))??;

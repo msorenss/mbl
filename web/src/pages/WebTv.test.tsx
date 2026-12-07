@@ -3,6 +3,8 @@ import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import WebTv from "./WebTv";
 
+vi.mock("@solidjs/router", () => ({ useSearchParams: () => [{}] }));
+
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: () => ({ isAdmin: true }) }),
 }));

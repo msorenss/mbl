@@ -3983,6 +3983,132 @@
         ]
       }
     },
+    "/api/v1/items/{id}/subtitles/generate": {
+      "get": {
+        "tags": [
+          "subtitles"
+        ],
+        "summary": "How the latest subtitle generation for the title is going.",
+        "operationId": "subtitle_generation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleGeneration"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {
+            "description": "None since the server started"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "subtitles"
+        ],
+        "summary": "Make subtitles from the title's speech with Whisper (admins). Answers at once; the track is\nadded when the generation is done.",
+        "operationId": "generate_subtitles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateSubtitlesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleGeneration"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {
+            "description": "Another title is being done"
+          },
+          "422": {
+            "description": "Not a film or episode, or a storage-node file"
+          },
+          "503": {
+            "description": "No Whisper on the server"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "subtitles"
+        ],
+        "summary": "Stop the running subtitle generation for the title.",
+        "operationId": "cancel_subtitle_generation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {
+            "description": "Nothing running"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/items/{id}/subtitles/search": {
       "get": {
         "tags": [
@@ -6384,6 +6510,52 @@
         ]
       }
     },
+    "/api/v1/livetv/virtual-channels/{id}/refresh": {
+      "post": {
+        "tags": [
+          "livetv"
+        ],
+        "operationId": "refresh_virtual_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Virtual Channel ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The channel filled again from its libraries and rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualChannel"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin required"
+          },
+          "404": {
+            "description": "Channel not found"
+          },
+          "422": {
+            "description": "The channel has a fixed list of titles"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/matchmaker/guest": {
       "get": {
         "tags": [
@@ -7729,6 +7901,68 @@
           "422": {},
           "429": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/series/recent": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Shows the viewer watched in WebTV \"By series\", latest first (the \"Online series\" row on Home).",
+        "operationId": "recent_online_series",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OnlineRecentSeries"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/series/recent/{tmdbId}": {
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Take a show off the viewer's \"Online series\" row.",
+        "operationId": "forget_online_series",
+        "parameters": [
+          {
+            "name": "tmdbId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {},
+          "403": {},
+          "404": {}
         },
         "security": [
           {
@@ -15805,6 +16039,17 @@
           },
           "name": {
             "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SmartRules",
+                "description": "Fill the channel from libraries and rules instead of `itemIds` (films and episodes; shows\nand seasons count as their episodes)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -16830,6 +17075,27 @@
             "description": "The username or the account's email address."
           }
         }
+      },
+      "GenerateSubtitlesRequest": {
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect."
+          }
+        }
+      },
+      "GenerationState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "done",
+          "failed",
+          "cancelled"
+        ]
       },
       "GpuMemory": {
         "type": "object",
@@ -21246,6 +21512,46 @@
           }
         }
       },
+      "OnlineRecentSeries": {
+        "type": "object",
+        "description": "A show watched online, for the \"Online series\" row on Home.",
+        "required": [
+          "tmdbId",
+          "title",
+          "season",
+          "episode",
+          "updatedAt"
+        ],
+        "properties": {
+          "episode": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "season": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OnlineSearchResponse": {
         "type": "object",
         "required": [
@@ -21452,6 +21758,41 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "OnlineSeriesProgress": {
+        "type": "object",
+        "description": "A show and the episode last played in WebTV \"By series\".",
+        "required": [
+          "tmdbId",
+          "title",
+          "season",
+          "episode"
+        ],
+        "properties": {
+          "episode": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "season": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -22102,6 +22443,17 @@
         "properties": {
           "provider": {
             "type": "string"
+          },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnlineSeriesProgress",
+                "description": "The show and episode being played, so it can be continued from Home."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "streamUrl": {
             "type": [
@@ -25017,6 +25369,141 @@
           }
         }
       },
+      "SmartRules": {
+        "type": "object",
+        "description": "Rules for a smart list. Every rule that is set must hold; lists in a rule mean \"any of\".",
+        "properties": {
+          "addedWithinDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Added to the library within this many days.",
+            "default": null,
+            "minimum": 0
+          },
+          "contentRatings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One of these age ratings (`PG-13`, `15`…).",
+            "default": []
+          },
+          "excludeGenres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "None of these genres.",
+            "default": []
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At least one of these genres.",
+            "default": []
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaKind"
+            },
+            "description": "Kinds of titles (empty: films and shows).",
+            "default": []
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryId"
+            },
+            "description": "Only these libraries (empty: every library the viewer may see).",
+            "default": []
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many titles at most ([`DEFAULT_LIMIT`] when left out, at most [`MAX_LIMIT`]).",
+            "default": null,
+            "minimum": 0
+          },
+          "minMyRating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The viewer's own rating (1–10) at least this.",
+            "default": null
+          },
+          "minRating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Community rating (0–10) at least this.",
+            "default": null
+          },
+          "sort": {
+            "$ref": "#/components/schemas/SmartSort",
+            "default": "added_desc"
+          },
+          "titleContains": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title contains this text (case ignored).",
+            "default": null
+          },
+          "watched": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WatchedRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "yearFrom": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          },
+          "yearTo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          }
+        }
+      },
+      "SmartSort": {
+        "type": "string",
+        "description": "The order of a smart list.",
+        "enum": [
+          "added_desc",
+          "title",
+          "year_desc",
+          "year_asc",
+          "rating_desc",
+          "episode"
+        ]
+      },
       "SmtpSecurity": {
         "type": "string",
         "description": "How the connection to the mail server is protected.",
@@ -25377,6 +25864,77 @@
           }
         ],
         "description": "How subtitles will be delivered for the session."
+      },
+      "SubtitleGeneration": {
+        "type": "object",
+        "description": "How a subtitle generation is going.",
+        "required": [
+          "itemId",
+          "state",
+          "language",
+          "engine",
+          "progress",
+          "cues",
+          "startedAt"
+        ],
+        "properties": {
+          "cues": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cues written so far.",
+            "minimum": 0
+          },
+          "engine": {
+            "type": "string",
+            "description": "The recognizer, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finishedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "language": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "number",
+            "format": "float",
+            "description": "0–1, by the place in the film."
+          },
+          "startedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/GenerationState"
+          },
+          "streamIndex": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The new track, when done.",
+            "minimum": 0
+          }
+        }
       },
       "SubtitleMethod": {
         "type": "string",
@@ -26905,6 +27463,13 @@
               "string",
               "null"
             ]
+          },
+          "smartFilter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New rules for a smart collection (JSON of [`SmartRules`]); leave out to keep them."
           }
         }
       },
@@ -27158,6 +27723,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "smartFilter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New rules for a smart playlist (JSON of [`SmartRules`]); leave out to keep them."
           }
         }
       },
@@ -28010,6 +28582,17 @@
           "name": {
             "type": "string"
           },
+          "rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SmartRules",
+                "description": "The libraries and rules the channel fills itself from (refresh to pick up new titles)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "totalDurationMs": {
             "type": "integer",
             "format": "int64",
@@ -28080,6 +28663,11 @@
           "currentItemId": {
             "$ref": "#/components/schemas/ItemId"
           },
+          "currentStartedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the current title started on the channel (ms since the epoch)."
+          },
           "currentTitle": {
             "type": "string"
           },
@@ -28099,6 +28687,13 @@
           "offsetSecs": {
             "type": "number",
             "format": "double"
+          },
+          "upNext": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VirtualChannelItem"
+            },
+            "description": "The titles after the current one, in the order the channel airs them (at most 20)."
           }
         }
       },
@@ -28313,6 +28908,15 @@
             "format": "int64"
           }
         }
+      },
+      "WatchedRule": {
+        "type": "string",
+        "description": "Whether the viewer has seen a title.",
+        "enum": [
+          "unwatched",
+          "watched",
+          "in_progress"
+        ]
       },
       "WebhookId": {
         "type": "integer",

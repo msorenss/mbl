@@ -423,13 +423,25 @@ pub async fn move_part(
     Ok(())
 }
 
+/// The track index of an external subtitle file already added to a part.
+pub async fn external_subtitle_index(db: &Db, part_id: PartId, path: &str) -> Result<Option<u32>> {
+    let idx: Option<i64> = sqlx::query_scalar(
+        "SELECT idx FROM streams WHERE part_id = ? AND external_path = ? LIMIT 1",
+    )
+    .bind(part_id.0)
+    .bind(path)
+    .fetch_optional(&db.read)
+    .await?;
+    idx.map(|i| u32::try_from(i).map_err(mbl_core::Error::internal)).transpose()
+}
+
 /// Add a sidecar subtitle (downloaded next to the video) as the part's next track. Returns its
 /// track index.
 pub async fn add_external_subtitle(
     db: &Db,
     part_id: PartId,
     language: &str,
-    hearing_impaired: bool,
+    title: Option<&str>,
     path: &str,
 ) -> Result<u32> {
     let mut tx = db.write.begin().await?;
@@ -445,7 +457,7 @@ pub async fn add_external_subtitle(
     .bind(part_id.0)
     .bind(next)
     .bind(language)
-    .bind(hearing_impaired.then_some("SDH"))
+    .bind(title)
     .bind(path)
     .execute(&mut *tx)
     .await?;

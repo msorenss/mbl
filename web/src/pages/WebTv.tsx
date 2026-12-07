@@ -1,6 +1,7 @@
+import { useSearchParams } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 import { OnlineSearch } from "../components/OnlineSearch";
-import { OnlineSeries } from "../components/OnlineSeries";
+import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
 import { SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
@@ -9,6 +10,17 @@ export function WebTv() {
   const { user } = useAuth();
   const { t } = useI18n();
   const [mode, setMode] = createSignal<"series" | "web">("series");
+  // `?tmdb=<id>&season=<n>&episode=<n>&title=<name>` opens a show, e.g. from Home.
+  const [params] = useSearchParams();
+  const open = (): OpenSeries | undefined => {
+    const tmdbId = Number(params.tmdb);
+    const season = Number(params.season);
+    if (!Number.isInteger(tmdbId) || tmdbId <= 0 || !Number.isInteger(season) || season < 0)
+      return undefined;
+    const episode = Number(params.episode);
+    const title = typeof params.title === "string" ? params.title : "";
+    return { tmdbId, season, title, episode: Number.isInteger(episode) ? episode : undefined };
+  };
 
   return (
     <div style={{ "max-width": "1100px", margin: "0 auto", padding: "16px 20px 48px" }}>
@@ -56,7 +68,7 @@ export function WebTv() {
       </div>
 
       <Show when={mode() === "series"} fallback={<OnlineSearch admin={user()?.isAdmin} />}>
-        <OnlineSeries />
+        <OnlineSeries open={open()} />
       </Show>
     </div>
   );

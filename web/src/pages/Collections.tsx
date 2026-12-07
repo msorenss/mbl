@@ -2,11 +2,25 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import {
+  parseRules,
+  rulesJson,
+  type SmartRules,
+  SmartRulesEditor,
+} from "../components/SmartRulesEditor";
 import { Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { type PlayRequest, usePlayer } from "../context/PlayerContext";
 
-type Entry = { id: number; name: string; itemCount: number; userId?: number; isPublic?: boolean };
+type Entry = {
+  id: number;
+  name: string;
+  itemCount: number;
+  userId?: number;
+  isPublic?: boolean;
+  isSmart?: boolean;
+  smartFilter?: string | null;
+};
 type Item = components["schemas"]["ItemDetail"];
 type Hit = components["schemas"]["ItemSummary"];
 
@@ -44,10 +58,16 @@ export default function Collections() {
   const [hits, setHits] = createSignal<Hit[]>([]);
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  // A new smart list, or the rules of the open one.
+  const [smart, setSmart] = createSignal(false);
+  const [rules, setRules] = createSignal<SmartRules>({});
   let version = 0;
   const editable = () =>
     !!selected() &&
     (user()?.isAdmin || (kind() === "playlists" && selected()?.userId === user()?.id));
+  /** Items can be added, removed and reordered by hand: not in a smart list. */
+  const handPicked = () => editable() && !selected()?.isSmart;
+  const showRules = () => (selected() ? !!selected()?.isSmart : smart());
   const run = async (action: () => Promise<void>) => {
     setError("");
     setBusy(true);
@@ -91,6 +111,7 @@ export default function Collections() {
       const request = ++version;
       setSelected(entry);
       setName(entry.name);
+      setRules(parseRules(entry.smartFilter));
       setItems([]);
       setHits([]);
       setIds([]);
@@ -123,33 +144,41 @@ export default function Collections() {
         setError("Enter a name.");
         return;
       }
+      const smartFields = smart() ? { isSmart: true, smartFilter: rulesJson(rules()) } : {};
       const result =
         kind() === "collections"
-          ? await client.POST("/api/v1/collections", { body: { name: name().trim() } })
+          ? await client.POST("/api/v1/collections", {
+              body: { name: name().trim(), ...smartFields },
+            })
           : await client.POST("/api/v1/playlists", {
-              body: { name: name().trim(), isPublic: false },
+              body: { name: name().trim(), isPublic: false, ...smartFields },
             });
       if (result.error || !result.data) throw new Error();
       setName("");
+      setSmart(false);
+      setRules({});
       await loadList();
     });
   const rename = () =>
     run(async () => {
       const entry = selected();
       if (!entry || !name().trim()) return;
+      const smartFilter = entry.isSmart ? rulesJson(rules()) : undefined;
       const result =
         kind() === "collections"
           ? await client.PATCH("/api/v1/collections/{id}", {
               params: { path: { id: entry.id } },
-              body: { name: name().trim() },
+              body: { name: name().trim(), smartFilter },
             })
           : await client.PATCH("/api/v1/playlists/{id}", {
               params: { path: { id: entry.id } },
-              body: { name: name().trim(), isPublic: entry.isPublic ?? false },
+              body: { name: name().trim(), isPublic: entry.isPublic ?? false, smartFilter },
             });
       if (result.error) throw new Error();
-      setSelected({ ...entry, name: name().trim() });
+      const updated = { ...entry, name: name().trim(), smartFilter: smartFilter ?? null };
       await loadList();
+      if (entry.isSmart) await showEntry(updated);
+      else setSelected(updated);
     });
   const remove = () =>
     run(async () => {
@@ -267,7 +296,7 @@ export default function Collections() {
                 disabled={busy()}
                 onClick={() => showEntry(entry)}
               >
-                {entry.name} ({entry.itemCount})
+                {entry.isSmart ? `✦ ${entry.name}` : entry.name} ({entry.itemCount})
               </Button>
             )}
           </For>
@@ -286,7 +315,14 @@ export default function Collections() {
                 "margin-bottom": "12px",
               }}
             >
-              <h2 style={{ margin: 0, "font-size": "18px" }}>{entry().name}</h2>
+              <div>
+                <h2 style={{ margin: 0, "font-size": "18px" }}>{entry().name}</h2>
+                <Show when={entry().isSmart}>
+                  <p style={{ margin: "4px 0 0", color: "var(--text-muted)", "font-size": "13px" }}>
+                    Smart list: it fills itself from its rules.
+                  </p>
+                </Show>
+              </div>
               <Show when={queueable().length > 0}>
                 <div style={{ display: "flex", gap: "8px" }}>
                   <Button size="sm" onClick={() => player.playQueue(queueable())}>
@@ -304,7 +340,7 @@ export default function Collections() {
                 </div>
               </Show>
             </div>
-            <Show when={editable() && items().length < ids().length && ids().length > 1}>
+            <Show when={handPicked() && items().length < ids().length && ids().length > 1}>
               <p style={{ margin: "0 0 8px", color: "var(--text-muted)", "font-size": "13px" }}>
                 Load every item to change the order.
               </p>
@@ -343,7 +379,9 @@ export default function Collections() {
                         </Button>
                       )}
                     </Show>
-                    <Show when={editable() && items().length === ids().length && ids().length > 1}>
+                    <Show
+                      when={handPicked() && items().length === ids().length && ids().length > 1}
+                    >
                       <Button
                         size="sm"
                         variant="ghost"
@@ -363,7 +401,7 @@ export default function Collections() {
                         ↓
                       </Button>
                     </Show>
-                    <Show when={editable()}>
+                    <Show when={handPicked()}>
                       <Button
                         variant="danger"
                         size="sm"
@@ -428,8 +466,18 @@ export default function Collections() {
               onInput={(e) => setName(e.currentTarget.value)}
             />
           </label>
+          <Show when={!selected()}>
+            <label style={{ display: "inline-flex", "align-items": "center", gap: "6px" }}>
+              <input
+                type="checkbox"
+                checked={smart()}
+                onChange={(e) => setSmart(e.currentTarget.checked)}
+              />
+              <span>Smart (fills itself from rules)</span>
+            </label>
+          </Show>
           <Button type="submit" disabled={busy()}>
-            {selected() ? "Rename" : "Create"}
+            {selected() ? (selected()?.isSmart ? "Save" : "Rename") : "Create"}
           </Button>
           <Show when={selected()}>
             <Button variant="danger" disabled={busy()} onClick={remove}>
@@ -441,14 +489,20 @@ export default function Collections() {
                 version++;
                 setSelected(null);
                 setName("");
+                setRules({});
               }}
             >
               New entry
             </Button>
           </Show>
+          <Show when={showRules()}>
+            <div style={{ "flex-basis": "100%" }}>
+              <SmartRulesEditor value={rules()} onChange={setRules} disabled={busy()} />
+            </div>
+          </Show>
         </form>
       </Show>
-      <Show when={editable()}>
+      <Show when={handPicked()}>
         <div class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
           <form
             style={{

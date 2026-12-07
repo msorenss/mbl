@@ -38,6 +38,7 @@ it("saves the selected provider while preserving current enabled state and unrel
           searchProvider: "searxng",
           searxngUrl: "https://search.example.org",
           braveApiKey: "",
+          watchRegion: "",
         },
       },
     }),

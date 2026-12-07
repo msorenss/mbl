@@ -207,9 +207,17 @@ whole archive.
 
 ## Virtual channels
 
-Virtual channel entries and their calculated playhead and guide can be managed.
-Looping playback across library titles is not done yet, so their play buttons
-are disabled.
+A virtual channel airs titles from your libraries around the clock. Under
+**Live TV → Virtual & Plugins → Create Virtual Channel**, pick the libraries and
+rules (kinds, genres, years, lowest rating, added in the last days, words in the
+title, order and at most how many titles), and whether the channel plays in order
+or shuffled (the shuffle is the same every time). A show airs its episodes in
+order. Only titles with a file and a known length air.
+
+**Watch Channel**, and ▶ in the guide, start the title airing now at the
+channel's place and play on into the next titles, so each title runs to its end
+before the next starts. **Refresh** fills a channel again with new titles that
+match its rules. Deleting a channel also removes it from the guide.
 
 Local synthetic MPEG-TS sources verify the relay, fragments, capacity and DVR.
 Physical HDHomeRun/IPTV, guide clock, browser, WAN and receiver acceptance is

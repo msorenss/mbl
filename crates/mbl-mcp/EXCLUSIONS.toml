@@ -444,6 +444,10 @@ path = "/api/v1/items/{id}/subtitles/search"
 reason = "Interactive search in the subtitle dialog; uses the server's OpenSubtitles quota."
 
 [[exclusions]]
+path = "/api/v1/items/{id}/subtitles/generate"
+reason = "Starts, follows or stops a long Whisper run on the server's GPU/NPU; an admin starts it from the title page."
+
+[[exclusions]]
 path = "/api/v1/items/{id}/subtitles/download"
 reason = "Writes a file next to the media and uses the daily OpenSubtitles download quota; a person chooses the subtitle."
 
@@ -638,6 +642,14 @@ reason = "Which repositories code is installed from is an admin trust decision m
 [[exclusions]]
 path = "/api/v1/online/series/play"
 reason = "Starts a browser playback session for the viewer's own player; agents use get_online_season to find sources."
+
+[[exclusions]]
+path = "/api/v1/online/series/recent"
+reason = "The viewer's own \"Online series\" row on Home; agents use get_online_history."
+
+[[exclusions]]
+path = "/api/v1/online/series/recent/{tmdbId}"
+reason = "Removes a show from the viewer's own Home row; a person's choice in the web app."
 
 [[exclusions]]
 path = "/api/v1/system/ratings"

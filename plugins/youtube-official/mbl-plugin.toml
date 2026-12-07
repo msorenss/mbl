@@ -1,6 +1,6 @@
 id = "se.mbl.youtube-official"
 name = "Official YouTube channels"
-version = "0.1.1"
+version = "0.2.0"
 abi = 1
 kind = "wasm"
 entry = "youtube_official.wasm"
