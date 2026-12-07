@@ -485,7 +485,7 @@ impl AiEngineService {
         actor.require_admin()?;
         let settings = self.settings().await?;
         let url = url.map(str::trim).filter(|u| !u.is_empty()).unwrap_or(&settings.ollama_url);
-        let local = ollama::is_local(url);
+        let local = ollama::is_this_computer(url).await;
         let gpu = if local { self.gpu.clone() } else { None };
         let (installed, loaded) =
             tokio::join!(ollama::list_models(url), ollama::loaded_models(url));
@@ -923,6 +923,9 @@ impl AiEngineService {
                 #[derive(Deserialize)]
                 struct Release {
                     tag_name: String,
+                    #[serde(default)]
+                    draft: bool,
+                    #[serde(default)]
                     assets: Vec<Asset>,
                 }
                 #[derive(Deserialize)]
@@ -930,9 +933,12 @@ impl AiEngineService {
                     name: String,
                     browser_download_url: String,
                 }
-                let release: Release = self
+                // whisper.cpp's version releases (v1.9.x) carry only the source; the Windows
+                // builds come with its numbered builds (b5454…). Take the newest release that
+                // has one.
+                let releases: Vec<Release> = self
                     .http
-                    .get(format!("{gh}/repos/ggml-org/whisper.cpp/releases/latest"))
+                    .get(format!("{gh}/repos/ggml-org/whisper.cpp/releases?per_page=30"))
                     .header("Accept", "application/vnd.github+json")
                     .timeout(Duration::from_secs(20))
                     .send()
@@ -944,13 +950,20 @@ impl AiEngineService {
                     .json()
                     .await
                     .map_err(|_| Error::External("GitHub's answer could not be read".into()))?;
-                let names: Vec<String> = release.assets.iter().map(|a| a.name.clone()).collect();
-                let (name, vulkan) = pick_whisper_asset(&names).ok_or_else(|| {
-                    Error::External(format!(
-                        "whisper.cpp {} has no Windows x64 build",
-                        release.tag_name
-                    ))
-                })?;
+                let newest = releases.iter().find(|r| !r.draft).map(|r| r.tag_name.clone());
+                let (release, (name, vulkan)) = releases
+                    .into_iter()
+                    .filter(|r| !r.draft)
+                    .find_map(|r| {
+                        let names: Vec<String> = r.assets.iter().map(|a| a.name.clone()).collect();
+                        pick_whisper_asset(&names).map(|picked| (r, picked))
+                    })
+                    .ok_or_else(|| {
+                        Error::External(format!(
+                            "No recent whisper.cpp release has a Windows x64 build (newest: {})",
+                            newest.as_deref().unwrap_or("none")
+                        ))
+                    })?;
                 let url = release
                     .assets
                     .iter()
@@ -1103,6 +1116,22 @@ mod tests {
             Some(("whisper-bin-x64.zip".into(), false))
         );
         assert_eq!(pick_whisper_asset(&names(&["whisper-bin-win-cuda-arm64.zip"])), None);
+        // A numbered build (b5454, October 2026): the plain x64 build, not CUDA.
+        assert_eq!(
+            pick_whisper_asset(&names(&[
+                "whisper-b5454-xcframework.zip",
+                "whisper-bin-ubuntu-x64.tar.gz",
+                "whisper-bin-win-cpu-arm64.zip",
+                "whisper-bin-win-cuda-11.8.0-x64.zip",
+                "whisper-bin-win-cuda-12.4.0-x64.zip",
+                "whisper-bin-Win32.zip",
+                "whisper-bin-x64.zip",
+                "whisper-blas-bin-x64.zip",
+            ])),
+            Some(("whisper-bin-x64.zip".into(), false))
+        );
+        // A version release carries only the source.
+        assert_eq!(pick_whisper_asset(&[]), None);
         assert!(AiComponentId::parse("../x").is_err());
         assert_eq!(AiComponentId::parse("whisper-small").ok(), Some(AiComponentId::WhisperSmall));
         for id in AiComponentId::ALL {

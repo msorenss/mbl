@@ -38,6 +38,18 @@ it("names the model, the place in the film and the time it took", () => {
   expect(line.text).toBe("Two people talk in a dim kitchen.");
 });
 
+it("shows an AI engine's model and error", () => {
+  const line = npuLine({
+    timestampMs: 0,
+    level: "warn",
+    target: "mbl::ai",
+    message: "Ollama gave no scene description",
+    details: { model: "qwen3-vl:4b-instruct", error: "Ollama answered 500: out of memory" },
+  } as never);
+  expect(line.facts).toBe("qwen3-vl:4b-instruct");
+  expect(line.text).toBe("Ollama answered 500: out of memory");
+});
+
 it("reads the NPU log only when opened and shows failures", async () => {
   const get = vi
     .spyOn(client, "GET")

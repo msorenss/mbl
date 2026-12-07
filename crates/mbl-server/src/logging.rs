@@ -56,7 +56,8 @@ impl<S: tracing::Subscriber> Layer<S> for WebLogLayer {
             return;
         }
 
-        let mut fields = WebLogFields::default();
+        let mut fields =
+            WebLogFields { ai: metadata.target() == "mbl::ai", ..WebLogFields::default() };
         event.record(&mut fields);
         if let Some(message) = fields.message {
             self.0.record(ServerLogEntry {
@@ -72,9 +73,15 @@ impl<S: tracing::Subscriber> Layer<S> for WebLogLayer {
 
 #[derive(Default)]
 struct WebLogFields {
+    /// An AI engine's event (Ollama, ONNX Runtime, whisper.cpp): its model, what it said and
+    /// why it failed are kept too, so an administrator can see what went wrong.
+    ai: bool,
     message: Option<String>,
     details: BTreeMap<String, String>,
 }
+
+/// Text fields kept from `mbl::ai` events, shortened and without control characters.
+const AI_TEXT_FIELDS: &[&str] = &["engine", "model", "component", "text", "error", "reason"];
 
 impl WebLogFields {
     fn number(&mut self, field: &Field, value: impl ToString) {
@@ -108,7 +115,8 @@ impl Visit for WebLogFields {
         if matches!(
             field.name(),
             "message" | "stream_asset" | "service" | "failure" | "npu_model" | "npu_text"
-        ) {
+        ) || (self.ai && AI_TEXT_FIELDS.contains(&field.name()))
+        {
             let text = format!("{value:?}");
             self.record_str(field, &text);
         }
@@ -128,7 +136,8 @@ impl Visit for WebLogFields {
                 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
         {
             self.details.insert(field.name().to_owned(), value.to_owned());
-        } else if field.name() == "npu_text" {
+        } else if field.name() == "npu_text" || (self.ai && AI_TEXT_FIELDS.contains(&field.name()))
+        {
             // What an NPU model said (a scene description, detected objects, heard speech), so
             // an administrator can follow what it does. Shortened and without control characters.
             let text: String =
@@ -192,5 +201,32 @@ mod tests {
         assert_eq!(details.get("took_ms").map(String::as_str), Some("14400"));
         assert!(!details.contains_key("secret"));
         assert_eq!(entries[0].message, "NPU described the scene");
+    }
+
+    #[test]
+    fn ai_engine_errors_reach_the_ai_log() {
+        let recent = RecentLogs::default();
+        let subscriber = tracing_subscriber::registry().with(WebLogLayer(recent.clone()));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!(
+                target: "mbl::ai",
+                model = %"qwen3-vl:4b-instruct",
+                status = 500u64,
+                error = %"model requires more system memory\n(7.1 GiB)",
+                secret = %"not kept",
+                "Ollama gave no scene description"
+            );
+            tracing::warn!(target: "mbl_api::x", error = %"not an AI event", "other");
+        });
+        let entries = recent.npu_snapshot();
+        assert_eq!(entries.len(), 1);
+        let details = &entries[0].details;
+        assert_eq!(details.get("model").map(String::as_str), Some("qwen3-vl:4b-instruct"));
+        assert_eq!(
+            details.get("error").map(String::as_str),
+            Some("model requires more system memory (7.1 GiB)")
+        );
+        assert_eq!(details.get("status").map(String::as_str), Some("500"));
+        assert!(!details.contains_key("secret"));
     }
 }

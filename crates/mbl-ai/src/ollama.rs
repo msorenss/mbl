@@ -72,12 +72,16 @@ struct Show {
 #[derive(Deserialize)]
 struct ChatAnswer {
     message: Option<ChatMessage>,
+    #[serde(default)]
+    done_reason: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct ChatMessage {
     #[serde(default)]
     content: String,
+    #[serde(default)]
+    thinking: String,
 }
 
 fn client() -> reqwest::Client {
@@ -165,31 +169,97 @@ impl SceneDescriber for OllamaVision {
 
     async fn describe(&self, jpeg: &[u8], prompt: &str, max_tokens: u32) -> Option<String> {
         let image = base64::engine::general_purpose::STANDARD.encode(jpeg);
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model": self.model,
             "stream": false,
+            // Thinking models (Qwen3-VL, Gemma 3n…) otherwise spend every token of a short
+            // answer on reasoning and leave the sentence empty.
+            "think": false,
             // Keep the model loaded a while, as the NPU keeps its VLM.
             "keep_alive": "15m",
             "options": { "num_predict": max_tokens, "temperature": 0.2 },
             "messages": [{ "role": "user", "content": prompt, "images": [image] }],
         });
-        let answer = self
-            .http
-            .post(format!("{}/api/chat", self.base))
-            .json(&body)
-            .timeout(DESCRIBE_TIMEOUT)
-            .send()
-            .await;
-        let resp = match answer.and_then(reqwest::Response::error_for_status) {
-            Ok(r) => r,
+        let mut answer = self.chat(&body).await;
+        if let Err(ChatError { status: Some(400), message }) = &answer
+            && message.to_ascii_lowercase().contains("think")
+        {
+            // An Ollama that does not know `think` for this model: ask again without it.
+            body.as_object_mut().map(|o| o.remove("think"));
+            answer = self.chat(&body).await;
+        }
+        let answer = match answer {
+            Ok(a) => a,
             Err(e) => {
-                tracing::warn!(target: "mbl::ai", model = %self.model, error = %e.without_url(), "Ollama gave no scene description");
+                tracing::warn!(
+                    target: "mbl::ai",
+                    model = %self.model,
+                    status = e.status.unwrap_or(0),
+                    error = %e.message,
+                    "Ollama gave no scene description"
+                );
                 return None;
             }
         };
-        let text = resp.json::<ChatAnswer>().await.ok()?.message?.content;
-        let text = text.trim();
-        (!text.is_empty()).then(|| text.to_owned())
+        let message = answer.message.unwrap_or_default();
+        let text = message.content.trim();
+        if text.is_empty() {
+            let reason = match (answer.done_reason.as_deref(), message.thinking.is_empty()) {
+                (Some("length"), false) => {
+                    "the model spent its words thinking; pick an instruct model".to_owned()
+                }
+                (Some(r), _) => format!("the answer was empty (done_reason {r})"),
+                (None, _) => "the answer was empty".to_owned(),
+            };
+            tracing::warn!(target: "mbl::ai", model = %self.model, error = %reason, "Ollama gave no scene description");
+            return None;
+        }
+        Some(text.to_owned())
+    }
+}
+
+/// Why `/api/chat` gave no answer: Ollama's own words when it sent any.
+#[derive(Debug)]
+struct ChatError {
+    status: Option<u16>,
+    message: String,
+}
+
+impl OllamaVision {
+    async fn chat(&self, body: &serde_json::Value) -> Result<ChatAnswer, ChatError> {
+        let base = &self.base;
+        let resp = self
+            .http
+            .post(format!("{base}/api/chat"))
+            .json(body)
+            .timeout(DESCRIBE_TIMEOUT)
+            .send()
+            .await
+            .map_err(|e| ChatError {
+                status: None,
+                message: format!("Ollama did not answer at {base}: {}", e.without_url()),
+            })?;
+        let status = resp.status();
+        let bytes = resp.bytes().await.map_err(|e| ChatError {
+            status: Some(status.as_u16()),
+            message: format!("the answer broke off: {}", e.without_url()),
+        })?;
+        if !status.is_success() {
+            // Ollama explains itself in `{"error": "..."}`: a missing model, too little memory,
+            // a model that does not take images, an Ollama too old for the model.
+            let said = serde_json::from_slice::<serde_json::Value>(&bytes)
+                .ok()
+                .and_then(|v| v["error"].as_str().map(str::to_owned))
+                .unwrap_or_else(|| String::from_utf8_lossy(&bytes).chars().take(200).collect());
+            return Err(ChatError {
+                status: Some(status.as_u16()),
+                message: format!("Ollama answered {status}: {}", said.trim()),
+            });
+        }
+        serde_json::from_slice(&bytes).map_err(|e| ChatError {
+            status: Some(status.as_u16()),
+            message: format!("Ollama's answer could not be read: {e}"),
+        })
     }
 }
 
@@ -301,6 +371,46 @@ pub fn is_local(url: &str) -> bool {
         .is_some_and(|h| {
             matches!(h.as_str(), "127.0.0.1" | "localhost" | "[::1]" | "::1" | "0.0.0.0")
         })
+}
+
+/// Is `url` this computer, also when it is written as this computer's name or one of its own
+/// network addresses (`http://my-pc:11434`, `http://192.168.1.20:11434`)? Ollama on the same
+/// computer then uses this computer's graphics card.
+pub async fn is_this_computer(url: &str) -> bool {
+    if is_local(url) {
+        return true;
+    }
+    let Some(parsed) = reqwest::Url::parse(&native_base(url)).ok() else { return false };
+    let Some(host) = parsed.host_str().map(|h| h.trim_matches(['[', ']']).to_owned()) else {
+        return false;
+    };
+    let named =
+        ["COMPUTERNAME", "HOSTNAME"].iter().filter_map(|v| std::env::var(v).ok()).any(|n| {
+            let n = n.trim();
+            !n.is_empty()
+                && (host.eq_ignore_ascii_case(n)
+                    || host.split('.').next().is_some_and(|first| first.eq_ignore_ascii_case(n)))
+        });
+    if named {
+        return true;
+    }
+    let port = parsed.port_or_known_default().unwrap_or(11434);
+    let Ok(Ok(addrs)) = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::net::lookup_host((host.as_str(), port)),
+    )
+    .await
+    else {
+        return false;
+    };
+    addrs.into_iter().any(|a| is_own_address(a.ip()))
+}
+
+/// An address of this computer: loopback, or one a socket can be bound to here.
+fn is_own_address(ip: std::net::IpAddr) -> bool {
+    ip.is_loopback()
+        || ip.is_unspecified()
+        || std::net::UdpSocket::bind(std::net::SocketAddr::new(ip, 0)).is_ok()
 }
 
 /// A model Ollama has loaded now (`/api/ps`).
@@ -478,6 +588,24 @@ mod tests {
         assert_eq!(vision_entry(" gemma3:4b").map(|e| e.title), Some("Gemma 3 4B"));
         assert!(is_local("http://127.0.0.1:11434") && is_local("http://localhost:11434/v1"));
         assert!(!is_local("http://gpu-box:11434"));
+    }
+
+    #[tokio::test]
+    async fn own_names_and_addresses_are_this_computer() {
+        assert!(is_this_computer("http://127.0.0.1:11434").await);
+        assert!(is_this_computer("http://127.0.0.2:11434").await);
+        assert!(!is_this_computer("http://192.0.2.1:11434").await);
+        assert!(!is_this_computer("not a url").await);
+        // Bind to this computer's own outward address, if it has one, to find it.
+        let own = std::net::UdpSocket::bind("0.0.0.0:0")
+            .and_then(|s| s.connect("192.0.2.1:9").map(|()| s))
+            .and_then(|s| s.local_addr())
+            .map(|a| a.ip());
+        if let Ok(ip) = own
+            && !ip.is_unspecified()
+        {
+            assert!(is_this_computer(&format!("http://{ip}:11434")).await, "{ip}");
+        }
     }
 
     #[test]

@@ -17,18 +17,23 @@ export function npuLine(entry: Entry) {
     second: "2-digit",
   });
   const facts = [
-    d.npu_model,
+    d.npu_model ?? d.model ?? d.engine ?? d.component,
     d.position_ms ? `at ${formatClock(Number(d.position_ms))}` : null,
     d.took_ms ? `${(Number(d.took_ms) / 1000).toFixed(1)} s` : null,
   ].filter(Boolean);
-  return { time, facts: facts.join(" · "), text: d.npu_text ?? null };
+  return {
+    time,
+    facts: facts.join(" · "),
+    text: d.npu_text ?? d.text ?? d.error ?? d.reason ?? null,
+  };
 }
 
 /**
- * The NPU's own log: what YOLO saw, what the vision model said, what Whisper heard, and when
+ * The NPU's own log, and the AI engines' (Ollama, ONNX Runtime, whisper.cpp) that stand in for
+ * it on a server without one (`ai`): what YOLO saw, what the vision model said, what Whisper heard, and when
  * models loaded or failed. Read only while open.
  */
-export default function NpuLog() {
+export default function NpuLog(props: { ai?: boolean }) {
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [failed, setFailed] = createSignal(false);
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -62,14 +67,17 @@ export default function NpuLog() {
         }
       }}
     >
-      <summary style={{ cursor: "pointer", "font-weight": "600" }}>NPU log</summary>
+      <summary style={{ cursor: "pointer", "font-weight": "600" }}>
+        {props.ai ? "AI log" : "NPU log"}
+      </summary>
       <p style={{ margin: "6px 0", "font-size": "13px", color: "var(--text-secondary)" }}>
-        What the NPU's models saw, said and heard, newest first. Updates every few seconds while
-        open.
+        {props.ai
+          ? "What the AI engines saw, said and heard, and why they failed, newest first. Updates every few seconds while open."
+          : "What the NPU's models saw, said and heard, newest first. Updates every few seconds while open."}
       </p>
       <Show when={failed()}>
         <p role="alert" style={{ "font-size": "13px", color: "var(--danger)" }}>
-          Could not read the NPU log.
+          {props.ai ? "Could not read the AI log." : "Could not read the NPU log."}
         </p>
       </Show>
       <Show
