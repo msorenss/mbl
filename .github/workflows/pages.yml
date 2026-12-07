@@ -1,0 +1,116 @@
+name: Pages
+
+# Publishes the GitHub Pages site, which holds two things:
+# - the static Cast receiver at <pages-url>/cast-receiver/index.html (the Cast application
+#   registered with Google points there);
+# - the signed APT repository at <pages-url>/apt (packaging/apt/README.md), made from the
+#   .deb files of the latest releases.
+# A Pages deployment replaces the whole site, so both are always built together.
+#
+# Runs from main: the github-pages environment only accepts the default branch, so a new
+# release reaches the APT repository through workflow_run after the Release workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - web/cast-receiver/**
+      - web/src/castReceiver.ts
+      - web/src/utils/castReceiver.ts
+      - web/src/utils/castProfile.ts
+      - web/scripts/package-cast-receiver.mjs
+      - web/vite.config.ts
+      - web/package.json
+      - web/pnpm-lock.yaml
+      - packaging/apt/**
+      - .github/workflows/pages.yml
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # How many of the newest releases stay installable from the APT repository.
+  APT_KEEP_RELEASES: 3
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web build
+      - run: node web/scripts/package-cast-receiver.mjs _site --relative
+      - run: touch _site/.nojekyll
+
+      - name: Download .deb files of the latest releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p apt-debs
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=20" \
+            --jq '[.[] | select(.draft == false and .prerelease == false)][:'"${APT_KEEP_RELEASES}"'][] | .assets[] | select(.name | endswith(".deb")) | "\(.id) \(.name)"' |
+          while read -r id name; do
+            case "$name" in */*|..*) echo "Skipping odd asset name $name"; continue ;; esac
+            gh api -H 'Accept: application/octet-stream' "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" > "apt-debs/${name}"
+          done
+          ls -l apt-debs
+
+      - name: Import the APT signing key
+        id: key
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "::warning::The APT_SIGNING_KEY secret is not set, so the APT repository is left out of the site."
+            exit 0
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          fpr="$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')"
+          test -n "$fpr"
+          echo "fpr=$fpr" >> "$GITHUB_OUTPUT"
+          echo "gnupghome=$GNUPGHOME" >> "$GITHUB_OUTPUT"
+
+      - name: Build the signed APT repository
+        if: steps.key.outputs.fpr != ''
+        env:
+          GNUPGHOME: ${{ steps.key.outputs.gnupghome }}
+          GPG_KEY_ID: ${{ steps.key.outputs.fpr }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install --yes --no-install-recommends apt-utils
+          packaging/apt/build-apt-repo.sh apt-debs _site/apt
+          cp packaging/apt/index.html _site/apt/index.html
+          du -sh _site/apt
+
+      - name: Remove the signing key
+        if: always() && steps.key.outputs.gnupghome != ''
+        run: rm -rf "${{ steps.key.outputs.gnupghome }}"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

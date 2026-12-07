@@ -69,12 +69,13 @@ installation. The receiver is a static page without MBL sign-in; each sender
 supplies its own media URLs. A browser that saved the old test id `422EE6A6` is
 moved to the new one.
 
-- `.github/workflows/cast-receiver.yml` builds the web app, packages the
+- `.github/workflows/pages.yml` builds the web app, packages the
   receiver with `node web/scripts/package-cast-receiver.mjs _site --relative`
-  and deploys it to GitHub Pages when receiver files change on `main`, and on
-  manual dispatch. GitHub Pages must use **GitHub Actions** as its source.
-  Release tags are not a trigger: they are created with the release workflow's
-  token, which cannot start other workflows.
+  and deploys it to GitHub Pages when receiver files change on `main`, on
+  manual dispatch, and after every successful run of the Release workflow (the
+  same site holds the APT repository, see `packaging/apt/README.md`). GitHub
+  Pages must use **GitHub Actions** as its source. Release tags themselves are
+  not a trigger: the github-pages environment only accepts the default branch.
 - The receiver URL registered in the Cast Developer Console is
   `https://msorenss.github.io/mbl/cast-receiver/index.html`, and the application
   is published so unregistered devices can start it.

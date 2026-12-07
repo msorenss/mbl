@@ -28,7 +28,22 @@ Current release: v1.14.1
 
 1.14.1 fixes AI on Windows: an AI log on the Hardware page, Ollama's own error when a scene description fails, whisper.cpp installs again and Ollama on the same computer is recognised by name. 1.14.0 added smart collections and playlists that fill themselves from rules, virtual channels built from your libraries that play from title to title like a broadcast, and subtitles written by Whisper from the film's speech. WebTV reads long YouTube playlists to the end, sends the headers plugins ask for, lets you pick the region for "Available on" and shows your online series on Home. 1.13.0 brought AI without a Hailo NPU on Windows and PCs. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
-## Quick start
+## Install
+
+**Raspberry Pi OS (64-bit), Debian and Ubuntu** (`arm64`, `amd64`): add MBL's signed APT repository once, then install and update MBL like any other package.
+
+```sh
+curl -fsSL https://msorenss.github.io/mbl/apt/mbl-archive-keyring.gpg \
+  | sudo tee /usr/share/keyrings/mbl-archive-keyring.gpg > /dev/null
+curl -fsSL https://msorenss.github.io/mbl/apt/mbl.list \
+  | sudo tee /etc/apt/sources.list.d/mbl.list > /dev/null
+sudo apt update
+sudo apt install mbl          # updates later with: sudo apt update && sudo apt upgrade
+```
+
+Then open `http://<the computer's name or address>:8420`. The transcode worker and storage node are `mbl-worker` and `mbl-node`. **Windows**: the MSI or ZIP from the [latest release](https://github.com/msorenss/mbl/releases/latest). Downloaded `.deb` files and Docker: see the [installation chapters](docs/book/src/installation/).
+
+## Quick start (development)
 
 Requirements:
 

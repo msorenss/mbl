@@ -88,6 +88,11 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-07 — Signed APT repository on GitHub Pages (M5.12 wired up)
+- The user's wish: get MBL into Raspberry Pi OS; chosen route: an own signed APT repo (not Debian/RPi Ltd). `.github/workflows/cast-receiver.yml` became `pages.yml`: it builds the Cast receiver and `_site/apt` together, because a Pages deployment replaces the whole site. Triggers: receiver/`packaging/apt` changes on main, manual, and `workflow_run` after a successful Release (tag-triggered runs cannot deploy to the github-pages environment).
+- `packaging/apt/build-apt-repo.sh` rewritten: `apt-ftparchive` packages/release, pool `pool/main/`, suite/codename `stable`, InRelease + Release.gpg, public key `mbl-archive-keyring.gpg`, checked with `gpgv`. The workflow takes the `.deb`s of the 3 newest non-draft releases via the REST asset API. Secret `APT_SIGNING_KEY` (armored ed25519 key without passphrase, made by Marcus; commands in `packaging/apt/README.md`); without it the repo is skipped with a warning. The pi-gen stage now installs the keyring and `mbl` from the repo.
+- Tested here: built from the real 1.13.0/1.14.0 debs with a throwaway key; `apt-get update`/`apt-cache policy` against it over `file://` (signature accepted, candidate 1.14.0-1). Not tried: the real Pages deployment and an install on a Pi.
+
 ### 2026-12-07 — Release v1.14.1
 - `release: v1.14.1` in mbl#7 after CI was green. Marcus pushes the tag `v1.14.1`; then check the release workflow and its 16 packages + SHA256SUMS.
 
@@ -650,7 +655,7 @@ When a milestone is complete and the relevant checks are green:
 - Cast: `web/src/utils/cast.ts` sends the subtitle style (size, font, colour, background) as `textTrackStyle` in LOAD and updates it with `setTextStyle`. Default subtitles and audio track go along with "Cast to TV"; larger subtitle sizes (22/30/42/58 px).
 - Home network: `crates/mbl-server/src/home_network.rs` looks up `tls_hostnames` and `public_url` every five minutes; `mbl_remote::classify_client` counts the server's own public address as LAN (NAT hairpin through the external host name).
 - 2FA: `AuthService::login_explained` gives a reason only when the password is right; the header `x-mbl-login-reason` (`totp_required`, `totp_invalid`, `admin_totp_setup_required`); `Login.tsx` explains and shows "2FA enabled".
-- `4D0903C0` is the checked-in default receiver (`MBL_RECEIVER_APP_ID`); `.github/workflows/cast-receiver.yml` publishes the receiver to GitHub Pages when receiver files change on `main` or by manual dispatch; `package-cast-receiver.mjs --relative` writes relative links. The receiver URL in the Cast console is `https://msorenss.github.io/mbl/cast-receiver/index.html`.
+- `4D0903C0` is the checked-in default receiver (`MBL_RECEIVER_APP_ID`); `.github/workflows/pages.yml` publishes the receiver to GitHub Pages when receiver files change on `main` or by manual dispatch; `package-cast-receiver.mjs --relative` writes relative links. The receiver URL in the Cast console is `https://msorenss.github.io/mbl/cast-receiver/index.html`.
 - Verified physically with the installed 1.3.8 on Bedroom display: `nest-hub` (720p) via the probe, default subtitle/audio track, visible subtitles and style changes, the 2FA message, admin via the public host name. About 14 s from press to picture.
 
 ### 2026-11-16 — Test build on the Pi: Let's Encrypt, remote playback and player changes

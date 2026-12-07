@@ -18,9 +18,21 @@ MBL is engineered as the premier media server for the **Raspberry Pi 5**.
 
 ## Installing
 
-Install Raspberry Pi OS (64-bit, Bookworm or later) and the `mbl_<version>-1_arm64.deb`
-package from the [latest release](https://github.com/msorenss/mbl/releases/latest),
-as described in [Debian & Ubuntu](linux.md). For a Hailo NPU, follow
+Install Raspberry Pi OS (64-bit, Bookworm or later), add MBL's APT repository
+and install `mbl`, as described in [Debian & Ubuntu](linux.md):
+
+```bash
+curl -fsSL https://msorenss.github.io/mbl/apt/mbl-archive-keyring.gpg \
+  | sudo tee /usr/share/keyrings/mbl-archive-keyring.gpg > /dev/null
+curl -fsSL https://msorenss.github.io/mbl/apt/mbl.list \
+  | sudo tee /etc/apt/sources.list.d/mbl.list > /dev/null
+sudo apt update
+sudo apt install mbl
+```
+
+MBL then updates with the rest of the system (`sudo apt update && sudo apt upgrade`).
+The `mbl_<version>-1_arm64.deb` from the
+[latest release](https://github.com/msorenss/mbl/releases/latest) also works. For a Hailo NPU, follow
 [Setting up a Hailo NPU](../hailo-setup.md).
 
 The repository also has a `pi-gen` stage (`packaging/pi-gen`) for building a
