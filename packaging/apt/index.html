@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MBL APT repository</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1b1b1b; }
+  pre { background: #f2f2f2; padding: 0.75rem 1rem; overflow-x: auto; border-radius: 6px; }
+  code { font-family: ui-monospace, monospace; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<h1>MBL APT repository</h1>
+<p>Signed packages of the <a href="https://github.com/msorenss/mbl">MBL media server</a> for
+Raspberry Pi OS (64-bit), Debian and Ubuntu on <code>arm64</code> and <code>amd64</code>.</p>
+<pre><code>sudo install -d -m 0755 /usr/share/keyrings
+curl -fsSL https://msorenss.github.io/mbl/apt/mbl-archive-keyring.gpg \
+  | sudo tee /usr/share/keyrings/mbl-archive-keyring.gpg > /dev/null
+curl -fsSL https://msorenss.github.io/mbl/apt/mbl.list \
+  | sudo tee /etc/apt/sources.list.d/mbl.list > /dev/null
+sudo apt update
+sudo apt install mbl</code></pre>
+<p>Later versions arrive with <code>sudo apt update &amp;&amp; sudo apt upgrade</code>.
+The transcode worker and the storage node are <code>mbl-worker</code> and <code>mbl-node</code>.</p>
+</body>
+</html>

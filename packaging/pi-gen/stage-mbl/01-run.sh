@@ -8,7 +8,12 @@ install -m 644 files/99-mbl-bbr.conf "${ROOTFS_DIR}/etc/sysctl.d/99-mbl-bbr.conf
 mkdir -p "${ROOTFS_DIR}/etc/systemd/journald.conf.d"
 install -m 644 files/journald-mbl.conf "${ROOTFS_DIR}/etc/systemd/journald.conf.d/mbl.conf"
 
-# 3. Install MBL APT repository source list (M5.12)
+# 3. Install the MBL APT repository (M5.12): its key, its source list and MBL itself, so
+#    `apt upgrade` keeps MBL up to date. MBL_APT_URL can point at another copy of the repository.
+MBL_APT_URL="${MBL_APT_URL:-https://msorenss.github.io/mbl/apt}"
+install -d -m 755 "${ROOTFS_DIR}/usr/share/keyrings"
+curl -fsSL "${MBL_APT_URL}/mbl-archive-keyring.gpg" -o "${ROOTFS_DIR}/usr/share/keyrings/mbl-archive-keyring.gpg"
+chmod 644 "${ROOTFS_DIR}/usr/share/keyrings/mbl-archive-keyring.gpg"
 install -m 644 ../../apt/mbl.list "${ROOTFS_DIR}/etc/apt/sources.list.d/mbl.list"
 
 # 4. Install mbl-tv appliance systemd unit (optional boot into mbl-tv)
@@ -19,6 +24,8 @@ echo "mbl" > "${ROOTFS_DIR}/etc/hostname"
 sed -i 's/raspberrypi/mbl/g' "${ROOTFS_DIR}/etc/hosts" || true
 
 on_chroot << 'EOF'
+apt-get update
+apt-get install -y mbl
 systemctl enable avahi-daemon
 systemctl enable mbl.service || true
 # log2ram configuration if installed

@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **APT repository.** Raspberry Pi OS (64-bit), Debian and Ubuntu install MBL with `sudo apt install mbl` from a signed repository at `https://msorenss.github.io/mbl/apt` and get new versions with `apt upgrade` (setup in the handbook's Linux chapter). It is rebuilt after every release and keeps the three newest. The Raspberry Pi image installs MBL from it.
+
 ## [1.14.0] - 2026-12-07
 
 ### Added
