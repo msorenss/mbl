@@ -218,6 +218,19 @@ impl SceneDescriber for OllamaVision {
     }
 }
 
+/// Ollama's runner stops before the model loads and Ollama only says "process has terminated":
+/// the reason is in Ollama's own log. A wrong `OLLAMA_KV_CACHE_TYPE` (`q_8` for `q8_0`) is a
+/// common one.
+fn load_hint(said: &str) -> &'static str {
+    if said.contains("process has terminated") {
+        " (Ollama could not start the model. The reason is at the end of Ollama's server.log, \
+         on Windows %LOCALAPPDATA%\\Ollama\\server.log. Check OLLAMA_KV_CACHE_TYPE: it takes \
+         f16, q8_0 or q4_0.)"
+    } else {
+        ""
+    }
+}
+
 /// Why `/api/chat` gave no answer: Ollama's own words when it sent any.
 #[derive(Debug)]
 struct ChatError {
@@ -253,7 +266,7 @@ impl OllamaVision {
                 .unwrap_or_else(|| String::from_utf8_lossy(&bytes).chars().take(200).collect());
             return Err(ChatError {
                 status: Some(status.as_u16()),
-                message: format!("Ollama answered {status}: {}", said.trim()),
+                message: format!("Ollama answered {status}: {}{}", said.trim(), load_hint(&said)),
             });
         }
         serde_json::from_slice(&bytes).map_err(|e| ChatError {
@@ -574,6 +587,15 @@ mod tests {
         assert!(looks_like_vision("gemma3:4b", &[]));
         assert!(looks_like_vision("x", &["clip".into()]));
         assert!(!looks_like_vision("llama3.2:3b", &["llama".into()]));
+    }
+
+    #[test]
+    fn a_runner_that_will_not_start_points_to_the_log() {
+        assert!(
+            load_hint("llama-server process has terminated: exit status 1")
+                .contains("OLLAMA_KV_CACHE_TYPE")
+        );
+        assert_eq!(load_hint("model 'x' not found"), "");
     }
 
     #[test]

@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+- When Ollama's runner stops before a vision model loads ("llama-server process has terminated"), the AI log says where Ollama wrote the reason (its `server.log`) and to check `OLLAMA_KV_CACHE_TYPE`, which takes `f16`, `q8_0` or `q4_0` (`q_8` stops every model from loading).
+
 ### Added
 - **APT repository.** Raspberry Pi OS (64-bit), Debian and Ubuntu install MBL with `sudo apt install mbl` from a signed repository at `https://msorenss.github.io/mbl/apt` and get new versions with `apt upgrade` (setup in the handbook's Linux chapter). It is rebuilt after every release and keeps the three newest. The Raspberry Pi image installs MBL from it.
 
