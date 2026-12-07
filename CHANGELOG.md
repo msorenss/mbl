@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **AI log on servers without a Hailo NPU.** The Hardware page shows an **AI log** under **AI without an NPU** (Windows and PCs) with what Ollama, ONNX Runtime and whisper.cpp saw, said and heard, and why they failed. AI engine events (`mbl::ai`) also join the NPU log, with their model and error.
+- **Ollama's reason when a scene description fails.** MBL now logs Ollama's own error (a missing model, too little memory, a model without images, an Ollama too old for the model) with the HTTP status, instead of only "Ollama gave no scene description". It asks with `think: false`, so thinking models no longer spend every word on reasoning and answer empty; an Ollama that does not take `think` is asked again without it.
+- **whisper.cpp installs on Windows again.** whisper.cpp's version releases (v1.9.x) carry only the source now; MBL takes the newest numbered build that has `whisper-bin-x64.zip`.
+- **Ollama on the same computer is recognised** when its address is the computer's name or LAN address (not only `localhost`), so the Hardware page shows the graphics card's memory and which vision models fit.
+
 ## [1.14.0] - 2026-12-07
 
 ### Added

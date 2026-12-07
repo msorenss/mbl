@@ -5,6 +5,7 @@ import AiEngines from "../../components/AiEngines";
 import HailoModels from "../../components/HailoModels";
 import HailoOllama from "../../components/HailoOllama";
 import { HefModelPickerDialog, type HefModelSlot } from "../../components/HefModelPickerDialog";
+import NpuLog from "../../components/NpuLog";
 import ServerVoices from "../../components/ServerVoices";
 import { useToast } from "../../context/ToastContext";
 import { useI18n } from "../../i18n";
@@ -846,6 +847,11 @@ export function Hardware() {
             </Show>
 
             <AiEngines />
+
+            {/* Without the Hailo sections their NPU log is hidden: show the same log here. */}
+            <Show when={!(hardwareSections(rep()).hailo || showAll())}>
+              <NpuLog ai />
+            </Show>
 
             <ServerVoices />
 
