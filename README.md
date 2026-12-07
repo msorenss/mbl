@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.14.0
+Current release: v1.14.1
 
-This release adds smart collections and playlists that fill themselves from rules, virtual channels built from your libraries that play from title to title like a broadcast, and subtitles written by Whisper from the film's speech. WebTV reads long YouTube playlists to the end, sends the headers plugins ask for, lets you pick the region for "Available on" and shows your online series on Home. 1.13.0 brought AI without a Hailo NPU on Windows and PCs. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+1.14.1 fixes AI on Windows: an AI log on the Hardware page, Ollama's own error when a scene description fails, whisper.cpp installs again and Ollama on the same computer is recognised by name. 1.14.0 added smart collections and playlists that fill themselves from rules, virtual channels built from your libraries that play from title to title like a broadcast, and subtitles written by Whisper from the film's speech. WebTV reads long YouTube playlists to the end, sends the headers plugins ask for, lets you pick the region for "Available on" and shows your online series on Home. 1.13.0 brought AI without a Hailo NPU on Windows and PCs. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Quick start
 
