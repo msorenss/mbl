@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-07
+
 ### Added
 - **Smart collections and playlists.** Tick **Smart (fills itself from rules)** when making a collection or playlist and choose its rules: libraries, kinds (films, shows, episodes), genres to include or leave out, years, a lowest rating, watched or not, added in the last days, words in the title, the order and how many titles. The list fills itself for each viewer, within their profile's age limit, and changes as the library does. A smart list's rules are edited where it is renamed; titles cannot be added to it by hand. `isSmart` and `smartFilter` (JSON of the new `SmartRules` schema) on the collection and playlist endpoints.
 - **Virtual channels from your libraries.** **Create Virtual Channel** now takes libraries and the same rules (without the per-viewer ones), in order or shuffled. Only titles with a file and a known length air, and a show airs its episodes in order. **Refresh** fills a channel again with new titles that match. **Watch Channel** (and ▶ in the guide) starts the title airing now at the channel's place and plays on into the next ones, so the channel moves from title to title like a broadcast. `POST /api/v1/livetv/virtual-channels/{id}/refresh`; the playhead has `currentStartedAt` and `upNext`.
