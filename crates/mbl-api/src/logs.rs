@@ -30,9 +30,10 @@ pub struct RecentLogs {
     npu: Arc<Mutex<VecDeque<ServerLogEntry>>>,
 }
 
-/// Events about the NPU: what its models saw, said and heard, and when they loaded or failed.
+/// Events about the NPU and the AI engines that stand in for it (Ollama, ONNX Runtime,
+/// whisper.cpp): what their models saw, said and heard, and when they loaded or failed.
 pub fn is_npu_event(target: &str) -> bool {
-    target == "mbl::npu" || target.starts_with("mbl_hailo")
+    target == "mbl::npu" || target == "mbl::ai" || target.starts_with("mbl_hailo")
 }
 
 fn push(list: &Mutex<VecDeque<ServerLogEntry>>, capacity: usize, entry: ServerLogEntry) {
@@ -133,12 +134,13 @@ mod tests {
         let logs = RecentLogs::default();
         logs.record(entry("mbl::npu", 0));
         logs.record(entry("mbl_hailo::runtime", 1));
-        for n in 2..(CAPACITY + 50) {
+        logs.record(entry("mbl::ai", 2));
+        for n in 3..(CAPACITY + 50) {
             logs.record(entry("mbl_api::http", n));
         }
         let npu = logs.npu_snapshot();
-        assert_eq!(npu.len(), 2);
-        assert_eq!(npu[0].message, "event 1");
+        assert_eq!(npu.len(), 3);
+        assert_eq!(npu[0].message, "event 2");
         assert!(logs.snapshot().iter().all(|e| e.target == "mbl_api::http"));
         assert_eq!(logs.snapshot().len(), CAPACITY);
     }
