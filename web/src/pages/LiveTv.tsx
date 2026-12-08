@@ -351,7 +351,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       });
       if (res.data) setSearchResults(res.data);
     } catch {
-      showToast({ title: "Search Error", message: "Failed to search guide", type: "error" });
+      showToast({ title: "Search error", message: "Failed to search guide", type: "error" });
     }
   };
 
@@ -408,7 +408,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       });
       if (result.error) throw new Error("Request failed");
       showToast({
-        title: "Series Rule Created",
+        title: "Series rule created",
         message: `Rule created for "${program.title}"`,
         type: "success",
       });
@@ -471,7 +471,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       const res = await client.POST("/api/v1/livetv/tuners/discover");
       const count = Array.isArray(res.data) ? res.data.length : 0;
       showToast({
-        title: "Discovery Complete",
+        title: "Discovery complete",
         message: `Discovered ${count} HDHomeRun tuner(s)`,
         type: "info",
       });
@@ -495,7 +495,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         body: { name: m3uName().trim(), content: m3uContent().trim() },
       });
       showToast({
-        title: "M3U Imported",
+        title: "M3U imported",
         message: `Successfully configured tuner "${res.data?.name ?? m3uName()}"`,
         type: "success",
       });
@@ -505,7 +505,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       loadTuners();
       loadEpg();
     } catch {
-      showToast({ title: "Import Error", message: "Failed to parse M3U playlist", type: "error" });
+      showToast({ title: "Import error", message: "Failed to parse M3U playlist", type: "error" });
     }
   };
 
@@ -527,7 +527,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       const data = await res.json();
       showToast({
-        title: "XMLTV Imported",
+        title: "XMLTV imported",
         message: `Imported ${data?.count ?? 0} programmes`,
         type: "success",
       });
@@ -535,7 +535,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       setXmltvContent("");
       loadEpg();
     } catch {
-      showToast({ title: "Import Error", message: "Failed to parse XMLTV guide", type: "error" });
+      showToast({ title: "Import error", message: "Failed to parse XMLTV guide", type: "error" });
     }
   };
 
@@ -546,7 +546,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         params: { path: { id } },
       });
       if (result.error) throw new Error("Request failed");
-      showToast({ title: "Tuner Deleted", message: `Tuner #${id} removed`, type: "success" });
+      showToast({ title: "Tuner deleted", message: `Tuner #${id} removed`, type: "success" });
       loadTuners();
       loadEpg();
     } catch {
@@ -724,7 +724,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         params: { path: { id } },
       });
       if (result.error) throw new Error("Request failed");
-      showToast({ title: "Rule Deleted", message: `Series rule #${id} removed`, type: "info" });
+      showToast({ title: "Rule deleted", message: `Series rule #${id} removed`, type: "info" });
       loadRecordings();
     } catch {
       showToast({ title: "Error", message: "Failed to delete series rule", type: "error" });
@@ -759,7 +759,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       });
       if (result.error) throw new Error(liveMessage(result.error, "Could not create series rule"));
       showToast({
-        title: "Rule Created",
+        title: "Rule created",
         message: `Created rule for "${newRuleTitle()}"`,
         type: "success",
       });
@@ -1382,7 +1382,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                     Import XMLTV
                   </Button>
                   <Button variant="primary" onClick={() => setM3uModalOpen(true)}>
-                    ➕ Add M3U Tuner
+                    Add M3U tuner
                   </Button>
                 </div>
               </Show>
@@ -1485,42 +1485,27 @@ export function LiveTv(props: { admin?: boolean } = {}) {
             <h3 style={{ margin: "0 0 12px 0", "font-size": "16px" }}>
               Tuned Channels ({channels().length})
             </h3>
-            <div
-              style={{
-                background: "var(--bg-surface)",
-                "border-radius": "var(--radius-md)",
-                border: "1px solid var(--border)",
-                overflow: "hidden",
-              }}
-            >
-              <table style={{ width: "100%", "border-collapse": "collapse", "font-size": "13px" }}>
+            <div class="mbl-table-wrap">
+              <table class="mbl-table">
                 <thead>
-                  <tr
-                    style={{
-                      background: "var(--bg-card)",
-                      "border-bottom": "1px solid var(--border)",
-                      "text-align": "left",
-                    }}
-                  >
-                    <th style={{ padding: "10px 16px" }}>#</th>
-                    <th style={{ padding: "10px 16px" }}>Name</th>
-                    <th style={{ padding: "10px 16px" }}>EPG Channel ID</th>
-                    <th style={{ padding: "10px 16px" }}>Status</th>
-                    <th style={{ padding: "10px 16px", "text-align": "right" }}>Actions</th>
+                  <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>EPG Channel ID</th>
+                    <th>Status</th>
+                    <th class="mbl-table-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   <For each={channels()}>
                     {(ch) => (
-                      <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                        <td style={{ padding: "10px 16px", "font-weight": "700" }}>
-                          {ch.channelNumber}
-                        </td>
-                        <td style={{ padding: "10px 16px" }}>{ch.name}</td>
-                        <td style={{ padding: "10px 16px", color: "var(--text-muted)" }}>
+                      <tr>
+                        <td class="mbl-table-title">{ch.channelNumber}</td>
+                        <td data-label={t("Name")}>{ch.name}</td>
+                        <td data-label={t("EPG Channel ID")} style={{ color: "var(--text-muted)" }}>
                           {ch.epgChannelId || "—"}
                         </td>
-                        <td style={{ padding: "10px 16px" }}>
+                        <td data-label={t("Status")}>
                           <Show when={ch.isVirtual}>
                             <Badge variant="accent">Virtual</Badge>
                           </Show>
@@ -1528,7 +1513,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                             <Badge variant="default">Live</Badge>
                           </Show>
                         </td>
-                        <td style={{ padding: "10px 16px", "text-align": "right" }}>
+                        <td class="mbl-table-actions">
                           <Button
                             variant="ghost"
                             disabled={!ch.isVirtual && ch.canPlay === false}
@@ -1572,7 +1557,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
           >
             <div>
               <h2 style={{ margin: "0 0 4px 0", "font-size": "18px", "font-weight": "700" }}>
-                DVR Recordings & Series Rules
+                DVR recordings & series rules
               </h2>
               <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
                 Scheduled background recordings with conflict resolution and automated series
@@ -1581,7 +1566,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
             </div>
             <div style={{ display: "flex", gap: "8px" }}>
               <Button variant="primary" onClick={() => setRuleModalOpen(true)}>
-                ➕ New Series Rule
+                New series rule
               </Button>
             </div>
           </div>
@@ -1634,22 +1619,14 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                   </div>
                 }
               >
-                <table
-                  style={{ width: "100%", "border-collapse": "collapse", "font-size": "13px" }}
-                >
+                <table class="mbl-table">
                   <thead>
-                    <tr
-                      style={{
-                        background: "var(--bg-card)",
-                        "border-bottom": "1px solid var(--border)",
-                        "text-align": "left",
-                      }}
-                    >
-                      <th style={{ padding: "10px 16px" }}>Title</th>
-                      <th style={{ padding: "10px 16px" }}>Air Date & Time</th>
-                      <th style={{ padding: "10px 16px" }}>Status</th>
-                      <th style={{ padding: "10px 16px" }}>Rule ID</th>
-                      <th style={{ padding: "10px 16px", "text-align": "right" }}>Actions</th>
+                    <tr>
+                      <th>Title</th>
+                      <th>Air Date & Time</th>
+                      <th>Status</th>
+                      <th>Rule ID</th>
+                      <th class="mbl-table-actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1665,8 +1642,8 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                                 : "default";
 
                         return (
-                          <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                            <td style={{ padding: "10px 16px", "font-weight": "700" }}>
+                          <tr>
+                            <td class="mbl-table-title">
                               {rec.title}
                               <Show when={rec.channelName}>
                                 <div
@@ -1695,16 +1672,19 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                                 </div>
                               )}
                             </td>
-                            <td style={{ padding: "10px 16px", color: "var(--text-secondary)" }}>
+                            <td
+                              data-label={t("Air Date & Time")}
+                              style={{ color: "var(--text-secondary)" }}
+                            >
                               {formatDate(rec.startTime)} – {formatTime(rec.endTime)}
                             </td>
-                            <td style={{ padding: "10px 16px" }}>
+                            <td data-label={t("Status")}>
                               <Badge variant={statusBadgeVariant}>{rec.status.toUpperCase()}</Badge>
                             </td>
-                            <td style={{ padding: "10px 16px", color: "var(--text-muted)" }}>
+                            <td data-label={t("Rule ID")} style={{ color: "var(--text-muted)" }}>
                               {rec.ruleId ? `#${rec.ruleId}` : "Manual"}
                             </td>
-                            <td style={{ padding: "10px 16px", "text-align": "right" }}>
+                            <td class="mbl-table-actions">
                               <Show
                                 when={["completed", "partial"].includes(rec.status) && rec.itemId}
                               >
@@ -1795,39 +1775,29 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                   </div>
                 }
               >
-                <table
-                  style={{ width: "100%", "border-collapse": "collapse", "font-size": "13px" }}
-                >
+                <table class="mbl-table">
                   <thead>
-                    <tr
-                      style={{
-                        background: "var(--bg-card)",
-                        "border-bottom": "1px solid var(--border)",
-                        "text-align": "left",
-                      }}
-                    >
-                      <th style={{ padding: "10px 16px" }}>Series title</th>
-                      <th style={{ padding: "10px 16px" }}>Channel</th>
-                      <th style={{ padding: "10px 16px" }}>Padding</th>
-                      <th style={{ padding: "10px 16px" }}>Filter</th>
-                      <th style={{ padding: "10px 16px", "text-align": "right" }}>Actions</th>
+                    <tr>
+                      <th>Series title</th>
+                      <th>Channel</th>
+                      <th>Padding</th>
+                      <th>Filter</th>
+                      <th class="mbl-table-actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     <For each={rules()}>
                       {(rule) => (
-                        <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                          <td style={{ padding: "10px 16px", "font-weight": "700" }}>
-                            {rule.title}
+                        <tr>
+                          <td class="mbl-table-title">{rule.title}</td>
+                          <td data-label={t("Channel")} style={{ color: "var(--text-secondary)" }}>
+                            {rule.channelId ? `Channel #${rule.channelId}` : "All channels"}
                           </td>
-                          <td style={{ padding: "10px 16px", color: "var(--text-secondary)" }}>
-                            {rule.channelId ? `Channel #${rule.channelId}` : "All Channels"}
-                          </td>
-                          <td style={{ padding: "10px 16px", color: "var(--text-muted)" }}>
+                          <td data-label={t("Padding")} style={{ color: "var(--text-muted)" }}>
                             -{Math.floor(rule.startPaddingSecs / 60)}m / +
                             {Math.floor(rule.endPaddingSecs / 60)}m
                           </td>
-                          <td style={{ padding: "10px 16px" }}>
+                          <td data-label={t("Filter")}>
                             <Show
                               when={rule.newOnly}
                               fallback={<Badge variant="default">All airings</Badge>}
@@ -1847,7 +1817,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                               <div>Delete after owner watches</div>
                             </Show>
                           </td>
-                          <td style={{ padding: "10px 16px", "text-align": "right" }}>
+                          <td class="mbl-table-actions">
                             <Button variant="danger" onClick={() => handleDeleteRule(rule.id)}>
                               Delete rule
                             </Button>
@@ -1887,7 +1857,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 </p>
               </div>
               <Button variant="primary" onClick={() => setCreateVcModalOpen(true)}>
-                ➕ Create Virtual Channel
+                Create virtual channel
               </Button>
             </div>
 
@@ -2070,7 +2040,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                             disabled={vc.items.length === 0}
                             onClick={() => watchVirtual(vc.channelId)}
                           >
-                            ▶ Watch Channel
+                            ▶ Watch channel
                           </Button>
                         </div>
                       </div>
@@ -2089,7 +2059,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       <Dialog
         open={selectedProgram() !== null}
         onOpenChange={(open) => !open && setSelectedProgram(null)}
-        title={selectedProgram()?.title || "Program Details"}
+        title={selectedProgram()?.title || "Program details"}
         description={
           selectedChannel()
             ? `${selectedChannel()?.name} (Ch ${selectedChannel()?.channelNumber})`
@@ -2152,7 +2122,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                         "margin-bottom": "4px",
                       }}
                     >
-                      Start Padding (mins)
+                      Start padding (mins)
                     </label>
                     <input
                       id="prePaddingInput"
@@ -2181,7 +2151,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                         "margin-bottom": "4px",
                       }}
                     >
-                      End Padding (mins)
+                      End padding (mins)
                     </label>
                     <input
                       id="postPaddingInput"
@@ -2340,7 +2310,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       <Dialog
         open={xmltvModalOpen()}
         onOpenChange={setXmltvModalOpen}
-        title="Import XMLTV Guide"
+        title="Import XMLTV guide"
         description="Streamingly parse and populate channel electronic program guides (EPG)."
       >
         <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
@@ -2354,7 +2324,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 "margin-bottom": "4px",
               }}
             >
-              XMLTV XML Content
+              XMLTV XML content
             </label>
             <textarea
               id="xmltvContentInput"
@@ -2399,7 +2369,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
       <Dialog
         open={ruleModalOpen()}
         onOpenChange={setRuleModalOpen}
-        title="Create Series Recording Rule"
+        title="Create series recording rule"
         description="Automatically capture future airings with conflict handling and padding."
       >
         <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>

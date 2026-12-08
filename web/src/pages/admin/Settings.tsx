@@ -76,13 +76,13 @@ export default function Settings() {
         await refetchUpdate();
         if (res.data.updateAvailable) {
           showToast({
-            title: "Update Available",
+            title: "Update available",
             message: `MBL v${res.data.latestVersion} is available to install!`,
             type: "info",
           });
         } else {
           showToast({
-            title: "Up to Date",
+            title: "Up to date",
             message: `MBL v${res.data.currentVersion} is the latest release.`,
             type: "success",
           });
@@ -90,7 +90,7 @@ export default function Settings() {
       }
     } catch {
       showToast({
-        title: "Update Check Failed",
+        title: "Update check failed",
         message: "Could not reach GitHub to check for updates.",
         type: "error",
       });
@@ -142,7 +142,7 @@ export default function Settings() {
       if (res.data) {
         await refetch();
         showToast({
-          title: "Settings Saved",
+          title: "Settings saved",
           message: "Media Box Lounge server settings successfully saved and applied.",
           type: "success",
         });
@@ -151,7 +151,7 @@ export default function Settings() {
       }
     } catch (err: unknown) {
       showToast({
-        title: "Save Failed",
+        title: "Save failed",
         message: err instanceof Error ? err.message : "Failed to update settings.",
         type: "error",
       });
@@ -170,7 +170,7 @@ export default function Settings() {
       if (res.data?.success) {
         setTestResult({ success: true, message: res.data.message });
         showToast({
-          title: "Connection Successful",
+          title: "Connection successful",
           message: res.data.message,
           type: "success",
         });
@@ -179,7 +179,7 @@ export default function Settings() {
           (res.error as unknown as { message?: string })?.message || "TMDB connection test failed.";
         setTestResult({ success: false, message: errorMsg });
         showToast({
-          title: "Connection Failed",
+          title: "Connection failed",
           message: errorMsg,
           type: "error",
         });
@@ -188,7 +188,7 @@ export default function Settings() {
       const msg = err instanceof Error ? err.message : "Failed to connect to TMDB.";
       setTestResult({ success: false, message: msg });
       showToast({
-        title: "Connection Failed",
+        title: "Connection failed",
         message: msg,
         type: "error",
       });
@@ -287,7 +287,7 @@ export default function Settings() {
             >
               {updateInfo()?.downloadUrl
                 ? `Download ${updateInfo()?.assetName || "Update"}`
-                : "View Release"}
+                : "View release"}
             </a>
           </Show>
           <Button
@@ -332,7 +332,7 @@ export default function Settings() {
         </div>
         <div class="mbl-actions">
           <Button type="submit" variant="primary" size="md" disabled={saving()}>
-            {saving() ? "Saving…" : "Save Settings"}
+            {saving() ? "Saving…" : "Save settings"}
           </Button>
         </div>
       </form>
@@ -427,7 +427,7 @@ export default function Settings() {
 
         <div class="mbl-actions">
           <Button type="submit" variant="primary" size="md" disabled={saving() || testing()}>
-            {saving() ? "Saving…" : "Save Settings"}
+            {saving() ? "Saving…" : "Save settings"}
           </Button>
           <Button
             type="button"
@@ -436,7 +436,7 @@ export default function Settings() {
             disabled={saving() || testing() || !apiKey().trim()}
             onClick={handleTest}
           >
-            {testing() ? "Testing…" : "Test Connection"}
+            {testing() ? "Testing…" : "Test connection"}
           </Button>
           <Show when={settings()?.tmdbConfigured}>
             <Button
@@ -504,7 +504,7 @@ export default function Settings() {
         </div>
         <div class="mbl-actions">
           <Button type="submit" variant="primary" size="md" disabled={saving()}>
-            {saving() ? "Saving…" : "Save Automation Settings"}
+            {saving() ? "Saving…" : "Save automation settings"}
           </Button>
         </div>
       </form>
@@ -597,7 +597,7 @@ export default function Settings() {
         </div>
         <div class="mbl-actions">
           <Button type="submit" variant="primary" size="md" disabled={saving()}>
-            {saving() ? "Saving…" : "Save MQTT Settings"}
+            {saving() ? "Saving…" : "Save MQTT settings"}
           </Button>
         </div>
       </form>

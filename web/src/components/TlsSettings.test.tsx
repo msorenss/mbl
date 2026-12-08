@@ -60,7 +60,7 @@ describe("TlsSettings", () => {
     dispose = render(() => createComponent(TlsSettings, {}), document.body);
     await Promise.resolve();
 
-    expect(document.body.textContent).toContain("HTTPS & TLS Certificates");
+    expect(document.body.textContent).toContain("HTTPS & TLS certificates");
     expect(document.body.textContent).toContain("1. Local CA (LAN / IP)");
     expect(document.body.textContent).toContain("2. Tailscale (*.ts.net)");
     expect(document.body.textContent).toContain("3. Let's Encrypt (ACME)");
@@ -84,7 +84,7 @@ describe("TlsSettings", () => {
     expect(document.body.textContent).toContain("Fetch Tailscale Certificate");
 
     button("3. Let's Encrypt (ACME)").click();
-    expect(document.body.textContent).toContain("Request Certificate");
+    expect(document.body.textContent).toContain("Request certificate");
     expect(document.body.textContent).toContain("Import an existing certificate instead");
   });
 

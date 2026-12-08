@@ -205,7 +205,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
               }
             }}
           >
-            {pathInput().trim().toLowerCase().endsWith(".hef") ? "Use File" : "Open Folder"}
+            {pathInput().trim().toLowerCase().endsWith(".hef") ? "Use file" : "Open folder"}
           </Button>
         </div>
 

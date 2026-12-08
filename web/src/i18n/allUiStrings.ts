@@ -9921,7 +9921,7 @@ export const COMPOSITIONAL_GLOSSARY_22: Record<string, Row22> = {
     "Katapusang backend",
     "Kataposan nga backend",
   ],
-  "HTTP Only": [
+  "HTTP only": [
     "Endast HTTP",
     "Nur HTTP",
     "HTTP uniquement",
@@ -12081,7 +12081,7 @@ export const COMPOSITIONAL_GLOSSARY_22: Record<string, Row22> = {
     "Usa ka Kalidad",
     "Usa nga Kalidad",
   ],
-  "GPU Split Ladder": [
+  "GPU split ladder": [
     "GPU-delad kvalitetsstege",
     "GPU-geteilte Qualitätsstufe",
     "Échelle multi-qualité GPU",
@@ -12101,9 +12101,9 @@ export const COMPOSITIONAL_GLOSSARY_22: Record<string, Row22> = {
     "Tangga Kualitas GPU",
     "Thang chất lượng GPU",
     "GPU-kvalitetsstige",
-    "GPU Split Ladder",
-    "GPU Split Ladder",
-    "GPU Split Ladder",
+    "GPU split ladder",
+    "GPU split ladder",
+    "GPU split ladder",
   ],
   "Disabled on Profile": [
     "Inaktiverad på profil",

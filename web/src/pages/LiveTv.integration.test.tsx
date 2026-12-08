@@ -560,7 +560,7 @@ it("submits season and retention choices with an explicit file-deletion warning"
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent?.includes("New Series Rule"))
+    .find((button) => button.textContent?.includes("New series rule"))
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   const input = (selector: string, value: string) => {

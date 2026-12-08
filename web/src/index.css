@@ -1659,6 +1659,7 @@ dialog[open],
 
 .mbl-settings-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   min-width: 0;
 }
@@ -2123,6 +2124,7 @@ dialog[open],
 
 .mbl-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
 

@@ -342,18 +342,18 @@ export function ItemDetail() {
           params: { path: { id: itemId() } },
         });
         if (result.error) throw new Error("Could not update watch state.");
-        showToast({ title: "Marked Unwatched", message: item()?.title || "", type: "info" });
+        showToast({ title: "Marked unwatched", message: item()?.title || "", type: "info" });
       } else {
         const result = await client.POST("/api/v1/items/{id}/watched", {
           params: { path: { id: itemId() } },
         });
         if (result.error) throw new Error("Could not update watch state.");
-        showToast({ title: "Marked Watched", message: item()?.title || "", type: "success" });
+        showToast({ title: "Marked watched", message: item()?.title || "", type: "success" });
       }
       await loadData();
     } catch (e) {
       showToast({
-        title: "Action Failed",
+        title: "Action failed",
         message: e instanceof Error ? e.message : "Error updating watch state",
         type: "danger",
       });

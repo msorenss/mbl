@@ -124,20 +124,20 @@ export function Hardware(props: { embedded?: boolean } = {}) {
         await loadReport();
         const okCount = data.capabilities.filter((c) => c.ok).length;
         showToast({
-          title: "Self-Test Complete",
+          title: "Self-Test complete",
           message: `${okCount}/${data.capabilities.length} capability checks passed (preferred: ${data.capacity.preferredBackend})`,
           type: "success",
         });
       } else {
         showToast({
-          title: "Self-Test Failed",
+          title: "Self-Test failed",
           message: "Could not complete hardware self-test",
           type: "error",
         });
       }
     } catch {
       showToast({
-        title: "Self-Test Failed",
+        title: "Self-Test failed",
         message: "Error running hardware self-test",
         type: "error",
       });
@@ -188,7 +188,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
     }
     await loadReport();
     showToast({
-      title: hefPath ? "HEF Model Updated" : "Automatic HEF Detection",
+      title: hefPath ? "HEF model updated" : "Automatic HEF detection",
       message: hefPath
         ? `Selected ${hefPath.split("/").pop()} for ${SLOT_METADATA[slot].label}.`
         : `Reset ${SLOT_METADATA[slot].label} to automatic detection.`,
@@ -507,7 +507,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                         "font-weight": "600",
                       }}
                     >
-                      {rep().capacity.supportsAbrLadder ? "GPU Split Ladder" : "Single Rendition"}
+                      {rep().capacity.supportsAbrLadder ? "GPU split ladder" : "Single rendition"}
                     </span>
                   </div>
                 </div>
@@ -533,7 +533,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                     }}
                   >
                     <h2 style={{ margin: 0, "font-size": "16px", "font-weight": "700" }}>
-                      Hailo NPU Co-Tenancy
+                      Hailo NPU co-tenancy
                     </h2>
                     <span
                       style={{
@@ -843,39 +843,18 @@ export function Hardware(props: { embedded?: boolean } = {}) {
             {/* Self-Test Capability Matrix Table */}
             <div>
               <h2 style={{ "font-size": "18px", "font-weight": "700", "margin-bottom": "12px" }}>
-                Self-Test Capability Matrix
+                Self-test capability matrix
               </h2>
-              <div
-                style={{
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border)",
-                  "border-radius": "var(--radius-md)",
-                  overflow: "hidden",
-                }}
-              >
-                <table
-                  data-testid="hw-capabilities-table"
-                  style={{
-                    width: "100%",
-                    "border-collapse": "collapse",
-                    "text-align": "left",
-                    "font-size": "13px",
-                  }}
-                >
+              <div class="mbl-table-wrap">
+                <table class="mbl-table">
                   <thead>
-                    <tr
-                      style={{
-                        "border-bottom": "1px solid var(--border)",
-                        background: "var(--bg-card)",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      <th style={{ padding: "12px 16px" }}>Backend</th>
-                      <th style={{ padding: "12px 16px" }}>Codec</th>
-                      <th style={{ padding: "12px 16px" }}>Operation</th>
-                      <th style={{ padding: "12px 16px" }}>Status</th>
-                      <th style={{ padding: "12px 16px" }}>Throughput (FPS)</th>
-                      <th style={{ padding: "12px 16px" }}>Details / Error</th>
+                    <tr>
+                      <th>Backend</th>
+                      <th>Codec</th>
+                      <th>Operation</th>
+                      <th>Status</th>
+                      <th>Throughput (FPS)</th>
+                      <th>Details / Error</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -883,14 +862,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                       when={rep().capabilities.length > 0}
                       fallback={
                         <tr>
-                          <td
-                            colSpan={6}
-                            style={{
-                              padding: "24px",
-                              "text-align": "center",
-                              color: "var(--text-muted)",
-                            }}
-                          >
+                          <td colSpan={6} style={{ color: "var(--text-muted)" }}>
                             No self-test results recorded yet. Click "Run self-test" to benchmark
                             available backends.
                           </td>
@@ -899,21 +871,16 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                     >
                       <For each={rep().capabilities}>
                         {(cap) => (
-                          <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                            <td style={{ padding: "12px 16px", "font-weight": "600" }}>
-                              {cap.backend}
-                            </td>
+                          <tr>
+                            <td class="mbl-table-title">{cap.backend}</td>
                             <td
-                              style={{
-                                padding: "12px 16px",
-                                "font-family": "var(--font-mono)",
-                                "font-size": "12px",
-                              }}
+                              data-label={t("Codec")}
+                              style={{ "font-family": "var(--font-mono)" }}
                             >
                               {cap.codec}
                             </td>
-                            <td style={{ padding: "12px 16px" }}>{cap.operation}</td>
-                            <td style={{ padding: "12px 16px" }}>
+                            <td data-label={t("Operation")}>{cap.operation}</td>
+                            <td data-label={t("Status")}>
                               <span
                                 style={{
                                   padding: "2px 8px",
@@ -929,15 +896,12 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                                 {cap.ok ? "PASS" : "FAIL"}
                               </span>
                             </td>
-                            <td style={{ padding: "12px 16px" }}>
+                            <td data-label={t("Throughput (FPS)")}>
                               {cap.fps != null ? `${cap.fps.toFixed(1)} fps` : "—"}
                             </td>
                             <td
-                              style={{
-                                padding: "12px 16px",
-                                color: "var(--text-muted)",
-                                "font-size": "12px",
-                              }}
+                              data-label={t("Details / Error")}
+                              style={{ color: "var(--text-muted)" }}
                             >
                               {cap.error || "OK"}
                             </td>
@@ -956,45 +920,22 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                 <h2 style={{ "font-size": "18px", "font-weight": "700", "margin-bottom": "12px" }}>
                   Recent backend fallback events
                 </h2>
-                <div
-                  style={{
-                    background: "var(--bg-surface)",
-                    border: "1px solid var(--danger)",
-                    "border-radius": "var(--radius-md)",
-                    overflow: "hidden",
-                  }}
-                >
-                  <table
-                    data-testid="hw-failures-table"
-                    style={{
-                      width: "100%",
-                      "border-collapse": "collapse",
-                      "text-align": "left",
-                      "font-size": "13px",
-                    }}
-                  >
+                <div class="mbl-table-wrap">
+                  <table class="mbl-table">
                     <thead>
-                      <tr
-                        style={{
-                          "border-bottom": "1px solid var(--border)",
-                          background: "var(--bg-card)",
-                          color: "var(--text-secondary)",
-                        }}
-                      >
-                        <th style={{ padding: "10px 16px" }}>Backend</th>
-                        <th style={{ padding: "10px 16px" }}>Codec</th>
-                        <th style={{ padding: "10px 16px" }}>Reason</th>
+                      <tr>
+                        <th>Backend</th>
+                        <th>Codec</th>
+                        <th>Reason</th>
                       </tr>
                     </thead>
                     <tbody>
                       <For each={rep().recentFailures}>
                         {(fail) => (
-                          <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                            <td style={{ padding: "10px 16px", "font-weight": "600" }}>
-                              {fail.backend}
-                            </td>
-                            <td style={{ padding: "10px 16px" }}>{fail.codec}</td>
-                            <td style={{ padding: "10px 16px", color: "var(--danger)" }}>
+                          <tr>
+                            <td class="mbl-table-title">{fail.backend}</td>
+                            <td data-label={t("Codec")}>{fail.codec}</td>
+                            <td data-label={t("Reason")} style={{ color: "var(--danger)" }}>
                               {fail.reason}
                             </td>
                           </tr>

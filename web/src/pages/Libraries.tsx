@@ -129,12 +129,12 @@ export function Libraries() {
   const handleCreateLibrary = async (e: Event) => {
     e.preventDefault();
     if (!newLibName().trim()) {
-      showToast({ title: "Validation Error", message: "Library name is required", type: "danger" });
+      showToast({ title: "Validation error", message: "Library name is required", type: "danger" });
       return;
     }
     if (selectedPaths().length === 0) {
       showToast({
-        title: "Validation Error",
+        title: "Check the form",
         message: "Select at least one folder path",
         type: "danger",
       });
@@ -157,7 +157,7 @@ export function Libraries() {
 
       if (data && !error) {
         showToast({
-          title: editingId() === null ? "Library Created" : "Library Updated",
+          title: editingId() === null ? "Library created" : "Library updated",
           message: `Library '${data.name}' saved`,
           type: "success",
         });
@@ -227,13 +227,13 @@ export function Libraries() {
       });
       if (data && !error) {
         showToast({
-          title: "Metadata Refresh Queued",
+          title: "Metadata refresh queued",
           message: `Refreshing TMDB metadata for ${lib.name} (Job #${data.jobId})`,
           type: "success",
         });
       } else {
         showToast({
-          title: "Refresh Failed",
+          title: "Refresh failed",
           message: apiErrorMessage(error, "Failed to trigger metadata refresh"),
           type: "danger",
         });
@@ -520,7 +520,7 @@ export function Libraries() {
           onOpenChange={(open) => {
             if (!isCreating()) setShowAddModal(open);
           }}
-          title={editingId() === null ? "Add New Library" : "Edit Library"}
+          title={editingId() === null ? "Add new library" : "Edit library"}
           description="Select readable media folders on the server. Existing library roots cannot overlap."
         >
           <form
@@ -680,7 +680,7 @@ export function Libraries() {
                   cursor: isCreating() ? "not-allowed" : "pointer",
                 }}
               >
-                {isCreating() ? "Saving..." : "Save Library"}
+                {isCreating() ? "Saving..." : "Save library"}
               </button>
             </div>
           </form>

@@ -5,6 +5,7 @@ import Invites from "../../components/Invites";
 import UserAccountActions from "../../components/UserAccountActions";
 import UserPermissions from "../../components/UserPermissions";
 import { Button } from "../../components/ui/Button";
+import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusPill } from "../../components/ui/StatusPill";
@@ -51,7 +52,7 @@ export function Users() {
     e.preventDefault();
     if (!newUsername().trim() || !newPassword()) {
       showToast({
-        title: "Validation Error",
+        title: "Check the form",
         message: "Username and password are required",
         type: "danger",
       });
@@ -59,7 +60,7 @@ export function Users() {
     }
     if (newPassword().length < 8) {
       showToast({
-        title: "Validation Error",
+        title: "Check the form",
         message: "Password must be at least 8 characters",
         type: "danger",
       });
@@ -79,7 +80,7 @@ export function Users() {
 
       if (data && !error) {
         showToast({
-          title: "User Created",
+          title: "User created",
           message: `User ${data.username} created`,
           type: "success",
         });
@@ -91,7 +92,7 @@ export function Users() {
         await loadUsers();
       } else {
         showToast({
-          title: "Creation Failed",
+          title: "Creation failed",
           message: error ? String(error) : "Failed to create user",
           type: "danger",
         });
@@ -110,7 +111,7 @@ export function Users() {
   const handleDeleteUser = async (userToDelete: UserDto) => {
     if (userToDelete.id === currentUser()?.id) {
       showToast({
-        title: "Action Denied",
+        title: "Action denied",
         message: "You cannot delete your own account",
         type: "warning",
       });
@@ -128,13 +129,13 @@ export function Users() {
 
       if (!error) {
         showToast({
-          title: "User Deleted",
+          title: "User deleted",
           message: `User ${userToDelete.username} deleted`,
           type: "info",
         });
         await loadUsers();
       } else {
-        showToast({ title: "Delete Failed", message: String(error), type: "danger" });
+        showToast({ title: "Delete failed", message: String(error), type: "danger" });
       }
     } catch (e) {
       showToast({
@@ -205,210 +206,160 @@ export function Users() {
       </Show>
 
       {/* Create User Modal */}
-      <Show when={showCreateModal()}>
-        <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            background: "rgba(0, 0, 0, 0.7)",
-            display: "flex",
-            "justify-content": "center",
-            "align-items": "center",
-            "z-index": 1000,
-          }}
+      <Dialog open={showCreateModal()} onOpenChange={setShowCreateModal} title={t("Create user")}>
+        <form
+          onSubmit={handleCreateUser}
+          style={{ display: "flex", "flex-direction": "column", gap: "14px" }}
         >
-          <div
-            style={{
-              width: "440px",
-              padding: "28px",
-              background: "var(--bg-surface)",
-              border: "1px solid var(--border)",
-              "border-radius": "var(--radius-lg)",
-            }}
-          >
-            <div
+          <div>
+            <label
+              for="create-username"
               style={{
-                display: "flex",
-                "justify-content": "space-between",
-                "margin-bottom": "20px",
+                display: "block",
+                "margin-bottom": "6px",
+                "font-size": "13px",
+                "font-weight": "600",
               }}
             >
-              <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-                Create new user
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  "font-size": "18px",
-                  cursor: "pointer",
-                }}
-              >
-                ✕
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleCreateUser}
-              style={{ display: "flex", "flex-direction": "column", gap: "14px" }}
-            >
-              <div>
-                <label
-                  for="create-username"
-                  style={{
-                    display: "block",
-                    "margin-bottom": "6px",
-                    "font-size": "13px",
-                    "font-weight": "600",
-                  }}
-                >
-                  Username
-                </label>
-                <input
-                  id="create-username"
-                  type="text"
-                  value={newUsername()}
-                  onInput={(e) => setNewUsername(e.currentTarget.value)}
-                  placeholder="e.g. alice"
-                  style={{
-                    width: "100%",
-                    padding: "9px 12px",
-                    background: "var(--bg-base)",
-                    border: "1px solid var(--border)",
-                    "border-radius": "var(--radius-sm)",
-                    color: "var(--text-primary)",
-                    "font-size": "14px",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label
-                  for="create-displayname"
-                  style={{
-                    display: "block",
-                    "margin-bottom": "6px",
-                    "font-size": "13px",
-                    "font-weight": "600",
-                  }}
-                >
-                  Display Name (optional)
-                </label>
-                <input
-                  id="create-displayname"
-                  type="text"
-                  value={newDisplayName()}
-                  onInput={(e) => setNewDisplayName(e.currentTarget.value)}
-                  placeholder="e.g. Alice Smith"
-                  style={{
-                    width: "100%",
-                    padding: "9px 12px",
-                    background: "var(--bg-base)",
-                    border: "1px solid var(--border)",
-                    "border-radius": "var(--radius-sm)",
-                    color: "var(--text-primary)",
-                    "font-size": "14px",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label
-                  for="create-password"
-                  style={{
-                    display: "block",
-                    "margin-bottom": "6px",
-                    "font-size": "13px",
-                    "font-weight": "600",
-                  }}
-                >
-                  Password (min. 8 characters)
-                </label>
-                <input
-                  id="create-password"
-                  type="password"
-                  value={newPassword()}
-                  onInput={(e) => setNewPassword(e.currentTarget.value)}
-                  placeholder="••••••••"
-                  style={{
-                    width: "100%",
-                    padding: "9px 12px",
-                    background: "var(--bg-base)",
-                    border: "1px solid var(--border)",
-                    "border-radius": "var(--radius-sm)",
-                    color: "var(--text-primary)",
-                    "font-size": "14px",
-                  }}
-                />
-              </div>
-
-              <label
-                style={{
-                  display: "flex",
-                  "align-items": "center",
-                  gap: "8px",
-                  "font-size": "13px",
-                  "margin-top": "4px",
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={newIsAdmin()}
-                  onChange={(e) => setNewIsAdmin(e.currentTarget.checked)}
-                  style={{ "accent-color": "var(--accent)" }}
-                />
-                <span>Grant Administrator privileges</span>
-              </label>
-
-              <div
-                style={{
-                  display: "flex",
-                  "justify-content": "flex-end",
-                  gap: "10px",
-                  "margin-top": "12px",
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  style={{
-                    padding: "8px 14px",
-                    background: "var(--bg-card)",
-                    border: "1px solid var(--border)",
-                    color: "var(--text-primary)",
-                    "border-radius": "var(--radius-sm)",
-                    cursor: "pointer",
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting()}
-                  style={{
-                    padding: "8px 16px",
-                    background: "var(--accent)",
-                    color: "#fff",
-                    border: "none",
-                    "border-radius": "var(--radius-sm)",
-                    "font-weight": "600",
-                    cursor: isSubmitting() ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {isSubmitting() ? "Creating..." : "Create User"}
-                </button>
-              </div>
-            </form>
+              Username
+            </label>
+            <input
+              id="create-username"
+              type="text"
+              value={newUsername()}
+              onInput={(e) => setNewUsername(e.currentTarget.value)}
+              placeholder="e.g. alice"
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                background: "var(--bg-base)",
+                border: "1px solid var(--border)",
+                "border-radius": "var(--radius-sm)",
+                color: "var(--text-primary)",
+                "font-size": "14px",
+              }}
+            />
           </div>
-        </div>
-      </Show>
+
+          <div>
+            <label
+              for="create-displayname"
+              style={{
+                display: "block",
+                "margin-bottom": "6px",
+                "font-size": "13px",
+                "font-weight": "600",
+              }}
+            >
+              Display name (optional)
+            </label>
+            <input
+              id="create-displayname"
+              type="text"
+              value={newDisplayName()}
+              onInput={(e) => setNewDisplayName(e.currentTarget.value)}
+              placeholder="e.g. Alice Smith"
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                background: "var(--bg-base)",
+                border: "1px solid var(--border)",
+                "border-radius": "var(--radius-sm)",
+                color: "var(--text-primary)",
+                "font-size": "14px",
+              }}
+            />
+          </div>
+
+          <div>
+            <label
+              for="create-password"
+              style={{
+                display: "block",
+                "margin-bottom": "6px",
+                "font-size": "13px",
+                "font-weight": "600",
+              }}
+            >
+              Password (min. 8 characters)
+            </label>
+            <input
+              id="create-password"
+              type="password"
+              value={newPassword()}
+              onInput={(e) => setNewPassword(e.currentTarget.value)}
+              placeholder="••••••••"
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                background: "var(--bg-base)",
+                border: "1px solid var(--border)",
+                "border-radius": "var(--radius-sm)",
+                color: "var(--text-primary)",
+                "font-size": "14px",
+              }}
+            />
+          </div>
+
+          <label
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "8px",
+              "font-size": "13px",
+              "margin-top": "4px",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={newIsAdmin()}
+              onChange={(e) => setNewIsAdmin(e.currentTarget.checked)}
+              style={{ "accent-color": "var(--accent)" }}
+            />
+            <span>Grant Administrator privileges</span>
+          </label>
+
+          <div
+            style={{
+              display: "flex",
+              "justify-content": "flex-end",
+              gap: "10px",
+              "margin-top": "12px",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(false)}
+              style={{
+                padding: "8px 14px",
+                background: "var(--bg-card)",
+                border: "1px solid var(--border)",
+                color: "var(--text-primary)",
+                "border-radius": "var(--radius-sm)",
+                cursor: "pointer",
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting()}
+              style={{
+                padding: "8px 16px",
+                background: "var(--accent)",
+                color: "#fff",
+                border: "none",
+                "border-radius": "var(--radius-sm)",
+                "font-weight": "600",
+                cursor: isSubmitting() ? "not-allowed" : "pointer",
+              }}
+            >
+              {isSubmitting() ? "Creating..." : "Create user"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
       <Invites />
     </div>
   );

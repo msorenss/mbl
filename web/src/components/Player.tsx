@@ -1967,7 +1967,7 @@ export function Player(props: PlayerProps) {
           }}
         >
           <h3 style={{ margin: "0 0 10px", "font-size": "20px", "font-weight": "700" }}>
-            Resume Playback?
+            Resume playback?
           </h3>
           <p style={{ margin: "0 0 24px", color: "var(--text-secondary)", "font-size": "14px" }}>
             You previously stopped watching at{" "}
@@ -2436,7 +2436,7 @@ export function Player(props: PlayerProps) {
                 seekTo(intro().endMs / 1000);
               }}
             >
-              Skip Intro ›
+              Skip intro ›
             </Button>
           </div>
         )}
@@ -2451,7 +2451,7 @@ export function Player(props: PlayerProps) {
                 seekTo(credits().endMs / 1000);
               }}
             >
-              Skip Credits ›
+              Skip credits ›
             </Button>
           </div>
         )}
@@ -2746,7 +2746,7 @@ export function Player(props: PlayerProps) {
         }
       >
         <aside
-          aria-label="Up Next"
+          aria-label="Up next"
           style={{
             position: "absolute",
             right: "24px",
@@ -2885,7 +2885,7 @@ export function Player(props: PlayerProps) {
           </button>
           <div class="mbl-player-title">
             <div style={{ "font-size": "18px", "font-weight": "700", color: "#fff" }}>
-              {mediaTitle() || "Now Playing"}
+              {mediaTitle() || "Now playing"}
             </div>
             {mediaItemId() === props.itemId && props.subtitle && (
               <div style={{ "font-size": "13px", color: "var(--text-muted)" }}>
@@ -2900,7 +2900,7 @@ export function Player(props: PlayerProps) {
             type="button"
             disabled={isCasting()}
             onClick={toggleNightMode}
-            title="Toggle Night Mode (n)"
+            title="Toggle night mode (n)"
             style={{
               background: nightMode() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
               color: "#fff",
@@ -2912,7 +2912,7 @@ export function Player(props: PlayerProps) {
               cursor: "pointer",
             }}
           >
-            Night Mode
+            Night mode
           </button>
           <button
             type="button"

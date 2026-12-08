@@ -132,20 +132,20 @@ export function LibraryDetail() {
       });
       if (data && !error) {
         showToast({
-          title: "Refresh Started",
+          title: "Refresh started",
           message: `TMDB metadata refresh queued (Job #${data.jobId})`,
           type: "success",
         });
       } else {
         showToast({
-          title: "Refresh Failed",
+          title: "Refresh failed",
           message: error ? String(error) : "Failed to queue metadata refresh",
           type: "danger",
         });
       }
     } catch (e) {
       showToast({
-        title: "Refresh Error",
+        title: "Refresh error",
         message: e instanceof Error ? e.message : "Network error",
         type: "danger",
       });

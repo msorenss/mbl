@@ -620,7 +620,7 @@ export default function Requests() {
           <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
             <img
               src={selectedPoster()!}
-              alt="Selected Poster"
+              alt="Selected poster"
               style={{
                 width: "40px",
                 height: "60px",
@@ -636,7 +636,7 @@ export default function Requests() {
 
         <div style={{ "margin-top": "6px" }}>
           <Button type="submit" variant="primary" disabled={busy()}>
-            {busy() ? "Submitting…" : "Submit Request"}
+            {busy() ? "Submitting…" : "Submit request"}
           </Button>
         </div>
       </form>
@@ -671,7 +671,7 @@ export default function Requests() {
         }}
       >
         <h2 style={{ margin: 0, "font-size": "18px" }}>
-          {user()?.isAdmin ? "All Requests" : "Your Requests"}
+          {user()?.isAdmin ? "All requests" : "Your requests"}
         </h2>
         <Button variant="secondary" size="sm" disabled={loading() || busy()} onClick={load}>
           Refresh
