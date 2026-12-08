@@ -80,7 +80,7 @@ export default function Connect() {
 
   return (
     <div class="mbl-page" style={{ "max-width": "520px", display: "grid", gap: "20px" }}>
-      <h1 style={{ margin: 0, "font-size": "24px", "font-weight": "700" }}>Sign in a device</h1>
+      <h1 style={{ margin: 0 }}>Sign in a device</h1>
       <section class="mbl-card-section" style={{ display: "grid", gap: "14px" }}>
         <Switch>
           <Match when={done()}>

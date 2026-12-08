@@ -297,7 +297,6 @@ export default function AssistantSettings() {
       <div
         style={{ display: "flex", "align-items": "center", gap: "10px", "margin-bottom": "12px" }}
       >
-        <span style={{ "font-size": "24px" }}>🤖</span>
         <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>AI assistant</h2>
         <Badge variant={enabled() ? "success" : "default"}>{enabled() ? "On" : "Off"}</Badge>
       </div>

@@ -1,15 +1,20 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
-import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { Dialog } from "../../components/ui/Dialog";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusPill } from "../../components/ui/StatusPill";
 import { useToast } from "../../context/ToastContext";
+import { useI18n } from "../../i18n";
 
 type WorkerRow = components["schemas"]["WorkerRow"];
 type RemoteNodeRow = components["schemas"]["RemoteNodeRow"];
 
 export function Workers(props: { embedded?: boolean } = {}) {
   const { showToast } = useToast();
+  const { t } = useI18n();
 
   const [workers, setWorkers] = createSignal<WorkerRow[]>([]);
   const [nodes, setNodes] = createSignal<RemoteNodeRow[]>([]);
@@ -98,13 +103,13 @@ export function Workers(props: { embedded?: boolean } = {}) {
       });
       if (error) throw new Error("Wake failed");
       showToast({
-        title: "Magic Packet Sent",
+        title: "Wake-on-LAN sent",
         message: `Wake-on-LAN packet transmitted to worker ${id}`,
         type: "success",
       });
     } catch {
       showToast({
-        title: "Wake Failed",
+        title: "Could not wake",
         message: `Could not wake worker ${id}. Check MAC address registration.`,
         type: "error",
       });
@@ -112,12 +117,12 @@ export function Workers(props: { embedded?: boolean } = {}) {
   };
 
   const handleRevokeWorker = async (id: number) => {
-    if (!confirm(`Are you sure you want to revoke worker ${id}?`)) return;
+    if (!confirm(`Are you sure you want to remove worker ${id}?`)) return;
     try {
       const { error } = await client.DELETE("/api/v1/workers/{id}", { params: { path: { id } } });
       if (error) throw new Error("Revoke failed");
       showToast({
-        title: "Worker Revoked",
+        title: "Worker removed",
         message: `Worker ${id} has been removed`,
         type: "success",
       });
@@ -125,19 +130,19 @@ export function Workers(props: { embedded?: boolean } = {}) {
     } catch {
       showToast({
         title: "Error",
-        message: `Failed to revoke worker ${id}`,
+        message: `Could not remove worker ${id}`,
         type: "error",
       });
     }
   };
 
   const handleRevokeNode = async (id: number) => {
-    if (!confirm(`Are you sure you want to revoke storage node ${id}?`)) return;
+    if (!confirm(`Are you sure you want to remove storage node ${id}?`)) return;
     try {
       const { error } = await client.DELETE("/api/v1/nodes/{id}", { params: { path: { id } } });
       if (error) throw new Error("Revoke failed");
       showToast({
-        title: "Node Revoked",
+        title: "Storage node removed",
         message: `Storage node ${id} has been removed`,
         type: "success",
       });
@@ -145,7 +150,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
     } catch {
       showToast({
         title: "Error",
-        message: `Failed to revoke node ${id}`,
+        message: `Could not remove node ${id}`,
         type: "error",
       });
     }
@@ -157,238 +162,213 @@ export function Workers(props: { embedded?: boolean } = {}) {
     return `${tb.toFixed(1)} TB`;
   };
 
-  const getStatusBadge = (status: string) => {
+  const statusPill = (status: string) => {
     switch (status) {
       case "idle":
-        return <Badge variant="success">Idle</Badge>;
+        return <StatusPill tone="ok">{t("Idle")}</StatusPill>;
       case "busy":
-        return <Badge variant="accent">Transcoding</Badge>;
+        return <StatusPill tone="accent">{t("Transcoding")}</StatusPill>;
       case "paused_gaming":
-        return <Badge variant="warning">Gaming Paused</Badge>;
+        return <StatusPill tone="warn">{t("Paused for gaming")}</StatusPill>;
       case "online":
-        return <Badge variant="success">Online</Badge>;
+        return <StatusPill tone="ok">{t("Online")}</StatusPill>;
       default:
-        return <Badge variant="default">{status || "Offline"}</Badge>;
+        return <StatusPill>{status || t("Offline")}</StatusPill>;
     }
   };
 
+  const fact = (label: string, value: JSX.Element) => (
+    <div>
+      <dt>{t(label)}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+
+  const pairButtons = (
+    <>
+      <Button variant="secondary" onClick={handleGenerateWorkerCode}>
+        {t("Pair transcode worker")}
+      </Button>
+      <Button variant="secondary" onClick={handleGenerateNodeCode}>
+        {t("Pair storage node")}
+      </Button>
+    </>
+  );
+
   return (
-    <div class="p-6 max-w-7xl mx-auto space-y-8">
-      {/* Header */}
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-6">
-        <Show when={!props.embedded} fallback={<span />}>
-          <div>
-            <h1 class="text-3xl font-bold tracking-tight text-white">Distributed Nodes</h1>
-            <p class="text-sm text-gray-400 mt-1">
-              Offload heavy transcode tasks to GPU workers and federate remote storage nodes.
-            </p>
-          </div>
-        </Show>
-        <div class="flex items-center gap-3">
-          <Button variant="secondary" onClick={handleGenerateWorkerCode}>
-            Pair Transcode Worker
-          </Button>
-          <Button variant="primary" onClick={handleGenerateNodeCode}>
-            Pair Storage Node
-          </Button>
-        </div>
-      </div>
+    <div class={props.embedded ? "mbl-stack" : "mbl-page mbl-stack"}>
+      <Show when={!props.embedded} fallback={<div class="mbl-actions">{pairButtons}</div>}>
+        <PageHeader
+          title="Distributed nodes"
+          intro="Offload heavy transcoding to GPU workers and add libraries from storage nodes."
+          actions={pairButtons}
+        />
+      </Show>
 
-      {/* Workers Section */}
-      <div class="space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xl font-semibold text-white">GPU Transcode Workers</h2>
-          <span class="text-xs text-gray-400">{workers().length} registered</span>
+      <section>
+        <div class="mbl-section-title">
+          <h2>{t("Transcode workers")}</h2>
+          <span>{t(`${workers().length} registered`)}</span>
         </div>
-
         <Show
-          when={!loading() && workers().length > 0}
+          when={workers().length > 0}
           fallback={
-            <div class="rounded-xl border border-dashed border-gray-800 p-8 text-center text-gray-400">
-              {loading()
-                ? "Loading workers..."
-                : "No transcode workers connected yet. Click 'Pair Transcode Worker' above."}
-            </div>
+            <EmptyState
+              loading={loading()}
+              title={loading() ? "Loading workers…" : "No transcode workers yet"}
+              text={
+                loading()
+                  ? undefined
+                  : "Install mbl-worker on a PC with a graphics card and pair it with a code."
+              }
+            />
           }
         >
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="mbl-card-grid">
             <For each={workers()}>
               {(w) => (
-                <div class="rounded-xl bg-gray-900 border border-gray-800 p-5 space-y-4">
-                  <div class="flex items-start justify-between">
+                <article class="mbl-card-section">
+                  <div class="mbl-card-head" style={{ "margin-bottom": "0" }}>
                     <div>
-                      <h3 class="font-bold text-white text-lg">{w.name}</h3>
-                      <p class="text-xs text-gray-400">{w.hostname || "Unknown host"}</p>
+                      <h2>{w.name}</h2>
+                      <p>{w.hostname || t("Unknown host")}</p>
                     </div>
-                    {getStatusBadge(w.status)}
+                    {statusPill(w.status)}
                   </div>
-
-                  <div class="space-y-1 text-xs text-gray-300">
-                    <p>
-                      <span class="text-gray-500">GPU:</span> {w.capabilities.gpuDeviceName} (
-                      {w.capabilities.gpuVendor})
-                    </p>
-                    <p>
-                      <span class="text-gray-500">Max Sessions:</span> {w.maxSessions}
-                    </p>
-                    <p>
-                      <span class="text-gray-500">MAC:</span> {w.macAddress || "Not registered"}
-                    </p>
-                    <p>
-                      <span class="text-gray-500">Encoders:</span>{" "}
-                      {w.capabilities.supportedVideoEncoders.join(", ") || "None"}
-                    </p>
-                  </div>
-
-                  <div class="pt-2 border-t border-gray-800 flex items-center justify-between">
+                  <dl class="mbl-facts">
+                    {fact(
+                      "Graphics card",
+                      `${w.capabilities.gpuDeviceName} (${w.capabilities.gpuVendor})`,
+                    )}
+                    {fact("Max sessions", w.maxSessions)}
+                    {fact("MAC address", w.macAddress || t("Not registered"))}
+                    {fact(
+                      "Encoders",
+                      w.capabilities.supportedVideoEncoders.join(", ") || t("None"),
+                    )}
+                  </dl>
+                  <div class="mbl-card-foot">
                     <Button
                       variant="secondary"
                       onClick={() => handleWakeWorker(w.id)}
                       disabled={!w.macAddress}
                     >
-                      Wake (WoL)
+                      {t("Wake")}
                     </Button>
                     <Button variant="danger" onClick={() => handleRevokeWorker(w.id)}>
-                      Revoke
+                      {t("Remove")}
                     </Button>
                   </div>
-                </div>
+                </article>
               )}
             </For>
           </div>
         </Show>
-      </div>
+      </section>
 
-      {/* Storage Nodes Section */}
-      <div class="space-y-4 pt-6 border-t border-gray-800">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xl font-semibold text-white">Federated Storage Nodes</h2>
-          <span class="text-xs text-gray-400">{nodes().length} registered</span>
+      <section>
+        <div class="mbl-section-title">
+          <h2>{t("Storage nodes")}</h2>
+          <span>{t(`${nodes().length} registered`)}</span>
         </div>
-
         <Show
-          when={!loading() && nodes().length > 0}
+          when={nodes().length > 0}
           fallback={
-            <div class="rounded-xl border border-dashed border-gray-800 p-8 text-center text-gray-400">
-              {loading()
-                ? "Loading storage nodes..."
-                : "No federated storage nodes registered yet."}
-            </div>
+            <EmptyState
+              loading={loading()}
+              title={loading() ? "Loading storage nodes…" : "No storage nodes yet"}
+              text={
+                loading()
+                  ? undefined
+                  : "A storage node shares folders from a NAS or another computer as libraries."
+              }
+            />
           }
         >
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="mbl-card-grid">
             <For each={nodes()}>
               {(n) => (
-                <div class="rounded-xl bg-gray-900 border border-gray-800 p-5 space-y-4">
-                  <div class="flex items-start justify-between">
+                <article class="mbl-card-section">
+                  <div class="mbl-card-head" style={{ "margin-bottom": "0" }}>
                     <div>
-                      <h3 class="font-bold text-white text-lg">{n.name}</h3>
-                      <p class="text-xs text-blue-400">{n.baseUrl}</p>
+                      <h2>{n.name}</h2>
+                      <p>{n.baseUrl}</p>
                     </div>
-                    {getStatusBadge(n.status)}
+                    {statusPill(n.status)}
                   </div>
-
-                  <div class="space-y-1 text-xs text-gray-300">
-                    <p>
-                      <span class="text-gray-500">Storage:</span>{" "}
-                      {formatBytes(n.capabilities.storageAvailableBytes)} free of{" "}
-                      {formatBytes(n.capabilities.storageTotalBytes)}
-                    </p>
-                    <p>
-                      <span class="text-gray-500">HW Transcode:</span>{" "}
-                      {n.capabilities.supportsHardwareTranscode ? "Supported" : "No"}
-                    </p>
-                  </div>
-
-                  <div class="pt-2 border-t border-gray-800 flex items-center justify-end">
+                  <dl class="mbl-facts">
+                    {fact(
+                      "Storage",
+                      t(
+                        `${formatBytes(n.capabilities.storageAvailableBytes)} free of ${formatBytes(n.capabilities.storageTotalBytes)}`,
+                      ),
+                    )}
+                    {fact(
+                      "Hardware transcoding",
+                      n.capabilities.supportsHardwareTranscode ? t("Yes") : t("No"),
+                    )}
+                  </dl>
+                  <div class="mbl-card-foot">
                     <Button variant="danger" onClick={() => handleRevokeNode(n.id)}>
-                      Revoke
+                      {t("Remove")}
                     </Button>
                   </div>
-                </div>
+                </article>
               )}
             </For>
           </div>
         </Show>
-      </div>
+      </section>
 
-      {/* Worker Pairing Dialog */}
-      <Show when={pairingWorkerModal()}>
-        <div class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 max-w-md w-full space-y-5">
-            <h3 class="text-xl font-bold text-white">Pair Transcode Worker</h3>
-            <p class="text-sm text-gray-400">
-              Use this one-time pairing code on your GPU machine. The code expires in 15 minutes.
-            </p>
-
-            <div class="p-4 bg-gray-950 rounded-xl text-center border border-gray-800">
-              <span class="text-3xl font-mono tracking-widest font-extrabold text-blue-400">
-                {workerPairingCode()}
-              </span>
-            </div>
-
-            <div class="text-xs font-mono bg-gray-950 p-3 rounded-lg text-gray-300 break-all border border-gray-800">
-              <code>
-                mbl-worker pair --server {window.location.origin} --code {workerPairingCode()}
-              </code>
-            </div>
-
-            <div class="flex justify-end pt-2">
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setPairingWorkerModal(false);
-                  loadAll();
-                }}
-              >
-                Done
-              </Button>
-            </div>
+      <Dialog
+        open={pairingWorkerModal()}
+        onOpenChange={(open) => {
+          setPairingWorkerModal(open);
+          if (!open) void loadAll();
+        }}
+        title={t("Pair transcode worker")}
+        description={t("Use this one-time code on the GPU computer. It expires in 15 minutes.")}
+      >
+        <div class="mbl-fields">
+          <code class="mbl-code mbl-code-big">{workerPairingCode()}</code>
+          <code class="mbl-code">
+            mbl-worker pair --server {window.location.origin} --code {workerPairingCode()}
+          </code>
+          <div class="mbl-actions" style={{ "justify-content": "flex-end" }}>
+            <Button variant="primary" onClick={() => setPairingWorkerModal(false)}>
+              {t("Done")}
+            </Button>
           </div>
         </div>
-      </Show>
+      </Dialog>
 
-      {/* Node Pairing Dialog */}
-      <Show when={pairingNodeModal()}>
-        <div class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 max-w-md w-full space-y-5">
-            <h3 class="text-xl font-bold text-white">Pair Storage Node</h3>
-            <p class="text-sm text-gray-400">
-              Use this one-time pairing code to pair a NAS or secondary library server.
-            </p>
-
-            <div class="p-4 bg-gray-950 rounded-xl text-center border border-gray-800">
-              <span class="text-3xl font-mono tracking-widest font-extrabold text-green-400">
-                {nodePairingCode()}
-              </span>
-            </div>
-
-            <div class="text-xs font-mono bg-gray-950 p-3 rounded-lg text-gray-300 break-all border border-gray-800">
-              <code>
-                mbl-node pair --server {window.location.origin} --code {nodePairingCode()}{" "}
-                --base-url &lt;NODE_URL&gt;
-              </code>
-            </div>
-            <p class="text-xs text-gray-400">
-              Then share folders on the node with{" "}
-              <code>mbl-node library add --name Movies --kind movie --path &lt;FOLDER&gt;</code> and
-              start <code>mbl-node run</code>. Each folder appears here as a library.
-            </p>
-
-            <div class="flex justify-end pt-2">
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setPairingNodeModal(false);
-                  loadAll();
-                }}
-              >
-                Done
-              </Button>
-            </div>
+      <Dialog
+        open={pairingNodeModal()}
+        onOpenChange={(open) => {
+          setPairingNodeModal(open);
+          if (!open) void loadAll();
+        }}
+        title={t("Pair storage node")}
+        description={t("Use this one-time code to pair a NAS or another library computer.")}
+      >
+        <div class="mbl-fields">
+          <code class="mbl-code mbl-code-big">{nodePairingCode()}</code>
+          <code class="mbl-code">
+            mbl-node pair --server {window.location.origin} --code {nodePairingCode()} --base-url
+            &lt;NODE_URL&gt;
+          </code>
+          <p class="mbl-help">{t("Then share folders on the node and start it:")}</p>
+          <code class="mbl-code">
+            mbl-node library add --name Movies --kind movie --path &lt;FOLDER&gt;
+          </code>
+          <code class="mbl-code">mbl-node run</code>
+          <div class="mbl-actions" style={{ "justify-content": "flex-end" }}>
+            <Button variant="primary" onClick={() => setPairingNodeModal(false)}>
+              {t("Done")}
+            </Button>
           </div>
         </div>
-      </Show>
+      </Dialog>
     </div>
   );
 }

@@ -1235,7 +1235,7 @@ export function Layout(props: { children?: JSX.Element }) {
               }}
             >
               <div style={{ "font-weight": "var(--font-weight-semibold)", "font-size": "14px" }}>
-                📲 {t("installApp")}
+                {t("installApp")}
               </div>
               <div style={{ "font-size": "var(--font-size-xs)", color: "var(--text-secondary)" }}>
                 {canInstallPwa() ? t("installAppDesc") : t("installAppIosHint")}
@@ -1255,7 +1255,7 @@ export function Layout(props: { children?: JSX.Element }) {
               style={{ flex: 1 }}
               onClick={() => window.location.assign("/api/docs")}
             >
-              📖 {t("apiReference")}
+              {t("apiReference")}
             </Button>
             <Button
               variant="danger"
@@ -1263,7 +1263,7 @@ export function Layout(props: { children?: JSX.Element }) {
               style={{ flex: 1 }}
               onClick={() => void handleLogout()}
             >
-              🚪 {t("logout")}
+              {t("logout")}
             </Button>
           </div>
         </div>
@@ -1399,7 +1399,7 @@ export function Layout(props: { children?: JSX.Element }) {
                       "font-weight": "var(--font-weight-semibold)",
                     }}
                   >
-                    📲 {isStandaloneApp() ? t("appInstalled") : t("installApp")}
+                    {isStandaloneApp() ? t("appInstalled") : t("installApp")}
                   </div>
                   <Show when={!isStandaloneApp()}>
                     <div
@@ -1426,7 +1426,7 @@ export function Layout(props: { children?: JSX.Element }) {
           <div style={{ display: "flex", gap: "var(--space-2)" }}>
             <A href="/profiles" onClick={() => setSettingsOpen(false)} style={{ flex: 1 }}>
               <Button variant="outline" size="md" style={{ width: "100%" }}>
-                👤 {t("switchProfile")}
+                {t("switchProfile")}
               </Button>
             </A>
             <Button
@@ -1434,7 +1434,7 @@ export function Layout(props: { children?: JSX.Element }) {
               size="md"
               onClick={() => window.location.assign("/api/docs")}
             >
-              📖 {t("apiReference")}
+              {t("apiReference")}
             </Button>
           </div>
         </div>

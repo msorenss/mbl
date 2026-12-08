@@ -299,7 +299,6 @@ export default function TlsSettings() {
         }}
       >
         <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
-          <span style={{ "font-size": "24px" }}>🔒</span>
           <div>
             <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
               HTTPS & TLS Certificates
@@ -516,7 +515,7 @@ export default function TlsSettings() {
                   "margin-bottom": "6px",
                 }}
               >
-                Public Domain Name
+                Public domain name
               </label>
               <input
                 id="tls-acme-domain"
@@ -639,7 +638,7 @@ export default function TlsSettings() {
                     "margin-bottom": "4px",
                   }}
                 >
-                  Certificate Chain PEM
+                  Certificate chain PEM
                 </label>
                 <textarea
                   id="tls-acme-cert"
@@ -660,7 +659,7 @@ export default function TlsSettings() {
                     "margin-bottom": "4px",
                   }}
                 >
-                  Private Key PEM
+                  Private key PEM
                 </label>
                 <textarea
                   id="tls-acme-key"
@@ -784,7 +783,7 @@ export default function TlsSettings() {
           size="md"
           disabled={busy() || tls()?.jobState === "queued" || tls()?.jobState === "issuing"}
         >
-          Save HTTPS Listener
+          Save HTTPS listener
         </Button>
       </form>
     </div>

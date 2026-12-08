@@ -31,7 +31,7 @@ export function ErrorBoundary(props: { children: JSX.Element }) {
               "font-weight": "500",
             }}
           >
-            Try Again
+            Try again
           </button>
         </div>
       )}

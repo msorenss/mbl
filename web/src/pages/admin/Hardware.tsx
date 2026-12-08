@@ -209,9 +209,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
       >
         <Show when={!props.embedded} fallback={<span />}>
           <div>
-            <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>
-              Hardware Acceleration & NPU
-            </h1>
+            <h1 style={{ margin: "0 0 6px" }}>Hardware acceleration & NPU</h1>
             <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
               Inspect detected GPUs, V4L2/DRM decoders, Hailo NPU co-tenancy, and transcode
               benchmark results.
@@ -239,8 +237,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
             gap: "8px",
           }}
         >
-          <span>⚡</span>
-          <span>{testing() ? "Running Self-Test..." : "Run Self-Test"}</span>
+          <span>{testing() ? "Running self-test…" : "Run self-test"}</span>
         </button>
       </div>
 
@@ -300,7 +297,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                   "font-weight": "600",
                 }}
               >
-                ⚠️ Power / Thermal Alert:{" "}
+                Power / thermal alert:{" "}
                 {sysHealth()?.thermal.underVoltage || sysHealth()?.thermal.underVoltageOccurred
                   ? "Under-voltage detected on SoC rail (check 5V/5A USB-C PD power supply). "
                   : ""}
@@ -337,7 +334,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                   }}
                 >
                   <h2 style={{ margin: 0, "font-size": "16px", "font-weight": "700" }}>
-                    Platform Fingerprint
+                    Platform fingerprint
                   </h2>
                   <span
                     data-testid="hw-profile-badge"
@@ -446,7 +443,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                   }}
                 >
                   <h2 style={{ margin: 0, "font-size": "16px", "font-weight": "700" }}>
-                    Transcode Capacity
+                    Transcode capacity
                   </h2>
                   <span
                     data-testid="hw-preferred-backend"
@@ -637,7 +634,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                             cursor: "pointer",
                           }}
                         >
-                          📁 Select .hef
+                          Select .hef
                         </button>
                       </div>
                     </div>
@@ -685,7 +682,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                             cursor: "pointer",
                           }}
                         >
-                          📁 Select .hef
+                          Select .hef
                         </button>
                       </div>
                     </div>
@@ -733,7 +730,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                             cursor: "pointer",
                           }}
                         >
-                          📁 Select .hef
+                          Select .hef
                         </button>
                       </div>
                     </div>
@@ -781,7 +778,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                             cursor: "pointer",
                           }}
                         >
-                          📁 Select .hef
+                          Select .hef
                         </button>
                       </div>
                     </div>
@@ -893,7 +890,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                               color: "var(--text-muted)",
                             }}
                           >
-                            No self-test results recorded yet. Click "Run Self-Test" to benchmark
+                            No self-test results recorded yet. Click "Run self-test" to benchmark
                             available backends.
                           </td>
                         </tr>
@@ -956,7 +953,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
             <Show when={rep().recentFailures.length > 0}>
               <div>
                 <h2 style={{ "font-size": "18px", "font-weight": "700", "margin-bottom": "12px" }}>
-                  Recent Backend Fallback Events
+                  Recent backend fallback events
                 </h2>
                 <div
                   style={{

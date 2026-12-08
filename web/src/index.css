@@ -1598,12 +1598,24 @@ dialog[open],
   grid-column: 1 / -1;
 }
 
-.mbl-settings-head h1 {
+.mbl-settings-head h1,
+.mbl-page-head h1 {
   margin: 0 0 4px;
-  font-size: 26px;
+  font-size: var(--font-size-2xl);
   font-weight: 800;
+  line-height: var(--line-height-tight);
 }
 
+.mbl-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.mbl-page-head p,
 .mbl-settings-head p {
   margin: 0;
   color: var(--text-secondary);
@@ -1815,6 +1827,18 @@ dialog[open],
   color: var(--success);
 }
 
+.mbl-pill[data-tone="warn"] {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+}
+
+.mbl-pill[data-tone="danger"] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
 .mbl-pill[data-tone="accent"] {
   border-color: transparent;
   background: color-mix(in srgb, var(--accent) 15%, transparent);
@@ -2006,4 +2030,112 @@ dialog[open],
 
 .mbl-log-lines li[data-level="error"] span {
   color: var(--danger);
+}
+
+/* Shared building blocks: empty lists, card grids, code to copy. */
+.mbl-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.mbl-empty strong {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+}
+
+.mbl-empty p {
+  margin: 0;
+  max-width: 52ch;
+  font-size: var(--font-size-sm);
+}
+
+.mbl-empty[aria-busy="true"] strong {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.mbl-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-4);
+}
+
+.mbl-card-grid > .mbl-card-section {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.mbl-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.mbl-code {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.mbl-code-big {
+  padding: 16px;
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-align: center;
+  color: var(--accent);
+}
+
+.mbl-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 var(--space-3);
+}
+
+.mbl-section-title h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.mbl-section-title span {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.mbl-stack {
+  display: grid;
+  gap: var(--space-6);
+}
+
+/* One type scale for page titles, whoever wrote the page. */
+.mbl-shell-main h1 {
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  line-height: var(--line-height-tight);
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 640px) {
+  .mbl-shell-main h1 {
+    font-size: var(--font-size-xl);
+  }
 }

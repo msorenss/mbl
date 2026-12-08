@@ -388,7 +388,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
               disabled={saving() || !selectedFile().trim().toLowerCase().endsWith(".hef")}
               onClick={() => void handleConfirm(selectedFile())}
             >
-              Save Selection
+              Save selection
             </Button>
           </div>
         </div>

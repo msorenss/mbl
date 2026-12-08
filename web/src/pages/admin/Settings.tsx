@@ -320,7 +320,7 @@ export default function Settings() {
       <h2>Server name</h2>
       <form class="mbl-fields" onSubmit={handleSave}>
         <div class="mbl-field mbl-field-narrow">
-          <label for="server-name">Server Name</label>
+          <label for="server-name">Server name</label>
           <input
             id="server-name"
             type="text"
@@ -446,7 +446,7 @@ export default function Settings() {
               disabled={saving() || testing()}
               onClick={handleClearTmdb}
             >
-              Remove Key
+              Remove key
             </Button>
           </Show>
         </div>
@@ -548,7 +548,7 @@ export default function Settings() {
             />
           </div>
           <div class="mbl-field">
-            <label for="mqtt-prefix">Topic Prefix</label>
+            <label for="mqtt-prefix">Topic prefix</label>
             <input
               id="mqtt-prefix"
               type="text"

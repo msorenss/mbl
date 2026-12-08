@@ -583,7 +583,7 @@ it("submits season and retention choices with an explicit file-deletion warning"
   }
   expect(document.body.textContent).toContain("automatically deletes saved files");
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent === "Create Series Rule")
+    .find((button) => button.textContent === "Create series rule")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(client.POST).toHaveBeenCalledWith(
@@ -685,7 +685,7 @@ it("keeps source administration on the admin page", async () => {
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(document.body.textContent).toContain("Tuned Channels");
-  expect(document.body.textContent).not.toContain("Connected Tuners");
+  expect(document.body.textContent).not.toContain("Connected tuners");
   expect(
     Array.from(document.querySelectorAll("button")).some((b) =>
       b.textContent?.includes("Discover HDHomeRun"),
@@ -695,7 +695,7 @@ it("keeps source administration on the admin page", async () => {
 
   ui.admin = true;
   await mount({ admin: true });
-  expect(document.body.textContent).toContain("Connected Tuners");
+  expect(document.body.textContent).toContain("Connected tuners");
   expect(
     Array.from(document.querySelectorAll("button")).some((b) =>
       b.textContent?.includes("Import XMLTV"),

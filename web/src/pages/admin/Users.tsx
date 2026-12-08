@@ -152,7 +152,7 @@ export function Users() {
         }}
       >
         <div>
-          <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>Users</h1>
+          <h1 style={{ margin: "0 0 6px" }}>Users</h1>
           <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
             Manage user accounts, roles, and access credentials
           </p>
@@ -201,7 +201,7 @@ export function Users() {
                 style={{ "border-bottom": "1px solid var(--border)", background: "var(--bg-card)" }}
               >
                 <th style={{ padding: "12px 16px" }}>Username</th>
-                <th style={{ padding: "12px 16px" }}>Display Name</th>
+                <th style={{ padding: "12px 16px" }}>Display name</th>
                 <th style={{ padding: "12px 16px" }}>Role</th>
                 <th style={{ padding: "12px 16px" }}>Created</th>
                 <th style={{ padding: "12px 16px", "text-align": "right" }}>Actions</th>
@@ -303,7 +303,7 @@ export function Users() {
               }}
             >
               <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-                Create New User
+                Create new user
               </h2>
               <button
                 type="button"

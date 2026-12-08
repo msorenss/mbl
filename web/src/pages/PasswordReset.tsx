@@ -49,7 +49,7 @@ export default function PasswordReset() {
   };
   return (
     <main style={{ "max-width": "420px", margin: "10vh auto", padding: "0 16px" }}>
-      <h1 style={{ "font-size": "24px" }}>Choose a new password</h1>
+      <h1>Choose a new password</h1>
       <Show
         when={!info.error}
         fallback={<p role="alert">This link is unknown, used or expired.</p>}

@@ -952,9 +952,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         }}
       >
         <div>
-          <h1 style={{ margin: "0 0 4px 0", "font-size": "26px", "font-weight": "800" }}>
-            {props.admin ? t("Live TV & DVR") : t("liveTv")}
-          </h1>
+          <h1 style={{ margin: "0 0 4px 0" }}>{props.admin ? t("Live TV & DVR") : t("liveTv")}</h1>
           <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
             {props.admin
               ? t(
@@ -1369,7 +1367,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
             >
               <div>
                 <h2 style={{ margin: "0 0 4px 0", "font-size": "18px", "font-weight": "700" }}>
-                  Connected Tuners & Hardware
+                  Connected tuners & hardware
                 </h2>
                 <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
                   Discover physical network tuners (HDHomeRun UDP 65001) or import M3U IPTV streams.
@@ -1378,10 +1376,10 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               <Show when={user()?.isAdmin}>
                 <div style={{ display: "flex", gap: "8px" }}>
                   <Button variant="secondary" onClick={handleDiscoverTuners}>
-                    🔍 Discover HDHomeRun
+                    Discover HDHomeRun
                   </Button>
                   <Button variant="secondary" onClick={() => setXmltvModalOpen(true)}>
-                    📄 Import XMLTV
+                    Import XMLTV
                   </Button>
                   <Button variant="primary" onClick={() => setM3uModalOpen(true)}>
                     ➕ Add M3U Tuner
@@ -1808,7 +1806,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                         "text-align": "left",
                       }}
                     >
-                      <th style={{ padding: "10px 16px" }}>Series Title</th>
+                      <th style={{ padding: "10px 16px" }}>Series title</th>
                       <th style={{ padding: "10px 16px" }}>Channel</th>
                       <th style={{ padding: "10px 16px" }}>Padding</th>
                       <th style={{ padding: "10px 16px" }}>Filter</th>
@@ -1832,9 +1830,9 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                           <td style={{ padding: "10px 16px" }}>
                             <Show
                               when={rule.newOnly}
-                              fallback={<Badge variant="default">All Airings</Badge>}
+                              fallback={<Badge variant="default">All airings</Badge>}
                             >
-                              <Badge variant="accent">New Episodes Only</Badge>
+                              <Badge variant="accent">New episodes only</Badge>
                             </Show>
                             <Show when={rule.seasonNumber != null}>
                               <div>Season {rule.seasonNumber}</div>
@@ -1851,7 +1849,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                           </td>
                           <td style={{ padding: "10px 16px", "text-align": "right" }}>
                             <Button variant="danger" onClick={() => handleDeleteRule(rule.id)}>
-                              Delete Rule
+                              Delete rule
                             </Button>
                           </td>
                         </tr>
@@ -1983,7 +1981,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                                 "letter-spacing": "0.5px",
                               }}
                             >
-                              Now Airing
+                              Now airing
                             </div>
                             <div
                               style={{
@@ -2233,13 +2231,13 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                     variant="secondary"
                     onClick={() => handleCreateSeriesRule(prog(), selectedChannel()?.id)}
                   >
-                    Record Series
+                    Record series
                   </Button>
                   <Button
                     variant="primary"
                     onClick={() => handleScheduleRecording(prog(), selectedChannel()?.id)}
                   >
-                    Record Program
+                    Record program
                   </Button>
                 </div>
               </div>
@@ -2268,7 +2266,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 "margin-bottom": "4px",
               }}
             >
-              Tuner Name
+              Tuner name
             </label>
             <input
               id="m3uNameInput"
@@ -2330,7 +2328,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleImportM3u}>
-              Import Channels
+              Import channels
             </Button>
           </div>
         </div>
@@ -2389,7 +2387,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleImportXmltv}>
-              Import Guide
+              Import guide
             </Button>
           </div>
         </div>
@@ -2415,7 +2413,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 "margin-bottom": "4px",
               }}
             >
-              Series Title
+              Series title
             </label>
             <input
               id="newRuleTitleInput"
@@ -2462,7 +2460,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 color: "var(--text-primary)",
               }}
             >
-              <option value="">All Channels</option>
+              <option value="">All channels</option>
               <For each={channels()}>
                 {(ch) => (
                   <option value={ch.id}>
@@ -2604,7 +2602,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleCreateRuleSubmit}>
-              Create Series Rule
+              Create series rule
             </Button>
           </div>
         </div>
@@ -2630,7 +2628,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 "margin-bottom": "4px",
               }}
             >
-              Channel Name
+              Channel name
             </label>
             <input
               id="newVcNameInput"
@@ -2659,7 +2657,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 "margin-bottom": "4px",
               }}
             >
-              Channel Number
+              Channel number
             </label>
             <input
               id="newVcNumberInput"
@@ -2687,7 +2685,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 "margin-bottom": "4px",
               }}
             >
-              Playback Mode
+              Playback mode
             </label>
             <select
               id="newVcModeSelect"
@@ -2703,7 +2701,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               }}
             >
               <option value="linear_loop">Linear Loop (Sequential in order)</option>
-              <option value="shuffle">Deterministic Shuffle</option>
+              <option value="shuffle">Deterministic shuffle</option>
             </select>
           </div>
 
@@ -2721,7 +2719,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleCreateVirtualChannel}>
-              Create Channel
+              Create channel
             </Button>
           </div>
         </div>

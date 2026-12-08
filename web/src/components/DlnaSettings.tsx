@@ -92,7 +92,6 @@ export default function DlnaSettings() {
       <div
         style={{ display: "flex", "align-items": "center", gap: "10px", "margin-bottom": "12px" }}
       >
-        <span style={{ "font-size": "24px" }}>📺</span>
         <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>DLNA for TVs</h2>
         <Badge variant={active() ? "success" : "default"}>
           {active() ? "Shared on the network" : "Off"}

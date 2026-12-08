@@ -90,7 +90,7 @@ export default function RemoteAccess(props: { embedded?: boolean } = {}) {
       style={{ "max-width": props.embedded ? undefined : "840px", display: "grid", gap: "20px" }}
     >
       <Show when={!props.embedded}>
-        <h1 style={{ margin: 0, "font-size": "24px", "font-weight": "700" }}>Remote access</h1>
+        <h1 style={{ margin: 0 }}>Remote access</h1>
       </Show>
       <Show when={error() || status.error}>
         <p role="alert">

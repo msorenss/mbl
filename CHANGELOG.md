@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Changed
 - **Settings in groups.** **Server settings** is split into General, Libraries & metadata, Users & sign-in and Integrations, with a menu on the left (chips on phones); **Account** into Sign-in & security, Email & notices, Ratings & history, Servers and Delete account. The chosen group stays in the address (`?section=`), so it survives a reload and can be linked to. Every setting is still there and cards share one look. In the sidebar, Overview and Server settings come first under Admin.
+- **A calmer, more even look.** Page titles share one size, labels and buttons are written in sentence case, and decorative emoji are gone from menus, buttons and headings. Workers & nodes uses the same cards, status labels, empty states and dialogs as the rest of the app.
 - **Admin pages by subject.** What was spread over several pages now has one place each:
   - **AI** (`/admin/ai`): the assistant (was under Server settings), agents and MCP tokens (was AI agents), AI engines, NPU models and Hailo-Ollama (were on Hardware) and server voices.
   - **Network & remote access** (`/admin/network`): remote access, HTTPS, linked servers, DLNA and the Google Cast receiver.

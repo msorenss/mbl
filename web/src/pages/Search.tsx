@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { PosterCard } from "../components/PosterCard";
+import { AppIcon } from "../components/ui/AppIcon";
 
 type SearchGroup = components["schemas"]["SearchGroup"];
 
@@ -85,7 +86,7 @@ export function Search() {
     <div>
       {/* Header */}
       <div style={{ "margin-bottom": "24px" }}>
-        <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "800" }}>Search</h1>
+        <h1 style={{ margin: "0 0 6px" }}>Search</h1>
         <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
           Instant search across all media libraries, genres, and titles
         </p>
@@ -117,11 +118,12 @@ export function Search() {
             left: "16px",
             top: "50%",
             transform: "translateY(-50%)",
-            "font-size": "16px",
+            display: "flex",
             color: "var(--text-muted)",
           }}
+          aria-hidden="true"
         >
-          🔍
+          <AppIcon name="search" />
         </span>
         <Show when={query()}>
           <button

@@ -263,7 +263,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Admin Username
+                Admin username
               </label>
               <input
                 id="step1-username"
@@ -323,7 +323,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Confirm Password
+                Confirm password
               </label>
               <input
                 id="step1-conf"
@@ -387,7 +387,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Library Name
+                Library name
               </label>
               <input
                 id="step2-libname"
@@ -417,7 +417,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Content Type
+                Content type
               </label>
               <select
                 id="step2-kind"
@@ -448,9 +448,9 @@ export function Setup() {
                   "margin-bottom": "6px",
                 }}
               >
-                <span style={{ "font-size": "13px", "font-weight": "600" }}>Folder Roots</span>
+                <span style={{ "font-size": "13px", "font-weight": "600" }}>Folder roots</span>
                 <span style={{ "font-size": "12px", color: "var(--text-muted)" }}>
-                  Server Directory
+                  Server directory
                 </span>
               </div>
 
@@ -642,7 +642,7 @@ export function Setup() {
                   cursor: "pointer",
                 }}
               >
-                Skip For Now
+                Skip for now
               </button>
               <button
                 type="submit"

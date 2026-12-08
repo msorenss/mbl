@@ -279,9 +279,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
       >
         <Show when={!props.embedded} fallback={<span />}>
           <div>
-            <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>
-              Connect an AI Agent
-            </h1>
+            <h1 style={{ margin: "0 0 6px" }}>Connect an AI Agent</h1>
             <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
               Manage Model Context Protocol (MCP) tokens, IDE integrations, and review audit logs.
             </p>
@@ -370,7 +368,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
             }}
           >
             <h3 style={{ margin: 0, "font-size": "18px", color: "var(--accent)" }}>
-              🔑 New Agent Token Created
+              New Agent Token Created
             </h3>
             <button
               type="button"
@@ -420,7 +418,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                 cursor: "pointer",
               }}
             >
-              Copy Token
+              Copy token
             </button>
           </div>
 
@@ -500,7 +498,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                       cursor: "pointer",
                     }}
                   >
-                    Copy Snippet
+                    Copy snippet
                   </button>
                 </div>
               </div>
@@ -605,7 +603,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                     color: "var(--text-secondary)",
                   }}
                 >
-                  Permission Preset
+                  Permission preset
                 </div>
                 <div style={{ display: "flex", "flex-direction": "column", gap: "8px" }}>
                   <For each={presets()}>
@@ -663,7 +661,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                       onChange={() => setIsCustomScopes(true)}
                     />
                     <div>
-                      <div style={{ "font-weight": "600", "font-size": "13px" }}>Custom Scopes</div>
+                      <div style={{ "font-weight": "600", "font-size": "13px" }}>Custom scopes</div>
                       <div style={{ color: "var(--text-muted)", "font-size": "11px" }}>
                         Fine-tune individual permissions
                       </div>
@@ -833,7 +831,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
       {/* Active Tokens Table */}
       <div style={{ "margin-bottom": "36px" }}>
         <h2 style={{ "font-size": "18px", "font-weight": "700", "margin-bottom": "14px" }}>
-          Active Agent Tokens
+          Active agent tokens
         </h2>
         <Show
           when={!loadingTokens()}
@@ -868,7 +866,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                   <th style={{ padding: "12px 16px" }}>Created</th>
                   <th style={{ padding: "12px 16px" }}>Networks</th>
                   <th style={{ padding: "12px 16px" }}>Expires</th>
-                  <th style={{ padding: "12px 16px" }}>Last Used</th>
+                  <th style={{ padding: "12px 16px" }}>Last used</th>
                   <th style={{ padding: "12px 16px", "text-align": "right" }}>Actions</th>
                 </tr>
               </thead>
@@ -1021,11 +1019,11 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                 "font-size": "12px",
               }}
             >
-              <option value="">All Outcomes</option>
+              <option value="">All outcomes</option>
               <option value="ok">Success (ok)</option>
               <option value="error">Error</option>
               <option value="forbidden">Forbidden</option>
-              <option value="rate_limited">Rate Limited</option>
+              <option value="rate_limited">Rate limited</option>
             </select>
             <button
               type="button"
@@ -1079,7 +1077,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                   <th style={{ padding: "10px 14px" }}>Client</th>
                   <th style={{ padding: "10px 14px" }}>Outcome</th>
                   <th style={{ padding: "10px 14px" }}>Duration</th>
-                  <th style={{ padding: "10px 14px" }}>Dry Run</th>
+                  <th style={{ padding: "10px 14px" }}>Dry run</th>
                 </tr>
               </thead>
               <tbody>

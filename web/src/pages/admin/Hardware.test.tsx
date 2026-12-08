@@ -259,7 +259,7 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
     // Wait for async onMount loadReport
     await new Promise((r) => setTimeout(r, 50));
 
-    expect(container.textContent).toContain("Hardware Acceleration & NPU");
+    expect(container.textContent).toContain("Hardware acceleration & NPU");
     expect(container.textContent).toContain("pi5");
     expect(container.textContent).toContain("hailo10h");
     expect(container.textContent).toContain("Raspberry Pi 5 Model B Rev 1.0");
@@ -268,7 +268,7 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
     expect(container.textContent).toContain("frigate");
     expect(container.textContent).toContain("Pi 5 lacks hardware H.264 encoder");
     expect(container.textContent).toContain("76.5 °C");
-    expect(container.textContent).toContain("Power / Thermal Alert");
+    expect(container.textContent).toContain("Power / thermal alert");
     expect(container.textContent).toContain("Under-voltage detected");
     expect(container.querySelector('[data-testid="pick-vision-hef"]')).toBeTruthy();
     expect(container.querySelector('[data-testid="pick-vlm-hef"]')).toBeTruthy();

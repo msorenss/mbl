@@ -260,9 +260,7 @@ export function Libraries() {
         }}
       >
         <div>
-          <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "800" }}>
-            {t("libraries")}
-          </h1>
+          <h1 style={{ margin: "0 0 6px" }}>{t("libraries")}</h1>
           <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
             {t("librariesSubtitle")}
           </p>
@@ -304,7 +302,6 @@ export function Libraries() {
           }}
         >
           <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
-            <span>💡</span>
             <span>
               <strong>Metadata Provider:</strong> TMDB API key is not configured. Media will match
               local NFO files and embedded tags only.
@@ -418,9 +415,9 @@ export function Libraries() {
                         gap: "6px",
                       }}
                     >
-                      <Show when={lib.lastScannedAt} fallback={<span>⏳ {t("neverScanned")}</span>}>
+                      <Show when={lib.lastScannedAt} fallback={<span>{t("neverScanned")}</span>}>
                         <span>
-                          🕒 {t("lastScanned")}: {formatRelativeTime(lib.lastScannedAt!)}
+                          {t("lastScanned")}: {formatRelativeTime(lib.lastScannedAt!)}
                         </span>
                       </Show>
                     </div>
@@ -469,7 +466,7 @@ export function Libraries() {
                             cursor: "pointer",
                           }}
                         >
-                          ✨ Refresh TMDB
+                          Refresh TMDB
                         </button>
                         <button
                           type="button"
@@ -542,7 +539,7 @@ export function Libraries() {
                   "font-weight": "600",
                 }}
               >
-                Library Name
+                Library name
               </label>
               <input
                 id="lib-name"
@@ -572,7 +569,7 @@ export function Libraries() {
                   "font-weight": "600",
                 }}
               >
-                Content Type
+                Content type
               </label>
               <select
                 id="lib-kind"

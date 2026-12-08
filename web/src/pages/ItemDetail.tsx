@@ -705,9 +705,9 @@ export function ItemDetail() {
                       : "transcode";
                 const badgeLabel = () =>
                   method() === "directPlay"
-                    ? "⚡ Direct Play"
+                    ? "Direct Play"
                     : method() === "directStream"
-                      ? "🔄 Direct Stream"
+                      ? "Direct Stream"
                       : "⚙ Transcode";
 
                 return (
@@ -735,7 +735,7 @@ export function ItemDetail() {
                           "font-weight": "bold",
                         }}
                       >
-                        Playback Engine
+                        Playback engine
                       </span>
                       <Badge variant={badgeVariant()}>{badgeLabel()}</Badge>
                     </div>

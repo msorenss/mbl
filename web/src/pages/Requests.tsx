@@ -315,7 +315,7 @@ export default function Requests() {
 
   return (
     <div style={{ "max-width": "900px", margin: "0 auto", padding: "16px 0" }}>
-      <h1 style={{ "margin-bottom": "6px" }}>Media Requests</h1>
+      <h1 style={{ "margin-bottom": "6px" }}>Media requests</h1>
       <p style={{ color: "var(--text-secondary)", "margin-bottom": "20px" }}>
         Request a movie or TV show. Search TMDB directly by title or enter a known TMDB ID. When
         Radarr, Sonarr or Lidarr is connected, approving a request starts the download. Music is
@@ -371,7 +371,7 @@ export default function Requests() {
               disabled={busy() || searching() || !title().trim()}
               onClick={() => (isMusic() ? searchMusic() : searchTmdb())}
             >
-              {searching() ? "Searching…" : isMusic() ? "🔍 Search music" : "🔍 Search TMDB"}
+              {searching() ? "Searching…" : isMusic() ? "Search music" : "Search TMDB"}
             </Button>
           </div>
         </div>

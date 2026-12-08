@@ -420,7 +420,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
                 cursor: "pointer",
               }}
             >
-              🌐 {t("onlineOpen")} ↗
+              {t("onlineOpen")} ↗
             </a>
           </Show>
         </div>
@@ -656,7 +656,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
                     gap: "6px",
                   }}
                 >
-                  <span>⏳</span> {t("onlineVerifying")}
+                  {t("onlineVerifying")}
                 </p>
               </Show>
               <Show when={!verifying() && verified().length === 0}>

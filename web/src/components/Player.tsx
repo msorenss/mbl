@@ -1992,7 +1992,7 @@ export function Player(props: PlayerProps) {
                 startPlaybackSession(0);
               }}
             >
-              Start Over
+              Start over
             </Button>
           </div>
         </div>
@@ -2765,7 +2765,7 @@ export function Player(props: PlayerProps) {
           <Show when={nextEpisode()}>
             {(episode) => (
               <>
-                <h2>Up Next</h2>
+                <h2>Up next</h2>
                 <Show
                   when={
                     episode().posterId
@@ -2912,7 +2912,7 @@ export function Player(props: PlayerProps) {
               cursor: "pointer",
             }}
           >
-            🌙 Night Mode
+            Night Mode
           </button>
           <button
             type="button"
