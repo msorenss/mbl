@@ -89,6 +89,8 @@ lacks next to the Pi:
 
 ## 7. Release and quality
 
+- **[build]** One design for the Android apps, step D0 of [the design plan](plans/android-design-system.md): `cargo xtask tokens` also writes `MblTokens.kt`, the 26 icons exported to `design/icons/`, and a `strings.xml` exporter for the 22 languages, all checked in CI.
+
 - **[try]** A manual accessibility pass (dialog focus, screen readers, keyboard,
   mobile) and a settings/preferences pass.
 - **[try] Before 2.0: work through the [try] items above** on real devices and services.
