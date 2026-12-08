@@ -4,7 +4,9 @@ name: Pages
 # - the static Cast receiver at <pages-url>/cast-receiver/index.html (the Cast application
 #   registered with Google points there);
 # - the signed APT repository at <pages-url>/apt (packaging/apt/README.md), made from the
-#   .deb files of the latest releases.
+#   .deb files of the latest releases;
+# - MBL's plugin repository at <pages-url>/plugins/manifest.json (the WASM plugins in
+#   plugins/), which MBL lists in its plugin catalogue by default.
 # A Pages deployment replaces the whole site, so both are always built together.
 #
 # Runs from main: the github-pages environment only accepts the default branch, so a new
@@ -22,6 +24,7 @@ on:
       - web/package.json
       - web/pnpm-lock.yaml
       - packaging/apt/**
+      - plugins/**
       - .github/workflows/pages.yml
   workflow_run:
     workflows: [Release]
@@ -62,6 +65,11 @@ jobs:
       - run: pnpm -C web build
       - run: node web/scripts/package-cast-receiver.mjs _site --relative
       - run: touch _site/.nojekyll
+
+      - name: Build the plugin repository
+        run: |
+          rustup target add wasm32-unknown-unknown
+          plugins/build-repository.py _site/plugins "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/plugins"
 
       - name: Download .deb files of the latest releases
         env:

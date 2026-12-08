@@ -43,35 +43,34 @@ lacks next to the Pi:
 
 ## 2. Accounts and security
 
-- **[user] Trakt against the real service** (needs a Trakt app: client id and secret).
-- **[build] Optional: TMDB account sync** for personal ratings (not started).
-- **[build] Watch history and progress to Trakt** (scrobbling while playing, and syncing
-  watched films/episodes both ways). Today only personal ratings sync with Trakt.
-- **[build] Send history and ratings to MDBList** if its API allows it (check first).
-  Today MBL only reads ratings from MDBList.
+- **[user] Trakt, TMDB and MDBList accounts against the real services** (ratings, watch
+  history, scrobbling; tested against fakes only). Trakt needs a Trakt app (client id and
+  secret); TMDB uses the server's TMDB key; MDBList a key per user.
 
 ## 3. WebTV and plugins
 
-- **[build]** Subtitles from sites (plugin phase P5).
 - **[try]** Cast and away-from-home playback of combined YouTube video and audio.
-- **[build] Later:** ratings as plugins (plugin phase P6; built in today through
-  MDBList). Built-in YouTube again only if rustypipe gets library PO tokens.
+- **[try]** Subtitles from YouTube through the yt-dlp extractor 0.3.0 in the WebTV player
+  (the user rebuilds the container), and a real `subtitles` plugin.
+- **[try]** The plugin repository on GitHub Pages after the first deployment, and the OMDb
+  ratings plugin with a real OMDb key.
+- Built-in YouTube again only if rustypipe gets library PO tokens.
 
 ## 4. Library and metadata
 
-- **[build]** IMDb ratings per episode: MDBList's API takes films and shows only, so an
-  episode's IMDb rating needs another source (today only an episode NFO's `<ratings>`).
+- **[try]** IMDb ratings per episode from IMDb's real datasets (tested with small fake files).
 
 ## 5. Player, subtitles and live TV
 
 - **[try]** Generated subtitles (Whisper) with the real Hailo Whisper model and whisper.cpp
   on a real film (tested with a stand-in recognizer).
-- **[build]** X-Ray, sleep guard and clips: web flows (recap and scene search
-  have them).
+- **[try]** X-Ray, the sleep guard and clips on a phone and a TV (seen in tests only).
 - **[try]** Virtual channels on a TV and a Chromecast: tuning in mid-title and the move to
   the next title.
 - **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,
   teletext/CEA captions, a quota for the whole archive.
+- **[build]** DVR: detect and skip commercials in recordings (Plex has this; Jellyfin
+  through a plugin).
 - **[user]** Live TV/DVR with a real tuner and guide.
 - **[try]** Physical receivers: the full Cast matrix (Cast plan P5), the command
   chain to physical players, browsers that sleep for a long time.
@@ -92,9 +91,68 @@ lacks next to the Pi:
 
 - **[try]** A manual accessibility pass (dialog focus, screen readers, keyboard,
   mobile) and a settings/preferences pass.
+- **[try] Before 2.0: work through the [try] items above** on real devices and services.
+  Plex and Jellyfin have years of real use behind them; MBL's biggest gap for 2.0 is not
+  features but that much of what is built has never met the real thing.
+- **[try]** Performance with a large library (100,000+ items: scan, browse, search, Home)
+  on the Pi and on Windows; neither size has been measured.
+- **[build]** Server packages for NAS systems (Synology, QNAP, an Unraid template, a
+  TrueNAS app) and possibly macOS; today there are Linux debs/tarballs, the Windows MSI
+  and Docker.
+- **[build]** More plugins in the catalogue (MBL's repository has YouTube channels and OMDb
+  ratings), e.g. anime metadata and site adapters as plugins.
 
-- **[build]** Remove the 14 wasmtime ignores (RUSTSEC-2026-0633…0648) in `deny.toml` when
-  Extism releases a version on a fixed wasmtime (≥50.0.4 or ≥51.0.1); 1.41.0 needs wasmtime 49.
+## Planned for 3.0
+
+Decided by the user 2026-12-06, after a comparison with Plex and Jellyfin at v1.13.0.
+These are not part of 2.0. (Native apps for iOS, tvOS, Roku, Tizen and webOS are the
+biggest gap of all; the API layer below is the cheapest way to close part of it.)
+
+- **[build] A Jellyfin-compatible API layer.** Jellyfin has a large ecosystem of
+  third-party clients (Infuse, Swiftfin, Findroid, Kodi's Jellyfin add-on, Streamyfin).
+  A layer that speaks Jellyfin's API would give MBL iOS, tvOS and Kodi support without
+  apps of its own; probably the largest gain per effort. MBL already speaks OpenSubsonic
+  (music) and DLNA.
+- **[build] Synced group watching** like Jellyfin's SyncPlay: several people on different
+  devices watch the same thing in step (pause, seek and buffering follow the group).
+  Today co-watching is the companion chat and movie night; `sync_playback` only pauses or
+  rewinds one player for the companion.
+- **[build] More media types:**
+  - Audiobooks (chapters, position per book, speed) and books/comics; Jellyfin has them
+    built in or through plugins.
+  - Music like Plexamp: crossfade (not in the code), sonic analysis that gives "radio"
+    and mixes (smart playlists by rules exist since 1.14).
+- **[build] Sign-in and remote access:**
+  - Sign-in through LDAP and OIDC/SSO (Jellyfin has them through plugins).
+  - A relay: Plex Relay lets friends reach a server behind CGNAT without setup; MBL
+    relies on Tailscale, DuckDNS and port forwarding.
+  - Friend accounts that just work across servers, like Plex's; MBL's invitation links
+    are good but need a reachable server.
+- **[build] Metadata edge cases:**
+  - Anime sources (AniDB, AniList).
+  - Alternative episode orders (absolute order, DVD order from TVDB).
+  - Theme songs and backdrop videos.
+- **[build] Statistics and administration:** a statistics page like Tautulli (Plex) or
+  Playback Reporting (Jellyfin): per user, most watched, when, which devices, transcode
+  vs direct play. MBL has diagnostic logs and the sessions list, but no real statistics
+  page (not fully verified).
+
+## Done since 1.14.0 (for 2.0)
+
+- Trakt: watch history both ways (three-way merge), places to resume from Trakt, and
+  scrobbling while playing (start, pause, stop); each can be turned off per user.
+- TMDB account: personal ratings both ways (films, shows, episodes).
+- MDBList account per user: ratings and watch history sent, and scrobbling.
+- IMDb ratings per episode from IMDb's datasets (weekly, admin opt-in), shown on episode rows.
+- WebTV subtitles from sites (plugin phase P5): `online.resolve` subtitles reach the WebTV
+  player; the yt-dlp extractor 0.3.0 sends YouTube's; `subtitles` plugins are searched next
+  to OpenSubtitles.
+- Ratings as plugins (P6): `metadata.ratings` plugins in the ratings job; the OMDb ratings
+  plugin.
+- MBL's own plugin repository on GitHub Pages, listed in the catalogue by default.
+- Player: X-Ray (cast, chapter, line on screen, scene), sleep timer and "Are you still
+  watching?", clips as links.
+- Extism 1.42 on wasmtime 50.0.4; the 14 wasmtime advisory ignores are gone.
 
 ## Done since 1.13.0
 

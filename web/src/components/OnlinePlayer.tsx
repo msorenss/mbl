@@ -1,5 +1,5 @@
 import type Hls from "hls.js";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client, { getStoredToken } from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
@@ -10,6 +10,15 @@ import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
 type Session = components["schemas"]["OnlinePlayback"];
+
+/** "sv" → "Swedish" in the viewer's language (the code itself when unknown). */
+function languageName(code: string): string {
+  try {
+    return new Intl.DisplayNames(undefined, { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
 export function OnlinePlayer(props: {
   source: Source;
   onClose: () => void;
@@ -30,6 +39,7 @@ export function OnlinePlayer(props: {
   let media!: HTMLVideoElement;
   let section!: HTMLElement;
   let session: Session | undefined;
+  const [subtitles, setSubtitles] = createSignal<NonNullable<Session["subtitles"]>>([]);
   let hls: Hls | undefined;
   let disposed = false;
   let closed = false;
@@ -126,6 +136,7 @@ export function OnlinePlayer(props: {
         if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
         session = res.data;
       }
+      setSubtitles(session.subtitles ?? []);
       console.info(
         `[OnlinePlayer] Session started: id=${session.id}, HLS=${session.hls}, resumePos=${session.position}s`,
       );
@@ -302,6 +313,16 @@ export function OnlinePlayer(props: {
         onError={() => fail(t("onlinePlayerError"))}
       >
         <track kind="captions" />
+        <For each={subtitles()}>
+          {(sub) => (
+            <track
+              kind="subtitles"
+              src={sub.url}
+              srclang={sub.language}
+              label={languageName(sub.language)}
+            />
+          )}
+        </For>
       </video>
       <Show
         when={error()}

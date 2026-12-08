@@ -9,7 +9,7 @@ exclude = ["vendor/sqlx-sqlite"]
 sqlx-sqlite = { path = "vendor/sqlx-sqlite" }
 
 [workspace.package]
-version = "1.14.1"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-or-later"
@@ -50,7 +50,7 @@ anyhow = "1.0.104"
 argon2 = "0.6.0"
 async-trait = "0.1.92"
 axum = "0.8.9"
-extism = { version = "1.41.0", default-features = false }
+extism = { version = "1.42.0", default-features = false }
 minisign-verify = "0.3.0"
 # ONNX Runtime for YOLO on Windows (DirectML) without a Hailo NPU; the library is loaded at run time.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "directml", "api-24"] }
@@ -116,6 +116,7 @@ tokio-util = { version = "0.7.20", features = ["io"] }
 tokio-tungstenite = "0.30.0"
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.44"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }

@@ -255,6 +255,7 @@ mod next_episode_tests {
             thumb_id: None,
             summary: None,
             air_date: None,
+            imdb_rating: None,
         }
     }
 

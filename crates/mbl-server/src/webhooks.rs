@@ -109,7 +109,8 @@ pub async fn payloads(db: &Db, event: &Event) -> Vec<(&'static str, Value)> {
         Event::JobUpdated { .. }
         | Event::ScanProgress { .. }
         | Event::LibraryUpdated { .. }
-        | Event::ItemUpdated { .. } => Vec::new(),
+        | Event::ItemUpdated { .. }
+        | Event::PlaybackStateChanged { .. } => Vec::new(),
     }
 }
 

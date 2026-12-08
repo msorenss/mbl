@@ -2858,6 +2858,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/playback/{id}/subtitles/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["online_subtitle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/search": {
         parameters: {
             query?: never;
@@ -4677,6 +4693,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/mdblist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your MDBList connection (the API key is never returned). */
+        get: operations["mdblist_account_status"];
+        /** Connect MDBList with your API key, or change what is sent there. */
+        put: operations["update_mdblist_account"];
+        post?: never;
+        /** Disconnect MDBList (forgets your API key). */
+        delete: operations["disconnect_mdblist_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/mdblist/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send your ratings and watch history to MDBList now (the server also does it every hour). */
+        post: operations["sync_mdblist_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/preferences": {
         parameters: {
             query?: never;
@@ -4712,6 +4764,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/tmdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your TMDB account connection. */
+        get: operations["tmdb_account_status"];
+        put?: never;
+        post?: never;
+        /** Disconnect your TMDB account. */
+        delete: operations["disconnect_tmdb_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/tmdb/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start connecting your TMDB account: approve MBL on the returned themoviedb.org page. */
+        post: operations["connect_tmdb_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/tmdb/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish connecting after approving MBL on themoviedb.org. */
+        post: operations["finish_tmdb_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/tmdb/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync your ratings with TMDB now (the server also does it every hour). */
+        post: operations["sync_tmdb_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/trakt": {
         parameters: {
             query?: never;
@@ -4721,7 +4842,8 @@ export interface paths {
         };
         /** Your Trakt connection. */
         get: operations["trakt_status"];
-        put?: never;
+        /** Choose whether watch history and scrobbling sync too (ratings always do). */
+        put: operations["update_trakt_options"];
         post?: never;
         /** Disconnect your Trakt account. */
         delete: operations["disconnect_trakt"];
@@ -4773,7 +4895,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sync your ratings with Trakt now (the server also does it every hour). */
+        /** Sync your ratings (and watch history) with Trakt now (the server also does it every hour). */
         post: operations["sync_trakt"];
         delete?: never;
         options?: never;
@@ -6045,10 +6167,13 @@ export interface components {
         DownloadStatus: "pending" | "transcoding" | "ready" | "failed";
         DownloadSubtitleRequest: {
             /** Format: int64 */
-            fileId: number;
+            fileId?: number;
             hearingImpaired?: boolean;
             /** @description Language of the file (`sv`, `en`…), used in the file name. */
             language: string;
+            pluginFile?: string | null;
+            /** @description The plugin that found the file (from the search hit); OpenSubtitles when left out. */
+            provider?: string | null;
         };
         /** @description A subtitle saved next to the video and added as a track. */
         DownloadedSubtitleTrack: {
@@ -6602,6 +6727,11 @@ export interface components {
             id: components["schemas"]["ItemId"];
             /** Format: int64 */
             idx?: number | null;
+            /**
+             * Format: double
+             * @description Episodes only: the IMDb rating (0–10), from IMDb's datasets or an episode NFO.
+             */
+            imdbRating?: number | null;
             kind: components["schemas"]["MediaKind"];
             libraryId: components["schemas"]["LibraryId"];
             /**
@@ -7156,6 +7286,25 @@ export interface components {
             allowedOrigins: string[];
             enabled: boolean;
         };
+        /** @description One user's MDBList connection. */
+        MdbListAccountStatus: {
+            connected: boolean;
+            lastError?: string | null;
+            /** Format: int64 */
+            lastSyncAt?: number | null;
+            /** @description Films and episodes are scrobbled while they play. */
+            scrobble: boolean;
+            /** @description Watched films and episodes are sent too (not only ratings). */
+            syncHistory: boolean;
+            username?: string | null;
+        };
+        /** @description What one MDBList sync sent. */
+        MdbListSyncReport: {
+            ratingsRemoved: number;
+            ratingsSent: number;
+            unwatchedSent: number;
+            watchedSent: number;
+        };
         /** @enum {string} */
         MediaKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "photo" | "collection" | "extra";
         MediaRequestRow: {
@@ -7496,6 +7645,8 @@ export interface components {
             /** Format: double */
             position: number;
             streamUrl: string;
+            /** @description Subtitles the site offers (from a plugin), as WebVTT served by MBL. */
+            subtitles?: components["schemas"]["OnlineSubtitleTrack"][];
         };
         OnlineProgress: {
             /** Format: double */
@@ -7611,6 +7762,13 @@ export interface components {
             title: string;
             url: string;
         };
+        /** @description A subtitle track for an online playback session. */
+        OnlineSubtitleTrack: {
+            /** @description ISO 639-1 code (or whatever the site said). */
+            language: string;
+            /** @description `/api/v1/online/playback/{id}/subtitles/{n}.vtt`. */
+            url: string;
+        };
         /** @description A streaming service that carries a show. */
         OnlineWatchProvider: {
             /** @description `free`, `ads`, `flatrate` (subscription), `rent` or `buy`. */
@@ -7653,6 +7811,11 @@ export interface components {
                 id: components["schemas"]["ItemId"];
                 /** Format: int64 */
                 idx?: number | null;
+                /**
+                 * Format: double
+                 * @description Episodes only: the IMDb rating (0–10), from IMDb's datasets or an episode NFO.
+                 */
+                imdbRating?: number | null;
                 kind: components["schemas"]["MediaKind"];
                 libraryId: components["schemas"]["LibraryId"];
                 /**
@@ -8186,6 +8349,15 @@ export interface components {
             token?: string | null;
             userId?: components["schemas"]["UserId"] | null;
         };
+        /** @description What one TMDB sync did. */
+        RatingSyncReport: {
+            /** @description Ratings taken from the other side (or removed here because they were removed there). */
+            received: number;
+            /** @description Ratings removed on the other side. */
+            removed: number;
+            /** @description Ratings sent. */
+            sent: number;
+        };
         /** @description Rating settings as shown to an admin; the key is never returned. */
         RatingsSettings: {
             /**
@@ -8196,6 +8368,19 @@ export interface components {
             /** @description Sources the title page shows, in order. */
             displaySources: string[];
             hasMdblistKey: boolean;
+            /** @description Episodes get IMDb's rating from IMDb's datasets once a week. */
+            imdbEpisodeRatings: boolean;
+            /**
+             * Format: int64
+             * @description When the datasets were last read (ms).
+             */
+            imdbEpisodesCheckedAt?: number | null;
+            imdbEpisodesError?: string | null;
+            /**
+             * Format: int64
+             * @description How many episodes got a rating then.
+             */
+            imdbEpisodesRated?: number | null;
             lastError?: string | null;
             /**
              * Format: int64
@@ -8820,11 +9005,18 @@ export interface components {
         SubtitleSearchHit: {
             /** Format: int32 */
             downloads: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description OpenSubtitles' file id (0 for a plugin's hit).
+             */
             fileId: number;
             fileName: string;
             hearingImpaired: boolean;
             language: string;
+            /** @description The plugin's own id for the file, passed back when downloading. */
+            pluginFile?: string | null;
+            /** @description The plugin that found it; left out for OpenSubtitles. */
+            provider?: string | null;
             /** Format: double */
             rating: number;
             release: string;
@@ -8995,6 +9187,18 @@ export interface components {
             /** Format: int32 */
             port: number;
         };
+        /** @description One user's TMDB connection. */
+        TmdbAccountStatus: {
+            /** @description While connecting: open this page on themoviedb.org and approve, then finish. */
+            approveUrl?: string | null;
+            /** @description The server has a TMDB API key. */
+            available: boolean;
+            connected: boolean;
+            lastError?: string | null;
+            /** Format: int64 */
+            lastSyncAt?: number | null;
+            username?: string | null;
+        };
         TmdbSearchHit: {
             /** Format: int64 */
             id: number;
@@ -9032,6 +9236,11 @@ export interface components {
             /** @description `otpauth://` URI ready for QR code generation. */
             uri: string;
         };
+        /** @description What a connected account syncs besides ratings; leave a field out to keep it. */
+        TraktOptions: {
+            scrobble?: boolean | null;
+            syncHistory?: boolean | null;
+        };
         /** @description A device sign-in in progress: open `verificationUrl` and enter `userCode`. */
         TraktPending: {
             /** Format: int64 */
@@ -9058,16 +9267,30 @@ export interface components {
             /** Format: int64 */
             lastSyncAt?: number | null;
             pending?: components["schemas"]["TraktPending"] | null;
+            /** @description Films and episodes are scrobbled while they play. */
+            scrobble: boolean;
+            /** @description Watched titles and progress sync too (not only ratings). */
+            syncHistory: boolean;
             username?: string | null;
         };
         /** @description What one sync did. */
         TraktSyncReport: {
+            /** @description Places to resume from taken from Trakt. */
+            progressReceived?: number;
             /** @description Ratings taken from Trakt. */
             received: number;
             /** @description Ratings removed on Trakt. */
             removed: number;
             /** @description Ratings sent to Trakt. */
             sent: number;
+            /** @description Titles unwatched in MBL because they were unwatched on Trakt. */
+            unwatchedHere?: number;
+            /** @description Titles removed from the Trakt history because they were unwatched in MBL. */
+            unwatchedThere?: number;
+            /** @description Titles marked watched in MBL because Trakt had them. */
+            watchedReceived?: number;
+            /** @description Titles added to the Trakt history. */
+            watchedSent?: number;
         };
         /** @description Live transcode capacity summary derived from hardware profile, self-test FPS, and active sessions (M4.11). */
         TranscodeCapacity: {
@@ -9315,6 +9538,12 @@ export interface components {
         UpdateMcpStatusRequest: {
             enabled: boolean;
         };
+        /** @description Connect (with `apiKey`) or change what is sent; leave a field out to keep it. */
+        UpdateMdbListAccount: {
+            apiKey?: string | null;
+            scrobble?: boolean | null;
+            syncHistory?: boolean | null;
+        };
         UpdateOpenSubtitlesSettings: {
             /** @description New API key; leave out to keep the stored one. */
             apiKey?: string | null;
@@ -9349,6 +9578,8 @@ export interface components {
             /** Format: int64 */
             dailyBudget?: number | null;
             displaySources?: string[] | null;
+            /** @description Turn IMDb episode ratings on or off; turning them on reads the datasets now. */
+            imdbEpisodeRatings?: boolean | null;
             /** @description New MDBList API key; leave out to keep the stored one. */
             mdblistApiKey?: string | null;
         };
@@ -16778,6 +17009,45 @@ export interface operations {
             };
         };
     };
+    online_subtitle: {
+        parameters: {
+            query?: {
+                /** @description Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers. */
+                token?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                /** @description `{n}.vtt` */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A subtitle the site offers, as WebVTT */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vtt": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     search_online_sources: {
         parameters: {
             query: {
@@ -21134,6 +21404,115 @@ export interface operations {
             };
         };
     };
+    mdblist_account_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MdbListAccountStatus"];
+                };
+            };
+        };
+    };
+    update_mdblist_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMdbListAccount"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MdbListAccountStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnect_mdblist_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sync_mdblist_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MdbListSyncReport"];
+                };
+            };
+            /** @description Not connected */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_user_preferences: {
         parameters: {
             query?: never;
@@ -21229,6 +21608,144 @@ export interface operations {
             };
         };
     };
+    tmdb_account_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TmdbAccountStatus"];
+                };
+            };
+        };
+    };
+    disconnect_tmdb_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connect_tmdb_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TmdbAccountStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No TMDB API key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finish_tmdb_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TmdbAccountStatus"];
+                };
+            };
+            /** @description Not approved yet or expired */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sync_tmdb_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingSyncReport"];
+                };
+            };
+            /** @description Not connected */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     trakt_status: {
         parameters: {
             query?: never;
@@ -21245,6 +21762,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TraktStatus"];
                 };
+            };
+        };
+    };
+    update_trakt_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TraktOptions"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraktStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not connected */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

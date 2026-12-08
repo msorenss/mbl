@@ -60,13 +60,24 @@ export default function TraktAccount() {
       const result = await client.POST("/api/v1/users/me/trakt/sync");
       if (!result.data) throw new Error(reason(result.error, "Could not sync with Trakt."));
       const r = result.data;
-      setNotice(`Synced: ${r.received} from Trakt, ${r.sent} to Trakt, ${r.removed} removed.`);
+      setNotice(
+        status()?.syncHistory
+          ? `Synced: ${r.received} from Trakt, ${r.sent} to Trakt, ${r.removed} removed. History: ${r.watchedReceived ?? 0} watched here, ${r.watchedSent ?? 0} to Trakt, ${r.unwatchedHere ?? 0} unwatched here, ${r.unwatchedThere ?? 0} unwatched on Trakt, ${r.progressReceived ?? 0} places to resume.`
+          : `Synced: ${r.received} from Trakt, ${r.sent} to Trakt, ${r.removed} removed.`,
+      );
       await refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not sync with Trakt.");
     } finally {
       setBusy(false);
     }
+  };
+
+  const setOption = async (option: { syncHistory?: boolean; scrobble?: boolean }) => {
+    setError("");
+    const result = await client.PUT("/api/v1/users/me/trakt", { body: option });
+    if (result.data) mutate(result.data);
+    else setError(reason(result.error, "Could not save the Trakt choice."));
   };
 
   const disconnect = async () => {
@@ -138,6 +149,44 @@ export default function TraktAccount() {
                   ? `Last synced ${new Date(s().lastSyncAt ?? 0).toLocaleString()}.`
                   : ""}
               </p>
+              <label style={{ display: "flex", gap: "8px", "align-items": "flex-start" }}>
+                <input
+                  type="checkbox"
+                  checked={s().syncHistory}
+                  onChange={(e) => void setOption({ syncHistory: e.currentTarget.checked })}
+                />
+                <span>
+                  Also sync watch history
+                  <span
+                    style={{
+                      display: "block",
+                      "font-size": "12px",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Watched films and episodes and where you stopped sync both ways.
+                  </span>
+                </span>
+              </label>
+              <label style={{ display: "flex", gap: "8px", "align-items": "flex-start" }}>
+                <input
+                  type="checkbox"
+                  checked={s().scrobble}
+                  onChange={(e) => void setOption({ scrobble: e.currentTarget.checked })}
+                />
+                <span>
+                  Scrobble while playing
+                  <span
+                    style={{
+                      display: "block",
+                      "font-size": "12px",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Trakt shows what you are watching and records it when you finish.
+                  </span>
+                </span>
+              </label>
               <Show when={s().lastError}>
                 <p style={{ margin: 0, color: "var(--danger)" }}>{s().lastError}</p>
               </Show>

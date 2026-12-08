@@ -369,6 +369,7 @@ impl PluginService {
             thumb_id: None,
             summary: None,
             air_date: None,
+            imdb_rating: None,
         }
     }
 }

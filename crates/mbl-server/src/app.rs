@@ -362,6 +362,8 @@ impl Server {
 
         let push_notices =
             tokio::spawn(crate::push_notices::run(self.services.clone(), stop.clone()));
+        let trakt_scrobble =
+            tokio::spawn(crate::trakt_scrobble::run(self.services.clone(), stop.clone()));
         let movie_nights = tokio::spawn(close_movie_nights(self.services.clone(), stop.clone()));
         let maintenance = tokio::spawn(scheduled_maintenance(self.services.clone(), stop.clone()));
         if let Err(e) = self.services.hailo_models.apply_saved_setting().await {
@@ -429,6 +431,7 @@ impl Server {
         let _ = mqtt.await;
         let _ = webhooks.await;
         let _ = push_notices.await;
+        let _ = trakt_scrobble.await;
         let _ = ssdp.await;
         let _ = companion.await;
         let _ = movie_nights.await;
@@ -551,11 +554,30 @@ async fn scheduled_maintenance(
                     if let Err(e) = services.ratings.queue(mbl_jobs::Priority::Idle).await {
                         tracing::warn!(failure = e.code(), "could not queue the ratings job");
                     }
-                    // Trakt sync of connected users' own ratings, in the background.
-                    let trakt = services.trakt.clone();
+                    // Users' own ratings and watch history with Trakt, TMDB and MDBList, in
+                    // the background and in that order (a rating taken from one reaches the
+                    // next in the same round).
+                    let (trakt, tmdb, mdblist) = (
+                        services.trakt.clone(),
+                        services.tmdb_account.clone(),
+                        services.mdblist_sync.clone(),
+                    );
                     tokio::spawn(async move {
                         if let Err(e) = trakt.sync_all().await {
                             tracing::warn!(failure = e.code(), "Trakt sync failed");
+                        }
+                        if let Err(e) = tmdb.sync_all().await {
+                            tracing::warn!(failure = e.code(), "TMDB rating sync failed");
+                        }
+                        if let Err(e) = mdblist.sync_all().await {
+                            tracing::warn!(failure = e.code(), "MDBList sync failed");
+                        }
+                    });
+                    // IMDb's episode ratings once a week, when an admin turned them on.
+                    let imdb = services.imdb_episodes.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = imdb.run_if_due().await {
+                            tracing::warn!(failure = e.code(), "IMDb episode ratings failed");
                         }
                     });
                 }

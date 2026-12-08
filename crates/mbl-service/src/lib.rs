@@ -118,9 +118,12 @@ pub use playback::{
 };
 pub use players::{PlayerCommand, PlayerInfo, PlayerRegistry};
 pub use plugins::PluginService;
+pub mod imdb_episodes;
+pub mod mdblist_sync;
 pub mod online;
 pub mod password;
 pub mod ratings;
+pub mod tmdb_account;
 pub mod trakt;
 pub use arr::{
     ArrConnectionReport, ArrKind, ArrLink, ArrOption, ArrService, ArrSettings, MusicSearchHit,
@@ -161,6 +164,9 @@ pub struct Services {
     pub email: email::EmailService,
     pub push: push::PushService,
     pub trakt: trakt::TraktService,
+    pub tmdb_account: tmdb_account::TmdbAccountService,
+    pub mdblist_sync: mdblist_sync::MdbListSyncService,
+    pub imdb_episodes: imdb_episodes::ImdbEpisodeRatings,
     pub events: EventService,
     pub stream: StreamService,
     pub watch: WatchService,
@@ -248,10 +254,12 @@ impl Services {
             plugin_admin::PluginAdminService::new(db_plugins, host, http)
         };
         let online = OnlineService::new(db.clone()).with_plugin_admin(plugin_admin.clone());
-        let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone());
+        let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone())
+            .with_plugin_admin(plugin_admin.clone());
         let metadata =
             metadata_edit::MetadataEditService::new(db.clone(), jobs.clone(), events.clone());
-        let ratings = RatingsService::new(db.clone(), Some(jobs.clone()));
+        let ratings = RatingsService::new(db.clone(), Some(jobs.clone()))
+            .with_plugin_admin(plugin_admin.clone());
 
         let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
@@ -265,6 +273,9 @@ impl Services {
             email: email::EmailService::new(db.clone()),
             push: push::PushService::new(db.clone()),
             trakt: trakt::TraktService::new(db.clone()),
+            tmdb_account: tmdb_account::TmdbAccountService::new(db.clone()),
+            mdblist_sync: mdblist_sync::MdbListSyncService::new(db.clone()),
+            imdb_episodes: imdb_episodes::ImdbEpisodeRatings::new(db.clone()),
             events: EventService::new(db, events),
             stream,
             watch,

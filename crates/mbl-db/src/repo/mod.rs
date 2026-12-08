@@ -22,6 +22,7 @@ pub mod metadata;
 pub mod online;
 pub mod password_resets;
 pub mod push;
+pub mod rating_sync;
 pub mod sessions;
 pub mod settings;
 pub mod smart;

@@ -23,6 +23,9 @@ use tokio::sync::{Mutex, RwLock};
 use utoipa::ToSchema;
 
 const REPOSITORIES: &str = "plugin_repositories";
+/// MBL's own repository (the plugins in the project's `plugins/` folder, built and published
+/// with the GitHub Pages site). Listed until an administrator changes the repository list.
+pub const DEFAULT_REPOSITORY: &str = "https://msorenss.github.io/mbl/plugins/manifest.json";
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 /// Shown instead of a stored secret.
 pub const SECRET_PLACEHOLDER: &str = "<set>";
@@ -656,7 +659,10 @@ impl PluginAdminService {
     pub async fn repositories(&self, actor: &Actor) -> Result<Vec<PluginRepository>> {
         actor.require_admin()?;
         let raw = SettingsRepo::new(self.db.clone()).get(REPOSITORIES).await?;
-        Ok(raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
+        Ok(match raw {
+            Some(r) => serde_json::from_str(&r).unwrap_or_default(),
+            None => vec![PluginRepository { url: DEFAULT_REPOSITORY.into() }],
+        })
     }
 
     pub async fn set_repositories(

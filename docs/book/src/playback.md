@@ -163,6 +163,21 @@ the next one, with its picture, also across seasons. Continuing on its own is
 opt-in for the current chain of episodes. Series and season pages have **Play**
 (or **Resume S2E9**) for the next episode to watch, and **Play on device**.
 
+## X-Ray, sleep timer and clips
+
+- **X-Ray** (top of the player) lists the title's cast and, while it plays, the
+  chapter, the subtitle line on screen and what MBL sees in the scene (objects
+  from the NPU or ONNX Runtime, and a sentence when a vision model is installed).
+  Nothing after your position is shown.
+- **Sleep timer** stops playback after 15–90 minutes, or at the end of the title
+  (then nothing starts on its own). When three titles in a row have started on
+  their own without anyone touching the player, MBL pauses before the next and
+  asks **Are you still watching?**
+- **Clip** makes a link to up to ten minutes of the title (the last 30 seconds by
+  default): `/item/<id>?t=<start>&end=<end>`, in seconds. The title page then
+  offers **Play clip**, and playback pauses at the clip's end. Only people signed
+  in to your server who may see the title can play it.
+
 ## Remote control
 
 A browser that plays registers as a player for the account. **Remote control**

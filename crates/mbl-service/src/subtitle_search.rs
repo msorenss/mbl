@@ -5,6 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
+use mbl_core::plugin_api::{
+    Capability, ExternalIds, SubtitleDownloadInput, SubtitleDownloadOutput, SubtitleSearchInput,
+    SubtitleSearchOutput, TitleKind, TitleRef,
+};
 use mbl_core::{Actor, Error, ItemId, MediaKind, PartId, Result};
 use mbl_db::Db;
 use mbl_db::repo::settings::SettingsRepo;
@@ -50,7 +54,14 @@ pub struct UpdateOpenSubtitlesSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleSearchHit {
+    /// OpenSubtitles' file id (0 for a plugin's hit).
     pub file_id: u64,
+    /// The plugin that found it; left out for OpenSubtitles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// The plugin's own id for the file, passed back when downloading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_file: Option<String>,
     pub language: String,
     pub release: String,
     pub file_name: String,
@@ -62,7 +73,13 @@ pub struct SubtitleSearchHit {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadSubtitleRequest {
+    #[serde(default)]
     pub file_id: u64,
+    /// The plugin that found the file (from the search hit); OpenSubtitles when left out.
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub plugin_file: Option<String>,
     /// Language of the file (`sv`, `en`…), used in the file name.
     pub language: String,
     #[serde(default)]
@@ -92,6 +109,42 @@ pub struct SubtitleSearchService {
     stream: StreamService,
     base_url: Option<String>,
     generations: std::sync::Arc<generate::Generations>,
+    plugin_admin: Option<crate::plugin_admin::PluginAdminService>,
+}
+
+/// Plugins with the `subtitles` capability.
+async fn subtitle_plugins(admin: Option<&crate::plugin_admin::PluginAdminService>) -> Vec<String> {
+    match admin {
+        Some(admin) => admin.host().with_capability(Capability::Subtitles).await,
+        None => Vec::new(),
+    }
+}
+
+/// WebVTT to SubRip (MBL stores downloaded subtitles as `.srt`): numbered cues, commas in the
+/// times, cue settings and the header dropped.
+pub(crate) fn vtt_to_srt(vtt: &str) -> String {
+    let mut out = String::new();
+    let mut n = 0;
+    for block in vtt.replace("\r\n", "\n").split("\n\n") {
+        let lines: Vec<&str> = block.lines().collect();
+        let Some(at) = lines.iter().position(|l| l.contains("-->")) else { continue };
+        let mut times = lines[at].split_whitespace();
+        let (Some(start), Some(_), Some(end)) = (times.next(), times.next(), times.next()) else {
+            continue;
+        };
+        let fix = |t: &str| {
+            let t = t.replace('.', ",");
+            if t.matches(':').count() == 1 { format!("00:{t}") } else { t }
+        };
+        n += 1;
+        out.push_str(&format!("{n}\n{} --> {}\n", fix(start), fix(end)));
+        for line in &lines[at + 1..] {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// `sv`, `en`, `pt-br`: letters and one optional region.
@@ -148,7 +201,14 @@ impl SubtitleSearchService {
             stream,
             base_url: None,
             generations: Default::default(),
+            plugin_admin: None,
         }
+    }
+
+    /// Ask plugins with the `subtitles` capability too.
+    pub fn with_plugin_admin(mut self, admin: crate::plugin_admin::PluginAdminService) -> Self {
+        self.plugin_admin = Some(admin);
+        self
     }
 
     /// Use another OpenSubtitles address (tests).
@@ -197,9 +257,10 @@ impl SubtitleSearchService {
         self.get_settings(actor).await
     }
 
-    /// Whether searching is possible (an API key is stored).
+    /// Whether searching is possible (an API key is stored, or a subtitle plugin is on).
     pub async fn available(&self) -> Result<bool> {
-        Ok(self.stored(KEY_API).await?.is_some())
+        Ok(self.stored(KEY_API).await?.is_some()
+            || !subtitle_plugins(self.plugin_admin.as_ref()).await.is_empty())
     }
 
     async fn client(&self) -> Result<OpenSubtitlesClient> {
@@ -261,10 +322,16 @@ impl SubtitleSearchService {
     ) -> Result<Vec<SubtitleSearchHit>> {
         let language = clean_language(language)?;
         let detail = self.video(actor, item).await?;
-        let client = self.client().await?;
+        let plugins = subtitle_plugins(self.plugin_admin.as_ref()).await;
+        let client = match self.client().await {
+            Ok(client) => Some(client),
+            Err(error) if plugins.is_empty() => return Err(error),
+            Err(_) => None,
+        };
         let name = detail.title.clone();
         let mut query = SubtitleQuery { language: &language, ..Default::default() };
         let mut show_tmdb = None;
+        let mut show_imdb = None;
         if detail.kind == MediaKind::Episode {
             // Episode → season → show.
             let season = match detail.parent_id {
@@ -276,6 +343,7 @@ impl SubtitleSearchService {
                 None => None,
             };
             show_tmdb = show.as_ref().and_then(|s| s.tmdb_id);
+            show_imdb = show.as_ref().and_then(|s| s.imdb_id.clone());
             query.parent_tmdb_id = show_tmdb;
             query.season = detail.parent_idx.or(season.as_ref().and_then(|s| s.idx));
             query.episode = detail.idx;
@@ -286,20 +354,119 @@ impl SubtitleSearchService {
         if query.tmdb_id.is_none() && query.imdb_id.is_none() && show_tmdb.is_none() {
             query.query = Some(&name);
         }
-        let found = client.search(&query).await?;
-        Ok(found
-            .into_iter()
-            .take(50)
-            .map(|c| SubtitleSearchHit {
-                file_id: c.file_id,
-                language: c.language,
-                release: c.release_name,
-                file_name: c.file_name,
-                downloads: c.download_count,
-                rating: c.rating,
-                hearing_impaired: c.hearing_impaired,
-            })
-            .collect())
+        let mut hits: Vec<SubtitleSearchHit> = Vec::new();
+        let mut failure = None;
+        if let Some(client) = client {
+            match client.search(&query).await {
+                Ok(found) => hits.extend(found.into_iter().take(50).map(|c| SubtitleSearchHit {
+                    file_id: c.file_id,
+                    provider: None,
+                    plugin_file: None,
+                    language: c.language,
+                    release: c.release_name,
+                    file_name: c.file_name,
+                    downloads: c.download_count,
+                    rating: c.rating,
+                    hearing_impaired: c.hearing_impaired,
+                })),
+                Err(error) => failure = Some(error),
+            }
+        }
+        if let Some(admin) = &self.plugin_admin {
+            let episode = detail.kind == MediaKind::Episode;
+            let title = TitleRef {
+                kind: if episode { TitleKind::Episode } else { TitleKind::Movie },
+                ids: ExternalIds {
+                    tmdb: detail.tmdb_id,
+                    imdb: detail.imdb_id.clone(),
+                    ..Default::default()
+                },
+                title: Some(name.clone()),
+                original_title: detail.original_title.clone(),
+                year: detail.year.and_then(|y| i32::try_from(y).ok()),
+                season: query.season.and_then(|s| u32::try_from(s).ok()),
+                episode: query.episode.and_then(|e| u32::try_from(e).ok()),
+                series_ids: episode.then(|| ExternalIds {
+                    tmdb: show_tmdb,
+                    imdb: show_imdb.clone(),
+                    ..Default::default()
+                }),
+                language: None,
+            };
+            let input = SubtitleSearchInput {
+                title,
+                languages: vec![language.clone()],
+                duration_ms: detail.duration_ms.and_then(|d| u64::try_from(d).ok()),
+            };
+            for id in &plugins {
+                let settings = admin.settings_for(id).await;
+                match admin
+                    .host()
+                    .call_as::<_, SubtitleSearchOutput>(
+                        id,
+                        Capability::Subtitles,
+                        "search",
+                        settings,
+                        &input,
+                    )
+                    .await
+                {
+                    Ok(out) => {
+                        hits.extend(out.results.into_iter().take(50).map(|c| SubtitleSearchHit {
+                            file_id: 0,
+                            provider: Some(id.clone()),
+                            plugin_file: Some(c.id),
+                            language: c.language,
+                            release: c.name.clone(),
+                            file_name: c.name,
+                            downloads:
+                                c.downloads.map_or(0, |d| u32::try_from(d).unwrap_or(u32::MAX)),
+                            rating: 0.0,
+                            hearing_impaired: c.hearing_impaired,
+                        }))
+                    }
+                    Err(error) => {
+                        tracing::info!(plugin = %id, %error, "subtitle plugin search failed");
+                    }
+                }
+            }
+        }
+        match failure {
+            Some(error) if hits.is_empty() => Err(error),
+            _ => Ok(hits),
+        }
+    }
+
+    /// The subtitle text from the plugin that found it, as SubRip.
+    async fn plugin_file(&self, provider: &str, file: &str) -> Result<String> {
+        let admin = self.plugin_admin.as_ref().ok_or(Error::NotFound)?;
+        if !subtitle_plugins(Some(admin)).await.iter().any(|p| p == provider) {
+            return Err(Error::Validation(
+                "That subtitle plugin is not installed or is off".into(),
+            ));
+        }
+        let settings = admin.settings_for(provider).await;
+        let out: SubtitleDownloadOutput = admin
+            .host()
+            .call_as(
+                provider,
+                Capability::Subtitles,
+                "download",
+                settings,
+                &SubtitleDownloadInput { id: file.to_owned() },
+            )
+            .await
+            .map_err(|e| Error::External(format!("The subtitle plugin failed: {e}")))?;
+        if out.text.len() > 2 * 1024 * 1024 {
+            return Err(Error::External("The plugin's subtitle is larger than 2 MiB".into()));
+        }
+        match out.format.as_str() {
+            "srt" => Ok(out.text),
+            "vtt" => Ok(vtt_to_srt(&out.text)),
+            other => Err(Error::External(format!(
+                "MBL keeps SRT and WebVTT subtitles; the plugin sent {other}"
+            ))),
+        }
     }
 
     /// Download a subtitle next to the title's video and add it as a track.
@@ -324,13 +491,23 @@ impl SubtitleSearchService {
         }
         let target = free_sidecar(&resolved.path, &language, req.hearing_impaired)?;
 
-        let client = self.client().await?;
-        let token = match (self.stored(KEY_USER).await?, self.stored(KEY_PASSWORD).await?) {
-            (Some(user), Some(password)) => Some(client.login(&user, &password).await?),
-            _ => None,
+        let (text, remaining) = match (&req.provider, &req.plugin_file) {
+            (Some(provider), Some(file)) => {
+                (subtitle_text(self.plugin_file(provider, file).await?.as_bytes())?, None)
+            }
+            (Some(_), None) => {
+                return Err(Error::Validation("Which file of the plugin's is missing".into()));
+            }
+            _ => {
+                let client = self.client().await?;
+                let token = match (self.stored(KEY_USER).await?, self.stored(KEY_PASSWORD).await?) {
+                    (Some(user), Some(password)) => Some(client.login(&user, &password).await?),
+                    _ => None,
+                };
+                let file = client.download(req.file_id, token.as_deref()).await?;
+                (subtitle_text(&file.bytes)?, file.remaining)
+            }
         };
-        let file = client.download(req.file_id, token.as_deref()).await?;
-        let text = subtitle_text(&file.bytes)?;
         tokio::fs::write(&target, text.as_bytes()).await.map_err(|e| {
             if e.kind() == std::io::ErrorKind::PermissionDenied {
                 Error::Validation(format!(
@@ -366,7 +543,7 @@ impl SubtitleSearchService {
             stream_index,
             language,
             file_name: target.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned(),
-            remaining: file.remaining,
+            remaining,
             retiming: true,
         })
     }
@@ -395,6 +572,15 @@ mod tests {
         assert_eq!(
             free_sidecar(&video, "sv", true).unwrap().file_name().unwrap(),
             "Heat (1995).sv.sdh.srt"
+        );
+    }
+
+    #[test]
+    fn webvtt_from_plugins_is_kept_as_srt() {
+        let vtt = "WEBVTT\n\nNOTE hi\n\nintro\n00:01.500 --> 00:03.000 align:start\nHej\nDå\n\n01:00:00.000 --> 01:00:01.000\nX\n";
+        assert_eq!(
+            vtt_to_srt(vtt),
+            "1\n00:00:01,500 --> 00:00:03,000\nHej\nDå\n\n2\n01:00:00,000 --> 01:00:01,000\nX\n\n"
         );
     }
 

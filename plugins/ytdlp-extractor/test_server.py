@@ -124,6 +124,27 @@ class ResolveTests(unittest.TestCase):
         answer = server.handle(request("https://youtu.be/RELOADVID00"))["ok"]
         self.assertTrue(answer["streams"][0]["url"].endswith("c=mweb"), "a refused client is skipped")
 
+    def test_subtitles_uploaded_first_then_own_automatic_captions(self):
+        info = {
+            "language": "ko",
+            "subtitles": {
+                "en": [{"ext": "srv3", "url": "https://x/en.srv3"}, {"ext": "vtt", "url": "https://x/en.vtt"}],
+                "live_chat": [{"ext": "vtt", "url": "https://x/chat"}],
+            },
+            "automatic_captions": {"ko-orig": [{"ext": "vtt", "url": "https://x/ko.vtt"}]},
+        }
+        self.assertEqual(
+            server.pick_subtitles(info),
+            [{"url": "https://x/en.vtt", "language": "en", "format": "vtt"}],
+        )
+        info["subtitles"] = {}
+        info["automatic_captions"]["fr"] = [{"ext": "vtt", "url": "https://x/fr.vtt"}]
+        self.assertEqual(
+            server.pick_subtitles(info),
+            [{"url": "https://x/ko.vtt", "language": "ko", "format": "vtt"}],
+        )
+        self.assertEqual(server.pick_subtitles({}), [])
+
     def test_errors(self):
         self.assertEqual(server.handle(request("https://example.com/x"))["error"]["code"], "invalid_input")
         self.assertEqual(server.handle(request("https://youtu.be/PRIVATEVID0"))["error"]["code"], "not_found")

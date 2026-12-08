@@ -149,6 +149,13 @@ export default function EpisodeRow(props: EpisodeRowProps) {
               </span>
             )}
           </Show>
+          <Show when={ep().imdbRating}>
+            {(rating) => (
+              <span class="mbl-episode-row-rating" title="IMDb">
+                IMDb {rating().toFixed(1)}
+              </span>
+            )}
+          </Show>
           <Show when={ep().myRating}>
             {(mine) => (
               <span class="mbl-episode-row-mine" title={t("My rating")}>

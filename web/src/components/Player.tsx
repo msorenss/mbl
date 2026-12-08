@@ -31,12 +31,22 @@ import {
   setMediaSessionInfo,
   setMediaSessionPosition,
 } from "../utils/mediaSession";
+import {
+  countAutoplay,
+  resetAutoplay,
+  SLEEP_CHOICES,
+  type SleepChoice,
+  shouldAsk,
+  sleepDeadline,
+} from "../utils/sleepGuard";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 import { subtitleUrl } from "../utils/subtitleUrl";
 import { createTimedSignal } from "../utils/timedSignal";
 import CastDiagnostics from "./CastDiagnostics";
+import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
 import LyricsPanel from "./LyricsPanel";
+import PlayerXRay from "./PlayerXRay";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
 import { AppIcon, Button } from "./ui";
@@ -78,6 +88,8 @@ export interface PlayerProps {
   maxBitrate?: number;
   /** Go straight to the Cast chooser instead of starting a local stream first. */
   castFirst?: boolean;
+  /** Pause at this position (the end of a clip), in ms. */
+  clipEndMs?: number;
 }
 
 type TvTrackRow = { kind: "audio" | "subtitle"; index: number; label: string; selected: boolean };
@@ -194,6 +206,43 @@ export function Player(props: PlayerProps) {
   const [showSpeedMenu, setShowSpeedMenu] = createSignal(false);
   const [playbackRate, setPlaybackRate] = createSignal(1.0);
   const [showStats, setShowStats] = createSignal(false);
+  // X-Ray, clips and the sleep guard.
+  const [showXRay, setShowXRay] = createSignal(false);
+  const [showClip, setShowClip] = createSignal(false);
+  const [sleepChoice, setSleepChoice] = createSignal<SleepChoice>(0);
+  const [sleepAt, setSleepAt] = createSignal<number | null>(null);
+  const [askStill, setAskStill] = createSignal<"autoplay" | "timer" | null>(null);
+  let clipEnded = false;
+  const sleepTimer = window.setInterval(() => {
+    const at = sleepAt();
+    if (at !== null && Date.now() >= at) {
+      setSleepAt(null);
+      setSleepChoice(0);
+      videoRef?.pause();
+      setAskStill("timer");
+    }
+  }, 5000);
+  onCleanup(() => window.clearInterval(sleepTimer));
+  const chooseSleep = (choice: SleepChoice) => {
+    setSleepChoice(choice);
+    setSleepAt(sleepDeadline(choice, Date.now()));
+  };
+  /** Starts the next title on its own, unless the sleep guard says to ask first. */
+  const autoAdvance = (start: () => void) => {
+    if (sleepChoice() === -1) {
+      setSleepChoice(0);
+      void stopPlayback();
+      return;
+    }
+    if (shouldAsk()) {
+      setAskStill("autoplay");
+      pendingAdvance = start;
+      return;
+    }
+    countAutoplay();
+    start();
+  };
+  let pendingAdvance: (() => void) | null = null;
   const [droppedFrames, setDroppedFrames] = createSignal<number | null>(null);
   const [bufferAheadSecs, setBufferAheadSecs] = createSignal<number | null>(null);
   const [videoSize, setVideoSize] = createSignal("Not measured");
@@ -1763,6 +1812,8 @@ export function Player(props: PlayerProps) {
       class="mbl-player-viewport"
       classList={{ "is-minimized": minimized() }}
       onMouseMove={resetHideControlsTimer}
+      onPointerDown={resetAutoplay}
+      onKeyDown={resetAutoplay}
       style={{
         position: "fixed",
         inset: minimized() ? "auto" : 0,
@@ -2065,6 +2116,11 @@ export function Player(props: PlayerProps) {
               hlsRecovery?.progress();
             lastAdvancingTime = video.currentTime;
             setCurrentTime(video.currentTime);
+            if (props.clipEndMs && !clipEnded && video.currentTime * 1000 >= props.clipEndMs) {
+              clipEnded = true;
+              video.pause();
+              setControlNotice("End of the clip. Press play to keep watching.");
+            }
             setDuration(e.currentTarget.duration || 0);
           }
         }}
@@ -2120,8 +2176,8 @@ export function Player(props: PlayerProps) {
           setIsPlaying(false);
           setEnded(true);
           setShowControls(true);
-          if (props.queueNext?.()) void stepQueue(1);
-          else if (autoplayNext() && nextEpisode()) void playNextEpisode();
+          if (props.queueNext?.()) autoAdvance(() => void stepQueue(1));
+          else if (autoplayNext() && nextEpisode()) autoAdvance(() => void playNextEpisode());
           else void stopPlayback();
         }}
         onError={() => {
@@ -2321,6 +2377,62 @@ export function Player(props: PlayerProps) {
           </For>
           <div class="mbl-tv-tracks-hint">OK chooses · Back closes</div>
         </div>
+      </Show>
+      <Show when={showXRay()}>
+        <PlayerXRay
+          itemId={mediaItemId()}
+          sessionId={() => playbackData()?.sessionId}
+          onClose={() => setShowXRay(false)}
+        />
+      </Show>
+      <Show when={showClip()}>
+        <ClipMaker
+          itemId={mediaItemId()}
+          positionMs={currentTime() * 1000}
+          durationMs={duration() * 1000}
+          onClose={() => setShowClip(false)}
+        />
+      </Show>
+      <Show when={askStill()}>
+        {(why) => (
+          <div class="mbl-player-still" role="alertdialog" aria-label="Are you still watching?">
+            <p>
+              <strong>Are you still watching?</strong>
+            </p>
+            <p>
+              <small>
+                {why() === "timer"
+                  ? "The sleep timer paused playback."
+                  : "Several titles have started on their own."}
+              </small>
+            </p>
+            <div style={{ display: "flex", gap: "8px", "justify-content": "center" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  resetAutoplay();
+                  setAskStill(null);
+                  const next = pendingAdvance;
+                  pendingAdvance = null;
+                  if (next) next();
+                  else void videoRef?.play().catch(() => {});
+                }}
+              >
+                Keep watching
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAskStill(null);
+                  pendingAdvance = null;
+                  void stopPlayback();
+                }}
+              >
+                Stop
+              </button>
+            </div>
+          </div>
+        )}
       </Show>
       <Show when={showStats()}>
         <div
@@ -2646,6 +2758,69 @@ export function Player(props: PlayerProps) {
           >
             🌙 Night Mode
           </button>
+          <button
+            type="button"
+            onClick={() => setShowXRay(!showXRay())}
+            title="X-Ray: cast and scene"
+            aria-pressed={showXRay()}
+            style={{
+              background: showXRay() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
+              color: "#fff",
+              border: "none",
+              padding: "6px 10px",
+              "border-radius": "var(--radius-sm)",
+              "font-size": "12px",
+              "font-weight": "600",
+              cursor: "pointer",
+            }}
+          >
+            X-Ray
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowClip(!showClip())}
+            title="Make a clip"
+            aria-pressed={showClip()}
+            style={{
+              background: showClip() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
+              color: "#fff",
+              border: "none",
+              padding: "6px 10px",
+              "border-radius": "var(--radius-sm)",
+              "font-size": "12px",
+              "font-weight": "600",
+              cursor: "pointer",
+            }}
+          >
+            Clip
+          </button>
+          <select
+            class="mbl-player-sleep"
+            aria-label="Sleep timer"
+            title="Sleep timer"
+            value={String(sleepChoice())}
+            onChange={(e) => chooseSleep(Number(e.currentTarget.value) as SleepChoice)}
+            style={{
+              background: sleepChoice() !== 0 ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
+              color: "#fff",
+              border: "none",
+              padding: "6px 8px",
+              "border-radius": "var(--radius-sm)",
+              "font-size": "12px",
+            }}
+          >
+            <For each={SLEEP_CHOICES}>
+              {(choice) => (
+                <option value={String(choice)} style={{ color: "#000" }}>
+                  {choice === 0
+                    ? "Sleep timer: off"
+                    : choice === -1
+                      ? "Stop at the end"
+                      : `Stop in ${choice} min`}
+                </option>
+              )}
+            </For>
+          </select>
           <button
             type="button"
             onClick={() => setShowStats(!showStats())}

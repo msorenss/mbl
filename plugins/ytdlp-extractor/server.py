@@ -146,6 +146,34 @@ def pick_streams(info, max_height=1080, separate_audio=False):
     return streams[:3]
 
 
+def pick_subtitles(info, limit=8):
+    """Subtitles the uploader added (WebVTT), else YouTube's automatic captions in the video's
+    own language. YouTube translates automatic captions into 100+ languages; those are left
+    out."""
+    def vtt(entries):
+        for entry in entries or []:
+            if entry.get("ext") == "vtt" and str(entry.get("url", "")).startswith("https://"):
+                return entry["url"]
+        return None
+
+    found = []
+    for lang, entries in sorted((info.get("subtitles") or {}).items()):
+        if lang == "live_chat":
+            continue
+        url = vtt(entries)
+        if url:
+            found.append({"url": url, "language": lang, "format": "vtt"})
+    if not found:
+        own = info.get("language")
+        auto = info.get("automatic_captions") or {}
+        for lang in ([f"{own}-orig", own] if own else []):
+            url = vtt(auto.get(lang))
+            if url:
+                found.append({"url": url, "language": own, "format": "vtt"})
+                break
+    return found[:limit]
+
+
 def serves(url):
     """Whether YouTube serves the first bytes of a stream address (it refuses some with 403)."""
     req = urllib.request.Request(url, headers={"Range": "bytes=0-1023", "User-Agent": "Mozilla/5.0"})
@@ -202,6 +230,9 @@ def resolve(request):
         "title": {"kind": "episode", "title": (info or {}).get("title")},
         "streams": streams,
     }
+    subtitles = pick_subtitles(info or {})
+    if subtitles:
+        answer["subtitles"] = subtitles
     with _cache_lock:
         if len(_cache) > 512:
             _cache.clear()

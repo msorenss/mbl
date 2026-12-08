@@ -4,8 +4,21 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
 ### Added
+- **Trakt: watch history and scrobbling.** Besides ratings, Trakt now syncs what you have watched both ways (a title unwatched on one side is unwatched on the other), takes your place in a title from Trakt, and tells Trakt what you play while you play it (start, pause, stop; 80 % counts as watched). Both can be turned off under **Account → Trakt**.
+- **TMDB account.** **Account → TMDB** connects your own TMDB account (approve MBL on themoviedb.org) and keeps your personal ratings of films, shows and episodes the same on both sides. Uses the server's TMDB key.
+- **MDBList account.** **Account → MDBList** takes your own MDBList API key and sends your ratings and watch history there, and scrobbles while you play. MBL does not read your MDBList lists back.
+- **IMDb ratings for episodes.** An administrator turns on **Server settings → Ratings → IMDb ratings for episodes**: once a week MBL reads IMDb's public datasets and keeps the rating of every episode of a show with an IMDb id. Episode rows show it. IMDb allows the datasets for personal, non-commercial use.
+- **Subtitles from sites in WebTV.** Subtitles a plugin finds on an episode's page play in the WebTV player (served by MBL as WebVTT). The yt-dlp extractor (0.3.0) sends the uploader's YouTube subtitles, or YouTube's automatic captions in the video's language. Plugins with the `subtitles` capability are searched next to OpenSubtitles when you look for subtitles for a film or episode.
+- **Ratings from plugins.** Plugins with `metadata.ratings` are asked by the hourly ratings job, on the same schedule as MDBList, and their ratings show on title pages. The new **OMDb ratings** plugin gives IMDb, Rotten Tomatoes and Metacritic ratings with a free OMDb key.
+- **MBL's plugin repository.** The plugin catalogue lists MBL's own plugins out of the box (`https://msorenss.github.io/mbl/plugins/manifest.json`, built from `plugins/` with the Pages site): official YouTube channels and OMDb ratings install from **Administration → Plugins → Catalogue**. Removing it from the repository list keeps it off.
+- **X-Ray, sleep timer and clips in the player.** **X-Ray** shows the cast, the chapter, the line on screen and what MBL sees in the scene. The **sleep timer** stops after 15–90 minutes or at the end of the title, and after three titles in a row start on their own MBL asks **Are you still watching?**. **Clip** makes a link to a stretch of up to ten minutes (`/item/<id>?t=<start>&end=<end>`); the title page then offers **Play clip** and playback pauses at its end.
 - **APT repository.** Raspberry Pi OS (64-bit), Debian and Ubuntu install MBL with `sudo apt install mbl` from a signed repository at `https://msorenss.github.io/mbl/apt` and get new versions with `apt upgrade` (setup in the handbook's Linux chapter). It is rebuilt after every release and keeps the three newest. The Raspberry Pi image installs MBL from it.
+
+### Security
+- Extism 1.42 on wasmtime 50.0.4; the 14 wasmtime advisories (RUSTSEC-2026-0633 to 0648) no longer need ignoring.
 
 ## [1.14.1] - 2026-12-07
 
