@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-08
+
 ### Added
 - **Admin overview.** **Administration → Overview** (`/admin`) shows the server, how long it has run, what is playing, the temperature and the libraries, what needs attention (power or heat problems, a new version, requests waiting, no libraries yet), the latest warnings and errors, and a card for every admin area.
 - **More in the player's statistics.** **Stats for nerds** now shows the frame rate actually shown (measured each second), decoded frames and the share dropped, the stream level hls.js plays (resolution, bitrate, frame rate, codecs), the network estimate and the speed of the last segment, the source file (codecs, resolution, HDR, channels, container, overall bitrate, size) and what the server sends (`videoOutput`/`audioOutput` in the playback diagnostics, e.g. `h264 · 1280 px · ≤ 4.0 Mbit/s`, or `copy`).
