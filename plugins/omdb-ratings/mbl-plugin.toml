@@ -1,0 +1,23 @@
+id = "se.mbl.omdb-ratings"
+name = "OMDb ratings"
+version = "0.1.0"
+abi = 1
+kind = "wasm"
+entry = "omdb_ratings.wasm"
+capabilities = ["metadata.ratings"]
+hosts = ["www.omdbapi.com"]
+description = "IMDb, Rotten Tomatoes and Metacritic ratings for films and shows from OMDb (omdbapi.com), as an alternative to MDBList. Needs a free OMDb API key (1,000 requests a day)."
+author = "MBL"
+license = "AGPL-3.0-or-later"
+homepage = "https://github.com/msorenss/mbl/tree/main/plugins/omdb-ratings"
+
+[settings]
+type = "object"
+required = ["apiKey"]
+
+[settings.properties.apiKey]
+type = "string"
+title = "OMDb API key"
+description = "From omdbapi.com/apikey.aspx (the free key allows 1,000 requests a day)."
+secret = true
+maxLength = 64

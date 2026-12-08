@@ -47,6 +47,10 @@ pub fn router() -> Router<AppState> {
             get(online_manifest).options(crate::routes::stream::media_preflight),
         )
         .route(
+            "/api/v1/online/playback/{id}/subtitles/{file}",
+            get(online_subtitle).options(crate::routes::stream::media_preflight),
+        )
+        .route(
             "/api/v1/online/playback/{id}/resource/{index}",
             get(online_resource).options(crate::routes::stream::media_preflight),
         )
@@ -236,6 +240,34 @@ pub async fn online_resource(
         "served WebTV HLS resource segment"
     );
     Ok(([("content-type", "application/octet-stream"), ("cache-control", "no-store")], body))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/online/playback/{id}/subtitles/{file}",
+    tag = "online",
+    params(("id" = String, Path), ("file" = String, Path, description = "`{n}.vtt`"), OnlineStreamQuery),
+    responses(
+        (status = 200, description = "A subtitle the site offers, as WebVTT", content_type = "text/vtt"),
+        (status = 401),
+        (status = 404)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn online_subtitle(
+    State(state): State<AppState>,
+    axum::extract::Path((id, file)): axum::extract::Path<(String, String)>,
+    Query(query): Query<OnlineStreamQuery>,
+    headers: axum::http::HeaderMap,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let index: usize =
+        file.strip_suffix(".vtt").and_then(|n| n.parse().ok()).ok_or(mbl_core::Error::NotFound)?;
+    let auth = authenticate_online_stream(&state, &headers, query.token.as_deref()).await?;
+    let text = state.services.online.online_subtitle(&auth, &id, index).await?;
+    Ok((
+        [("content-type", "text/vtt; charset=utf-8"), ("cache-control", "private, no-store")],
+        text.as_str().to_owned(),
+    ))
 }
 
 #[utoipa::path(get,path="/api/v1/online/history",tag="online",responses((status=200,body=Vec<mbl_core::online::OnlineHistoryEntry>),(status=401),(status=403),(status=503)),security(("bearer_auth"=[])))]

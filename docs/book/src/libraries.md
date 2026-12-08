@@ -149,6 +149,15 @@ chooses which sources appear and in which order. The key is never shown again
 after saving. MBL does not use Rotten Tomatoes' or IMDb's logos, only their
 names.
 
+Rating plugins (for example **OMDb ratings** from the plugin catalogue) are
+asked on the same schedule; their ratings are kept apart from MDBList's.
+
+**IMDb ratings for episodes** (same page) is off by default. When on, MBL reads
+IMDb's public datasets once a week (about 60 MB, read and dropped, nothing
+kept), finds the episodes of your shows that have an IMDb id, and stores each
+episode's IMDb rating and votes; episode rows show **IMDb 8.6**. IMDb allows
+the datasets for personal, non-commercial use only.
+
 ### Your own ratings
 
 Under the title on a film, show, season or episode page, **Your rating** sets
@@ -176,6 +185,30 @@ titles that are not in your library are left alone on Trakt. Season ratings
 stay in MBL. Tokens are stored on the server and renewed before they run out;
 **Disconnect** revokes them. Trakt allows one write a second, and free Trakt
 accounts have limits on some features (Trakt VIP raises them).
+
+Watch history syncs too, unless you untick **Also sync watch history**:
+watched films and episodes go both ways, a title unwatched on one side is
+unwatched on the other, and a place to resume saved on Trakt (from another
+app) becomes your place in MBL. **Scrobble while playing** tells Trakt what you
+play as you play it (start, pause and stop; stopping after 80 % counts as
+watched).
+
+### TMDB account
+
+**Account → TMDB → Connect TMDB** (needs the server's TMDB key): approve MBL on
+themoviedb.org in the tab that opens, then press **I approved it**. Your own
+ratings of films, shows and episodes then stay the same in MBL and on TMDB,
+every hour or with **Sync now**: a change on either side wins over the value
+both had last time, and a removal is removed on the other side. TMDB rates in
+whole points, so half stars are rounded. **Disconnect** ends the session on
+TMDB.
+
+### MDBList account
+
+**Account → MDBList** takes your own MDBList API key (not the server's) and
+sends your ratings and watch history there every hour, and scrobbles while you
+play. Each can be turned off. MBL only sends: it does not read your MDBList
+lists or ratings back.
 
 Titles matched before 1.5.0 have no age rating yet. Press **Refresh TMDB** on
 each library once so profiles with an age limit see the right titles.

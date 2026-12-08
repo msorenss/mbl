@@ -42,6 +42,15 @@ pub enum Event {
         item_id: ItemId,
         session_id: String,
     },
+    /// A confirmed session started playing, paused or played again (buffering is not reported).
+    PlaybackStateChanged {
+        user_id: UserId,
+        item_id: ItemId,
+        session_id: String,
+        position_ms: u64,
+        duration_ms: u64,
+        paused: bool,
+    },
     /// A confirmed playback session ended (stopped, expired or replaced).
     PlaybackStopped {
         user_id: UserId,

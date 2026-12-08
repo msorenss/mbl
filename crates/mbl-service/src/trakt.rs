@@ -1,16 +1,24 @@
-//! Trakt sync of each user's own ratings.
+//! Trakt sync of each user's own ratings, watch history and progress, and scrobbling.
 //!
 //! An administrator registers an app on trakt.tv and enters its client id and secret; each
 //! user then connects their own Trakt account with a device code (`trakt.tv/activate`). A sync
 //! compares films, shows and episodes both ways: the newer rating wins, a rating removed in
 //! MBL is removed on Trakt, and titles MBL does not have are left alone. Seasons stay in MBL.
-use std::collections::HashMap;
+//!
+//! Watched films and episodes sync both ways too: a title watched on one side becomes watched
+//! on the other, and a title unwatched on one side after both had it is unwatched on the other.
+//! Unfinished titles on Trakt give MBL a place to resume from. While a user plays a film or an
+//! episode, MBL scrobbles it (start, pause, stop), so Trakt shows it as watching and records it.
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use mbl_core::{Actor, Error, ItemId, Result, UserId, time::now_ms};
 use mbl_db::Db;
 use mbl_db::repo::settings::SettingsRepo;
-use mbl_db::repo::trakt::{self as repo, DeviceCode, LocalRating, TraktAccount, TraktRef};
+use mbl_db::repo::trakt::{
+    self as repo, DeviceCode, LocalRating, LocalWatched, TraktAccount, TraktRef,
+};
+use mbl_db::repo::watch::{self as watch_repo, SyncedWatchState};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
@@ -69,6 +77,38 @@ pub struct TraktStatus {
     pub last_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending: Option<TraktPending>,
+    /// Watched titles and progress sync too (not only ratings).
+    pub sync_history: bool,
+    /// Films and episodes are scrobbled while they play.
+    pub scrobble: bool,
+}
+
+/// What a connected account syncs besides ratings; leave a field out to keep it.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TraktOptions {
+    #[serde(default)]
+    pub sync_history: Option<bool>,
+    #[serde(default)]
+    pub scrobble: Option<bool>,
+}
+
+/// A scrobble step: playback started or resumed, paused, or ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrobbleAction {
+    Start,
+    Pause,
+    Stop,
+}
+
+impl ScrobbleAction {
+    pub(crate) fn path(self) -> &'static str {
+        match self {
+            Self::Start => "/scrobble/start",
+            Self::Pause => "/scrobble/pause",
+            Self::Stop => "/scrobble/stop",
+        }
+    }
 }
 
 /// What one sync did.
@@ -81,6 +121,21 @@ pub struct TraktSyncReport {
     pub sent: usize,
     /// Ratings removed on Trakt.
     pub removed: usize,
+    /// Titles marked watched in MBL because Trakt had them.
+    #[serde(default)]
+    pub watched_received: usize,
+    /// Titles added to the Trakt history.
+    #[serde(default)]
+    pub watched_sent: usize,
+    /// Titles unwatched in MBL because they were unwatched on Trakt.
+    #[serde(default)]
+    pub unwatched_here: usize,
+    /// Titles removed from the Trakt history because they were unwatched in MBL.
+    #[serde(default)]
+    pub unwatched_there: usize,
+    /// Places to resume from taken from Trakt.
+    #[serde(default)]
+    pub progress_received: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -96,7 +151,7 @@ pub struct TraktService {
     http: reqwest::Client,
 }
 
-fn iso(ms: i64) -> String {
+pub(crate) fn iso(ms: i64) -> String {
     let secs = ms.div_euclid(1000);
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
@@ -114,7 +169,7 @@ fn iso(ms: i64) -> String {
 }
 
 /// `2014-09-01T09:10:11.000Z` → milliseconds; `None` when it does not parse.
-fn parse_iso(raw: &str) -> Option<i64> {
+pub(crate) fn parse_iso(raw: &str) -> Option<i64> {
     let (date, time) = raw.trim_end_matches('Z').split_once('T')?;
     let mut d = date.split('-').map(|p| p.parse::<i64>());
     let (y, m, day) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);
@@ -130,18 +185,79 @@ fn parse_iso(raw: &str) -> Option<i64> {
     Some((days * 86_400 + h * 3600 + min * 60) * 1000 + (s * 1000.0) as i64)
 }
 
+pub(crate) fn ids(tmdb: &Option<i64>, imdb: &Option<String>) -> Value {
+    let mut ids = serde_json::Map::new();
+    if let Some(t) = tmdb {
+        ids.insert("tmdb".into(), json!(t));
+    }
+    if let Some(i) = imdb {
+        ids.insert("imdb".into(), json!(i));
+    }
+    Value::Object(ids)
+}
+
+/// The Trakt history entry for a watched film or episode (`movies` or `shows`).
+pub(crate) fn history_entry(w: &LocalWatched) -> Option<(&'static str, Value)> {
+    let at = (w.watched_at > 0).then(|| iso(w.watched_at));
+    let mut when = serde_json::Map::new();
+    if let Some(at) = at {
+        when.insert("watched_at".into(), json!(at));
+    }
+    match &w.title {
+        TraktRef::Movie { tmdb, imdb } => {
+            let mut entry = when;
+            entry.insert("ids".into(), ids(tmdb, imdb));
+            Some(("movies", Value::Object(entry)))
+        }
+        TraktRef::Episode { show_tmdb, season, number } => {
+            let mut episode = when;
+            episode.insert("number".into(), json!(number));
+            Some((
+                "shows",
+                json!({
+                    "ids": { "tmdb": show_tmdb },
+                    "seasons": [{ "number": season, "episodes": [Value::Object(episode)] }]
+                }),
+            ))
+        }
+        TraktRef::Show { .. } => None,
+    }
+}
+
+/// The scrobble body for a film or an episode at `progress` percent.
+pub(crate) fn scrobble_body(title: &TraktRef, progress: f64) -> Option<Value> {
+    let progress = (progress * 100.0).round() / 100.0;
+    match title {
+        TraktRef::Movie { tmdb, imdb } => {
+            Some(json!({ "movie": { "ids": ids(tmdb, imdb) }, "progress": progress }))
+        }
+        TraktRef::Episode { show_tmdb, season, number } => Some(json!({
+            "show": { "ids": { "tmdb": show_tmdb } },
+            "episode": { "season": season, "number": number },
+            "progress": progress
+        })),
+        TraktRef::Show { .. } => None,
+    }
+}
+
+/// A row of `/sync/watched/movies` or `/sync/playback/{kind}` as a title.
+fn row_title(row: &Value) -> Option<TraktRef> {
+    if row["movie"].is_object() {
+        let (tmdb, imdb) = (
+            row["movie"]["ids"]["tmdb"].as_i64(),
+            row["movie"]["ids"]["imdb"].as_str().map(str::to_owned),
+        );
+        return (tmdb.is_some() || imdb.is_some()).then_some(TraktRef::Movie { tmdb, imdb });
+    }
+    Some(TraktRef::Episode {
+        show_tmdb: row["show"]["ids"]["tmdb"].as_i64()?,
+        season: row["episode"]["season"].as_i64()?,
+        number: row["episode"]["number"].as_i64()?,
+    })
+}
+
 /// The Trakt request object for a title, with its rating when it has one.
-fn trakt_entry(r: &LocalRating) -> (&'static str, Value) {
-    let ids = |tmdb: &Option<i64>, imdb: &Option<String>| {
-        let mut ids = serde_json::Map::new();
-        if let Some(t) = tmdb {
-            ids.insert("tmdb".into(), json!(t));
-        }
-        if let Some(i) = imdb {
-            ids.insert("imdb".into(), json!(i));
-        }
-        Value::Object(ids)
-    };
+pub(crate) fn trakt_entry(r: &LocalRating) -> (&'static str, Value) {
     let rated = (r.rating > 0).then(|| json!({ "rating": r.rating, "rated_at": iso(r.rated_at) }));
     let with = |mut v: Value| {
         if let (Some(obj), Some(Value::Object(add))) = (v.as_object_mut(), rated.clone()) {
@@ -271,6 +387,7 @@ impl TraktService {
     pub async fn status(&self, actor: &Actor) -> Result<TraktStatus> {
         let available = self.app().await?.is_some() && !actor.is_managed;
         let account = repo::account_for(&self.db, actor.user_id).await?;
+        let options = repo::options(&self.db, actor.user_id).await?;
         let pending = repo::device_code(&self.db, actor.user_id)
             .await?
             .filter(|c| c.expires_at > now_ms())
@@ -287,7 +404,26 @@ impl TraktService {
             last_sync_at: account.as_ref().and_then(|a| a.last_sync_at),
             last_error: account.as_ref().and_then(|a| a.last_error.clone()),
             pending,
+            sync_history: account.is_some() && options.0,
+            scrobble: account.is_some() && options.1,
         })
+    }
+
+    /// Chooses whether watch history and scrobbling are synced for the caller's account.
+    pub async fn set_options(&self, actor: &Actor, options: TraktOptions) -> Result<TraktStatus> {
+        Self::allowed(actor)?;
+        if repo::account_for(&self.db, actor.user_id).await?.is_none() {
+            return Err(Error::Validation("Connect a Trakt account first".into()));
+        }
+        let (history, scrobble) = repo::options(&self.db, actor.user_id).await?;
+        repo::set_options(
+            &self.db,
+            actor.user_id,
+            options.sync_history.unwrap_or(history),
+            options.scrobble.unwrap_or(scrobble),
+        )
+        .await?;
+        self.status(actor).await
     }
 
     async fn post(
@@ -405,6 +541,8 @@ impl TraktService {
             200 => {
                 let mut account = Self::account_from_token(actor.user_id, &body, now, None)?;
                 account.username = self.username(&app, &account.access_token).await;
+                // A new account: what an earlier one had watched says nothing about it.
+                repo::set_synced_watched(&self.db, actor.user_id, &[]).await?;
                 repo::save_account(&self.db, &account).await?;
                 repo::delete_device_code(&self.db, actor.user_id).await?;
                 tracing::info!(user_id = %actor.user_id, "Trakt account connected");
@@ -615,19 +753,7 @@ impl TraktService {
                     array.push(entry);
                 }
             }
-            // Trakt allows one write a second.
-            tokio::time::sleep(Duration::from_millis(1100)).await;
-            let (status, _) = self.post(app, path, body, Some(token)).await?;
-            match status {
-                200 | 201 => {}
-                420 => {
-                    return Err(Error::External(
-                        "The Trakt account reached its limit (Trakt VIP raises it)".into(),
-                    ));
-                }
-                429 => return Err(Error::RateLimited { retry_after_secs: 60 }),
-                other => return Err(Error::External(format!("Trakt answered HTTP {other}"))),
-            }
+            self.send(app, path, body, token).await?;
             if removing {
                 report.removed += list.len();
                 let items: Vec<ItemId> = list.iter().map(|r| r.item_id).collect();
@@ -636,14 +762,210 @@ impl TraktService {
                 report.sent += list.len();
             }
         }
+        if repo::options(&self.db, user).await?.0 {
+            self.sync_history(app, account, &mut report).await?;
+        }
         tracing::info!(
             user_id = %user,
             received = report.received,
             sent = report.sent,
             removed = report.removed,
-            "Trakt ratings synced"
+            watched_received = report.watched_received,
+            watched_sent = report.watched_sent,
+            unwatched_here = report.unwatched_here,
+            unwatched_there = report.unwatched_there,
+            progress_received = report.progress_received,
+            "Trakt synced"
         );
         Ok(report)
+    }
+
+    /// A write to Trakt (one a second, as Trakt asks).
+    async fn send(&self, app: &App, path: &str, body: Value, token: &str) -> Result<()> {
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        let (status, _) = self.post(app, path, body, Some(token)).await?;
+        match status {
+            200 | 201 => Ok(()),
+            420 => Err(Error::External(
+                "The Trakt account reached its limit (Trakt VIP raises it)".into(),
+            )),
+            429 => Err(Error::RateLimited { retry_after_secs: 60 }),
+            other => Err(Error::External(format!("Trakt answered HTTP {other}"))),
+        }
+    }
+
+    /// Sends watched titles in batches of 200 to `path` (`/sync/history` or its `/remove`).
+    async fn send_history(
+        &self,
+        app: &App,
+        path: &str,
+        list: &[LocalWatched],
+        token: &str,
+    ) -> Result<()> {
+        for chunk in list.chunks(200) {
+            let mut body = json!({ "movies": [], "shows": [] });
+            for w in chunk {
+                if let Some((key, entry)) = history_entry(w)
+                    && let Some(array) = body[key].as_array_mut()
+                {
+                    array.push(entry);
+                }
+            }
+            self.send(app, path, body, token).await?;
+        }
+        Ok(())
+    }
+
+    /// Watched films and episodes both ways, then places to resume from Trakt.
+    async fn sync_history(
+        &self,
+        app: &App,
+        account: &TraktAccount,
+        report: &mut TraktSyncReport,
+    ) -> Result<()> {
+        let user = account.user_id;
+        let token = &account.access_token;
+        // Trakt's watched titles MBL has: item → last watched.
+        let mut remote: HashMap<ItemId, i64> = HashMap::new();
+        let at = |v: &Value| v["last_watched_at"].as_str().and_then(parse_iso).unwrap_or(0);
+        let movies = self.get(app, "/sync/watched/movies", token).await?;
+        for row in movies.as_array().into_iter().flatten() {
+            if let Some(title) = row_title(row)
+                && let Some(item) = repo::find_title(&self.db, &title).await?
+            {
+                remote.insert(item, at(row));
+            }
+        }
+        let shows = self.get(app, "/sync/watched/shows", token).await?;
+        for row in shows.as_array().into_iter().flatten() {
+            let Some(show_tmdb) = row["show"]["ids"]["tmdb"].as_i64() else { continue };
+            for season in row["seasons"].as_array().into_iter().flatten() {
+                let Some(season_no) = season["number"].as_i64() else { continue };
+                for episode in season["episodes"].as_array().into_iter().flatten() {
+                    let Some(number) = episode["number"].as_i64() else { continue };
+                    let title = TraktRef::Episode { show_tmdb, season: season_no, number };
+                    if let Some(item) = repo::find_title(&self.db, &title).await? {
+                        remote.insert(item, at(episode));
+                    }
+                }
+            }
+        }
+
+        let local: HashMap<ItemId, LocalWatched> = repo::local_watched(&self.db, user)
+            .await?
+            .into_iter()
+            .map(|w| (w.item_id, w))
+            .collect();
+        let synced: HashSet<ItemId> =
+            repo::synced_watched(&self.db, user).await?.into_iter().collect();
+        // An empty list from Trakt where both sides had many titles is more likely a fault
+        // than the user unwatching everything; nothing is unwatched in MBL then.
+        let trust_remote_absence = !(remote.is_empty() && synced.len() > 20);
+
+        let mut both: Vec<ItemId> = Vec::new();
+        let mut send: Vec<LocalWatched> = Vec::new();
+        let mut unsend: Vec<LocalWatched> = Vec::new();
+        for (item, mine) in &local {
+            if remote.contains_key(item) {
+                both.push(*item);
+            } else if synced.contains(item) && trust_remote_absence {
+                watch_repo::set_unwatched_batch(&self.db, user, &[*item]).await?;
+                report.unwatched_here += 1;
+            } else if synced.contains(item) {
+                both.push(*item);
+            } else {
+                send.push(mine.clone());
+            }
+        }
+        for (item, watched_at) in &remote {
+            if local.contains_key(item) {
+                continue;
+            }
+            if synced.contains(item) {
+                if let Some((title, _)) = repo::title_ref(&self.db, *item).await? {
+                    unsend.push(LocalWatched { item_id: *item, watched_at: 0, title });
+                }
+            } else {
+                let when = if *watched_at > 0 { *watched_at } else { now_ms() };
+                watch_repo::set_watched_batch(&self.db, user, &[*item], when).await?;
+                report.watched_received += 1;
+                both.push(*item);
+            }
+        }
+        if !send.is_empty() {
+            self.send_history(app, "/sync/history", &send, token).await?;
+            report.watched_sent += send.len();
+            both.extend(send.iter().map(|w| w.item_id));
+        }
+        if !unsend.is_empty() {
+            self.send_history(app, "/sync/history/remove", &unsend, token).await?;
+            report.unwatched_there += unsend.len();
+        }
+        repo::set_synced_watched(&self.db, user, &both).await?;
+
+        // Unfinished titles on Trakt: resume there in MBL when Trakt's pause is newer.
+        for kind in ["movies", "episodes"] {
+            let rows = self.get(app, &format!("/sync/playback/{kind}"), token).await?;
+            for row in rows.as_array().into_iter().flatten() {
+                let Some(title) = row_title(row) else { continue };
+                let Some(item) = repo::find_title(&self.db, &title).await? else { continue };
+                if local.contains_key(&item) || remote.contains_key(&item) {
+                    continue;
+                }
+                let Some((_, Some(duration))) = repo::title_ref(&self.db, item).await? else {
+                    continue;
+                };
+                let progress = row["progress"].as_f64().unwrap_or(0.0).clamp(0.0, 100.0);
+                let offset = (duration as f64 * progress / 100.0) as i64;
+                let paused_at = row["paused_at"].as_str().and_then(parse_iso).unwrap_or(0);
+                if offset < 60_000 || paused_at <= 0 {
+                    continue;
+                }
+                let state = SyncedWatchState::Resume { offset_ms: offset };
+                if watch_repo::sync_progress_if_newer(&self.db, user, item, state, paused_at)
+                    .await?
+                {
+                    report.progress_received += 1;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Tells Trakt that `user` started, paused or ended a film or episode. Does nothing for
+    /// users without a Trakt account or with scrobbling off, and for titles Trakt cannot know.
+    pub async fn scrobble(
+        &self,
+        user: UserId,
+        item: ItemId,
+        action: ScrobbleAction,
+        position_ms: u64,
+        duration_ms: u64,
+    ) -> Result<()> {
+        let Some(app) = self.app().await? else { return Ok(()) };
+        let Some(account) = repo::account_for(&self.db, user).await? else { return Ok(()) };
+        if !repo::options(&self.db, user).await?.1 {
+            return Ok(());
+        }
+        let Some((title, length)) = repo::title_ref(&self.db, item).await? else {
+            return Ok(());
+        };
+        let duration =
+            if duration_ms > 0 { duration_ms as f64 } else { length.unwrap_or(0) as f64 };
+        if duration <= 0.0 {
+            return Ok(());
+        }
+        let progress = (position_ms as f64 / duration * 100.0).clamp(0.0, 100.0);
+        let Some(body) = scrobble_body(&title, progress) else { return Ok(()) };
+        let account = self.fresh(&app, account).await?;
+        let (status, _) = self.post(&app, action.path(), body, Some(&account.access_token)).await?;
+        match status {
+            // 409: Trakt already recorded this title a moment ago.
+            200 | 201 | 409 => Ok(()),
+            404 => Ok(()),
+            429 => Err(Error::RateLimited { retry_after_secs: 60 }),
+            other => Err(Error::External(format!("Trakt answered HTTP {other}"))),
+        }
     }
 }
 

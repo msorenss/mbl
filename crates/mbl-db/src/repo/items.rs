@@ -205,6 +205,10 @@ pub struct ItemSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(default)]
     pub air_date: Option<String>,
+    /// Episodes only: the IMDb rating (0–10), from IMDb's datasets or an episode NFO.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub imdb_rating: Option<f64>,
 }
 
 // An episode or season without its own artwork uses its season's or show's.
@@ -223,6 +227,8 @@ const SUMMARY: &str = "SELECT i.id, i.library_id, i.kind, i.parent_id, i.title, 
       ORDER BY selected DESC, local_hash IS NULL, id LIMIT 1) AS thumb_id, \
     CASE WHEN i.kind = 'episode' THEN i.summary END AS summary, \
     CASE WHEN i.kind = 'episode' THEN i.originally_available_at END AS air_date, \
+    CASE WHEN i.kind = 'episode' THEN (SELECT value * 10.0 / max FROM item_ratings \
+      WHERE item_id = i.id AND source = 'imdb' AND max > 0) END AS imdb_rating, \
     COALESCE(w.view_offset_ms, 0) AS view_offset_ms, COALESCE(w.view_count, 0) AS view_count, \
     ur.rating AS my_rating \
     FROM media_items i \

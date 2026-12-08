@@ -27,6 +27,7 @@ import { usePlayer } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
+import { clipFromSearch, clock } from "../utils/clips";
 import {
   FREQUENCY_KEY,
   MODE_KEY,
@@ -295,7 +296,9 @@ export function ItemDetail() {
   const playable = () => (isSeries() ? Boolean(nextEpisode()) : Boolean(primaryPart()));
   const resumeAt = () => (isSeries() ? (nextEpisode()?.startMs ?? 0) : Math.max(0, viewOffsetMs()));
 
-  const handlePlay = (startOffset = 0, castFirst = false) => {
+  // A clip link: /item/<id>?t=<start>&end=<end> (seconds).
+  const clip = clipFromSearch(window.location.search);
+  const handlePlay = (startOffset = 0, castFirst = false, clipEndMs?: number) => {
     const it = item();
     if (!it) return;
     const next = nextEpisode();
@@ -323,6 +326,7 @@ export function ItemDetail() {
       initialStartMs: startOffset,
       maxBitrate: selectedQuality() || undefined,
       castFirst,
+      clipEndMs: Number.isFinite(clipEndMs ?? Number.NaN) ? clipEndMs : undefined,
       title: it.title,
       subtitle: it.originallyAvailableAt ? it.originallyAvailableAt.substring(0, 4) : undefined,
     });
@@ -546,6 +550,20 @@ export function ItemDetail() {
                 </Show>
               </Button>
 
+              <Show when={clip && !isSeries() && playable()}>
+                <Button
+                  size="md"
+                  variant="secondary"
+                  onClick={() => clip && handlePlay(clip.startMs, false, clip.endMs)}
+                >
+                  <span>✂</span>
+                  <span>
+                    {clip && Number.isFinite(clip.endMs)
+                      ? `Play clip ${clock(clip.startMs)} – ${clock(clip.endMs)}`
+                      : `Play from ${clock(clip?.startMs ?? 0)}`}
+                  </span>
+                </Button>
+              </Show>
               {resumeAt() > 0 && (
                 <Button size="md" variant="secondary" onClick={() => handlePlay(0)}>
                   {t("fromBeginning")}

@@ -12,6 +12,10 @@ export default function RatingsSettings() {
   const [paused, setPaused] = createSignal<number | null>(null);
   const [lastError, setLastError] = createSignal<string | null>(null);
   const [shown, setShown] = createSignal<string[]>([]);
+  const [imdbEpisodes, setImdbEpisodes] = createSignal(false);
+  const [imdbChecked, setImdbChecked] = createSignal<number | null>(null);
+  const [imdbRated, setImdbRated] = createSignal<number | null>(null);
+  const [imdbError, setImdbError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
@@ -23,6 +27,10 @@ export default function RatingsSettings() {
     pausedUntil?: number | null;
     lastError?: string | null;
     displaySources: string[];
+    imdbEpisodeRatings?: boolean;
+    imdbEpisodesCheckedAt?: number | null;
+    imdbEpisodesRated?: number | null;
+    imdbEpisodesError?: string | null;
   };
   const apply = (data: Settings) => {
     setHasKey(data.hasMdblistKey);
@@ -31,6 +39,10 @@ export default function RatingsSettings() {
     setPaused(data.pausedUntil ?? null);
     setLastError(data.lastError ?? null);
     setShown(data.displaySources);
+    setImdbEpisodes(data.imdbEpisodeRatings ?? false);
+    setImdbChecked(data.imdbEpisodesCheckedAt ?? null);
+    setImdbRated(data.imdbEpisodesRated ?? null);
+    setImdbError(data.imdbEpisodesError ?? null);
     setApiKey("");
   };
 
@@ -61,6 +73,7 @@ export default function RatingsSettings() {
           clearMdblistKey: clear,
           dailyBudget: budget(),
           displaySources: shown(),
+          imdbEpisodeRatings: imdbEpisodes(),
         },
       });
       if (!result.data) {
@@ -166,6 +179,32 @@ export default function RatingsSettings() {
             )}
           </For>
         </div>
+      </fieldset>
+      <fieldset style={{ border: "none", padding: 0, margin: "12px 0 0" }}>
+        <legend style={{ "font-weight": "600", "margin-bottom": "6px" }}>Episodes</legend>
+        <label style={{ display: "flex", gap: "6px", "align-items": "center" }}>
+          <input
+            type="checkbox"
+            checked={imdbEpisodes()}
+            onChange={(e) => setImdbEpisodes(e.currentTarget.checked)}
+          />
+          IMDb ratings for episodes
+        </label>
+        <p style={{ margin: "4px 0 0", color: "var(--text-secondary)" }}>
+          Once a week MBL reads IMDb's public datasets (about 60 MB) and keeps the ratings of the
+          episodes you have. IMDb allows the datasets for personal, non-commercial use only. Shows
+          need an IMDb id.
+        </p>
+        <Show when={imdbEpisodes() && imdbChecked()}>
+          {(at) => (
+            <p style={{ margin: "4px 0 0", color: "var(--text-secondary)" }}>
+              {`Last read ${new Date(at()).toLocaleString()}: ${imdbRated() ?? 0} episodes rated.`}
+            </p>
+          )}
+        </Show>
+        <Show when={imdbEpisodes() && imdbError()}>
+          <p style={{ margin: "4px 0 0", color: "var(--danger)" }}>{imdbError()}</p>
+        </Show>
       </fieldset>
       <div style={{ display: "flex", gap: "8px", "margin-top": "12px", "flex-wrap": "wrap" }}>
         <Button onClick={() => void save()} disabled={busy()}>

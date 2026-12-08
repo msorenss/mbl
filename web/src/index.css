@@ -1467,3 +1467,113 @@ dialog[open],
     width: 100%;
   }
 }
+
+/* X-Ray, clips and the sleep guard in the player. */
+.mbl-player-xray {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  bottom: 96px;
+  width: min(340px, calc(100vw - 32px));
+  overflow-y: auto;
+  z-index: 20;
+  padding: 12px 14px;
+  border-radius: var(--radius-md, 10px);
+  background: rgba(0, 0, 0, 0.82);
+  color: #fff;
+  font-size: 14px;
+}
+.mbl-player-xray header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.mbl-player-xray header button {
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  font-size: 16px;
+}
+.mbl-player-xray h3 {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+.mbl-player-xray blockquote {
+  margin: 6px 0;
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+  font-style: italic;
+}
+.mbl-xray-chapter {
+  margin: 0 0 6px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.mbl-xray-cast {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.mbl-xray-cast li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.mbl-xray-cast li span {
+  display: flex;
+  flex-direction: column;
+}
+.mbl-xray-cast a {
+  color: #fff;
+}
+.mbl-xray-cast small {
+  color: rgba(255, 255, 255, 0.7);
+}
+.mbl-xray-face {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.15);
+  flex: none;
+}
+.mbl-player-popover,
+.mbl-player-still {
+  position: absolute;
+  z-index: 21;
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--radius-md, 10px);
+  background: rgba(0, 0, 0, 0.88);
+  color: #fff;
+}
+.mbl-player-popover {
+  top: 64px;
+  right: 16px;
+  width: min(320px, calc(100vw - 32px));
+}
+.mbl-player-popover label {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.mbl-player-still {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  min-width: min(320px, calc(100vw - 32px));
+}
+.mbl-player-popover button,
+.mbl-player-still button {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}

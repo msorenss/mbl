@@ -239,6 +239,10 @@ pub struct ActivePlaybackSession {
     pub last_updated_at: i64,
     pub is_hls: bool,
     pub marked_watched: bool,
+    /// Whether the client last reported paused (`None` before the first report); a change is
+    /// published as [`Event::PlaybackStateChanged`](mbl_core::events::Event).
+    #[serde(skip)]
+    pub reported_paused: Option<bool>,
     pub network: Network,
 }
 
@@ -644,6 +648,7 @@ impl PlaybackService {
             last_updated_at: now,
             is_hls,
             marked_watched: false,
+            reported_paused: None,
             network: ctx.network,
         };
 
@@ -752,6 +757,25 @@ impl PlaybackService {
                     user_id: session.user_id,
                     item_id: session.item_id,
                     session_id: session_id.to_owned(),
+                });
+            }
+            let paused = match req.state {
+                PlaybackState::Playing => Some(false),
+                PlaybackState::Paused => Some(true),
+                PlaybackState::Buffering => None,
+            };
+            if session.record_history
+                && let Some(paused) = paused
+                && session.reported_paused != Some(paused)
+            {
+                session.reported_paused = Some(paused);
+                self.watch.events().publish(mbl_core::events::Event::PlaybackStateChanged {
+                    user_id: session.user_id,
+                    item_id: session.item_id,
+                    session_id: session_id.to_owned(),
+                    position_ms: req.position_ms,
+                    duration_ms: session.duration_ms,
+                    paused,
                 });
             }
             (session.item_id, session.duration_ms, session.marked_watched, session.record_history)

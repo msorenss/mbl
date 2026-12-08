@@ -16,6 +16,8 @@ pub(super) struct Session {
     combined: Option<Arc<dash::Combined>>,
     /// Request headers the stream needs (a plugin's `Referer`), sent with every relayed fetch.
     headers: Vec<(&'static str, String)>,
+    /// Subtitles from the site as WebVTT: (language, text).
+    subtitles: Vec<(String, Arc<String>)>,
     expires: i64,
     active: Instant,
 }
@@ -236,6 +238,7 @@ impl OnlineService {
                 playlist,
                 combined,
                 headers: headers.to_vec(),
+                subtitles: Vec::new(),
                 expires,
                 active: Instant::now(),
             },
@@ -248,7 +251,14 @@ impl OnlineService {
             position,
             "created active WebTV playback session"
         );
-        Ok(OnlinePlayback { id, stream_url, hls: is_hls, position, expires_at: expires })
+        Ok(OnlinePlayback {
+            id,
+            stream_url,
+            hls: is_hls,
+            position,
+            expires_at: expires,
+            subtitles: Vec::new(),
+        })
     }
     pub async fn online_manifest(
         &self,
@@ -283,6 +293,75 @@ impl OnlineService {
             Ok(lines.join("\n") + "\n")
         }
     }
+    /// Fetches the site's subtitles (at most [`MAX_SUBTITLES`], each at most 2 MiB) for a new
+    /// session and lists them in `playback`. A subtitle that cannot be fetched is left out.
+    pub(super) async fn attach_subtitles(
+        &self,
+        playback: &mut OnlinePlayback,
+        offered: &[mbl_core::plugin_api::OnlineSubtitle],
+        headers: &[(&'static str, String)],
+    ) {
+        let http = self.http_with(headers);
+        let mut tracks: Vec<(String, Arc<String>)> = Vec::new();
+        for sub in offered {
+            if tracks.len() >= MAX_SUBTITLES {
+                break;
+            }
+            let language: String = sub
+                .language
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+                .take(16)
+                .collect();
+            if language.is_empty() || !matches!(sub.format.as_str(), "vtt" | "srt") {
+                continue;
+            }
+            let Ok(url) = public_url(&sub.url) else { continue };
+            let fetched = tokio::time::timeout(
+                Duration::from_secs(10),
+                http.fetch(url, 2 * 1024 * 1024, false),
+            )
+            .await;
+            let Ok(Ok(fetched)) = fetched else { continue };
+            if fetched.status != 200 {
+                continue;
+            }
+            let Ok(text) = String::from_utf8(fetched.body) else { continue };
+            let vtt = if text.trim_start_matches('\u{feff}').starts_with("WEBVTT") {
+                text
+            } else {
+                srt_to_vtt(&text)
+            };
+            if !vtt.contains("-->") {
+                continue;
+            }
+            tracks.push((language, Arc::new(vtt)));
+        }
+        if tracks.is_empty() {
+            return;
+        }
+        playback.subtitles = (0..tracks.len())
+            .map(|n| mbl_core::online::OnlineSubtitleTrack {
+                language: tracks[n].0.clone(),
+                url: format!("/api/v1/online/playback/{}/subtitles/{n}.vtt", playback.id),
+            })
+            .collect();
+        if let Some(session) = self.sessions.lock().await.get_mut(&playback.id) {
+            session.subtitles = tracks;
+        }
+    }
+
+    /// One of the session's subtitles as WebVTT.
+    pub async fn online_subtitle(
+        &self,
+        auth: &Authenticated,
+        id: &str,
+        index: usize,
+    ) -> Result<Arc<String>> {
+        let session = self.owned(auth, id).await?;
+        session.subtitles.get(index).map(|(_, text)| text.clone()).ok_or(Error::NotFound)
+    }
+
     pub async fn online_resource(
         &self,
         auth: &Authenticated,
@@ -371,5 +450,31 @@ impl OnlineService {
             row.source = fresh(row.source.clone());
         }
         Ok(rows)
+    }
+}
+
+/// Subtitles kept per online session.
+pub(super) const MAX_SUBTITLES: usize = 8;
+
+/// SubRip to WebVTT: a header, and commas in the times become dots.
+pub(super) fn srt_to_vtt(srt: &str) -> String {
+    let mut out = String::from("WEBVTT\n\n");
+    for line in srt.trim_start_matches('\u{feff}').lines() {
+        if line.contains("-->") {
+            out.push_str(&line.replace(',', "."));
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod subtitle_tests {
+    #[test]
+    fn srt_becomes_vtt() {
+        let vtt = super::srt_to_vtt("\u{feff}1\n00:00:01,500 --> 00:00:03,000\nHi, there\n");
+        assert_eq!(vtt, "WEBVTT\n\n1\n00:00:01.500 --> 00:00:03.000\nHi, there\n");
     }
 }

@@ -5,6 +5,9 @@
 //! id only (never by name), in batches of up to 200, and asked again on a schedule
 //! (`metadata::ratings_due`). A used-up daily limit pauses fetching until MDBList's reset.
 use async_trait::async_trait;
+use mbl_core::plugin_api::{
+    Capability, ExternalIds, RatingsInput, RatingsOutput, TitleKind, TitleRef,
+};
 use mbl_core::{Actor, Error, MediaKind, Result, time::now_ms};
 use mbl_db::Db;
 use mbl_db::repo::metadata::{self, ItemRating, RatingTarget};
@@ -56,6 +59,16 @@ pub struct RatingsSettings {
     pub last_error: Option<String>,
     /// Sources the title page shows, in order.
     pub display_sources: Vec<String>,
+    /// Episodes get IMDb's rating from IMDb's datasets once a week.
+    pub imdb_episode_ratings: bool,
+    /// When the datasets were last read (ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imdb_episodes_checked_at: Option<i64>,
+    /// How many episodes got a rating then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imdb_episodes_rated: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imdb_episodes_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -71,6 +84,9 @@ pub struct UpdateRatingsSettings {
     pub daily_budget: Option<u64>,
     #[serde(default)]
     pub display_sources: Option<Vec<String>>,
+    /// Turn IMDb episode ratings on or off; turning them on reads the datasets now.
+    #[serde(default)]
+    pub imdb_episode_ratings: Option<bool>,
 }
 
 /// The result of checking the key.
@@ -86,11 +102,12 @@ pub struct RatingsTest {
 pub struct RatingsService {
     db: Db,
     jobs: Option<JobQueue>,
+    plugin_admin: Option<crate::plugin_admin::PluginAdminService>,
 }
 
 impl RatingsService {
     pub fn new(db: Db, jobs: Option<JobQueue>) -> Self {
-        Self { db, jobs }
+        Self { db, jobs, plugin_admin: None }
     }
 
     fn settings(&self) -> SettingsRepo {
@@ -134,7 +151,11 @@ impl RatingsService {
             .iter()
             .filter_map(|source| ratings.iter().find(|r| &r.source == source).cloned())
             .collect();
-        shown.extend(ratings.into_iter().filter(|r| r.source.starts_with("nfo:")));
+        shown.extend(
+            ratings
+                .into_iter()
+                .filter(|r| r.source.starts_with("nfo:") || r.source.starts_with("x-")),
+        );
         Ok(shown)
     }
 
@@ -151,6 +172,17 @@ impl RatingsService {
                 .filter(|t| *t > now_ms()),
             last_error: self.stored(KEY_ERROR).await?,
             display_sources: self.display_sources().await?,
+            imdb_episode_ratings: self.stored(crate::imdb_episodes::KEY_ENABLED).await?.as_deref()
+                == Some("1"),
+            imdb_episodes_checked_at: self
+                .stored(crate::imdb_episodes::KEY_LAST_RUN)
+                .await?
+                .and_then(|v| v.parse().ok()),
+            imdb_episodes_rated: self
+                .stored(crate::imdb_episodes::KEY_LAST_COUNT)
+                .await?
+                .and_then(|v| v.parse().ok()),
+            imdb_episodes_error: self.stored(crate::imdb_episodes::KEY_LAST_ERROR).await?,
         })
     }
 
@@ -178,6 +210,19 @@ impl RatingsService {
             }
             repo.set(KEY_DISPLAY, &serde_json::to_string(&unique).map_err(Error::internal)?)
                 .await?;
+        }
+        if let Some(on) = update.imdb_episode_ratings {
+            let was_on =
+                self.stored(crate::imdb_episodes::KEY_ENABLED).await?.as_deref() == Some("1");
+            repo.set(crate::imdb_episodes::KEY_ENABLED, if on { "1" } else { "0" }).await?;
+            if on && !was_on {
+                let imdb = crate::imdb_episodes::ImdbEpisodeRatings::new(self.db.clone());
+                tokio::spawn(async move {
+                    if let Err(error) = imdb.run().await {
+                        tracing::warn!(%error, "IMDb episode ratings failed");
+                    }
+                });
+            }
         }
         if let Some(budget) = update.daily_budget {
             if !(1..=100_000).contains(&budget) {
@@ -219,18 +264,103 @@ impl RatingsService {
     }
 
     /// Queues a ratings run when a key is stored.
+    /// Ask plugins with `metadata.ratings` too (plugin phase P6).
+    pub fn with_plugin_admin(mut self, admin: crate::plugin_admin::PluginAdminService) -> Self {
+        self.plugin_admin = Some(admin);
+        self
+    }
+
+    async fn rating_plugins(&self) -> Vec<String> {
+        match &self.plugin_admin {
+            Some(admin) => admin.host().with_capability(Capability::MetadataRatings).await,
+            None => Vec::new(),
+        }
+    }
+
     pub async fn queue(&self, priority: Priority) -> Result<()> {
         if let Some(jobs) = &self.jobs
-            && self.stored(KEY_API).await?.is_some()
+            && (self.stored(KEY_API).await?.is_some() || !self.rating_plugins().await.is_empty())
         {
             jobs.enqueue(kinds::METADATA_RATINGS, &serde_json::json!({}), priority).await?;
         }
         Ok(())
     }
 
-    /// Fetches ratings for due titles within today's budget. Returns how many titles MDBList
-    /// answered for.
+    /// Fetches ratings from MDBList and from rating plugins. Returns how many titles got an
+    /// answer. A plugin's failure does not stop MDBList's ratings, nor the other way round.
     pub async fn run(&self) -> Result<usize> {
+        let mdblist = self.run_mdblist().await;
+        let plugins = self.run_plugins().await;
+        match (mdblist, plugins) {
+            (Ok(a), Ok(b)) => Ok(a + b),
+            (Err(e), Ok(_)) | (Ok(_), Err(e)) | (Err(e), Err(_)) => Err(e),
+        }
+    }
+
+    /// Ratings from each `metadata.ratings` plugin for its due titles, at most
+    /// [`PLUGIN_TITLES_PER_RUN`] titles per plugin and run. Stored with the plugin's id as
+    /// provider, so they never replace MDBList's or the NFO's.
+    pub async fn run_plugins(&self) -> Result<usize> {
+        let Some(admin) = &self.plugin_admin else { return Ok(0) };
+        let mut done = 0;
+        for id in self.rating_plugins().await {
+            let due = metadata::ratings_due(&self.db, &id, now_ms(), PLUGIN_TITLES_PER_RUN).await?;
+            for target in due {
+                let input = RatingsInput {
+                    title: TitleRef {
+                        kind: if target.kind == MediaKind::Show {
+                            TitleKind::Series
+                        } else {
+                            TitleKind::Movie
+                        },
+                        ids: ExternalIds {
+                            tmdb: target.tmdb_id,
+                            imdb: target.imdb_id.clone(),
+                            ..Default::default()
+                        },
+                        title: None,
+                        original_title: None,
+                        year: None,
+                        season: None,
+                        episode: None,
+                        series_ids: None,
+                        language: None,
+                    },
+                };
+                let settings = admin.settings_for(&id).await;
+                let answer = admin
+                    .host()
+                    .call_as::<_, RatingsOutput>(
+                        &id,
+                        Capability::MetadataRatings,
+                        "ratings",
+                        settings,
+                        &input,
+                    )
+                    .await;
+                let ratings = match answer {
+                    Ok(out) => plugin_ratings(&id, out),
+                    Err(error) => {
+                        tracing::info!(target: "mbl::ratings", plugin = %id, %error,
+                            "rating plugin gave no answer");
+                        // Paused or broken: try again on the next run.
+                        break;
+                    }
+                };
+                let now = now_ms();
+                let mut tx = self.db.write.begin().await?;
+                if !ratings.is_empty() {
+                    done += 1;
+                }
+                metadata::replace_ratings(&mut tx, target.id, &id, &ratings, now).await?;
+                metadata::mark_rating_checked(&mut tx, target.id, &id, now).await?;
+                tx.commit().await?;
+            }
+        }
+        Ok(done)
+    }
+
+    async fn run_mdblist(&self) -> Result<usize> {
         let Some(client) = self.client().await? else { return Ok(0) };
         let repo = self.settings();
         if self
@@ -335,6 +465,37 @@ impl RatingsService {
     }
 }
 
+/// Titles asked of each rating plugin per run.
+const PLUGIN_TITLES_PER_RUN: i64 = 100;
+
+/// A plugin's answer as stored ratings: known sources or the plugin's own `x-…` names, sane
+/// values, `https` links only, at most 16.
+fn plugin_ratings(plugin: &str, out: RatingsOutput) -> Vec<ItemRating> {
+    out.ratings
+        .into_iter()
+        .filter(|r| {
+            (KNOWN_SOURCES.contains(&r.source.as_str())
+                || (r.source.starts_with("x-")
+                    && r.source.len() <= 64
+                    && r.source
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')))
+                && r.max > 0.0
+                && r.max <= 1000.0
+                && (0.0..=r.max).contains(&r.value)
+        })
+        .take(16)
+        .map(|r| ItemRating {
+            source: r.source,
+            value: r.value,
+            max: r.max,
+            votes: r.votes.and_then(|v| i64::try_from(v).ok()),
+            url: r.url.filter(|u| u.starts_with("https://") && u.len() <= 500),
+            provider: plugin.to_owned(),
+        })
+        .collect()
+}
+
 /// Due titles grouped for batch requests: by kind, by IMDb id when there is one, else TMDB.
 fn groups(due: &[RatingTarget]) -> Vec<(MdbKind, MdbIdKind, Vec<&RatingTarget>)> {
     let mut out: Vec<(MdbKind, MdbIdKind, Vec<&RatingTarget>)> = Vec::new();
@@ -382,6 +543,36 @@ impl JobHandler for RatingsJobHandler {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn plugin_ratings_keep_known_or_own_sources_with_sane_values() {
+        use mbl_core::plugin_api::Rating;
+        let r = |source: &str, value: f64, max: f64, url: Option<&str>| Rating {
+            source: source.into(),
+            value,
+            max,
+            votes: Some(10),
+            url: url.map(str::to_owned),
+        };
+        let out = plugin_ratings(
+            "se.mbl.omdb-ratings",
+            RatingsOutput {
+                ratings: vec![
+                    r("imdb", 8.3, 10.0, Some("https://www.imdb.com/title/tt1/")),
+                    r("x-omdb-boxoffice", 5.0, 10.0, Some("http://insecure")),
+                    r("made-up", 5.0, 10.0, None),
+                    r("metacritic", 120.0, 100.0, None),
+                    r("x-bad name", 1.0, 10.0, None),
+                ],
+            },
+        );
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].provider, "se.mbl.omdb-ratings");
+        assert_eq!(out[0].url.as_deref(), Some("https://www.imdb.com/title/tt1/"));
+        assert_eq!(out[1].source, "x-omdb-boxoffice");
+        assert_eq!(out[1].url, None, "only https links");
+    }
+
     use super::*;
     use mbl_core::ItemId;
 

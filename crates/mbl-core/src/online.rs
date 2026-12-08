@@ -60,6 +60,19 @@ pub struct OnlinePlayback {
     pub hls: bool,
     pub position: f64,
     pub expires_at: i64,
+    /// Subtitles the site offers (from a plugin), as WebVTT served by MBL.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtitles: Vec<OnlineSubtitleTrack>,
+}
+
+/// A subtitle track for an online playback session.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineSubtitleTrack {
+    /// ISO 639-1 code (or whatever the site said).
+    pub language: String,
+    /// `/api/v1/online/playback/{id}/subtitles/{n}.vtt`.
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]

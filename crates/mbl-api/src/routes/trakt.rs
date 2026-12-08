@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_service::trakt::{
-    TraktPending, TraktSettings, TraktStatus, TraktSyncReport, UpdateTraktSettings,
+    TraktOptions, TraktPending, TraktSettings, TraktStatus, TraktSyncReport, UpdateTraktSettings,
 };
 
 use crate::error::ApiError;
@@ -15,7 +15,10 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/system/trakt", get(get_trakt_settings).put(update_trakt_settings))
-        .route("/api/v1/users/me/trakt", get(trakt_status).delete(disconnect_trakt))
+        .route(
+            "/api/v1/users/me/trakt",
+            get(trakt_status).put(update_trakt_options).delete(disconnect_trakt),
+        )
         .route("/api/v1/users/me/trakt/connect", post(connect_trakt))
         .route("/api/v1/users/me/trakt/poll", post(poll_trakt))
         .route("/api/v1/users/me/trakt/sync", post(sync_trakt))
@@ -75,7 +78,7 @@ pub(crate) async fn poll_trakt(
     Ok(Json(state.services.trakt.poll_connect(&auth.actor).await?))
 }
 
-/// Sync your ratings with Trakt now (the server also does it every hour).
+/// Sync your ratings (and watch history) with Trakt now (the server also does it every hour).
 #[utoipa::path(post, path = "/api/v1/users/me/trakt/sync", operation_id = "sync_trakt", tag = "users",
     responses((status = 200, body = TraktSyncReport), (status = 422, description = "Not connected"), (status = 503)),
     security(("bearer_auth" = [])))]
@@ -84,6 +87,19 @@ pub(crate) async fn sync_trakt(
     State(state): State<AppState>,
 ) -> Result<Json<TraktSyncReport>, ApiError> {
     Ok(Json(state.services.trakt.sync_mine(&auth.actor).await?))
+}
+
+/// Choose whether watch history and scrobbling sync too (ratings always do).
+#[utoipa::path(put, path = "/api/v1/users/me/trakt", operation_id = "update_trakt_options", tag = "users",
+    request_body = TraktOptions,
+    responses((status = 200, body = TraktStatus), (status = 403), (status = 422, description = "Not connected")),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn update_trakt_options(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Json(body): Json<TraktOptions>,
+) -> Result<Json<TraktStatus>, ApiError> {
+    Ok(Json(state.services.trakt.set_options(&auth.actor, body).await?))
 }
 
 /// Disconnect your Trakt account.

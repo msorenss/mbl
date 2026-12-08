@@ -509,6 +509,9 @@ impl OnlineService {
         let mut candidates: Vec<Candidate> =
             request.stream_url.iter().map(|url| (url.clone(), None, Vec::new())).collect();
         let mut restriction = None;
+        // Subtitles the provider's page offers (P5), with the headers its streams need.
+        let mut subtitles: Vec<mbl_core::plugin_api::OnlineSubtitle> = Vec::new();
+        let mut subtitle_headers: Vec<(&'static str, String)> = Vec::new();
         if request.provider != GENERIC_PROVIDER
             && let Some(admin) = &self.plugin_admin
             && admin
@@ -532,11 +535,18 @@ impl OnlineService {
                 .await
             {
                 restriction = page.restriction.clone();
+                subtitles = page.subtitles;
+                if let Some(first) = page.streams.first() {
+                    subtitle_headers = super::http::stream_headers(&first.headers);
+                }
                 candidates.extend(page.streams.into_iter().map(candidate).take(3));
             }
         }
         let mut last = Error::Unavailable("No playable source was found for this episode".into());
-        if let Some(playback) = self.start_first(auth, &request.url, candidates, &mut last).await {
+        if let Some(mut playback) =
+            self.start_first(auth, &request.url, candidates, &mut last).await
+        {
+            self.attach_subtitles(&mut playback, &subtitles, &subtitle_headers).await;
             self.note_series(auth, &request).await;
             return Ok(playback);
         }
@@ -570,10 +580,17 @@ impl OnlineService {
                 {
                     Ok(page) if !page.streams.is_empty() => {
                         restriction = None;
+                        let headers = super::http::stream_headers(&page.streams[0].headers);
+                        let offered = if page.subtitles.is_empty() {
+                            subtitles.clone()
+                        } else {
+                            page.subtitles
+                        };
                         let streams = page.streams.into_iter().map(candidate).take(3).collect();
-                        if let Some(playback) =
+                        if let Some(mut playback) =
                             self.start_first(auth, &request.url, streams, &mut last).await
                         {
+                            self.attach_subtitles(&mut playback, &offered, &headers).await;
                             self.note_series(auth, &request).await;
                             return Ok(playback);
                         }

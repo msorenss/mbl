@@ -15,6 +15,8 @@ export interface PlayRequest {
   maxBitrate?: number;
   /** Open the Cast chooser first instead of starting a local stream. */
   castFirst?: boolean;
+  /** Pause here (a clip's end), in ms. */
+  clipEndMs?: number;
 }
 
 interface PlayerContextType {
@@ -108,6 +110,7 @@ export function PlayerProvider(props: { children: JSX.Element }) {
             autoplayNext={item.autoplayNext}
             maxBitrate={item.maxBitrate}
             castFirst={item.castFirst}
+            clipEndMs={item.clipEndMs}
             queueNext={() => queue()[queueIndex() + 1] ?? null}
             queuePrevious={() => queue()[queueIndex() - 1] ?? null}
             queuePosition={() =>

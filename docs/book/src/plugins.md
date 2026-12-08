@@ -18,8 +18,11 @@ maps the interfaces.
 
 Open **Administration → Plugins**.
 
-- **Repositories:** add the `https` address of a repository's `manifest.json`.
-  MBL comes with none, so only add repositories you trust.
+- **Repositories:** MBL lists its own repository
+  (`https://msorenss.github.io/mbl/plugins/manifest.json`, built from the
+  project's `plugins/` folder) until you change the list; removing it keeps it
+  off. Add the `https` address of another repository's `manifest.json` only
+  when you trust it.
 - **Catalogue:** lists what the repositories offer, with the newest version
   this MBL can run. Signed repositories are marked. **Check for updates**
   reads the repositories again.
@@ -243,6 +246,26 @@ extern "ExtismHost" {
     fn mbl_http_request(request: Json<HttpRequest>) -> Json<HostAnswer>;
 }
 ```
+
+`plugins/omdb-ratings` is a small `metadata.ratings` plugin: a secret
+`apiKey` setting, one host (`www.omdbapi.com`) and a parser tested natively.
+MBL asks rating plugins from its hourly ratings job, at most 100 titles per
+plugin and run, on the same schedule as MDBList (daily for new titles, then
+monthly or every 90 days). Ratings must use a known source (`imdb`,
+`rt_critics`, `metacritic`, …) or the plugin's own `x-<name>`; links must be
+`https`. They are stored under the plugin's id, so they never replace MDBList's
+or an NFO's.
+
+Subtitles reach the viewer two ways. `online.resolve` may list `subtitles`
+(`vtt` or `srt`, `https`) with the streams; MBL fetches at most eight (2 MiB
+each) through the same checks as media and serves them to the WebTV player as
+WebVTT. A `subtitles` plugin answers `search` and `download` for films and
+episodes in the library and is asked next to OpenSubtitles; MBL saves its
+`srt` or `vtt` file as an `.srt` next to the video.
+
+`plugins/build-repository.py <out> <base-url>` packs every WASM plugin in
+`plugins/` and writes the repository's `manifest.json` (the Pages workflow
+runs it).
 
 `plugins/ytdlp-extractor` is an external plugin in Python: `POST /v1/call` with
 the Bearer token, `online.resolve` only, `extracts` for YouTube, a Dockerfile

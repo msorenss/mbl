@@ -5,8 +5,10 @@ import ChangePasswordForm from "../components/ChangePasswordForm";
 import EmailAccount from "../components/EmailAccount";
 import HistoryImport from "../components/HistoryImport";
 import LinkedServerTokens from "../components/LinkedServerTokens";
+import MdbListAccount from "../components/MdbListAccount";
 import PushNotices from "../components/PushNotices";
 import ServerSwitcher from "../components/ServerSwitcher";
+import TmdbAccount from "../components/TmdbAccount";
 import TraktAccount from "../components/TraktAccount";
 import { Badge, Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -263,6 +265,8 @@ export default function Account() {
       <LinkedServerTokens />
 
       <TraktAccount />
+      <TmdbAccount />
+      <MdbListAccount />
 
       <section class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
         <h2 style={{ margin: 0, "font-size": "18px" }}>Signed-in devices</h2>

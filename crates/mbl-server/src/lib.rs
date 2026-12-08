@@ -11,6 +11,7 @@ pub mod recorder;
 pub mod shutdown;
 pub mod ssdp;
 pub mod tls;
+pub mod trakt_scrobble;
 pub mod web;
 pub mod webhooks;
 pub mod winservice;

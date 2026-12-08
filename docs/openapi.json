@@ -7781,6 +7781,57 @@
         ]
       }
     },
+    "/api/v1/online/playback/{id}/subtitles/{file}": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "operationId": "online_subtitle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "`{n}.vtt`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A subtitle the site offers, as WebVTT",
+            "content": {
+              "text/vtt": {}
+            }
+          },
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/search": {
       "get": {
         "tags": [
@@ -12410,6 +12461,111 @@
         }
       }
     },
+    "/api/v1/users/me/mdblist": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Your MDBList connection (the API key is never returned).",
+        "operationId": "mdblist_account_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MdbListAccountStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Connect MDBList with your API key, or change what is sent there.",
+        "operationId": "update_mdblist_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMdbListAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MdbListAccountStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Disconnect MDBList (forgets your API key).",
+        "operationId": "disconnect_mdblist_account",
+        "responses": {
+          "204": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/mdblist/sync": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Send your ratings and watch history to MDBList now (the server also does it every hour).",
+        "operationId": "sync_mdblist_account",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MdbListSyncReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not connected"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/users/me/preferences": {
       "get": {
         "tags": [
@@ -12493,6 +12649,134 @@
         }
       }
     },
+    "/api/v1/users/me/tmdb": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Your TMDB account connection.",
+        "operationId": "tmdb_account_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TmdbAccountStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Disconnect your TMDB account.",
+        "operationId": "disconnect_tmdb_account",
+        "responses": {
+          "204": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/tmdb/connect": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Start connecting your TMDB account: approve MBL on the returned themoviedb.org page.",
+        "operationId": "connect_tmdb_account",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TmdbAccountStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "422": {
+            "description": "No TMDB API key"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/tmdb/finish": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Finish connecting after approving MBL on themoviedb.org.",
+        "operationId": "finish_tmdb_account",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TmdbAccountStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not approved yet or expired"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/tmdb/sync": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Sync your ratings with TMDB now (the server also does it every hour).",
+        "operationId": "sync_tmdb_account",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingSyncReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not connected"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/users/me/trakt": {
       "get": {
         "tags": [
@@ -12509,6 +12793,43 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Choose whether watch history and scrobbling sync too (ratings always do).",
+        "operationId": "update_trakt_options",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TraktOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraktStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {
+            "description": "Not connected"
           }
         },
         "security": [
@@ -12596,7 +12917,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Sync your ratings with Trakt now (the server also does it every hour).",
+        "summary": "Sync your ratings (and watch history) with Trakt now (the server also does it every hour).",
         "operationId": "sync_trakt",
         "responses": {
           "200": {
@@ -16591,7 +16912,6 @@
       "DownloadSubtitleRequest": {
         "type": "object",
         "required": [
-          "fileId",
           "language"
         ],
         "properties": {
@@ -16606,6 +16926,19 @@
           "language": {
             "type": "string",
             "description": "Language of the file (`sv`, `en`…), used in the file name."
+          },
+          "pluginFile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The plugin that found the file (from the search hit); OpenSubtitles when left out."
           }
         }
       },
@@ -18643,6 +18976,14 @@
             ],
             "format": "int64"
           },
+          "imdbRating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Episodes only: the IMDb rating (0–10), from IMDb's datasets or an episode NFO."
+          },
           "kind": {
             "$ref": "#/components/schemas/MediaKind"
           },
@@ -20347,6 +20688,75 @@
           }
         }
       },
+      "MdbListAccountStatus": {
+        "type": "object",
+        "description": "One user's MDBList connection.",
+        "required": [
+          "connected",
+          "syncHistory",
+          "scrobble"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSyncAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "scrobble": {
+            "type": "boolean",
+            "description": "Films and episodes are scrobbled while they play."
+          },
+          "syncHistory": {
+            "type": "boolean",
+            "description": "Watched films and episodes are sent too (not only ratings)."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MdbListSyncReport": {
+        "type": "object",
+        "description": "What one MDBList sync sent.",
+        "required": [
+          "ratingsSent",
+          "ratingsRemoved",
+          "watchedSent",
+          "unwatchedSent"
+        ],
+        "properties": {
+          "ratingsRemoved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ratingsSent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unwatchedSent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "watchedSent": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "MediaKind": {
         "type": "string",
         "enum": [
@@ -21453,6 +21863,13 @@
           },
           "streamUrl": {
             "type": "string"
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineSubtitleTrack"
+            },
+            "description": "Subtitles the site offers (from a plugin), as WebVTT served by MBL."
           }
         }
       },
@@ -21881,6 +22298,24 @@
           }
         }
       },
+      "OnlineSubtitleTrack": {
+        "type": "object",
+        "description": "A subtitle track for an online playback session.",
+        "required": [
+          "language",
+          "url"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "ISO 639-1 code (or whatever the site said)."
+          },
+          "url": {
+            "type": "string",
+            "description": "`/api/v1/online/playback/{id}/subtitles/{n}.vtt`."
+          }
+        }
+      },
       "OnlineWatchProvider": {
         "type": "object",
         "description": "A streaming service that carries a show.",
@@ -22028,6 +22463,14 @@
                     "null"
                   ],
                   "format": "int64"
+                },
+                "imdbRating": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double",
+                  "description": "Episodes only: the IMDb rating (0–10), from IMDb's datasets or an episode NFO."
                 },
                 "kind": {
                   "$ref": "#/components/schemas/MediaKind"
@@ -23912,6 +24355,32 @@
           }
         }
       },
+      "RatingSyncReport": {
+        "type": "object",
+        "description": "What one TMDB sync did.",
+        "required": [
+          "received",
+          "sent",
+          "removed"
+        ],
+        "properties": {
+          "received": {
+            "type": "integer",
+            "description": "Ratings taken from the other side (or removed here because they were removed there).",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Ratings removed on the other side.",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "description": "Ratings sent.",
+            "minimum": 0
+          }
+        }
+      },
       "RatingsSettings": {
         "type": "object",
         "description": "Rating settings as shown to an admin; the key is never returned.",
@@ -23919,7 +24388,8 @@
           "hasMdblistKey",
           "dailyBudget",
           "usedToday",
-          "displaySources"
+          "displaySources",
+          "imdbEpisodeRatings"
         ],
         "properties": {
           "dailyBudget": {
@@ -23937,6 +24407,33 @@
           },
           "hasMdblistKey": {
             "type": "boolean"
+          },
+          "imdbEpisodeRatings": {
+            "type": "boolean",
+            "description": "Episodes get IMDb's rating from IMDb's datasets once a week."
+          },
+          "imdbEpisodesCheckedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the datasets were last read (ms)."
+          },
+          "imdbEpisodesError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imdbEpisodesRated": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many episodes got a rating then.",
+            "minimum": 0
           },
           "lastError": {
             "type": [
@@ -25989,6 +26486,7 @@
           "fileId": {
             "type": "integer",
             "format": "int64",
+            "description": "OpenSubtitles' file id (0 for a plugin's hit).",
             "minimum": 0
           },
           "fileName": {
@@ -25999,6 +26497,20 @@
           },
           "language": {
             "type": "string"
+          },
+          "pluginFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The plugin's own id for the file, passed back when downloading."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The plugin that found it; left out for OpenSubtitles."
           },
           "rating": {
             "type": "number",
@@ -26545,6 +27057,49 @@
           }
         }
       },
+      "TmdbAccountStatus": {
+        "type": "object",
+        "description": "One user's TMDB connection.",
+        "required": [
+          "available",
+          "connected"
+        ],
+        "properties": {
+          "approveUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "While connecting: open this page on themoviedb.org and approve, then finish."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "The server has a TMDB API key."
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSyncAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "TmdbSearchHit": {
         "type": "object",
         "required": [
@@ -26689,6 +27244,24 @@
           }
         }
       },
+      "TraktOptions": {
+        "type": "object",
+        "description": "What a connected account syncs besides ratings; leave a field out to keep it.",
+        "properties": {
+          "scrobble": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "syncHistory": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "TraktPending": {
         "type": "object",
         "description": "A device sign-in in progress: open `verificationUrl` and enter `userCode`.",
@@ -26737,7 +27310,9 @@
         "description": "One user's Trakt connection.",
         "required": [
           "available",
-          "connected"
+          "connected",
+          "syncHistory",
+          "scrobble"
         ],
         "properties": {
           "available": {
@@ -26770,6 +27345,14 @@
               }
             ]
           },
+          "scrobble": {
+            "type": "boolean",
+            "description": "Films and episodes are scrobbled while they play."
+          },
+          "syncHistory": {
+            "type": "boolean",
+            "description": "Watched titles and progress sync too (not only ratings)."
+          },
           "username": {
             "type": [
               "string",
@@ -26787,6 +27370,11 @@
           "removed"
         ],
         "properties": {
+          "progressReceived": {
+            "type": "integer",
+            "description": "Places to resume from taken from Trakt.",
+            "minimum": 0
+          },
           "received": {
             "type": "integer",
             "description": "Ratings taken from Trakt.",
@@ -26800,6 +27388,26 @@
           "sent": {
             "type": "integer",
             "description": "Ratings sent to Trakt.",
+            "minimum": 0
+          },
+          "unwatchedHere": {
+            "type": "integer",
+            "description": "Titles unwatched in MBL because they were unwatched on Trakt.",
+            "minimum": 0
+          },
+          "unwatchedThere": {
+            "type": "integer",
+            "description": "Titles removed from the Trakt history because they were unwatched in MBL.",
+            "minimum": 0
+          },
+          "watchedReceived": {
+            "type": "integer",
+            "description": "Titles marked watched in MBL because Trakt had them.",
+            "minimum": 0
+          },
+          "watchedSent": {
+            "type": "integer",
+            "description": "Titles added to the Trakt history.",
             "minimum": 0
           }
         }
@@ -27685,6 +28293,30 @@
           }
         }
       },
+      "UpdateMdbListAccount": {
+        "type": "object",
+        "description": "Connect (with `apiKey`) or change what is sent; leave a field out to keep it.",
+        "properties": {
+          "apiKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scrobble": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "syncHistory": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "UpdateOpenSubtitlesSettings": {
         "type": "object",
         "properties": {
@@ -27792,6 +28424,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "imdbEpisodeRatings": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Turn IMDb episode ratings on or off; turning them on reads the datasets now."
           },
           "mdblistApiKey": {
             "type": [

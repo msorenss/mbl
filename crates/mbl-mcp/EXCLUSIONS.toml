@@ -248,6 +248,10 @@ path = "/api/v1/online/playback/{id}/resource/{index}"
 reason = "Login-bound interactive online player lifecycle, resume heartbeats and binary HLS relay; discovery and media inspection are exposed by existing online MCP tools."
 
 [[exclusions]]
+path = "/api/v1/online/playback/{id}/subtitles/{file}"
+reason = "Subtitle files of a login-bound online playback session, read by the player."
+
+[[exclusions]]
 path = "/api/v1/system/settings/test-tmdb"
 reason = "Interactive validation and connection testing for external TMDB API credentials."
 
@@ -762,3 +766,27 @@ reason = "Only a browser can subscribe itself to notices (its push service and k
 [[exclusions]]
 path = "/api/v1/push/test"
 reason = "A test notice a person checks on their own devices."
+
+[[exclusions]]
+path = "/api/v1/users/me/tmdb"
+reason = "A person's own TMDB account, managed on the Account page."
+
+[[exclusions]]
+path = "/api/v1/users/me/tmdb/connect"
+reason = "Connecting a TMDB account needs the person on themoviedb.org."
+
+[[exclusions]]
+path = "/api/v1/users/me/tmdb/finish"
+reason = "Part of the person's own TMDB sign-in."
+
+[[exclusions]]
+path = "/api/v1/users/me/tmdb/sync"
+reason = "Sync runs hourly on its own; the person can start it on the Account page."
+
+[[exclusions]]
+path = "/api/v1/users/me/mdblist"
+reason = "A person's own MDBList API key is a human-only credential."
+
+[[exclusions]]
+path = "/api/v1/users/me/mdblist/sync"
+reason = "Sending runs hourly on its own; the person can start it on the Account page."
