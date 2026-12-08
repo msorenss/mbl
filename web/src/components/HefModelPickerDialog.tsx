@@ -205,7 +205,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
               }
             }}
           >
-            {pathInput().trim().toLowerCase().endsWith(".hef") ? "Use File" : "Open Folder"}
+            {pathInput().trim().toLowerCase().endsWith(".hef") ? "Use file" : "Open folder"}
           </Button>
         </div>
 
@@ -388,7 +388,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
               disabled={saving() || !selectedFile().trim().toLowerCase().endsWith(".hef")}
               onClick={() => void handleConfirm(selectedFile())}
             >
-              Save Selection
+              Save selection
             </Button>
           </div>
         </div>

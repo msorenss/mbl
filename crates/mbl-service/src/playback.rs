@@ -251,6 +251,10 @@ pub struct ActivePlaybackSession {
 pub struct TranscodeDiagnostics {
     pub rendition_count: usize,
     pub backend: String,
+    /// What the encoder sends for video, e.g. `h264 · 1280 px · ≤ 4.0 Mbit/s`, or `copy`.
+    pub video_output: String,
+    /// What the encoder sends for audio, e.g. `aac · 2 ch · 192 kbit/s`, or `copy`.
+    pub audio_output: String,
     pub process_running: bool,
     pub throttled: bool,
     pub restarts: u32,
@@ -989,6 +993,8 @@ impl PlaybackService {
             Some(TranscodeDiagnostics {
                 rendition_count: runtime.rendition_count,
                 backend: runtime.backend.as_str().into(),
+                video_output: runtime.video_output,
+                audio_output: runtime.audio_output,
                 process_running: runtime.process_running,
                 throttled: runtime.throttled,
                 restarts: runtime.restarts,

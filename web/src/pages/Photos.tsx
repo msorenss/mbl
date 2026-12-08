@@ -170,9 +170,7 @@ export default function Photos() {
           gap: "12px",
         }}
       >
-        <h1 style={{ margin: 0, "font-size": "24px", "font-weight": "700" }}>
-          {library()?.name || "Photos"}
-        </h1>
+        <h1 style={{ margin: 0 }}>{library()?.name || "Photos"}</h1>
         <Button variant="secondary" disabled={loading()} onClick={load}>
           Refresh timeline
         </Button>

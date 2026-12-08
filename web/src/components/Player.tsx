@@ -94,6 +94,70 @@ export interface PlayerProps {
 
 type TvTrackRow = { kind: "audio" | "subtitle"; index: number; label: string; selected: boolean };
 
+interface StreamLevelStats {
+  resolution?: string;
+  bitrate?: string;
+  frameRate?: string;
+  codecs?: string;
+  bandwidth?: string;
+  download?: string;
+}
+
+interface SourceFileStats {
+  partId: number;
+  video: string;
+  audio: string;
+  file: string;
+}
+
+const formatKbps = (kbps: number): string =>
+  kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbit/s` : `${Math.round(kbps)} kbit/s`;
+
+/** The quality level hls.js is playing, with its bitrate, frame rate and codecs. */
+function hlsLevelStats(hls: Hls | null, fragKbps: number | null): StreamLevelStats | null {
+  if (!hls) return null;
+  const levels = hls.levels ?? [];
+  const level = levels[hls.currentLevel] ?? levels[hls.loadLevel];
+  const frameRate = level?.frameRate || Number(level?.attrs?.["FRAME-RATE"]) || 0;
+  const bandwidth = hls.bandwidthEstimate;
+  return {
+    resolution: level?.width && level.height ? `${level.width}×${level.height}` : undefined,
+    bitrate: level?.bitrate ? formatKbps(level.bitrate / 1000) : undefined,
+    frameRate: frameRate ? `${frameRate.toFixed(frameRate % 1 ? 3 : 0)} fps` : undefined,
+    codecs: [level?.videoCodec, level?.audioCodec].filter(Boolean).join(", ") || undefined,
+    bandwidth:
+      Number.isFinite(bandwidth) && bandwidth > 0 ? formatKbps(bandwidth / 1000) : undefined,
+    download: fragKbps ? formatKbps(fragKbps) : undefined,
+  };
+}
+
+type ItemVersion = components["schemas"]["Version"];
+
+/** The file being played: codecs, size, HDR, overall bitrate. */
+export function sourceFileStats(versions: ItemVersion[], partId: number): SourceFileStats | null {
+  const version = versions.find((v) => v.parts.some((p) => p.id === partId));
+  if (!version) return null;
+  const part = version.parts.find((p) => p.id === partId);
+  const video = [
+    version.videoCodec,
+    version.width && version.height ? `${version.width}×${version.height}` : "",
+    version.hdr ?? "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const audio = [version.audioCodec, version.audioChannels ? `${version.audioChannels} ch` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  const file = [
+    version.container,
+    version.bitrate ? formatKbps(version.bitrate / 1000) : "",
+    part?.size ? `${(part.size / 1_000_000_000).toFixed(2)} GB` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { partId, video, audio, file };
+}
+
 export function Player(props: PlayerProps) {
   let videoRef: HTMLVideoElement | undefined;
   let playerContainerRef: HTMLDivElement | undefined;
@@ -246,6 +310,13 @@ export function Player(props: PlayerProps) {
   const [droppedFrames, setDroppedFrames] = createSignal<number | null>(null);
   const [bufferAheadSecs, setBufferAheadSecs] = createSignal<number | null>(null);
   const [videoSize, setVideoSize] = createSignal("Not measured");
+  // Measured once a second while the statistics are open.
+  const [renderedFps, setRenderedFps] = createSignal<number | null>(null);
+  const [decodedFrames, setDecodedFrames] = createSignal<number | null>(null);
+  const [streamLevel, setStreamLevel] = createSignal<StreamLevelStats | null>(null);
+  const [sourceFile, setSourceFile] = createSignal<SourceFileStats | null>(null);
+  let lastFrameSample: { frames: number; at: number } | null = null;
+  let lastFragKbps: number | null = null;
   const [diagnostics, setDiagnostics] = createSignal<
     components["schemas"]["PlaybackDiagnostics"] | null
   >(null);
@@ -293,6 +364,16 @@ export function Player(props: PlayerProps) {
     if (!videoRef || disposed || isCasting()) return;
     const quality = videoRef.getVideoPlaybackQuality?.();
     setDroppedFrames(quality?.droppedVideoFrames ?? null);
+    const frames = quality?.totalVideoFrames ?? null;
+    setDecodedFrames(frames);
+    const now = performance.now();
+    if (frames !== null && lastFrameSample && now > lastFrameSample.at && !videoRef.paused) {
+      setRenderedFps(((frames - lastFrameSample.frames) * 1000) / (now - lastFrameSample.at));
+    } else if (videoRef.paused) {
+      setRenderedFps(null);
+    }
+    lastFrameSample = frames === null ? null : { frames, at: now };
+    setStreamLevel(hlsLevelStats(hlsInstance, lastFragKbps));
     setVideoSize(
       videoRef.videoWidth && videoRef.videoHeight
         ? `${videoRef.videoWidth}x${videoRef.videoHeight}`
@@ -343,15 +424,35 @@ export function Player(props: PlayerProps) {
       }
     };
     void refresh();
+    let ticks = 0;
     const timer = window.setInterval(() => {
       collectLocalStats();
-      void refresh();
-    }, 5000);
+      ticks += 1;
+      if (ticks % 5 === 0) void refresh();
+    }, 1000);
     onCleanup(() => {
       closed = true;
       abort.abort();
       window.clearInterval(timer);
+      lastFrameSample = null;
     });
+  });
+
+  createEffect(() => {
+    const data = playbackData();
+    if (!showStats() || !data) return;
+    if (sourceFile()?.partId === data.partId) return;
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    void client
+      .GET("/api/v1/items/{id}", { params: { path: { id: data.itemId } } })
+      .then((res) => {
+        if (cancelled || !res.data) return;
+        setSourceFile(sourceFileStats(res.data.versions, data.partId));
+      })
+      .catch(() => {});
   });
 
   const formatTime = (secs: number) => {
@@ -914,6 +1015,11 @@ export function Player(props: PlayerProps) {
       hls.on(Hls.Events.ERROR, (_event, data) => recovery.error(data));
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         if (active()) recovery.progress();
+      });
+      hls.on(Hls.Events.FRAG_LOADED, (_event, loaded) => {
+        const stats = loaded.frag.stats;
+        const ms = stats.loading.end - stats.loading.start;
+        if (ms > 0 && stats.loaded > 0) lastFragKbps = (stats.loaded * 8) / ms;
       });
       hls.loadSource(streamUrl);
       if (!error()) hls.attachMedia(vid);
@@ -1861,7 +1967,7 @@ export function Player(props: PlayerProps) {
           }}
         >
           <h3 style={{ margin: "0 0 10px", "font-size": "20px", "font-weight": "700" }}>
-            Resume Playback?
+            Resume playback?
           </h3>
           <p style={{ margin: "0 0 24px", color: "var(--text-secondary)", "font-size": "14px" }}>
             You previously stopped watching at{" "}
@@ -1886,7 +1992,7 @@ export function Player(props: PlayerProps) {
                 startPlaybackSession(0);
               }}
             >
-              Start Over
+              Start over
             </Button>
           </div>
         </div>
@@ -2330,7 +2436,7 @@ export function Player(props: PlayerProps) {
                 seekTo(intro().endMs / 1000);
               }}
             >
-              Skip Intro ›
+              Skip intro ›
             </Button>
           </div>
         )}
@@ -2345,7 +2451,7 @@ export function Player(props: PlayerProps) {
                 seekTo(credits().endMs / 1000);
               }}
             >
-              Skip Credits ›
+              Skip credits ›
             </Button>
           </div>
         )}
@@ -2492,6 +2598,36 @@ export function Player(props: PlayerProps) {
               }
             >
               <div>Local resolution: {isAudioOnly() ? "Audio only" : videoSize()}</div>
+              <Show when={!isAudioOnly()}>
+                <div>
+                  Frame rate shown:{" "}
+                  {renderedFps() === null ? "Measuring…" : `${renderedFps()?.toFixed(1)} fps`}
+                  {decodedFrames() !== null ? ` · ${decodedFrames()} frames decoded` : ""}
+                </div>
+              </Show>
+              <Show when={streamLevel()}>
+                {(level) => (
+                  <>
+                    <div>
+                      Stream:{" "}
+                      {[level().resolution, level().bitrate, level().frameRate, level().codecs]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                    <Show when={level().bandwidth || level().download}>
+                      <div>
+                        Network:{" "}
+                        {[
+                          level().bandwidth && `estimate ${level().bandwidth}`,
+                          level().download && `last segment ${level().download}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    </Show>
+                  </>
+                )}
+              </Show>
               <Show when={adaptiveLevels() > 1}>
                 <div>Adaptive streaming: {adaptiveLevels()} quality levels</div>
               </Show>
@@ -2499,7 +2635,12 @@ export function Player(props: PlayerProps) {
                 Local buffer:{" "}
                 {bufferAheadSecs() === null ? "Not measured" : `${bufferAheadSecs()}s`}
               </div>
-              <div>Local dropped frames: {droppedFrames() ?? "Not reported"}</div>
+              <div>
+                Local dropped frames: {droppedFrames() ?? "Not reported"}
+                {droppedFrames() !== null && decodedFrames()
+                  ? ` (${(((droppedFrames() ?? 0) / (decodedFrames() || 1)) * 100).toFixed(1)} %)`
+                  : ""}
+              </div>
               <div>
                 Night Mode EQ:{" "}
                 {nightMode() && audioCtx
@@ -2509,6 +2650,15 @@ export function Player(props: PlayerProps) {
                     : "Off"}
               </div>
               <div>Local speed: {playbackRate()}x</div>
+            </Show>
+            <Show when={sourceFile()}>
+              {(file) => (
+                <>
+                  <div>Source video: {file().video || "None"}</div>
+                  <div>Source audio: {file().audio || "None"}</div>
+                  <div>Source file: {file().file}</div>
+                </>
+              )}
             </Show>
             <div>Selected audio stream: {selectedAudioIndex() ?? "None"}</div>
             <div>Server audio sync: {playbackData()?.audioOffsetMs ?? 0} ms</div>
@@ -2549,6 +2699,12 @@ export function Player(props: PlayerProps) {
                             {runtime().processRunning ? "Active backend" : "Last backend"}:{" "}
                             {runtime().backend}
                           </div>
+                          <Show when={runtime().videoOutput}>
+                            <div>Server sends video: {runtime().videoOutput}</div>
+                          </Show>
+                          <Show when={runtime().audioOutput}>
+                            <div>Server sends audio: {runtime().audioOutput}</div>
+                          </Show>
                           <div>
                             FFmpeg:{" "}
                             {runtime().processRunning
@@ -2590,7 +2746,7 @@ export function Player(props: PlayerProps) {
         }
       >
         <aside
-          aria-label="Up Next"
+          aria-label="Up next"
           style={{
             position: "absolute",
             right: "24px",
@@ -2609,7 +2765,7 @@ export function Player(props: PlayerProps) {
           <Show when={nextEpisode()}>
             {(episode) => (
               <>
-                <h2>Up Next</h2>
+                <h2>Up next</h2>
                 <Show
                   when={
                     episode().posterId
@@ -2729,7 +2885,7 @@ export function Player(props: PlayerProps) {
           </button>
           <div class="mbl-player-title">
             <div style={{ "font-size": "18px", "font-weight": "700", color: "#fff" }}>
-              {mediaTitle() || "Now Playing"}
+              {mediaTitle() || "Now playing"}
             </div>
             {mediaItemId() === props.itemId && props.subtitle && (
               <div style={{ "font-size": "13px", color: "var(--text-muted)" }}>
@@ -2744,7 +2900,7 @@ export function Player(props: PlayerProps) {
             type="button"
             disabled={isCasting()}
             onClick={toggleNightMode}
-            title="Toggle Night Mode (n)"
+            title="Toggle night mode (n)"
             style={{
               background: nightMode() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
               color: "#fff",
@@ -2756,7 +2912,7 @@ export function Player(props: PlayerProps) {
               cursor: "pointer",
             }}
           >
-            🌙 Night Mode
+            Night mode
           </button>
           <button
             type="button"

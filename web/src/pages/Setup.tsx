@@ -149,7 +149,7 @@ export function Setup() {
         });
       }
       showToast({
-        title: "Setup Complete",
+        title: "Setup complete",
         message: "Server is ready! Initial scan in progress.",
         type: "success",
       });
@@ -242,7 +242,7 @@ export function Setup() {
         <Show when={step() === 1}>
           <div style={{ "text-align": "center", "margin-bottom": "24px" }}>
             <h2 style={{ margin: "0 0 6px", "font-size": "22px", "font-weight": "700" }}>
-              1. Create Administrator
+              1. Create administrator
             </h2>
             <p style={{ margin: 0, color: "var(--text-muted)", "font-size": "13px" }}>
               Initial setup: define your server's primary admin account
@@ -263,7 +263,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Admin Username
+                Admin username
               </label>
               <input
                 id="step1-username"
@@ -293,7 +293,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Admin Password (min. 8 chars)
+                Admin password (min. 8 chars)
               </label>
               <input
                 id="step1-pw"
@@ -323,7 +323,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Confirm Password
+                Confirm password
               </label>
               <input
                 id="step1-conf"
@@ -350,7 +350,7 @@ export function Setup() {
                 "margin-top": "10px",
                 padding: "12px",
                 background: "var(--accent)",
-                color: "#fff",
+                color: "var(--accent-on)",
                 border: "none",
                 "border-radius": "var(--radius-sm)",
                 "font-weight": "600",
@@ -366,7 +366,7 @@ export function Setup() {
         <Show when={step() === 2}>
           <div style={{ "text-align": "center", "margin-bottom": "24px" }}>
             <h2 style={{ margin: "0 0 6px", "font-size": "22px", "font-weight": "700" }}>
-              2. Add Your First Library
+              2. Add your first library
             </h2>
             <p style={{ margin: 0, color: "var(--text-muted)", "font-size": "13px" }}>
               Select where your media files are stored on this server
@@ -387,7 +387,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Library Name
+                Library name
               </label>
               <input
                 id="step2-libname"
@@ -417,7 +417,7 @@ export function Setup() {
                   "font-weight": "600",
                 }}
               >
-                Content Type
+                Content type
               </label>
               <select
                 id="step2-kind"
@@ -448,9 +448,9 @@ export function Setup() {
                   "margin-bottom": "6px",
                 }}
               >
-                <span style={{ "font-size": "13px", "font-weight": "600" }}>Folder Roots</span>
+                <span style={{ "font-size": "13px", "font-weight": "600" }}>Folder roots</span>
                 <span style={{ "font-size": "12px", color: "var(--text-muted)" }}>
-                  Server Directory
+                  Server directory
                 </span>
               </div>
 
@@ -534,14 +534,14 @@ export function Setup() {
                     style={{
                       padding: "3px 8px",
                       background: "var(--accent)",
-                      color: "#fff",
+                      color: "var(--accent-on)",
                       border: "none",
                       "border-radius": "var(--radius-sm)",
                       "font-size": "11px",
                       cursor: "pointer",
                     }}
                   >
-                    + Select Current
+                    + Select current
                   </button>
                 </div>
 
@@ -642,7 +642,7 @@ export function Setup() {
                   cursor: "pointer",
                 }}
               >
-                Skip For Now
+                Skip for now
               </button>
               <button
                 type="submit"
@@ -651,7 +651,7 @@ export function Setup() {
                   flex: 1,
                   padding: "12px",
                   background: "var(--accent)",
-                  color: "#fff",
+                  color: "var(--accent-on)",
                   border: "none",
                   "border-radius": "var(--radius-sm)",
                   "font-weight": "600",
@@ -668,7 +668,7 @@ export function Setup() {
         <Show when={step() === 3}>
           <div style={{ "text-align": "center", "margin-bottom": "24px" }}>
             <h2 style={{ margin: "0 0 6px", "font-size": "22px", "font-weight": "700" }}>
-              3. Metadata & Artwork
+              3. Metadata & artwork
             </h2>
             <p style={{ margin: 0, color: "var(--text-muted)", "font-size": "13px" }}>
               MBL automatically downloads posters, backdrops, and cast info from The Movie Database
@@ -708,7 +708,7 @@ export function Setup() {
                 "font-weight": "600",
               }}
             >
-              TMDB API Key (Optional)
+              TMDB API key (optional)
             </label>
             <input
               id="step3-key"
@@ -746,14 +746,14 @@ export function Setup() {
               width: "100%",
               padding: "12px",
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--accent-on)",
               border: "none",
               "border-radius": "var(--radius-sm)",
               "font-weight": "600",
               cursor: "pointer",
             }}
           >
-            Next: Review & Start Scan →
+            Next: review & start scan →
           </button>
         </Show>
 
@@ -762,7 +762,7 @@ export function Setup() {
           <div style={{ "text-align": "center", "margin-bottom": "28px" }}>
             <div style={{ "font-size": "48px", "margin-bottom": "14px" }}>🎉</div>
             <h2 style={{ margin: "0 0 8px", "font-size": "24px", "font-weight": "800" }}>
-              All Set!
+              All set!
             </h2>
             <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
               Your MBL server is configured. Clicking below will start the initial media scan and
@@ -778,7 +778,7 @@ export function Setup() {
               width: "100%",
               padding: "13px",
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--accent-on)",
               border: "none",
               "border-radius": "var(--radius-sm)",
               "font-weight": "700",

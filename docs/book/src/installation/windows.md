@@ -31,7 +31,7 @@ netsh advfirewall firewall add rule name="MBL Media Server (DLNA discovery)" dir
 ```
 
 The ZIP package also needs `localport=8420` for the web interface. If you changed the HTTPS
-port in **Server settings → HTTPS**, use that port instead of 8443.
+port in **Administration → Network & remote access → HTTPS**, use that port instead of 8443.
 
 ## Managing the Windows Service via CLI
 

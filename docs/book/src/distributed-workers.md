@@ -44,7 +44,7 @@ Each folder appears in MBL as an ordinary library named `<folder> (<node>)`, wit
 watch state and permissions like any other library. Files stay on the node; the server reads them
 through the node when someone watches.
 
-1. **Pair:** create a code under *Administration → Distributed Nodes → Pair Storage Node*, then on
+1. **Pair:** create a code under *Administration → Hardware & transcoding → Workers & nodes → Pair Storage Node*, then on
    the node:
    ```bash
    mbl-node pair --server http://mbl.lan:8420 --code N-123456 --base-url http://192.168.1.60:8430

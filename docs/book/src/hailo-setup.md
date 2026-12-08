@@ -70,7 +70,7 @@ sudo apt install g++
 
 ## 3. Install the models from MBL
 
-Open **Administration → Hardware → AI models for the NPU**. (The Hailo sections of the
+Open **Administration → AI → Engines & models → AI models for the NPU**. (The Hailo sections of the
 Hardware page only show when MBL finds a Hailo device; on other servers **Show all** brings
 them back.) MBL shows the NPU, the HailoRT
 version and the models it uses:
@@ -217,7 +217,7 @@ any models.
 
 ### Start it from MBL
 
-Open **Administration → Hardware → Language models on the NPU**. With the package installed MBL
+Open **Administration → AI → Engines & models → Language models on the NPU**. With the package installed MBL
 shows **Stopped** and a **Start** button. **Start**:
 
 - runs `hailo-ollama` as the `mbl` user on `127.0.0.1:8000` (only reachable from the Pi itself),
@@ -234,7 +234,7 @@ slowly, `llama3.2:1b` is the fastest. **Remove** deletes a model again.
 
 ### Use it for the assistant
 
-Open **Administration → Server settings → Assistant**:
+Open **Administration → AI → Assistant**:
 
 1. **Provider:** Hailo-Ollama.
 2. **Address:** the one the Hardware page shows, normally `http://127.0.0.1:8000/v1`.

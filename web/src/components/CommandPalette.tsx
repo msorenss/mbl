@@ -5,6 +5,7 @@ import type { components } from "../api/schema";
 import { useAuth } from "../context/AuthContext";
 import { type AccentColor, type ThemeMode, useTheme } from "../context/ThemeContext";
 import { SUPPORTED_LOCALES, useI18n } from "../i18n";
+import { ADMIN_AREAS } from "../utils/adminAreas";
 import { askAssistant, assistantAvailable } from "../utils/assistantBridge";
 import { AppIcon } from "./ui";
 
@@ -161,61 +162,42 @@ export function CommandPalette(props: CommandPaletteProps) {
     );
     if (user()?.isAdmin) {
       actions.push({
-        id: "admin-remote",
+        id: "admin-overview",
         category: t("admin"),
-        label: t("remoteAccess"),
-        icon: <AppIcon name="remote" size={16} />,
-        run: () => navigate("/admin/remote"),
+        label: t("Overview"),
+        icon: <AppIcon name="dashboard" size={16} />,
+        run: () => navigate("/admin"),
       });
+      for (const area of ADMIN_AREAS) {
+        actions.push({
+          id: `admin-${area.href}`,
+          category: t("admin"),
+          label: t(area.title),
+          icon: <AppIcon name={area.icon} size={16} />,
+          run: () => navigate(area.href),
+        });
+      }
       actions.push(
+        {
+          id: "admin-remote",
+          category: t("admin"),
+          label: t("remoteAccess"),
+          icon: <AppIcon name="remote" size={16} />,
+          run: () => navigate("/admin/network"),
+        },
         {
           id: "admin-nodes",
           category: t("admin"),
           label: t("distributedNodes"),
           icon: <AppIcon name="workers" size={16} />,
-          run: () => navigate("/admin/workers"),
+          run: () => navigate("/admin/hardware?section=workers"),
         },
         {
-          id: "admin-users",
-          category: t("admin"),
-          label: t("users"),
-          icon: <AppIcon name="users" size={16} />,
-          run: () => navigate("/admin/users"),
-        },
-        {
-          id: "admin-ai",
+          id: "admin-agents",
           category: t("admin"),
           label: t("aiAgents"),
           icon: <AppIcon name="ai-agents" size={16} />,
-          run: () => navigate("/admin/ai-agents"),
-        },
-        {
-          id: "admin-hw",
-          category: t("admin"),
-          label: t("hardware"),
-          icon: <AppIcon name="hardware" size={16} />,
-          run: () => navigate("/admin/hardware"),
-        },
-        {
-          id: "admin-plugins",
-          category: t("admin"),
-          label: t("Plugins"),
-          icon: <AppIcon name="plugins" size={16} />,
-          run: () => navigate("/admin/plugins"),
-        },
-        {
-          id: "admin-settings",
-          category: t("admin"),
-          label: t("serverSettings"),
-          icon: <AppIcon name="settings" size={16} />,
-          run: () => navigate("/admin/settings"),
-        },
-        {
-          id: "admin-logs",
-          category: t("admin"),
-          label: t("diagnosticLogs"),
-          icon: <AppIcon name="logs" size={16} />,
-          run: () => navigate("/admin/logs"),
+          run: () => navigate("/admin/ai?section=agents"),
         },
       );
     }

@@ -113,7 +113,7 @@ export function Login() {
               "align-items": "center",
               "justify-content": "center",
               "font-weight": "800",
-              color: "#fff",
+              color: "var(--accent-on)",
               "font-size": "24px",
               margin: "0 auto 12px",
             }}
@@ -246,7 +246,7 @@ export function Login() {
                     padding: "2px 8px",
                     "border-radius": "999px",
                     background: "var(--accent)",
-                    color: "#fff",
+                    color: "var(--accent-on)",
                     "font-size": "11px",
                     "font-weight": "700",
                   }}
@@ -287,7 +287,7 @@ export function Login() {
               "margin-top": "8px",
               padding: "11px",
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--accent-on)",
               border: "none",
               "border-radius": "var(--radius-sm)",
               "font-weight": "600",

@@ -94,7 +94,7 @@ export function LibraryScanControl(props: { id: number; onComplete: () => void }
   return (
     <div style={{ display: "grid", gap: "4px", "justify-items": "start" }}>
       <Button size="sm" variant="secondary" disabled={submitting() || active()} onClick={start}>
-        {t("Scan Library")}
+        {t("Scan library")}
       </Button>
       <Show when={job()}>
         {(current) => (

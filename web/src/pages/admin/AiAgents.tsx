@@ -1,7 +1,10 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
+import { Dialog } from "../../components/ui/Dialog";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { useToast } from "../../context/ToastContext";
+import { useI18n } from "../../i18n";
 
 type ApiTokenInfo = components["schemas"]["ApiTokenInfo"];
 type McpAuditEntry = components["schemas"]["McpAuditEntry"];
@@ -9,7 +12,8 @@ type McpPreset = components["schemas"]["McpPreset"];
 type McpStatus = components["schemas"]["McpStatus"];
 type McpConfigSnippets = components["schemas"]["McpConfigSnippets"];
 
-export function AiAgents() {
+export function AiAgents(props: { embedded?: boolean } = {}) {
+  const { t } = useI18n();
   const { showToast } = useToast();
 
   // Status & Kill switch
@@ -170,7 +174,7 @@ export function AiAgents() {
       if (error) throw new Error("Revoke failed");
       if (!error) {
         showToast({
-          title: "Token Revoked",
+          title: "Token revoked",
           message: "API token has been revoked",
           type: "success",
         });
@@ -187,14 +191,14 @@ export function AiAgents() {
     if (mintingToken()) return;
     if (!allowedNetworks().length) {
       showToast({
-        title: "Validation Error",
+        title: "Check the form",
         message: "Select at least one allowed network",
         type: "error",
       });
       return;
     }
     if (!tokenName().trim()) {
-      showToast({ title: "Validation Error", message: "Token name is required", type: "error" });
+      showToast({ title: "Validation error", message: "Token name is required", type: "error" });
       return;
     }
 
@@ -277,14 +281,14 @@ export function AiAgents() {
           gap: "16px",
         }}
       >
-        <div>
-          <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>
-            Connect an AI Agent
-          </h1>
-          <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
-            Manage Model Context Protocol (MCP) tokens, IDE integrations, and review audit logs.
-          </p>
-        </div>
+        <Show when={!props.embedded} fallback={<span />}>
+          <div>
+            <h1 style={{ margin: "0 0 6px" }}>Connect an AI Agent</h1>
+            <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
+              Manage Model Context Protocol (MCP) tokens, IDE integrations, and review audit logs.
+            </p>
+          </div>
+        </Show>
 
         <div style={{ display: "flex", gap: "12px", "align-items": "center" }}>
           {/* Global Kill Switch */}
@@ -331,7 +335,7 @@ export function AiAgents() {
             style={{
               padding: "9px 18px",
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--accent-on)",
               border: "none",
               "border-radius": "var(--radius-md)",
               "font-weight": "600",
@@ -368,7 +372,7 @@ export function AiAgents() {
             }}
           >
             <h3 style={{ margin: 0, "font-size": "18px", color: "var(--accent)" }}>
-              🔑 New Agent Token Created
+              New agent token created
             </h3>
             <button
               type="button"
@@ -411,14 +415,14 @@ export function AiAgents() {
               style={{
                 padding: "10px 16px",
                 background: "var(--accent)",
-                color: "#fff",
+                color: "var(--accent-on)",
                 border: "none",
                 "border-radius": "var(--radius-sm)",
                 "font-weight": "600",
                 cursor: "pointer",
               }}
             >
-              Copy Token
+              Copy token
             </button>
           </div>
 
@@ -484,7 +488,7 @@ export function AiAgents() {
                   </pre>
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(snips()[snippetTab()], "Configuration Snippet")}
+                    onClick={() => copyToClipboard(snips()[snippetTab()], "Configuration snippet")}
                     style={{
                       position: "absolute",
                       top: "8px",
@@ -498,7 +502,7 @@ export function AiAgents() {
                       cursor: "pointer",
                     }}
                   >
-                    Copy Snippet
+                    Copy snippet
                   </button>
                 </div>
               </div>
@@ -508,147 +512,66 @@ export function AiAgents() {
       </Show>
 
       {/* Token Wizard Dialog */}
-      <Show when={wizardOpen()}>
-        <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            background: "rgba(0, 0, 0, 0.7)",
-            display: "flex",
-            "justify-content": "center",
-            "align-items": "center",
-            "z-index": 1000,
-          }}
+      <Dialog open={wizardOpen()} onOpenChange={setWizardOpen} title={t("Connect an AI agent")}>
+        <form
+          onSubmit={handleCreateToken}
+          style={{ display: "flex", "flex-direction": "column", gap: "16px" }}
         >
-          <div
-            style={{
-              width: "480px",
-              "max-height": "90vh",
-              overflow: "auto",
-              padding: "28px",
-              background: "var(--bg-surface)",
-              border: "1px solid var(--border)",
-              "border-radius": "var(--radius-lg)",
-            }}
-          >
-            <div
+          <div>
+            <label
+              for="agentName"
               style={{
-                display: "flex",
-                "justify-content": "space-between",
-                "margin-bottom": "20px",
+                display: "block",
+                "margin-bottom": "6px",
+                "font-size": "13px",
+                "font-weight": "600",
+                color: "var(--text-secondary)",
               }}
             >
-              <h2 style={{ margin: 0, "font-size": "20px", "font-weight": "700" }}>
-                Connect an AI Agent (Token Wizard)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setWizardOpen(false)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  "font-size": "20px",
-                  cursor: "pointer",
-                }}
-              >
-                &times;
-              </button>
-            </div>
+              Agent / Token Name
+            </label>
+            <input
+              id="agentName"
+              type="text"
+              placeholder="e.g. Claude Desktop (MacBook)"
+              value={tokenName()}
+              onInput={(e) => setTokenName(e.currentTarget.value)}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                background: "var(--bg-base)",
+                border: "1px solid var(--border)",
+                "border-radius": "var(--radius-sm)",
+                color: "var(--text-primary)",
+              }}
+            />
+          </div>
 
-            <form
-              onSubmit={handleCreateToken}
-              style={{ display: "flex", "flex-direction": "column", gap: "16px" }}
+          <div>
+            <div
+              style={{
+                display: "block",
+                "margin-bottom": "6px",
+                "font-size": "13px",
+                "font-weight": "600",
+                color: "var(--text-secondary)",
+              }}
             >
-              <div>
-                <label
-                  for="agentName"
-                  style={{
-                    display: "block",
-                    "margin-bottom": "6px",
-                    "font-size": "13px",
-                    "font-weight": "600",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  Agent / Token Name
-                </label>
-                <input
-                  id="agentName"
-                  type="text"
-                  placeholder="e.g. Claude Desktop (MacBook)"
-                  value={tokenName()}
-                  onInput={(e) => setTokenName(e.currentTarget.value)}
-                  style={{
-                    width: "100%",
-                    padding: "9px 12px",
-                    background: "var(--bg-base)",
-                    border: "1px solid var(--border)",
-                    "border-radius": "var(--radius-sm)",
-                    color: "var(--text-primary)",
-                  }}
-                />
-              </div>
-
-              <div>
-                <div
-                  style={{
-                    display: "block",
-                    "margin-bottom": "6px",
-                    "font-size": "13px",
-                    "font-weight": "600",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  Permission Preset
-                </div>
-                <div style={{ display: "flex", "flex-direction": "column", gap: "8px" }}>
-                  <For each={presets()}>
-                    {(p) => (
-                      <label
-                        style={{
-                          display: "flex",
-                          padding: "10px 12px",
-                          border: `1px solid ${!isCustomScopes() && selectedPreset() === p.id ? "var(--accent)" : "var(--border)"}`,
-                          "border-radius": "var(--radius-sm)",
-                          background:
-                            !isCustomScopes() && selectedPreset() === p.id
-                              ? "var(--accent-light)"
-                              : "var(--bg-base)",
-                          cursor: "pointer",
-                          gap: "10px",
-                          "align-items": "flex-start",
-                        }}
-                      >
-                        <input
-                          type="radio"
-                          name="preset"
-                          checked={!isCustomScopes() && selectedPreset() === p.id}
-                          onChange={() => {
-                            setSelectedPreset(p.id);
-                            setIsCustomScopes(false);
-                          }}
-                        />
-                        <div>
-                          <div style={{ "font-weight": "600", "font-size": "13px" }}>{p.name}</div>
-                          <div style={{ color: "var(--text-muted)", "font-size": "11px" }}>
-                            {p.description}
-                          </div>
-                        </div>
-                      </label>
-                    )}
-                  </For>
-
+              Permission preset
+            </div>
+            <div style={{ display: "flex", "flex-direction": "column", gap: "8px" }}>
+              <For each={presets()}>
+                {(p) => (
                   <label
                     style={{
                       display: "flex",
                       padding: "10px 12px",
-                      border: `1px solid ${isCustomScopes() ? "var(--accent)" : "var(--border)"}`,
+                      border: `1px solid ${!isCustomScopes() && selectedPreset() === p.id ? "var(--accent)" : "var(--border)"}`,
                       "border-radius": "var(--radius-sm)",
-                      background: isCustomScopes() ? "var(--accent-light)" : "var(--bg-base)",
+                      background:
+                        !isCustomScopes() && selectedPreset() === p.id
+                          ? "var(--accent-light)"
+                          : "var(--bg-base)",
                       cursor: "pointer",
                       gap: "10px",
                       "align-items": "flex-start",
@@ -657,225 +580,228 @@ export function AiAgents() {
                     <input
                       type="radio"
                       name="preset"
-                      checked={isCustomScopes()}
-                      onChange={() => setIsCustomScopes(true)}
+                      checked={!isCustomScopes() && selectedPreset() === p.id}
+                      onChange={() => {
+                        setSelectedPreset(p.id);
+                        setIsCustomScopes(false);
+                      }}
                     />
                     <div>
-                      <div style={{ "font-weight": "600", "font-size": "13px" }}>Custom Scopes</div>
+                      <div style={{ "font-weight": "600", "font-size": "13px" }}>{p.name}</div>
                       <div style={{ color: "var(--text-muted)", "font-size": "11px" }}>
-                        Fine-tune individual permissions
+                        {p.description}
                       </div>
                     </div>
                   </label>
+                )}
+              </For>
+
+              <label
+                style={{
+                  display: "flex",
+                  padding: "10px 12px",
+                  border: `1px solid ${isCustomScopes() ? "var(--accent)" : "var(--border)"}`,
+                  "border-radius": "var(--radius-sm)",
+                  background: isCustomScopes() ? "var(--accent-light)" : "var(--bg-base)",
+                  cursor: "pointer",
+                  gap: "10px",
+                  "align-items": "flex-start",
+                }}
+              >
+                <input
+                  type="radio"
+                  name="preset"
+                  checked={isCustomScopes()}
+                  onChange={() => setIsCustomScopes(true)}
+                />
+                <div>
+                  <div style={{ "font-weight": "600", "font-size": "13px" }}>Custom scopes</div>
+                  <div style={{ color: "var(--text-muted)", "font-size": "11px" }}>
+                    Fine-tune individual permissions
+                  </div>
                 </div>
+              </label>
+            </div>
+          </div>
+
+          <Show when={isCustomScopes()}>
+            <div
+              style={{
+                padding: "10px",
+                background: "var(--bg-base)",
+                "border-radius": "var(--radius-sm)",
+              }}
+            >
+              <div style={{ "font-size": "12px", "font-weight": "600", "margin-bottom": "6px" }}>
+                Select Scopes:
               </div>
-
-              <Show when={isCustomScopes()}>
-                <div
-                  style={{
-                    padding: "10px",
-                    background: "var(--bg-base)",
-                    "border-radius": "var(--radius-sm)",
-                  }}
-                >
-                  <div
-                    style={{ "font-size": "12px", "font-weight": "600", "margin-bottom": "6px" }}
-                  >
-                    Select Scopes:
-                  </div>
-                  <div
-                    style={{
-                      display: "grid",
-                      "grid-template-columns": "repeat(2, 1fr)",
-                      gap: "6px",
-                    }}
-                  >
-                    <For each={allAvailableScopes}>
-                      {(scope) => (
-                        <label
-                          style={{
-                            display: "flex",
-                            "align-items": "center",
-                            gap: "6px",
-                            "font-size": "12px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={customScopes().includes(scope)}
-                            onChange={(e) => {
-                              if (e.currentTarget.checked) {
-                                setCustomScopes([...customScopes(), scope]);
-                              } else {
-                                setCustomScopes(customScopes().filter((s) => s !== scope));
-                              }
-                            }}
-                          />
-                          <span>{scope}</span>
-                        </label>
-                      )}
-                    </For>
-                  </div>
-                </div>
-              </Show>
-
-              <fieldset disabled={mintingToken()}>
-                <legend>Allowed networks</legend>
-                <p>
-                  WAN permits token use from the public internet only when server policy also allows
-                  it.
-                </p>
-                <For
-                  each={[
-                    { id: "lan", label: "Local network (LAN)" },
-                    { id: "tailnet", label: "Tailscale network" },
-                    { id: "wan", label: "Public internet (WAN)" },
-                  ]}
-                >
-                  {(network) => (
-                    <label style={{ display: "block" }}>
+              <div
+                style={{
+                  display: "grid",
+                  "grid-template-columns": "repeat(2, 1fr)",
+                  gap: "6px",
+                }}
+              >
+                <For each={allAvailableScopes}>
+                  {(scope) => (
+                    <label
+                      style={{
+                        display: "flex",
+                        "align-items": "center",
+                        gap: "6px",
+                        "font-size": "12px",
+                        cursor: "pointer",
+                      }}
+                    >
                       <input
                         type="checkbox"
-                        checked={allowedNetworks().includes(network.id)}
-                        onChange={(event) =>
-                          setAllowedNetworks((values) =>
-                            event.currentTarget.checked
-                              ? [...values, network.id]
-                              : values.filter((value) => value !== network.id),
-                          )
-                        }
+                        checked={customScopes().includes(scope)}
+                        onChange={(e) => {
+                          if (e.currentTarget.checked) {
+                            setCustomScopes([...customScopes(), scope]);
+                          } else {
+                            setCustomScopes(customScopes().filter((s) => s !== scope));
+                          }
+                        }}
                       />
-                      {network.label}
+                      <span>{scope}</span>
                     </label>
                   )}
                 </For>
-              </fieldset>
-              <div>
-                <label
-                  for="expiry"
-                  style={{
-                    display: "block",
-                    "margin-bottom": "6px",
-                    "font-size": "13px",
-                    "font-weight": "600",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  Expiration
-                </label>
-                <select
-                  id="expiry"
-                  value={expiryDays()}
-                  onChange={(e) => setExpiryDays(Number.parseInt(e.currentTarget.value, 10))}
-                  style={{
-                    width: "100%",
-                    padding: "9px 12px",
-                    background: "var(--bg-base)",
-                    border: "1px solid var(--border)",
-                    "border-radius": "var(--radius-sm)",
-                    color: "var(--text-primary)",
-                  }}
-                >
-                  <option value={7}>7 days</option>
-                  <option value={30}>30 days</option>
-                  <option value={90}>90 days (Recommended)</option>
-                  <option value={365}>1 year</option>
-                  <option value={0}>Never expires</option>
-                </select>
               </div>
+            </div>
+          </Show>
 
-              <div
-                style={{
-                  display: "flex",
-                  "justify-content": "flex-end",
-                  gap: "10px",
-                  "margin-top": "10px",
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setWizardOpen(false)}
-                  style={{
-                    padding: "8px 16px",
-                    background: "transparent",
-                    border: "1px solid var(--border)",
-                    color: "var(--text-secondary)",
-                    "border-radius": "var(--radius-sm)",
-                    cursor: "pointer",
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={mintingToken()}
-                  style={{
-                    padding: "8px 18px",
-                    background: "var(--accent)",
-                    color: "#fff",
-                    border: "none",
-                    "border-radius": "var(--radius-sm)",
-                    "font-weight": "600",
-                    cursor: "pointer",
-                  }}
-                >
-                  {mintingToken() ? "Generating..." : "Generate Token"}
-                </button>
-              </div>
-            </form>
+          <fieldset disabled={mintingToken()}>
+            <legend>Allowed networks</legend>
+            <p>
+              WAN permits token use from the public internet only when server policy also allows it.
+            </p>
+            <For
+              each={[
+                { id: "lan", label: "Local network (LAN)" },
+                { id: "tailnet", label: "Tailscale network" },
+                { id: "wan", label: "Public internet (WAN)" },
+              ]}
+            >
+              {(network) => (
+                <label style={{ display: "block" }}>
+                  <input
+                    type="checkbox"
+                    checked={allowedNetworks().includes(network.id)}
+                    onChange={(event) =>
+                      setAllowedNetworks((values) =>
+                        event.currentTarget.checked
+                          ? [...values, network.id]
+                          : values.filter((value) => value !== network.id),
+                      )
+                    }
+                  />
+                  {network.label}
+                </label>
+              )}
+            </For>
+          </fieldset>
+          <div>
+            <label
+              for="expiry"
+              style={{
+                display: "block",
+                "margin-bottom": "6px",
+                "font-size": "13px",
+                "font-weight": "600",
+                color: "var(--text-secondary)",
+              }}
+            >
+              Expiration
+            </label>
+            <select
+              id="expiry"
+              value={expiryDays()}
+              onChange={(e) => setExpiryDays(Number.parseInt(e.currentTarget.value, 10))}
+              style={{
+                width: "100%",
+                padding: "9px 12px",
+                background: "var(--bg-base)",
+                border: "1px solid var(--border)",
+                "border-radius": "var(--radius-sm)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <option value={7}>7 days</option>
+              <option value={30}>30 days</option>
+              <option value={90}>90 days (Recommended)</option>
+              <option value={365}>1 year</option>
+              <option value={0}>Never expires</option>
+            </select>
           </div>
-        </div>
-      </Show>
+
+          <div
+            style={{
+              display: "flex",
+              "justify-content": "flex-end",
+              gap: "10px",
+              "margin-top": "10px",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setWizardOpen(false)}
+              style={{
+                padding: "8px 16px",
+                background: "transparent",
+                border: "1px solid var(--border)",
+                color: "var(--text-secondary)",
+                "border-radius": "var(--radius-sm)",
+                cursor: "pointer",
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={mintingToken()}
+              style={{
+                padding: "8px 18px",
+                background: "var(--accent)",
+                color: "var(--accent-on)",
+                border: "none",
+                "border-radius": "var(--radius-sm)",
+                "font-weight": "600",
+                cursor: "pointer",
+              }}
+            >
+              {mintingToken() ? "Generating..." : "Generate token"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
 
       {/* Active Tokens Table */}
       <div style={{ "margin-bottom": "36px" }}>
         <h2 style={{ "font-size": "18px", "font-weight": "700", "margin-bottom": "14px" }}>
-          Active Agent Tokens
+          Active agent tokens
         </h2>
-        <Show
-          when={!loadingTokens()}
-          fallback={<div style={{ color: "var(--text-muted)" }}>Loading tokens...</div>}
-        >
-          <div
-            style={{
-              background: "var(--bg-surface)",
-              border: "1px solid var(--border)",
-              "border-radius": "var(--radius-md)",
-              overflow: "hidden",
-            }}
-          >
-            <table
-              style={{
-                width: "100%",
-                "border-collapse": "collapse",
-                "text-align": "left",
-                "font-size": "13px",
-              }}
-            >
+        <Show when={!loadingTokens()} fallback={<EmptyState loading title="Loading tokens…" />}>
+          <div class="mbl-table-wrap">
+            <table class="mbl-table">
               <thead>
-                <tr
-                  style={{
-                    "border-bottom": "1px solid var(--border)",
-                    background: "var(--bg-card)",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  <th style={{ padding: "12px 16px" }}>Name</th>
-                  <th style={{ padding: "12px 16px" }}>Scopes</th>
-                  <th style={{ padding: "12px 16px" }}>Created</th>
-                  <th style={{ padding: "12px 16px" }}>Networks</th>
-                  <th style={{ padding: "12px 16px" }}>Expires</th>
-                  <th style={{ padding: "12px 16px" }}>Last Used</th>
-                  <th style={{ padding: "12px 16px", "text-align": "right" }}>Actions</th>
+                <tr>
+                  <th>Name</th>
+                  <th>Scopes</th>
+                  <th>Created</th>
+                  <th>Networks</th>
+                  <th>Expires</th>
+                  <th>Last used</th>
+                  <th class="mbl-table-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 <For each={tokens()}>
                   {(tok) => (
-                    <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                      <td style={{ padding: "12px 16px", "font-weight": "600" }}>{tok.name}</td>
-                      <td style={{ padding: "12px 16px" }}>
+                    <tr>
+                      <td class="mbl-table-title">{tok.name}</td>
+                      <td data-label={t("Scopes")}>
                         <div style={{ display: "flex", gap: "4px", "flex-wrap": "wrap" }}>
                           <For each={tok.scopes}>
                             {(sc) => (
@@ -894,17 +820,17 @@ export function AiAgents() {
                           </For>
                         </div>
                       </td>
-                      <td style={{ padding: "12px 16px", color: "var(--text-muted)" }}>
+                      <td data-label={t("Created")} style={{ color: "var(--text-muted)" }}>
                         {new Date(tok.createdAt).toLocaleDateString()}
                       </td>
-                      <td style={{ padding: "12px 16px" }}>{tok.allowedNetworks.join(", ")}</td>
-                      <td style={{ padding: "12px 16px", color: "var(--text-muted)" }}>
+                      <td data-label={t("Networks")}>{tok.allowedNetworks.join(", ")}</td>
+                      <td data-label={t("Expires")} style={{ color: "var(--text-muted)" }}>
                         {tok.expiresAt ? new Date(tok.expiresAt).toLocaleDateString() : "Never"}
                       </td>
-                      <td style={{ padding: "12px 16px", color: "var(--text-muted)" }}>
+                      <td data-label={t("Last used")} style={{ color: "var(--text-muted)" }}>
                         {tok.lastUsedAt ? new Date(tok.lastUsedAt).toLocaleDateString() : "Never"}
                       </td>
-                      <td style={{ padding: "12px 16px", "text-align": "right" }}>
+                      <td class="mbl-table-actions">
                         <Show
                           when={!tok.revokedAt}
                           fallback={
@@ -960,7 +886,7 @@ export function AiAgents() {
         >
           <div>
             <h2 style={{ "font-size": "18px", "font-weight": "700", margin: "0 0 4px 0" }}>
-              MCP Audit Log
+              MCP audit log
             </h2>
             <p style={{ margin: 0, color: "var(--text-muted)", "font-size": "13px" }}>
               Detailed logs of all Model Context Protocol tool invocations
@@ -1019,11 +945,11 @@ export function AiAgents() {
                 "font-size": "12px",
               }}
             >
-              <option value="">All Outcomes</option>
+              <option value="">All outcomes</option>
               <option value="ok">Success (ok)</option>
               <option value="error">Error</option>
               <option value="forbidden">Forbidden</option>
-              <option value="rate_limited">Rate Limited</option>
+              <option value="rate_limited">Rate limited</option>
             </select>
             <button
               type="button"
@@ -1045,70 +971,38 @@ export function AiAgents() {
 
         <Show
           when={!loadingAudit()}
-          fallback={<div style={{ color: "var(--text-muted)" }}>Loading audit entries...</div>}
+          fallback={<EmptyState loading title="Loading audit entries…" />}
         >
-          <div
-            style={{
-              background: "var(--bg-surface)",
-              border: "1px solid var(--border)",
-              "border-radius": "var(--radius-md)",
-              overflow: "hidden",
-            }}
-          >
-            <table
-              style={{
-                width: "100%",
-                "border-collapse": "collapse",
-                "text-align": "left",
-                "font-size": "13px",
-              }}
-            >
+          <div class="mbl-table-wrap">
+            <table class="mbl-table">
               <thead>
-                <tr
-                  style={{
-                    "border-bottom": "1px solid var(--border)",
-                    background: "var(--bg-card)",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  <th style={{ padding: "10px 14px" }}>Timestamp</th>
-                  <th style={{ padding: "10px 14px" }}>Tool</th>
-                  <th style={{ padding: "10px 14px" }}>Token ID</th>
-                  <th style={{ padding: "10px 14px" }}>Client</th>
-                  <th style={{ padding: "10px 14px" }}>Outcome</th>
-                  <th style={{ padding: "10px 14px" }}>Duration</th>
-                  <th style={{ padding: "10px 14px" }}>Dry Run</th>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Tool</th>
+                  <th>Token ID</th>
+                  <th>Client</th>
+                  <th>Outcome</th>
+                  <th>Duration</th>
+                  <th>Dry run</th>
                 </tr>
               </thead>
               <tbody>
                 <For each={auditEntries()}>
                   {(entry) => (
-                    <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                      <td
-                        style={{
-                          padding: "10px 14px",
-                          color: "var(--text-muted)",
-                          "white-space": "nowrap",
-                        }}
-                      >
+                    <tr>
+                      <td class="mbl-table-title" style={{ color: "var(--text-muted)" }}>
                         {new Date(entry.ts).toLocaleTimeString()}
                       </td>
-                      <td
-                        style={{
-                          padding: "10px 14px",
-                          "font-weight": "600",
-                          "font-family": "var(--font-mono)",
-                        }}
-                      >
+                      <td data-label={t("Tool")} style={{ "font-family": "var(--font-mono)" }}>
                         {entry.tool}
                       </td>
-                      <td style={{ padding: "10px 14px", color: "var(--text-secondary)" }}>
+                      <td data-label={t("Token ID")} style={{ color: "var(--text-secondary)" }}>
                         {entry.tokenId || "session"}
                       </td>
-                      <td style={{ padding: "10px 14px", color: "var(--text-muted)" }}>
+                      <td data-label={t("Client")} style={{ color: "var(--text-muted)" }}>
                         {entry.client || "-"}
                       </td>
-                      <td style={{ padding: "10px 14px" }}>
+                      <td data-label={t("Outcome")}>
                         <span
                           style={{
                             display: "inline-block",
@@ -1126,10 +1020,10 @@ export function AiAgents() {
                           {entry.outcome}
                         </span>
                       </td>
-                      <td style={{ padding: "10px 14px", color: "var(--text-muted)" }}>
+                      <td data-label={t("Duration")} style={{ color: "var(--text-muted)" }}>
                         {entry.durationMs} ms
                       </td>
-                      <td style={{ padding: "10px 14px", color: "var(--text-muted)" }}>
+                      <td data-label={t("Dry run")} style={{ color: "var(--text-muted)" }}>
                         {entry.dryRun ? "Yes" : "No"}
                       </td>
                     </tr>

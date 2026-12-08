@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string = string>(props: SegmentedCont
                   : "var(--font-weight-medium)",
                 "border-radius": "calc(var(--radius-md) - 3px)",
                 "background-color": isSelected() ? "var(--accent)" : "transparent",
-                color: isSelected() ? "#ffffff" : "var(--text-secondary)",
+                color: isSelected() ? "var(--accent-on)" : "var(--text-secondary)",
                 "box-shadow": isSelected() ? "0 2px 8px rgba(0, 0, 0, 0.28)" : "none",
                 transition: "all var(--duration-fast) var(--ease-standard)",
               }}

@@ -1,4 +1,4 @@
-import { Route, Router, type RouteSectionProps } from "@solidjs/router";
+import { Navigate, Route, Router, type RouteSectionProps } from "@solidjs/router";
 import { type JSX, lazy, Show } from "solid-js";
 import { AuthGuard } from "./components/AuthGuard";
 import { Layout } from "./components/Layout";
@@ -29,10 +29,11 @@ const MovieNightGuest = lazy(() => import("./pages/MovieNightGuest"));
 const Login = lazy(() => import("./pages/Login"));
 const Setup = lazy(() => import("./pages/Setup"));
 const Users = lazy(() => import("./pages/admin/Users"));
-const AiAgents = lazy(() => import("./pages/admin/AiAgents"));
-const Hardware = lazy(() => import("./pages/admin/Hardware"));
-const RemoteAccess = lazy(() => import("./pages/admin/RemoteAccess"));
-const Workers = lazy(() => import("./pages/admin/Workers"));
+const Ai = lazy(() => import("./pages/admin/Ai"));
+const HardwareAdmin = lazy(() => import("./pages/admin/HardwareAdmin"));
+const Network = lazy(() => import("./pages/admin/Network"));
+const Overview = lazy(() => import("./pages/admin/Overview"));
+const LiveTvAdmin = lazy(() => import("./pages/admin/LiveTvAdmin"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
 const Logs = lazy(() => import("./pages/admin/Logs"));
 const Plugins = lazy(() => import("./pages/admin/Plugins"));
@@ -111,13 +112,14 @@ export function App() {
                 <Route path="/requests" component={Requests} />
                 <Route path="/profiles" component={Profiles} />
                 <Route
-                  path="/admin/remote"
+                  path="/admin/network"
                   component={() => (
                     <AuthGuard adminOnly>
-                      <RemoteAccess />
+                      <Network />
                     </AuthGuard>
                   )}
                 />
+                <Route path="/admin/remote" component={() => <Navigate href="/admin/network" />} />
                 <Route
                   path="/admin/users"
                   component={() => (
@@ -127,26 +129,42 @@ export function App() {
                   )}
                 />
                 <Route
-                  path="/admin/ai-agents"
+                  path="/admin/ai"
                   component={() => (
                     <AuthGuard adminOnly>
-                      <AiAgents />
+                      <Ai />
                     </AuthGuard>
                   )}
+                />
+                <Route
+                  path="/admin/ai-agents"
+                  component={() => <Navigate href="/admin/ai?section=agents" />}
                 />
                 <Route
                   path="/admin/hardware"
                   component={() => (
                     <AuthGuard adminOnly>
-                      <Hardware />
+                      <HardwareAdmin />
                     </AuthGuard>
                   )}
                 />
                 <Route
                   path="/admin/workers"
+                  component={() => <Navigate href="/admin/hardware?section=workers" />}
+                />
+                <Route
+                  path="/admin/livetv"
                   component={() => (
                     <AuthGuard adminOnly>
-                      <Workers />
+                      <LiveTvAdmin />
+                    </AuthGuard>
+                  )}
+                />
+                <Route
+                  path="/admin"
+                  component={() => (
+                    <AuthGuard adminOnly>
+                      <Overview />
                     </AuthGuard>
                   )}
                 />

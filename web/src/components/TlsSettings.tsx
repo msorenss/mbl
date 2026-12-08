@@ -96,7 +96,7 @@ export default function TlsSettings() {
       }
       await reload();
       showToast({
-        title: "HTTPS Updated",
+        title: "HTTPS updated",
         message: res.data.enabled
           ? `HTTPS enabled on port ${res.data.port}. The listener follows within a few seconds.`
           : "HTTPS listener disabled.",
@@ -108,7 +108,7 @@ export default function TlsSettings() {
       followUp = window.setTimeout(() => void refetch(), 7000);
     } catch (err) {
       showToast({
-        title: "HTTPS Update Failed",
+        title: "HTTPS update failed",
         message: apiErrorMessage(err, "Failed to update HTTPS settings."),
         type: "error",
       });
@@ -133,13 +133,13 @@ export default function TlsSettings() {
       }
       await reload();
       showToast({
-        title: "Local Certificate Issued",
+        title: "Local certificate issued",
         message: `Certificate issued for ${res.data.hostnames.join(", ")}.`,
         type: "success",
       });
     } catch (err) {
       showToast({
-        title: "Certificate Error",
+        title: "Certificate error",
         message: apiErrorMessage(err, "Could not issue local certificate."),
         type: "error",
       });
@@ -157,13 +157,13 @@ export default function TlsSettings() {
       }
       await reload();
       showToast({
-        title: "Tailscale Request Queued",
+        title: "Tailscale request queued",
         message: "MBL is requesting your certificate. Progress appears below.",
         type: "success",
       });
     } catch (err) {
       showToast({
-        title: "Tailscale Certificate Error",
+        title: "Tailscale certificate error",
         message: apiErrorMessage(err, "Could not fetch certificate from Tailscale."),
         type: "error",
       });
@@ -216,13 +216,13 @@ export default function TlsSettings() {
       setDuckdnsToken("");
       await reload();
       showToast({
-        title: "Certificate Request Accepted",
+        title: "Certificate request accepted",
         message: "Progress and any required action appear below.",
         type: "success",
       });
     } catch (err) {
       showToast({
-        title: "Let's Encrypt Error",
+        title: "Let's Encrypt error",
         message: apiErrorMessage(err, "Could not configure Let's Encrypt certificate."),
         type: "error",
       });
@@ -252,7 +252,7 @@ export default function TlsSettings() {
       URL.revokeObjectURL(url);
     } catch (err) {
       showToast({
-        title: "Download Failed",
+        title: "Download failed",
         message: apiErrorMessage(err, "Could not download root CA certificate."),
         type: "error",
       });
@@ -272,7 +272,7 @@ export default function TlsSettings() {
   const tabButtonStyle = (active: boolean) => ({
     padding: "8px 14px",
     background: active ? "var(--accent)" : "var(--bg-base)",
-    color: active ? "#fff" : "var(--text-secondary)",
+    color: active ? "var(--accent-on)" : "var(--text-secondary)",
     border: "1px solid var(--border)",
     "border-radius": "var(--radius-sm)",
     cursor: "pointer",
@@ -299,10 +299,9 @@ export default function TlsSettings() {
         }}
       >
         <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
-          <span style={{ "font-size": "24px" }}>🔒</span>
           <div>
             <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-              HTTPS & TLS Certificates
+              HTTPS & TLS certificates
             </h2>
             <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
               Secure origins for Chromecast, Service Workers & remote access without browser flags
@@ -324,7 +323,7 @@ export default function TlsSettings() {
                 "font-weight": "600",
               }}
             >
-              {tls()?.hasCertificate ? "Certificate Ready (HTTPS Off)" : "HTTP Only"}
+              {tls()?.hasCertificate ? "Certificate ready (HTTPS off)" : "HTTP only"}
             </span>
           }
         >
@@ -414,7 +413,7 @@ export default function TlsSettings() {
               "margin-bottom": "6px",
             }}
           >
-            Hostnames & IP Addresses (comma-separated)
+            Hostnames & IP addresses (comma-separated)
           </label>
           <input
             id="tls-local-hosts"
@@ -431,7 +430,7 @@ export default function TlsSettings() {
               size="md"
               disabled={busy() || tls()?.jobState === "queued" || tls()?.jobState === "issuing"}
             >
-              {busy() ? "Generating…" : "Generate Local Certificate"}
+              {busy() ? "Generating…" : "Generate local certificate"}
             </Button>
             <Show when={tls()?.caAvailable}>
               <Button type="button" variant="secondary" size="md" onClick={downloadRootCa}>
@@ -486,7 +485,7 @@ export default function TlsSettings() {
             disabled={busy() || tls()?.jobState === "queued" || tls()?.jobState === "issuing"}
             onClick={handleIssueTailscale}
           >
-            {busy() ? "Fetching…" : "Fetch Tailscale Certificate"}
+            {busy() ? "Fetching…" : "Fetch Tailscale certificate"}
           </Button>
         </div>
       </Show>
@@ -516,7 +515,7 @@ export default function TlsSettings() {
                   "margin-bottom": "6px",
                 }}
               >
-                Public Domain Name
+                Public domain name
               </label>
               <input
                 id="tls-acme-domain"
@@ -538,7 +537,7 @@ export default function TlsSettings() {
                   "margin-bottom": "6px",
                 }}
               >
-                Contact Email (optional)
+                Contact email (optional)
               </label>
               <input
                 id="tls-acme-email"
@@ -639,7 +638,7 @@ export default function TlsSettings() {
                     "margin-bottom": "4px",
                   }}
                 >
-                  Certificate Chain PEM
+                  Certificate chain PEM
                 </label>
                 <textarea
                   id="tls-acme-cert"
@@ -660,7 +659,7 @@ export default function TlsSettings() {
                     "margin-bottom": "4px",
                   }}
                 >
-                  Private Key PEM
+                  Private key PEM
                 </label>
                 <textarea
                   id="tls-acme-key"
@@ -701,7 +700,7 @@ export default function TlsSettings() {
               ? "Submitting…"
               : importCertificate()
                 ? "Import and Activate Certificate"
-                : "Request Certificate"}
+                : "Request certificate"}
           </Button>
         </form>
       </Show>
@@ -755,11 +754,11 @@ export default function TlsSettings() {
           >
             <input
               type="checkbox"
+              class="mbl-switch"
               checked={enabled()}
               onChange={(e) => setEnabled(e.currentTarget.checked)}
-              style={{ width: "16px", height: "16px" }}
             />
-            <span>Enable HTTPS Listener</span>
+            <span>Enable HTTPS listener</span>
           </label>
 
           <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
@@ -784,7 +783,7 @@ export default function TlsSettings() {
           size="md"
           disabled={busy() || tls()?.jobState === "queued" || tls()?.jobState === "issuing"}
         >
-          Save HTTPS Listener
+          Save HTTPS listener
         </Button>
       </form>
     </div>

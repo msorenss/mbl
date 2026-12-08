@@ -28,7 +28,7 @@ The metadata documents contain absolute URLs. MBL builds them from `server.publi
 
 ## Connecting Claude Desktop and other stdio clients
 
-Clients that start a local program use `mbl-cli`, which is installed next to `mbl-server` (`/usr/bin/mbl-cli` in the Debian package, `C:\Program Files\MBL\bin\mbl-cli.exe` in the Windows installer). Create a token under **Administration → AI Agents**; the wizard shows the finished configuration. For Claude Desktop, `claude_desktop_config.json` looks like this:
+Clients that start a local program use `mbl-cli`, which is installed next to `mbl-server` (`/usr/bin/mbl-cli` in the Debian package, `C:\Program Files\MBL\bin\mbl-cli.exe` in the Windows installer). Create a token under **Administration → AI → Agents & MCP**; the wizard shows the finished configuration. For Claude Desktop, `claude_desktop_config.json` looks like this:
 
 ```json
 {

@@ -36,7 +36,7 @@ async function mount(existing = false) {
 it("focuses the library dialog, closes with Escape and restores focus to its trigger", async () => {
   await mount();
   const trigger = [...document.querySelectorAll("button")].find((b) =>
-    b.textContent?.includes("Add Library"),
+    b.textContent?.includes("Add library"),
   )!;
   trigger.focus();
   trigger.click();

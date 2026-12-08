@@ -1,7 +1,8 @@
 # Live TV, EPG & DVR
 
-Administrators can discover HDHomeRun tuners and import M3U channels on the
-**Tuners & Sources** tab. XMLTV text links programmes to the channels' EPG ids.
+Administrators can discover HDHomeRun tuners and import M3U channels under
+**Administration → Live TV & DVR → Tuners & sources**. Viewers use the **Live TV**
+page: **TV guide**, **Channels** and **Recordings**. XMLTV text links programmes to the channels' EPG ids.
 The guide shows a time window, now/next and programme search. From a programme
 you can watch live or schedule a recording with start and end padding.
 
@@ -208,7 +209,7 @@ whole archive.
 ## Virtual channels
 
 A virtual channel airs titles from your libraries around the clock. Under
-**Live TV → Virtual & Plugins → Create Virtual Channel**, pick the libraries and
+**Administration → Live TV & DVR → Virtual channels → Create Virtual Channel**, pick the libraries and
 rules (kinds, genres, years, lowest rating, added in the last days, words in the
 title, order and at most how many titles), and whether the channel plays in order
 or shuffled (the shuffle is the same every time). A show airs its episodes in

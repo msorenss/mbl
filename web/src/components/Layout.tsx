@@ -259,6 +259,7 @@ export function Layout(props: { children?: JSX.Element }) {
   const isNavActive = (path: string): boolean => {
     const cur = location.pathname;
     if (path === "/") return cur === "/";
+    if (path === "/admin") return cur === "/admin";
     if (path === "/libraries") {
       return (
         cur === "/libraries" ||
@@ -280,21 +281,22 @@ export function Layout(props: { children?: JSX.Element }) {
 
   const personalLinks: NavItemDef[] = [
     { href: "/collections", icon: "collections", label: () => t("collections") },
+    { href: "/discover", icon: "ai-agents", label: () => t("Scene search") },
+    { href: "/matchmaker", icon: "profiles", label: () => t("Movie night") },
     { href: "/requests", icon: "requests", label: () => t("mediaRequests") },
     { href: "/remote", icon: "remote", label: () => t("Remote control") },
-    { href: "/matchmaker", icon: "profiles", label: () => t("Movie night") },
-    { href: "/discover", icon: "ai-agents", label: () => t("Scene search") },
     { href: "/account", icon: "account", label: () => t("accountSecurity") },
   ];
 
   const adminLinks: NavItemDef[] = [
-    { href: "/admin/users", icon: "users", label: () => t("users") },
-    { href: "/admin/ai-agents", icon: "ai-agents", label: () => t("aiAgents") },
-    { href: "/admin/hardware", icon: "hardware", label: () => t("hardware") },
-    { href: "/admin/remote", icon: "remote", label: () => t("remoteAccess") },
-    { href: "/admin/workers", icon: "workers", label: () => t("distributedNodes") },
-    { href: "/admin/plugins", icon: "plugins", label: () => t("Plugins") },
+    { href: "/admin", icon: "dashboard", label: () => t("Overview") },
     { href: "/admin/settings", icon: "settings", label: () => t("serverSettings") },
+    { href: "/admin/users", icon: "users", label: () => t("users") },
+    { href: "/admin/livetv", icon: "livetv", label: () => t("Live TV & DVR") },
+    { href: "/admin/plugins", icon: "plugins", label: () => t("Plugins") },
+    { href: "/admin/ai", icon: "ai-agents", label: () => t("AI") },
+    { href: "/admin/hardware", icon: "hardware", label: () => t("Hardware & transcoding") },
+    { href: "/admin/network", icon: "remote", label: () => t("Network & remote access") },
     { href: "/admin/logs", icon: "logs", label: () => t("diagnosticLogs") },
   ];
 
@@ -591,7 +593,7 @@ export function Layout(props: { children?: JSX.Element }) {
                 height: "30px",
                 "border-radius": "var(--radius-full)",
                 background: "var(--accent)",
-                color: "#fff",
+                color: "var(--accent-on)",
                 display: "flex",
                 "align-items": "center",
                 "justify-content": "center",
@@ -771,7 +773,7 @@ export function Layout(props: { children?: JSX.Element }) {
                   "align-items": "center",
                   "justify-content": "center",
                   "font-weight": "800",
-                  color: "#fff",
+                  color: "var(--accent-on)",
                   "font-size": "15px",
                 }}
               >
@@ -916,7 +918,7 @@ export function Layout(props: { children?: JSX.Element }) {
                     height: "34px",
                     "border-radius": "var(--radius-full)",
                     background: "var(--accent)",
-                    color: "#fff",
+                    color: "var(--accent-on)",
                     display: "inline-flex",
                     "align-items": "center",
                     "justify-content": "center",
@@ -1233,7 +1235,7 @@ export function Layout(props: { children?: JSX.Element }) {
               }}
             >
               <div style={{ "font-weight": "var(--font-weight-semibold)", "font-size": "14px" }}>
-                📲 {t("installApp")}
+                {t("installApp")}
               </div>
               <div style={{ "font-size": "var(--font-size-xs)", color: "var(--text-secondary)" }}>
                 {canInstallPwa() ? t("installAppDesc") : t("installAppIosHint")}
@@ -1253,7 +1255,7 @@ export function Layout(props: { children?: JSX.Element }) {
               style={{ flex: 1 }}
               onClick={() => window.location.assign("/api/docs")}
             >
-              📖 {t("apiReference")}
+              {t("apiReference")}
             </Button>
             <Button
               variant="danger"
@@ -1261,7 +1263,7 @@ export function Layout(props: { children?: JSX.Element }) {
               style={{ flex: 1 }}
               onClick={() => void handleLogout()}
             >
-              🚪 {t("logout")}
+              {t("logout")}
             </Button>
           </div>
         </div>
@@ -1397,7 +1399,7 @@ export function Layout(props: { children?: JSX.Element }) {
                       "font-weight": "var(--font-weight-semibold)",
                     }}
                   >
-                    📲 {isStandaloneApp() ? t("appInstalled") : t("installApp")}
+                    {isStandaloneApp() ? t("appInstalled") : t("installApp")}
                   </div>
                   <Show when={!isStandaloneApp()}>
                     <div
@@ -1424,7 +1426,7 @@ export function Layout(props: { children?: JSX.Element }) {
           <div style={{ display: "flex", gap: "var(--space-2)" }}>
             <A href="/profiles" onClick={() => setSettingsOpen(false)} style={{ flex: 1 }}>
               <Button variant="outline" size="md" style={{ width: "100%" }}>
-                👤 {t("switchProfile")}
+                {t("switchProfile")}
               </Button>
             </A>
             <Button
@@ -1432,7 +1434,7 @@ export function Layout(props: { children?: JSX.Element }) {
               size="md"
               onClick={() => window.location.assign("/api/docs")}
             >
-              📖 {t("apiReference")}
+              {t("apiReference")}
             </Button>
           </div>
         </div>

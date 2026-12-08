@@ -7,7 +7,7 @@ palette (`Ctrl+K`) that match nothing else become **Ask the assistant: "…"**.
 
 ## Choosing a provider
 
-**Administration → Server settings → AI assistant**:
+**Administration → AI → Assistant**:
 
 - **Anthropic** (Claude), **OpenAI**, **Gemini**, **OpenRouter**, **Groq**,
   **Mistral** and **DeepSeek** need an API key from the provider.

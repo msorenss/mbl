@@ -37,7 +37,6 @@ export function WebTv() {
       >
         <div>
           <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
-            <span style={{ "font-size": "32px", "line-height": 1 }}>🌐</span>
             <h1
               style={{
                 margin: 0,

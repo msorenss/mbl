@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "paths": {
     "/.well-known/oauth-authorization-server": {
@@ -27470,12 +27470,18 @@
         "required": [
           "renditionCount",
           "backend",
+          "videoOutput",
+          "audioOutput",
           "processRunning",
           "throttled",
           "restarts",
           "lastExitFailed"
         ],
         "properties": {
+          "audioOutput": {
+            "type": "string",
+            "description": "What the encoder sends for audio, e.g. `aac · 2 ch · 192 kbit/s`, or `copy`."
+          },
           "backend": {
             "type": "string"
           },
@@ -27496,6 +27502,10 @@
           },
           "throttled": {
             "type": "boolean"
+          },
+          "videoOutput": {
+            "type": "string",
+            "description": "What the encoder sends for video, e.g. `h264 · 1280 px · ≤ 4.0 Mbit/s`, or `copy`."
           }
         }
       },

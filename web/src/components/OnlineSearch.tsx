@@ -7,7 +7,6 @@ import { classifyStreamingProvider } from "../utils/streamingProviders";
 import { OnlineHistory } from "./OnlineHistory";
 import { OnlinePlayer } from "./OnlinePlayer";
 import { OnlinePreview } from "./OnlinePreview";
-import { OnlineProviderSettings } from "./OnlineProviderSettings";
 import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
@@ -284,7 +283,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
                       : "var(--bg-overlay)",
                 color:
                   info.streamingBadge.variant === "accent"
-                    ? "#ffffff"
+                    ? "var(--accent-on)"
                     : info.streamingBadge.variant === "success"
                       ? "#22c55e"
                       : "var(--text-muted)",
@@ -421,7 +420,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
                 cursor: "pointer",
               }}
             >
-              🌐 {t("onlineOpen")} ↗
+              {t("onlineOpen")} ↗
             </a>
           </Show>
         </div>
@@ -481,7 +480,13 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
         )}
       </For>
       <Show when={props.admin}>
-        <OnlineProviderSettings />
+        <p class="mbl-help">
+          {t("Search providers for WebTV are set up under")}{" "}
+          <a href="/admin/plugins?tab=sources">
+            {t("Plugins")} → {t("Online sources")}
+          </a>
+          .
+        </p>
       </Show>
       <form
         onSubmit={(event) => {
@@ -651,7 +656,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
                     gap: "6px",
                   }}
                 >
-                  <span>⏳</span> {t("onlineVerifying")}
+                  {t("onlineVerifying")}
                 </p>
               </Show>
               <Show when={!verifying() && verified().length === 0}>

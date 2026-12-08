@@ -29,12 +29,12 @@ the assistant and movie night. (DLNA has no sign-in; it has its own rating limit
   have it. Turning it off needs your password.
 - **Sign-in codes by email** are the alternative for people without an
   authenticator app: with a confirmed email address, turn them on under
-  **Account → Email** (it needs your password). After your password, MBL emails
+  **Account → Email & notices** (it needs your password). After your password, MBL emails
   a six-digit code (valid 10 minutes, once; a new one at most every half
   minute) and the login page asks for it. An authenticator app, if you have
   one, is used instead. Administrators outside the home network still need an
   authenticator app.
-- **Account → Password** changes your password; it needs the current one, and
+- **Account → Sign-in & security → Password** changes your password; it needs the current one, and
   your other devices are signed out.
 - **Sign in a device** (`/connect`, in the user menu) signs in a TV or another
   device that shows a short code, without typing the password there.
@@ -59,7 +59,7 @@ On **Users**, an administrator can for another account:
   again under **Account**.
 
 **Users → Set email** gives someone an address (counted as confirmed). People
-set their own under **Account → Email**; a new address gets a six-digit
+set their own under **Account → Email & notices**; a new address gets a six-digit
 confirmation code by email, and one address belongs to one account.
 
 ### By email
@@ -90,7 +90,7 @@ add yourself (a name and an `http(s)://host:port` address). Each address keeps
 its own sign-in in the browser, so you sign in once per address and switching
 back and forth afterwards needs no new login.
 
-**Account → Notices** lets movie-night invitations and results reach a device
+**Account → Email & notices → Notices** lets movie-night invitations and results reach a device
 even when MBL is closed (web push). Choose **Turn on for this device** on each
 phone or computer and allow notices when the browser asks; **Send a test
 notice** checks every device on the list, and **Remove** stops one. This needs

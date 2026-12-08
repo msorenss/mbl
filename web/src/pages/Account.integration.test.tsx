@@ -14,6 +14,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   vi.restoreAllMocks();
   logout.mockClear();
+  window.history.replaceState(null, "", "/");
 });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 it("does not enable two-factor authentication until the verification succeeds", async () => {
@@ -45,23 +46,24 @@ it("does not enable two-factor authentication until the verification succeeds", 
   const input = document.getElementById("verify-totp") as HTMLInputElement;
   input.value = "123456";
   input.dispatchEvent(new Event("input", { bubbles: true }));
-  document
-    .querySelector("form")
-    ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  input.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   await tick();
   expect(post).toHaveBeenCalledWith("/api/v1/auth/totp/verify", { body: { pin: "123456" } });
   expect(document.body.textContent).not.toContain("TESTSECRET");
   expect(document.body.textContent).toContain("Enabled");
 });
 
-const mockReads = () =>
-  vi.spyOn(client, "GET").mockImplementation(
+const mockReads = () => {
+  // The delete form is in its own group of the account page.
+  window.history.replaceState(null, "", "/account?section=account");
+  return vi.spyOn(client, "GET").mockImplementation(
     async (path) =>
       ({
         data: path === "/api/v1/auth/sessions" ? [] : { totpEnabled: false },
         response: new Response(),
       }) as never,
   );
+};
 const submitDelete = async (password: string) => {
   const input = document.getElementById("delete-account-password") as HTMLInputElement;
   input.value = password;

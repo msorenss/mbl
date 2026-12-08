@@ -156,7 +156,7 @@ describe("UI Component Library", () => {
     expect(container.textContent).toContain("Interstellar");
     expect(container.textContent).toContain("2014");
     expect(container.textContent).toContain("Sci-Fi");
-    expect(container.textContent).toContain("Play Now");
+    expect(container.textContent).toContain("Play now");
   });
 
   it("renders Select with label and options and emits change events", () => {

@@ -28,7 +28,7 @@ NVENC. HDR and Dolby Vision titles then keep their colours instead of looking pa
 
 MBL includes an automated self-test framework executing real micro-transcode tests on device nodes:
 
-Run it with **Run self-test** on **Administration → Hardware**, `POST /api/v1/hw/test`
+Run it with **Run self-test** on **Administration → Hardware & transcoding**, `POST /api/v1/hw/test`
 or the MCP tool `run_hw_selftest`. A new run replaces earlier results. When an NVENC
 test fails because the NVIDIA driver is too old for the bundled FFmpeg, the page shows
 the installed and the required driver version.

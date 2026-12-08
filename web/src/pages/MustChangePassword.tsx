@@ -7,7 +7,7 @@ export default function MustChangePassword() {
   const { refreshUser, logout } = useAuth();
   return (
     <main style={{ "max-width": "420px", margin: "10vh auto", padding: "0 16px" }}>
-      <h1 style={{ "font-size": "24px" }}>Choose a new password</h1>
+      <h1>Choose a new password</h1>
       <p style={{ color: "var(--text-secondary)" }}>
         An administrator gave you a temporary password. Choose your own to continue.
       </p>

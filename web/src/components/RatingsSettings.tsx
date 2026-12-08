@@ -185,6 +185,7 @@ export default function RatingsSettings() {
         <label style={{ display: "flex", gap: "6px", "align-items": "center" }}>
           <input
             type="checkbox"
+            class="mbl-switch"
             checked={imdbEpisodes()}
             onChange={(e) => setImdbEpisodes(e.currentTarget.checked)}
           />

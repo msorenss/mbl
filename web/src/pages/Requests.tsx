@@ -2,10 +2,9 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import ArrLinkButton from "../components/ArrLinkButton";
-import ArrSettings from "../components/ArrSettings";
-import StorageCheck from "../components/StorageCheck";
 import { Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 
 type MediaRequest = components["schemas"]["MediaRequestRow"];
 type TmdbSearchHit = components["schemas"]["TmdbSearchHit"];
@@ -44,6 +43,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function Requests() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [requests, setRequests] = createSignal<MediaRequest[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
@@ -315,7 +315,7 @@ export default function Requests() {
 
   return (
     <div style={{ "max-width": "900px", margin: "0 auto", padding: "16px 0" }}>
-      <h1 style={{ "margin-bottom": "6px" }}>Media Requests</h1>
+      <h1 style={{ "margin-bottom": "6px" }}>Media requests</h1>
       <p style={{ color: "var(--text-secondary)", "margin-bottom": "20px" }}>
         Request a movie or TV show. Search TMDB directly by title or enter a known TMDB ID. When
         Radarr, Sonarr or Lidarr is connected, approving a request starts the download. Music is
@@ -371,7 +371,7 @@ export default function Requests() {
               disabled={busy() || searching() || !title().trim()}
               onClick={() => (isMusic() ? searchMusic() : searchTmdb())}
             >
-              {searching() ? "Searching…" : isMusic() ? "🔍 Search music" : "🔍 Search TMDB"}
+              {searching() ? "Searching…" : isMusic() ? "Search music" : "Search TMDB"}
             </Button>
           </div>
         </div>
@@ -620,7 +620,7 @@ export default function Requests() {
           <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
             <img
               src={selectedPoster()!}
-              alt="Selected Poster"
+              alt="Selected poster"
               style={{
                 width: "40px",
                 height: "60px",
@@ -636,14 +636,19 @@ export default function Requests() {
 
         <div style={{ "margin-top": "6px" }}>
           <Button type="submit" variant="primary" disabled={busy()}>
-            {busy() ? "Submitting…" : "Submit Request"}
+            {busy() ? "Submitting…" : "Submit request"}
           </Button>
         </div>
       </form>
 
       <Show when={user()?.isAdmin}>
-        <ArrSettings />
-        <StorageCheck />
+        <p class="mbl-help">
+          {t("Radarr, Sonarr and Lidarr are set up under")}{" "}
+          <a href="/admin/settings?section=integrations">
+            {t("serverSettings")} → {t("Integrations")}
+          </a>
+          .
+        </p>
       </Show>
 
       <Show when={error()}>
@@ -666,7 +671,7 @@ export default function Requests() {
         }}
       >
         <h2 style={{ margin: 0, "font-size": "18px" }}>
-          {user()?.isAdmin ? "All Requests" : "Your Requests"}
+          {user()?.isAdmin ? "All requests" : "Your requests"}
         </h2>
         <Button variant="secondary" size="sm" disabled={loading() || busy()} onClick={load}>
           Refresh

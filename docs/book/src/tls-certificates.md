@@ -59,7 +59,7 @@ For users with their own public domain name pointed to their home server (via DD
 2. **Custom PEM Import:**
    - Paste any valid PEM-encoded certificate chain and unencrypted private key directly into the settings form.
 
-**Requesting the certificate from MBL.** Under **Server settings → HTTPS → Let's Encrypt**, enter
+**Requesting the certificate from MBL.** Under **Administration → Network & remote access → HTTPS → Let's Encrypt**, enter
 the public name, accept the subscriber agreement and choose how Let's Encrypt checks the name:
 
 - **Port 80 forwarded to 8081** (HTTP-01): forward the router's external TCP port 80 to the MBL

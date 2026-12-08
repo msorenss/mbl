@@ -253,9 +253,7 @@ export default function Collections() {
           gap: "12px",
         }}
       >
-        <h1 style={{ margin: 0, "font-size": "24px", "font-weight": "700" }}>
-          Collections & playlists
-        </h1>
+        <h1 style={{ margin: 0 }}>Collections & playlists</h1>
         <label
           style={{
             display: "inline-flex",

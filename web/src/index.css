@@ -21,7 +21,7 @@
 
 ::selection {
   background-color: var(--accent);
-  color: #ffffff;
+  color: var(--accent-on);
 }
 
 html,
@@ -1576,4 +1576,726 @@ dialog[open],
   padding: 6px 12px;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+/* ==========================================================================
+   Settings pages: groups in a side menu, cards with the same field styles
+   ========================================================================== */
+
+.mbl-settings {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-5) var(--space-6);
+  align-items: start;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-4) 0 var(--space-8);
+  animation: mblPageEnter var(--duration-normal) var(--ease-decelerate);
+}
+
+.mbl-settings-head {
+  grid-column: 1 / -1;
+}
+
+.mbl-settings-head h1,
+.mbl-page-head h1 {
+  margin: 0 0 4px;
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  line-height: var(--line-height-tight);
+}
+
+.mbl-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.mbl-page-head p,
+.mbl-settings-head p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.mbl-settings-nav {
+  position: sticky;
+  top: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mbl-settings-nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.mbl-settings-nav button:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.mbl-settings-nav button[aria-current="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.mbl-settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* Cards bring their own margins from when they stood alone on one long page. */
+.mbl-settings-body > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.mbl-settings-section-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.mbl-settings-section-head p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .mbl-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mbl-settings-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .mbl-settings-nav button {
+    flex: none;
+    white-space: nowrap;
+    border-color: var(--border);
+    border-radius: 999px;
+    padding: 7px 14px;
+  }
+}
+
+/* Headings and text inside cards, so every card looks the same whoever wrote it. */
+.mbl-card-section > h2,
+.mbl-card-head h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mbl-card-section > p {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mbl-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+
+.mbl-card-head h2 {
+  margin: 0;
+}
+
+.mbl-card-head p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.mbl-fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.mbl-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.mbl-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mbl-field > label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mbl-field input:not([type="checkbox"]),
+.mbl-field select {
+  width: 100%;
+}
+
+.mbl-field-narrow {
+  max-width: 380px;
+}
+
+.mbl-help {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mbl-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.mbl-check input {
+  margin-top: 3px;
+}
+
+.mbl-check strong {
+  display: block;
+  font-size: 14px;
+}
+
+.mbl-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.mbl-inline > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.mbl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.mbl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mbl-pill[data-tone="ok"] {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+.mbl-pill[data-tone="warn"] {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+}
+
+.mbl-pill[data-tone="danger"] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.mbl-pill[data-tone="accent"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
+
+.mbl-result {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.mbl-result[data-tone="ok"] {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  color: var(--success);
+}
+
+.mbl-result[data-tone="error"] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.mbl-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.mbl-facts dt {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mbl-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.mbl-link-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.mbl-link-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.mbl-link-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.mbl-link-card strong {
+  display: block;
+  font-size: 14px;
+}
+
+.mbl-link-card small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.mbl-link-card svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.mbl-button-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Admin overview */
+.mbl-overview {
+  display: grid;
+  gap: 20px;
+}
+
+.mbl-overview > .mbl-settings-head {
+  margin-bottom: 0;
+}
+
+.mbl-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.mbl-stat {
+  display: grid;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  min-width: 0;
+}
+
+.mbl-stat > span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.mbl-stat > strong {
+  font-size: 22px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mbl-stat > small {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mbl-alerts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mbl-alerts li {
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--warning, #f59e0b);
+  border-radius: var(--radius-sm);
+  background: var(--bg-overlay);
+  font-size: 14px;
+}
+
+.mbl-log-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.mbl-log-lines li {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mbl-log-lines time {
+  flex: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.mbl-log-lines span {
+  overflow-wrap: anywhere;
+}
+
+.mbl-log-lines li[data-level="error"] span {
+  color: var(--danger);
+}
+
+/* Shared building blocks: empty lists, card grids, code to copy. */
+.mbl-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.mbl-empty strong {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+}
+
+.mbl-empty p {
+  margin: 0;
+  max-width: 52ch;
+  font-size: var(--font-size-sm);
+}
+
+.mbl-empty[aria-busy="true"] strong {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.mbl-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-4);
+}
+
+.mbl-card-grid > .mbl-card-section {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.mbl-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.mbl-code {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.mbl-code-big {
+  padding: 16px;
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-align: center;
+  color: var(--accent);
+}
+
+.mbl-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 var(--space-3);
+}
+
+.mbl-section-title h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.mbl-section-title span {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.mbl-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+/* One type scale for page titles, whoever wrote the page. */
+.mbl-shell-main h1 {
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  line-height: var(--line-height-tight);
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 640px) {
+  .mbl-shell-main h1 {
+    font-size: var(--font-size-xl);
+  }
+}
+
+/* On/off settings: a native checkbox drawn as a switch, so it keeps its keyboard and form behaviour. */
+input[type="checkbox"].mbl-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-base);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+input[type="checkbox"].mbl-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--text-secondary);
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+input[type="checkbox"].mbl-switch:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input[type="checkbox"].mbl-switch:checked::after {
+  transform: translateX(18px);
+  background: #fff;
+}
+
+input[type="checkbox"].mbl-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus-glow);
+}
+
+input[type="checkbox"].mbl-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.mbl-check input.mbl-switch {
+  margin-top: 1px;
+}
+
+/* Tables: a plain grid on wide screens, one card per row on phones. */
+.mbl-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow-x: auto;
+}
+
+.mbl-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--font-size-sm);
+}
+
+.mbl-table th {
+  padding: 10px 16px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.mbl-table td {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  vertical-align: middle;
+}
+
+.mbl-table td.mbl-table-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.mbl-table .mbl-table-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mbl-table td.mbl-table-actions > * {
+  margin-left: 4px;
+}
+
+@media (max-width: 640px) {
+  .mbl-table-wrap {
+    border: none;
+    background: none;
+  }
+
+  .mbl-table thead {
+    display: none;
+  }
+
+  .mbl-table,
+  .mbl-table tbody {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .mbl-table tr {
+    display: grid;
+    gap: 6px;
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+
+  .mbl-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0;
+    border: none;
+  }
+
+  .mbl-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+  }
+
+  .mbl-table td.mbl-table-title {
+    font-size: var(--font-size-md);
+  }
+
+  .mbl-table .mbl-table-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    white-space: normal;
+  }
+
+  .mbl-table td.mbl-table-actions > * {
+    margin-left: 0;
+  }
 }

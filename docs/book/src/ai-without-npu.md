@@ -12,7 +12,7 @@ Windows PC with a graphics card, does the same jobs with three other engines:
 | Reading aloud | Piper | Piper (same on every platform) |
 
 The NPU is always used first when MBL may use it and has the model, so nothing changes on a Pi.
-Everything is set up under **Administration → Hardware → AI without an NPU**, which also shows
+Everything is set up under **Administration → AI → Engines & models → AI without an NPU**, which also shows
 which engine does each job right now.
 
 ## Scene sentences with Ollama

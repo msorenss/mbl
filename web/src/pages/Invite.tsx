@@ -61,7 +61,7 @@ export default function Invite() {
         class="mbl-page mbl-card-section"
         style={{ width: "min(460px, 100%)", padding: "clamp(24px, 5vw, 34px)" }}
       >
-        <h1 style={{ margin: "0 0 12px", "font-size": "24px", "font-weight": "700" }}>Join MBL</h1>
+        <h1 style={{ margin: "0 0 12px" }}>Join MBL</h1>
         <Show
           when={user()}
           fallback={

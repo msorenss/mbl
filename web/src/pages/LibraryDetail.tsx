@@ -132,20 +132,20 @@ export function LibraryDetail() {
       });
       if (data && !error) {
         showToast({
-          title: "Refresh Started",
+          title: "Refresh started",
           message: `TMDB metadata refresh queued (Job #${data.jobId})`,
           type: "success",
         });
       } else {
         showToast({
-          title: "Refresh Failed",
+          title: "Refresh failed",
           message: error ? String(error) : "Failed to queue metadata refresh",
           type: "danger",
         });
       }
     } catch (e) {
       showToast({
-        title: "Refresh Error",
+        title: "Refresh error",
         message: e instanceof Error ? e.message : "Network error",
         type: "danger",
       });
@@ -230,9 +230,7 @@ export function LibraryDetail() {
                 Open photo timeline
               </button>
             </Show>
-            <h1 style={{ margin: 0, "font-size": "24px", "font-weight": "800" }}>
-              {library()?.name || "Library"}
-            </h1>
+            <h1 style={{ margin: 0 }}>{library()?.name || "Library"}</h1>
             <span
               style={{
                 "font-size": "11px",
@@ -263,7 +261,7 @@ export function LibraryDetail() {
             <Show when={library()?.lastScannedAt}>
               <span>•</span>
               <span>
-                🕒 {t("lastScanned")}: {formatRelativeTime(library()!.lastScannedAt!)}
+                {t("lastScanned")}: {formatRelativeTime(library()!.lastScannedAt!)}
               </span>
             </Show>
           </p>
@@ -310,7 +308,6 @@ export function LibraryDetail() {
                 opacity: isRefreshing() ? 0.6 : 1,
               }}
             >
-              <span>✨</span>
               <span>{isRefreshing() ? "Refreshing..." : "Refresh TMDB"}</span>
             </button>
           </div>
@@ -352,8 +349,8 @@ export function LibraryDetail() {
               }}
             >
               <option value="title">Title</option>
-              <option value="addedAt">Date Added</option>
-              <option value="year">Release Year</option>
+              <option value="addedAt">Date added</option>
+              <option value="year">Release year</option>
               <option value="rating">Rating</option>
               <option value="myrating">My rating</option>
             </select>

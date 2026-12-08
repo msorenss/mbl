@@ -136,7 +136,7 @@ result is cached.
 ## Finding subtitles
 
 When an administrator has entered an OpenSubtitles API key (**Server settings →
-Subtitle search**; a username and password give more downloads per day), film
+Libraries & metadata → Subtitle search**; a username and password give more downloads per day), film
 and episode pages show **Find subtitles**, and the player's subtitle menu shows
 **Find subtitles…**. Choose a language, search and download: the file is saved
 next to the video as `<name>.<language>.srt` (another one in the same language

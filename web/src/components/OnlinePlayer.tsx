@@ -347,10 +347,10 @@ export function OnlinePlayer(props: {
             onClick={handleCast}
           >
             {isCasting()
-              ? `📺 Connected to ${castDevice() || "TV"}`
+              ? `Connected to ${castDevice() || "TV"}`
               : castConnecting()
-                ? "📺 Connecting..."
-                : "📺 Cast to TV"}
+                ? "Connecting..."
+                : "Cast to TV"}
           </Button>
         </Show>
         <Button type="button" onClick={props.onClose}>

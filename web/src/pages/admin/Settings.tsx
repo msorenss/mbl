@@ -1,19 +1,17 @@
 import { A } from "@solidjs/router";
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import client from "../../api/client";
-import AssistantSettings from "../../components/AssistantSettings";
-import CastDiagnostics from "../../components/CastDiagnostics";
-import CastReceiverSettings from "../../components/CastReceiverSettings";
-import DlnaSettings from "../../components/DlnaSettings";
+import ArrSettings from "../../components/ArrSettings";
 import EmailSettings from "../../components/EmailSettings";
-import LinkedServersSettings from "../../components/LinkedServersSettings";
 import MaintenanceSettings from "../../components/MaintenanceSettings";
 import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
 import RatingsSettings from "../../components/RatingsSettings";
 import { RestartServerControl } from "../../components/RestartServerControl";
-import TlsSettings from "../../components/TlsSettings";
+import SettingsSections from "../../components/SettingsSections";
+import StorageCheck from "../../components/StorageCheck";
 import TraktSettings from "../../components/TraktSettings";
 import { Button } from "../../components/ui";
+import { AppIcon, type AppIconName } from "../../components/ui/AppIcon";
 import WebhookSettings from "../../components/WebhookSettings";
 import { useToast } from "../../context/ToastContext";
 import { useI18n } from "../../i18n";
@@ -78,13 +76,13 @@ export default function Settings() {
         await refetchUpdate();
         if (res.data.updateAvailable) {
           showToast({
-            title: "Update Available",
+            title: "Update available",
             message: `MBL v${res.data.latestVersion} is available to install!`,
             type: "info",
           });
         } else {
           showToast({
-            title: "Up to Date",
+            title: "Up to date",
             message: `MBL v${res.data.currentVersion} is the latest release.`,
             type: "success",
           });
@@ -92,7 +90,7 @@ export default function Settings() {
       }
     } catch {
       showToast({
-        title: "Update Check Failed",
+        title: "Update check failed",
         message: "Could not reach GitHub to check for updates.",
         type: "error",
       });
@@ -144,7 +142,7 @@ export default function Settings() {
       if (res.data) {
         await refetch();
         showToast({
-          title: "Settings Saved",
+          title: "Settings saved",
           message: "Media Box Lounge server settings successfully saved and applied.",
           type: "success",
         });
@@ -153,7 +151,7 @@ export default function Settings() {
       }
     } catch (err: unknown) {
       showToast({
-        title: "Save Failed",
+        title: "Save failed",
         message: err instanceof Error ? err.message : "Failed to update settings.",
         type: "error",
       });
@@ -172,7 +170,7 @@ export default function Settings() {
       if (res.data?.success) {
         setTestResult({ success: true, message: res.data.message });
         showToast({
-          title: "Connection Successful",
+          title: "Connection successful",
           message: res.data.message,
           type: "success",
         });
@@ -181,7 +179,7 @@ export default function Settings() {
           (res.error as unknown as { message?: string })?.message || "TMDB connection test failed.";
         setTestResult({ success: false, message: errorMsg });
         showToast({
-          title: "Connection Failed",
+          title: "Connection failed",
           message: errorMsg,
           type: "error",
         });
@@ -190,7 +188,7 @@ export default function Settings() {
       const msg = err instanceof Error ? err.message : "Failed to connect to TMDB.";
       setTestResult({ success: false, message: msg });
       showToast({
-        title: "Connection Failed",
+        title: "Connection failed",
         message: msg,
         type: "error",
       });
@@ -204,1026 +202,511 @@ export default function Settings() {
     await handleSave();
   };
 
-  return (
-    <div style={{ "max-width": "860px", padding: "16px 0" }}>
-      <div style={{ "margin-bottom": "28px" }}>
-        <h1 style={{ margin: "0 0 6px 0", "font-size": "26px", "font-weight": "800" }}>
-          Server Settings — Media Box Lounge
-        </h1>
-        <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
-          Configure external metadata providers, Home Assistant MQTT automation, DLNA streaming, and
-          AI integrations.
-        </p>
+  const version = () => serverInfo()?.version || __MBL_VERSION__;
+
+  const failedToLoad = () => (
+    <Show when={settings.error}>
+      <div class="mbl-result" data-tone="error" role="alert">
+        Could not load settings. Please refresh the page.
       </div>
+    </Show>
+  );
 
-      <Show when={settings.error}>
-        <div
-          role="alert"
-          style={{
-            padding: "12px 16px",
-            background: "rgba(239, 68, 68, 0.1)",
-            border: "1px solid var(--danger)",
-            "border-radius": "var(--radius-md)",
-            color: "var(--danger)",
-            "margin-bottom": "20px",
-          }}
-        >
-          Could not load settings. Please refresh the page.
+  const aboutServer = () => (
+    <section class="mbl-card-section">
+      <div class="mbl-card-head">
+        <div>
+          <h2>About this server</h2>
+          <p>Version, updates and restarting MBL.</p>
         </div>
-      </Show>
-
-      {/* System & Version Information Card */}
-      <section class="mbl-card-section" style={{ "margin-bottom": "24px" }}>
-        <h2>{t("Server maintenance")}</h2>
-        <RestartServerControl onRestart={() => void refetchServerInfo()} />
-      </section>
-      <div
-        style={{
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border)",
-          "border-radius": "var(--radius-md)",
-          padding: "16px 20px",
-          "margin-bottom": "24px",
-          display: "flex",
-          "flex-direction": "column",
-          gap: "10px",
-        }}
-      >
-        <div
-          style={{ display: "flex", "align-items": "center", "justify-content": "space-between" }}
-        >
-          <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
-            <span style={{ "font-size": "20px" }}>ℹ️</span>
-            <strong style={{ "font-size": "15px" }}>System & Version Information</strong>
-          </div>
-          <span
-            style={{
-              background: "var(--accent-light, rgba(59, 130, 246, 0.15))",
-              color: "var(--accent)",
-              padding: "2px 8px",
-              "border-radius": "var(--radius-sm)",
-              "font-size": "12px",
-              "font-weight": "600",
-            }}
-          >
-            v{serverInfo()?.version || __MBL_VERSION__}
-          </span>
+        <span class="mbl-pill" data-tone="accent">
+          v{version()}
+        </span>
+      </div>
+      <dl class="mbl-facts">
+        <div>
+          <dt>Version</dt>
+          <dd>v{version()}</dd>
         </div>
-        <div
-          style={{
-            display: "grid",
-            "grid-template-columns": "repeat(auto-fit, minmax(180px, 1fr))",
-            gap: "12px",
-            "font-size": "13px",
-            "border-top": "1px solid var(--border)",
-            "padding-top": "10px",
-          }}
-        >
-          <div>
-            <div style={{ color: "var(--text-muted)", "font-size": "11px", "font-weight": "600" }}>
-              SERVER VERSION
-            </div>
-            <div>v{serverInfo()?.version || __MBL_VERSION__}</div>
-          </div>
-          <div>
-            <div style={{ color: "var(--text-muted)", "font-size": "11px", "font-weight": "600" }}>
-              GIT COMMIT / BUILD VERSION
-            </div>
-            <div style={{ "font-family": "monospace", "font-size": "12px" }}>
-              {serverInfo()?.gitCommit || __MBL_GIT_COMMIT__}
-            </div>
-          </div>
-          <div>
-            <div style={{ color: "var(--text-muted)", "font-size": "11px", "font-weight": "600" }}>
-              BUILD DATE
-            </div>
-            <div style={{ "font-size": "12px" }}>
-              {serverInfo()?.buildTime || __MBL_BUILD_DATE__}
-            </div>
-          </div>
-          <div>
-            <div style={{ color: "var(--text-muted)", "font-size": "11px", "font-weight": "600" }}>
-              PLATFORM & NPU
-            </div>
-            <div style={{ "text-transform": "capitalize" }}>
-              {serverInfo()?.os || "linux"} {serverInfo()?.arch || "arm64"} (
-              {serverInfo()?.platformProfile || "standard"})
-              {serverInfo()?.npuProfile && serverInfo()?.npuProfile !== "none"
-                ? ` • ${serverInfo()?.npuProfile}`
-                : ""}
-            </div>
-          </div>
+        <div>
+          <dt>Build</dt>
+          <dd style={{ "font-family": "var(--font-mono, monospace)" }}>
+            {serverInfo()?.gitCommit || __MBL_GIT_COMMIT__}
+          </dd>
         </div>
+        <div>
+          <dt>Built</dt>
+          <dd>{serverInfo()?.buildTime || __MBL_BUILD_DATE__}</dd>
+        </div>
+        <div>
+          <dt>Platform</dt>
+          <dd>
+            {serverInfo()?.os || "linux"} {serverInfo()?.arch || "arm64"} (
+            {serverInfo()?.platformProfile || "standard"})
+            {serverInfo()?.npuProfile && serverInfo()?.npuProfile !== "none"
+              ? ` · ${serverInfo()?.npuProfile}`
+              : ""}
+          </dd>
+        </div>
+      </dl>
 
-        {/* Software Update Checker */}
-        <div
-          style={{
-            display: "flex",
-            "align-items": "center",
-            "justify-content": "space-between",
-            "flex-wrap": "wrap",
-            gap: "12px",
-            background: "var(--bg-card)",
-            border: "1px solid var(--border)",
-            padding: "12px 16px",
-            "border-radius": "var(--radius-md)",
-            "margin-top": "4px",
-          }}
-        >
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
-            <span style={{ "font-size": "20px" }}>
-              {updateInfo()?.updateAvailable ? "🚀" : "✨"}
-            </span>
-            <div>
-              <div style={{ "font-weight": "600", "font-size": "14px" }}>
-                <Show
-                  when={updateInfo()?.updateAvailable}
-                  fallback={
-                    <span>MBL is up to date (v{serverInfo()?.version || __MBL_VERSION__})</span>
-                  }
-                >
-                  <span style={{ color: "var(--accent)" }}>
-                    Update Available: v{updateInfo()?.latestVersion}
-                  </span>
-                </Show>
-              </div>
-              <div style={{ color: "var(--text-muted)", "font-size": "12px" }}>
-                <Show
-                  when={updateInfo()?.updateAvailable}
-                  fallback={
-                    <span>
-                      {updateInfo()?.checkedAt
-                        ? `Last checked: ${new Date(updateInfo()!.checkedAt).toLocaleTimeString()}`
-                        : "Checking GitHub for releases..."}
-                    </span>
-                  }
-                >
-                  <span>
-                    {updateInfo()?.releaseName || `Release v${updateInfo()?.latestVersion}`}
-                    {updateInfo()?.publishedAt
-                      ? ` • ${new Date(updateInfo()!.publishedAt!).toLocaleDateString()}`
-                      : ""}
-                  </span>
-                </Show>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
-            <Show when={updateInfo()?.updateAvailable}>
-              <a
-                href={updateInfo()?.downloadUrl || updateInfo()?.htmlUrl}
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  display: "inline-flex",
-                  "align-items": "center",
-                  gap: "6px",
-                  padding: "6px 14px",
-                  background: "var(--accent)",
-                  color: "#fff",
-                  "border-radius": "var(--radius-md)",
-                  "text-decoration": "none",
-                  "font-size": "13px",
-                  "font-weight": "600",
-                }}
-              >
-                <span>📥</span>
-                <span>
-                  {updateInfo()?.downloadUrl
-                    ? `Download ${updateInfo()?.assetName || "Update"}`
-                    : "View Release"}
-                </span>
-              </a>
+      <div class="mbl-actions" style={{ "margin-top": "18px", "justify-content": "space-between" }}>
+        <div>
+          <strong style={{ "font-size": "14px" }}>
+            <Show when={updateInfo()?.updateAvailable} fallback={<>MBL is up to date</>}>
+              <span style={{ color: "var(--accent)" }}>
+                Update available: v{updateInfo()?.latestVersion}
+              </span>
             </Show>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCheckUpdate}
-              disabled={checkingUpdate()}
+          </strong>
+          <div class="mbl-help">
+            <Show
+              when={updateInfo()?.updateAvailable}
+              fallback={
+                <>
+                  {updateInfo()?.checkedAt
+                    ? `Last checked: ${new Date(updateInfo()!.checkedAt).toLocaleTimeString()}`
+                    : "Checking GitHub for releases..."}
+                </>
+              }
             >
-              {checkingUpdate() ? "Checking..." : "Check for Updates"}
-            </Button>
+              {updateInfo()?.releaseName || `Release v${updateInfo()?.latestVersion}`}
+              {updateInfo()?.publishedAt
+                ? ` · ${new Date(updateInfo()!.publishedAt!).toLocaleDateString()}`
+                : ""}
+            </Show>
+          </div>
+        </div>
+        <div class="mbl-actions">
+          <Show when={updateInfo()?.updateAvailable}>
             <a
-              href="https://github.com/msorenss/mbl/releases"
+              class="mbl-button-link"
+              href={updateInfo()?.downloadUrl || updateInfo()?.htmlUrl}
               target="_blank"
               rel="noreferrer"
-              style={{
-                color: "var(--text-muted)",
-                "font-size": "12px",
-                "text-decoration": "none",
-                padding: "4px 8px",
-              }}
             >
-              GitHub ↗
+              {updateInfo()?.downloadUrl
+                ? `Download ${updateInfo()?.assetName || "Update"}`
+                : "View release"}
             </a>
-          </div>
-        </div>
-      </div>
-
-      {/* Central Admin Hub Quick Navigation */}
-      <div
-        style={{
-          display: "grid",
-          "grid-template-columns": "repeat(auto-fit, minmax(130px, 1fr))",
-          gap: "10px",
-          "margin-bottom": "24px",
-        }}
-      >
-        <A
-          href="/admin/users"
-          style={{
-            display: "flex",
-            "flex-direction": "column",
-            "align-items": "center",
-            padding: "12px 8px",
-            background: "var(--bg-surface)",
-            border: "1px solid var(--border)",
-            "border-radius": "var(--radius-md)",
-            color: "var(--text-primary)",
-            "text-decoration": "none",
-            gap: "6px",
-            "font-size": "13px",
-            "font-weight": "600",
-          }}
-        >
-          <span style={{ "font-size": "20px" }}>👥</span>
-          <span>Users & PINs</span>
-        </A>
-        <A
-          href="/admin/ai-agents"
-          style={{
-            display: "flex",
-            "flex-direction": "column",
-            "align-items": "center",
-            padding: "12px 8px",
-            background: "var(--bg-surface)",
-            border: "1px solid var(--border)",
-            "border-radius": "var(--radius-md)",
-            color: "var(--text-primary)",
-            "text-decoration": "none",
-            gap: "6px",
-            "font-size": "13px",
-            "font-weight": "600",
-          }}
-        >
-          <span style={{ "font-size": "20px" }}>🤖</span>
-          <span>AI Agents</span>
-        </A>
-        <A
-          href="/admin/hardware"
-          style={{
-            display: "flex",
-            "flex-direction": "column",
-            "align-items": "center",
-            padding: "12px 8px",
-            background: "var(--bg-surface)",
-            border: "1px solid var(--border)",
-            "border-radius": "var(--radius-md)",
-            color: "var(--text-primary)",
-            "text-decoration": "none",
-            gap: "6px",
-            "font-size": "13px",
-            "font-weight": "600",
-          }}
-        >
-          <span style={{ "font-size": "20px" }}>⚡</span>
-          <span>Hardware & NPU</span>
-        </A>
-        <A
-          href="/admin/remote"
-          style={{
-            display: "flex",
-            "flex-direction": "column",
-            "align-items": "center",
-            padding: "12px 8px",
-            background: "var(--bg-surface)",
-            border: "1px solid var(--border)",
-            "border-radius": "var(--radius-md)",
-            color: "var(--text-primary)",
-            "text-decoration": "none",
-            gap: "6px",
-            "font-size": "13px",
-            "font-weight": "600",
-          }}
-        >
-          <span style={{ "font-size": "20px" }}>🌐</span>
-          <span>Remote Access</span>
-        </A>
-        <A
-          href="/admin/workers"
-          style={{
-            display: "flex",
-            "flex-direction": "column",
-            "align-items": "center",
-            padding: "12px 8px",
-            background: "var(--bg-surface)",
-            border: "1px solid var(--border)",
-            "border-radius": "var(--radius-md)",
-            color: "var(--text-primary)",
-            "text-decoration": "none",
-            gap: "6px",
-            "font-size": "13px",
-            "font-weight": "600",
-          }}
-        >
-          <span style={{ "font-size": "20px" }}>🖥️</span>
-          <span>Distributed Nodes</span>
-        </A>
-      </div>
-
-      {/* 1. Server Branding & TMDB Section */}
-      <div
-        style={{
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border)",
-          "border-radius": "var(--radius-lg)",
-          padding: "24px",
-          "margin-bottom": "24px",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            "align-items": "center",
-            "justify-content": "space-between",
-            "margin-bottom": "14px",
-          }}
-        >
-          <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
-            <span style={{ "font-size": "24px" }}>🎬</span>
-            <div>
-              <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-                Server & TMDB Metadata
-              </h2>
-              <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
-                Server identification and The Movie Database metadata provider
-              </span>
-            </div>
-          </div>
-
-          <span
-            style={{
-              padding: "4px 10px",
-              "border-radius": "999px",
-              "font-size": "12px",
-              "font-weight": "600",
-              background: settings()?.tmdbConfigured
-                ? "rgba(34, 197, 94, 0.15)"
-                : "rgba(156, 163, 175, 0.15)",
-              color: settings()?.tmdbConfigured ? "var(--success)" : "var(--text-muted)",
-              border: `1px solid ${settings()?.tmdbConfigured ? "var(--success)" : "var(--border)"}`,
-            }}
-          >
-            {settings()?.tmdbConfigured ? "● TMDB Configured" : "○ Local NFO only"}
-          </span>
-        </div>
-
-        <form onSubmit={handleSave}>
-          <div style={{ "margin-bottom": "16px" }}>
-            <label
-              for="server-name"
-              style={{
-                display: "block",
-                "font-size": "13px",
-                "font-weight": "600",
-                "margin-bottom": "6px",
-              }}
-            >
-              Server Name
-            </label>
-            <input
-              id="server-name"
-              type="text"
-              value={serverName()}
-              onInput={(e) => setServerName(e.currentTarget.value)}
-              placeholder="Media Box Lounge"
-              style={{
-                width: "100%",
-                padding: "9px 12px",
-                background: "var(--bg-base)",
-                border: "1px solid var(--border)",
-                "border-radius": "var(--radius-sm)",
-                color: "var(--text-primary)",
-                "font-size": "14px",
-              }}
-            />
-          </div>
-
-          <div style={{ "margin-bottom": "14px" }}>
-            <label
-              for="tmdb-key"
-              style={{
-                display: "block",
-                "font-size": "13px",
-                "font-weight": "600",
-                "margin-bottom": "6px",
-              }}
-            >
-              TMDB API Key (v3 Key or v4 Read Access Token)
-            </label>
-            <div style={{ display: "flex", gap: "8px" }}>
-              <input
-                id="tmdb-key"
-                type={showKey() ? "text" : "password"}
-                value={apiKey()}
-                onInput={(e) => setApiKey(e.currentTarget.value)}
-                placeholder="e.g. 3a7b8c... or v4 JWT token"
-                spellcheck={false}
-                autocomplete="off"
-                style={{
-                  flex: 1,
-                  padding: "9px 12px",
-                  background: "var(--bg-base)",
-                  border: "1px solid var(--border)",
-                  "border-radius": "var(--radius-sm)",
-                  color: "var(--text-primary)",
-                  "font-size": "14px",
-                  "font-family": "monospace",
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowKey(!showKey())}
-                title={showKey() ? "Hide API key" : "Show API key"}
-              >
-                {showKey() ? "Hide" : "Show"}
-              </Button>
-            </div>
-            <div style={{ "margin-top": "6px", "font-size": "12px", color: "var(--text-muted)" }}>
-              Need an API key? Get one for free at{" "}
-              <a
-                href="https://www.themoviedb.org/settings/api"
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: "var(--accent)", "text-decoration": "underline" }}
-              >
-                themoviedb.org/settings/api
-              </a>
-              .
-            </div>
-          </div>
-
-          <Show when={testResult()}>
-            <div
-              role="alert"
-              style={{
-                padding: "10px 14px",
-                "border-radius": "var(--radius-sm)",
-                "font-size": "13px",
-                "margin-bottom": "14px",
-                background: testResult()?.success
-                  ? "rgba(34, 197, 94, 0.1)"
-                  : "rgba(239, 68, 68, 0.1)",
-                color: testResult()?.success ? "var(--success)" : "var(--danger)",
-                border: `1px solid ${testResult()?.success ? "var(--success)" : "var(--danger)"}`,
-              }}
-            >
-              {testResult()?.success ? "✓ " : "✕ "}
-              {testResult()?.message}
-            </div>
           </Show>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCheckUpdate}
+            disabled={checkingUpdate()}
+          >
+            {checkingUpdate() ? "Checking..." : "Check for Updates"}
+          </Button>
+          <a
+            href="https://github.com/msorenss/mbl/releases"
+            target="_blank"
+            rel="noreferrer"
+            class="mbl-help"
+          >
+            GitHub ↗
+          </a>
+        </div>
+      </div>
 
-          <div style={{ display: "flex", gap: "10px", "align-items": "center" }}>
-            <Button type="submit" variant="primary" size="md" disabled={saving() || testing()}>
-              {saving() ? "Saving…" : "Save Settings"}
-            </Button>
+      <div style={{ "margin-top": "18px" }}>
+        <RestartServerControl onRestart={() => void refetchServerInfo()} />
+      </div>
+    </section>
+  );
+
+  const serverNameCard = () => (
+    <section class="mbl-card-section">
+      <h2>Server name</h2>
+      <form class="mbl-fields" onSubmit={handleSave}>
+        <div class="mbl-field mbl-field-narrow">
+          <label for="server-name">Server name</label>
+          <input
+            id="server-name"
+            type="text"
+            value={serverName()}
+            onInput={(e) => setServerName(e.currentTarget.value)}
+            placeholder="Media Box Lounge"
+          />
+          <span class="mbl-help">Shown to apps, TVs and linked servers that find MBL.</span>
+        </div>
+        <div class="mbl-actions">
+          <Button type="submit" variant="primary" size="md" disabled={saving()}>
+            {saving() ? "Saving…" : "Save settings"}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+
+  const metadataCard = () => (
+    <section class="mbl-card-section">
+      <div class="mbl-card-head">
+        <div>
+          <h2>Metadata from TMDB</h2>
+          <p>Titles, plots, artwork, cast and age ratings from The Movie Database.</p>
+        </div>
+        <span class="mbl-pill" data-tone={settings()?.tmdbConfigured ? "ok" : undefined}>
+          {settings()?.tmdbConfigured ? "● TMDB Configured" : "○ Local NFO only"}
+        </span>
+      </div>
+      <form class="mbl-fields" onSubmit={handleSave}>
+        <div class="mbl-field">
+          <label for="tmdb-key">TMDB API Key (v3 Key or v4 Read Access Token)</label>
+          <div class="mbl-inline">
+            <input
+              id="tmdb-key"
+              type={showKey() ? "text" : "password"}
+              value={apiKey()}
+              onInput={(e) => setApiKey(e.currentTarget.value)}
+              placeholder="e.g. 3a7b8c... or v4 JWT token"
+              spellcheck={false}
+              autocomplete="off"
+              style={{ "font-family": "var(--font-mono, monospace)" }}
+            />
             <Button
               type="button"
               variant="outline"
-              size="md"
-              disabled={saving() || testing() || !apiKey().trim()}
-              onClick={handleTest}
+              size="sm"
+              onClick={() => setShowKey(!showKey())}
+              title={showKey() ? "Hide API key" : "Show API key"}
             >
-              {testing() ? "Testing…" : "Test Connection"}
+              {showKey() ? "Hide" : "Show"}
             </Button>
-            <Show when={settings()?.tmdbConfigured}>
-              <Button
-                type="button"
-                variant="danger"
-                size="md"
-                disabled={saving() || testing()}
-                onClick={handleClearTmdb}
-              >
-                Remove Key
-              </Button>
-            </Show>
           </div>
-        </form>
-      </div>
-
-      {/* 1.5. HTTPS & TLS Certificates Section */}
-      <TlsSettings />
-      <WebhookSettings />
-      <AssistantSettings />
-      <RatingsSettings />
-      <EmailSettings />
-      <TraktSettings />
-      <OpenSubtitlesSettings />
-      <MaintenanceSettings />
-      <LinkedServersSettings />
-
-      {/* 2. Library Scanning & Automation Section */}
-      <div
-        style={{
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border)",
-          "border-radius": "var(--radius-lg)",
-          padding: "24px",
-          "margin-bottom": "24px",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            "align-items": "center",
-            "justify-content": "space-between",
-            "margin-bottom": "14px",
-          }}
-        >
-          <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
-            <span style={{ "font-size": "24px" }}>🔄</span>
-            <div>
-              <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-                {t("libraryScanningTitle")}
-              </h2>
-              <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
-                {t("libraryScanningDesc")}
-              </span>
-            </div>
-          </div>
+          <span class="mbl-help">
+            Need an API key? Get one for free at{" "}
+            <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
+              themoviedb.org/settings/api
+            </a>
+            .
+          </span>
         </div>
 
-        <p
-          style={{
-            "font-size": "13px",
-            color: "var(--text-secondary)",
-            "line-height": "1.6",
-            "margin-bottom": "16px",
-          }}
-        >
-          {t("autoScanOnChangeHelp")}
-        </p>
-
-        <form onSubmit={handleSave}>
-          <div style={{ "margin-bottom": "16px" }}>
-            <label
-              style={{
-                display: "flex",
-                "align-items": "flex-start",
-                gap: "10px",
-                cursor: "pointer",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={autoScanOnChange()}
-                onChange={(e) => setAutoScanOnChange(e.currentTarget.checked)}
-                style={{ width: "18px", height: "18px", "margin-top": "2px" }}
-              />
-              <div>
-                <span style={{ "font-size": "14px", "font-weight": "600", display: "block" }}>
-                  {t("autoScanOnChange")}
-                </span>
-                <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
-                  {t("autoScanOnChangeHelp")}
-                </span>
-              </div>
-            </label>
-          </div>
-
-          <div style={{ "margin-bottom": "16px" }}>
-            <label
-              style={{
-                display: "flex",
-                "align-items": "flex-start",
-                gap: "10px",
-                cursor: "pointer",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={autoFetchMissingMetadata()}
-                onChange={(e) => setAutoFetchMissingMetadata(e.currentTarget.checked)}
-                style={{ width: "18px", height: "18px", "margin-top": "2px" }}
-              />
-              <div>
-                <span style={{ "font-size": "14px", "font-weight": "600", display: "block" }}>
-                  {t("autoFetchMissingMetadata")}
-                </span>
-                <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
-                  {t("autoFetchMissingMetadataHelp")}
-                </span>
-              </div>
-            </label>
-          </div>
-
-          <div style={{ "margin-bottom": "20px", "max-width": "360px" }}>
-            <label
-              for="metadata-language"
-              style={{
-                display: "block",
-                "font-size": "13px",
-                "font-weight": "600",
-                "margin-bottom": "6px",
-              }}
-            >
-              Metadata language
-            </label>
+        <div class="mbl-fields-grid">
+          <div class="mbl-field">
+            <label for="metadata-language">Metadata language</label>
             <select
               id="metadata-language"
               value={metadataLanguage()}
               onChange={(e) => setMetadataLanguage(e.currentTarget.value)}
-              style={{ width: "100%" }}
             >
               <For each={metadataLanguageOptions(metadataLanguage(), locale())}>
                 {(option) => <option value={option.code}>{option.label}</option>}
               </For>
             </select>
-            <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
+            <span class="mbl-help">
               Titles, plots and episode names from TMDB in this language; text nobody translated
               comes in English. Press Refresh TMDB on a library to update it.
             </span>
           </div>
-
-          <div style={{ "margin-bottom": "20px", "max-width": "360px" }}>
-            <label
-              for="certification-country"
-              style={{
-                display: "block",
-                "font-size": "13px",
-                "font-weight": "600",
-                "margin-bottom": "6px",
-              }}
-            >
-              Age-rating country
-            </label>
+          <div class="mbl-field">
+            <label for="certification-country">Age-rating country</label>
             <select
               id="certification-country"
               value={certificationCountry()}
               onChange={(e) => setCertificationCountry(e.currentTarget.value)}
-              style={{ width: "100%" }}
             >
               <For each={certificationCountryOptions(certificationCountry(), locale())}>
                 {(option) => <option value={option.code}>{option.label}</option>}
               </For>
             </select>
-            <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
+            <span class="mbl-help">
               Titles get this country's age rating, otherwise the US one. Profiles with an age limit
               use it.
             </span>
           </div>
+        </div>
 
-          <div style={{ "margin-bottom": "20px", "max-width": "360px" }}>
-            <label
-              for="periodic-interval"
-              style={{
-                display: "block",
-                "font-size": "13px",
-                "font-weight": "600",
-                "margin-bottom": "6px",
-              }}
-            >
-              {t("periodicScanInterval")}
-            </label>
-            <select
-              id="periodic-interval"
-              value={periodicInterval()}
-              onChange={(e) => setPeriodicInterval(Number(e.currentTarget.value))}
-              style={{
-                width: "100%",
-                padding: "9px 12px",
-                background: "var(--bg-base)",
-                border: "1px solid var(--border)",
-                "border-radius": "var(--radius-sm)",
-                color: "var(--text-primary)",
-                "font-size": "14px",
-              }}
-            >
-              <option value="0">{t("periodicScanDisabled")}</option>
-              <option value="15">{t("periodicScan15m")}</option>
-              <option value="30">{t("periodicScan30m")}</option>
-              <option value="60">{t("periodicScan1h")}</option>
-              <option value="360">{t("periodicScan6h")}</option>
-              <option value="1440">{t("periodicScan24h")}</option>
-            </select>
+        <Show when={testResult()}>
+          <div class="mbl-result" data-tone={testResult()?.success ? "ok" : "error"} role="alert">
+            {testResult()?.success ? "✓ " : "✕ "}
+            {testResult()?.message}
           </div>
+        </Show>
 
-          <Button type="submit" variant="primary" size="md" disabled={saving()}>
-            {saving() ? "Saving…" : "Save Automation Settings"}
+        <div class="mbl-actions">
+          <Button type="submit" variant="primary" size="md" disabled={saving() || testing()}>
+            {saving() ? "Saving…" : "Save settings"}
           </Button>
-        </form>
-      </div>
-
-      {/* 3. Home Assistant & MQTT Automation Section */}
-      <div
-        style={{
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border)",
-          "border-radius": "var(--radius-lg)",
-          padding: "24px",
-          "margin-bottom": "24px",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            "align-items": "center",
-            "justify-content": "space-between",
-            "margin-bottom": "14px",
-          }}
-        >
-          <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
-            <span style={{ "font-size": "24px" }}>🏠</span>
-            <div>
-              <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-                Home Assistant & MQTT Automation
-              </h2>
-              <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
-                Auto-discovery of media player entities, live telemetry & incoming control commands
-              </span>
-            </div>
-          </div>
-
-          <label
-            style={{ display: "flex", "align-items": "center", gap: "8px", cursor: "pointer" }}
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            disabled={saving() || testing() || !apiKey().trim()}
+            onClick={handleTest}
           >
+            {testing() ? "Testing…" : "Test connection"}
+          </Button>
+          <Show when={settings()?.tmdbConfigured}>
+            <Button
+              type="button"
+              variant="danger"
+              size="md"
+              disabled={saving() || testing()}
+              onClick={handleClearTmdb}
+            >
+              Remove key
+            </Button>
+          </Show>
+        </div>
+      </form>
+    </section>
+  );
+
+  const scanningCard = () => (
+    <section class="mbl-card-section">
+      <div class="mbl-card-head">
+        <div>
+          <h2>{t("libraryScanningTitle")}</h2>
+          <p>{t("libraryScanningDesc")}</p>
+        </div>
+      </div>
+      <form class="mbl-fields" onSubmit={handleSave}>
+        <label class="mbl-check">
+          <input
+            type="checkbox"
+            class="mbl-switch"
+            checked={autoScanOnChange()}
+            onChange={(e) => setAutoScanOnChange(e.currentTarget.checked)}
+          />
+          <span>
+            <strong>{t("autoScanOnChange")}</strong>
+            <span class="mbl-help">{t("autoScanOnChangeHelp")}</span>
+          </span>
+        </label>
+        <label class="mbl-check">
+          <input
+            type="checkbox"
+            class="mbl-switch"
+            checked={autoFetchMissingMetadata()}
+            onChange={(e) => setAutoFetchMissingMetadata(e.currentTarget.checked)}
+          />
+          <span>
+            <strong>{t("autoFetchMissingMetadata")}</strong>
+            <span class="mbl-help">{t("autoFetchMissingMetadataHelp")}</span>
+          </span>
+        </label>
+        <div class="mbl-field mbl-field-narrow">
+          <label for="periodic-interval">{t("periodicScanInterval")}</label>
+          <select
+            id="periodic-interval"
+            value={periodicInterval()}
+            onChange={(e) => setPeriodicInterval(Number(e.currentTarget.value))}
+          >
+            <option value="0">{t("periodicScanDisabled")}</option>
+            <option value="15">{t("periodicScan15m")}</option>
+            <option value="30">{t("periodicScan30m")}</option>
+            <option value="60">{t("periodicScan1h")}</option>
+            <option value="360">{t("periodicScan6h")}</option>
+            <option value="1440">{t("periodicScan24h")}</option>
+          </select>
+        </div>
+        <div class="mbl-actions">
+          <Button type="submit" variant="primary" size="md" disabled={saving()}>
+            {saving() ? "Saving…" : "Save automation settings"}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+
+  const mqttCard = () => (
+    <section class="mbl-card-section">
+      <div class="mbl-card-head">
+        <div>
+          <h2>Home Assistant & MQTT Automation</h2>
+          <p>Auto-discovery of media player entities, live telemetry & incoming control commands</p>
+        </div>
+        <label class="mbl-check" style={{ "align-items": "center" }}>
+          <input
+            type="checkbox"
+            class="mbl-switch"
+            checked={mqttEnabled()}
+            onChange={(e) => setMqttEnabled(e.currentTarget.checked)}
+          />
+          <strong>{mqttEnabled() ? "Enabled" : "Disabled"}</strong>
+        </label>
+      </div>
+      <p>
+        Connect Media Box Lounge to your Home Assistant instance via MQTT Discovery. Home Assistant
+        automatically discovers all active players as <code>media_player</code> entities, receives
+        real-time telemetry (playing state, title, series/episode, position, duration, volume), and
+        can send playback commands (<code>PLAY</code>, <code>PAUSE</code>, <code>STOP</code>,{" "}
+        <code>SEEK &lt;seconds&gt;</code>, <code>VOLUME &lt;0-100&gt;</code>).
+      </p>
+      <form class="mbl-fields" onSubmit={handleSave}>
+        <div class="mbl-fields-grid">
+          <div class="mbl-field">
+            <label for="mqtt-broker">Broker URL</label>
             <input
-              type="checkbox"
-              checked={mqttEnabled()}
-              onChange={(e) => setMqttEnabled(e.currentTarget.checked)}
-              style={{ width: "18px", height: "18px" }}
+              id="mqtt-broker"
+              type="text"
+              value={mqttBrokerUrl()}
+              onInput={(e) => setMqttBrokerUrl(e.currentTarget.value)}
+              placeholder="mqtt://192.168.1.50:1883"
+              disabled={!mqttEnabled()}
+              style={{ "font-family": "var(--font-mono, monospace)" }}
             />
-            <span style={{ "font-size": "13px", "font-weight": "600" }}>
-              {mqttEnabled() ? "Enabled" : "Disabled"}
-            </span>
-          </label>
-        </div>
-
-        <p
-          style={{
-            "font-size": "13px",
-            color: "var(--text-secondary)",
-            "line-height": "1.6",
-            "margin-bottom": "16px",
-          }}
-        >
-          Connect Media Box Lounge to your Home Assistant instance via MQTT Discovery. Home
-          Assistant automatically discovers all active players as <code>media_player</code>{" "}
-          entities, receives real-time telemetry (playing state, title, series/episode, position,
-          duration, volume), and can send playback commands (<code>PLAY</code>, <code>PAUSE</code>,{" "}
-          <code>STOP</code>, <code>SEEK &lt;seconds&gt;</code>, <code>VOLUME &lt;0-100&gt;</code>).
-        </p>
-
-        <form onSubmit={handleSave}>
-          <div
-            style={{
-              display: "grid",
-              "grid-template-columns": "repeat(auto-fit, minmax(240px, 1fr))",
-              gap: "14px",
-              "margin-bottom": "16px",
-            }}
-          >
-            <div>
-              <label
-                for="mqtt-broker"
-                style={{
-                  display: "block",
-                  "font-size": "13px",
-                  "font-weight": "600",
-                  "margin-bottom": "6px",
-                }}
-              >
-                Broker URL
-              </label>
+          </div>
+          <div class="mbl-field">
+            <label for="mqtt-prefix">Topic prefix</label>
+            <input
+              id="mqtt-prefix"
+              type="text"
+              value={mqttTopicPrefix()}
+              onInput={(e) => setMqttTopicPrefix(e.currentTarget.value)}
+              placeholder="mbl/media_lounge_box"
+              disabled={!mqttEnabled()}
+              style={{ "font-family": "var(--font-mono, monospace)" }}
+            />
+          </div>
+          <div class="mbl-field">
+            <label for="mqtt-user">Username (optional)</label>
+            <input
+              id="mqtt-user"
+              type="text"
+              value={mqttUsername()}
+              onInput={(e) => setMqttUsername(e.currentTarget.value)}
+              placeholder="homeassistant"
+              disabled={!mqttEnabled()}
+            />
+          </div>
+          <div class="mbl-field">
+            <label for="mqtt-pass">Password (optional)</label>
+            <div class="mbl-inline">
               <input
-                id="mqtt-broker"
-                type="text"
-                value={mqttBrokerUrl()}
-                onInput={(e) => setMqttBrokerUrl(e.currentTarget.value)}
-                placeholder="mqtt://192.168.1.50:1883"
+                id="mqtt-pass"
+                type={showMqttPassword() ? "text" : "password"}
+                value={mqttPassword()}
+                onInput={(e) => setMqttPassword(e.currentTarget.value)}
+                placeholder="••••••••"
                 disabled={!mqttEnabled()}
-                style={{
-                  width: "100%",
-                  padding: "9px 12px",
-                  background: "var(--bg-base)",
-                  border: "1px solid var(--border)",
-                  "border-radius": "var(--radius-sm)",
-                  color: "var(--text-primary)",
-                  "font-size": "13px",
-                  "font-family": "monospace",
-                }}
               />
-            </div>
-
-            <div>
-              <label
-                for="mqtt-prefix"
-                style={{
-                  display: "block",
-                  "font-size": "13px",
-                  "font-weight": "600",
-                  "margin-bottom": "6px",
-                }}
-              >
-                Topic Prefix
-              </label>
-              <input
-                id="mqtt-prefix"
-                type="text"
-                value={mqttTopicPrefix()}
-                onInput={(e) => setMqttTopicPrefix(e.currentTarget.value)}
-                placeholder="mbl/media_lounge_box"
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowMqttPassword(!showMqttPassword())}
                 disabled={!mqttEnabled()}
-                style={{
-                  width: "100%",
-                  padding: "9px 12px",
-                  background: "var(--bg-base)",
-                  border: "1px solid var(--border)",
-                  "border-radius": "var(--radius-sm)",
-                  color: "var(--text-primary)",
-                  "font-size": "13px",
-                  "font-family": "monospace",
-                }}
-              />
-            </div>
-
-            <div>
-              <label
-                for="mqtt-user"
-                style={{
-                  display: "block",
-                  "font-size": "13px",
-                  "font-weight": "600",
-                  "margin-bottom": "6px",
-                }}
               >
-                Username (optional)
-              </label>
-              <input
-                id="mqtt-user"
-                type="text"
-                value={mqttUsername()}
-                onInput={(e) => setMqttUsername(e.currentTarget.value)}
-                placeholder="homeassistant"
-                disabled={!mqttEnabled()}
-                style={{
-                  width: "100%",
-                  padding: "9px 12px",
-                  background: "var(--bg-base)",
-                  border: "1px solid var(--border)",
-                  "border-radius": "var(--radius-sm)",
-                  color: "var(--text-primary)",
-                  "font-size": "13px",
-                }}
-              />
-            </div>
-
-            <div>
-              <label
-                for="mqtt-pass"
-                style={{
-                  display: "block",
-                  "font-size": "13px",
-                  "font-weight": "600",
-                  "margin-bottom": "6px",
-                }}
-              >
-                Password (optional)
-              </label>
-              <div style={{ display: "flex", gap: "6px" }}>
-                <input
-                  id="mqtt-pass"
-                  type={showMqttPassword() ? "text" : "password"}
-                  value={mqttPassword()}
-                  onInput={(e) => setMqttPassword(e.currentTarget.value)}
-                  placeholder="••••••••"
-                  disabled={!mqttEnabled()}
-                  style={{
-                    flex: 1,
-                    padding: "9px 12px",
-                    background: "var(--bg-base)",
-                    border: "1px solid var(--border)",
-                    "border-radius": "var(--radius-sm)",
-                    color: "var(--text-primary)",
-                    "font-size": "13px",
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowMqttPassword(!showMqttPassword())}
-                  disabled={!mqttEnabled()}
-                >
-                  {showMqttPassword() ? "Hide" : "Show"}
-                </Button>
-              </div>
+                {showMqttPassword() ? "Hide" : "Show"}
+              </Button>
             </div>
           </div>
-
+        </div>
+        <div class="mbl-actions">
           <Button type="submit" variant="primary" size="md" disabled={saving()}>
-            {saving() ? "Saving…" : "Save MQTT Settings"}
+            {saving() ? "Saving…" : "Save MQTT settings"}
           </Button>
-        </form>
-      </div>
-
-      {/* 3. DLNA media server */}
-      <DlnaSettings />
-
-      {/* 4. AI & MCP Integrations Card */}
-      <div
-        style={{
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border)",
-          "border-radius": "var(--radius-lg)",
-          padding: "24px",
-          "margin-bottom": "24px",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            "align-items": "center",
-            "justify-content": "space-between",
-            "margin-bottom": "14px",
-          }}
-        >
-          <div style={{ display: "flex", "align-items": "center", gap: "10px" }}>
-            <span style={{ "font-size": "24px" }}>🤖</span>
-            <div>
-              <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-                AI Agents & MCP Protocols
-              </h2>
-              <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
-                Google Antigravity, Hermes Agent (Co-watching Companion), OpenClaw & Token Wizard
-              </span>
-            </div>
-          </div>
-
-          <a
-            href="/admin/agents"
-            style={{
-              padding: "6px 14px",
-              background: "var(--accent)",
-              color: "#fff",
-              "border-radius": "var(--radius-sm)",
-              "font-size": "13px",
-              "font-weight": "600",
-              "text-decoration": "none",
-            }}
-          >
-            Manage AI Agents →
-          </a>
         </div>
+      </form>
+    </section>
+  );
 
-        <p
-          style={{
-            "font-size": "13px",
-            color: "var(--text-secondary)",
-            "line-height": "1.6",
-            margin: 0,
-          }}
-        >
-          MBL implements 78 scoped Model Context Protocol (MCP) tools. You can connect{" "}
-          <strong>Google Antigravity</strong>, pair <strong>Hermes Agent</strong> for real-time
-          co-watching dialogue cues and commentary, or configure <strong>OpenClaw</strong> with
-          scoped Personal Access Tokens. Use the AI Agents panel to create tokens and copy one-click
-          client snippets.
-        </p>
-      </div>
-
-      {/* 5. Diagnostics Section Card */}
-      <div
-        style={{
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border)",
-          "border-radius": "var(--radius-lg)",
-          padding: "24px",
-        }}
-      >
-        <div
-          style={{ display: "flex", "align-items": "center", gap: "10px", "margin-bottom": "14px" }}
-        >
-          <span style={{ "font-size": "24px" }}>📡</span>
-          <div>
-            <h2 style={{ margin: 0, "font-size": "18px", "font-weight": "700" }}>
-              Cast & Stream Diagnostics
-            </h2>
-            <span style={{ "font-size": "12px", color: "var(--text-secondary)" }}>
-              Inspect live receiver handshakes, telemetry and connection logs
+  const links = (
+    items: { href: string; icon: AppIconName; title: string; text: string }[],
+  ): JSX.Element => (
+    <div class="mbl-link-cards">
+      <For each={items}>
+        {(item) => (
+          <A class="mbl-link-card" href={item.href}>
+            <AppIcon name={item.icon} size={20} />
+            <span>
+              <strong>{t(item.title)}</strong>
+              <small>{t(item.text)}</small>
             </span>
-          </div>
-        </div>
-        <p style={{ "font-size": "13px", color: "var(--text-secondary)", "margin-bottom": "14px" }}>
-          Use the log below to inspect Chromecast sender/receiver events and server playback
-          exchanges.
-        </p>
-        <CastReceiverSettings />
-        <CastDiagnostics />
-      </div>
+          </A>
+        )}
+      </For>
     </div>
+  );
+
+  return (
+    <SettingsSections
+      title={t("serverSettings")}
+      intro={t("Everything the server does for all users, in groups.")}
+      label={t("Settings groups")}
+      sections={[
+        {
+          id: "general",
+          label: "General",
+          icon: "settings",
+          description: "The server itself: name, version, updates and database care.",
+          content: () => (
+            <>
+              {failedToLoad()}
+              {aboutServer()}
+              {serverNameCard()}
+              <MaintenanceSettings />
+            </>
+          ),
+        },
+        {
+          id: "metadata",
+          label: "Libraries & metadata",
+          icon: "libraries",
+          description: "Where titles, artwork, ratings and subtitles come from, and when to scan.",
+          content: () => (
+            <>
+              {failedToLoad()}
+              {metadataCard()}
+              {scanningCard()}
+              <RatingsSettings />
+              <OpenSubtitlesSettings />
+            </>
+          ),
+        },
+        {
+          id: "accounts",
+          label: "Users & sign-in",
+          icon: "users",
+          description: "Email for password resets and sign-in codes, and the Trakt app for users.",
+          content: () => (
+            <>
+              {links([
+                {
+                  href: "/admin/users",
+                  icon: "users",
+                  title: "Users",
+                  text: "Accounts, profiles, invitations and library access",
+                },
+              ])}
+              <EmailSettings />
+              <TraktSettings />
+            </>
+          ),
+        },
+        {
+          id: "integrations",
+          label: "Integrations",
+          icon: "plugins",
+          description: "Home Assistant, webhooks and the download services that fetch requests.",
+          content: () => (
+            <>
+              {links([
+                {
+                  href: "/admin/plugins",
+                  icon: "plugins",
+                  title: "Plugins",
+                  text: "Install, update and configure plugins",
+                },
+                {
+                  href: "/admin/ai",
+                  icon: "ai-agents",
+                  title: "AI",
+                  text: "The assistant, agents, engines, models and voices",
+                },
+              ])}
+              {failedToLoad()}
+              {mqttCard()}
+              <WebhookSettings />
+              <ArrSettings />
+              <StorageCheck />
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

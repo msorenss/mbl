@@ -7,6 +7,7 @@ import { LibraryFolderPicker } from "../components/LibraryFolderPicker";
 import { LibraryScanControl } from "../components/LibraryScanControl";
 import { PosterCard } from "../components/PosterCard";
 import { Dialog } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
@@ -128,12 +129,12 @@ export function Libraries() {
   const handleCreateLibrary = async (e: Event) => {
     e.preventDefault();
     if (!newLibName().trim()) {
-      showToast({ title: "Validation Error", message: "Library name is required", type: "danger" });
+      showToast({ title: "Validation error", message: "Library name is required", type: "danger" });
       return;
     }
     if (selectedPaths().length === 0) {
       showToast({
-        title: "Validation Error",
+        title: "Check the form",
         message: "Select at least one folder path",
         type: "danger",
       });
@@ -156,7 +157,7 @@ export function Libraries() {
 
       if (data && !error) {
         showToast({
-          title: editingId() === null ? "Library Created" : "Library Updated",
+          title: editingId() === null ? "Library created" : "Library updated",
           message: `Library '${data.name}' saved`,
           type: "success",
         });
@@ -226,13 +227,13 @@ export function Libraries() {
       });
       if (data && !error) {
         showToast({
-          title: "Metadata Refresh Queued",
+          title: "Metadata refresh queued",
           message: `Refreshing TMDB metadata for ${lib.name} (Job #${data.jobId})`,
           type: "success",
         });
       } else {
         showToast({
-          title: "Refresh Failed",
+          title: "Refresh failed",
           message: apiErrorMessage(error, "Failed to trigger metadata refresh"),
           type: "danger",
         });
@@ -260,9 +261,7 @@ export function Libraries() {
         }}
       >
         <div>
-          <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "800" }}>
-            {t("libraries")}
-          </h1>
+          <h1 style={{ margin: "0 0 6px" }}>{t("libraries")}</h1>
           <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
             {t("librariesSubtitle")}
           </p>
@@ -275,7 +274,7 @@ export function Libraries() {
             style={{
               padding: "10px 18px",
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--accent-on)",
               border: "none",
               "border-radius": "var(--radius-sm)",
               "font-weight": "600",
@@ -304,7 +303,6 @@ export function Libraries() {
           }}
         >
           <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
-            <span>💡</span>
             <span>
               <strong>Metadata Provider:</strong> TMDB API key is not configured. Media will match
               local NFO files and embedded tags only.
@@ -326,10 +324,7 @@ export function Libraries() {
       </Show>
 
       {/* Libraries Grid */}
-      <Show
-        when={!loading()}
-        fallback={<div style={{ color: "var(--text-muted)" }}>Loading libraries...</div>}
-      >
+      <Show when={!loading()} fallback={<EmptyState loading title="Loading libraries…" />}>
         <Show
           when={libraries().length > 0}
           fallback={
@@ -418,9 +413,9 @@ export function Libraries() {
                         gap: "6px",
                       }}
                     >
-                      <Show when={lib.lastScannedAt} fallback={<span>⏳ {t("neverScanned")}</span>}>
+                      <Show when={lib.lastScannedAt} fallback={<span>{t("neverScanned")}</span>}>
                         <span>
-                          🕒 {t("lastScanned")}: {formatRelativeTime(lib.lastScannedAt!)}
+                          {t("lastScanned")}: {formatRelativeTime(lib.lastScannedAt!)}
                         </span>
                       </Show>
                     </div>
@@ -469,7 +464,7 @@ export function Libraries() {
                             cursor: "pointer",
                           }}
                         >
-                          ✨ Refresh TMDB
+                          Refresh TMDB
                         </button>
                         <button
                           type="button"
@@ -525,7 +520,7 @@ export function Libraries() {
           onOpenChange={(open) => {
             if (!isCreating()) setShowAddModal(open);
           }}
-          title={editingId() === null ? "Add New Library" : "Edit Library"}
+          title={editingId() === null ? "Add new library" : "Edit library"}
           description="Select readable media folders on the server. Existing library roots cannot overlap."
         >
           <form
@@ -542,7 +537,7 @@ export function Libraries() {
                   "font-weight": "600",
                 }}
               >
-                Library Name
+                Library name
               </label>
               <input
                 id="lib-name"
@@ -572,7 +567,7 @@ export function Libraries() {
                   "font-weight": "600",
                 }}
               >
-                Content Type
+                Content type
               </label>
               <select
                 id="lib-kind"
@@ -678,14 +673,14 @@ export function Libraries() {
                 style={{
                   padding: "9px 18px",
                   background: "var(--accent)",
-                  color: "#fff",
+                  color: "var(--accent-on)",
                   border: "none",
                   "border-radius": "var(--radius-sm)",
                   "font-weight": "600",
                   cursor: isCreating() ? "not-allowed" : "pointer",
                 }}
               >
-                {isCreating() ? "Saving..." : "Save Library"}
+                {isCreating() ? "Saving..." : "Save library"}
               </button>
             </div>
           </form>

@@ -4,8 +4,6 @@ import { guideWindow } from "../api/liveTvTime";
 import type { components } from "../api/schema";
 import ChannelEditor from "../components/ChannelEditor";
 import LiveStreamPlayer from "../components/LiveStreamPlayer";
-import { OnlineSearch } from "../components/OnlineSearch";
-import { PluginFeedBrowser } from "../components/PluginFeedBrowser";
 import { rulesJson, type SmartRules, SmartRulesEditor } from "../components/SmartRulesEditor";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -24,17 +22,15 @@ type Recording = components["schemas"]["Recording"];
 type RecordingRule = components["schemas"]["RecordingRule"];
 type VirtualChannel = components["schemas"]["VirtualChannel"];
 type VirtualPlayhead = components["schemas"]["VirtualPlayhead"];
-type PluginManifest = components["schemas"]["PluginManifest"];
 
-export function LiveTv() {
+export function LiveTv(props: { admin?: boolean } = {}) {
   const { t } = useI18n();
   const { showToast } = useToast();
   const { playItem, playQueue } = usePlayer();
   const { user } = useAuth();
 
-  const [activeTab, setActiveTab] = createSignal<"guide" | "tuners" | "recordings" | "virtual">(
-    "guide",
-  );
+  type LiveTab = "guide" | "channels" | "tuners" | "recordings" | "virtual";
+  const [activeTab, setActiveTab] = createSignal<LiveTab>(props.admin ? "tuners" : "guide");
   const [liveStream, setLiveStream] = createSignal<components["schemas"]["LiveStreamInfo"] | null>(
     null,
   );
@@ -217,10 +213,6 @@ export function LiveTv() {
   const [newVcMode, setNewVcMode] = createSignal<"linear_loop" | "shuffle">("linear_loop");
   const [newVcRules, setNewVcRules] = createSignal<SmartRules>({});
 
-  const [plugins, setPlugins] = createSignal<PluginManifest[]>([]);
-  const [pluginModalOpen, setPluginModalOpen] = createSignal(false);
-  const [selectedPlugin, setSelectedPlugin] = createSignal<PluginManifest | null>(null);
-
   // ---------------------------------------------------------------------------
   // Fetch Functions
   // ---------------------------------------------------------------------------
@@ -287,12 +279,9 @@ export function LiveTv() {
     }
   };
 
-  const loadVirtualAndPlugins = async () => {
+  const loadVirtualChannels = async () => {
     try {
-      const [vcRes, plugRes] = await Promise.all([
-        client.GET("/api/v1/livetv/virtual-channels"),
-        client.GET("/api/v1/plugins"),
-      ]);
+      const vcRes = await client.GET("/api/v1/livetv/virtual-channels");
       if (vcRes.data) {
         setVirtualChannels(vcRes.data);
         // Load playheads for each virtual channel
@@ -311,11 +300,10 @@ export function LiveTv() {
         }
         setPlayheads(playheadMap);
       }
-      if (plugRes.data) setPlugins(plugRes.data);
     } catch {
       showToast({
         title: "Error",
-        message: "Failed to load virtual channels & plugins",
+        message: "Failed to load virtual channels",
         type: "error",
       });
     }
@@ -325,7 +313,7 @@ export function LiveTv() {
     loadEpg();
     loadTuners();
     loadRecordings();
-    loadVirtualAndPlugins();
+    loadVirtualChannels();
   });
   const recordingsTimer = window.setInterval(() => {
     if (activeTab() === "recordings") void loadRecordings();
@@ -363,7 +351,7 @@ export function LiveTv() {
       });
       if (res.data) setSearchResults(res.data);
     } catch {
-      showToast({ title: "Search Error", message: "Failed to search guide", type: "error" });
+      showToast({ title: "Search error", message: "Failed to search guide", type: "error" });
     }
   };
 
@@ -420,7 +408,7 @@ export function LiveTv() {
       });
       if (result.error) throw new Error("Request failed");
       showToast({
-        title: "Series Rule Created",
+        title: "Series rule created",
         message: `Rule created for "${program.title}"`,
         type: "success",
       });
@@ -483,7 +471,7 @@ export function LiveTv() {
       const res = await client.POST("/api/v1/livetv/tuners/discover");
       const count = Array.isArray(res.data) ? res.data.length : 0;
       showToast({
-        title: "Discovery Complete",
+        title: "Discovery complete",
         message: `Discovered ${count} HDHomeRun tuner(s)`,
         type: "info",
       });
@@ -507,7 +495,7 @@ export function LiveTv() {
         body: { name: m3uName().trim(), content: m3uContent().trim() },
       });
       showToast({
-        title: "M3U Imported",
+        title: "M3U imported",
         message: `Successfully configured tuner "${res.data?.name ?? m3uName()}"`,
         type: "success",
       });
@@ -517,7 +505,7 @@ export function LiveTv() {
       loadTuners();
       loadEpg();
     } catch {
-      showToast({ title: "Import Error", message: "Failed to parse M3U playlist", type: "error" });
+      showToast({ title: "Import error", message: "Failed to parse M3U playlist", type: "error" });
     }
   };
 
@@ -539,7 +527,7 @@ export function LiveTv() {
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       const data = await res.json();
       showToast({
-        title: "XMLTV Imported",
+        title: "XMLTV imported",
         message: `Imported ${data?.count ?? 0} programmes`,
         type: "success",
       });
@@ -547,7 +535,7 @@ export function LiveTv() {
       setXmltvContent("");
       loadEpg();
     } catch {
-      showToast({ title: "Import Error", message: "Failed to parse XMLTV guide", type: "error" });
+      showToast({ title: "Import error", message: "Failed to parse XMLTV guide", type: "error" });
     }
   };
 
@@ -558,7 +546,7 @@ export function LiveTv() {
         params: { path: { id } },
       });
       if (result.error) throw new Error("Request failed");
-      showToast({ title: "Tuner Deleted", message: `Tuner #${id} removed`, type: "success" });
+      showToast({ title: "Tuner deleted", message: `Tuner #${id} removed`, type: "success" });
       loadTuners();
       loadEpg();
     } catch {
@@ -736,7 +724,7 @@ export function LiveTv() {
         params: { path: { id } },
       });
       if (result.error) throw new Error("Request failed");
-      showToast({ title: "Rule Deleted", message: `Series rule #${id} removed`, type: "info" });
+      showToast({ title: "Rule deleted", message: `Series rule #${id} removed`, type: "info" });
       loadRecordings();
     } catch {
       showToast({ title: "Error", message: "Failed to delete series rule", type: "error" });
@@ -771,7 +759,7 @@ export function LiveTv() {
       });
       if (result.error) throw new Error(liveMessage(result.error, "Could not create series rule"));
       showToast({
-        title: "Rule Created",
+        title: "Rule created",
         message: `Created rule for "${newRuleTitle()}"`,
         type: "success",
       });
@@ -829,7 +817,7 @@ export function LiveTv() {
       setCreateVcModalOpen(false);
       setNewVcName("");
       setNewVcRules({});
-      loadVirtualAndPlugins();
+      loadVirtualChannels();
     } catch {
       showToast({ title: "Error", message: "Failed to create virtual channel", type: "error" });
     }
@@ -847,7 +835,7 @@ export function LiveTv() {
         message: `${result.data?.items.length ?? 0} titles on the channel`,
         type: "success",
       });
-      loadVirtualAndPlugins();
+      loadVirtualChannels();
     } catch {
       showToast({ title: "Error", message: "Failed to refresh the channel", type: "error" });
     }
@@ -901,33 +889,10 @@ export function LiveTv() {
       });
       if (result.error) throw new Error("Request failed");
       showToast({ title: "Deleted", message: `Virtual channel #${id} removed`, type: "info" });
-      loadVirtualAndPlugins();
+      loadVirtualChannels();
     } catch {
       showToast({ title: "Error", message: "Failed to delete virtual channel", type: "error" });
     }
-  };
-
-  const handleTogglePlugin = async (manifest: PluginManifest, currentlyEnabled: boolean) => {
-    try {
-      const result = await client.PATCH("/api/v1/plugins/{id}", {
-        params: { path: { id: manifest.id } },
-        body: { enabled: !currentlyEnabled, settings: {} },
-      });
-      if (result.error) throw new Error("Request failed");
-      showToast({
-        title: "Plugin Updated",
-        message: `${manifest.name} is now ${!currentlyEnabled ? "enabled" : "disabled"}`,
-        type: "success",
-      });
-      loadVirtualAndPlugins();
-    } catch {
-      showToast({ title: "Error", message: "Failed to update plugin status", type: "error" });
-    }
-  };
-
-  const handleOpenPluginFeeds = (manifest: PluginManifest) => {
-    setSelectedPlugin(manifest);
-    setPluginModalOpen(true);
   };
 
   // ---------------------------------------------------------------------------
@@ -987,24 +952,38 @@ export function LiveTv() {
         }}
       >
         <div>
-          <h1 style={{ margin: "0 0 4px 0", "font-size": "26px", "font-weight": "800" }}>
-            📺 Live TV & Channels
-          </h1>
+          <h1 style={{ margin: "0 0 4px 0" }}>{props.admin ? t("Live TV & DVR") : t("liveTv")}</h1>
           <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
-            Watch broadcast television, manage DVR recordings, and stream online media plugins.
-            Age-limited profiles record only the guide programme window, without extra padding.
+            {props.admin
+              ? t(
+                  "Tuners, IPTV playlists, programme guides and virtual channels. Viewers watch and record on the Live TV page.",
+                )
+              : t(
+                  "Watch broadcast television and record programmes. Age-limited profiles record only the guide programme window, without extra padding.",
+                )}
           </p>
+          <Show when={!props.admin && user()?.isAdmin}>
+            <a href="/admin/livetv" style={{ "font-size": "13px" }}>
+              {t("Set up tuners and channels")}
+            </a>
+          </Show>
         </div>
 
         <SegmentedControl
           value={activeTab()}
-          onChange={(tab) => setActiveTab(tab as "guide" | "tuners" | "recordings" | "virtual")}
-          options={[
-            { value: "guide", label: "EPG TV Guide" },
-            { value: "tuners", label: "Tuners & Sources" },
-            { value: "recordings", label: "DVR Recordings" },
-            { value: "virtual", label: "Virtual & Plugins" },
-          ]}
+          onChange={(tab) => setActiveTab(tab as LiveTab)}
+          options={
+            props.admin
+              ? [
+                  { value: "tuners", label: t("Tuners & sources") },
+                  { value: "virtual", label: t("Virtual channels") },
+                ]
+              : [
+                  { value: "guide", label: t("TV guide") },
+                  { value: "channels", label: t("Channels") },
+                  { value: "recordings", label: t("Recordings") },
+                ]
+          }
         />
       </div>
 
@@ -1055,7 +1034,8 @@ export function LiveTv() {
             >
               <input
                 type="text"
-                placeholder="Search TV Guide..."
+                placeholder="Search the TV guide…"
+                aria-label={t("Search the TV guide")}
                 value={searchQuery()}
                 onInput={(e) => setSearchQuery(e.currentTarget.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleSearchGuide()}
@@ -1217,7 +1197,7 @@ export function LiveTv() {
                 >
                   {loading()
                     ? "Loading TV guide..."
-                    : "No channels found. Add an M3U playlist or discover HDHomeRun tuners in the Tuners tab."}
+                    : "No channels found. An administrator adds tuners and playlists under Administration → Live TV & DVR."}
                 </div>
               }
             >
@@ -1373,174 +1353,160 @@ export function LiveTv() {
       {/* =======================================================================
           TAB 2: TUNERS & SOURCES
           ======================================================================= */}
-      <Show when={activeTab() === "tuners"}>
+      <Show when={activeTab() === "tuners" || activeTab() === "channels"}>
         <div style={{ display: "flex", "flex-direction": "column", gap: "24px" }}>
-          {/* Action Header */}
-          <div
-            style={{
-              display: "flex",
-              "flex-wrap": "wrap",
-              "align-items": "center",
-              "justify-content": "space-between",
-              gap: "12px",
-            }}
-          >
-            <div>
-              <h2 style={{ margin: "0 0 4px 0", "font-size": "18px", "font-weight": "700" }}>
-                Connected Tuners & Hardware
-              </h2>
-              <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
-                Discover physical network tuners (HDHomeRun UDP 65001) or import M3U IPTV streams.
-              </p>
-            </div>
-            <Show when={user()?.isAdmin}>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <Button variant="secondary" onClick={handleDiscoverTuners}>
-                  🔍 Discover HDHomeRun
-                </Button>
-                <Button variant="secondary" onClick={() => setXmltvModalOpen(true)}>
-                  📄 Import XMLTV
-                </Button>
-                <Button variant="primary" onClick={() => setM3uModalOpen(true)}>
-                  ➕ Add M3U Tuner
-                </Button>
-              </div>
-            </Show>
-          </div>
-
-          {/* Tuner Cards Grid */}
-          <Show
-            when={tuners().length > 0}
-            fallback={
-              <div
-                style={{
-                  padding: "40px",
-                  "text-align": "center",
-                  background: "var(--bg-surface)",
-                  "border-radius": "var(--radius-md)",
-                  border: "1px dashed var(--border)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                {user()?.isAdmin
-                  ? 'No TV tuners configured yet. Click "Discover HDHomeRun" or "Add M3U Tuner" above.'
-                  : "No TV tuners configured. Ask your administrator to add a source."}
-              </div>
-            }
-          >
+          <Show when={activeTab() === "tuners"}>
+            {/* Action Header */}
             <div
               style={{
-                display: "grid",
-                "grid-template-columns": "repeat(auto-fill, minmax(320px, 1fr))",
-                gap: "16px",
+                display: "flex",
+                "flex-wrap": "wrap",
+                "align-items": "center",
+                "justify-content": "space-between",
+                gap: "12px",
               }}
             >
-              <For each={tuners()}>
-                {(tuner) => (
-                  <div
-                    style={{
-                      background: "var(--bg-surface)",
-                      padding: "16px",
-                      "border-radius": "var(--radius-md)",
-                      border: "1px solid var(--border)",
-                      display: "flex",
-                      "flex-direction": "column",
-                      "justify-content": "space-between",
-                      gap: "12px",
-                    }}
-                  >
-                    <div>
-                      <div
-                        style={{
-                          display: "flex",
-                          "align-items": "center",
-                          "justify-content": "space-between",
-                          "margin-bottom": "8px",
-                        }}
-                      >
-                        <span style={{ "font-weight": "700", "font-size": "16px" }}>
-                          {tuner.name}
-                        </span>
-                        <Badge variant={tuner.status === "online" ? "success" : "default"}>
-                          {tuner.status}
-                        </Badge>
-                      </div>
-                      <div
-                        style={{
-                          "font-size": "12px",
-                          color: "var(--text-secondary)",
-                          "word-break": "break-all",
-                        }}
-                      >
-                        <strong>Type:</strong> {tuner.kind.toUpperCase()} • <strong>Tuners:</strong>{" "}
-                        {tuner.tunerCount}
-                      </div>
-                      <div
-                        style={{
-                          "font-size": "12px",
-                          color: "var(--text-muted)",
-                          "margin-top": "4px",
-                          "word-break": "break-all",
-                        }}
-                      >
-                        {tuner.url}
-                      </div>
-                    </div>
-
-                    <Show when={user()?.isAdmin}>
-                      <div style={{ display: "flex", "justify-content": "flex-end" }}>
-                        <Button variant="danger" onClick={() => handleDeleteTuner(tuner.id)}>
-                          Delete
-                        </Button>
-                      </div>
-                    </Show>
-                  </div>
-                )}
-              </For>
+              <div>
+                <h2 style={{ margin: "0 0 4px 0", "font-size": "18px", "font-weight": "700" }}>
+                  Connected tuners & hardware
+                </h2>
+                <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
+                  Discover physical network tuners (HDHomeRun UDP 65001) or import M3U IPTV streams.
+                </p>
+              </div>
+              <Show when={user()?.isAdmin}>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <Button variant="secondary" onClick={handleDiscoverTuners}>
+                    Discover HDHomeRun
+                  </Button>
+                  <Button variant="secondary" onClick={() => setXmltvModalOpen(true)}>
+                    Import XMLTV
+                  </Button>
+                  <Button variant="primary" onClick={() => setM3uModalOpen(true)}>
+                    Add M3U tuner
+                  </Button>
+                </div>
+              </Show>
             </div>
-          </Show>
 
+            {/* Tuner Cards Grid */}
+            <Show
+              when={tuners().length > 0}
+              fallback={
+                <div
+                  style={{
+                    padding: "40px",
+                    "text-align": "center",
+                    background: "var(--bg-surface)",
+                    "border-radius": "var(--radius-md)",
+                    border: "1px dashed var(--border)",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  {user()?.isAdmin
+                    ? 'No TV tuners configured yet. Click "Discover HDHomeRun" or "Add M3U Tuner" above.'
+                    : "No TV tuners configured. Ask your administrator to add a source."}
+                </div>
+              }
+            >
+              <div
+                style={{
+                  display: "grid",
+                  "grid-template-columns": "repeat(auto-fill, minmax(320px, 1fr))",
+                  gap: "16px",
+                }}
+              >
+                <For each={tuners()}>
+                  {(tuner) => (
+                    <div
+                      style={{
+                        background: "var(--bg-surface)",
+                        padding: "16px",
+                        "border-radius": "var(--radius-md)",
+                        border: "1px solid var(--border)",
+                        display: "flex",
+                        "flex-direction": "column",
+                        "justify-content": "space-between",
+                        gap: "12px",
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            display: "flex",
+                            "align-items": "center",
+                            "justify-content": "space-between",
+                            "margin-bottom": "8px",
+                          }}
+                        >
+                          <span style={{ "font-weight": "700", "font-size": "16px" }}>
+                            {tuner.name}
+                          </span>
+                          <Badge variant={tuner.status === "online" ? "success" : "default"}>
+                            {tuner.status}
+                          </Badge>
+                        </div>
+                        <div
+                          style={{
+                            "font-size": "12px",
+                            color: "var(--text-secondary)",
+                            "word-break": "break-all",
+                          }}
+                        >
+                          <strong>Type:</strong> {tuner.kind.toUpperCase()} •{" "}
+                          <strong>Tuners:</strong> {tuner.tunerCount}
+                        </div>
+                        <div
+                          style={{
+                            "font-size": "12px",
+                            color: "var(--text-muted)",
+                            "margin-top": "4px",
+                            "word-break": "break-all",
+                          }}
+                        >
+                          {tuner.url}
+                        </div>
+                      </div>
+
+                      <Show when={user()?.isAdmin}>
+                        <div style={{ display: "flex", "justify-content": "flex-end" }}>
+                          <Button variant="danger" onClick={() => handleDeleteTuner(tuner.id)}>
+                            Delete
+                          </Button>
+                        </div>
+                      </Show>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </Show>
           {/* Channels List */}
           <div>
             <h3 style={{ margin: "0 0 12px 0", "font-size": "16px" }}>
               Tuned Channels ({channels().length})
             </h3>
-            <div
-              style={{
-                background: "var(--bg-surface)",
-                "border-radius": "var(--radius-md)",
-                border: "1px solid var(--border)",
-                overflow: "hidden",
-              }}
-            >
-              <table style={{ width: "100%", "border-collapse": "collapse", "font-size": "13px" }}>
+            <div class="mbl-table-wrap">
+              <table class="mbl-table">
                 <thead>
-                  <tr
-                    style={{
-                      background: "var(--bg-card)",
-                      "border-bottom": "1px solid var(--border)",
-                      "text-align": "left",
-                    }}
-                  >
-                    <th style={{ padding: "10px 16px" }}>#</th>
-                    <th style={{ padding: "10px 16px" }}>Name</th>
-                    <th style={{ padding: "10px 16px" }}>EPG Channel ID</th>
-                    <th style={{ padding: "10px 16px" }}>Status</th>
-                    <th style={{ padding: "10px 16px", "text-align": "right" }}>Actions</th>
+                  <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>EPG Channel ID</th>
+                    <th>Status</th>
+                    <th class="mbl-table-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   <For each={channels()}>
                     {(ch) => (
-                      <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                        <td style={{ padding: "10px 16px", "font-weight": "700" }}>
-                          {ch.channelNumber}
-                        </td>
-                        <td style={{ padding: "10px 16px" }}>{ch.name}</td>
-                        <td style={{ padding: "10px 16px", color: "var(--text-muted)" }}>
+                      <tr>
+                        <td class="mbl-table-title">{ch.channelNumber}</td>
+                        <td data-label={t("Name")}>{ch.name}</td>
+                        <td data-label={t("EPG Channel ID")} style={{ color: "var(--text-muted)" }}>
                           {ch.epgChannelId || "—"}
                         </td>
-                        <td style={{ padding: "10px 16px" }}>
+                        <td data-label={t("Status")}>
                           <Show when={ch.isVirtual}>
                             <Badge variant="accent">Virtual</Badge>
                           </Show>
@@ -1548,7 +1514,7 @@ export function LiveTv() {
                             <Badge variant="default">Live</Badge>
                           </Show>
                         </td>
-                        <td style={{ padding: "10px 16px", "text-align": "right" }}>
+                        <td class="mbl-table-actions">
                           <Button
                             variant="ghost"
                             disabled={!ch.isVirtual && ch.canPlay === false}
@@ -1561,7 +1527,7 @@ export function LiveTv() {
                           >
                             Stream
                           </Button>
-                          <Show when={user()?.isAdmin && !ch.isVirtual}>
+                          <Show when={props.admin && user()?.isAdmin && !ch.isVirtual}>
                             <ChannelEditor channel={ch} onChanged={() => void loadTuners()} />
                           </Show>
                         </td>
@@ -1592,7 +1558,7 @@ export function LiveTv() {
           >
             <div>
               <h2 style={{ margin: "0 0 4px 0", "font-size": "18px", "font-weight": "700" }}>
-                DVR Recordings & Series Rules
+                DVR recordings & series rules
               </h2>
               <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
                 Scheduled background recordings with conflict resolution and automated series
@@ -1601,7 +1567,7 @@ export function LiveTv() {
             </div>
             <div style={{ display: "flex", gap: "8px" }}>
               <Button variant="primary" onClick={() => setRuleModalOpen(true)}>
-                ➕ New Series Rule
+                New series rule
               </Button>
             </div>
           </div>
@@ -1654,22 +1620,14 @@ export function LiveTv() {
                   </div>
                 }
               >
-                <table
-                  style={{ width: "100%", "border-collapse": "collapse", "font-size": "13px" }}
-                >
+                <table class="mbl-table">
                   <thead>
-                    <tr
-                      style={{
-                        background: "var(--bg-card)",
-                        "border-bottom": "1px solid var(--border)",
-                        "text-align": "left",
-                      }}
-                    >
-                      <th style={{ padding: "10px 16px" }}>Title</th>
-                      <th style={{ padding: "10px 16px" }}>Air Date & Time</th>
-                      <th style={{ padding: "10px 16px" }}>Status</th>
-                      <th style={{ padding: "10px 16px" }}>Rule ID</th>
-                      <th style={{ padding: "10px 16px", "text-align": "right" }}>Actions</th>
+                    <tr>
+                      <th>Title</th>
+                      <th>Air Date & Time</th>
+                      <th>Status</th>
+                      <th>Rule ID</th>
+                      <th class="mbl-table-actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1685,8 +1643,8 @@ export function LiveTv() {
                                 : "default";
 
                         return (
-                          <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                            <td style={{ padding: "10px 16px", "font-weight": "700" }}>
+                          <tr>
+                            <td class="mbl-table-title">
                               {rec.title}
                               <Show when={rec.channelName}>
                                 <div
@@ -1715,16 +1673,19 @@ export function LiveTv() {
                                 </div>
                               )}
                             </td>
-                            <td style={{ padding: "10px 16px", color: "var(--text-secondary)" }}>
+                            <td
+                              data-label={t("Air Date & Time")}
+                              style={{ color: "var(--text-secondary)" }}
+                            >
                               {formatDate(rec.startTime)} – {formatTime(rec.endTime)}
                             </td>
-                            <td style={{ padding: "10px 16px" }}>
+                            <td data-label={t("Status")}>
                               <Badge variant={statusBadgeVariant}>{rec.status.toUpperCase()}</Badge>
                             </td>
-                            <td style={{ padding: "10px 16px", color: "var(--text-muted)" }}>
+                            <td data-label={t("Rule ID")} style={{ color: "var(--text-muted)" }}>
                               {rec.ruleId ? `#${rec.ruleId}` : "Manual"}
                             </td>
-                            <td style={{ padding: "10px 16px", "text-align": "right" }}>
+                            <td class="mbl-table-actions">
                               <Show
                                 when={["completed", "partial"].includes(rec.status) && rec.itemId}
                               >
@@ -1815,44 +1776,34 @@ export function LiveTv() {
                   </div>
                 }
               >
-                <table
-                  style={{ width: "100%", "border-collapse": "collapse", "font-size": "13px" }}
-                >
+                <table class="mbl-table">
                   <thead>
-                    <tr
-                      style={{
-                        background: "var(--bg-card)",
-                        "border-bottom": "1px solid var(--border)",
-                        "text-align": "left",
-                      }}
-                    >
-                      <th style={{ padding: "10px 16px" }}>Series Title</th>
-                      <th style={{ padding: "10px 16px" }}>Channel</th>
-                      <th style={{ padding: "10px 16px" }}>Padding</th>
-                      <th style={{ padding: "10px 16px" }}>Filter</th>
-                      <th style={{ padding: "10px 16px", "text-align": "right" }}>Actions</th>
+                    <tr>
+                      <th>Series title</th>
+                      <th>Channel</th>
+                      <th>Padding</th>
+                      <th>Filter</th>
+                      <th class="mbl-table-actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     <For each={rules()}>
                       {(rule) => (
-                        <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                          <td style={{ padding: "10px 16px", "font-weight": "700" }}>
-                            {rule.title}
+                        <tr>
+                          <td class="mbl-table-title">{rule.title}</td>
+                          <td data-label={t("Channel")} style={{ color: "var(--text-secondary)" }}>
+                            {rule.channelId ? `Channel #${rule.channelId}` : "All channels"}
                           </td>
-                          <td style={{ padding: "10px 16px", color: "var(--text-secondary)" }}>
-                            {rule.channelId ? `Channel #${rule.channelId}` : "All Channels"}
-                          </td>
-                          <td style={{ padding: "10px 16px", color: "var(--text-muted)" }}>
+                          <td data-label={t("Padding")} style={{ color: "var(--text-muted)" }}>
                             -{Math.floor(rule.startPaddingSecs / 60)}m / +
                             {Math.floor(rule.endPaddingSecs / 60)}m
                           </td>
-                          <td style={{ padding: "10px 16px" }}>
+                          <td data-label={t("Filter")}>
                             <Show
                               when={rule.newOnly}
-                              fallback={<Badge variant="default">All Airings</Badge>}
+                              fallback={<Badge variant="default">All airings</Badge>}
                             >
-                              <Badge variant="accent">New Episodes Only</Badge>
+                              <Badge variant="accent">New episodes only</Badge>
                             </Show>
                             <Show when={rule.seasonNumber != null}>
                               <div>Season {rule.seasonNumber}</div>
@@ -1867,9 +1818,9 @@ export function LiveTv() {
                               <div>Delete after owner watches</div>
                             </Show>
                           </td>
-                          <td style={{ padding: "10px 16px", "text-align": "right" }}>
+                          <td class="mbl-table-actions">
                             <Button variant="danger" onClick={() => handleDeleteRule(rule.id)}>
-                              Delete Rule
+                              Delete rule
                             </Button>
                           </td>
                         </tr>
@@ -1907,7 +1858,7 @@ export function LiveTv() {
                 </p>
               </div>
               <Button variant="primary" onClick={() => setCreateVcModalOpen(true)}>
-                ➕ Create Virtual Channel
+                Create virtual channel
               </Button>
             </div>
 
@@ -2001,7 +1952,7 @@ export function LiveTv() {
                                 "letter-spacing": "0.5px",
                               }}
                             >
-                              Now Airing
+                              Now airing
                             </div>
                             <div
                               style={{
@@ -2090,7 +2041,7 @@ export function LiveTv() {
                             disabled={vc.items.length === 0}
                             onClick={() => watchVirtual(vc.channelId)}
                           >
-                            ▶ Watch Channel
+                            ▶ Watch channel
                           </Button>
                         </div>
                       </div>
@@ -2099,121 +2050,6 @@ export function LiveTv() {
                 </For>
               </div>
             </Show>
-          </div>
-
-          {/* Streaming Media Plugins Section */}
-          <div style={{ display: "flex", "flex-direction": "column", gap: "16px" }}>
-            <div>
-              <h2 style={{ margin: "0 0 4px 0", "font-size": "18px", "font-weight": "700" }}>
-                Online Media Streaming Plugins
-              </h2>
-              <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
-                Integrate online services (YouTube, Spotify, WebDrama) directly into the unified
-                media server.
-              </p>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                "grid-template-columns": "repeat(auto-fill, minmax(340px, 1fr))",
-                gap: "16px",
-              }}
-            >
-              <For each={plugins()}>
-                {(plugin) => (
-                  <div
-                    style={{
-                      background: "var(--bg-surface)",
-                      padding: "16px",
-                      "border-radius": "var(--radius-md)",
-                      border: "1px solid var(--border)",
-                      display: "flex",
-                      "flex-direction": "column",
-                      "justify-content": "space-between",
-                      gap: "12px",
-                    }}
-                  >
-                    <div>
-                      <div
-                        style={{
-                          display: "flex",
-                          "align-items": "center",
-                          "justify-content": "space-between",
-                          "margin-bottom": "8px",
-                        }}
-                      >
-                        <span style={{ "font-weight": "700", "font-size": "16px" }}>
-                          {plugin.name}
-                        </span>
-                        <div style={{ display: "flex", "align-items": "center", gap: "6px" }}>
-                          <Badge variant={plugin.enabled !== false ? "success" : "default"}>
-                            {plugin.enabled !== false ? "Active" : "Disabled"}
-                          </Badge>
-                          <Badge variant="default">v{plugin.version}</Badge>
-                        </div>
-                      </div>
-                      <div
-                        style={{
-                          "font-size": "13px",
-                          color: "var(--text-secondary)",
-                          "margin-bottom": "8px",
-                        }}
-                      >
-                        {plugin.description}
-                      </div>
-                      <div style={{ "font-size": "11px", color: "var(--text-muted)" }}>
-                        Author: {plugin.author} • Capabilities: {plugin.capabilities.join(", ")}
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        display: "flex",
-                        "justify-content": "space-between",
-                        "align-items": "center",
-                      }}
-                    >
-                      <Button
-                        variant={plugin.enabled !== false ? "secondary" : "primary"}
-                        onClick={() => handleTogglePlugin(plugin, plugin.enabled ?? true)}
-                      >
-                        {plugin.enabled !== false ? "Disable" : "Enable"}
-                      </Button>
-                      <Show
-                        when={plugin.id === "webdrama"}
-                        fallback={
-                          <Button
-                            variant="primary"
-                            disabled={plugin.enabled === false}
-                            onClick={() => handleOpenPluginFeeds(plugin)}
-                          >
-                            Browse Feeds
-                          </Button>
-                        }
-                      >
-                        <a
-                          href="/webtv"
-                          style={{
-                            display: "inline-flex",
-                            "align-items": "center",
-                            padding: "8px 16px",
-                            background: "var(--accent)",
-                            color: "#fff",
-                            "border-radius": "var(--radius-sm)",
-                            "text-decoration": "none",
-                            "font-size": "13px",
-                            "font-weight": "600",
-                          }}
-                        >
-                          Open WebTV
-                        </a>
-                      </Show>
-                    </div>
-                  </div>
-                )}
-              </For>
-            </div>
           </div>
         </div>
       </Show>
@@ -2224,7 +2060,7 @@ export function LiveTv() {
       <Dialog
         open={selectedProgram() !== null}
         onOpenChange={(open) => !open && setSelectedProgram(null)}
-        title={selectedProgram()?.title || "Program Details"}
+        title={selectedProgram()?.title || "Program details"}
         description={
           selectedChannel()
             ? `${selectedChannel()?.name} (Ch ${selectedChannel()?.channelNumber})`
@@ -2287,7 +2123,7 @@ export function LiveTv() {
                         "margin-bottom": "4px",
                       }}
                     >
-                      Start Padding (mins)
+                      Start padding (mins)
                     </label>
                     <input
                       id="prePaddingInput"
@@ -2316,7 +2152,7 @@ export function LiveTv() {
                         "margin-bottom": "4px",
                       }}
                     >
-                      End Padding (mins)
+                      End padding (mins)
                     </label>
                     <input
                       id="postPaddingInput"
@@ -2366,13 +2202,13 @@ export function LiveTv() {
                     variant="secondary"
                     onClick={() => handleCreateSeriesRule(prog(), selectedChannel()?.id)}
                   >
-                    Record Series
+                    Record series
                   </Button>
                   <Button
                     variant="primary"
                     onClick={() => handleScheduleRecording(prog(), selectedChannel()?.id)}
                   >
-                    Record Program
+                    Record program
                   </Button>
                 </div>
               </div>
@@ -2401,7 +2237,7 @@ export function LiveTv() {
                 "margin-bottom": "4px",
               }}
             >
-              Tuner Name
+              Tuner name
             </label>
             <input
               id="m3uNameInput"
@@ -2463,7 +2299,7 @@ export function LiveTv() {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleImportM3u}>
-              Import Channels
+              Import channels
             </Button>
           </div>
         </div>
@@ -2475,7 +2311,7 @@ export function LiveTv() {
       <Dialog
         open={xmltvModalOpen()}
         onOpenChange={setXmltvModalOpen}
-        title="Import XMLTV Guide"
+        title="Import XMLTV guide"
         description="Streamingly parse and populate channel electronic program guides (EPG)."
       >
         <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
@@ -2489,7 +2325,7 @@ export function LiveTv() {
                 "margin-bottom": "4px",
               }}
             >
-              XMLTV XML Content
+              XMLTV XML content
             </label>
             <textarea
               id="xmltvContentInput"
@@ -2522,7 +2358,7 @@ export function LiveTv() {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleImportXmltv}>
-              Import Guide
+              Import guide
             </Button>
           </div>
         </div>
@@ -2534,7 +2370,7 @@ export function LiveTv() {
       <Dialog
         open={ruleModalOpen()}
         onOpenChange={setRuleModalOpen}
-        title="Create Series Recording Rule"
+        title="Create series recording rule"
         description="Automatically capture future airings with conflict handling and padding."
       >
         <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
@@ -2548,7 +2384,7 @@ export function LiveTv() {
                 "margin-bottom": "4px",
               }}
             >
-              Series Title
+              Series title
             </label>
             <input
               id="newRuleTitleInput"
@@ -2595,7 +2431,7 @@ export function LiveTv() {
                 color: "var(--text-primary)",
               }}
             >
-              <option value="">All Channels</option>
+              <option value="">All channels</option>
               <For each={channels()}>
                 {(ch) => (
                   <option value={ch.id}>
@@ -2737,7 +2573,7 @@ export function LiveTv() {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleCreateRuleSubmit}>
-              Create Series Rule
+              Create series rule
             </Button>
           </div>
         </div>
@@ -2763,7 +2599,7 @@ export function LiveTv() {
                 "margin-bottom": "4px",
               }}
             >
-              Channel Name
+              Channel name
             </label>
             <input
               id="newVcNameInput"
@@ -2792,7 +2628,7 @@ export function LiveTv() {
                 "margin-bottom": "4px",
               }}
             >
-              Channel Number
+              Channel number
             </label>
             <input
               id="newVcNumberInput"
@@ -2820,7 +2656,7 @@ export function LiveTv() {
                 "margin-bottom": "4px",
               }}
             >
-              Playback Mode
+              Playback mode
             </label>
             <select
               id="newVcModeSelect"
@@ -2836,7 +2672,7 @@ export function LiveTv() {
               }}
             >
               <option value="linear_loop">Linear Loop (Sequential in order)</option>
-              <option value="shuffle">Deterministic Shuffle</option>
+              <option value="shuffle">Deterministic shuffle</option>
             </select>
           </div>
 
@@ -2854,38 +2690,10 @@ export function LiveTv() {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleCreateVirtualChannel}>
-              Create Channel
+              Create channel
             </Button>
           </div>
         </div>
-      </Dialog>
-
-      {/* =======================================================================
-          MODAL: BROWSE PLUGIN FEEDS
-          ======================================================================= */}
-      <Dialog
-        open={pluginModalOpen()}
-        onOpenChange={setPluginModalOpen}
-        title={
-          selectedPlugin()?.id === "webdrama"
-            ? t("onlineTitle")
-            : `${selectedPlugin()?.name || "Plugin"} Channels & Feeds`
-        }
-        description={
-          selectedPlugin()?.id === "webdrama"
-            ? t("onlineDescription")
-            : "Select a feed to browse online streaming channels and media items."
-        }
-      >
-        <Show when={pluginModalOpen() ? selectedPlugin() : null} keyed>
-          {(plugin) =>
-            plugin.id === "webdrama" ? (
-              <OnlineSearch admin={user()?.isAdmin} />
-            ) : (
-              <PluginFeedBrowser pluginId={plugin.id} />
-            )
-          }
-        </Show>
       </Dialog>
     </div>
   );

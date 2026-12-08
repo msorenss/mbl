@@ -461,7 +461,7 @@ it.each([true, false])(
     const choice = Array.from(container.querySelectorAll("button")).find((button) =>
       resume
         ? button.textContent?.startsWith("Resume (")
-        : button.textContent?.includes("Start Over"),
+        : button.textContent?.includes("Start over"),
     );
     expect(choice).toBeDefined();
     choice?.click();

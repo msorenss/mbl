@@ -32,7 +32,7 @@ const statusVariant = (status: CheckStatus): BadgeVariant =>
         ? "danger"
         : "default";
 
-export default function RemoteAccess() {
+export default function RemoteAccess(props: { embedded?: boolean } = {}) {
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [lanOnly, setLanOnly] = createSignal(true);
@@ -85,8 +85,13 @@ export default function RemoteAccess() {
       setDiagnosis(result.data);
     });
   return (
-    <div class="mbl-page" style={{ "max-width": "840px", display: "grid", gap: "20px" }}>
-      <h1 style={{ margin: 0, "font-size": "24px", "font-weight": "700" }}>Remote access</h1>
+    <div
+      class={props.embedded ? undefined : "mbl-page"}
+      style={{ "max-width": props.embedded ? undefined : "840px", display: "grid", gap: "20px" }}
+    >
+      <Show when={!props.embedded}>
+        <h1 style={{ margin: 0 }}>Remote access</h1>
+      </Show>
       <Show when={error() || status.error}>
         <p role="alert">
           {error() ||

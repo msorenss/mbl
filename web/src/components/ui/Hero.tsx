@@ -162,7 +162,7 @@ export function Hero(props: HeroProps) {
         >
           {props.onPlay && (
             <Button size="lg" variant="primary" onClick={props.onPlay}>
-              <span style={{ "font-size": "18px" }}>▶</span> {props.playLabel || "Play Now"}
+              <span style={{ "font-size": "18px" }}>▶</span> {props.playLabel || "Play now"}
             </Button>
           )}
           {props.detailsHref && (

@@ -36,7 +36,7 @@ instead, if one is installed.
 
 ## Server voices (Piper)
 
-**Administration → Hardware → Server voices** installs
+**Administration → AI → Voices** installs
 [Piper](https://github.com/rhasspy/piper) and voices for the languages you
 choose. Piper (release 2023.11.14-2) is downloaded from its GitHub release and
 the voices from Hugging Face (`rhasspy/piper-voices` v1.0.0); both are stored

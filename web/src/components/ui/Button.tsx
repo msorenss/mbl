@@ -44,7 +44,7 @@ export function Button(props: ButtonProps) {
       default:
         return {
           "background-color": "var(--accent)",
-          color: "#ffffff",
+          color: "var(--accent-on)",
           border: "none",
         };
     }

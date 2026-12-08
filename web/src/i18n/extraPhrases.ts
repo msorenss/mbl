@@ -423,7 +423,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Autentiseringskode (hvis aktivert)",
   ],
   signIn: [
-    "Sign In",
+    "Sign in",
     "Logga in",
     "Anmelden",
     "Se connecter",
@@ -511,7 +511,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Hvis du velger en annen profil, logges du ut. Logg inn med den kontoen for å bruke bibliotektilgangen og seerhistorikken.",
   ],
   manageProfiles: [
-    "Manage Profiles",
+    "Manage profiles",
     "Hantera profiler",
     "Profile verwalten",
     "Gérer les profils",
@@ -578,7 +578,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
   ],
   // Libraries & Media
   addLibrary: [
-    "+ Add Library",
+    "+ Add library",
     "+ Lägg till bibliotek",
     "+ Mediathek hinzufügen",
     "+ Ajouter une médiathèque",
@@ -1129,7 +1129,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Filmer",
   ],
   tvShows: [
-    "TV Shows",
+    "TV shows",
     "TV-serier",
     "Serien",
     "Séries TV",
@@ -1284,7 +1284,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
   ],
   // Admin & Hardware & Remote & Workers & Settings
   hardwareAcceleration: [
-    "Hardware & Acceleration",
+    "Hardware & acceleration",
     "Hårdvara & accelerering",
     "Hardware & Beschleunigung",
     "Matériel & accélération",
@@ -1306,7 +1306,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Maskinvare og akselerasjon",
   ],
   userManagement: [
-    "Users & Household Profiles",
+    "Users & household profiles",
     "Användare & hushållsprofiler",
     "Benutzer & Haushaltsprofile",
     "Utilisateurs & profils du foyer",
@@ -1549,7 +1549,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
   ],
   // Setup & Library Detail & Item Detail & Live TV & Admin
   setupCreateAdmin: [
-    "1. Create Administrator",
+    "1. Create administrator",
     "1. Skapa administratör",
     "1. Administrator erstellen",
     "1. Créer l'administrateur",
@@ -1571,7 +1571,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "1. Opprett administrator",
   ],
   confirmPassword: [
-    "Confirm Password",
+    "Confirm password",
     "Bekräfta lösenord",
     "Passwort bestätigen",
     "Confirmer le mot de passe",
@@ -1593,7 +1593,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Bekreft passord",
   ],
   libraryNameLabel: [
-    "Library Name",
+    "Library name",
     "Biblioteksnamn",
     "Mediathek-Name",
     "Nom de la médiathèque",
@@ -1615,7 +1615,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Biblioteknavn",
   ],
   contentTypeLabel: [
-    "Content Type",
+    "Content type",
     "Innehållstyp",
     "Inhaltstyp",
     "Type de contenu",
@@ -1637,7 +1637,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Innholdstype",
   ],
   saveLibrary: [
-    "Save Library",
+    "Save library",
     "Spara bibliotek",
     "Mediathek speichern",
     "Enregistrer la médiathèque",
@@ -1659,7 +1659,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Lagre bibliotek",
   ],
   addNewLibrary: [
-    "Add New Library",
+    "Add new library",
     "Lägg till nytt bibliotek",
     "Neue Mediathek hinzufügen",
     "Ajouter une médiathèque",
@@ -1681,7 +1681,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Legg til nytt bibliotek",
   ],
   editLibraryTitle: [
-    "Edit Library",
+    "Edit library",
     "Redigera bibliotek",
     "Mediathek bearbeiten",
     "Modifier la médiathèque",
@@ -1747,7 +1747,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Oversikt",
   ],
   tvGuide: [
-    "TV Guide",
+    "TV guide",
     "TV-guide",
     "TV-Programm",
     "Guide TV",
@@ -1769,7 +1769,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "TV-guide",
   ],
   tunersAndChannels: [
-    "Tuners & Channels",
+    "Tuners & channels",
     "Mottagare & kanaler",
     "Tuner & Kanäle",
     "Tuners & Chaînes",
@@ -1791,7 +1791,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Tunere og kanaler",
   ],
   dvrRecordings: [
-    "DVR & Recordings",
+    "DVR & recordings",
     "DVR & inspelningar",
     "DVR & Aufnahmen",
     "DVR & Enregistrements",
@@ -1813,7 +1813,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "DVR og opptak",
   ],
   virtualChannels: [
-    "Virtual Channels",
+    "Virtual channels",
     "Virtuella kanaler",
     "Virtuelle Kanäle",
     "Chaînes virtuelles",
@@ -1901,7 +1901,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Filmkveld-matchmaker",
   ],
   createUser: [
-    "Create User",
+    "Create user",
     "Skapa användare",
     "Benutzer erstellen",
     "Créer un utilisateur",
@@ -1923,7 +1923,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Opprett bruker",
   ],
   inviteLinks: [
-    "Invite Links",
+    "Invite links",
     "Inbjudningslänkar",
     "Einladungslinks",
     "Liens d'invitation",
@@ -1989,7 +1989,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Administrator",
   ],
   createToken: [
-    "Create Token",
+    "Create token",
     "Skapa token",
     "Token erstellen",
     "Créer un jeton",
@@ -2011,7 +2011,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Opprett token",
   ],
   auditLog: [
-    "Audit Log",
+    "Audit log",
     "Granskningslogg",
     "Audit-Protokoll",
     "Journal d'audit",
@@ -2033,7 +2033,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Revisjonslogg",
   ],
   runSelfTest: [
-    "Run Self-Test",
+    "Run self-test",
     "Kör självtest",
     "Selbsttest starten",
     "Lancer l'autotest",
@@ -2055,7 +2055,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Tuple20> = {
     "Kjør selvtest",
   ],
   saveSettings: [
-    "Save Settings",
+    "Save settings",
     "Spara inställningar",
     "Einstellungen speichern",
     "Enregistrer les paramètres",

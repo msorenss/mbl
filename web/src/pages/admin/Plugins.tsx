@@ -2,6 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client, { getStoredToken } from "../../api/client";
 import { apiErrorMessage } from "../../api/errors";
 import type { components } from "../../api/schema";
+import BuiltInSources from "../../components/BuiltInSources";
 import PluginSettingsForm from "../../components/PluginSettingsForm";
 import { Badge, Button, Dialog, SegmentedControl, Switch } from "../../components/ui";
 import { useI18n } from "../../i18n";
@@ -47,7 +48,13 @@ const healthOf = (p: Installed) => (p.health ?? null) as Health | null;
 /** Administration → Plugins: installed plugins, the repository catalogue and repositories. */
 export default function Plugins() {
   const { t } = useI18n();
-  const [tab, setTab] = createSignal<"installed" | "catalog" | "repositories">("installed");
+  type Tab = "installed" | "catalog" | "repositories" | "sources";
+  const wantedTab = new URLSearchParams(window.location.search).get("tab");
+  const [tab, setTab] = createSignal<Tab>(
+    wantedTab === "catalog" || wantedTab === "repositories" || wantedTab === "sources"
+      ? wantedTab
+      : "installed",
+  );
   const [plugins, setPlugins] = createSignal<Installed[]>([]);
   const [catalog, setCatalog] = createSignal<Catalog | null>(null);
   const [repositories, setRepositories] = createSignal<Repository[]>([]);
@@ -97,6 +104,7 @@ export default function Plugins() {
   onMount(() =>
     run(async () => {
       await Promise.all([loadPlugins(), loadRepositories()]);
+      if (tab() === "catalog") await loadCatalog(false);
     }),
   );
 
@@ -257,8 +265,16 @@ export default function Plugins() {
           { value: "installed", label: t("Installed") },
           { value: "catalog", label: t("Catalogue") },
           { value: "repositories", label: t("Repositories") },
+          { value: "sources", label: t("Online sources") },
         ]}
       />
+
+      <Show when={tab() === "sources"}>
+        <p class="mbl-help">
+          {t("Online sources built into MBL, and how WebTV searches the web for episodes.")}
+        </p>
+        <BuiltInSources />
+      </Show>
 
       <Show when={tab() === "installed"}>
         <section

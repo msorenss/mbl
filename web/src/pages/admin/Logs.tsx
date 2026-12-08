@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
+import CastDiagnostics from "../../components/CastDiagnostics";
 import { Badge, Button } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { browserLogs } from "../../utils/browserLogs";
@@ -266,6 +267,15 @@ export default function Logs() {
             {t("diagnosticMore")}
           </Button>
         </Show>
+      </section>
+      <section class="mbl-card-section" style={{ "margin-top": "24px" }}>
+        <h2>{t("Cast & Stream Diagnostics")}</h2>
+        <p>
+          {t(
+            "Use the log below to inspect Chromecast sender/receiver events and server playback exchanges.",
+          )}
+        </p>
+        <CastDiagnostics />
       </section>
     </div>
   );

@@ -86,8 +86,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-async function mount() {
-  dispose = render(() => createComponent(LiveTv, {}), document.body);
+async function mount(props: { admin?: boolean } = {}) {
+  dispose = render(() => createComponent(LiveTv, props), document.body);
   await vi.advanceTimersByTimeAsync(0);
 }
 
@@ -116,7 +116,7 @@ async function recoveryRecording() {
   );
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((b) => b.textContent === "DVR Recordings")
+    .find((b) => b.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
 }
@@ -450,7 +450,7 @@ it("plays a completed DVR item through the normal player after releasing live ca
   watch("One");
   await vi.advanceTimersByTimeAsync(0);
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent === "DVR Recordings")
+    .find((button) => button.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(document.body.textContent).toContain("1m 5s");
@@ -504,7 +504,7 @@ it("refreshes DVR readiness and asks to delete the saved file for completed reco
   } as never);
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent === "DVR Recordings")
+    .find((button) => button.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector('[aria-label="Play recording New DVR"]')).toBeNull();
@@ -546,7 +546,7 @@ it("shares playback without exposing another profile's delete controls", async (
   );
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent === "DVR Recordings")
+    .find((button) => button.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector('[aria-label="Play recording Shared DVR"]')).not.toBeNull();
@@ -556,11 +556,11 @@ it("shares playback without exposing another profile's delete controls", async (
 it("submits season and retention choices with an explicit file-deletion warning", async () => {
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent === "DVR Recordings")
+    .find((button) => button.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent?.includes("New Series Rule"))
+    .find((button) => button.textContent?.includes("New series rule"))
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   const input = (selector: string, value: string) => {
@@ -583,7 +583,7 @@ it("submits season and retention choices with an explicit file-deletion warning"
   }
   expect(document.body.textContent).toContain("automatically deletes saved files");
   Array.from(document.querySelectorAll("button"))
-    .find((button) => button.textContent === "Create Series Rule")
+    .find((button) => button.textContent === "Create series rule")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(client.POST).toHaveBeenCalledWith(
@@ -677,23 +677,32 @@ it("refreshes programme availability as the live guide changes", async () => {
   );
 });
 
-it("hides source administration controls from non-admin profiles", async () => {
+it("keeps source administration on the admin page", async () => {
   ui.admin = false;
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((b) => b.textContent === "Tuners & Sources")
+    .find((b) => b.textContent === "Channels")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
-  expect(document.body.textContent).toContain("Connected Tuners");
+  expect(document.body.textContent).toContain("Tuned Channels");
+  expect(document.body.textContent).not.toContain("Connected tuners");
   expect(
     Array.from(document.querySelectorAll("button")).some((b) =>
       b.textContent?.includes("Discover HDHomeRun"),
     ),
   ).toBe(false);
+  dispose?.();
+
+  ui.admin = true;
+  await mount({ admin: true });
+  expect(document.body.textContent).toContain("Connected tuners");
   expect(
     Array.from(document.querySelectorAll("button")).some((b) =>
       b.textContent?.includes("Import XMLTV"),
     ),
+  ).toBe(true);
+  expect(
+    Array.from(document.querySelectorAll("button")).some((b) => b.textContent === "Recordings"),
   ).toBe(false);
 });
 
@@ -726,7 +735,7 @@ it("labels and plays a partial recording while preserving retry and deletion con
   );
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((b) => b.textContent === "DVR Recordings")
+    .find((b) => b.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(document.body.textContent).toContain("PARTIAL");
@@ -806,7 +815,7 @@ it("reviews inherited retention before retrying and respects cancellation", asyn
   );
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((b) => b.textContent === "DVR Recordings")
+    .find((b) => b.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   const plan = {
@@ -869,7 +878,7 @@ it("shows low disk space from the retry preview before creating another recordin
   );
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((b) => b.textContent === "DVR Recordings")
+    .find((b) => b.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   vi.mocked(client.POST).mockResolvedValueOnce({
@@ -920,7 +929,7 @@ it("does not duplicate pending retry previews or confirm a late response after l
   );
   await mount();
   Array.from(document.querySelectorAll("button"))
-    .find((b) => b.textContent === "DVR Recordings")
+    .find((b) => b.textContent === "Recordings")
     ?.click();
   await vi.advanceTimersByTimeAsync(0);
   let finish!: (value: unknown) => void;
