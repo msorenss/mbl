@@ -42,7 +42,7 @@ object MblTokens {
     object Oled { /* … */ }
     object Light { /* … */ }
     object HighContrast { /* … */ }
-    object Accent { val amber = 0xFFF59E0B; val indigo = 0xFF6366F1; /* … */ }
+    object Accent { val amber = 0xFFF59E0B; val amberOn = 0xFF0C0E14; val indigo = 0xFF6366F1; val indigoOn = 0xFFFFFFFF; /* … */ }
     object Semantic { val success = 0xFF10B981; val warning = 0xFFF59E0B; val danger = 0xFFEF4444; val info = 0xFF3B82F6 }
     object FontSize { const val xs = 12; const val sm = 13; const val md = 15; const val lg = 18; const val xl = 22; const val xxl = 28; const val xxxl = 36; const val hero = 48; const val tvBody = 24 }
     object Space { const val s1 = 4; const val s2 = 8; const val s3 = 12; const val s4 = 16; const val s5 = 20; const val s6 = 24 /* … */ }
@@ -71,7 +71,7 @@ release and one bump in the Android repository.
 | `bg-surface-hover` | Pressed/focused container | On TV it is the focus background |
 | `text-primary` / `-secondary` / `-muted` | `onSurface` / `onSurfaceVariant` / a custom `muted` | Keep three levels; Material only has two |
 | `border` | `outlineVariant` | 1 dp hairlines, like the web |
-| accent `base` / `hover` / `light` | `primary` / pressed primary / `primaryContainer` | The accent is the user's choice, see §5 |
+| accent `base` / `hover` / `light` / `on` | `primary` / pressed primary / `primaryContainer` / `onPrimary` | The accent is the user's choice, see §5. `on` is the text colour on the accent (dark, white on indigo) chosen for WCAG contrast; never put white on amber |
 | `success` / `warning` / `danger` / `info` | custom `MblColors` in a `CompositionLocal` | Used by `StatusPill`, results and alerts |
 | `fontSize.*` | `TextStyle(fontSize = n.sp)` | Map to `MaterialTheme.typography` in §4 |
 | `spacing.*` | `n.dp` | Same steps (4, 8, 12, 16, 20, 24 …) |
