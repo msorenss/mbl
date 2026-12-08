@@ -24,9 +24,9 @@ Key capabilities include:
 
 ## Status
 
-Current release: v1.14.1
+Current release: v2.0.0
 
-1.14.1 fixes AI on Windows: an AI log on the Hardware page, Ollama's own error when a scene description fails, whisper.cpp installs again and Ollama on the same computer is recognised by name. 1.14.0 added smart collections and playlists that fill themselves from rules, virtual channels built from your libraries that play from title to title like a broadcast, and subtitles written by Whisper from the film's speech. WebTV reads long YouTube playlists to the end, sends the headers plugins ask for, lets you pick the region for "Available on" and shows your online series on Home. 1.13.0 brought AI without a Hailo NPU on Windows and PCs. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
+2.0.0 syncs watch history with Trakt (both ways, with scrobbling) and ratings with your TMDB account, sends history and ratings to MDBList, and keeps IMDb ratings for every episode. Plugins can now give subtitles and ratings, and MBL's own plugins install from the built-in catalogue; Raspberry Pi OS, Debian and Ubuntu install MBL from a signed APT repository. The player gained X-Ray, a sleep timer and clips. 1.14.1 fixed AI on Windows: an AI log on the Hardware page, Ollama's own error when a scene description fails, whisper.cpp installs again and Ollama on the same computer is recognised by name. 1.14.0 added smart collections and playlists that fill themselves from rules, virtual channels built from your libraries that play from title to title like a broadcast, and subtitles written by Whisper from the film's speech. WebTV reads long YouTube playlists to the end, sends the headers plugins ask for, lets you pick the region for "Available on" and shows your online series on Home. 1.13.0 brought AI without a Hailo NPU on Windows and PCs. See [CHANGELOG.md](CHANGELOG.md) for the release summary and [docs/book](docs/book) for operational documentation.
 
 ## Install
 

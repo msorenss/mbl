@@ -2298,7 +2298,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-agent"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -2313,7 +2313,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-ai"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2333,7 +2333,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-analysis"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "camino",
  "image",
@@ -2350,7 +2350,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-api"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2387,7 +2387,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-auth"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -2403,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-cli"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2413,7 +2413,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-core"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2427,7 +2427,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-db"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "camino",
  "mbl-core",
@@ -2442,7 +2442,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-hailo"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "image",
  "mbl-core",
@@ -2457,7 +2457,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-hwaccel"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "camino",
  "insta",
@@ -2477,7 +2477,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-images"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "blurhash",
  "image",
@@ -2494,7 +2494,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-jobs"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "camino",
@@ -2512,7 +2512,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-mcp"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2549,7 +2549,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-metadata"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "camino",
@@ -2574,7 +2574,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-node"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2597,7 +2597,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-parser"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "ignore",
  "mbl-core",
@@ -2613,7 +2613,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-platform"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "camino",
  "rustix",
@@ -2626,7 +2626,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-playback"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "insta",
  "mbl-core",
@@ -2639,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-plugins"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2659,7 +2659,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-probe"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "insta",
  "mbl-core",
@@ -2671,7 +2671,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-remote"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "mbl-core",
@@ -2688,7 +2688,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-scanner"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "camino",
@@ -2712,7 +2712,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-server"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2776,7 +2776,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-service"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -2831,7 +2831,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-stream"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -2844,7 +2844,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-transcode"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "camino",
  "getrandom 0.4.3",
@@ -2863,7 +2863,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-tv"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "clap",
  "mbl-core",
@@ -2879,7 +2879,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-ui-kit"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2887,7 +2887,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-worker"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "camino",
@@ -6195,7 +6195,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.14.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "camino",

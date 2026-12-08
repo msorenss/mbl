@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
 ### Added
 - **Trakt: watch history and scrobbling.** Besides ratings, Trakt now syncs what you have watched both ways (a title unwatched on one side is unwatched on the other), takes your place in a title from Trakt, and tells Trakt what you play while you play it (start, pause, stop; 80 % counts as watched). Both can be turned off under **Account → Trakt**.
 - **TMDB account.** **Account → TMDB** connects your own TMDB account (approve MBL on themoviedb.org) and keeps your personal ratings of films, shows and episodes the same on both sides. Uses the server's TMDB key.
