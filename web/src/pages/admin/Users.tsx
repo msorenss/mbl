@@ -4,14 +4,20 @@ import type { components } from "../../api/schema";
 import Invites from "../../components/Invites";
 import UserAccountActions from "../../components/UserAccountActions";
 import UserPermissions from "../../components/UserPermissions";
+import { Button } from "../../components/ui/Button";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusPill } from "../../components/ui/StatusPill";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
+import { useI18n } from "../../i18n";
 
 type UserDto = components["schemas"]["UserDto"];
 
 export function Users() {
   const { user: currentUser } = useAuth();
   const { showToast } = useToast();
+  const { t } = useI18n();
 
   const [users, setUsers] = createSignal<UserDto[]>([]);
   const [loading, setLoading] = createSignal(true);
@@ -142,124 +148,52 @@ export function Users() {
   onMount(loadUsers);
 
   return (
-    <div>
-      <div
-        style={{
-          display: "flex",
-          "align-items": "center",
-          "justify-content": "space-between",
-          "margin-bottom": "24px",
-        }}
-      >
-        <div>
-          <h1 style={{ margin: "0 0 6px" }}>Users</h1>
-          <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
-            Manage user accounts, roles, and access credentials
-          </p>
-        </div>
+    <div class="mbl-page">
+      <PageHeader
+        title="Users"
+        intro="Accounts, roles, profiles and invitations."
+        actions={
+          <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+            {t("Create user")}
+          </Button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          style={{
-            padding: "9px 16px",
-            background: "var(--accent)",
-            color: "#fff",
-            border: "none",
-            "border-radius": "var(--radius-sm)",
-            "font-weight": "600",
-            "font-size": "13px",
-            cursor: "pointer",
-          }}
-        >
-          + Create User
-        </button>
-      </div>
-
-      <Show
-        when={!loading()}
-        fallback={<div style={{ color: "var(--text-muted)" }}>Loading users...</div>}
-      >
-        <div
-          style={{
-            background: "var(--bg-surface)",
-            border: "1px solid var(--border)",
-            "border-radius": "var(--radius-md)",
-            overflow: "hidden",
-          }}
-        >
-          <table
-            style={{
-              width: "100%",
-              "border-collapse": "collapse",
-              "text-align": "left",
-              "font-size": "14px",
-            }}
-          >
+      <Show when={!loading()} fallback={<EmptyState loading title="Loading users…" />}>
+        <div class="mbl-table-wrap">
+          <table class="mbl-table">
             <thead>
-              <tr
-                style={{ "border-bottom": "1px solid var(--border)", background: "var(--bg-card)" }}
-              >
-                <th style={{ padding: "12px 16px" }}>Username</th>
-                <th style={{ padding: "12px 16px" }}>Display name</th>
-                <th style={{ padding: "12px 16px" }}>Role</th>
-                <th style={{ padding: "12px 16px" }}>Created</th>
-                <th style={{ padding: "12px 16px", "text-align": "right" }}>Actions</th>
+              <tr>
+                <th>{t("Username")}</th>
+                <th>{t("Display name")}</th>
+                <th>{t("Role")}</th>
+                <th>{t("Created")}</th>
+                <th class="mbl-table-actions">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody>
               <For each={users()}>
                 {(u) => (
-                  <tr style={{ "border-bottom": "1px solid var(--border)" }}>
-                    <td style={{ padding: "12px 16px", "font-weight": "500" }}>{u.username}</td>
-                    <td style={{ padding: "12px 16px", color: "var(--text-secondary)" }}>
-                      {u.displayName || "-"}
+                  <tr>
+                    <td class="mbl-table-title">{u.username}</td>
+                    <td data-label={t("Display name")}>{u.displayName || "–"}</td>
+                    <td data-label={t("Role")}>
+                      <StatusPill tone={u.isAdmin ? "accent" : "neutral"}>
+                        {u.isAdmin ? t("Admin") : t("User")}
+                      </StatusPill>
                     </td>
-                    <td style={{ padding: "12px 16px" }}>
-                      <span
-                        style={{
-                          display: "inline-block",
-                          padding: "2px 8px",
-                          "border-radius": "12px",
-                          "font-size": "11px",
-                          "font-weight": "600",
-                          background: u.isAdmin ? "var(--accent-light)" : "var(--bg-overlay)",
-                          color: u.isAdmin ? "var(--accent)" : "var(--text-secondary)",
-                        }}
-                      >
-                        {u.isAdmin ? "Admin" : "User"}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "12px 16px",
-                        color: "var(--text-muted)",
-                        "font-size": "13px",
-                      }}
-                    >
-                      {new Date(u.createdAt).toLocaleDateString()}
-                    </td>
-                    <td style={{ padding: "12px 16px", "text-align": "right" }}>
+                    <td data-label={t("Created")}>{new Date(u.createdAt).toLocaleDateString()}</td>
+                    <td class="mbl-table-actions">
                       <UserPermissions user={u} />
                       <Show when={u.id !== currentUser()?.id}>
                         <UserAccountActions user={u} onChanged={() => void loadUsers()} />
-                      </Show>
-                      <Show when={u.id !== currentUser()?.id}>
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
                           onClick={() => handleDeleteUser(u)}
-                          title="Delete user account"
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            color: "var(--danger)",
-                            cursor: "pointer",
-                            padding: "4px 8px",
-                            "font-size": "12px",
-                          }}
+                          title={t("Delete user account")}
                         >
-                          Delete
-                        </button>
+                          {t("Delete")}
+                        </Button>
                       </Show>
                     </td>
                   </tr>

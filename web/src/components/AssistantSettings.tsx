@@ -531,6 +531,7 @@ export default function AssistantSettings() {
           <label style={{ display: "flex", gap: "8px", "margin-bottom": "16px" }}>
             <input
               type="checkbox"
+              class="mbl-switch"
               checked={enabled()}
               onChange={(e) => setEnabled(e.currentTarget.checked)}
             />

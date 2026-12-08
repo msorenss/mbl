@@ -754,11 +754,11 @@ export default function TlsSettings() {
           >
             <input
               type="checkbox"
+              class="mbl-switch"
               checked={enabled()}
               onChange={(e) => setEnabled(e.currentTarget.checked)}
-              style={{ width: "16px", height: "16px" }}
             />
-            <span>Enable HTTPS Listener</span>
+            <span>Enable HTTPS listener</span>
           </label>
 
           <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>

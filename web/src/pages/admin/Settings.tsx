@@ -466,6 +466,7 @@ export default function Settings() {
         <label class="mbl-check">
           <input
             type="checkbox"
+            class="mbl-switch"
             checked={autoScanOnChange()}
             onChange={(e) => setAutoScanOnChange(e.currentTarget.checked)}
           />
@@ -477,6 +478,7 @@ export default function Settings() {
         <label class="mbl-check">
           <input
             type="checkbox"
+            class="mbl-switch"
             checked={autoFetchMissingMetadata()}
             onChange={(e) => setAutoFetchMissingMetadata(e.currentTarget.checked)}
           />
@@ -519,9 +521,9 @@ export default function Settings() {
         <label class="mbl-check" style={{ "align-items": "center" }}>
           <input
             type="checkbox"
+            class="mbl-switch"
             checked={mqttEnabled()}
             onChange={(e) => setMqttEnabled(e.currentTarget.checked)}
-            style={{ "margin-top": 0 }}
           />
           <strong>{mqttEnabled() ? "Enabled" : "Disabled"}</strong>
         </label>

@@ -124,6 +124,7 @@ export default function DlnaSettings() {
           <label style={{ display: "flex", gap: "8px", "align-items": "center" }}>
             <input
               type="checkbox"
+              class="mbl-switch"
               checked={enabled()}
               onChange={(e) => setEnabled(e.currentTarget.checked)}
             />

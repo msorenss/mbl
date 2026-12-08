@@ -245,6 +245,7 @@ function ArrService(props: { kind: Kind }) {
       <label style={{ display: "flex", gap: "8px", "font-size": "var(--font-size-sm)" }}>
         <input
           type="checkbox"
+          class="mbl-switch"
           checked={enabled()}
           onChange={(e) => setEnabled(e.currentTarget.checked)}
         />

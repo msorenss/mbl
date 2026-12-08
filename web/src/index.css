@@ -2139,3 +2139,161 @@ dialog[open],
     font-size: var(--font-size-xl);
   }
 }
+
+/* On/off settings: a native checkbox drawn as a switch, so it keeps its keyboard and form behaviour. */
+input[type="checkbox"].mbl-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-base);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+input[type="checkbox"].mbl-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--text-secondary);
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+input[type="checkbox"].mbl-switch:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input[type="checkbox"].mbl-switch:checked::after {
+  transform: translateX(18px);
+  background: #fff;
+}
+
+input[type="checkbox"].mbl-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus-glow);
+}
+
+input[type="checkbox"].mbl-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.mbl-check input.mbl-switch {
+  margin-top: 1px;
+}
+
+/* Tables: a plain grid on wide screens, one card per row on phones. */
+.mbl-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow-x: auto;
+}
+
+.mbl-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--font-size-sm);
+}
+
+.mbl-table th {
+  padding: 10px 16px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.mbl-table td {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  vertical-align: middle;
+}
+
+.mbl-table td.mbl-table-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.mbl-table .mbl-table-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mbl-table td.mbl-table-actions > * {
+  margin-left: 4px;
+}
+
+@media (max-width: 640px) {
+  .mbl-table-wrap {
+    border: none;
+    background: none;
+  }
+
+  .mbl-table thead {
+    display: none;
+  }
+
+  .mbl-table,
+  .mbl-table tbody {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .mbl-table tr {
+    display: grid;
+    gap: 6px;
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+
+  .mbl-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0;
+    border: none;
+  }
+
+  .mbl-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+  }
+
+  .mbl-table td.mbl-table-title {
+    font-size: var(--font-size-md);
+  }
+
+  .mbl-table .mbl-table-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    white-space: normal;
+  }
+
+  .mbl-table td.mbl-table-actions > * {
+    margin-left: 0;
+  }
+}
