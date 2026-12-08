@@ -9305,6 +9305,8 @@ export interface components {
             supportsAbrLadder: boolean;
         };
         TranscodeDiagnostics: {
+            /** @description What the encoder sends for audio, e.g. `aac · 2 ch · 192 kbit/s`, or `copy`. */
+            audioOutput: string;
             backend: string;
             lastExitFailed: boolean;
             processRunning: boolean;
@@ -9312,6 +9314,8 @@ export interface components {
             /** Format: int32 */
             restarts: number;
             throttled: boolean;
+            /** @description What the encoder sends for video, e.g. `h264 · 1280 px · ≤ 4.0 Mbit/s`, or `copy`. */
+            videoOutput: string;
         };
         /** @description Target HLS container and ordered codec preferences used for remux and transcoding. */
         TranscodeTarget: {

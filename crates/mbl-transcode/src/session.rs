@@ -251,6 +251,9 @@ impl std::fmt::Debug for HlsSession {
 #[derive(Debug, Clone)]
 pub struct SessionRuntime {
     pub rendition_count: usize,
+    /// What the encoder makes of the video and audio (see [`VideoOp::describe`]).
+    pub video_output: String,
+    pub audio_output: String,
     pub backend: Backend,
     pub process_running: bool,
     pub throttled: bool,
@@ -267,6 +270,8 @@ impl HlsSession {
         let running = self.poll_running(&mut state);
         SessionRuntime {
             rendition_count: self.base_pipeline.output.renditions.len(),
+            video_output: self.base_pipeline.video.describe(),
+            audio_output: self.base_pipeline.audio.describe(),
             backend: state.active_backend,
             process_running: running,
             throttled: running && state.paused,

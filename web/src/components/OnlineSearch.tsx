@@ -7,7 +7,6 @@ import { classifyStreamingProvider } from "../utils/streamingProviders";
 import { OnlineHistory } from "./OnlineHistory";
 import { OnlinePlayer } from "./OnlinePlayer";
 import { OnlinePreview } from "./OnlinePreview";
-import { OnlineProviderSettings } from "./OnlineProviderSettings";
 import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
@@ -481,7 +480,13 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
         )}
       </For>
       <Show when={props.admin}>
-        <OnlineProviderSettings />
+        <p class="mbl-help">
+          {t("Search providers for WebTV are set up under")}{" "}
+          <a href="/admin/plugins?tab=sources">
+            {t("Plugins")} → {t("Online sources")}
+          </a>
+          .
+        </p>
       </Show>
       <form
         onSubmit={(event) => {

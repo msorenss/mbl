@@ -11,7 +11,7 @@ Since 1.4.1 every installation casts to MBL's own receiver, app id `4D0903C0`,
 published at `https://msorenss.github.io/mbl/cast-receiver/index.html`. A
 browser that had saved the old test id `422EE6A6` is moved to the new one. The
 Google Default Media Receiver (`CC1AD845`) can still be chosen under
-**Server settings → Cast receiver application (advanced)**; it works, but gets
+**Administration → Network & remote access → TVs & Cast → Google Cast receiver → Cast receiver application (advanced)**; it works, but gets
 the safe 720p30 profile and cannot show companion comments. The receiver
 itself is described in [the receiver notes](../../cast-receiver.md).
 

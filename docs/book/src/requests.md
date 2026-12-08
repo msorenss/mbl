@@ -7,7 +7,7 @@ turn them down.
 
 ## Connecting Radarr, Sonarr and Lidarr
 
-On the Requests page, administrators enter the address and API key of Radarr
+Under **Administration → Server settings → Integrations**, administrators enter the address and API key of Radarr
 (films), Sonarr (shows) and Lidarr (music), with the quality profile, root
 folder and, for Lidarr, the metadata profile. **Test** checks the connection.
 
@@ -22,6 +22,6 @@ and requests, which opens the title in that service.
 
 ## Storage check
 
-**Storage check** on the Requests page counts the library files and how many
+**Storage check** (Server settings → Integrations) counts the library files and how many
 are hardlinked elsewhere, for example from a download folder. Deleting a
 hardlinked file from a library frees no space until the other link is removed.

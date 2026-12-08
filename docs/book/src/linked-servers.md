@@ -5,9 +5,9 @@ linked, so one server's web app can see and control the other's players.
 
 ## Linking a server
 
-1. On the other server, create a token under **Administration → AI Agents**
+1. On the other server, create a token under **Administration → AI → Agents & MCP**
    with the scopes **read** and **playback**.
-2. On this server, open **Server settings → Other MBL servers**, enter the
+2. On this server, open **Administration → Network & remote access → Linked servers**, enter the
    other server's address, a name and the token, and save. The token is stored
    on the server and never shown again.
 3. Choose whether the link is shared with other users; by default only
@@ -29,9 +29,9 @@ linked, so one server's web app can see and control the other's players.
 ### Your own account on a linked server
 
 Home reads the other server with **your** account there, not the link's. On the
-other server, open **Account → Linked MBL servers** and press **Make a token**
+other server, open **Account → Servers → Linked MBL servers** and press **Make a token**
 (it can read and start playback, nothing else). On this server, paste it under
-**Account → Linked MBL servers** next to that server's name. Administrators
+**Account → Servers → Linked MBL servers** next to that server's name. Administrators
 without their own token see what the link's token sees.
 
 ## How it works

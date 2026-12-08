@@ -259,6 +259,7 @@ export function Layout(props: { children?: JSX.Element }) {
   const isNavActive = (path: string): boolean => {
     const cur = location.pathname;
     if (path === "/") return cur === "/";
+    if (path === "/admin") return cur === "/admin";
     if (path === "/libraries") {
       return (
         cur === "/libraries" ||
@@ -280,21 +281,22 @@ export function Layout(props: { children?: JSX.Element }) {
 
   const personalLinks: NavItemDef[] = [
     { href: "/collections", icon: "collections", label: () => t("collections") },
+    { href: "/discover", icon: "ai-agents", label: () => t("Scene search") },
+    { href: "/matchmaker", icon: "profiles", label: () => t("Movie night") },
     { href: "/requests", icon: "requests", label: () => t("mediaRequests") },
     { href: "/remote", icon: "remote", label: () => t("Remote control") },
-    { href: "/matchmaker", icon: "profiles", label: () => t("Movie night") },
-    { href: "/discover", icon: "ai-agents", label: () => t("Scene search") },
     { href: "/account", icon: "account", label: () => t("accountSecurity") },
   ];
 
   const adminLinks: NavItemDef[] = [
-    { href: "/admin/users", icon: "users", label: () => t("users") },
-    { href: "/admin/ai-agents", icon: "ai-agents", label: () => t("aiAgents") },
-    { href: "/admin/hardware", icon: "hardware", label: () => t("hardware") },
-    { href: "/admin/remote", icon: "remote", label: () => t("remoteAccess") },
-    { href: "/admin/workers", icon: "workers", label: () => t("distributedNodes") },
-    { href: "/admin/plugins", icon: "plugins", label: () => t("Plugins") },
+    { href: "/admin", icon: "dashboard", label: () => t("Overview") },
     { href: "/admin/settings", icon: "settings", label: () => t("serverSettings") },
+    { href: "/admin/users", icon: "users", label: () => t("users") },
+    { href: "/admin/livetv", icon: "livetv", label: () => t("Live TV & DVR") },
+    { href: "/admin/plugins", icon: "plugins", label: () => t("Plugins") },
+    { href: "/admin/ai", icon: "ai-agents", label: () => t("AI") },
+    { href: "/admin/hardware", icon: "hardware", label: () => t("Hardware & transcoding") },
+    { href: "/admin/network", icon: "remote", label: () => t("Network & remote access") },
     { href: "/admin/logs", icon: "logs", label: () => t("diagnosticLogs") },
   ];
 

@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Admin overview.** **Administration → Overview** (`/admin`) shows the server, how long it has run, what is playing, the temperature and the libraries, what needs attention (power or heat problems, a new version, requests waiting, no libraries yet), the latest warnings and errors, and a card for every admin area.
+- **More in the player's statistics.** **Stats for nerds** now shows the frame rate actually shown (measured each second), decoded frames and the share dropped, the stream level hls.js plays (resolution, bitrate, frame rate, codecs), the network estimate and the speed of the last segment, the source file (codecs, resolution, HDR, channels, container, overall bitrate, size) and what the server sends (`videoOutput`/`audioOutput` in the playback diagnostics, e.g. `h264 · 1280 px · ≤ 4.0 Mbit/s`, or `copy`).
+
+### Changed
+- **Settings in groups.** **Server settings** is split into General, Libraries & metadata, Users & sign-in and Integrations, with a menu on the left (chips on phones); **Account** into Sign-in & security, Email & notices, Ratings & history, Servers and Delete account. The chosen group stays in the address (`?section=`), so it survives a reload and can be linked to. Every setting is still there and cards share one look. In the sidebar, Overview and Server settings come first under Admin.
+- **Admin pages by subject.** What was spread over several pages now has one place each:
+  - **AI** (`/admin/ai`): the assistant (was under Server settings), agents and MCP tokens (was AI agents), AI engines, NPU models and Hailo-Ollama (were on Hardware) and server voices.
+  - **Network & remote access** (`/admin/network`): remote access, HTTPS, linked servers, DLNA and the Google Cast receiver.
+  - **Hardware & transcoding**: this server's encoders, NPU and self-tests, plus workers and storage nodes (was Distributed nodes).
+  - **Live TV & DVR** (`/admin/livetv`): tuners, M3U and XMLTV sources, channel settings and virtual channels. The **Live TV** page is for watching: TV guide, Channels and Recordings.
+  - **Plugins → Online sources**: the built-in WebDrama and demo sources (were on Live TV) and WebTV's search settings (were on the WebTV page).
+  - Radarr, Sonarr, Lidarr and the storage check moved from Requests to **Server settings → Integrations**; the Cast diagnostics to **Diagnostic logs**.
+  - Old addresses (`/admin/remote`, `/admin/ai-agents`, `/admin/workers`) lead to the new pages.
+
+### Fixed
+- The AI agents link on the server settings page went to a page that does not exist.
+- Turning WebDrama off or on cleared its search settings (provider, SearXNG address, Brave key).
+
 ## [2.0.0] - 2026-12-08
 
 ### Added

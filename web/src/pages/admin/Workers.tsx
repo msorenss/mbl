@@ -8,7 +8,7 @@ import { useToast } from "../../context/ToastContext";
 type WorkerRow = components["schemas"]["WorkerRow"];
 type RemoteNodeRow = components["schemas"]["RemoteNodeRow"];
 
-export function Workers() {
+export function Workers(props: { embedded?: boolean } = {}) {
   const { showToast } = useToast();
 
   const [workers, setWorkers] = createSignal<WorkerRow[]>([]);
@@ -176,12 +176,14 @@ export function Workers() {
     <div class="p-6 max-w-7xl mx-auto space-y-8">
       {/* Header */}
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-6">
-        <div>
-          <h1 class="text-3xl font-bold tracking-tight text-white">Distributed Nodes</h1>
-          <p class="text-sm text-gray-400 mt-1">
-            Offload heavy transcode tasks to GPU workers and federate remote storage nodes.
-          </p>
-        </div>
+        <Show when={!props.embedded} fallback={<span />}>
+          <div>
+            <h1 class="text-3xl font-bold tracking-tight text-white">Distributed Nodes</h1>
+            <p class="text-sm text-gray-400 mt-1">
+              Offload heavy transcode tasks to GPU workers and federate remote storage nodes.
+            </p>
+          </div>
+        </Show>
         <div class="flex items-center gap-3">
           <Button variant="secondary" onClick={handleGenerateWorkerCode}>
             Pair Transcode Worker

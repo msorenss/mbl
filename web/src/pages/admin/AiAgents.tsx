@@ -9,7 +9,7 @@ type McpPreset = components["schemas"]["McpPreset"];
 type McpStatus = components["schemas"]["McpStatus"];
 type McpConfigSnippets = components["schemas"]["McpConfigSnippets"];
 
-export function AiAgents() {
+export function AiAgents(props: { embedded?: boolean } = {}) {
   const { showToast } = useToast();
 
   // Status & Kill switch
@@ -277,14 +277,16 @@ export function AiAgents() {
           gap: "16px",
         }}
       >
-        <div>
-          <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>
-            Connect an AI Agent
-          </h1>
-          <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
-            Manage Model Context Protocol (MCP) tokens, IDE integrations, and review audit logs.
-          </p>
-        </div>
+        <Show when={!props.embedded} fallback={<span />}>
+          <div>
+            <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>
+              Connect an AI Agent
+            </h1>
+            <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
+              Manage Model Context Protocol (MCP) tokens, IDE integrations, and review audit logs.
+            </p>
+          </div>
+        </Show>
 
         <div style={{ display: "flex", gap: "12px", "align-items": "center" }}>
           {/* Global Kill Switch */}

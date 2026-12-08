@@ -10,7 +10,7 @@ With MCP, the tool `create_backup` makes one. It uses SQLite's `VACUUM INTO`, pr
 
 ## Scheduled maintenance
 
-**Server settings → Database maintenance** runs at a chosen local hour every 1–30 days (on by default, at 04:00 daily):
+**Server settings → General → Database maintenance** runs at a chosen local hour every 1–30 days (on by default, at 04:00 daily):
 
 - `PRAGMA optimize` and a write-ahead log checkpoint; `VACUUM` when a fifth or more of the file is unused or after a cleanup.
 - An automatic backup, `backups/mbl-auto-<time>.db`; the chosen number is kept (default 7, 0 makes none). Other backups are never touched.

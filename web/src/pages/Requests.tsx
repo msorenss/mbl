@@ -2,10 +2,9 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import ArrLinkButton from "../components/ArrLinkButton";
-import ArrSettings from "../components/ArrSettings";
-import StorageCheck from "../components/StorageCheck";
 import { Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 
 type MediaRequest = components["schemas"]["MediaRequestRow"];
 type TmdbSearchHit = components["schemas"]["TmdbSearchHit"];
@@ -44,6 +43,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function Requests() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [requests, setRequests] = createSignal<MediaRequest[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
@@ -642,8 +642,13 @@ export default function Requests() {
       </form>
 
       <Show when={user()?.isAdmin}>
-        <ArrSettings />
-        <StorageCheck />
+        <p class="mbl-help">
+          {t("Radarr, Sonarr and Lidarr are set up under")}{" "}
+          <a href="/admin/settings?section=integrations">
+            {t("serverSettings")} → {t("Integrations")}
+          </a>
+          .
+        </p>
       </Show>
 
       <Show when={error()}>

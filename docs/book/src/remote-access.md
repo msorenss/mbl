@@ -23,7 +23,7 @@ By default, administrative endpoints (`/api/v1/users`, `/api/v1/settings`, `/api
 
 ## Network diagnostics
 
-**Administration → Remote access → Run diagnostics** checks, in order:
+**Administration → Network & remote access → Remote access → Run diagnostics** checks, in order:
 
 | Check | What it does |
 |---|---|

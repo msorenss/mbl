@@ -1,12 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
-import AiEngines from "../../components/AiEngines";
-import HailoModels from "../../components/HailoModels";
-import HailoOllama from "../../components/HailoOllama";
 import { HefModelPickerDialog, type HefModelSlot } from "../../components/HefModelPickerDialog";
-import NpuLog from "../../components/NpuLog";
-import ServerVoices from "../../components/ServerVoices";
 import { useToast } from "../../context/ToastContext";
 import { useI18n } from "../../i18n";
 
@@ -82,7 +77,7 @@ const SLOT_METADATA: Record<HefModelSlot, { label: string; description: string }
   },
 };
 
-export function Hardware() {
+export function Hardware(props: { embedded?: boolean } = {}) {
   const { showToast } = useToast();
   const { t } = useI18n();
   const [report, setReport] = createSignal<HwReport | null>(null);
@@ -212,15 +207,17 @@ export function Hardware() {
           gap: "16px",
         }}
       >
-        <div>
-          <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>
-            Hardware Acceleration & NPU
-          </h1>
-          <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
-            Inspect detected GPUs, V4L2/DRM decoders, Hailo NPU co-tenancy, and transcode benchmark
-            results.
-          </p>
-        </div>
+        <Show when={!props.embedded} fallback={<span />}>
+          <div>
+            <h1 style={{ margin: "0 0 6px", "font-size": "24px", "font-weight": "700" }}>
+              Hardware Acceleration & NPU
+            </h1>
+            <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "14px" }}>
+              Inspect detected GPUs, V4L2/DRM decoders, Hailo NPU co-tenancy, and transcode
+              benchmark results.
+            </p>
+          </div>
+        </Show>
 
         <button
           type="button"
@@ -812,12 +809,6 @@ export function Hardware() {
               </Show>
             </div>
 
-            <Show when={hardwareSections(rep()).hailo || showAll()}>
-              <HailoModels />
-
-              <HailoOllama />
-            </Show>
-
             <Show when={!hardwareSections(rep()).hailo}>
               <p
                 data-testid="hw-hidden-sections"
@@ -825,9 +816,9 @@ export function Hardware() {
               >
                 <Show
                   when={showAll()}
-                  fallback="The Hailo NPU sections are hidden because this server has no Hailo device. "
+                  fallback="The Hailo NPU card is hidden because this server has no Hailo device. "
                 >
-                  This server has no Hailo device, so the Hailo NPU sections do not apply.{" "}
+                  This server has no Hailo device, so the Hailo NPU card does not apply.{" "}
                 </Show>
                 <button
                   type="button"
@@ -846,14 +837,10 @@ export function Hardware() {
               </p>
             </Show>
 
-            <AiEngines />
-
-            {/* Without the Hailo sections their NPU log is hidden: show the same log here. */}
-            <Show when={!(hardwareSections(rep()).hailo || showAll())}>
-              <NpuLog ai />
-            </Show>
-
-            <ServerVoices />
+            <p class="mbl-help" style={{ margin: 0 }}>
+              {t("AI engines, NPU models and server voices are under")}{" "}
+              <a href="/admin/ai?section=engines">{t("AI")}</a>.
+            </p>
 
             {/* Self-Test Capability Matrix Table */}
             <div>

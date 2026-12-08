@@ -13,7 +13,7 @@ their title and watch history, and files that disappear are marked missing
 instead of being removed. When a library folder cannot be read at all, nothing
 in it is marked missing.
 
-**Server settings → Library scanning & automation**:
+**Server settings → Libraries & metadata → Library scanning & automation**:
 
 - **Scan when files change** watches the folders and scans the changed folder
   shortly after a change.
@@ -57,7 +57,7 @@ Films and shows are matched against TMDB (an API key under **Server
 settings**). Fields an administrator edited under **Edit metadata** are locked
 and never overwritten.
 
-**Server settings → Metadata language** chooses the language of titles, plots
+**Server settings → Libraries & metadata → Metadata language** chooses the language of titles, plots
 and episode names (English by default). Text nobody translated on TMDB comes in
 English instead of staying empty. Logos and trailers in that language come
 first. After changing it, press **Refresh TMDB** on each library.
@@ -136,7 +136,7 @@ count as roughly "12".
 ### Ratings from IMDb, Rotten Tomatoes and others
 
 Title pages show ratings from the sources in a title's NFO and, with a free
-[MDBList](https://mdblist.com) API key (**Server settings → Ratings**), from
+[MDBList](https://mdblist.com) API key (**Server settings → Libraries & metadata → Ratings**), from
 IMDb, Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and
 TMDB. Each rating links to the source's page. MBL asks MDBList for films and
 shows by their IMDb or TMDB id only (never by name), up to 200 titles per
@@ -173,9 +173,9 @@ Your own ratings can sync with [Trakt](https://trakt.tv) both ways:
 
 1. An administrator creates an app on trakt.tv (**Settings → Your API Apps →
    New application**, redirect URI `urn:ietf:wg:oauth:2.0:oob`) and enters its
-   client ID and secret under **Server settings → Trakt**. The secret is never
+   client ID and secret under **Server settings → Users & sign-in → Trakt**. The secret is never
    shown again.
-2. Each person opens **Account → Trakt → Connect Trakt**, opens the link and
+2. Each person opens **Account → Ratings & history → Trakt → Connect Trakt**, opens the link and
    enters the code shown. Managed profiles cannot connect.
 
 MBL then syncs every hour (**Sync now** does it at once): films and shows by
@@ -195,7 +195,7 @@ watched).
 
 ### TMDB account
 
-**Account → TMDB → Connect TMDB** (needs the server's TMDB key): approve MBL on
+**Account → Ratings & history → TMDB → Connect TMDB** (needs the server's TMDB key): approve MBL on
 themoviedb.org in the tab that opens, then press **I approved it**. Your own
 ratings of films, shows and episodes then stay the same in MBL and on TMDB,
 every hour or with **Sync now**: a change on either side wins over the value
@@ -205,7 +205,7 @@ TMDB.
 
 ### MDBList account
 
-**Account → MDBList** takes your own MDBList API key (not the server's) and
+**Account → Ratings & history → MDBList** takes your own MDBList API key (not the server's) and
 sends your ratings and watch history there every hour, and scrobbles while you
 play. Each can be turned off. MBL only sends: it does not read your MDBList
 lists or ratings back.

@@ -64,8 +64,11 @@ export default function Invites() {
     }
   };
   return (
-    <section>
-      <h2>Invitations</h2>
+    <section
+      class="mbl-card-section"
+      style={{ display: "grid", gap: "12px", "margin-top": "24px" }}
+    >
+      <h2 style={{ margin: 0 }}>Invitations</h2>
       <p>
         Each link creates one ordinary account with the selected library access. Treat links as
         secrets.

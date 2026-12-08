@@ -26,7 +26,8 @@ export type AppIconName =
   | "theme"
   | "accent"
   | "language"
-  | "chat";
+  | "chat"
+  | "dashboard";
 
 export interface AppIconProps {
   name: AppIconName;
@@ -40,6 +41,15 @@ export function AppIcon(props: AppIconProps) {
 
   const renderPaths = (): JSX.Element => {
     switch (props.name) {
+      case "dashboard":
+        return (
+          <>
+            <rect x="3" y="3" width="8" height="10" rx="1.5" />
+            <rect x="13" y="3" width="8" height="6" rx="1.5" />
+            <rect x="13" y="11" width="8" height="10" rx="1.5" />
+            <rect x="3" y="15" width="8" height="6" rx="1.5" />
+          </>
+        );
       case "logs":
         return (
           <>

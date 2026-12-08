@@ -1,6 +1,6 @@
 # WebDrama: internet discovery and source checks
 
-Enable **WebDrama** under **Live TV → Virtual & Plugins**, then open **WebTV**.
+Enable **WebDrama** under **Administration → Plugins → Online sources**, then open **WebTV**.
 There are two ways to search.
 
 ## By series (since 1.5.0)

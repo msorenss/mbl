@@ -41,6 +41,46 @@ pub enum VideoOp {
     None,
 }
 
+impl VideoOp {
+    /// What the server sends for video, e.g. `h264 · 1280 px · 4.0 Mbit/s · 30 fps` or `copy`.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Copy | Self::CopyHevc => "copy".into(),
+            Self::None => "none".into(),
+            Self::Encode { codec, width, max_bitrate, max_frame_rate, bounds, tonemap, .. } => {
+                let mut parts = vec![codec.as_str().to_string()];
+                match (bounds, width) {
+                    (Some((w, h)), _) => parts.push(format!("≤ {w}×{h}")),
+                    (None, Some(w)) => parts.push(format!("{w} px")),
+                    (None, None) => {}
+                }
+                parts.push(format!("≤ {:.1} Mbit/s", *max_bitrate as f64 / 1_000_000.0));
+                if let Some(fps) = max_frame_rate {
+                    parts.push(format!("≤ {fps} fps"));
+                }
+                if *tonemap {
+                    parts.push("HDR → SDR".into());
+                }
+                parts.join(" · ")
+            }
+        }
+    }
+}
+
+impl AudioOp {
+    /// What the server sends for audio, e.g. `aac · 2 ch · 192 kbit/s` or `copy`.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::None => "none".into(),
+            Self::Copy { .. } | Self::CopyAac { .. } => "copy".into(),
+            Self::Encode { codec, channels, bitrate, .. }
+            | Self::EncodeShifted { codec, channels, bitrate, .. } => {
+                format!("{} · {channels} ch · {} kbit/s", codec.as_str(), bitrate / 1000)
+            }
+        }
+    }
+}
+
 /// Target video codec for transcoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -291,5 +331,29 @@ impl FfmpegCaps {
             }
             P::X86Intel | P::X86Nvidia | P::X86Amd | P::Generic => Self::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod describe_tests {
+    use super::*;
+
+    #[test]
+    fn encoder_output_is_described_for_the_statistics() {
+        assert_eq!(VideoOp::Copy.describe(), "copy");
+        let video = VideoOp::Encode {
+            codec: VideoCodec::H264,
+            width: Some(1280),
+            max_bitrate: 4_000_000,
+            max_frame_rate: Some(30),
+            bounds: None,
+            deinterlace: false,
+            tonemap: true,
+        };
+        assert_eq!(video.describe(), "h264 · 1280 px · ≤ 4.0 Mbit/s · ≤ 30 fps · HDR → SDR");
+        let audio =
+            AudioOp::Encode { index: 1, codec: AudioCodec::Aac, channels: 2, bitrate: 192_000 };
+        assert_eq!(audio.describe(), "aac · 2 ch · 192 kbit/s");
+        assert_eq!(AudioOp::CopyAac { index: 1 }.describe(), "copy");
     }
 }

@@ -8,6 +8,7 @@ import LinkedServerTokens from "../components/LinkedServerTokens";
 import MdbListAccount from "../components/MdbListAccount";
 import PushNotices from "../components/PushNotices";
 import ServerSwitcher from "../components/ServerSwitcher";
+import SettingsSections from "../components/SettingsSections";
 import TmdbAccount from "../components/TmdbAccount";
 import TraktAccount from "../components/TraktAccount";
 import { Badge, Button } from "../components/ui";
@@ -115,14 +116,17 @@ export default function Account() {
       setDeletePassword("");
       await logout();
     });
-  return (
-    <div class="mbl-page" style={{ "max-width": "840px", display: "grid", gap: "20px" }}>
-      <h1 style={{ margin: 0, "font-size": "24px", "font-weight": "700" }}>Account & security</h1>
+  const problem = () => (
+    <>
       <Show when={error() || security.error || sessions.error}>
         <p role="alert">
           {error() || "Could not load account information. Please reload the page."}
         </p>
       </Show>
+    </>
+  );
+  const twoFactor = () => (
+    <>
       <section class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
         <div
           style={{
@@ -252,22 +256,18 @@ export default function Account() {
           )}
         </Show>
       </section>
+    </>
+  );
+  const password = () => (
+    <>
       <section class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
         <h2 style={{ margin: 0, "font-size": "18px" }}>Password</h2>
         <ChangePasswordForm onDone={() => void refreshSessions()} />
       </section>
-
-      <EmailAccount />
-
-      <PushNotices />
-
-      <ServerSwitcher />
-      <LinkedServerTokens />
-
-      <TraktAccount />
-      <TmdbAccount />
-      <MdbListAccount />
-
+    </>
+  );
+  const devices = () => (
+    <>
       <section class="mbl-card-section" style={{ display: "grid", gap: "12px" }}>
         <h2 style={{ margin: 0, "font-size": "18px" }}>Signed-in devices</h2>
         <Show when={!sessions.loading} fallback={<p>Loading devices…</p>}>
@@ -317,7 +317,10 @@ export default function Account() {
           </For>
         </Show>
       </section>
-      <HistoryImport />
+    </>
+  );
+  const deleteSection = () => (
+    <>
       <section
         aria-labelledby="delete-account-heading"
         class="mbl-card-section"
@@ -375,6 +378,80 @@ export default function Account() {
           </Button>
         </form>
       </section>
-    </div>
+    </>
+  );
+  return (
+    <SettingsSections
+      title="accountSecurity"
+      intro="Your own sign-in, notices, linked services and data on this server."
+      label="Account groups"
+      sections={[
+        {
+          id: "security",
+          label: "Sign-in & security",
+          icon: "account",
+          description: "Password, two-factor authentication and the devices signed in as you.",
+          content: () => (
+            <>
+              {problem()}
+              {password()}
+              {twoFactor()}
+              {devices()}
+            </>
+          ),
+        },
+        {
+          id: "notices",
+          label: "Email & notices",
+          icon: "chat",
+          description:
+            "Your email address for resets and sign-in codes, and notices on this device.",
+          content: () => (
+            <>
+              <EmailAccount />
+              <PushNotices />
+            </>
+          ),
+        },
+        {
+          id: "services",
+          label: "Ratings & history",
+          icon: "collections",
+          description: "Sync what you watch and rate with Trakt, TMDB and MDBList, or import it.",
+          content: () => (
+            <>
+              <TraktAccount />
+              <TmdbAccount />
+              <MdbListAccount />
+              <HistoryImport />
+            </>
+          ),
+        },
+        {
+          id: "servers",
+          label: "Servers",
+          icon: "workers",
+          description: "Other MBL servers you use, and your sign-in on linked servers.",
+          content: () => (
+            <>
+              <ServerSwitcher />
+              <LinkedServerTokens />
+            </>
+          ),
+        },
+        {
+          id: "account",
+          label: "Delete account",
+          icon: "logout",
+          description: "Remove your account and everything MBL keeps about you.",
+          content: () => (
+            <>
+              {problem()}
+              {deleteSection()}
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

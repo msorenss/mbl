@@ -30,17 +30,17 @@ MBL is a complete personal media platform spanning video, music, and photography
 
 People without an account can join too. The person who started the movie night chooses **Invite guests** and shares the guest link. A guest types a name and swipes like everyone else; their votes belong to that browser, not to the name, so nobody can vote in someone else's place. Guests see the titles the host's profile may see (the same libraries and age limit), and count toward the 16 people. **Turn off guest link** removes the guests and their votes.
 
-A movie night can also be planned: choose **When** and who to **Invite** before starting it. Invited people become members right away and see a notice in MBL, and a system notification on devices where they turned on **Account → Notices** (also when MBL is closed). Voting closes at the chosen time: the title most people liked wins, or nothing when no one liked anything. Members get a notice with the result, and webhooks can react to `movienight.scheduled` and `movienight.decided` (for example to announce it through Home Assistant).
+A movie night can also be planned: choose **When** and who to **Invite** before starting it. Invited people become members right away and see a notice in MBL, and a system notification on devices where they turned on **Account → Email & notices → Notices** (also when MBL is closed). Voting closes at the chosen time: the title most people liked wins, or nothing when no one liked anything. Members get a notice with the result, and webhooks can react to `movienight.scheduled` and `movienight.decided` (for example to announce it through Home Assistant).
 
 ## Missing episodes, movies and storage
 
 - **Check for missing episodes** on a show page compares the show with TMDB: gaps, episodes after the last one you have and whole seasons, with episode titles and air dates. Only aired episodes count; specials (season 0) are left out, and a file with two episodes (`S01E05-E06`) counts as both. **Request the show** sends it to the Requests page (and on to Sonarr when connected).
 - **What's missing?** on a TV or movie library page lists the shows with missing episodes and the released movies from collections you have part of (for example the second film of a trilogy), each with **Request**. It needs the TMDB API key under Server settings; titles without a TMDB match are skipped and counted. TMDB answers are kept for 12 hours, and one check covers up to 300 shows or 600 movies.
-- **Storage check** (administrators, Requests page) counts the library files and how many are hardlinked elsewhere, for example from a Radarr or Sonarr download folder. Deleting a hardlinked file from the library frees no space until the other link is also removed, so the estimate counts only files without another link.
+- **Storage check** (Administration → Server settings → Integrations) counts the library files and how many are hardlinked elsewhere, for example from a Radarr or Sonarr download folder. Deleting a hardlinked file from the library frees no space until the other link is also removed, so the estimate counts only files without another link.
 
 ## DLNA for TVs
 
-**Administration → Server settings → DLNA for TVs** lets smart TVs (Samsung, LG and other DLNA players) on the home network find the server and play from it without an app.
+**Administration → Network & remote access → TVs & Cast → DLNA for TVs** lets smart TVs (Samsung, LG and other DLNA players) on the home network find the server and play from it without an app.
 
 - DLNA has no sign-in, so everyone on the network sees the same content. Choose which libraries are shared and, if needed, a maximum content rating. Nothing is shared until at least one library is chosen. DLNA is off by default.
 - Only devices on the local network are answered (by their real address; forwarding headers are ignored). Tailscale and internet clients are refused.
@@ -51,7 +51,7 @@ A movie night can also be planned: choose **When** and who to **Invite** before 
 
 ## Webhooks
 
-**Administration → Server settings → Webhooks** sends a JSON `POST` to an address when something happens. Use **Test** to check that the receiver answers.
+**Administration → Server settings → Integrations → Webhooks** sends a JSON `POST` to an address when something happens. Use **Test** to check that the receiver answers.
 
 | Event | When |
 |---|---|
