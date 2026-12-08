@@ -2,6 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
 import { HefModelPickerDialog, type HefModelSlot } from "../../components/HefModelPickerDialog";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { useToast } from "../../context/ToastContext";
 import { useI18n } from "../../i18n";
 
@@ -243,7 +244,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
 
       <Show
         when={!loading() && report()}
-        fallback={<div style={{ color: "var(--text-muted)" }}>Loading hardware report...</div>}
+        fallback={<EmptyState loading title="Loading hardware report…" />}
       >
         {(rep) => (
           <div style={{ display: "flex", "flex-direction": "column", gap: "24px" }}>

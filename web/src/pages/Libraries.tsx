@@ -7,6 +7,7 @@ import { LibraryFolderPicker } from "../components/LibraryFolderPicker";
 import { LibraryScanControl } from "../components/LibraryScanControl";
 import { PosterCard } from "../components/PosterCard";
 import { Dialog } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
@@ -323,10 +324,7 @@ export function Libraries() {
       </Show>
 
       {/* Libraries Grid */}
-      <Show
-        when={!loading()}
-        fallback={<div style={{ color: "var(--text-muted)" }}>Loading libraries...</div>}
-      >
+      <Show when={!loading()} fallback={<EmptyState loading title="Loading libraries…" />}>
         <Show
           when={libraries().length > 0}
           fallback={

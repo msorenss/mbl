@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { useToast } from "../../context/ToastContext";
 
 type ApiTokenInfo = components["schemas"]["ApiTokenInfo"];
@@ -833,10 +834,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
         <h2 style={{ "font-size": "18px", "font-weight": "700", "margin-bottom": "14px" }}>
           Active agent tokens
         </h2>
-        <Show
-          when={!loadingTokens()}
-          fallback={<div style={{ color: "var(--text-muted)" }}>Loading tokens...</div>}
-        >
+        <Show when={!loadingTokens()} fallback={<EmptyState loading title="Loading tokens…" />}>
           <div
             style={{
               background: "var(--bg-surface)",
@@ -1045,7 +1043,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
 
         <Show
           when={!loadingAudit()}
-          fallback={<div style={{ color: "var(--text-muted)" }}>Loading audit entries...</div>}
+          fallback={<EmptyState loading title="Loading audit entries…" />}
         >
           <div
             style={{
