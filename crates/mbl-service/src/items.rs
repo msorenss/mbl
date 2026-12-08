@@ -181,7 +181,7 @@ impl ItemService {
             }
             hubs.push(Hub {
                 key: format!("recentlyAdded.{}", lib.id),
-                title: format!("Recently Added in {}", lib.name),
+                title: format!("Recently added in {}", lib.name),
                 library_id: Some(lib.id),
                 items: items::recently_added(&self.db, &filter, lib.id, HUB_SIZE).await?,
             });

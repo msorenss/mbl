@@ -283,7 +283,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
                       : "var(--bg-overlay)",
                 color:
                   info.streamingBadge.variant === "accent"
-                    ? "#ffffff"
+                    ? "var(--accent-on)"
                     : info.streamingBadge.variant === "success"
                       ? "#22c55e"
                       : "var(--text-muted)",

@@ -98,7 +98,8 @@ export function Search() {
           type="text"
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
-          placeholder="Search for movies, series, episodes..."
+          placeholder="Search for movies, series, episodes…"
+          aria-label="Search"
           autofocus
           style={{
             width: "100%",

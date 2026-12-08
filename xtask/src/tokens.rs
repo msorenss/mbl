@@ -117,7 +117,7 @@ fn generate_css(root: &Value) -> Result<String> {
     // 2. Named accent palette variables + default accent (amber)
     out.push_str("\n  /* Accent palette tokens */\n");
     for accent in ACCENT_NAMES {
-        for variant in ["base", "hover", "light"] {
+        for variant in ["base", "hover", "light", "on"] {
             let val = token_val(root, &["color", "accent", accent, variant])?;
             let _ = writeln!(out, "  --color-accent-{accent}-{variant}: {val};");
         }
@@ -128,6 +128,8 @@ fn generate_css(root: &Value) -> Result<String> {
     let _ = writeln!(out, "  --accent: {default_accent};");
     let _ = writeln!(out, "  --accent-hover: {default_accent_hover};");
     let _ = writeln!(out, "  --accent-light: {default_accent_light};");
+    let default_accent_on = token_val(root, &["color", "accent", "amber", "on"])?;
+    let _ = writeln!(out, "  --accent-on: {default_accent_on};");
     out.push_str("  --border-focus: var(--accent);\n");
 
     // 3. Semantic colors
@@ -209,10 +211,12 @@ fn generate_css(root: &Value) -> Result<String> {
         let base = token_val(root, &["color", "accent", accent, "base"])?;
         let hover = token_val(root, &["color", "accent", accent, "hover"])?;
         let light = token_val(root, &["color", "accent", accent, "light"])?;
+        let on = token_val(root, &["color", "accent", accent, "on"])?;
         let _ = writeln!(out, "\n[data-accent=\"{accent}\"] {{");
         let _ = writeln!(out, "  --accent: {base};");
         let _ = writeln!(out, "  --accent-hover: {hover};");
         let _ = writeln!(out, "  --accent-light: {light};");
+        let _ = writeln!(out, "  --accent-on: {on};");
         out.push_str("  --border-focus: var(--accent);\n");
         out.push_str("}\n");
     }
@@ -261,6 +265,8 @@ fn generate_slint(root: &Value) -> Result<String> {
         let hover = token_val(root, &["color", "accent", accent, "hover"])?;
         let _ = writeln!(out, "    out property <color> accent-{accent}: {base};");
         let _ = writeln!(out, "    out property <color> accent-{accent}-hover: {hover};");
+        let on = token_val(root, &["color", "accent", accent, "on"])?;
+        let _ = writeln!(out, "    out property <color> accent-{accent}-on: {on};");
     }
     let default_accent = token_val(root, &["color", "accent", "amber", "base"])?;
     let default_accent_hover = token_val(root, &["color", "accent", "amber", "hover"])?;

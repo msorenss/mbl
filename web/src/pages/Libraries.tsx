@@ -274,7 +274,7 @@ export function Libraries() {
             style={{
               padding: "10px 18px",
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--accent-on)",
               border: "none",
               "border-radius": "var(--radius-sm)",
               "font-weight": "600",
@@ -673,7 +673,7 @@ export function Libraries() {
                 style={{
                   padding: "9px 18px",
                   background: "var(--accent)",
-                  color: "#fff",
+                  color: "var(--accent-on)",
                   border: "none",
                   "border-radius": "var(--radius-sm)",
                   "font-weight": "600",

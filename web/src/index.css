@@ -21,7 +21,7 @@
 
 ::selection {
   background-color: var(--accent);
-  color: #ffffff;
+  color: var(--accent-on);
 }
 
 html,
@@ -1935,7 +1935,7 @@ dialog[open],
   padding: 6px 14px;
   border-radius: var(--radius-md);
   background: var(--accent);
-  color: var(--text-on-accent, #fff);
+  color: var(--accent-on);
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;

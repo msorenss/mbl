@@ -24,7 +24,7 @@ export function Chip(props: ChipProps) {
         "font-size": "var(--font-size-sm)",
         "font-weight": props.active ? "var(--font-weight-semibold)" : "var(--font-weight-regular)",
         "background-color": props.active ? "var(--accent)" : "var(--bg-surface)",
-        color: props.active ? "#ffffff" : "var(--text-secondary)",
+        color: props.active ? "var(--accent-on)" : "var(--text-secondary)",
         border: props.active ? "1px solid var(--accent)" : "1px solid var(--border)",
         cursor: "pointer",
         transition: "all var(--duration-fast) var(--ease-standard)",

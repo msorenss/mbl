@@ -348,7 +348,7 @@ export function Users() {
               style={{
                 padding: "8px 16px",
                 background: "var(--accent)",
-                color: "#fff",
+                color: "var(--accent-on)",
                 border: "none",
                 "border-radius": "var(--radius-sm)",
                 "font-weight": "600",

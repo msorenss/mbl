@@ -1034,7 +1034,8 @@ export function LiveTv(props: { admin?: boolean } = {}) {
             >
               <input
                 type="text"
-                placeholder="Search TV Guide..."
+                placeholder="Search the TV guide…"
+                aria-label={t("Search the TV guide")}
                 value={searchQuery()}
                 onInput={(e) => setSearchQuery(e.currentTarget.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleSearchGuide()}

@@ -593,7 +593,7 @@ export function Layout(props: { children?: JSX.Element }) {
                 height: "30px",
                 "border-radius": "var(--radius-full)",
                 background: "var(--accent)",
-                color: "#fff",
+                color: "var(--accent-on)",
                 display: "flex",
                 "align-items": "center",
                 "justify-content": "center",
@@ -773,7 +773,7 @@ export function Layout(props: { children?: JSX.Element }) {
                   "align-items": "center",
                   "justify-content": "center",
                   "font-weight": "800",
-                  color: "#fff",
+                  color: "var(--accent-on)",
                   "font-size": "15px",
                 }}
               >
@@ -918,7 +918,7 @@ export function Layout(props: { children?: JSX.Element }) {
                     height: "34px",
                     "border-radius": "var(--radius-full)",
                     background: "var(--accent)",
-                    color: "#fff",
+                    color: "var(--accent-on)",
                     display: "inline-flex",
                     "align-items": "center",
                     "justify-content": "center",

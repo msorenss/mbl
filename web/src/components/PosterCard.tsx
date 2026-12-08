@@ -137,7 +137,7 @@ export function PosterCard(props: PosterCardProps) {
                 "border-radius": "50%",
                 background: "var(--accent)",
                 border: "none",
-                color: "#fff",
+                color: "var(--accent-on)",
                 display: "flex",
                 "align-items": "center",
                 "justify-content": "center",

@@ -272,7 +272,7 @@ export default function TlsSettings() {
   const tabButtonStyle = (active: boolean) => ({
     padding: "8px 14px",
     background: active ? "var(--accent)" : "var(--bg-base)",
-    color: active ? "#fff" : "var(--text-secondary)",
+    color: active ? "var(--accent-on)" : "var(--text-secondary)",
     border: "1px solid var(--border)",
     "border-radius": "var(--radius-sm)",
     cursor: "pointer",

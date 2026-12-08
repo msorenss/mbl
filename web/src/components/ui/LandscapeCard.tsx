@@ -148,7 +148,7 @@ export function LandscapeCard(props: LandscapeCardProps) {
               "border-radius": "var(--radius-full)",
               background: "var(--accent)",
               border: "none",
-              color: "#fff",
+              color: "var(--accent-on)",
               display: "flex",
               "align-items": "center",
               "justify-content": "center",

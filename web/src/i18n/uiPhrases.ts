@@ -29,6 +29,30 @@ type Row22 = readonly [
 
 /** Complete UI strings (exact match). */
 export const UI_PHRASES_22: Record<string, Row22> = {
+  "Search the TV guide": [
+    "Sök i TV-guiden",
+    "TV-Programm durchsuchen",
+    "Rechercher dans le guide TV",
+    "Buscar en la guía de TV",
+    "Pesquisar no guia de TV",
+    "Cerca nella guida TV",
+    "Zoek in de tv-gids",
+    "Szukaj w programie TV",
+    "TV rehberinde ara",
+    "Искать в телегиде",
+    "Шукати в телегіді",
+    "البحث في دليل التلفزيون",
+    "टीवी गाइड में खोजें",
+    "搜索电视节目指南",
+    "番組表を検索",
+    "TV 편성표 검색",
+    "Cari di panduan TV",
+    "Tìm trong lịch TV",
+    "Søk i TV-guiden",
+    "Maghanap sa gabay sa TV",
+    "Pangita sa giya sa TV",
+    "Bilnga ha giya han TV",
+  ],
   "2. Add your first library": [
     "2. Lägg till ditt första bibliotek",
     "2. Füge deine erste Mediathek hinzu",
@@ -37770,7 +37794,7 @@ export const UI_PATTERNS_22: Record<string, Row22> = {
     "Pangutan-a ang katabang: “{0}”",
     "Pakianhi an bulig: “{0}”",
   ],
-  "Recently Added in {0}": [
+  "Recently added in {0}": [
     "Nyligen tillagt i {0}",
     "Kürzlich hinzugefügt in {0}",
     "Récemment ajoutés dans {0}",

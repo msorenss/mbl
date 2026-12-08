@@ -170,13 +170,13 @@ export function Home() {
                   display: "inline-block",
                   padding: "10px 22px",
                   background: "var(--accent)",
-                  color: "#fff",
+                  color: "var(--accent-on)",
                   "border-radius": "var(--radius-sm)",
                   "font-weight": "600",
                   "font-size": "14px",
                 }}
               >
-                Go to Libraries &rarr;
+                Go to libraries &rarr;
               </A>
             </div>
           }
