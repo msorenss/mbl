@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-09
+
 ### Added
 - **Tray icon and start menu entry (Linux and Windows).** The new `mbl-tray` shows MBL's icon in the notification area or desktop tray: in colour while the server answers, grey when it does not, with the version in its tooltip. A click opens MBL in the browser; its menu has Administration, Server settings and Quit. `mbl-tray --open` only opens MBL.
   - **Windows:** the MSI adds **MBL** (opens MBL) and **MBL tray icon** to the Start Menu, starts the icon at sign-in (feature **Tray icon at sign-in**, on by default) and can start it from the last page. Apps & features shows MBL's icon.
