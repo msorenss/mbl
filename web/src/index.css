@@ -2299,3 +2299,37 @@ input[type="checkbox"].mbl-switch:disabled {
     margin-left: 0;
   }
 }
+
+/* Pictures in the assistant chat: the ones about to be sent and those sent with a question. */
+.mbl-assistant-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 88%;
+}
+.mbl-assistant-pictures img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  display: block;
+}
+.mbl-assistant-picture {
+  position: relative;
+}
+.mbl-assistant-picture button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}

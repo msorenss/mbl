@@ -6,6 +6,14 @@ import AssistantChat, { sseParser } from "./AssistantChat";
 
 const playItem = vi.fn();
 vi.mock("../context/PlayerContext", () => ({ usePlayer: () => ({ playItem }) }));
+// jsdom has no canvas: a picture becomes fixed JPEG data.
+vi.mock("../utils/assistantImages", async (original) => ({
+  ...(await original<typeof import("../utils/assistantImages")>()),
+  toChatPicture: async (file: Blob) => {
+    if (!file.type.startsWith("image/")) throw new Error();
+    return { mediaType: "image/jpeg", data: "AAAA", preview: "data:image/jpeg;base64,AAAA" };
+  },
+}));
 vi.mock("@solidjs/router", () => ({
   A: (props: { href: string; children: unknown; onClick?: () => void }) => {
     const a = document.createElement("a");
@@ -190,4 +198,63 @@ it("starts a title here when the assistant was asked to play it", async () => {
   await flush();
   expect(playItem).toHaveBeenCalledWith({ itemId: 3, title: "How to Build the Box" });
   expect(document.querySelector("section[aria-label='Assistant']")).toBeNull();
+});
+
+it("sends pictures when the server's assistant can look at them", async () => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
+    path === "/api/v1/assistant/status"
+      ? { data: { available: true, images: true }, response: new Response() }
+      : { data: [], response: new Response() }) as never);
+  const post = vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: sse(
+      'event: conversation\ndata: {"id":4,"title":"What is in this picture?"}\n\n',
+      'event: done\ndata: {"message":{"id":2,"role":"assistant","content":"A cat on a sofa."}}\n\n',
+    ),
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  dispose = render(() => createComponent(AssistantChat, {}), document.body);
+  await flush();
+  (document.querySelector("button[aria-label='Assistant']") as HTMLButtonElement).click();
+  await flush();
+
+  const picker = document.querySelector("input[type='file']") as HTMLInputElement;
+  expect(picker.accept).toBe("image/*");
+  const file = new File(["x"], "cat.png", { type: "image/png" });
+  Object.defineProperty(picker, "files", { value: [file], configurable: true });
+  picker.dispatchEvent(new Event("change", { bubbles: true }));
+  await flush();
+  expect(document.querySelector("img[alt='Attachment 1']")).not.toBeNull();
+
+  // A picture alone can be sent; it asks what is in it.
+  const send = [...document.querySelectorAll("button[type='submit']")][0] as HTMLButtonElement;
+  expect(send.disabled).toBe(false);
+  document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await flush();
+  await flush();
+  expect(post).toHaveBeenCalledWith(
+    "/api/v1/assistant/chat",
+    expect.objectContaining({
+      body: {
+        conversationId: undefined,
+        text: "What is in this picture?",
+        images: [{ mediaType: "image/jpeg", data: "AAAA" }],
+      },
+    }),
+  );
+  expect(document.body.textContent).toContain("A cat on a sofa.");
+  expect(document.querySelector("img[alt='Sent with the question']")).not.toBeNull();
+  expect(document.querySelector("img[alt='Attachment 1']")).toBeNull();
+});
+
+it("offers no pictures when the assistant cannot look at them", async () => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
+    path === "/api/v1/assistant/status"
+      ? { data: { available: true, images: false }, response: new Response() }
+      : { data: [], response: new Response() }) as never);
+  dispose = render(() => createComponent(AssistantChat, {}), document.body);
+  await flush();
+  (document.querySelector("button[aria-label='Assistant']") as HTMLButtonElement).click();
+  await flush();
+  expect(document.querySelector("button[aria-label='Add a picture']")).toBeNull();
+  expect(document.querySelector("input[type='file']")).toBeNull();
 });

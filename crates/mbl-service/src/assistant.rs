@@ -6,7 +6,9 @@
 
 use std::sync::{Arc, RwLock};
 
-use mbl_agent::{ConnectionReport, Message, Provider, ProviderConfig, ProviderKind, TextSink};
+use mbl_agent::{
+    ConnectionReport, Image, Message, Provider, ProviderConfig, ProviderKind, TextSink,
+};
 use mbl_auth::tokens::{Scope, ScopeSet};
 use mbl_core::time::now_ms;
 use mbl_core::{Actor, Error, Result};
@@ -164,6 +166,89 @@ pub struct AssistantAnswer {
 #[serde(rename_all = "camelCase")]
 pub struct AssistantStatus {
     pub available: bool,
+    /// Whether a message may carry pictures: false when the assistant is an agent program,
+    /// which only gets text.
+    #[serde(default)]
+    pub images: bool,
+}
+
+/// A picture sent with a chat message, as the client sends it.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatImage {
+    /// `image/jpeg`, `image/png`, `image/webp` or `image/gif`.
+    pub media_type: String,
+    /// The file, base64 (standard alphabet).
+    pub data: String,
+}
+
+/// Pictures per message.
+pub const CHAT_IMAGE_COUNT: usize = 4;
+/// Bytes per picture, decoded.
+pub const CHAT_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+
+/// Checks the pictures of a chat message: at most [`CHAT_IMAGE_COUNT`], each a real JPEG, PNG,
+/// WebP or GIF of at most [`CHAT_IMAGE_BYTES`] whose content matches the type it claims.
+pub fn checked_images(images: &[ChatImage]) -> Result<Vec<Image>> {
+    use base64::Engine as _;
+    if images.len() > CHAT_IMAGE_COUNT {
+        return Err(Error::Validation(format!(
+            "a message can carry at most {CHAT_IMAGE_COUNT} pictures"
+        )));
+    }
+    images
+        .iter()
+        .enumerate()
+        .map(|(i, image)| {
+            let n = i + 1;
+            let media_type = match image.media_type.trim().to_ascii_lowercase().as_str() {
+                "image/jpeg" | "image/jpg" => "image/jpeg",
+                "image/png" => "image/png",
+                "image/webp" => "image/webp",
+                "image/gif" => "image/gif",
+                _ => {
+                    return Err(Error::Validation(format!(
+                        "picture {n}: only JPEG, PNG, WebP and GIF are accepted"
+                    )));
+                }
+            };
+            // Cheap size check before decoding: base64 is 4 characters per 3 bytes.
+            if image.data.len() > CHAT_IMAGE_BYTES / 3 * 4 + 8 {
+                return Err(Error::Validation(format!("picture {n} is larger than 4 MB")));
+            }
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(image.data.trim())
+                .map_err(|_| Error::Validation(format!("picture {n} is not valid base64")))?;
+            if bytes.is_empty() || bytes.len() > CHAT_IMAGE_BYTES {
+                return Err(Error::Validation(format!("picture {n} is empty or larger than 4 MB")));
+            }
+            if sniff_image(&bytes) != Some(media_type) {
+                return Err(Error::Validation(format!(
+                    "picture {n} is not a {} file",
+                    media_type.trim_start_matches("image/").to_uppercase()
+                )));
+            }
+            Ok(Image {
+                media_type: media_type.to_owned(),
+                data: base64::engine::general_purpose::STANDARD.encode(&bytes),
+            })
+        })
+        .collect()
+}
+
+/// The picture type from a file's first bytes.
+fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else {
+        None
+    }
 }
 
 /// A conversation with its messages, oldest first.
@@ -207,9 +292,13 @@ impl AssistantService {
     }
 
     pub async fn status(&self, actor: &Actor) -> AssistantStatus {
-        AssistantStatus {
-            available: !actor.is_managed && self.backend().is_some() && self.is_enabled().await,
-        }
+        let available = !actor.is_managed && self.backend().is_some() && self.is_enabled().await;
+        AssistantStatus { available, images: available && !self.uses_command().await }
+    }
+
+    /// Whether the assistant is an agent program (text only) rather than a language model.
+    async fn uses_command(&self) -> bool {
+        matches!(self.stored(PROVIDER).await, Ok(Some(p)) if p == "command")
     }
 
     pub async fn conversations(&self, actor: &Actor) -> Result<Vec<Conversation>> {
@@ -234,6 +323,7 @@ impl AssistantService {
         actor: &Actor,
         conversation: Option<i64>,
         text: &str,
+        images: &[ChatImage],
     ) -> Result<(Conversation, Vec<Message>)> {
         if !self.status(actor).await.available {
             return Err(if actor.is_managed {
@@ -247,6 +337,12 @@ impl AssistantService {
             return Err(Error::Validation(format!(
                 "message must contain 1–{CHAT_MESSAGE_LIMIT} characters"
             )));
+        }
+        let images = checked_images(images)?;
+        if !images.is_empty() && self.uses_command().await {
+            return Err(Error::Validation(
+                "this assistant is an agent program and only takes text".into(),
+            ));
         }
         let repo = self.repo();
         let now = now_ms();
@@ -269,7 +365,12 @@ impl AssistantService {
                 }
             })
             .skip_while(|m| m.role == mbl_agent::Role::Assistant)
-            .collect();
+            .collect::<Vec<_>>();
+        // The pictures go with this message to the model only; they are not stored.
+        let mut turns = turns;
+        if let Some(last) = turns.last_mut() {
+            last.images = images;
+        }
         Ok((conversation, turns))
     }
 
@@ -551,5 +652,49 @@ mod tests {
         let title = title_from(long);
         assert!(title.ends_with('…') && title.chars().count() <= 61, "{title}");
         assert_eq!(title_from("First line\nsecond"), "First line");
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::*;
+    use base64::Engine as _;
+
+    fn b64(bytes: &[u8]) -> String {
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    fn picture(media_type: &str, bytes: &[u8]) -> ChatImage {
+        ChatImage { media_type: media_type.into(), data: b64(bytes) }
+    }
+
+    #[test]
+    fn pictures_are_checked_against_their_type_and_size() {
+        let jpeg = [0xff, 0xd8, 0xff, 0xe0, 0, 0x10];
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+        let webp = b"RIFF\x10\0\0\0WEBPVP8 ";
+        let gif = b"GIF89a\x01\0\x01\0";
+        let ok = checked_images(&[
+            picture("image/jpg", &jpeg),
+            picture("IMAGE/PNG", png),
+            picture("image/webp", webp),
+            picture("image/gif", gif),
+        ])
+        .unwrap();
+        let types: Vec<_> = ok.iter().map(|i| i.media_type.as_str()).collect();
+        assert_eq!(types, ["image/jpeg", "image/png", "image/webp", "image/gif"]);
+        assert_eq!(ok[0].data, b64(&jpeg));
+
+        assert!(checked_images(&[picture("image/png", &jpeg)]).is_err(), "type mismatch");
+        assert!(checked_images(&[picture("image/svg+xml", png)]).is_err(), "unknown type");
+        assert!(checked_images(&[picture("image/png", b"")]).is_err(), "empty");
+        let bad = ChatImage { media_type: "image/png".into(), data: "%%%".into() };
+        assert!(checked_images(&[bad]).is_err(), "not base64");
+        let mut big = png.to_vec();
+        big.resize(CHAT_IMAGE_BYTES + 1, 0);
+        assert!(checked_images(&[picture("image/png", &big)]).is_err(), "too large");
+        let five: Vec<_> = (0..5).map(|_| picture("image/png", png)).collect();
+        assert!(checked_images(&five).is_err(), "too many");
+        assert!(checked_images(&[]).unwrap().is_empty());
     }
 }
