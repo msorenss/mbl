@@ -671,10 +671,15 @@ pub struct CollectionLink {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Credit {
+    /// The person; their photo is `GET /api/v1/people/{id}/photo` when [`Self::photo`] is set.
+    pub id: i64,
     pub name: String,
     pub role: String,
     pub character: Option<String>,
+    /// The photo's original address (TMDB, full size). Prefer [`Self::photo`].
     pub thumb_url: Option<String>,
+    /// Whether MBL serves a photo of this person (sized, cached, signed-in only).
+    pub photo: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -831,9 +836,11 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
 
     let people = sqlx::query_as!(
         Credit,
-        "SELECT p.name, ip.role, ip.character, p.thumb_url FROM item_people ip
+        r#"SELECT p.id AS "id!: i64", p.name, ip.role, ip.character, p.thumb_url,
+                (p.thumb_url LIKE 'https://image.tmdb.org/t/p/%') AS "photo!: bool"
+         FROM item_people ip
          JOIN people p ON p.id = ip.person_id WHERE ip.item_id = ?
-         ORDER BY ip.role, ip.ord IS NULL, ip.ord, p.name",
+         ORDER BY ip.role, ip.ord IS NULL, ip.ord, p.name"#,
         id
     )
     .fetch_all(&db.read)

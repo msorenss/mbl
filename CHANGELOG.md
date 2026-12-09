@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Cast photos from MBL.** Credits have an `id` and `photo`; `GET /api/v1/people/{id}/photo?w=` serves the photo as a resized JPEG, fetched from TMDB once and cached, and only to people who can see a title the person is in. The title page now shows the photos next to the names, and X-Ray uses the same route instead of loading full-size pictures from TMDB.
+
+### Fixed
+- **Pictures after signing in with another device.** Signing in to the web app with the QR code or sign-in code (**Sign in with another device**) now sets the session cookie as a password sign-in does; before, that browser showed no posters, backdrops or photos.
+
+### Changed
+- **Smaller 720p and 1080p downloads.** Converted downloads aim for a picture quality (CRF 23/22) with a ceiling of 2.5 Mbit/s (720p) or 5 Mbit/s (1080p) instead of a fixed 4 or 8 Mbit/s, and never use more than the original. A test episode went from 1.8 GB to 0.5 GB an hour at the same measured quality (SSIM 0.932 against 0.934), and encoded faster. 4:3 sources stay within 720 lines. Downloads report `estimatedBytes` until ready. Files made the old way are not reused for new downloads.
+
 ## [2.2.0] - 2026-12-09
 
 ### Added

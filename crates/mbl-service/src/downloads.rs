@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use async_trait::async_trait;
-use mbl_analysis::{OptimizationProfile, build_optimize_ffmpeg_args};
+use mbl_analysis::{OptimizationProfile, average_bps, build_optimize_ffmpeg_args};
 use mbl_core::time::now_ms;
 use mbl_core::{Actor, Error, ItemId, PartId, Result, UserId};
 use mbl_db::Db;
@@ -118,6 +118,10 @@ pub struct DownloadDto {
     pub status: DownloadStatus,
     /// File size in bytes once known.
     pub size_bytes: Option<i64>,
+    /// Until the file is ready: about how large it will be at most (the original's size, or
+    /// the converted file's duration × its bitrate ceiling).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimated_bytes: Option<i64>,
     pub error: Option<String>,
     /// Suggested file name for the client's local copy.
     pub file_name: String,
@@ -322,6 +326,16 @@ impl DownloadService {
     async fn to_dto(&self, row: DownloadRow) -> Result<DownloadDto> {
         let quality = DownloadQuality::parse(&row.quality).unwrap_or(DownloadQuality::Original);
         let part = media::part_for_stream(&self.db, row.part_id).await?;
+        let estimated_bytes = match (&part, quality.profile()) {
+            (Some(_), _) if row.size_bytes.is_some() => None,
+            (Some(p), None) => Some(p.size),
+            (Some(p), Some(profile)) => p.duration_ms.and_then(|ms| {
+                let ms = u64::try_from(ms).ok()?;
+                let bytes = profile.max_size_bytes(ms, average_bps(p.size, p.duration_ms));
+                i64::try_from(bytes).ok()
+            }),
+            (None, _) => None,
+        };
         let file_name = match &part {
             Some(p) => file_name_for(Path::new(&p.path), quality),
             None => format!("download-{}.bin", row.id),
@@ -337,6 +351,7 @@ impl DownloadService {
             quality,
             status: DownloadStatus::parse(&row.status),
             size_bytes: row.size_bytes,
+            estimated_bytes,
             error: row.error,
             file_name,
             mime_type,
@@ -353,7 +368,9 @@ impl DownloadService {
     }
 
     fn cache_target(&self, part_id: PartId, profile: OptimizationProfile) -> Result<PathBuf> {
-        Ok(self.downloads_dir()?.join(format!("{}-{}.mp4", part_id.0, profile.as_str())))
+        // `-r2`: quality-targeted encoding with a ceiling (2.2.1). Files made with the earlier
+        // fixed bitrate keep their name, so ready downloads still work, but are not reused.
+        Ok(self.downloads_dir()?.join(format!("{}-{}-r2.mp4", part_id.0, profile.as_str())))
     }
 
     async fn remove_unreferenced(&self, path: &str) -> Result<()> {
@@ -418,7 +435,10 @@ impl DownloadService {
                 return Ok(());
             }
         };
-        match self.ffmpeg(ctx, &input, &partial, profile).await {
+        let source_bps = media::part_for_stream(&self.db, payload.part_id)
+            .await?
+            .and_then(|p| average_bps(p.size, p.duration_ms));
+        match self.ffmpeg(ctx, &input, &partial, profile, source_bps).await {
             Ok(()) => {
                 tokio::fs::rename(&partial, &target).await.map_err(Error::internal)?;
                 let size = file_size(&target).await;
@@ -478,12 +498,13 @@ impl DownloadService {
         input: &Path,
         output: &Path,
         profile: OptimizationProfile,
+        source_bps: Option<u64>,
     ) -> Result<()> {
         if let Some(parent) = output.parent() {
             tokio::fs::create_dir_all(parent).await.map_err(Error::internal)?;
         }
         let mut child = tokio::process::Command::new(self.stream.ffmpeg_bin())
-            .args(build_optimize_ffmpeg_args(input, output, profile))
+            .args(build_optimize_ffmpeg_args(input, output, profile, source_bps))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())

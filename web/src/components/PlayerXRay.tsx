@@ -1,6 +1,7 @@
 import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import { personPhotoUrl } from "../utils/personPhoto";
 
 type Context = components["schemas"]["LiveSessionContext"];
 type Credit = components["schemas"]["Credit"];
@@ -98,10 +99,15 @@ export default function PlayerXRay(props: {
             {(person) => (
               <li>
                 <Show
-                  when={person.thumbUrl}
+                  when={person.photo}
                   fallback={<span class="mbl-xray-face" aria-hidden="true" />}
                 >
-                  {(src) => <img class="mbl-xray-face" src={src()} alt="" loading="lazy" />}
+                  <img
+                    class="mbl-xray-face"
+                    src={personPhotoUrl(person.id, 96)}
+                    alt=""
+                    loading="lazy"
+                  />
                 </Show>
                 <span>
                   <a href={`/search?q=${encodeURIComponent(person.name)}`}>{person.name}</a>

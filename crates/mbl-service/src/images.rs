@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use mbl_core::{Actor, ArtworkId, Error, ItemId, Result};
 use mbl_db::Db;
 use mbl_db::repo::artwork::{self, Artwork};
+use mbl_db::repo::people;
 use mbl_images::ImageStore;
 use mbl_jobs::{JobCtx, JobHandler, kinds};
 
@@ -82,6 +83,39 @@ impl ImageService {
         Ok(ing.hash)
     }
 
+    /// A resized JPEG of a person's photo, fetched from TMDB once and then served from the
+    /// cache. Only for people credited in a library `actor` may see; only TMDB photos.
+    pub async fn person_photo(
+        &self,
+        actor: &Actor,
+        person: i64,
+        width: u32,
+        quality: u8,
+    ) -> Result<ImageFile> {
+        let row = people::photo(&self.db, person).await?.ok_or(Error::NotFound)?;
+        let libraries = people::libraries(&self.db, person).await?;
+        if !libraries.iter().any(|l| actor.can_access_library(mbl_core::LibraryId(*l))) {
+            return Err(Error::NotFound);
+        }
+        let source = row.thumb_url.as_deref().and_then(tmdb_photo).ok_or(Error::NotFound)?;
+        let hash = match (&row.photo_hash, &row.photo_source) {
+            (Some(hash), Some(from)) if *from == source => hash.clone(),
+            _ => {
+                // TMDB without the picture, or unreachable: no photo rather than an error page.
+                let ing = self.store.ingest(&source).await.map_err(|e| {
+                    tracing::warn!(person, url = %source, error = %e, "cast photo fetch failed");
+                    Error::NotFound
+                })?;
+                people::set_photo(&self.db, person, &ing.hash, &source).await?;
+                ing.hash
+            }
+        };
+        let width = mbl_images::snap_width(width);
+        let quality = quality.clamp(30, 95);
+        let path = self.store.variant(&hash, width, quality).await?;
+        Ok(ImageFile { path, hash, width, quality, blurred: false })
+    }
+
     /// Download all pending artwork of an item and its descendants. Returns how many succeeded.
     pub async fn fetch_pending(&self, root: ItemId) -> Result<usize> {
         let mut ok = 0;
@@ -96,6 +130,18 @@ impl ImageService {
         }
         Ok(ok)
     }
+}
+
+/// The address MBL fetches for a TMDB photo: TMDB's `h632` size (portrait photos are at most
+/// 632 px tall there) instead of the original, which can be several megabytes. Anything that is
+/// not a TMDB image address gives `None`, so the server never fetches addresses from NFO files.
+fn tmdb_photo(url: &str) -> Option<String> {
+    let path = url.strip_prefix("https://image.tmdb.org/t/p/")?;
+    let (_size, file) = path.split_once('/')?;
+    let ok = !file.is_empty()
+        && !file.contains('/')
+        && file.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    ok.then(|| format!("https://image.tmdb.org/t/p/h632/{file}"))
 }
 
 /// `artwork.fetch` job: payload `{"itemId": n}`.
@@ -119,5 +165,24 @@ impl JobHandler for ArtworkFetchHandler {
             .map(ItemId)
             .ok_or_else(|| Error::Validation("artwork.fetch without itemId".into()))?;
         self.images.fetch_pending(id).await.map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod photo_tests {
+    use super::tmdb_photo;
+
+    #[test]
+    fn only_tmdb_photos_are_fetched_and_at_a_smaller_size() {
+        assert_eq!(
+            tmdb_photo("https://image.tmdb.org/t/p/original/abc_D-1.jpg").as_deref(),
+            Some("https://image.tmdb.org/t/p/h632/abc_D-1.jpg")
+        );
+        assert!(tmdb_photo("http://image.tmdb.org/t/p/original/a.jpg").is_none());
+        assert!(tmdb_photo("https://image.tmdb.org.evil/t/p/original/a.jpg").is_none());
+        assert!(tmdb_photo("https://image.tmdb.org/t/p/original/../x.jpg").is_none());
+        assert!(tmdb_photo("https://image.tmdb.org/t/p/original/a.jpg?x=1").is_none());
+        assert!(tmdb_photo("file:/etc/passwd").is_none());
+        assert!(tmdb_photo("http://192.168.1.1/al.jpg").is_none());
     }
 }

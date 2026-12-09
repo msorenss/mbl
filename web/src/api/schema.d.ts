@@ -2980,6 +2980,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A cast or crew member's photo as a resized JPEG (`w` snaps to fixed widths), fetched from
+         *     TMDB once and cached by MBL. 404 when the person has no TMDB photo or appears only in
+         *     libraries the caller cannot see. Use it when the credit's `photo` is true.
+         */
+        get: operations["person_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback": {
         parameters: {
             query?: never;
@@ -6042,8 +6063,16 @@ export interface components {
         };
         Credit: {
             character?: string | null;
+            /**
+             * Format: int64
+             * @description The person; their photo is `GET /api/v1/people/{id}/photo` when [`Self::photo`] is set.
+             */
+            id: number;
             name: string;
+            /** @description Whether MBL serves a photo of this person (sized, cached, signed-in only). */
+            photo: boolean;
             role: string;
+            /** @description The photo's original address (TMDB, full size). Prefer [`Self::photo`]. */
             thumbUrl?: string | null;
         };
         /** @description Opaque pagination cursor. Its encoding is owned by the repository that issues it. */
@@ -6157,6 +6186,12 @@ export interface components {
              */
             createdAt: number;
             error?: string | null;
+            /**
+             * Format: int64
+             * @description Until the file is ready: about how large it will be at most (the original's size, or
+             *     the converted file's duration × its bitrate ceiling).
+             */
+            estimatedBytes?: number | null;
             /** @description Suggested file name for the client's local copy. */
             fileName: string;
             /** Format: int64 */
@@ -17348,6 +17383,47 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    person_photo: {
+        parameters: {
+            query?: {
+                w?: number;
+                q?: number;
+                /** @description Content hash from the item DTO; when it matches, the response is cached as immutable. */
+                v?: string;
+                /** @description Server-side Gaussian blur for TV/ambient mode (?blur=1). */
+                blur?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The credit's `id` */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
