@@ -88,6 +88,13 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-09 — Pictures in the assistant chat
+- The user's wish ("feat/assistant-images"), as specified in MBL-Android `docs/plans/tv-mode-and-assistant.md` (branch `android/assistant-tv-mode`). Branch `claude/assistant-images`.
+- `mbl-service::assistant`: `ChatImage {mediaType, data}`, `checked_images` (≤ 4, type jpeg/jpg/png/webp/gif, base64 standard, 1 byte–4 MiB decoded, magic bytes must match the claimed type; re-encoded before use), `AssistantStatus.images` (available and provider ≠ `command`). `begin_chat(.., images)` refuses pictures for agent programs and puts them on the last user turn only (`Message.images`); nothing is stored.
+- Route `POST /api/v1/assistant/chat` has `DefaultBodyLimit::max(24 MiB)` (axum's default is 2 MB); 413/422 documented.
+- Web: `utils/assistantImages.ts` (`toChatPicture`: canvas → JPEG 0.85, ≤ 1568 px, transparent on white), `AssistantChat` image button + paste (only when `status.images`), previews with remove, a picture alone asks "What is in this picture?", sent previews shown in the log (page only). Icon `photo`; 6 phrases + 2 patterns × 22 languages.
+- Tests: `image_tests` (unit), `tests/assistant.rs::pictures_go_to_the_model_with_their_message_only` (fake OpenAI-compatible model sees the data URL; not repeated in the next turn; not stored; 3 MB passes the body limit; mismatch/svg/bad base64/5 pictures → 422), agent-program test (status `images: false`, 422), web tests. Not tried with a real vision model or in a real browser.
+
 ### 2026-12-08 — Release v2.1.0
 - `release: v2.1.0` on `claude/gui-polish` (PR #11) at the user's request after trying the test package `.dev/test-gui/mbl_2.0.0-1+gui1_arm64.deb` on the Pi (the 2.0.0 deb repacked with the new `mbl-server`; `install.sh` there needs a `SHA256SUMS` next to the deb). After CI is green and the PR is merged, the tag `v2.1.0` is pushed; then check the release workflow (16 packages + SHA256SUMS) and the APT repository on Pages.
 

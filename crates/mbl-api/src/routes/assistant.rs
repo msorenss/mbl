@@ -2,7 +2,7 @@
 
 use std::convert::Infallible;
 
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
@@ -12,7 +12,7 @@ use mbl_agent::ConnectionReport;
 use mbl_core::Error;
 use mbl_db::repo::assistant::Conversation;
 use mbl_service::assistant::{
-    AssistantConnection, AssistantSettings, AssistantStatus, ConversationDetail,
+    AssistantConnection, AssistantSettings, AssistantStatus, ChatImage, ConversationDetail,
     UpdateAssistantSettings,
 };
 use serde::{Deserialize, Serialize};
@@ -31,7 +31,14 @@ pub struct AssistantChatRequest {
     pub conversation_id: Option<i64>,
     /// 1–2000 characters.
     pub text: String,
+    /// Pictures for this message (at most 4 JPEG, PNG, WebP or GIF of 4 MB each), when
+    /// `status.images` is true. They go to the model with this message and are not stored.
+    #[serde(default)]
+    pub images: Vec<ChatImage>,
 }
+
+/// Room for four 4 MB pictures in base64 plus the text.
+const CHAT_BODY_LIMIT: usize = 24 * 1024 * 1024;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -47,7 +54,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/assistant/conversations/{id}",
             get(get_conversation).delete(delete_conversation),
         )
-        .route("/api/v1/assistant/chat", post(assistant_chat))
+        .route(
+            "/api/v1/assistant/chat",
+            post(assistant_chat).layer(DefaultBodyLimit::max(CHAT_BODY_LIMIT)),
+        )
 }
 
 /// Which language model the built-in assistant uses. The API key is never returned.
@@ -216,7 +226,8 @@ fn friendly(error: &Error) -> String {
         (status = 200, description = "Event stream with the answer", content_type = "text/event-stream", body = String),
         (status = 403, description = "Managed profiles cannot use the assistant"),
         (status = 404, description = "Conversation not found"),
-        (status = 422, description = "Empty or too long message"),
+        (status = 413, description = "The request is larger than four pictures allow"),
+        (status = 422, description = "Empty or too long message, or a picture that is too large, of another type than it says, or sent to an agent program"),
         (status = 503, description = "The assistant is turned off")
     ),
     security(("bearer_auth" = []))
@@ -228,7 +239,7 @@ pub(crate) async fn assistant_chat(
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     let assistant = state.services.assistant.clone();
     let (conversation, turns) =
-        assistant.begin_chat(&auth.actor, body.conversation_id, &body.text).await?;
+        assistant.begin_chat(&auth.actor, body.conversation_id, &body.text, &body.images).await?;
     let backend = assistant
         .backend()
         .ok_or_else(|| Error::Unavailable("the assistant is turned off".into()))?;

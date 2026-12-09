@@ -182,8 +182,11 @@
           "404": {
             "description": "Conversation not found"
           },
+          "413": {
+            "description": "The request is larger than four pictures allow"
+          },
           "422": {
-            "description": "Empty or too long message"
+            "description": "Empty or too long message, or a picture that is too large, of another type than it says, or sent to an agent program"
           },
           "503": {
             "description": "The assistant is turned off"
@@ -14893,6 +14896,13 @@
             "format": "int64",
             "description": "Continue this conversation; leave out to start a new one."
           },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatImage"
+            },
+            "description": "Pictures for this message (at most 4 JPEG, PNG, WebP or GIF of 4 MB each), when\n`status.images` is true. They go to the model with this message and are not stored."
+          },
           "text": {
             "type": "string",
             "description": "1–2000 characters."
@@ -15004,6 +15014,10 @@
         "properties": {
           "available": {
             "type": "boolean"
+          },
+          "images": {
+            "type": "boolean",
+            "description": "Whether a message may carry pictures: false when the assistant is an agent program,\nwhich only gets text."
           }
         }
       },
@@ -15357,6 +15371,24 @@
       "ChannelId": {
         "type": "integer",
         "format": "int64"
+      },
+      "ChatImage": {
+        "type": "object",
+        "description": "A picture sent with a chat message, as the client sends it.",
+        "required": [
+          "mediaType",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "The file, base64 (standard alphabet)."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "`image/jpeg`, `image/png`, `image/webp` or `image/gif`."
+          }
+        }
       },
       "CheckStatus": {
         "type": "string",

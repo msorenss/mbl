@@ -531,7 +531,7 @@ async fn the_assistant_chat_keeps_private_conversations() {
     let viewer = app.create_user(&admin, "viewer").await;
 
     let res = app.call(Method::GET, "/api/v1/assistant/status", Some(&viewer), None).await;
-    assert_eq!(res.body, json!({"available": false}));
+    assert_eq!(res.body, json!({"available": false, "images": false}));
     let res = app
         .call(Method::POST, "/api/v1/assistant/chat", Some(&viewer), Some(json!({"text": "Hi"})))
         .await;
@@ -546,7 +546,7 @@ async fn the_assistant_chat_keeps_private_conversations() {
     )
     .await;
     let res = app.call(Method::GET, "/api/v1/assistant/status", Some(&viewer), None).await;
-    assert_eq!(res.body, json!({"available": true}));
+    assert_eq!(res.body, json!({"available": true, "images": true}));
 
     // A new conversation: its id first, then the answer.
     let res = app
@@ -704,6 +704,19 @@ async fn an_agent_program_can_be_the_assistant() {
     assert_eq!(res.body["provider"], "command");
     assert_eq!(res.body["command"], command);
 
+    // An agent program only gets text, so no pictures.
+    let res = app.call(Method::GET, "/api/v1/assistant/status", Some(&viewer), None).await;
+    assert_eq!(res.body, json!({"available": true, "images": false}));
+    let res = app
+        .call(
+            Method::POST,
+            "/api/v1/assistant/chat",
+            Some(&viewer),
+            Some(json!({"text": "What is this?", "images": [{"mediaType": "image/png", "data": PNG}]})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+
     let res = app
         .call(
             Method::POST,
@@ -837,4 +850,136 @@ async fn the_built_in_companion_joins_when_playback_starts_with_comments_on() {
         .await;
     assert_eq!(feed.body["companions"], json!([]), "{}", feed.body);
     stop.cancel();
+}
+
+/// A 1×1 PNG.
+const PNG: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+/// Records every request and answers with how many pictures the last message had.
+async fn seeing_provider(seen: std::sync::Arc<std::sync::Mutex<Vec<Value>>>) -> String {
+    async fn chat(
+        axum::extract::State(seen): axum::extract::State<
+            std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+        >,
+        Json(body): Json<Value>,
+    ) -> Json<Value> {
+        seen.lock().unwrap().push(body.clone());
+        let last = body["messages"].as_array().unwrap().last().unwrap().clone();
+        let pictures = last["content"]
+            .as_array()
+            .map(|parts| parts.iter().filter(|p| p["type"] == "image_url").count())
+            .unwrap_or(0);
+        Json(
+            json!({"choices": [{"finish_reason": "stop", "message": {"content": format!("I see {pictures} picture(s).")}}]}),
+        )
+    }
+    let app = Router::new()
+        .route("/v1/chat/completions", post(chat))
+        .layer(axum::extract::DefaultBodyLimit::disable())
+        .with_state(seen);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}/v1")
+}
+
+#[tokio::test]
+async fn pictures_go_to_the_model_with_their_message_only() {
+    use base64::Engine as _;
+
+    let (app, _db, _services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let viewer = app.create_user(&admin, "viewer").await;
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let base_url = seeing_provider(seen.clone()).await;
+    app.call(
+        Method::PUT,
+        "/api/v1/system/assistant",
+        Some(&admin),
+        Some(json!({"enabled": true, "provider": "openai_compatible", "baseUrl": base_url, "model": "eyes"})),
+    )
+    .await;
+
+    let res = app
+        .call(
+            Method::POST,
+            "/api/v1/assistant/chat",
+            Some(&viewer),
+            Some(json!({"text": "Who is this?", "images": [{"mediaType": "image/png", "data": PNG}]})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let stream = events(&res.body);
+    let (name, done) = stream.last().unwrap();
+    assert_eq!(name, "done", "{stream:?}");
+    assert_eq!(done["message"]["content"], "I see 1 picture(s).");
+    let conversation = stream[0].1["id"].as_i64().unwrap();
+    {
+        let bodies = seen.lock().unwrap();
+        let last = bodies.last().unwrap()["messages"].as_array().unwrap().last().unwrap().clone();
+        let parts = last["content"].as_array().unwrap();
+        assert_eq!(parts[0], json!({"type": "text", "text": "Who is this?"}));
+        assert_eq!(parts[1]["image_url"]["url"], format!("data:image/png;base64,{PNG}"));
+    }
+
+    // The next message in the conversation goes without the earlier picture: it was not kept.
+    let res = app
+        .call(
+            Method::POST,
+            "/api/v1/assistant/chat",
+            Some(&viewer),
+            Some(json!({"conversationId": conversation, "text": "And now?"})),
+        )
+        .await;
+    let stream = events(&res.body);
+    assert_eq!(stream.last().unwrap().1["message"]["content"], "I see 0 picture(s).");
+    let stored: String = app
+        .call(
+            Method::GET,
+            &format!("/api/v1/assistant/conversations/{conversation}"),
+            Some(&viewer),
+            None,
+        )
+        .await
+        .body
+        .to_string();
+    assert!(!stored.contains(PNG), "pictures are not stored");
+
+    // A large picture (over axum's usual 2 MB body limit) is accepted.
+    let mut large = base64::engine::general_purpose::STANDARD.decode(PNG).unwrap();
+    large.resize(3 * 1024 * 1024, 0);
+    let large = base64::engine::general_purpose::STANDARD.encode(&large);
+    let res = app
+        .call(
+            Method::POST,
+            "/api/v1/assistant/chat",
+            Some(&viewer),
+            Some(json!({"text": "Big", "images": [{"mediaType": "image/png", "data": large}]})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(events(&res.body).last().unwrap().1["message"]["content"], "I see 1 picture(s).");
+
+    // Refused: a picture that is not what it says, an unknown type, bad base64, too many.
+    let jpeg_claim = json!({"mediaType": "image/jpeg", "data": PNG});
+    let svg = json!({"mediaType": "image/svg+xml", "data": PNG});
+    let junk = json!({"mediaType": "image/png", "data": "not base64!"});
+    let png = json!({"mediaType": "image/png", "data": PNG});
+    for images in [
+        json!([jpeg_claim]),
+        json!([svg]),
+        json!([junk]),
+        json!([png.clone(), png.clone(), png.clone(), png.clone(), png]),
+    ] {
+        let res = app
+            .call(
+                Method::POST,
+                "/api/v1/assistant/chat",
+                Some(&viewer),
+                Some(json!({"text": "Look", "images": images})),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{images}: {}", res.body);
+    }
 }

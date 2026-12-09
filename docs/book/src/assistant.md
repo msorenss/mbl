@@ -34,6 +34,16 @@ Titles the answer mentions are linked under it, with **View** and, for films,
 episodes and tracks, **Play**. **Talk** and **Read replies aloud** work as in
 the player chat ([Speech and voices](speech.md)).
 
+**Add a picture** (or pasting one into the box) sends up to four pictures with
+a question, for example a screenshot or a photo of a film poster. The browser
+scales them to at most 1568 px and sends them as JPEG; the server accepts JPEG,
+PNG, WebP and GIF up to 4 MB each and checks that each file is what it says.
+Pictures go to the model with that one question and are not saved, so later
+questions in the conversation do not include them. The model must be able to
+see pictures (Claude, GPT-4o and later, Gemini, or a vision model in Ollama).
+When the assistant is an agent program, the button is not shown: programs only
+get text.
+
 The assistant can answer at most 60 questions per person per hour. Managed
 profiles cannot use it.
 

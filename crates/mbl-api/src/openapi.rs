@@ -230,6 +230,7 @@ use crate::routes::{
         mbl_service::assistant::AssistantConnection,
         mbl_agent::ConnectionReport,
         mbl_service::assistant::AssistantStatus,
+        mbl_service::assistant::ChatImage,
         mbl_service::assistant::ConversationDetail,
         mbl_db::repo::assistant::Conversation,
         mbl_db::repo::assistant::ConversationMessage,

@@ -5585,6 +5585,11 @@ export interface components {
              * @description Continue this conversation; leave out to start a new one.
              */
             conversationId?: number | null;
+            /**
+             * @description Pictures for this message (at most 4 JPEG, PNG, WebP or GIF of 4 MB each), when
+             *     `status.images` is true. They go to the model with this message and are not stored.
+             */
+            images?: components["schemas"]["ChatImage"][];
             /** @description 1–2000 characters. */
             text: string;
         };
@@ -5623,6 +5628,11 @@ export interface components {
         /** @description Whether the assistant chat can be used by the person asking. */
         AssistantStatus: {
             available: boolean;
+            /**
+             * @description Whether a message may carry pictures: false when the assistant is an agent program,
+             *     which only gets text.
+             */
+            images?: boolean;
         };
         AuthorizeParams: {
             client_id: string;
@@ -5711,6 +5721,13 @@ export interface components {
         };
         /** Format: int64 */
         ChannelId: number;
+        /** @description A picture sent with a chat message, as the client sends it. */
+        ChatImage: {
+            /** @description The file, base64 (standard alphabet). */
+            data: string;
+            /** @description `image/jpeg`, `image/png`, `image/webp` or `image/gif`. */
+            mediaType: string;
+        };
         /**
          * @description Result of one diagnostic step.
          * @enum {string}
@@ -10254,7 +10271,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Empty or too long message */
+            /** @description The request is larger than four pictures allow */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Empty or too long message, or a picture that is too large, of another type than it says, or sent to an agent program */
             422: {
                 headers: {
                     [name: string]: unknown;

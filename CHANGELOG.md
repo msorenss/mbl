@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Pictures in the assistant chat.** **Add a picture** (or paste one) sends up to four pictures with a question; they go to the model with that message only and are not saved. `POST /api/v1/assistant/chat` takes `images: [{mediaType, data}]` (JPEG, PNG, WebP or GIF, base64, at most 4 MB each, checked against their content; 422 otherwise) and `GET /api/v1/assistant/status` says whether pictures are accepted (`images`, false when the assistant is an agent program). The Android app uses the same fields.
+
 ## [2.1.0] - 2026-12-08
 
 ### Added
