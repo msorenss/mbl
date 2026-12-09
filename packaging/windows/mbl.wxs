@@ -19,6 +19,16 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- MBL's icon for the start menu entries and Apps & features -->
+    <Icon Id="MblIcon" SourceFile="packaging\windows\mbl.ico" />
+    <Property Id="ARPPRODUCTICON" Value="MblIcon" />
+
+    <!-- The last page can start the tray icon (as the signed-in user, not elevated) -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Show MBL's icon in the notification area now" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#mbl_tray_exe]" />
+    <CustomAction Id="StartMblTray" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" />
+
     <!-- Bind INSTALLFOLDER so the user can choose the target installation path -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
@@ -36,6 +46,7 @@
       <ComponentGroupRef Id="ServerComponents" />
       <ComponentGroupRef Id="DataDirectoryComponents" />
       <ComponentGroupRef Id="ShortcutComponents" />
+      <ComponentGroupRef Id="TrayComponents" />
 
       <Feature Id="ServiceFeature"
                Title="Windows Background Service (Auto-Start)"
@@ -43,6 +54,14 @@
                Level="1"
                AllowAdvertise="no">
         <ComponentGroupRef Id="ServiceComponents" />
+      </Feature>
+
+      <Feature Id="TrayStartupFeature"
+               Title="Tray icon at sign-in"
+               Description="Show MBL's icon in the notification area when you sign in to Windows: it shows whether the server runs and opens MBL with a click."
+               Level="1"
+               AllowAdvertise="no">
+        <ComponentGroupRef Id="TrayStartupComponents" />
       </Feature>
 
       <Feature Id="WorkerFeature"
@@ -174,6 +193,46 @@
       </Component>
     </ComponentGroup>
 
+    <!-- mbl-tray.exe: the tray icon, and "mbl-tray.exe open" for the start menu entry -->
+    <ComponentGroup Id="TrayComponents">
+      <Component Id="MblTrayExe" Directory="BinFolder" Guid="5c0e6a2d-3f71-4b8e-9d42-7a1c6e0b2f93" Win64="yes">
+        <File Id="mbl_tray_exe" Source="mbl-tray.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="MblAppShortcuts" Directory="ApplicationProgramsFolder" Guid="b7d3f1a4-8c26-4e59-a0b8-2e6f4d9c1a57" Win64="yes">
+        <Shortcut Id="MblOpenShortcut"
+                  Name="MBL"
+                  Description="Open MBL in your browser"
+                  Target="[BinFolder]mbl-tray.exe"
+                  Arguments="--open"
+                  Icon="MblIcon"
+                  WorkingDirectory="BinFolder" />
+        <Shortcut Id="MblTrayShortcut"
+                  Name="MBL tray icon"
+                  Description="Show MBL's icon in the notification area"
+                  Target="[BinFolder]mbl-tray.exe"
+                  Icon="MblIcon"
+                  WorkingDirectory="BinFolder" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\MBL\MediaServer"
+                       Name="AppShortcuts"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Starts the tray icon at every user's sign-in -->
+    <ComponentGroup Id="TrayStartupComponents" Directory="BinFolder">
+      <Component Id="MblTrayStartup" Guid="e2a94c61-7d0b-4f35-8b1e-c6f03a9d5e28" Win64="yes">
+        <RegistryValue Root="HKLM"
+                       Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                       Name="MBL tray icon"
+                       Type="string"
+                       Value="&quot;[BinFolder]mbl-tray.exe&quot;"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
     <ComponentGroup Id="DataDirectoryComponents" Directory="DATA_SUBFOLDER">
       <Component Id="DataDirectoryComponent" Guid="aabbccdd-1122-3344-5566-778899001122" Win64="yes">
         <CreateFolder />
@@ -243,6 +302,7 @@
       <DialogRef Id="InstallDirDlg" />
       <DialogRef Id="CustomizeDlg" />
 
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="StartMblTray" Order="998">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
 
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg">NOT Installed</Publish>

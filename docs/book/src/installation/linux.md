@@ -40,6 +40,23 @@ lists the checksums. The worker and storage node have their own packages
 (`mbl-worker_…`, `mbl-node_…`), and every program is also published as a
 `.tar.gz` archive.
 
+## Applications menu and tray icon
+
+On a desktop (Raspberry Pi OS with its panel, KDE, Xfce, GNOME with the AppIndicator
+extension, …) the package adds:
+
+- **MBL** in the applications menu (Sound & Video): opens MBL in the browser
+  (`mbl-tray --open`); its right-click actions open **Administration** or show the tray icon.
+- **The tray icon** (`mbl-tray`), started at sign-in through
+  `/etc/xdg/autostart/mbl-tray.desktop`. It is in colour while the server answers and grey when
+  it does not, with the version in its tooltip (it checks every 10 seconds). Click it to open
+  MBL; its menu has **Administration**, **Server settings** and **Quit tray icon**.
+
+The tray icon uses the StatusNotifierItem standard; on a desktop without a tray it gives up
+after 90 seconds and the menu entry still works. It reads the port (and a single bind address)
+from `/etc/mbl/mbl.toml`; `mbl-tray --url http://other-host:8420` points it at another server.
+To stop it starting at sign-in, add `Hidden=true` to a copy in `~/.config/autostart/mbl-tray.desktop`.
+
 ## Systemd Service Management
 
 The installer registers and enables the `mbl.service` systemd unit running under the dedicated unprivileged system user `mbl`:

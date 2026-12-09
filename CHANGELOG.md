@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Tray icon and start menu entry (Linux and Windows).** The new `mbl-tray` shows MBL's icon in the notification area or desktop tray: in colour while the server answers, grey when it does not, with the version in its tooltip. A click opens MBL in the browser; its menu has Administration, Server settings and Quit. `mbl-tray --open` only opens MBL.
+  - **Windows:** the MSI adds **MBL** (opens MBL) and **MBL tray icon** to the Start Menu, starts the icon at sign-in (feature **Tray icon at sign-in**, on by default) and can start it from the last page. Apps & features shows MBL's icon.
+  - **Linux:** the `mbl` package adds **MBL** to the applications menu (Sound & Video) and starts the icon at sign-in through `/etc/xdg/autostart` on desktops with a StatusNotifierItem tray (Raspberry Pi OS, KDE, Xfce, GNOME with the AppIndicator extension).
 - **Pictures in the assistant chat.** **Add a picture** (or paste one) sends up to four pictures with a question; they go to the model with that message only and are not saved. `POST /api/v1/assistant/chat` takes `images: [{mediaType, data}]` (JPEG, PNG, WebP or GIF, base64, at most 4 MB each, checked against their content; 422 otherwise) and `GET /api/v1/assistant/status` says whether pictures are accepted (`images`, false when the assistant is an agent program). The Android app uses the same fields.
 
 ## [2.1.0] - 2026-12-08

@@ -31,7 +31,7 @@ if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
 # Ensure staging directory
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
-foreach ($binary in @("mbl-server.exe", "mbl-cli.exe", "mbl-tv.exe", "mbl-worker.exe", "mbl-node.exe")) {
+foreach ($binary in @("mbl-server.exe", "mbl-cli.exe", "mbl-tv.exe", "mbl-worker.exe", "mbl-node.exe", "mbl-tray.exe")) {
     $source = Join-Path $BinDir $binary
     if (-not (Test-Path $source)) {
         throw "Required release binary not found: $source"
@@ -78,13 +78,13 @@ $wixObj = "$OutputDir\mbl.wixobj"
 $msiOut = "$OutputDir\mbl-$Version-windows-x86_64.msi"
 
 Write-Host "Compiling $wxsPath to $wixObj..."
-candle.exe -arch x64 -ext WixFirewallExtension -ext WixUIExtension -dVersion="$Version" -out "$wixObj" "$wxsPath"
+candle.exe -arch x64 -ext WixFirewallExtension -ext WixUIExtension -ext WixUtilExtension -dVersion="$Version" -out "$wixObj" "$wxsPath"
 if ($LASTEXITCODE -ne 0) {
     throw "WiX compilation failed with exit code $LASTEXITCODE"
 }
 
 Write-Host "Linking $wixObj into $msiOut..."
-light.exe -ext WixFirewallExtension -ext WixUIExtension -cultures:en-us -sval -b "$OutputDir" "$wixObj" -out "$msiOut"
+light.exe -ext WixFirewallExtension -ext WixUIExtension -ext WixUtilExtension -cultures:en-us -sval -b "$OutputDir" "$wixObj" -out "$msiOut"
 if ($LASTEXITCODE -ne 0) {
     throw "WiX linking failed with exit code $LASTEXITCODE"
 }
