@@ -1,8 +1,9 @@
 MBL Media Server for Linux (v1.1.0)
 ====================================
 
-This archive contains mbl-server, mbl-worker and mbl-node with the web UI
-embedded in the server binary. Match x86_64 or arm64 to your machine.
+This archive contains mbl-server, mbl-cli, mbl-tray, mbl-worker and mbl-node with
+the web UI embedded in the server binary. mbl-tray shows MBL's icon in a desktop
+tray (StatusNotifierItem) and "mbl-tray --open" opens MBL in the browser. Match x86_64 or arm64 to your machine.
 Built on Debian 12 (Bookworm); glibc 2.36 or newer and FFmpeg 6.1+ are required.
 
 Quick start:

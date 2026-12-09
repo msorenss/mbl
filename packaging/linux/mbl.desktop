@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=MBL
+GenericName=Media server
+Comment=Open MBL in your browser
+Exec=mbl-tray --open
+Icon=mbl
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=media;server;movies;tv;music;
+Actions=Admin;Tray;
+
+[Desktop Action Admin]
+Name=Administration
+Exec=mbl-tray --open /admin
+
+[Desktop Action Tray]
+Name=Show the tray icon
+Exec=mbl-tray

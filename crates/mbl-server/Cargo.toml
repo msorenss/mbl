@@ -94,4 +94,9 @@ assets = [
     ["target/release/mbl-server", "usr/bin/mbl-server", "755"],
     ["target/release/mbl-cli", "usr/bin/mbl-cli", "755"],
     ["../../packaging/systemd/mbl.service", "lib/systemd/system/mbl.service", "644"],
+    ["target/release/mbl-tray", "usr/bin/mbl-tray", "755"],
+    ["../../packaging/linux/mbl.desktop", "usr/share/applications/mbl.desktop", "644"],
+    ["../../packaging/linux/mbl-tray.desktop", "etc/xdg/autostart/mbl-tray.desktop", "644"],
+    ["../../web/public/favicon.svg", "usr/share/icons/hicolor/scalable/apps/mbl.svg", "644"],
+    ["../../web/public/icon-192.png", "usr/share/icons/hicolor/192x192/apps/mbl.png", "644"],
 ]
