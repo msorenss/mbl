@@ -42,6 +42,14 @@ Quick Start
    - By default, MBL listens on http://localhost:8420
    - Open http://localhost:8420 in your browser to complete the setup wizard.
 
+Tray icon and Start Menu
+------------------------
+mbl-tray.exe shows MBL's icon in the notification area (in colour while the
+server answers, grey when it does not). Click it to open MBL; right-click it for
+Administration, Server settings and Quit. "mbl-tray.exe --open" only opens MBL in
+your browser. The MSI adds both to the Start Menu and, if chosen, starts the icon
+at sign-in.
+
 Configuration & Data Directories
 --------------------------------
 - Default data directory: %ProgramData%\MBL\data (contains database, caches, logs)

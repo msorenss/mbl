@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MBL tray icon
+Comment=Shows whether MBL runs and opens it with a click
+Exec=mbl-tray
+Icon=mbl
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

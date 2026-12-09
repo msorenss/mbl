@@ -649,5 +649,16 @@ mod tests {
 
         // 5. build-msi.ps1 must link WixUIExtension
         assert!(ps1.contains("-ext WixUIExtension"));
+
+        // 6. The tray icon: shipped, in the start menu, optionally at sign-in, and started from
+        // the last page through WixShellExec (needs WixUtilExtension).
+        assert!(ps1.contains("\"mbl-tray.exe\""));
+        assert!(ps1.contains("-ext WixUtilExtension"));
+        assert!(wxs.contains(r#"File Id="mbl_tray_exe" Source="mbl-tray.exe""#));
+        assert!(wxs.contains(r#"Arguments="--open""#));
+        assert!(wxs.contains(r#"Feature Id="TrayStartupFeature""#));
+        assert!(wxs.contains(r#"Key="Software\Microsoft\Windows\CurrentVersion\Run""#));
+        assert!(wxs.contains(r#"Value="StartMblTray""#));
+        assert!(repo_root.join("packaging/windows/mbl.ico").is_file());
     }
 }
