@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-10
+
 ### Added
 - **Cast photos from MBL.** Credits have an `id` and `photo`; `GET /api/v1/people/{id}/photo?w=` serves the photo as a resized JPEG, fetched from TMDB once and cached, and only to people who can see a title the person is in. The title page now shows the photos next to the names, and X-Ray uses the same route instead of loading full-size pictures from TMDB.
 
