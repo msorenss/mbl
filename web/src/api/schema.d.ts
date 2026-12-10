@@ -9125,6 +9125,11 @@ export interface components {
             hailoVisionHefPath?: string | null;
             hailoVlmHefPath?: string | null;
             hailoWhisperHefPath?: string | null;
+            /**
+             * @description Off until an admin turns it on: Jellyfin's apps (Infuse, Swiftfin, Findroid, …) can
+             *     sign in and play through a Jellyfin-compatible API.
+             */
+            jellyfinApiEnabled: boolean;
             /** @description ISO 3166-1 country whose age ratings are used first (default `US`). */
             metadataCertificationCountry: string;
             /**
@@ -9665,6 +9670,7 @@ export interface components {
             hailoVisionHefPath?: string | null;
             hailoVlmHefPath?: string | null;
             hailoWhisperHefPath?: string | null;
+            jellyfinApiEnabled?: boolean | null;
             /** @description Two letters, for example `US`, `SE` or `DE`. */
             metadataCertificationCountry?: string | null;
             metadataLanguage?: string | null;

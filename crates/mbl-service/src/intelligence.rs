@@ -922,6 +922,15 @@ impl MediaIntelligenceService {
     }
 
     /// Poll a Quick-Connect secret from the TV client (M5.8). The token is returned once.
+    /// Whether a Quick-Connect code has been approved; the token stays for
+    /// [`Self::quick_connect_poll`]. `NotFound` when the code is unknown or expired.
+    pub async fn quick_connect_approved(&self, secret: &str) -> Result<bool> {
+        QuickConnectRepo::new(self.db.clone())
+            .approved_by_secret(secret.trim(), now_ms())
+            .await?
+            .ok_or(Error::NotFound)
+    }
+
     pub async fn quick_connect_poll(&self, secret: &str) -> Result<QuickConnectPollResponse> {
         let qc = QuickConnectRepo::new(self.db.clone())
             .poll_by_secret(secret.trim(), now_ms())

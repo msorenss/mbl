@@ -26766,6 +26766,7 @@
           "dlnaEnabled",
           "dlnaFriendlyName",
           "dlnaLibraryIds",
+          "jellyfinApiEnabled",
           "autoScanOnChange",
           "periodicScanIntervalMinutes",
           "autoFetchMissingMetadata",
@@ -26824,6 +26825,10 @@
               "string",
               "null"
             ]
+          },
+          "jellyfinApiEnabled": {
+            "type": "boolean",
+            "description": "Off until an admin turns it on: Jellyfin's apps (Infuse, Swiftfin, Findroid, …) can\nsign in and play through a Jellyfin-compatible API."
           },
           "metadataCertificationCountry": {
             "type": "string",
@@ -28684,6 +28689,12 @@
           "hailoWhisperHefPath": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "jellyfinApiEnabled": {
+            "type": [
+              "boolean",
               "null"
             ]
           },

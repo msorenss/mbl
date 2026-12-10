@@ -264,6 +264,9 @@ pub struct SystemSettingsDto {
     pub dlna_library_ids: Vec<i64>,
     /// Highest content rating shared over DLNA (for example `PG-13`); none means no limit.
     pub dlna_max_rating: Option<String>,
+    /// Off until an admin turns it on: Jellyfin's apps (Infuse, Swiftfin, Findroid, …) can
+    /// sign in and play through a Jellyfin-compatible API.
+    pub jellyfin_api_enabled: bool,
     pub auto_scan_on_change: bool,
     pub periodic_scan_interval_minutes: u32,
     pub auto_fetch_missing_metadata: bool,
@@ -298,6 +301,7 @@ pub struct UpdateSystemSettingsRequest {
     /// empty clears the limit).
     pub dlna_library_ids: Option<Vec<i64>>,
     pub dlna_max_rating: Option<String>,
+    pub jellyfin_api_enabled: Option<bool>,
     pub auto_scan_on_change: Option<bool>,
     pub periodic_scan_interval_minutes: Option<u32>,
     pub auto_fetch_missing_metadata: Option<bool>,
@@ -381,6 +385,8 @@ async fn get_system_settings(
     let (dlna_enabled, dlna_friendly_name) = (dlna.enabled, dlna.friendly_name);
     let dlna_library_ids: Vec<i64> = dlna.library_ids.iter().map(|id| id.0).collect();
     let dlna_max_rating = dlna.max_rating;
+    let jellyfin_api_enabled =
+        repo.get(crate::jellyfin::ENABLED_KEY).await?.as_deref() == Some("true");
 
     let auto_scan_on_change =
         repo.get("auto_scan_on_change").await?.map(|v| v != "false").unwrap_or(true);
@@ -425,6 +431,7 @@ async fn get_system_settings(
         dlna_friendly_name,
         dlna_library_ids,
         dlna_max_rating,
+        jellyfin_api_enabled,
         auto_scan_on_change,
         periodic_scan_interval_minutes,
         auto_fetch_missing_metadata,
@@ -507,6 +514,9 @@ async fn update_system_settings(
             repo.set("mqtt_topic_prefix", trimmed).await?;
         }
     }
+    if let Some(enabled) = req.jellyfin_api_enabled {
+        repo.set(crate::jellyfin::ENABLED_KEY, if enabled { "true" } else { "false" }).await?;
+    }
     if let Some(enabled) = req.dlna_enabled {
         repo.set("dlna_enabled", if enabled { "true" } else { "false" }).await?;
     }
@@ -579,6 +589,8 @@ async fn update_system_settings(
     let (dlna_enabled, dlna_friendly_name) = (dlna.enabled, dlna.friendly_name);
     let dlna_library_ids: Vec<i64> = dlna.library_ids.iter().map(|id| id.0).collect();
     let dlna_max_rating = dlna.max_rating;
+    let jellyfin_api_enabled =
+        repo.get(crate::jellyfin::ENABLED_KEY).await?.as_deref() == Some("true");
     let auto_scan_on_change =
         repo.get("auto_scan_on_change").await?.map(|v| v != "false").unwrap_or(true);
     let periodic_scan_interval_minutes = repo
@@ -622,6 +634,7 @@ async fn update_system_settings(
         dlna_friendly_name,
         dlna_library_ids,
         dlna_max_rating,
+        jellyfin_api_enabled,
         auto_scan_on_change,
         periodic_scan_interval_minutes,
         auto_fetch_missing_metadata,

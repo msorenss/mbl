@@ -25,6 +25,7 @@
 - [Music, Photos & Media Breadth](media-breadth.md)
 - [Chromecast & Remote Playback](chromecast.md)
 - [Linked MBL servers](linked-servers.md)
+- [Jellyfin apps](jellyfin-apps.md)
 - [Requests, Radarr, Sonarr & Lidarr](requests.md)
 
 # AI & Automation

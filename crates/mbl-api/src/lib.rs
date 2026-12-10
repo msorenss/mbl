@@ -1,9 +1,11 @@
 //! REST API: axum routers, DTOs and error mapping. Handlers stay thin and delegate to
 //! `mbl-service` once it has use cases (IMPLEMENTATION.md §1.2).
+#![recursion_limit = "256"]
 
 pub mod dto;
 pub mod error;
 pub mod extract;
+pub mod jellyfin;
 pub mod logs;
 pub mod openapi;
 pub mod rate_limit;

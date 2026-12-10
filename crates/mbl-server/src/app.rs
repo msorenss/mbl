@@ -243,9 +243,10 @@ pub(crate) async fn build_runtime(
     .with_public_url(config.server.public_url.clone())
     .with_logs_dir(Some(paths.logs.clone()))
     .with_jobs(Some(runner.queue()));
+    let jellyfin = mbl_api::jellyfin::Jellyfin::new(state.clone());
     let router = mbl_api::router(state)
         .merge(mbl_mcp::router(mcp_state))
-        .fallback(crate::web::static_handler);
+        .fallback(move |req: axum::extract::Request| crate::web::fallback(jellyfin.clone(), req));
 
     Ok(Server { config, paths, db, services, events, router, runner, stop })
 }
@@ -388,6 +389,13 @@ impl Server {
             stop.clone(),
         ));
 
+        let jellyfin_discovery = tokio::spawn(crate::jellyfin_discovery::run(
+            self.db.clone(),
+            self.config.server.bind.clone(),
+            self.config.server.port,
+            stop.clone(),
+        ));
+
         let ssdp = tokio::spawn(crate::ssdp::run(
             self.services.dlna.clone(),
             self.config.server.bind.clone(),
@@ -428,6 +436,7 @@ impl Server {
         let _ = certificates.await;
         let _ = plugin_updates.await;
         let _ = home_network.await;
+        let _ = jellyfin_discovery.await;
         let _ = mqtt.await;
         let _ = webhooks.await;
         let _ = push_notices.await;

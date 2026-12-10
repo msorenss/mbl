@@ -7,6 +7,7 @@ pub mod dvr;
 pub mod email;
 pub mod hw;
 pub mod items;
+pub mod jellyfin;
 pub mod jobs;
 pub mod libraries;
 pub mod m10;

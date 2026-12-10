@@ -67,10 +67,6 @@ lacks next to the Pi:
 - **[try]** X-Ray, the sleep guard and clips on a phone and a TV (seen in tests only).
 - **[try]** Virtual channels on a TV and a Chromecast: tuning in mid-title and the move to
   the next title.
-- **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,
-  teletext/CEA captions, a quota for the whole archive.
-- **[build]** DVR: detect and skip commercials in recordings (Plex has this; Jellyfin
-  through a plugin).
 - **[user]** Live TV/DVR with a real tuner and guide.
 - **[try]** Physical receivers: the full Cast matrix (Cast plan P5), the command
   chain to physical players, browsers that sleep for a long time.
@@ -89,8 +85,6 @@ lacks next to the Pi:
 
 ## 7. Release and quality
 
-- **[build]** One design for the Android apps, step D0 of [the design plan](plans/android-design-system.md): `cargo xtask tokens` also writes `MblTokens.kt`, the 26 icons exported to `design/icons/`, and a `strings.xml` exporter for the 22 languages, all checked in CI.
-
 - **[try]** A manual accessibility pass (dialog focus, screen readers, keyboard,
   mobile) and a settings/preferences pass.
 - **[try] Before 2.0: work through the [try] items above** on real devices and services.
@@ -98,11 +92,6 @@ lacks next to the Pi:
   features but that much of what is built has never met the real thing.
 - **[try]** Performance with a large library (100,000+ items: scan, browse, search, Home)
   on the Pi and on Windows; neither size has been measured.
-- **[build]** Server packages for NAS systems (Synology, QNAP, an Unraid template, a
-  TrueNAS app) and possibly macOS; today there are Linux debs/tarballs, the Windows MSI
-  and Docker.
-- **[build]** More plugins in the catalogue (MBL's repository has YouTube channels and OMDb
-  ratings), e.g. anime metadata and site adapters as plugins.
 
 ## Planned for 3.0
 
@@ -114,7 +103,9 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
   third-party clients (Infuse, Swiftfin, Findroid, Kodi's Jellyfin add-on, Streamyfin).
   A layer that speaks Jellyfin's API would give MBL iOS, tvOS and Kodi support without
   apps of its own; probably the largest gain per effort. MBL already speaks OpenSubsonic
-  (music) and DLNA.
+  (music) and DLNA. Plan: [docs/plans/jellyfin-api.md](plans/jellyfin-api.md). J1
+  (sign-in, browsing) and J2 (playback, watch state, favourites) are built; left: J3
+  (music, photos, lists, `/socket`) and J4 (**[try]** the real apps against the Pi).
 - **[build] Synced group watching** like Jellyfin's SyncPlay: several people on different
   devices watch the same thing in step (pause, seek and buffering follow the group).
   Today co-watching is the companion chat and movie night; `sync_playback` only pauses or
@@ -138,6 +129,18 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
   Playback Reporting (Jellyfin): per user, most watched, when, which devices, transcode
   vs direct play. MBL has diagnostic logs and the sessions list, but no real statistics
   page (not fully verified).
+
+- **Moved from 2.x** (the user, 2026-12-10: built after the items above):
+  - **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,
+    teletext/CEA captions, a quota for the whole archive.
+  - **[build]** DVR: detect and skip commercials in recordings (Plex has this; Jellyfin
+    through a plugin).
+  - **[build]** One design for the Android apps, step D0 of [the design plan](plans/android-design-system.md): `cargo xtask tokens` also writes `MblTokens.kt`, the 26 icons exported to `design/icons/`, and a `strings.xml` exporter for the 22 languages, all checked in CI.
+  - **[build]** Server packages for NAS systems (Synology, QNAP, an Unraid template, a
+    TrueNAS app) and possibly macOS; today there are Linux debs/tarballs, the Windows MSI
+    and Docker.
+  - **[build]** More plugins in the catalogue (MBL's repository has YouTube channels and OMDb
+    ratings), e.g. anime metadata and site adapters as plugins.
 
 ## Done since 1.14.0 (for 2.0)
 

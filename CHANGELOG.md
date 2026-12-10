@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Apps made for Jellyfin can use MBL** (3.0, first part). With **Server settings → Integrations → Jellyfin apps** turned on, Infuse, Swiftfin, Findroid, Streamyfin and other Jellyfin apps can add MBL as a server, sign in with an MBL account (accounts with two-step sign-in use the app's Quick Connect code, approved under **Sign in a device**), browse films and series, play them (the file as it is when the app can play it, otherwise HLS from MBL), and keep resume points, watched marks and favourites in the MBL account. Library access and age limits are MBL's. Apps on the home network can find MBL by themselves (UDP 7359). Off by default; `GET/PATCH /api/v1/system/settings` has `jellyfinApiEnabled`. Music, photos, collections and playlists come later. See the handbook chapter *Jellyfin apps*.
+
 ## [2.2.1] - 2026-12-10
 
 ### Added
