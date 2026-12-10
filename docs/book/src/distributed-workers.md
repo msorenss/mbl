@@ -24,9 +24,11 @@ mbl-worker pair --server http://mbl.lan:8420 --code 481920
 Run the worker on Windows (PowerShell, in the folder with `mbl-worker.exe` and the bundled `ffmpeg.exe`):
 
 ```powershell
-.\mbl-worker.exe pair --server https://mbl.example.com:8443 --code W-123456 --name "Gaming PC"
+.\mbl-worker.exe pair --server https://mbl.example.com:8443 --code W-7K3M-QX9P --name "Gaming PC"
 .\mbl-worker.exe run
 ```
+
+Pairing codes are shown on the Workers page, are valid for 15 minutes and work once; the pair route allows 5 attempts a minute.
 
 The configuration is stored in `%ProgramData%\MBL\worker.json` (use an elevated prompt for `pair`, or pass `--config`). `run` accepts `--max-jobs`, `--ffmpeg`, `--work-dir` and `--pause-while-gaming false`.
 
@@ -47,7 +49,7 @@ through the node when someone watches.
 1. **Pair:** create a code under *Administration → Hardware & transcoding → Workers & nodes → Pair Storage Node*, then on
    the node:
    ```bash
-   mbl-node pair --server http://mbl.lan:8420 --code N-123456 --base-url http://192.168.1.60:8430
+   mbl-node pair --server http://mbl.lan:8420 --code N-4HTD-82WZ --base-url http://192.168.1.60:8430
    ```
    `--base-url` is the address the server (and LAN clients) use to reach the node. On Windows the
    configuration is stored in `%ProgramData%\MBL\node.json` (run elevated); on Linux pass

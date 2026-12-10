@@ -148,28 +148,14 @@ fn classify_ipv4(v4: Ipv4Addr) -> NetworkClass {
     }
 }
 
-/// Extract client IP from `ConnectInfo<SocketAddr>` (or `X-Forwarded-For` / `X-Real-IP` when arriving on loopback/in-process).
+/// The client's address, resolved the same way as the REST API: `X-Forwarded-For` only from a
+/// trusted proxy (loopback or `[server] trusted_proxies`), read from the right.
 pub fn extract_client_ip(headers: &HeaderMap, extensions: &Extensions) -> IpAddr {
-    if let Some(ConnectInfo(addr)) = extensions.get::<ConnectInfo<SocketAddr>>()
-        && !addr.ip().is_loopback()
-    {
-        return addr.ip();
-    }
-    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
-        && let Some(first) = xff.split(',').next()
-        && let Ok(ip) = first.trim().parse::<IpAddr>()
-    {
-        return ip;
-    }
-    if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok())
-        && let Ok(ip) = real_ip.trim().parse::<IpAddr>()
-    {
-        return ip;
-    }
-    if let Some(ConnectInfo(addr)) = extensions.get::<ConnectInfo<SocketAddr>>() {
-        return addr.ip();
-    }
-    IpAddr::V4(Ipv4Addr::LOCALHOST)
+    let peer = extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map_or_else(|| SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), |ConnectInfo(addr)| *addr);
+    let fwd = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    mbl_remote::resolve_client_ip(peer, fwd, &[])
 }
 
 /// Validate `Origin` header per M2.11:

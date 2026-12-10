@@ -64,3 +64,17 @@ async fn unknown_route_is_404() {
         server.router.oneshot(Request::get("/nope").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
+
+/// HTTP/2 requests have no `Host` header; the address is in the URI's authority. Links the
+/// server builds (OAuth metadata, QR sign-in, reset emails) must use it, not `localhost`.
+#[tokio::test]
+async fn links_use_the_http2_authority_when_there_is_no_host_header() {
+    let (server, _dir) = test_server().await;
+    let (status, body) = get_json(
+        server.router,
+        "http://mbl1.example.org:8443/.well-known/oauth-authorization-server",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["issuer"], "http://mbl1.example.org:8443", "{body}");
+}

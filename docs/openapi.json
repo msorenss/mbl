@@ -7283,6 +7283,9 @@
           },
           "401": {
             "description": "Invalid or expired pairing code"
+          },
+          "429": {
+            "description": "Too many pairing attempts"
           }
         }
       }
@@ -13909,6 +13912,9 @@
           },
           "401": {
             "description": "Invalid or expired pairing code"
+          },
+          "429": {
+            "description": "Too many pairing attempts"
           }
         }
       }
@@ -27421,14 +27427,9 @@
           "serverName": {
             "type": "string"
           },
-          "tmdbApiKey": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "tmdbConfigured": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether a TMDB key is saved. The key itself is never sent back."
           }
         }
       },

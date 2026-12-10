@@ -197,6 +197,21 @@ pub fn candidate_backends_for_profile(
     out
 }
 
+/// Whether QSV can work here: an Intel adapter was found, or nothing was enumerated at all
+/// (then we cannot tell and keep testing it).
+fn may_have_intel_gpu(fp: &HardwareFingerprint) -> bool {
+    const INTEL: u32 = 0x8086;
+    if fp.dxgi_adapters.is_empty() && fp.drm_devices.is_empty() {
+        return true;
+    }
+    fp.dxgi_adapters.iter().any(|a| a.vendor_id == INTEL)
+        || fp.drm_devices.iter().any(|d| {
+            d.vendor_id.as_deref().is_some_and(|v| {
+                u32::from_str_radix(v.trim().trim_start_matches("0x"), 16) == Ok(INTEL)
+            })
+        })
+}
+
 /// Compute the ordered fallback chain of backends for `codec` (M4.9), filtering out backends
 /// that failed self-test or are currently marked bad in [`BadBackendTracker`].
 pub fn fallback_chain(
@@ -336,7 +351,12 @@ pub fn run_selftest(
 ) -> Vec<HwCapEntry> {
     let mut entries = Vec::new();
     let now = now_ms();
-    let candidates = candidate_backends_for_profile(fp.profile, probe);
+    let mut candidates = candidate_backends_for_profile(fp.profile, probe);
+    if !may_have_intel_gpu(fp) {
+        // FFmpeg builds ship QSV everywhere; testing it on a machine without an Intel GPU
+        // only fills the table with failures.
+        candidates.retain(|b| b != "qsv");
+    }
     let sample_dir = tempfile::tempdir();
     let decode_samples = [("h264", "libx264"), ("hevc", "libx265")].map(|(codec, encoder)| {
         let sample = sample_dir.as_ref().map_err(ToString::to_string).and_then(|dir| {
@@ -748,6 +768,33 @@ mod tests {
     use super::*;
     use crate::ffmpeg::parse_from_outputs;
     use crate::fingerprint::detect_fingerprint_from_root;
+
+    #[test]
+    fn qsv_is_tested_only_with_an_intel_adapter() {
+        let mut fp = detect_fingerprint_from_root(Path::new("/nonexistent-root"), "x86_64", None);
+        fp.drm_devices.clear();
+        fp.dxgi_adapters.clear();
+        assert!(may_have_intel_gpu(&fp), "nothing enumerated: keep testing");
+        let adapter = |vendor_id| crate::fingerprint::DxgiAdapter {
+            name: "GPU".into(),
+            vendor_id,
+            device_id: 1,
+            dedicated_video_memory_bytes: 0,
+        };
+        fp.dxgi_adapters = vec![adapter(0x10de)];
+        assert!(!may_have_intel_gpu(&fp), "NVIDIA only");
+        fp.dxgi_adapters.push(adapter(0x8086));
+        assert!(may_have_intel_gpu(&fp));
+        fp.dxgi_adapters.clear();
+        fp.drm_devices = vec![crate::fingerprint::DrmDevice {
+            card: "card0".into(),
+            render_node: None,
+            vendor_id: Some("0x8086".into()),
+            device_id: None,
+            driver: Some("i915".into()),
+        }];
+        assert!(may_have_intel_gpu(&fp));
+    }
 
     #[test]
     fn decode_selftest_processes_encoded_video() {

@@ -18,6 +18,22 @@ Every incoming request is categorized into one of four trust tiers based on sour
 - `Tailscale` (`100.64.0.0/10` CGNAT)
 - `Wan` (Public Internet)
 
+### Behind a reverse proxy
+
+MBL reads `X-Forwarded-For` only from a proxy it trusts, and then takes the address the proxy
+added (the rightmost one), never one the client wrote. A proxy on the same machine (Caddy,
+nginx, Traefik on the host, `tailscale serve`) is trusted without setup. A proxy in a container
+or on another machine must be listed, or every client it forwards counts as the proxy's own
+(private) address and therefore as home network:
+
+```toml
+[server]
+trusted_proxies = ["172.18.0.0/16"]   # e.g. the Docker network Traefik runs in
+public_url = "https://mbl.example.com"
+```
+
+Set `public_url` too, so links in QR codes and emails use the public name.
+
 ### Admin LAN-Only Policy
 By default, administrative endpoints (`/api/v1/users`, `/api/v1/settings`, `/api/v1/mcp`) and dangerous mutations are strictly barred on `Wan` connections unless explicitly relaxed by the admin with mandatory TOTP 2FA.
 

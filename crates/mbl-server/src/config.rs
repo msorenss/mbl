@@ -70,11 +70,20 @@ pub struct ServerConfig {
     pub public_url: String,
     /// Advertise the server on the LAN via mDNS/DNS-SD (`_mbl._tcp`).
     pub mdns: bool,
+    /// Reverse proxies whose `X-Forwarded-For` is believed, as addresses or networks
+    /// (`"172.18.0.0/16"` for a proxy in Docker). Loopback is always trusted.
+    pub trusted_proxies: Vec<String>,
 }
 
 impl Default for ServerConfig {
     fn default() -> Self {
-        Self { bind: "0.0.0.0".into(), port: 8420, public_url: String::new(), mdns: true }
+        Self {
+            bind: "0.0.0.0".into(),
+            port: 8420,
+            public_url: String::new(),
+            mdns: true,
+            trusted_proxies: Vec::new(),
+        }
     }
 }
 

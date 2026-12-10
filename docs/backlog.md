@@ -21,63 +21,54 @@ real thing, **[user]** = waits for the user (hardware, account, keys or a choice
 The Windows server plays, transcodes with NVENC and runs as a service. What it
 lacks next to the Pi:
 
-- **[try] AI features without a Hailo NPU** ([plan](plans/windows-ai-parity.md), W0–W4
-  built 2026-12-06, handbook `ai-without-npu.md`). Try on the RTX 4060 from **Hardware → AI
-  without an NPU**: Ollama with `qwen2.5vl:7b` (scene sentences in the companion), installing
-  ONNX Runtime with DirectML + YOLO11s (objects in the companion and scene search; check that
-  the DirectML DLL loads), installing whisper.cpp (does GitHub's latest release have a Vulkan
-  build? which file was picked is in `ai/whisper/variant.txt`) + Whisper Base and Talk in the
-  chat, and Piper voices on Windows (W4: unpacked with the system's `tar.exe`, no console
-  window). Then W5: frame→sentence time, objects per frame, 60 s of speech and GPU memory next
-  to NVENC transcoding (AI should pause while every encoder slot is busy).
+- **[try]** AI next to NVENC transcoding (W5 of the [plan](plans/windows-ai-parity.md)):
+  frame→sentence time, objects per frame, 60 s of speech and GPU memory while transcoding
+  (AI should pause while every encoder slot is busy). The AI engines themselves were tried
+  by the user on 2026-12-10.
 - **[try] HDR tone mapping with the shipped FFmpeg** (built 2026-12-06): NVENC without
   `tonemap_cuda` now scales on the card, downloads and tone maps with zscale on the processor.
   Check colours and speed on the RTX 4060 with an HDR10 and a DV title, both 4K → 1080p and
   4K without scaling (the CPU share is largest there).
-- **[try]** A real MSI upgrade from an older version.
 - **[try]** A physical transcode worker on the RTX 4060 (NVENC offload from the Pi).
 - **[try]** Linked servers between the Pi and the Windows PC (pause/seek/play in
   both directions, revoking the token).
-- **[try]** Cast with two quality levels (ABR) and 1080p from the GPU server
-  ([Cast runbook](audits/cast-runbook.md)).
 
 ## 2. Accounts and security
 
-- **[user] Trakt, TMDB and MDBList accounts against the real services** (ratings, watch
-  history, scrobbling; tested against fakes only). Trakt needs a Trakt app (client id and
-  secret); TMDB uses the server's TMDB key; MDBList a key per user.
+- **[user] Trakt and TMDB accounts against the real services** (ratings, watch history,
+  scrobbling; tested against fakes only). Trakt needs a Trakt app (client id and secret);
+  TMDB uses the server's TMDB key. (MDBList tried by the user 2026-12-10.)
 
 ## 3. WebTV and plugins
 
 - **[try]** Cast and away-from-home playback of combined YouTube video and audio.
-- **[try]** Subtitles from YouTube through the yt-dlp extractor 0.3.0 in the WebTV player
-  (the user rebuilds the container), and a real `subtitles` plugin.
-- **[try]** The plugin repository on GitHub Pages after the first deployment, and the OMDb
-  ratings plugin with a real OMDb key.
+- **[try]** A real `subtitles` plugin (YouTube subtitles through the yt-dlp extractor were
+  tried on the Pi 2026-12-10).
 - Built-in YouTube again only if rustypipe gets library PO tokens.
 
 ## 4. Library and metadata
 
-- **[try]** IMDb ratings per episode from IMDb's real datasets (tested with small fake files).
+- **[try]** 3.0 metadata against the real services: TMDB episode groups (DVD/absolute
+  order on a real series), AniList on a real anime library, theme songs and backdrop videos
+  on real folders.
 
 ## 5. Player, subtitles and live TV
 
 - **[try]** Generated subtitles (Whisper) with the real Hailo Whisper model and whisper.cpp
   on a real film (tested with a stand-in recognizer).
-- **[try]** X-Ray, the sleep guard and clips on a phone and a TV (seen in tests only).
 - **[try]** Virtual channels on a TV and a Chromecast: tuning in mid-title and the move to
   the next title.
 - **[user]** Live TV/DVR with a real tuner and guide.
-- **[try]** Physical receivers: the full Cast matrix (Cast plan P5), the command
-  chain to physical players, browsers that sleep for a long time.
+- **[try]** The command chain to physical players and browsers that sleep for a long time
+  (the Cast matrix was tried by the user 2026-12-10).
 
 ## 6. Notices, AI and hardware
 
-- **[try]** The assistant against a real cloud provider and real Claude Code;
-  Hailo-Ollama against the real `hailo-ollama`; Piper with real voices.
+- **[try]** Hailo-Ollama against the real `hailo-ollama` (the assistant with a cloud
+  provider and Claude Code, and Piper voices on the Pi, were tried 2026-12-10).
 - **[user]** NPU: a Hailo-8. (HailoRT 5.5.0 with Frigate's image runs on the Pi since 2026-12-06.)
 - **[try]** TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi
-  with a CEC remote, and `mbl-tv` on Windows (Edge).
+  with a CEC remote, and `mbl-tv` on Windows (Edge). (Tried in Chromium 2026-12-10.)
 - **[try]** The Android app's remote (MBL-Android 6) against a real web player: titles,
   seek, volume and "Play on this player", also for a linked server's players.
 - **[try]** Linked servers M5 between two real servers: "Continue watching" from the other
@@ -90,6 +81,11 @@ lacks next to the Pi:
 - **[try] Before 2.0: work through the [try] items above** on real devices and services.
   Plex and Jellyfin have years of real use behind them; MBL's biggest gap for 2.0 is not
   features but that much of what is built has never met the real thing.
+- **Tried by the user 2026-12-10:** the statistics page with real plays, AI without an
+  NPU on Windows, an MSI upgrade, Cast ABR and 1080p from the GPU server, MDBList, YouTube
+  subtitles (Pi), the plugin repository on Pages and OMDb, IMDb episode ratings, X-Ray /
+  sleep timer / clips, the Cast matrix, the assistant (cloud and Claude Code), Piper on
+  the Pi, TV mode in Chromium.
 - **[try]** Performance with a large library (100,000+ items: scan, browse, search, Home)
   on the Pi and on Windows; neither size has been measured.
 

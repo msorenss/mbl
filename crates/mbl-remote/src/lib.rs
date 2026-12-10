@@ -22,7 +22,7 @@ pub use mqtt::{
 };
 pub use network::{
     NetworkClass, classify_client, classify_ip, home_addresses, resolve_client_ip,
-    set_home_addresses, url_host,
+    set_home_addresses, set_trusted_proxies, url_host,
 };
 pub use reachability::{
     CheckStatus, ReachabilityCheck, ReachabilityReport, RemoteRecommendation, analyze_reachability,

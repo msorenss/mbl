@@ -54,12 +54,12 @@ pub async fn create_worker_pairing_code(
 pub async fn consume_worker_pairing_code(db: &Db, code: &str) -> Result<Option<UserId>> {
     let now = now_ms();
     let row = sqlx::query(
-        r#"SELECT created_by, expires_at
-           FROM worker_pairing_codes
-           WHERE code = ?"#,
+        r#"DELETE FROM worker_pairing_codes
+           WHERE code = ?
+           RETURNING created_by, expires_at"#,
     )
     .bind(code)
-    .fetch_optional(&db.read)
+    .fetch_optional(&db.write)
     .await?;
 
     let Some(row) = row else {
@@ -68,12 +68,6 @@ pub async fn consume_worker_pairing_code(db: &Db, code: &str) -> Result<Option<U
 
     let expires_at: i64 = row.try_get("expires_at")?;
     let created_by: i64 = row.try_get("created_by")?;
-
-    // Delete code once checked
-    sqlx::query("DELETE FROM worker_pairing_codes WHERE code = ?")
-        .bind(code)
-        .execute(&db.write)
-        .await?;
 
     if now > expires_at {
         return Ok(None);
@@ -264,12 +258,12 @@ pub async fn create_node_pairing_code(
 pub async fn consume_node_pairing_code(db: &Db, code: &str) -> Result<Option<UserId>> {
     let now = now_ms();
     let row = sqlx::query(
-        r#"SELECT created_by, expires_at
-           FROM remote_node_pairing_codes
-           WHERE code = ?"#,
+        r#"DELETE FROM remote_node_pairing_codes
+           WHERE code = ?
+           RETURNING created_by, expires_at"#,
     )
     .bind(code)
-    .fetch_optional(&db.read)
+    .fetch_optional(&db.write)
     .await?;
 
     let Some(row) = row else {
@@ -278,11 +272,6 @@ pub async fn consume_node_pairing_code(db: &Db, code: &str) -> Result<Option<Use
 
     let expires_at: i64 = row.try_get("expires_at")?;
     let created_by: i64 = row.try_get("created_by")?;
-
-    sqlx::query("DELETE FROM remote_node_pairing_codes WHERE code = ?")
-        .bind(code)
-        .execute(&db.write)
-        .await?;
 
     if now > expires_at {
         return Ok(None);

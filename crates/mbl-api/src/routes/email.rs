@@ -148,6 +148,7 @@ pub(crate) async fn forgot_password(
         &state.info.listen.public_url,
     )
     .unwrap_or_else(|| format!("http://localhost:{}", state.info.listen.port));
+    let base = crate::routes::system::reachable_base(base, state.info.listen.port).await;
     state.services.email.forgot_password(&req.login, &base).await?;
     Ok(StatusCode::ACCEPTED)
 }

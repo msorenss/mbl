@@ -179,6 +179,7 @@ mod dl {
     unsafe extern "C" {
         pub fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
         pub fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+        pub fn geteuid() -> u32;
     }
 }
 
@@ -948,33 +949,69 @@ mod unix_ffi {
 
     static BRIDGE_HANDLE: OnceLock<Option<usize>> = OnceLock::new();
 
+    /// A directory only this user can write, for building and loading the bridge. A fixed
+    /// name in the shared `/tmp` would let another local account plant a library MBL loads.
+    fn bridge_dir() -> Option<std::path::PathBuf> {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+        // SAFETY: `geteuid` has no preconditions and cannot fail.
+        let uid = unsafe { dl::geteuid() };
+        let dir = std::env::temp_dir().join(format!("mbl-hailo-{uid}"));
+        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+        }
+        let meta = std::fs::symlink_metadata(&dir).ok()?;
+        if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
+            tracing::warn!(target: "mbl::npu", dir = %dir.display(), "not using the Hailo bridge folder: not a private folder of this user");
+            return None;
+        }
+        Some(dir)
+    }
+
+    /// A built bridge may be loaded only if it is a plain file of ours that nobody else can change.
+    fn bridge_is_ours(path: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: `geteuid` has no preconditions and cannot fail.
+        let uid = unsafe { dl::geteuid() };
+        std::fs::symlink_metadata(path)
+            .is_ok_and(|m| m.is_file() && m.uid() == uid && m.mode() & 0o022 == 0)
+    }
+
     fn ensure_infer_bridge_loaded() -> Option<*mut c_void> {
         let addr_opt = *BRIDGE_HANDLE.get_or_init(|| {
-            let so_path = Path::new("/tmp/mbl_hailo_infer_bridge_v6.so");
+            let dir = bridge_dir()?;
+            let so_path = dir.join("mbl_hailo_infer_bridge_v6.so");
+            let so_path = so_path.as_path();
             if !so_path.exists() {
                 if !Path::new("/usr/include/hailo/hailort.hpp").exists() {
                     return None;
                 }
-                let cpp_path = Path::new("/tmp/mbl_hailo_infer_bridge_v6.cpp");
-                std::fs::write(cpp_path, INFER_BRIDGE_CPP_SOURCE).ok()?;
+                let cpp_path = dir.join("mbl_hailo_infer_bridge_v6.cpp");
+                let tmp_path = dir.join("mbl_hailo_infer_bridge_v6.so.tmp");
+                std::fs::write(&cpp_path, INFER_BRIDGE_CPP_SOURCE).ok()?;
                 let status = Command::new("g++")
-                    .args([
-                        "-shared",
-                        "-fPIC",
-                        "-O2",
-                        "-std=c++17",
-                        "/tmp/mbl_hailo_infer_bridge_v6.cpp",
-                        "-lhailort",
-                        "-o",
-                        "/tmp/mbl_hailo_infer_bridge_v6.so.tmp",
-                    ])
+                    .args(["-shared", "-fPIC", "-O2", "-std=c++17"])
+                    .arg(&cpp_path)
+                    .args(["-lhailort", "-o"])
+                    .arg(&tmp_path)
                     .status()
                     .ok()?;
-                let _ = std::fs::remove_file(cpp_path);
+                let _ = std::fs::remove_file(&cpp_path);
                 if !status.success() {
                     return None;
                 }
-                std::fs::rename("/tmp/mbl_hailo_infer_bridge_v6.so.tmp", so_path).ok()?;
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    // g++ follows the umask; the check below wants nobody else able to write.
+                    std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o700))
+                        .ok()?;
+                }
+                std::fs::rename(&tmp_path, so_path).ok()?;
+            }
+            if !bridge_is_ours(so_path) {
+                tracing::warn!(target: "mbl::npu", path = %so_path.display(), "not loading the Hailo bridge: the file is not owned by MBL or others can write it");
+                return None;
             }
             let cstr = CString::new(so_path.to_str()?).ok()?;
             // SAFETY: `cstr` is a valid NUL-terminated path to the compiled bridge shared library.

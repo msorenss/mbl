@@ -9322,7 +9322,7 @@ export interface components {
             /** Format: int32 */
             periodicScanIntervalMinutes: number;
             serverName: string;
-            tmdbApiKey?: string | null;
+            /** @description Whether a TMDB key is saved. The key itself is never sent back. */
             tmdbConfigured: boolean;
         };
         /** @description A peer on the tailnet and whether the connection is direct or relayed. */
@@ -16772,6 +16772,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Too many pairing attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     generate_node_pairing_code: {
@@ -23028,6 +23035,13 @@ export interface operations {
             };
             /** @description Invalid or expired pairing code */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many pairing attempts */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
