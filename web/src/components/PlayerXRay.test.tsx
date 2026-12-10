@@ -18,8 +18,14 @@ it("shows the actors, the chapter, the line on screen and what is in the picture
       return {
         data: {
           people: [
-            { name: "Joel Edgerton", role: "actor", character: "Jason Dessen" },
-            { name: "Jakob Verbruggen", role: "director" },
+            {
+              id: 41,
+              name: "Joel Edgerton",
+              role: "actor",
+              character: "Jason Dessen",
+              photo: true,
+            },
+            { id: 42, name: "Jakob Verbruggen", role: "director", photo: false },
           ],
         },
       };
@@ -42,6 +48,10 @@ it("shows the actors, the chapter, the line on screen and what is in the picture
   expect(text).toContain("Joel Edgerton");
   expect(text).toContain("Jason Dessen");
   expect(text).not.toContain("Jakob Verbruggen");
+  // Photos come from MBL, sized, not from TMDB.
+  expect(document.querySelector("img.mbl-xray-face")?.getAttribute("src")).toBe(
+    "/api/v1/people/41/photo?w=96",
+  );
   expect(text).toContain("The box");
   expect(text).toContain("Are you happy with your life?");
   expect(text).toContain("person, chair");

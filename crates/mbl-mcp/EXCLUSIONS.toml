@@ -140,6 +140,10 @@ path = "/api/v1/images/{id}"
 reason = "Binary image asset serving endpoint."
 
 [[exclusions]]
+path = "/api/v1/people/{id}/photo"
+reason = "Binary cast photo (JPEG); agents get names and roles from get_item."
+
+[[exclusions]]
 path = "/api/v1/libraries/{id}/timeline"
 reason = "Photo gallery date timeline histogram."
 

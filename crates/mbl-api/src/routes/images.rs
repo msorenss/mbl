@@ -11,7 +11,31 @@ use crate::extract::AuthUser;
 use crate::{ApiError, AppState};
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/api/v1/images/{id}", get(image))
+    Router::new()
+        .route("/api/v1/images/{id}", get(image))
+        .route("/api/v1/people/{id}/photo", get(person_photo))
+}
+
+/// A cast or crew member's photo as a resized JPEG (`w` snaps to fixed widths), fetched from
+/// TMDB once and cached by MBL. 404 when the person has no TMDB photo or appears only in
+/// libraries the caller cannot see. Use it when the credit's `photo` is true.
+#[utoipa::path(get, path = "/api/v1/people/{id}/photo", tag = "images",
+    params(("id" = i64, Path, description = "The credit's `id`"), ImageQuery),
+    responses((status = 200, content_type = "image/jpeg"), (status = 304), (status = 404)),
+    security(("bearer_auth" = [])))]
+async fn person_photo(
+    State(state): State<AppState>,
+    AuthUser(auth): AuthUser,
+    Path(id): Path<i64>,
+    Query(q): Query<ImageQuery>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let file = state
+        .services
+        .images
+        .person_photo(&auth.actor, id, q.w.unwrap_or(185), q.q.unwrap_or(80))
+        .await?;
+    jpeg_response(file, &q, &headers).await
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -53,6 +77,15 @@ pub(crate) async fn image_response(
         .images
         .get_with_blur(actor, id, q.w.unwrap_or(480), q.q.unwrap_or(80), is_blur)
         .await?;
+    jpeg_response(file, q, headers).await
+}
+
+/// A stored JPEG with an ETag and cache headers (immutable when `v` names its hash).
+async fn jpeg_response(
+    file: mbl_service::images::ImageFile,
+    q: &ImageQuery,
+    headers: &HeaderMap,
+) -> Result<Response, ApiError> {
     let etag = if file.blurred {
         format!("\"{}-{}-{}-blur\"", file.hash, file.width, file.quality)
     } else {

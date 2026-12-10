@@ -123,6 +123,12 @@ pub(crate) fn login_response(status: StatusCode, result: LoginResult, secure: bo
     (status, [(SET_COOKIE, cookie)], Json(body)).into_response()
 }
 
+/// The session cookie for a token handed out some other way (Quick Connect), so a browser
+/// signed in like that can load images, which send the cookie rather than the bearer token.
+pub(crate) fn session_cookie_for(token: &str, secure: bool) -> HeaderValue {
+    session_cookie(token, COOKIE_MAX_AGE_SECS, secure)
+}
+
 fn session_cookie(value: &str, max_age_secs: u64, secure: bool) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
     let cookie = format!(

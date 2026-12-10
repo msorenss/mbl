@@ -1,11 +1,22 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.name, ip.role, ip.character, p.thumb_url FROM item_people ip\n         JOIN people p ON p.id = ip.person_id WHERE ip.item_id = ?\n         ORDER BY ip.role, ip.ord IS NULL, ip.ord, p.name",
+  "query": "SELECT p.id AS \"id!: i64\", p.name, ip.role, ip.character, p.thumb_url,\n                (p.thumb_url LIKE 'https://image.tmdb.org/t/p/%') AS \"photo!: bool\"\n         FROM item_people ip\n         JOIN people p ON p.id = ip.person_id WHERE ip.item_id = ?\n         ORDER BY ip.role, ip.ord IS NULL, ip.ord, p.name",
   "describe": {
     "columns": [
       {
-        "name": "name",
+        "name": "id!: i64",
         "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +27,7 @@
       },
       {
         "name": "role",
-        "ordinal": 1,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "character",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "thumb_url",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -46,6 +57,12 @@
             "name": "thumb_url"
           }
         }
+      },
+      {
+        "name": "photo!: bool",
+        "ordinal": 5,
+        "type_info": "Null",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -54,9 +71,11 @@
     "nullable": [
       false,
       false,
+      false,
       true,
-      true
+      true,
+      null
     ]
   },
-  "hash": "cb1c7ad4b9ca33c25683432478f50366009076dd112a3c87ba56691299d90c91"
+  "hash": "87cd1afb1f9d68d1bcec13e5ebba89f438d867bc0174f3dd0e3f81aa3c093faa"
 }

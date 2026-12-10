@@ -233,6 +233,11 @@ outside its folder is skipped. An episode without its own artwork uses its seaso
 or show's. A title with no artwork at all shows a picture from the video. An
 administrator can choose another image under **Edit metadata → Artwork**.
 
+Photos of the cast come from TMDB. MBL fetches each one once, at a smaller size,
+and serves it from its own cache (`GET /api/v1/people/{id}/photo`), so apps and
+browsers do not contact TMDB and only people who can see the title get the
+photo.
+
 ## Missing episodes and films
 
 With a TMDB API key, a season page lists aired episodes the library lacks as

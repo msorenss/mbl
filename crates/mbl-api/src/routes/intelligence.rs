@@ -271,10 +271,19 @@ pub(crate) async fn quick_connect_authorize(
 )]
 pub(crate) async fn quick_connect_poll(
     State(state): State<AppState>,
+    crate::extract::SecureCookies(secure): crate::extract::SecureCookies,
     Json(req): Json<QuickConnectPollRequest>,
-) -> Result<Json<QuickConnectPollResponse>, ApiError> {
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
     let res = state.services.intelligence.quick_connect_poll(&req.secret).await?;
-    Ok(Json(res))
+    // Signed in: set the session cookie too, like a password sign-in, or the browser's images
+    // (posters, cast photos), which do not carry the bearer token, are refused.
+    let cookie = res.token.as_deref().map(|t| super::auth::session_cookie_for(t, secure));
+    let mut response = Json(res).into_response();
+    if let Some(cookie) = cookie {
+        response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
+    }
+    Ok(response)
 }
 
 /// Index visual scenes and tags for a media item using the Hailo NPU multimodal engine (M5.13).

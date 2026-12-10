@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "2.2.0"
+    "version": "2.2.1"
   },
   "paths": {
     "/.well-known/oauth-authorization-server": {
@@ -8078,6 +8078,79 @@
           "403": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/people/{id}/photo": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "summary": "A cast or crew member's photo as a resized JPEG (`w` snaps to fixed widths), fetched from\nTMDB once and cached by MBL. 404 when the person has no TMDB photo or appears only in\nlibraries the caller cannot see. Use it when the credit's `photo` is true.",
+        "operationId": "person_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The credit's `id`",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Content hash from the item DTO; when it matches, the response is cached as immutable.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "blur",
+            "in": "query",
+            "description": "Server-side Gaussian blur for TV/ambient mode (?blur=1).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "304": {},
+          "404": {}
         },
         "security": [
           {
@@ -16456,8 +16529,10 @@
       "Credit": {
         "type": "object",
         "required": [
+          "id",
           "name",
-          "role"
+          "role",
+          "photo"
         ],
         "properties": {
           "character": {
@@ -16466,8 +16541,17 @@
               "null"
             ]
           },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The person; their photo is `GET /api/v1/people/{id}/photo` when [`Self::photo`] is set."
+          },
           "name": {
             "type": "string"
+          },
+          "photo": {
+            "type": "boolean",
+            "description": "Whether MBL serves a photo of this person (sized, cached, signed-in only)."
           },
           "role": {
             "type": "string"
@@ -16476,7 +16560,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The photo's original address (TMDB, full size). Prefer [`Self::photo`]."
           }
         }
       },
@@ -16884,6 +16969,14 @@
               "string",
               "null"
             ]
+          },
+          "estimatedBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Until the file is ready: about how large it will be at most (the original's size, or\nthe converted file's duration × its bitrate ceiling)."
           },
           "fileName": {
             "type": "string",

@@ -107,3 +107,99 @@ async fn requires_auth_and_hides_unknown_ids() {
     let missing = app.call(Method::GET, "/api/v1/images/9999", Some(&admin), None).await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn cast_photos_are_served_by_mbl_to_people_who_can_see_the_title() {
+    let app = TestApp::new().await;
+    let (admin, art, lib) = seed(&app).await;
+    // Store a picture through the artwork route; the person's photo reuses its original, so
+    // the test never reaches TMDB.
+    let res =
+        app.call(Method::GET, &format!("/api/v1/images/{art}?w=300"), Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::OK);
+
+    let db_path = app.dir.path().join("data/mbl.db");
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", db_path.display())).await.unwrap();
+    let hash: String = sqlx::query_scalar("SELECT local_hash FROM artwork WHERE id = ?")
+        .bind(art)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let item: i64 = sqlx::query_scalar("SELECT item_id FROM artwork WHERE id = ?")
+        .bind(art)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let al: i64 = sqlx::query_scalar(
+        "INSERT INTO people (name, thumb_url, photo_hash, photo_source)
+         VALUES ('Al Pacino', 'https://image.tmdb.org/t/p/original/al.jpg', ?,
+                 'https://image.tmdb.org/t/p/h632/al.jpg') RETURNING id",
+    )
+    .bind(&hash)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // A photo from an NFO file pointing elsewhere is never fetched by the server.
+    let local: i64 = sqlx::query_scalar(
+        "INSERT INTO people (name, thumb_url) VALUES ('Local', 'http://192.168.1.2/x.jpg') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (person, ord) in [(al, 0), (local, 1)] {
+        sqlx::query(
+            "INSERT INTO item_people (item_id, person_id, role, ord) VALUES (?, ?, 'actor', ?)",
+        )
+        .bind(item)
+        .bind(person)
+        .bind(ord)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    pool.close().await;
+
+    let detail = app.call(Method::GET, &format!("/api/v1/items/{item}"), Some(&admin), None).await;
+    let people = detail.body["people"].as_array().unwrap();
+    assert_eq!(people[0]["id"], al);
+    assert_eq!(people[0]["photo"], true);
+    assert_eq!(people[1]["photo"], false);
+
+    let res = app
+        .call(Method::GET, &format!("/api/v1/people/{al}/photo?w=150"), Some(&admin), None)
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.headers[header::CONTENT_TYPE], "image/jpeg");
+    assert!(res.headers[header::ETAG].to_str().unwrap().contains(&hash));
+    let res =
+        app.call(Method::GET, &format!("/api/v1/people/{local}/photo"), Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let res = app.call(Method::GET, "/api/v1/people/999999/photo", Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let res = app.call(Method::GET, &format!("/api/v1/people/{al}/photo"), None, None).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+
+    // Someone who may not see the library does not get the photo either.
+    let other = app
+        .call(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({ "name": "Other", "kind": "movie", "paths": [app.media_dir("Other")] })),
+        )
+        .await;
+    let other = other.body["id"].as_i64().unwrap();
+    assert_ne!(other, lib);
+    let res = app
+        .call(
+            Method::POST,
+            "/api/v1/users",
+            Some(&admin),
+            Some(json!({ "username": "kid", "password": "kid-password", "libraryIds": [other] })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+    let kid = app.login("kid", "kid-password").await.body["token"].as_str().unwrap().to_owned();
+    let res = app.call(Method::GET, &format!("/api/v1/people/{al}/photo"), Some(&kid), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+}

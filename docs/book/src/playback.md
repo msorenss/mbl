@@ -195,3 +195,14 @@ comments aloud**).
 
 Quality and audio sync while casting are described in
 [Chromecast & Remote Playback](chromecast.md).
+
+## Offline downloads
+
+Apps can download a title to watch without a connection (`POST
+/api/v1/items/{id}/downloads`): the original file, or a converted H.264/AAC MP4
+in 720p or 1080p. The conversion aims for a fixed picture quality and spends
+only what a scene needs, up to 2.5 Mbit/s for 720p and 5 Mbit/s for 1080p, and
+never more than the original file itself uses. An hour of 720p is usually about
+0.5 GB and at most about 1.2 GB. Until the file is ready, `estimatedBytes` says
+how large it will be at most. Converted files are kept in the cache and shared
+by everyone who downloads the same title in the same quality.

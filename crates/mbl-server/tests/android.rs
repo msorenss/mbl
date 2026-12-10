@@ -298,6 +298,22 @@ async fn transcoded_downloads_are_queued_once_and_not_served_early() {
         .await;
     assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
     assert_eq!(first.body["fileName"], "Heat (1995).720p.mp4");
+    // Until it is ready, the ticket says how large the file will be at most: the duration at
+    // the 720p ceiling (2.5 Mbit/s video + 128 kbit/s audio), or less for a small source.
+    let (size, duration): (i64, Option<i64>) =
+        sqlx::query_as("SELECT size, duration_ms FROM media_parts WHERE id = ?")
+            .bind(first.body["partId"].as_i64().unwrap())
+            .fetch_one(&db.read)
+            .await
+            .unwrap();
+    if first.body["sizeBytes"].is_null() {
+        let profile = mbl_analysis::OptimizationProfile::Universal720p;
+        let expected = duration
+            .map(|ms| profile.max_size_bytes(ms as u64, mbl_analysis::average_bps(size, Some(ms))));
+        assert_eq!(first.body["estimatedBytes"].as_u64(), expected, "{}", first.body);
+    } else {
+        assert!(first.body.get("estimatedBytes").is_none(), "{}", first.body);
+    }
     let status = first.body["status"].as_str().unwrap().to_owned();
     assert!(["pending", "transcoding", "failed"].contains(&status.as_str()), "{status}");
     let id = first.body["id"].as_i64().unwrap();

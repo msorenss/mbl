@@ -1,4 +1,4 @@
-MBL Distributed Transcode Worker for Windows (v2.2.0)
+MBL Distributed Transcode Worker for Windows (v2.2.1)
 ======================================================
 
 Welcome to mbl-worker! This binary turns any Windows machine (such as your GPU gaming PC)

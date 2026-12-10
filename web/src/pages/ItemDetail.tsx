@@ -37,6 +37,7 @@ import {
 } from "../utils/companionPrefs";
 import { frameUrl } from "../utils/frameUrl";
 import { canCast } from "../utils/hostApp";
+import { personPhotoUrl } from "../utils/personPhoto";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 
 const SubtitleSearch = lazy(() => import("../components/SubtitleSearch"));
@@ -1134,23 +1135,37 @@ export function ItemDetail() {
                     {(person) => (
                       <div
                         style={{
+                          display: "flex",
+                          "align-items": "center",
+                          gap: "8px",
                           padding: "6px 12px",
                           background: "var(--bg-surface)",
                           border: "1px solid var(--border)",
                           "border-radius": "var(--radius-sm)",
                         }}
                       >
-                        <div
-                          style={{
-                            "font-weight": "600",
-                            "font-size": "var(--font-size-xs)",
-                            color: "var(--text-primary)",
-                          }}
-                        >
-                          {person.name}
-                        </div>
-                        <div style={{ color: "var(--text-muted)", "font-size": "10px" }}>
-                          {person.character || person.role}
+                        <Show when={person.photo}>
+                          <img
+                            class="mbl-cast-face"
+                            src={personPhotoUrl(person.id, 96)}
+                            alt=""
+                            loading="lazy"
+                            onError={(e) => e.currentTarget.remove()}
+                          />
+                        </Show>
+                        <div>
+                          <div
+                            style={{
+                              "font-weight": "600",
+                              "font-size": "var(--font-size-xs)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            {person.name}
+                          </div>
+                          <div style={{ color: "var(--text-muted)", "font-size": "10px" }}>
+                            {person.character || person.role}
+                          </div>
                         </div>
                       </div>
                     )}

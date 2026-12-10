@@ -372,6 +372,10 @@ async fn m5_5_6_7_8_13_trickplay_markers_quick_connect_and_hailo_intelligence() 
     assert_eq!(qc_poll2.body["authorized"], true);
     let tv_token = qc_poll2.body["token"].as_str().unwrap().to_owned();
     assert!(tv_token.len() > 10);
+    // A browser signed in this way gets the session cookie too, so its images load.
+    let cookie = qc_poll2.headers["set-cookie"].to_str().unwrap();
+    assert!(cookie.starts_with(&format!("mbl_session={tv_token};")), "{cookie}");
+    assert!(cookie.contains("HttpOnly"), "{cookie}");
     let me = app.call(Method::GET, "/api/v1/auth/me", Some(&tv_token), None).await;
     assert_eq!(me.status, StatusCode::OK);
 

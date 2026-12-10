@@ -155,10 +155,12 @@ pub async fn cache_references(
 )> {
     let parts: Vec<i64> =
         sqlx::query_scalar("SELECT id FROM media_parts").fetch_all(&db.read).await?;
-    let hashes: Vec<String> =
-        sqlx::query_scalar("SELECT DISTINCT local_hash FROM artwork WHERE local_hash IS NOT NULL")
-            .fetch_all(&db.read)
-            .await?;
+    let hashes: Vec<String> = sqlx::query_scalar(
+        "SELECT local_hash FROM artwork WHERE local_hash IS NOT NULL
+             UNION SELECT photo_hash FROM people WHERE photo_hash IS NOT NULL",
+    )
+    .fetch_all(&db.read)
+    .await?;
     let downloads: Vec<String> =
         sqlx::query_scalar("SELECT file_path FROM downloads WHERE file_path IS NOT NULL")
             .fetch_all(&db.read)

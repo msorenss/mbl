@@ -31,8 +31,8 @@ pub use loudness::{
     LoudnessResult, analyze_loudness, build_ebur128_ffmpeg_args, parse_ebur128_output,
 };
 pub use optimize::{
-    OptimizationEstimate, OptimizationProfile, build_optimize_ffmpeg_args, estimate_optimization,
-    is_within_night_window, transcode_optimized_mp4,
+    OptimizationEstimate, OptimizationProfile, average_bps, build_optimize_ffmpeg_args,
+    estimate_optimization, is_within_night_window, transcode_optimized_mp4,
 };
 pub use subsync::{
     SpeechSegment, SubtitleCue, align_srt_content, find_alignment_offset, format_timestamp,
