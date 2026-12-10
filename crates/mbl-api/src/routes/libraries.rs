@@ -33,6 +33,8 @@ pub struct LibraryDto {
     /// How local NFO files are used: `prefer` (NFO first, TMDB fills gaps), `only` (no online
     /// lookups) or `ignore`.
     pub nfo_mode: mbl_db::repo::metadata::NfoMode,
+    /// Anime titles: AniList fills what TMDB leaves empty and adds its score.
+    pub anime_metadata: bool,
 }
 
 impl From<Library> for LibraryDto {
@@ -45,6 +47,7 @@ impl From<Library> for LibraryDto {
             created_at: l.created_at,
             last_scanned_at: l.last_scanned_at,
             nfo_mode: l.nfo_mode,
+            anime_metadata: l.anime_metadata,
         }
     }
 }
@@ -64,6 +67,8 @@ pub struct UpdateLibraryRequest {
     pub paths: Option<Vec<String>>,
     /// Changing it queues a metadata refresh of the whole library.
     pub nfo_mode: Option<mbl_db::repo::metadata::NfoMode>,
+    /// Changing it queues a metadata refresh of the whole library.
+    pub anime_metadata: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -118,7 +123,12 @@ async fn update(
     Path(id): Path<LibraryId>,
     Json(req): Json<UpdateLibraryRequest>,
 ) -> Result<Json<LibraryDto>, ApiError> {
-    let patch = UpdateLibrary { name: req.name, paths: req.paths, nfo_mode: req.nfo_mode };
+    let patch = UpdateLibrary {
+        name: req.name,
+        paths: req.paths,
+        nfo_mode: req.nfo_mode,
+        anime_metadata: req.anime_metadata,
+    };
     Ok(Json(state.services.libraries.update(&auth.actor, id, patch).await?.into()))
 }
 

@@ -1,9 +1,11 @@
 //! REST API: axum routers, DTOs and error mapping. Handlers stay thin and delegate to
 //! `mbl-service` once it has use cases (IMPLEMENTATION.md §1.2).
+#![recursion_limit = "256"]
 
 pub mod dto;
 pub mod error;
 pub mod extract;
+pub mod jellyfin;
 pub mod logs;
 pub mod openapi;
 pub mod rate_limit;
@@ -50,6 +52,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::qr::router())
         .merge(routes::missing::router())
         .merge(routes::maintenance::router())
+        .merge(routes::stats::router())
         .merge(routes::plugin_host::router())
         .merge(routes::speech::router())
         .merge(routes::hailo_models::router())

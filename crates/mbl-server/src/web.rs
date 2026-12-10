@@ -9,6 +9,20 @@ use rust_embed::RustEmbed;
 #[folder = "../../web/dist"]
 pub struct WebAssets;
 
+/// Requests no route took: Jellyfin's API (when on), then the web app.
+pub async fn fallback(
+    jellyfin: mbl_api::jellyfin::Jellyfin,
+    req: axum::extract::Request,
+) -> Response {
+    match jellyfin.handle(req).await {
+        Ok(response) => response,
+        Err(req) => {
+            let (parts, _) = (*req).into_parts();
+            static_handler(parts.uri, parts.headers).await
+        }
+    }
+}
+
 /// Serve static assets embedded from `web/dist`, with SPA fallback to `index.html`
 /// for browser navigations (requests accepting `text/html`).
 pub async fn static_handler(uri: Uri, headers: HeaderMap) -> Response {

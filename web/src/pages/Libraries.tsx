@@ -84,6 +84,7 @@ export function Libraries() {
   const [newLibKind, setNewLibKind] = createSignal<LibraryKind>("movie");
   const [selectedPaths, setSelectedPaths] = createSignal<string[]>([]);
   const [nfoMode, setNfoMode] = createSignal<NfoMode>("prefer");
+  const [animeMetadata, setAnimeMetadata] = createSignal(false);
   const [isCreating, setIsCreating] = createSignal(false);
   const [formError, setFormError] = createSignal("");
   let dialogTrigger: HTMLElement | undefined;
@@ -152,7 +153,12 @@ export function Libraries() {
             })
           : await client.PATCH("/api/v1/libraries/{id}", {
               params: { path: { id: editId } },
-              body: { name: newLibName().trim(), paths: selectedPaths(), nfoMode: nfoMode() },
+              body: {
+                name: newLibName().trim(),
+                paths: selectedPaths(),
+                nfoMode: nfoMode(),
+                animeMetadata: animeMetadata(),
+              },
             });
 
       if (data && !error) {
@@ -201,6 +207,7 @@ export function Libraries() {
     setNewLibKind(library.kind);
     setSelectedPaths([...library.paths]);
     setNfoMode(library.nfoMode ?? "prefer");
+    setAnimeMetadata(library.animeMetadata ?? false);
     setShowAddModal(true);
     setFormError("");
   };
@@ -629,6 +636,20 @@ export function Libraries() {
                 >
                   Kodi, Jellyfin and tinyMediaManager write .nfo files next to the media. Changing
                   this refreshes the library's metadata.
+                </p>
+                <label style={{ display: "flex", gap: "8px", "margin-top": "12px" }}>
+                  <input
+                    type="checkbox"
+                    class="mbl-switch"
+                    checked={animeMetadata()}
+                    onChange={(e) => setAnimeMetadata(e.currentTarget.checked)}
+                  />
+                  <span>Anime metadata from AniList</span>
+                </label>
+                <p
+                  style={{ margin: "6px 0 0", "font-size": "12px", color: "var(--text-secondary)" }}
+                >
+                  AniList fills in what TMDB leaves empty and adds its score.
                 </p>
               </div>
             </Show>

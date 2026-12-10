@@ -13,6 +13,15 @@ pub struct Library {
     pub last_scanned_at: Option<i64>,
     /// How the library uses local NFO files (`libraries.settings.nfoMode`).
     pub nfo_mode: super::metadata::NfoMode,
+    /// Anime metadata from AniList for this library (`libraries.settings.animeMetadata`).
+    pub anime_metadata: bool,
+}
+
+fn anime_of(settings: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(settings)
+        .ok()
+        .and_then(|v| v.get("animeMetadata")?.as_bool())
+        .unwrap_or(false)
 }
 
 fn nfo_mode_of(settings: &str) -> super::metadata::NfoMode {
@@ -101,6 +110,7 @@ impl LibrariesRepo {
                     created_at: r.created_at,
                     last_scanned_at,
                     nfo_mode: modes.get(&r.id).map(|m| nfo_mode_of(m)).unwrap_or_default(),
+                    anime_metadata: modes.get(&r.id).is_some_and(|m| anime_of(m)),
                 }
             })
             .collect())
@@ -142,6 +152,7 @@ impl LibrariesRepo {
             paths,
             last_scanned_at,
             nfo_mode: nfo_mode_of(&settings),
+            anime_metadata: anime_of(&settings),
         }))
     }
 
@@ -161,6 +172,17 @@ impl LibrariesRepo {
             "UPDATE libraries SET settings = json_set(settings, '$.nfoMode', ?) WHERE id = ?",
         )
         .bind(serde_json::to_value(mode).ok().and_then(|v| v.as_str().map(str::to_owned)))
+        .bind(id)
+        .execute(&self.db.write)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_anime_metadata(&self, id: LibraryId, on: bool) -> Result<()> {
+        sqlx::query(
+            "UPDATE libraries SET settings = json_set(settings, '$.animeMetadata', json(?)) WHERE id = ?",
+        )
+        .bind(if on { "true" } else { "false" })
         .bind(id)
         .execute(&self.db.write)
         .await?;

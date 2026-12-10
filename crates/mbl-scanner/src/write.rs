@@ -290,25 +290,36 @@ async fn write_extra(
     if !dir.starts_with(ctx.file.root.trim_end_matches(['/', '\\'])) {
         return Ok(Written::default());
     }
-    let movies = media::movies_in_folder(conn, ctx.library_id, dir).await?;
-    let by_stem = owner
-        .movie_stem
-        .as_deref()
-        .and_then(|s| movies.iter().find(|(_, stem)| stem.eq_ignore_ascii_case(s)));
-    let mut ids: Vec<ItemId> = movies.iter().map(|(id, _)| *id).collect();
-    ids.sort_by_key(|id| id.0);
-    ids.dedup();
-    let movie = match (by_stem, ids.as_slice()) {
-        (Some((id, _)), _) => *id,
-        (None, [only]) => *only,
-        _ => {
-            tracing::debug!(path = %ctx.file.path, "extra without a movie; skipped");
-            return Ok(Written::default());
+    let owner_id = if ctx.kind == LibraryKind::Show {
+        // Series: the show whose episodes lie under the folder.
+        match media::shows_under_folder(conn, ctx.library_id, dir).await?.as_slice() {
+            [only] => *only,
+            _ => {
+                tracing::debug!(path = %ctx.file.path, "extra without a series; skipped");
+                return Ok(Written::default());
+            }
+        }
+    } else {
+        let movies = media::movies_in_folder(conn, ctx.library_id, dir).await?;
+        let by_stem = owner
+            .movie_stem
+            .as_deref()
+            .and_then(|s| movies.iter().find(|(_, stem)| stem.eq_ignore_ascii_case(s)));
+        let mut ids: Vec<ItemId> = movies.iter().map(|(id, _)| *id).collect();
+        ids.sort_by_key(|id| id.0);
+        ids.dedup();
+        match (by_stem, ids.as_slice()) {
+            (Some((id, _)), _) => *id,
+            (None, [only]) => *only,
+            _ => {
+                tracing::debug!(path = %ctx.file.path, "extra without a movie; skipped");
+                return Ok(Written::default());
+            }
         }
     };
     let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Extra");
     let sort = sort_title(title);
-    let mut item = ctx.item(MediaKind::Extra, Some(movie), title, &sort);
+    let mut item = ctx.item(MediaKind::Extra, Some(owner_id), title, &sort);
     item.duration_ms = ctx.duration();
     let item_id = child_item(conn, ctx, MediaKind::Extra, item).await?;
     media::set_extra_kind(conn, item_id, owner.kind.as_str()).await?;
@@ -320,6 +331,9 @@ async fn write_extra(
 
 async fn write_episode(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<Written> {
     let rel = ctx.file.relative();
+    if let Some(owner) = mbl_parser::extra_owner(rel) {
+        return write_extra(conn, ctx, &owner).await;
+    }
     if mbl_parser::classify_extra(rel).is_some() {
         return Ok(Written::default());
     }

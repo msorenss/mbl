@@ -30,7 +30,7 @@ async fn snapshot_tools_list_read_scope() {
         .collect();
 
     // 30 baseline read tools plus online discovery, inspection, history and series lookup.
-    assert_eq!(tools.len(), 38);
+    assert_eq!(tools.len(), 39);
     insta::assert_json_snapshot!("tools_list_read", tools);
 }
 
@@ -44,7 +44,7 @@ async fn snapshot_tools_list_read_library_scope() {
         .collect();
 
     // Read (33) plus five library-management tools.
-    assert_eq!(tools.len(), 43);
+    assert_eq!(tools.len(), 44);
     insta::assert_json_snapshot!("tools_list_read_library", tools);
 }
 
@@ -59,6 +59,6 @@ async fn snapshot_tools_list_admin_scope() {
 
     // 75 baseline tools plus online discovery, inspection and history, four plugin tools and
     // three cast-stream tools for linked servers.
-    assert_eq!(tools.len(), 92);
+    assert_eq!(tools.len(), 93);
     insta::assert_json_snapshot!("tools_list_admin", tools);
 }

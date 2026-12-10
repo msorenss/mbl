@@ -25,6 +25,7 @@
 - [Music, Photos & Media Breadth](media-breadth.md)
 - [Chromecast & Remote Playback](chromecast.md)
 - [Linked MBL servers](linked-servers.md)
+- [Jellyfin apps](jellyfin-apps.md)
 - [Requests, Radarr, Sonarr & Lidarr](requests.md)
 
 # AI & Automation
@@ -37,6 +38,7 @@
 
 # Administration & Operations
 - [Users and profiles](users.md)
+- [Statistics](statistics.md)
 - [Migrating from Plex & Jellyfin](migration.md)
 - [Backups & Disaster Recovery](backups.md)
 - [Troubleshooting & Logs](troubleshooting.md)

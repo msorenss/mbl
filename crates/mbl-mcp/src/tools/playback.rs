@@ -172,6 +172,7 @@ pub async fn execute(
                 start_ms: None,
                 wait_for_ready: false,
                 network: None,
+                device: Some("MCP".into()),
             };
 
             let preview = services

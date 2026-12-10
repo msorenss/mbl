@@ -92,6 +92,30 @@ versions of one title. Name each with `{edition-<name>}`, for example
 page shows the edition name before the resolution, and a film with only one,
 named edition shows it under the title.
 
+### Theme songs and backdrop videos
+
+MBL reads the layout Kodi, Jellyfin and Plex use, in film and series folders:
+
+- `theme.mp3` (or `.flac`, `.m4a`, `.ogg`, `.opus` …) next to the film or in the series' folder, and any audio file in a `theme-music/` folder there, is a **theme song**;
+- video files in a `backdrops/` folder are **backdrop videos**.
+
+The title page then shows **Play theme song** and **Play backdrop video**. Turned on, the theme song fades in quietly when the page opens, and a backdrop video replaces the backdrop picture (muted, looping). Each choice is kept in the browser, and nothing plays while you watch something. Jellyfin apps get them as theme songs and theme videos.
+
+### Episode order
+
+Some series are numbered differently on disc, on streaming services or by fans (anime is often numbered 1–500 straight through). **Edit metadata → Episode order** on a series (admins) chooses how your files are read:
+
+- **As aired** – TMDB's seasons (the default);
+- **Absolute numbering** – season 1 holds every episode in order, so `S01E140` is the 140th episode;
+- **DVD order** – TMDB's DVD order when it has one;
+- any other order TMDB lists for the series (digital, story arc, production …), with its number of seasons and episodes.
+
+Your files keep their names and numbers; the order only says which episode each number means, so titles, descriptions and pictures come from the right ones. Saving matches the series' episodes again. Without a TMDB key only *As aired* is offered. `GET`/`PUT /api/v1/items/{id}/episode-order`.
+
+### Anime metadata from AniList
+
+**Libraries → Edit → Anime metadata from AniList** makes MBL look up each film and series on [AniList](https://anilist.co) (no key needed) by its title and year. It fills in what TMDB left empty (title, original title, description, year, genres, poster, banner) and adds AniList's score next to the other ratings. A title is only used when it matches exactly and the year is at most one off; the AniList id is kept, and an NFO with `<uniqueid type="anilist">` names it directly. AniDB is not used: its API needs a registered client and bans addresses that ask too often.
+
 ### Local NFO files
 
 Kodi, Jellyfin, Emby and tinyMediaManager write `.nfo` files next to the media.

@@ -656,9 +656,11 @@ pub struct ExtraLink {
     pub id: ItemId,
     pub title: String,
     /// `trailer`, `featurette`, `behindthescenes`, `deletedscene`, `interview`, `scene`,
-    /// `short` or `other`.
+    /// `short`, `other`, `theme` (a theme song) or `backdrop` (a backdrop video).
     pub kind: String,
     pub duration_ms: Option<i64>,
+    /// The file, for `/api/v1/stream/direct/{partId}` (theme songs, backdrop videos).
+    pub part_id: PartId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -815,24 +817,27 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
             .bind(id)
             .fetch_one(&db.read)
             .await?;
-    let extras: Vec<ExtraLink> = sqlx::query_as::<_, (i64, String, Option<String>, Option<i64>)>(
-        "SELECT i.id, i.title, i.extra_kind, i.duration_ms FROM media_items i
-         WHERE i.parent_id = ? AND i.kind = 'extra'
-           AND EXISTS (SELECT 1 FROM media_versions v JOIN media_parts p ON p.version_id = v.id
-                       WHERE v.item_id = i.id AND p.missing_since IS NULL)
-         ORDER BY i.extra_kind IS NOT 'trailer', i.sort_title, i.id",
-    )
-    .bind(id)
-    .fetch_all(&db.read)
-    .await?
-    .into_iter()
-    .map(|(id, title, kind, duration_ms)| ExtraLink {
-        id: ItemId(id),
-        title,
-        kind: kind.unwrap_or_else(|| "other".into()),
-        duration_ms,
-    })
-    .collect();
+    let extras: Vec<ExtraLink> =
+        sqlx::query_as::<_, (i64, String, Option<String>, Option<i64>, i64)>(
+            "SELECT i.id, i.title, i.extra_kind, i.duration_ms,
+                (SELECT p.id FROM media_versions v JOIN media_parts p ON p.version_id = v.id
+                 WHERE v.item_id = i.id AND p.missing_since IS NULL ORDER BY p.id LIMIT 1) AS part
+             FROM media_items i
+             WHERE i.parent_id = ? AND i.kind = 'extra' AND part IS NOT NULL
+             ORDER BY i.extra_kind IS NOT 'trailer', i.sort_title, i.id",
+        )
+        .bind(id)
+        .fetch_all(&db.read)
+        .await?
+        .into_iter()
+        .map(|(id, title, kind, duration_ms, part)| ExtraLink {
+            id: ItemId(id),
+            title,
+            kind: kind.unwrap_or_else(|| "other".into()),
+            duration_ms,
+            part_id: PartId(part),
+        })
+        .collect();
 
     let people = sqlx::query_as!(
         Credit,

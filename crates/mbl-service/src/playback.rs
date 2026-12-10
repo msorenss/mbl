@@ -88,6 +88,10 @@ pub struct PlaybackRequest {
     /// Set by the trusted HTTP adapter, never accepted from a request body.
     #[serde(skip)]
     pub network: Option<Network>,
+    /// The device or app, for statistics (from the User-Agent or the app's own name); set by
+    /// the HTTP adapter, never accepted from a request body.
+    #[serde(skip)]
+    pub device: Option<String>,
 }
 
 /// Subtitle track descriptor returned in [`PlaybackResponse`].
@@ -244,6 +248,12 @@ pub struct ActivePlaybackSession {
     #[serde(skip)]
     pub reported_paused: Option<bool>,
     pub network: Network,
+    /// The device or app the session plays on (statistics).
+    #[serde(skip)]
+    pub device: Option<String>,
+    /// Time spent playing so far (pauses and buffering left out), from the progress reports.
+    #[serde(skip)]
+    pub played_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -654,6 +664,8 @@ impl PlaybackService {
             marked_watched: false,
             reported_paused: None,
             network: ctx.network,
+            device: req.device.clone().map(|d| d.chars().take(120).collect()),
+            played_ms: 0,
         };
 
         let accepted = if let Ok(mut map) = self.sessions.write() {
@@ -752,10 +764,17 @@ impl PlaybackService {
             }
             let confirmed_now = !session.record_history && req.state != PlaybackState::Buffering;
             session.record_history |= confirmed_now;
+            let now = now_ms();
+            // Time since the last report counts as played when the player was playing then
+            // (capped, so a lost tab does not count for hours).
+            if session.state == PlaybackState::Playing {
+                let gap = u64::try_from(now.saturating_sub(session.last_updated_at)).unwrap_or(0);
+                session.played_ms = session.played_ms.saturating_add(gap.min(30_000));
+            }
             session.position_ms = req.position_ms;
             session.state = req.state;
             session.shown_subtitle_stream_index = req.subtitle_stream_index;
-            session.last_updated_at = now_ms();
+            session.last_updated_at = now;
             if confirmed_now {
                 self.watch.events().publish(mbl_core::events::Event::PlaybackStarted {
                     user_id: session.user_id,
@@ -866,6 +885,12 @@ impl PlaybackService {
             PlayMethod::DirectStream => "directStream",
             PlayMethod::Transcode => "transcode",
         };
+        let reasons = serde_json::to_string(&session.reasons).ok();
+        let mut played_ms = session.played_ms;
+        if session.state == PlaybackState::Playing {
+            let gap = u64::try_from(now_ms().saturating_sub(session.last_updated_at)).unwrap_or(0);
+            played_ms = played_ms.saturating_add(gap.min(30_000));
+        }
         watch::insert_history(
             &self.db,
             &NewWatchHistory {
@@ -882,6 +907,11 @@ impl PlaybackService {
                 } else {
                     "lan"
                 },
+                device: session.device.as_deref(),
+                position_ms: i64::try_from(final_pos).ok(),
+                duration_ms: i64::try_from(session.duration_ms).ok().filter(|d| *d > 0),
+                played_ms: i64::try_from(played_ms).ok(),
+                reasons: reasons.as_deref().filter(|r| *r != "[]"),
             },
         )
         .await?;

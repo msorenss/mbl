@@ -3,6 +3,11 @@ all-features = false
 
 [advisories]
 ignore = [
+    # zbus 6 merged zvariant/zbus_names into itself; ksni 0.3.8 (mbl-tray) still needs
+    # zbus 5 and no newer ksni exists. Unmaintained notices, not vulnerabilities.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: merged into zbus 6; ksni needs zbus 5" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: merged into zbus 6; ksni needs zbus 5" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: merged into zbus 6; ksni needs zbus 5" },
 ]
 
 [licenses]

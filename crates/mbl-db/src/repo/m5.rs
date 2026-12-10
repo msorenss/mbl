@@ -611,6 +611,21 @@ impl QuickConnectRepo {
         Ok(())
     }
 
+    /// Whether a code's device has been approved, without handing out the token (Jellyfin's
+    /// `QuickConnect/Connect`, which clients call over and over before they sign in).
+    pub async fn approved_by_secret(&self, secret: &str, now: i64) -> Result<Option<bool>> {
+        let row: Option<i64> = sqlx::query_scalar(
+            "SELECT session_token IS NOT NULL FROM quick_connect_codes
+             WHERE secret = ? AND expires_at > ?",
+        )
+        .bind(secret)
+        .bind(now)
+        .fetch_optional(&self.db.read)
+        .await
+        .map_err(db_err)?;
+        Ok(row.map(|v| v != 0))
+    }
+
     /// Poll by secret. A row with a token is deleted in the same statement, so the token is
     /// handed out exactly once.
     pub async fn poll_by_secret(&self, secret: &str, now: i64) -> Result<Option<QuickConnectRow>> {

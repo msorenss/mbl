@@ -1451,6 +1451,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/episode-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A series' episode order and the other orders TMDB has for it (absolute, DVD, …). */
+        get: operations["episode_orders"];
+        /**
+         * Choose how a series' files are numbered (`aired`, `absolute`, `dvd` or a TMDB episode group
+         *     id); its episodes are matched again.
+         */
+        put: operations["set_episode_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/index-scenes": {
         parameters: {
             query?: never;
@@ -3817,6 +3838,26 @@ export interface paths {
         post: operations["install_voice"];
         /** Remove an installed voice (admin). */
         delete: operations["remove_voice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Playback statistics for the last `days`. Administrators see everyone (or one user with
+         *     `userId`); members see only their own.
+         */
+        get: operations["get_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6335,6 +6376,25 @@ export interface components {
             startTime: number;
             title: string;
         };
+        /** @description One of TMDB's episode groups for a series. */
+        EpisodeGroup: {
+            /** Format: int32 */
+            episodes: number;
+            id: string;
+            /** @description `absolute`, `dvd`, `digital`, `storyArc`, `production`, `tv` or `aired`. */
+            kind: string;
+            name: string;
+            /** Format: int32 */
+            seasons: number;
+        };
+        /** @description A series' episode order and the orders TMDB has for it. */
+        EpisodeOrders: {
+            /** @description `aired`, `absolute`, `dvd` or a TMDB episode group id. */
+            current: string;
+            groups: components["schemas"]["EpisodeGroup"][];
+            /** @description Whether TMDB could be asked (needs a key and a matched series). */
+            tmdb: boolean;
+        };
         /** @description A local extra (an item of kind `extra`) that can be played like any title. */
         ExtraLink: {
             /** Format: int64 */
@@ -6342,9 +6402,11 @@ export interface components {
             id: components["schemas"]["ItemId"];
             /**
              * @description `trailer`, `featurette`, `behindthescenes`, `deletedscene`, `interview`, `scene`,
-             *     `short` or `other`.
+             *     `short`, `other`, `theme` (a theme song) or `backdrop` (a backdrop video).
              */
             kind: string;
+            /** @description The file, for `/api/v1/stream/direct/{partId}` (theme songs, backdrop videos). */
+            partId: components["schemas"]["PartId"];
             title: string;
         };
         /** @description Discovered capabilities of an `ffmpeg` binary (M4.2). */
@@ -6842,6 +6904,8 @@ export interface components {
             botName: string;
         };
         LibraryDto: {
+            /** @description Anime titles: AniList fills what TMDB leaves empty and adds its score. */
+            animeMetadata: boolean;
             /** Format: int64 */
             createdAt: number;
             id: components["schemas"]["LibraryId"];
@@ -8810,6 +8874,10 @@ export interface components {
             /** @description The new address; empty or left out removes it. */
             email?: string | null;
         };
+        /** @description `PUT /api/v1/items/{id}/episode-order`. */
+        SetEpisodeOrder: {
+            order: string;
+        };
         SetLinkedTokenRequest: {
             /** @description An API token made on the other server while signed in as yourself (scope `read`). */
             token: string;
@@ -8940,6 +9008,116 @@ export interface components {
             recapText: string;
             showTitle: string;
             spoilerProtectedUnwatchedExcluded: number;
+        };
+        Statistics: {
+            /** Format: int32 */
+            days: number;
+            devices: components["schemas"]["StatsCount"][];
+            /** @description `directPlay`, `directStream`, `transcode`. */
+            methods: components["schemas"]["StatsCount"][];
+            /** @description `lan`, `tailnet`, `wan`. */
+            networks: components["schemas"]["StatsCount"][];
+            perDay: components["schemas"]["StatsDay"][];
+            /** @description Plays per hour of the day, 24 values. */
+            perHour: number[];
+            /** @description Plays per day of the week, Monday first. */
+            perWeekday: number[];
+            /** @description Why plays were converted (reason codes such as `videoCodec`, `bitrate`). */
+            reasons: components["schemas"]["StatsCount"][];
+            recent: components["schemas"]["StatsPlay"][];
+            topTitles: components["schemas"]["StatsTitle"][];
+            /** @description Empty when the numbers are for one user. */
+            topUsers: components["schemas"]["StatsUser"][];
+            totals: components["schemas"]["StatsTotals"];
+            userId?: components["schemas"]["UserId"] | null;
+        };
+        /** @description A count for one value (a device, a method, a reason, a network). */
+        StatsCount: {
+            key: string;
+            /** Format: int64 */
+            playedMs: number;
+            /** Format: int64 */
+            plays: number;
+        };
+        StatsDay: {
+            /** @description `YYYY-MM-DD` in the viewer's time zone. */
+            day: string;
+            /** Format: int64 */
+            playedMs: number;
+            /** Format: int64 */
+            plays: number;
+        };
+        StatsPlay: {
+            device?: string | null;
+            /** Format: int64 */
+            id: number;
+            itemId: components["schemas"]["ItemId"];
+            kind: string;
+            method?: string | null;
+            network?: string | null;
+            /** @description The series or artist the title belongs to, when it has one. */
+            parentTitle?: string | null;
+            /** Format: int64 */
+            playedMs: number;
+            /** Format: int64 */
+            startedAt: number;
+            title: string;
+            userId: components["schemas"]["UserId"];
+            userName: string;
+        };
+        /** @description `GET /api/v1/stats` query. */
+        StatsQuery: {
+            /**
+             * Format: int32
+             * @description Days back from now (1–3650, default 30).
+             */
+            days?: number | null;
+            /**
+             * Format: int64
+             * @description One user; members may only ask for themselves (and get their own when left out).
+             */
+            userId?: number | null;
+            /**
+             * Format: int64
+             * @description The viewer's offset from UTC in minutes (e.g. 60 in Stockholm in winter), for days
+             *     and hours.
+             */
+            utcOffsetMinutes?: number | null;
+        };
+        /** @description A film, a series (its episodes counted together) or an artist (their tracks). */
+        StatsTitle: {
+            itemId: components["schemas"]["ItemId"];
+            kind: string;
+            /** Format: int64 */
+            playedMs: number;
+            /** Format: int64 */
+            plays: number;
+            title: string;
+            /**
+             * Format: int64
+             * @description How many different people played it.
+             */
+            users: number;
+        };
+        StatsTotals: {
+            /** Format: int64 */
+            playedMs: number;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            titles: number;
+            /** Format: int64 */
+            users: number;
+        };
+        StatsUser: {
+            /** Format: int64 */
+            lastPlayedAt: number;
+            name: string;
+            /** Format: int64 */
+            playedMs: number;
+            /** Format: int64 */
+            plays: number;
+            userId: components["schemas"]["UserId"];
         };
         StorageHardlinkReport: {
             /** Format: int64 */
@@ -9125,6 +9303,11 @@ export interface components {
             hailoVisionHefPath?: string | null;
             hailoVlmHefPath?: string | null;
             hailoWhisperHefPath?: string | null;
+            /**
+             * @description Off until an admin turns it on: Jellyfin's apps (Infuse, Swiftfin, Findroid, …) can
+             *     sign in and play through a Jellyfin-compatible API.
+             */
+            jellyfinApiEnabled: boolean;
             /** @description ISO 3166-1 country whose age ratings are used first (default `US`). */
             metadataCertificationCountry: string;
             /**
@@ -9573,6 +9756,8 @@ export interface components {
             year?: number | null;
         };
         UpdateLibraryRequest: {
+            /** @description Changing it queues a metadata refresh of the whole library. */
+            animeMetadata?: boolean | null;
             name?: string | null;
             nfoMode?: components["schemas"]["NfoMode"] | null;
             paths?: string[] | null;
@@ -9665,6 +9850,7 @@ export interface components {
             hailoVisionHefPath?: string | null;
             hailoVlmHefPath?: string | null;
             hailoWhisperHefPath?: string | null;
+            jellyfinApiEnabled?: boolean | null;
             /** @description Two letters, for example `US`, `SE` or `DE`. */
             metadataCertificationCountry?: string | null;
             metadataLanguage?: string | null;
@@ -13271,6 +13457,89 @@ export interface operations {
             };
             /** @description Transcoded downloads need a cache directory */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    episode_orders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeOrders"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a series */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_episode_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEpisodeOrder"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeOrders"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19393,6 +19662,42 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_statistics: {
+        parameters: {
+            query?: {
+                /** @description Days back from now (1–3650, default 30). */
+                days?: number;
+                /** @description One user; members may only ask for themselves (and get their own when left out). */
+                userId?: number;
+                /**
+                 * @description The viewer's offset from UTC in minutes (e.g. 60 in Stockholm in winter), for days
+                 *     and hours.
+                 */
+                utcOffsetMinutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Statistics"];
+                };
+            };
+            /** @description A member asked for someone else */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

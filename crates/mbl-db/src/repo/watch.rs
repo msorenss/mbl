@@ -31,6 +31,14 @@ pub struct NewWatchHistory<'a> {
     pub method: &'a str,
     pub client: Option<&'a str>,
     pub network: &'a str,
+    /// The device or browser, e.g. `Chrome on Windows` or `Findroid · Pixel 8`.
+    pub device: Option<&'a str>,
+    pub position_ms: Option<i64>,
+    pub duration_ms: Option<i64>,
+    /// Time actually playing (pauses left out).
+    pub played_ms: Option<i64>,
+    /// Why it was converted, as a JSON array of reason codes.
+    pub reasons: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -267,8 +275,9 @@ pub async fn cascade_item_ids(
 /// Insert a `watch_history` entry when a playback session stops.
 pub async fn insert_history(db: &Db, h: &NewWatchHistory<'_>) -> Result<i64> {
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO watch_history (user_id, item_id, started_at, stopped_at, method, client, network)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO watch_history (user_id, item_id, started_at, stopped_at, method, client, network,
+                                    device, position_ms, duration_ms, played_ms, reasons)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING id",
     )
     .bind(h.user_id)
@@ -278,6 +287,11 @@ pub async fn insert_history(db: &Db, h: &NewWatchHistory<'_>) -> Result<i64> {
     .bind(h.method)
     .bind(h.client)
     .bind(h.network)
+    .bind(h.device)
+    .bind(h.position_ms)
+    .bind(h.duration_ms)
+    .bind(h.played_ms)
+    .bind(h.reasons)
     .fetch_one(&db.write)
     .await?;
     Ok(id)

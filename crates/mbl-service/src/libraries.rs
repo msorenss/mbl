@@ -19,6 +19,7 @@ pub struct UpdateLibrary {
     pub name: Option<String>,
     pub paths: Option<Vec<String>>,
     pub nfo_mode: Option<mbl_db::repo::metadata::NfoMode>,
+    pub anime_metadata: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -112,6 +113,18 @@ impl LibraryService {
         {
             self.repo.set_nfo_mode(id, mode).await?;
             // The new mode applies to every title on the next match.
+            self.jobs
+                .enqueue(
+                    kinds::METADATA_REFRESH,
+                    &serde_json::json!({ "libraryId": id }),
+                    Priority::Normal,
+                )
+                .await?;
+        }
+        if let Some(on) = patch.anime_metadata
+            && on != existing.anime_metadata
+        {
+            self.repo.set_anime_metadata(id, on).await?;
             self.jobs
                 .enqueue(
                     kinds::METADATA_REFRESH,

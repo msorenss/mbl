@@ -658,6 +658,56 @@ pub async fn nfo_mode(db: &Db, item: ItemId) -> Result<NfoMode> {
         .unwrap_or_default())
 }
 
+/// Whether the item's library takes anime metadata from AniList.
+pub async fn anime_metadata(db: &Db, item: ItemId) -> Result<bool> {
+    let settings: Option<String> = sqlx::query_scalar(
+        "SELECT l.settings FROM libraries l JOIN media_items m ON m.library_id = l.id WHERE m.id = ?",
+    )
+    .bind(item)
+    .fetch_optional(&db.read)
+    .await?;
+    Ok(settings
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("animeMetadata")?.as_bool())
+        .unwrap_or(false))
+}
+
+/// A series' episode order (`absolute`, `dvd`, a TMDB group id), `None` for aired.
+pub async fn episode_order(db: &Db, item: ItemId) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT episode_order FROM media_items WHERE id = ?")
+        .bind(item)
+        .fetch_optional(&db.read)
+        .await?
+        .flatten())
+}
+
+pub async fn set_episode_order(db: &Db, item: ItemId, order: Option<&str>) -> Result<()> {
+    sqlx::query("UPDATE media_items SET episode_order = ? WHERE id = ?")
+        .bind(order)
+        .bind(item)
+        .execute(&db.write)
+        .await?;
+    Ok(())
+}
+
+/// The AniList id stored for an item, if any.
+pub async fn anilist_id(db: &Db, item: ItemId) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar("SELECT anilist_id FROM media_items WHERE id = ?")
+        .bind(item)
+        .fetch_optional(&db.read)
+        .await?
+        .flatten())
+}
+
+pub async fn set_anilist_id(db: &Db, item: ItemId, id: i64) -> Result<()> {
+    sqlx::query("UPDATE media_items SET anilist_id = ? WHERE id = ?")
+        .bind(id)
+        .bind(item)
+        .execute(&db.write)
+        .await?;
+    Ok(())
+}
+
 /// When metadata was last stored for an item (ms).
 pub async fn refreshed_at(db: &Db, item: ItemId) -> Result<Option<i64>> {
     Ok(sqlx::query_scalar("SELECT metadata_refreshed_at FROM media_items WHERE id = ?")

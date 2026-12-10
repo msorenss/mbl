@@ -3,6 +3,7 @@
 pub mod app;
 pub mod config;
 pub mod home_network;
+pub mod jellyfin_discovery;
 pub mod logging;
 pub mod mdns;
 pub mod mqtt;

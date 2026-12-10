@@ -74,9 +74,11 @@ pub async fn execute_tool(
         }
         "search_media" | "browse_items" | "get_item" | "get_children" | "get_hubs"
         | "find_by_person" => media::execute(tool_name, args, caller, services).await,
-        "get_continue_watching" | "get_watch_history" | "mark_watched" | "mark_unwatched" => {
-            watch::execute(tool_name, args, caller, db, services).await
-        }
+        "get_continue_watching"
+        | "get_watch_history"
+        | "get_statistics"
+        | "mark_watched"
+        | "mark_unwatched" => watch::execute(tool_name, args, caller, db, services).await,
         "list_sessions" | "explain_session" | "preview_playback" => {
             playback::execute(tool_name, args, caller, services).await
         }

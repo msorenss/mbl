@@ -39,8 +39,13 @@ pub async fn start(
     State(state): State<AppState>,
     AuthUser(auth): AuthUser,
     ClientNetwork(network): ClientNetwork,
+    headers: axum::http::HeaderMap,
     Json(mut req): Json<PlaybackRequest>,
 ) -> Result<Json<PlaybackResponse>, ApiError> {
+    req.device = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .and_then(mbl_service::stats::device_from_user_agent);
     req.network = Some(match network {
         mbl_remote::NetworkClass::Wan => mbl_service::PlaybackNetwork::Wan,
         mbl_remote::NetworkClass::Tailnet => mbl_service::PlaybackNetwork::TailnetDirect,

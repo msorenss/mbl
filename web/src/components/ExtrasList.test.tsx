@@ -12,10 +12,10 @@ afterEach(() => {
 it("groups extras by kind in a fixed order and plays the one pressed", () => {
   const onPlay = vi.fn();
   const extras = [
-    { id: 3, title: "Making of", kind: "behindthescenes", durationMs: 754_000 },
-    { id: 1, title: "Heat-trailer", kind: "trailer", durationMs: 125_000 },
-    { id: 4, title: "Odd one", kind: "something", durationMs: null },
-    { id: 2, title: "Bank scene", kind: "deletedscene", durationMs: 90_000 },
+    { id: 3, title: "Making of", kind: "behindthescenes", durationMs: 754_000, partId: 30 },
+    { id: 1, title: "Heat-trailer", kind: "trailer", durationMs: 125_000, partId: 10 },
+    { id: 4, title: "Odd one", kind: "something", durationMs: null, partId: 40 },
+    { id: 2, title: "Bank scene", kind: "deletedscene", durationMs: 90_000, partId: 20 },
   ];
   dispose = render(() => createComponent(ExtrasList, { extras, onPlay }), document.body);
   const text = document.body.textContent ?? "";

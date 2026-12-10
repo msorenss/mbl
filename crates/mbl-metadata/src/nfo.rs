@@ -240,12 +240,14 @@ fn bundle(nfo: Nfo, certification_country: &str) -> MetadataBundle {
     let mut tmdb = clean(nfo.tmdbid).and_then(|v| v.parse().ok());
     let mut tvdb = clean(nfo.tvdbid).and_then(|v| v.parse().ok());
     let mut imdb = clean(nfo.imdbid).or(clean(nfo.imdb_id));
+    let mut anilist: Option<i64> = None;
     for u in nfo.uniqueid {
         let value = clean(u.value);
         match u.kind.as_deref().map(str::to_ascii_lowercase).as_deref() {
             Some("tmdb") => tmdb = tmdb.or(value.and_then(|v| v.parse().ok())),
             Some("tvdb") => tvdb = tvdb.or(value.and_then(|v| v.parse().ok())),
             Some("imdb") => imdb = imdb.or(value),
+            Some("anilist") => anilist = anilist.or(value.and_then(|v| v.parse().ok())),
             _ => {}
         }
     }
@@ -359,6 +361,7 @@ fn bundle(nfo: Nfo, certification_country: &str) -> MetadataBundle {
         status: None,
         original_language: None,
         lock: Vec::new(),
+        anilist_id: anilist,
     };
     if lock {
         out.lock = out.set_fields();

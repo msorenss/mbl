@@ -3355,6 +3355,84 @@
         }
       }
     },
+    "/api/v1/items/{id}/episode-order": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "A series' episode order and the other orders TMDB has for it (absolute, DVD, …).",
+        "operationId": "episode_orders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpisodeOrders"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {
+            "description": "Not a series"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Choose how a series' files are numbered (`aired`, `absolute`, `dvd` or a TMDB episode group\nid); its episodes are matched again.",
+        "operationId": "set_episode_order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEpisodeOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpisodeOrders"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/items/{id}/index-scenes": {
       "post": {
         "tags": [
@@ -10449,6 +10527,67 @@
         ]
       }
     },
+    "/api/v1/stats": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Playback statistics for the last `days`. Administrators see everyone (or one user with\n`userId`); members see only their own.",
+        "operationId": "get_statistics",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Days back from now (1–3650, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "One user; members may only ask for themselves (and get their own when left out).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "utcOffsetMinutes",
+            "in": "query",
+            "description": "The viewer's offset from UTC in minutes (e.g. 60 in Stockholm in winter), for days\nand hours.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Statistics"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member asked for someone else"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/stream/audio/{partId}": {
       "get": {
         "tags": [
@@ -17426,13 +17565,72 @@
           }
         }
       },
+      "EpisodeGroup": {
+        "type": "object",
+        "description": "One of TMDB's episode groups for a series.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "episodes",
+          "seasons"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`absolute`, `dvd`, `digital`, `storyArc`, `production`, `tv` or `aired`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "seasons": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "EpisodeOrders": {
+        "type": "object",
+        "description": "A series' episode order and the orders TMDB has for it.",
+        "required": [
+          "current",
+          "tmdb",
+          "groups"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "`aired`, `absolute`, `dvd` or a TMDB episode group id."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpisodeGroup"
+            }
+          },
+          "tmdb": {
+            "type": "boolean",
+            "description": "Whether TMDB could be asked (needs a key and a matched series)."
+          }
+        }
+      },
       "ExtraLink": {
         "type": "object",
         "description": "A local extra (an item of kind `extra`) that can be played like any title.",
         "required": [
           "id",
           "title",
-          "kind"
+          "kind",
+          "partId"
         ],
         "properties": {
           "durationMs": {
@@ -17447,7 +17645,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "`trailer`, `featurette`, `behindthescenes`, `deletedscene`, `interview`, `scene`,\n`short` or `other`."
+            "description": "`trailer`, `featurette`, `behindthescenes`, `deletedscene`, `interview`, `scene`,\n`short`, `other`, `theme` (a theme song) or `backdrop` (a backdrop video)."
+          },
+          "partId": {
+            "$ref": "#/components/schemas/PartId",
+            "description": "The file, for `/api/v1/stream/direct/{partId}` (theme songs, backdrop videos)."
           },
           "title": {
             "type": "string"
@@ -19325,9 +19527,14 @@
           "kind",
           "paths",
           "createdAt",
-          "nfoMode"
+          "nfoMode",
+          "animeMetadata"
         ],
         "properties": {
+          "animeMetadata": {
+            "type": "boolean",
+            "description": "Anime titles: AniList fills what TMDB leaves empty and adds its score."
+          },
           "createdAt": {
             "type": "integer",
             "format": "int64"
@@ -25876,6 +26083,18 @@
           }
         }
       },
+      "SetEpisodeOrder": {
+        "type": "object",
+        "description": "`PUT /api/v1/items/{id}/episode-order`.",
+        "required": [
+          "order"
+        ],
+        "properties": {
+          "order": {
+            "type": "string"
+          }
+        }
+      },
       "SetLinkedTokenRequest": {
         "type": "object",
         "required": [
@@ -26204,6 +26423,347 @@
           "spoilerProtectedUnwatchedExcluded": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "Statistics": {
+        "type": "object",
+        "required": [
+          "days",
+          "totals",
+          "perDay",
+          "perHour",
+          "perWeekday",
+          "topTitles",
+          "topUsers",
+          "devices",
+          "methods",
+          "reasons",
+          "networks",
+          "recent"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsCount"
+            }
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsCount"
+            },
+            "description": "`directPlay`, `directStream`, `transcode`."
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsCount"
+            },
+            "description": "`lan`, `tailnet`, `wan`."
+          },
+          "perDay": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsDay"
+            }
+          },
+          "perHour": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Plays per hour of the day, 24 values."
+          },
+          "perWeekday": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Plays per day of the week, Monday first."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsCount"
+            },
+            "description": "Why plays were converted (reason codes such as `videoCodec`, `bitrate`)."
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsPlay"
+            }
+          },
+          "topTitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTitle"
+            }
+          },
+          "topUsers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsUser"
+            },
+            "description": "Empty when the numbers are for one user."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StatsTotals"
+          },
+          "userId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserId",
+                "description": "The user the numbers are for, or none for everyone."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "StatsCount": {
+        "type": "object",
+        "description": "A count for one value (a device, a method, a reason, a network).",
+        "required": [
+          "key",
+          "plays",
+          "playedMs"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StatsDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "plays",
+          "playedMs"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "`YYYY-MM-DD` in the viewer's time zone."
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StatsPlay": {
+        "type": "object",
+        "required": [
+          "id",
+          "userId",
+          "userName",
+          "itemId",
+          "title",
+          "kind",
+          "startedAt",
+          "playedMs"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The series or artist the title belongs to, when it has one."
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "userName": {
+            "type": "string"
+          }
+        }
+      },
+      "StatsQuery": {
+        "type": "object",
+        "description": "`GET /api/v1/stats` query.",
+        "properties": {
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days back from now (1–3650, default 30).",
+            "minimum": 0
+          },
+          "userId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "One user; members may only ask for themselves (and get their own when left out)."
+          },
+          "utcOffsetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The viewer's offset from UTC in minutes (e.g. 60 in Stockholm in winter), for days\nand hours."
+          }
+        }
+      },
+      "StatsTitle": {
+        "type": "object",
+        "description": "A film, a series (its episodes counted together) or an artist (their tracks).",
+        "required": [
+          "itemId",
+          "title",
+          "kind",
+          "plays",
+          "playedMs",
+          "users"
+        ],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many different people played it."
+          }
+        }
+      },
+      "StatsTotals": {
+        "type": "object",
+        "required": [
+          "plays",
+          "playedMs",
+          "titles",
+          "users"
+        ],
+        "properties": {
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StatsUser": {
+        "type": "object",
+        "required": [
+          "userId",
+          "name",
+          "plays",
+          "playedMs",
+          "lastPlayedAt"
+        ],
+        "properties": {
+          "lastPlayedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/UserId"
           }
         }
       },
@@ -26766,6 +27326,7 @@
           "dlnaEnabled",
           "dlnaFriendlyName",
           "dlnaLibraryIds",
+          "jellyfinApiEnabled",
           "autoScanOnChange",
           "periodicScanIntervalMinutes",
           "autoFetchMissingMetadata",
@@ -26824,6 +27385,10 @@
               "string",
               "null"
             ]
+          },
+          "jellyfinApiEnabled": {
+            "type": "boolean",
+            "description": "Off until an admin turns it on: Jellyfin's apps (Infuse, Swiftfin, Findroid, …) can\nsign in and play through a Jellyfin-compatible API."
           },
           "metadataCertificationCountry": {
             "type": "string",
@@ -28349,6 +28914,13 @@
       "UpdateLibraryRequest": {
         "type": "object",
         "properties": {
+          "animeMetadata": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Changing it queues a metadata refresh of the whole library."
+          },
           "name": {
             "type": [
               "string",
@@ -28684,6 +29256,12 @@
           "hailoWhisperHefPath": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "jellyfinApiEnabled": {
+            "type": [
+              "boolean",
               "null"
             ]
           },

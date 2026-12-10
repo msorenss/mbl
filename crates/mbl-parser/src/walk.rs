@@ -85,7 +85,14 @@ pub fn walk_from(root: &str, start: &str, kind: LibraryKind) -> Vec<FoundFile> {
             }
         };
         let path = entry.path();
-        if !entry.file_type().is_some_and(|t| t.is_file()) || !has_ext(path, exts) {
+        if !entry.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        // Theme songs are the only audio read in film and series libraries.
+        let theme = matches!(kind, LibraryKind::Movie | LibraryKind::Show)
+            && has_ext(path, AUDIO_EXTS)
+            && path.to_str().is_some_and(crate::is_theme_audio);
+        if !theme && !has_ext(path, exts) {
             continue;
         }
         let Some(path_str) = path.to_str() else {

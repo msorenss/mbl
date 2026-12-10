@@ -123,6 +123,28 @@ pub struct TmdbCollectionPart {
     pub poster: Option<String>,
 }
 
+/// One of TMDB's other orders for a series ("episode groups": absolute, DVD, digital …).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TmdbEpisodeGroup {
+    pub id: String,
+    pub name: String,
+    /// TMDB's type: 1 original air date, 2 absolute, 3 DVD, 4 digital, 5 story arc,
+    /// 6 production, 7 TV.
+    pub kind: u8,
+    pub episode_count: u32,
+    pub group_count: u32,
+}
+
+/// A season in an episode group, with the aired season and episode of each of its episodes
+/// in the group's order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TmdbGroupSeason {
+    pub name: String,
+    pub order: i64,
+    /// `(aired season, aired episode)` in this season's order.
+    pub episodes: Vec<(u32, u32)>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TmdbSeason {
     pub summary: Option<String>,
@@ -299,6 +321,62 @@ impl TmdbClient {
                 })
             })
             .collect())
+    }
+
+    /// The other orders TMDB has for a series.
+    pub async fn episode_groups(&self, tv_id: i64) -> Result<Vec<TmdbEpisodeGroup>> {
+        let v: serde_json::Value = self.get(&format!("/tv/{tv_id}/episode_groups"), &[]).await?;
+        Ok(v["results"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|g| {
+                let num = |k: &str| g[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+                Some(TmdbEpisodeGroup {
+                    id: g["id"].as_str()?.to_owned(),
+                    name: g["name"].as_str().unwrap_or("").to_owned(),
+                    kind: g["type"].as_u64().and_then(|n| u8::try_from(n).ok()).unwrap_or(0),
+                    episode_count: num("episode_count"),
+                    group_count: num("group_count"),
+                })
+            })
+            .collect())
+    }
+
+    /// The seasons of one episode group, in order.
+    pub async fn episode_group(&self, group_id: &str) -> Result<Vec<TmdbGroupSeason>> {
+        if group_id.is_empty() || !group_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(Error::Validation("invalid episode group".into()));
+        }
+        let v: serde_json::Value = self.get(&format!("/tv/episode_group/{group_id}"), &[]).await?;
+        let mut seasons: Vec<TmdbGroupSeason> = v["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|g| {
+                let mut eps: Vec<(i64, u32, u32)> = g["episodes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| {
+                        let n = |k: &str| e[k].as_u64().and_then(|n| u32::try_from(n).ok());
+                        Some((
+                            e["order"].as_i64().unwrap_or(0),
+                            n("season_number")?,
+                            n("episode_number")?,
+                        ))
+                    })
+                    .collect();
+                eps.sort_by_key(|(order, _, _)| *order);
+                TmdbGroupSeason {
+                    name: g["name"].as_str().unwrap_or("").to_owned(),
+                    order: g["order"].as_i64().unwrap_or(0),
+                    episodes: eps.into_iter().map(|(_, s, e)| (s, e)).collect(),
+                }
+            })
+            .collect();
+        seasons.sort_by_key(|s| s.order);
+        Ok(seasons)
     }
 
     pub async fn season(&self, tv_id: i64, season: u32) -> Result<TmdbSeason> {

@@ -24,6 +24,7 @@ mbl-hwaccel.workspace = true
 mbl-images.workspace = true
 mbl-jobs.workspace = true
 mbl-platform.workspace = true
+mbl-playback.workspace = true
 mbl-remote.workspace = true
 mbl-plugins.workspace = true
 mbl-service.workspace = true
@@ -36,6 +37,7 @@ sqlx.workspace = true
 time.workspace = true
 tokio = { workspace = true }
 tokio-util = { workspace = true }
+tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 utoipa.workspace = true

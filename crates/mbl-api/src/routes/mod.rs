@@ -40,6 +40,7 @@ pub mod ratings;
 pub mod remote;
 pub mod requests;
 pub mod speech;
+pub mod stats;
 pub mod stream;
 pub mod subsonic;
 pub mod subtitles;

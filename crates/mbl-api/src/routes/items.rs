@@ -295,6 +295,7 @@ async fn playback_preview_get(
                 start_ms: None,
                 wait_for_ready: false,
                 network: None,
+                device: None,
             },
         )
         .await?;
@@ -328,6 +329,7 @@ async fn playback_preview_post(
                 start_ms: None,
                 wait_for_ready: false,
                 network: None,
+                device: None,
             },
         )
         .await?;

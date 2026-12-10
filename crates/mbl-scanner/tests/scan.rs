@@ -441,3 +441,60 @@ async fn trailers_are_extras_of_their_movie() {
     let again = scanner.scan(lib, &cancel, |_| {}).await.unwrap();
     assert_eq!(again.probed, 1, "{again:?}");
 }
+
+fn copy_song(dest_root: &Path, rel: &str) {
+    let dest = dest_root.join(rel);
+    std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    std::fs::copy(
+        media_root().join("Music/Test Artist/Test Album (2020)/02 - Second Song.mp3"),
+        dest,
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn theme_songs_and_backdrop_videos_belong_to_films_and_series() {
+    let Some((db, scanner, dir)) = setup().await else { return };
+    let cancel = CancellationToken::new();
+    let films = dir.path().join("films");
+    copy_movie(&films, "Heat (1995)/Heat (1995).mp4");
+    copy_song(&films, "Heat (1995)/theme.mp3");
+    copy_movie(&films, "Heat (1995)/backdrops/loop.mp4");
+    // Other audio in a film library is still ignored.
+    copy_song(&films, "Heat (1995)/soundtrack.mp3");
+    let lib = library(&db, LibraryKind::Movie, &films).await;
+    scanner.scan(lib, &cancel, |_| {}).await.unwrap();
+
+    let tv = dir.path().join("tv");
+    copy_episode(
+        &tv,
+        "Test Show - S01E01 - Pilot.mkv",
+        "Test Show (2019)/Season 01/Test Show - S01E01 - Pilot.mkv",
+    );
+    copy_song(&tv, "Test Show (2019)/theme-music/Opening.mp3");
+    copy_movie(&tv, "Test Show (2019)/backdrops/Waves.mp4");
+    let shows = library(&db, LibraryKind::Show, &tv).await;
+    let stats = scanner.scan(shows, &cancel, |_| {}).await.unwrap();
+    assert_eq!(stats.failed, 0, "{stats:?}");
+    assert_eq!(count(&db, shows, MediaKind::Show).await, 1);
+
+    let extras: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT m.kind, m.title, e.title, e.extra_kind FROM media_items e
+         JOIN media_items m ON m.id = e.parent_id WHERE e.kind = 'extra'
+         ORDER BY m.kind, e.extra_kind, e.title",
+    )
+    .fetch_all(&db.read)
+    .await
+    .unwrap();
+    let extras: Vec<(&str, &str, &str)> =
+        extras.iter().map(|(k, _, e, x)| (k.as_str(), e.as_str(), x.as_str())).collect();
+    assert_eq!(
+        extras,
+        [
+            ("movie", "loop", "backdrop"),
+            ("movie", "theme", "theme"),
+            ("show", "Waves", "backdrop"),
+            ("show", "Opening", "theme"),
+        ]
+    );
+}
