@@ -4,12 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-10
+
 ### Added
 - **Apps made for Jellyfin can use MBL** (3.0, first part). With **Server settings → Integrations → Jellyfin apps** turned on, Infuse, Swiftfin, Findroid, Streamyfin and other Jellyfin apps can add MBL as a server, sign in with an MBL account (accounts with two-step sign-in use the app's Quick Connect code, approved under **Sign in a device**), browse films and series, play them (the file as it is when the app can play it, otherwise HLS from MBL), and keep resume points, watched marks and favourites in the MBL account. Library access and age limits are MBL's. Apps on the home network can find MBL by themselves (UDP 7359). Off by default; `GET/PATCH /api/v1/system/settings` has `jellyfinApiEnabled`. Music (artists, albums, lyrics, instant mixes), photos, collections and playlists (made and changed from the app) are included, apps can skip intros and credits MBL has found, and the calls made by Findroid, Streamyfin and Swiftfin (read from their source code) are answered; the apps themselves have not been tried yet. Live TV and Jellyfin's admin screens are not offered. See the handbook chapter *Jellyfin apps*.
 - **Statistics.** A **Statistics** page (`/stats`) like Tautulli's: plays and time watched per day, hour and weekday, the most watched titles and most active people, devices, direct play against transcoding with the reasons, home against remote, and the latest plays, for 7–365 days. Admins see everyone or one person; others see their own. Plays now record the device, the position, the length and the time actually played. `GET /api/v1/stats`, MCP `get_statistics`.
 - **Theme songs and backdrop videos.** `theme.mp3` (and other audio) or a `theme-music/` folder next to a film or in a series' folder, and videos in a `backdrops/` folder, are found by the scan. The title page can play the theme song quietly and show the backdrop video instead of the picture (each turned on with a button and remembered). Jellyfin apps get them as theme songs and theme videos.
 - **Episode orders.** A series can follow absolute numbering, the DVD order or any other episode order TMDB has for it (**Edit metadata → Episode order**); the files keep their numbers and their episodes are matched again. `GET/PUT /api/v1/items/{id}/episode-order`.
 - **Anime metadata from AniList.** A library with **Anime metadata from AniList** turned on gets what TMDB lacks from AniList (title, description, genres, poster, banner) and AniList's score; NFO files may name the AniList id.
+
+### Security
+- **Email library updated** to lettre 0.11.26 (RUSTSEC-2026-0665, 0666 and 0667: a path traversal in a transport MBL does not use, slow handling of long line endings, and predictable MIME boundaries on WebAssembly).
 
 ## [2.2.1] - 2026-12-10
 
