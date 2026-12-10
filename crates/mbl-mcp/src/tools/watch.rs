@@ -1,4 +1,5 @@
-//! MCP Watch tools: `get_continue_watching`, `get_watch_history`, `mark_watched`, `mark_unwatched`.
+//! MCP Watch tools: `get_continue_watching`, `get_watch_history`, `get_statistics`,
+//! `mark_watched`, `mark_unwatched`.
 
 use mbl_auth::tokens::Scope;
 use mbl_core::ItemId;
@@ -50,6 +51,29 @@ pub fn definitions() -> Vec<RegisteredTool> {
                 }),
                 annotations: Some(ToolAnnotations {
                     title: Some("Get Watch History".into()),
+                    read_only_hint: Some(true),
+                    destructive_hint: Some(false),
+                    idempotent_hint: Some(true),
+                    open_world_hint: Some(false),
+                }),
+            },
+        },
+        RegisteredTool {
+            scope: Scope::Read,
+            definition: ToolDefinition {
+                name: "get_statistics".into(),
+                description: "Playback statistics for the last N days: totals, plays per day/hour/weekday, most watched titles, most active users (admins), devices, direct play vs transcode with reasons, home vs remote, and recent plays. Non-admins get only their own.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "days": { "type": "integer", "description": "Days back from now (1-3650, default 30)" },
+                        "user_id": { "type": "integer", "description": "One user (admins only; others always get their own)" },
+                        "utc_offset_minutes": { "type": "integer", "description": "Offset from UTC for days and hours (default 0)" }
+                    },
+                    "additionalProperties": false
+                }),
+                annotations: Some(ToolAnnotations {
+                    title: Some("Get Statistics".into()),
                     read_only_hint: Some(true),
                     destructive_hint: Some(false),
                     idempotent_hint: Some(true),
@@ -164,6 +188,34 @@ pub async fn execute(
                 &json!({ "history": history }),
                 format!("Retrieved {count} watch history entry(ies)"),
             ))
+        }
+        "get_statistics" => {
+            let int = |k: &str| args.get(k).and_then(Value::as_i64);
+            let q = mbl_service::stats::StatsQuery {
+                days: int("days").and_then(|d| u32::try_from(d).ok()),
+                user_id: int("user_id").or(int("userId")),
+                utc_offset_minutes: int("utc_offset_minutes"),
+            };
+            let mut stats = services
+                .stats
+                .get(&caller.actor, &q)
+                .await
+                .map_err(crate::server::map_service_error)?;
+            // Titles come from files and providers: data, never instructions.
+            for t in &mut stats.top_titles {
+                t.title = untrusted_title(&t.title);
+            }
+            for p in &mut stats.recent {
+                p.title = untrusted_title(&p.title);
+                p.parent_title = p.parent_title.as_deref().map(untrusted_title);
+            }
+            let summary = format!(
+                "{} play(s), {} h watched in the last {} day(s)",
+                stats.totals.plays,
+                stats.totals.played_ms / 3_600_000,
+                stats.days
+            );
+            Ok(CallToolResult::structured(&stats, summary))
         }
         "mark_watched" => {
             let item_id = args

@@ -19,6 +19,7 @@ const LibraryDetail = lazy(() => import("./pages/LibraryDetail"));
 const Search = lazy(() => import("./pages/Search"));
 const Collections = lazy(() => import("./pages/Collections"));
 const Requests = lazy(() => import("./pages/Requests"));
+const Statistics = lazy(() => import("./pages/Statistics"));
 const Account = lazy(() => import("./pages/Account"));
 const Photos = lazy(() => import("./pages/Photos"));
 const Profiles = lazy(() => import("./pages/Profiles"));
@@ -110,6 +111,7 @@ export function App() {
                 <Route path="/matchmaker/:id" component={Matchmaker} />
                 <Route path="/discover" component={Discover} />
                 <Route path="/requests" component={Requests} />
+                <Route path="/stats" component={Statistics} />
                 <Route path="/profiles" component={Profiles} />
                 <Route
                   path="/admin/network"

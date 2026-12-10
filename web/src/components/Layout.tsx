@@ -285,6 +285,7 @@ export function Layout(props: { children?: JSX.Element }) {
     { href: "/matchmaker", icon: "profiles", label: () => t("Movie night") },
     { href: "/requests", icon: "requests", label: () => t("mediaRequests") },
     { href: "/remote", icon: "remote", label: () => t("Remote control") },
+    { href: "/stats", icon: "stats", label: () => t("Statistics") },
     { href: "/account", icon: "account", label: () => t("accountSecurity") },
   ];
 

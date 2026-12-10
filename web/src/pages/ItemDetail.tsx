@@ -20,6 +20,7 @@ import PlayOnDevice from "../components/PlayOnDevice";
 import RatingsRow from "../components/RatingsRow";
 import RecapPanel from "../components/RecapPanel";
 import SubtitleOptions from "../components/SubtitleOptions";
+import ThemeMedia from "../components/ThemeMedia";
 import TitleFacts from "../components/TitleFacts";
 import { Badge, Button, Chip } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -243,6 +244,10 @@ export function ItemDetail() {
   const isEpisode = () => item()?.kind === "episode";
   /** Local trailer files (`Movie-trailer.mkv`, `Trailers/…`); played in MBL's own player. */
   const trailers = () => (item()?.extras ?? []).filter((e) => e.kind === "trailer");
+  /** Extras listed under "Extras": not trailers, theme songs or backdrop videos. */
+  const listedExtras = () =>
+    (item()?.extras ?? []).filter((e) => e.kind !== "theme" && e.kind !== "backdrop");
+  const [backdropVideo, setBackdropVideo] = createSignal<string | null>(null);
   const [stillFailed, setStillFailed] = createSignal(false);
   const [frameFailed, setFrameFailed] = createSignal(false);
   const stillUrl = () => {
@@ -393,7 +398,28 @@ export function ItemDetail() {
             "margin-bottom": "-120px",
           }}
         >
-          <Show when={backdropUrl()}>
+          <Show when={backdropVideo()}>
+            {(url) => (
+              <video
+                src={url()}
+                autoplay
+                muted
+                loop
+                playsinline
+                tabIndex={-1}
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  "object-fit": "cover",
+                  opacity: 0.55,
+                }}
+              />
+            )}
+          </Show>
+          <Show when={backdropUrl() && !backdropVideo()}>
             <img
               src={backdropUrl() || ""}
               alt=""
@@ -930,9 +956,13 @@ export function ItemDetail() {
 
             <Show when={item()}>{(it) => <TitleFacts item={it()} />}</Show>
 
-            <Show when={(item()?.extras ?? []).some((e) => e.kind !== "trailer")}>
+            <Show when={item()?.extras?.length}>
+              <ThemeMedia extras={item()?.extras ?? []} onBackdrop={setBackdropVideo} />
+            </Show>
+
+            <Show when={listedExtras().some((e) => e.kind !== "trailer")}>
               <ExtrasList
-                extras={item()?.extras ?? []}
+                extras={listedExtras()}
                 onPlay={(extra) =>
                   playItem({
                     itemId: extra.id,

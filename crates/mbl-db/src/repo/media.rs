@@ -819,6 +819,32 @@ pub async fn set_scan_name(conn: &mut SqliteConnection, id: ItemId, name: &str) 
 }
 
 /// Movies in `library` with a file directly in `dir`: `(item, file stem)`.
+/// Series with episode files under `dir` (any depth), for a series' extras.
+pub async fn shows_under_folder(
+    conn: &mut SqliteConnection,
+    library: LibraryId,
+    dir: &str,
+) -> Result<Vec<ItemId>> {
+    let sep = if dir.contains('\\') && !dir.contains('/') { '\\' } else { '/' };
+    let prefix = format!("{dir}{sep}");
+    let pattern =
+        format!("{}%", prefix.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT sh.id FROM media_items e \
+         JOIN media_items se ON se.id = e.parent_id \
+         JOIN media_items sh ON sh.id = se.parent_id AND sh.kind = 'show' \
+         JOIN media_versions v ON v.item_id = e.id \
+         JOIN media_parts p ON p.version_id = v.id \
+         WHERE e.library_id = ? AND e.kind = 'episode' AND p.path LIKE ? ESCAPE '\\' \
+         ORDER BY sh.id",
+    )
+    .bind(library.0)
+    .bind(pattern)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(ids.into_iter().map(ItemId).collect())
+}
+
 pub async fn movies_in_folder(
     conn: &mut SqliteConnection,
     library: LibraryId,

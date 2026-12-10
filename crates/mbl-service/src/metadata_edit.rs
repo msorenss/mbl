@@ -113,6 +113,36 @@ pub struct ChooseArtwork {
     pub url: String,
 }
 
+/// A series' episode order and the orders TMDB has for it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeOrders {
+    /// `aired`, `absolute`, `dvd` or a TMDB episode group id.
+    pub current: String,
+    /// Whether TMDB could be asked (needs a key and a matched series).
+    pub tmdb: bool,
+    pub groups: Vec<EpisodeGroup>,
+}
+
+/// One of TMDB's episode groups for a series.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeGroup {
+    pub id: String,
+    pub name: String,
+    /// `absolute`, `dvd`, `digital`, `storyArc`, `production`, `tv` or `aired`.
+    pub kind: String,
+    pub episodes: u32,
+    pub seasons: u32,
+}
+
+/// `PUT /api/v1/items/{id}/episode-order`.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetEpisodeOrder {
+    pub order: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct MetadataEditService {
     db: Db,
@@ -286,6 +316,76 @@ impl MetadataEditService {
         self.jobs.enqueue(kinds::METADATA_MATCH, &json!({ "itemId": id }), Priority::High).await?;
         tracing::info!(item_id = id.0, "metadata match queued");
         Ok(())
+    }
+
+    /// A series' episode order and the orders TMDB has for it.
+    pub async fn episode_orders(&self, actor: &Actor, id: ItemId) -> Result<EpisodeOrders> {
+        actor.require_admin()?;
+        let row = self.row(id).await?;
+        if row.kind != MediaKind::Show {
+            return Err(Error::Validation("Only series have an episode order".into()));
+        }
+        let current = metadata::episode_order(&self.db, id).await?;
+        let mut out = EpisodeOrders {
+            current: current.unwrap_or_else(|| "aired".into()),
+            tmdb: false,
+            groups: Vec::new(),
+        };
+        let key = SettingsRepo::new(self.db.clone())
+            .get("tmdb_api_key")
+            .await?
+            .filter(|k| !k.trim().is_empty());
+        if let (Some(key), Some(tmdb_id)) = (key, row.tmdb_id) {
+            let mut config = mbl_metadata::TmdbConfig::new(key, "en-US");
+            config.base_url = self.tmdb_base.clone();
+            let client = mbl_metadata::TmdbClient::new(config)?;
+            out.groups = client
+                .episode_groups(tmdb_id)
+                .await?
+                .into_iter()
+                .map(|g| EpisodeGroup {
+                    id: g.id,
+                    name: g.name,
+                    kind: match g.kind {
+                        2 => "absolute",
+                        3 => "dvd",
+                        4 => "digital",
+                        5 => "storyArc",
+                        6 => "production",
+                        7 => "tv",
+                        _ => "aired",
+                    }
+                    .into(),
+                    episodes: g.episode_count,
+                    seasons: g.group_count,
+                })
+                .collect();
+            out.tmdb = true;
+        }
+        Ok(out)
+    }
+
+    /// Choose a series' episode order (`aired`, `absolute`, `dvd` or a TMDB episode group id)
+    /// and match its episodes again.
+    pub async fn set_episode_order(
+        &self,
+        actor: &Actor,
+        id: ItemId,
+        order: &str,
+    ) -> Result<EpisodeOrders> {
+        actor.require_admin()?;
+        let row = self.row(id).await?;
+        if row.kind != MediaKind::Show {
+            return Err(Error::Validation("Only series have an episode order".into()));
+        }
+        let order = mbl_metadata::episode_order::EpisodeOrder::parse(order)
+            .ok_or_else(|| Error::Validation("Unknown episode order".into()))?;
+        let stored = (order != mbl_metadata::episode_order::EpisodeOrder::Aired)
+            .then(|| order.as_str().to_owned());
+        metadata::set_episode_order(&self.db, id, stored.as_deref()).await?;
+        self.jobs.enqueue(kinds::METADATA_MATCH, &json!({ "itemId": id }), Priority::High).await?;
+        tracing::info!(item_id = id.0, order = order.as_str(), "episode order changed");
+        self.episode_orders(actor, id).await
     }
 
     /// Poster or backdrop choices from TMDB, plus the current one.

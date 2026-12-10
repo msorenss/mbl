@@ -13,7 +13,7 @@ mod movie;
 mod music;
 
 pub use episode::parse_episode;
-pub use extra::{ExtraKind, ExtraOwner, classify_extra, extra_owner, is_sample};
+pub use extra::{ExtraKind, ExtraOwner, classify_extra, extra_owner, is_sample, is_theme_audio};
 pub use movie::parse_movie;
 pub use music::parse_music;
 

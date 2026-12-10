@@ -61,6 +61,7 @@ pub fn run(root: &Utf8Path) -> anyhow::Result<()> {
         let is_covered = match path.as_str() {
             "/api/v1/system/info" => mcp_tool_names.contains("get_server_info"),
             "/api/v1/system/logs" => mcp_tool_names.contains("get_logs"),
+            "/api/v1/stats" => mcp_tool_names.contains("get_statistics"),
             "/api/v1/system/restart" => mcp_tool_names.contains("restart_server"),
             "/api/v1/system/maintenance" | "/api/v1/system/maintenance/run" => {
                 mcp_tool_names.contains("run_maintenance")

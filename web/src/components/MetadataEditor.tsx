@@ -1,12 +1,13 @@
 import { createSignal, For, type JSX, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import EpisodeOrderPicker from "./EpisodeOrderPicker";
 import { Button, Dialog, SegmentedControl } from "./ui";
 
 type Metadata = components["schemas"]["ItemMetadata"];
 type Candidate = components["schemas"]["ArtworkCandidate"];
 type Hit = components["schemas"]["TmdbSearchHit"];
-type Tab = "details" | "match" | "artwork";
+type Tab = "details" | "match" | "artwork" | "order";
 type TextField =
   | "title"
   | "sortTitle"
@@ -276,6 +277,9 @@ export default function MetadataEditor(props: { itemId: number; onSaved: () => v
                     { value: "artwork" as Tab, label: "Images" },
                   ]
                 : []),
+              ...(meta()?.kind === "show"
+                ? [{ value: "order" as Tab, label: "Episode order" }]
+                : []),
             ]}
           />
           <Show when={error()}>
@@ -330,6 +334,10 @@ export default function MetadataEditor(props: { itemId: number; onSaved: () => v
                 </Button>
               </div>
             </form>
+          </Show>
+
+          <Show when={tab() === "order"}>
+            <EpisodeOrderPicker itemId={props.itemId} />
           </Show>
 
           <Show when={tab() === "match"}>

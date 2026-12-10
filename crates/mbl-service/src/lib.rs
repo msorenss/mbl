@@ -49,6 +49,7 @@ pub mod remote_probe;
 pub mod requests;
 pub mod server_id;
 pub mod speech;
+pub mod stats;
 pub mod stream;
 pub mod subtitle_search;
 pub mod users;
@@ -195,6 +196,7 @@ pub struct Services {
     pub subtitles: subtitle_search::SubtitleSearchService,
     pub missing: missing::MissingService,
     pub maintenance: maintenance::MaintenanceService,
+    pub stats: stats::StatsService,
     pub deletion: deletion::DeletionService,
     pub speech: speech::SpeechService,
     pub voices: voices::VoiceService,
@@ -303,6 +305,7 @@ impl Services {
             subtitles,
             missing: missing::MissingService::new(db_missing.clone()),
             deletion: deletion::DeletionService::new(db_missing.clone()).with_arr(arr_for_deletion),
+            stats: stats::StatsService::new(db_missing.clone()),
             maintenance: maintenance::MaintenanceService::new(db_missing).with_cache_dir(cache_dir),
             speech: speech::SpeechService::new(),
             voices: voices::VoiceService::new(db_hailo.clone()),

@@ -64,8 +64,11 @@ async fn a_trailer_is_listed_on_its_movie_and_plays() {
         .call(Method::GET, &format!("/api/v1/items/{}", seeded.movie_id), Some(&admin), None)
         .await;
     assert_eq!(movie.status, StatusCode::OK, "{}", movie.body);
+    let mut extras = movie.body["extras"].clone();
+    assert!(extras[0]["partId"].as_i64().is_some(), "{extras}");
+    extras[0].as_object_mut().unwrap().remove("partId");
     assert_eq!(
-        movie.body["extras"],
+        extras,
         json!([{ "id": extra, "title": "Heat (1995)-trailer", "kind": "trailer", "durationMs": 6000000 }])
     );
 

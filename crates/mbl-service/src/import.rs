@@ -123,6 +123,11 @@ impl ImportService {
                         method: "import",
                         client: Some("plex"),
                         network: "lan",
+                        device: None,
+                        position_ms: None,
+                        duration_ms: None,
+                        played_ms: None,
+                        reasons: None,
                     },
                 )
                 .await;
@@ -202,6 +207,11 @@ impl ImportService {
                         method: "import",
                         client: Some("jellyfin"),
                         network: "lan",
+                        device: None,
+                        position_ms: None,
+                        duration_ms: None,
+                        played_ms: None,
+                        reasons: None,
                     },
                 )
                 .await;

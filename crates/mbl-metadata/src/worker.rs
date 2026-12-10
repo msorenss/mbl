@@ -1,5 +1,6 @@
 //! Matching items against local NFO files and TMDB, and the `metadata.*` jobs.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -10,11 +11,12 @@ use mbl_db::repo::metadata::{self, MatchTarget, MetadataUpdate, NfoMode, PersonC
 use mbl_jobs::{JobCtx, JobHandler, JobQueue, Priority, kinds};
 use serde_json::json;
 
+use crate::episode_order::{EpisodeOrder, absolute_map, group_map};
 use crate::nfo::{
     find_episode_thumbs, find_local_artwork, find_season_posters, is_season_folder, read_first_nfo,
     read_nfo_text,
 };
-use crate::{Candidate, MetadataBundle, TmdbClient, score};
+use crate::{Candidate, MetadataBundle, TmdbClient, TmdbSeason, score};
 
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -148,13 +150,95 @@ impl Matcher {
                 }
             },
         };
-        self.store(t, local.or(online), confidence).await
+        let bundle = self.with_anilist(t, local.or(online), true).await;
+        self.store(t, bundle, confidence).await
+    }
+
+    /// For anime libraries: AniList fills what TMDB and the NFO left empty and adds its score.
+    /// Failures are logged and leave the bundle as it was.
+    async fn with_anilist(
+        &self,
+        t: &MatchTarget,
+        mut b: MetadataBundle,
+        film: bool,
+    ) -> MetadataBundle {
+        if !metadata::anime_metadata(&self.db, t.id).await.unwrap_or(false) {
+            return b;
+        }
+        let url = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
+            .get("anilist_base_url")
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| crate::anilist::ANILIST_URL.to_owned());
+        let Ok(client) = crate::anilist::AniListClient::new(url) else { return b };
+        let known = match b.anilist_id {
+            Some(id) => Some(id),
+            None => metadata::anilist_id(&self.db, t.id).await.ok().flatten(),
+        };
+        let found = match known {
+            Some(id) => client.get(id).await,
+            None => {
+                let title = b.title.clone().unwrap_or_else(|| t.title.clone());
+                let year = b.year.or(t.year.and_then(|y| i32::try_from(y).ok()));
+                // TMDB's original title is often the romaji one AniList knows best.
+                match client.find(&title, year, film).await {
+                    Ok(None) => match b.original_title.clone() {
+                        Some(original) => client.find(&original, year, film).await,
+                        None => Ok(None),
+                    },
+                    other => other,
+                }
+            }
+        };
+        let m = match found {
+            Ok(Some(m)) => m,
+            Ok(None) => return b,
+            Err(e) => {
+                tracing::warn!(item = t.id.0, error = %e, "AniList lookup failed");
+                return b;
+            }
+        };
+        if let Err(e) = metadata::set_anilist_id(&self.db, t.id, m.id).await {
+            tracing::warn!(item = t.id.0, error = %e, "could not store the AniList id");
+        }
+        b.anilist_id = Some(m.id);
+        if b.title.is_none() {
+            b.title = m.title_english.clone().or(m.title_romaji.clone());
+        }
+        if b.original_title.is_none() {
+            b.original_title = m.title_native.clone().or(m.title_romaji.clone());
+        }
+        if b.summary.is_none() {
+            b.summary = m.description.clone();
+        }
+        if b.year.is_none() {
+            b.year = m.year;
+        }
+        if b.genres.is_empty() {
+            b.genres = m.genres.clone();
+        }
+        b.posters.extend(m.cover.clone());
+        b.banners.extend(m.banner.clone());
+        if let Some(score) = m.average_score
+            && !b.ratings.iter().any(|r| r.source == "anilist")
+        {
+            b.ratings.push(crate::SourceRating {
+                source: "anilist".into(),
+                value: score,
+                max: 100.0,
+                votes: m.votes,
+                url: Some(format!("https://anilist.co/anime/{}", m.id)),
+            });
+        }
+        b
     }
 
     async fn match_show(&self, t: &MatchTarget, mode: NfoMode) -> Result<()> {
         let local = self.local(t.id, true, mode).await?;
         let tmdb = self.online(mode).await;
         let Some(client) = tmdb.as_ref() else {
+            let local = self.with_anilist(t, local, false).await;
             self.store(t, local, None).await?;
             return self.match_episodes(None, t.id, None, mode).await;
         };
@@ -171,7 +255,8 @@ impl Matcher {
             }
         };
         let tmdb_id = online.tmdb_id;
-        self.store(t, local.or(online), confidence).await?;
+        let bundle = self.with_anilist(t, local.or(online), false).await;
+        self.store(t, bundle, confidence).await?;
         self.match_episodes(Some(client), t.id, tmdb_id, mode).await
     }
 
@@ -185,19 +270,53 @@ impl Matcher {
         mode: NfoMode,
     ) -> Result<()> {
         let country = self.certification_country().await;
+        // Another episode order (absolute, DVD, a TMDB group): local number → aired number.
+        let order_map = match (client, tv_id) {
+            (Some(client), Some(tv_id)) => self.episode_order_map(client, show, tv_id).await?,
+            _ => None,
+        };
+        // Aired seasons fetched so far (another order can need several for one local season).
+        let mut aired: HashMap<u32, Option<TmdbSeason>> = HashMap::new();
         for season in metadata::children(&self.db, show).await? {
             let number = season.idx.and_then(|n| u32::try_from(n).ok());
-            let online = match (client, tv_id, number) {
-                (Some(client), Some(tv_id), Some(number)) => {
-                    match client.season(tv_id, number).await {
+            let episodes = metadata::children(&self.db, season.id).await?;
+            // Which aired (season, episode) each local episode is.
+            let targets: Vec<Option<(u32, u32)>> = episodes
+                .iter()
+                .map(|e| {
+                    let local = (number?, u32::try_from(e.idx?).ok()?);
+                    match &order_map {
+                        Some(map) => map.get(&local).copied(),
+                        None => Some(local),
+                    }
+                })
+                .collect();
+            if let (Some(client), Some(tv_id)) = (client, tv_id) {
+                let mut wanted: Vec<u32> = targets.iter().flatten().map(|(s, _)| *s).collect();
+                if order_map.is_none() {
+                    wanted.extend(number);
+                }
+                wanted.sort_unstable();
+                wanted.dedup();
+                for n in wanted {
+                    if aired.contains_key(&n) {
+                        continue;
+                    }
+                    let data = match client.season(tv_id, n).await {
                         Ok(d) => Some(d),
                         Err(Error::NotFound) => None,
                         Err(e) => return Err(e),
-                    }
+                    };
+                    aired.insert(n, data);
                 }
+            }
+            // A season's own text and poster only when the order is TMDB's own.
+            let online = match (&order_map, number) {
+                (None, Some(n)) => aired.get(&n).cloned().flatten(),
                 _ => None,
             };
-            let episodes = metadata::children(&self.db, season.id).await?;
+            let any_online =
+                targets.iter().flatten().any(|(s, _)| aired.get(s).is_some_and(Option::is_some));
             // Local files: season.nfo in the season folder and one NFO per episode file.
             let mut files = Vec::with_capacity(episodes.len());
             for ep in &episodes {
@@ -222,6 +341,7 @@ impl Matcher {
                 thumbs,
             } = local;
             if online.is_none()
+                && !any_online
                 && season_nfo.is_none()
                 && season_posters.is_empty()
                 && episode_nfos.iter().all(Option::is_none)
@@ -252,10 +372,12 @@ impl Matcher {
             if !posters.is_empty() && !metadata::is_locked(&season.locked_fields, "poster") {
                 metadata::replace_artwork_urls(&mut tx, season.id, "poster", &posters).await?;
             }
-            for ((ep, local), local_thumbs) in episodes.iter().zip(&episode_nfos).zip(&thumbs) {
-                let src = online
-                    .as_ref()
-                    .and_then(|d| d.episodes.iter().find(|e| ep.idx == Some(i64::from(e.number))));
+            for (((ep, local), local_thumbs), target) in
+                episodes.iter().zip(&episode_nfos).zip(&thumbs).zip(&targets)
+            {
+                let src = target.and_then(|(s, e)| {
+                    aired.get(&s)?.as_ref()?.episodes.iter().find(|x| x.number == e)
+                });
                 if src.is_none() && local.is_none() && local_thumbs.is_empty() {
                     continue;
                 }
@@ -289,6 +411,38 @@ impl Matcher {
             tx.commit().await?;
         }
         Ok(())
+    }
+
+    /// The series' chosen episode order as a map from local to aired numbers, or `None` for
+    /// TMDB's own order (also when the chosen order is not found at TMDB).
+    async fn episode_order_map(
+        &self,
+        client: &TmdbClient,
+        show: ItemId,
+        tv_id: i64,
+    ) -> Result<Option<HashMap<(u32, u32), (u32, u32)>>> {
+        let stored = metadata::episode_order(&self.db, show).await?;
+        let order = stored.as_deref().and_then(EpisodeOrder::parse).unwrap_or(EpisodeOrder::Aired);
+        if order == EpisodeOrder::Aired {
+            return Ok(None);
+        }
+        let groups = match order {
+            EpisodeOrder::Group(_) => Vec::new(),
+            _ => client.episode_groups(tv_id).await.unwrap_or_default(),
+        };
+        if let Some(id) = order.group_id(&groups) {
+            match client.episode_group(id).await {
+                Ok(seasons) if !seasons.is_empty() => return Ok(Some(group_map(&seasons))),
+                Ok(_) | Err(Error::NotFound) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        if order == EpisodeOrder::Absolute {
+            let overview = client.tv_episodes_overview(tv_id).await?;
+            return Ok(Some(absolute_map(&overview.seasons)));
+        }
+        tracing::warn!(show = show.0, order = order.as_str(), "episode order not found at TMDB");
+        Ok(None)
     }
 
     async fn store(
@@ -396,20 +550,24 @@ impl Matcher {
         {
             metadata::set_trailer(tx, t.id, trailer).await?;
         }
-        if !b.ratings.is_empty() {
+        // AniList's score is kept apart from the NFO's, so each source replaces only its own.
+        for provider in ["nfo", "anilist"] {
             let ratings: Vec<metadata::ItemRating> = b
                 .ratings
                 .iter()
+                .filter(|r| (r.source == "anilist") == (provider == "anilist"))
                 .map(|r| metadata::ItemRating {
                     source: r.source.clone(),
                     value: r.value,
                     max: r.max,
                     votes: r.votes,
                     url: r.url.clone(),
-                    provider: "nfo".into(),
+                    provider: provider.into(),
                 })
                 .collect();
-            metadata::replace_ratings(tx, t.id, "nfo", &ratings, now).await?;
+            if !ratings.is_empty() {
+                metadata::replace_ratings(tx, t.id, provider, &ratings, now).await?;
+            }
         }
         metadata::add_locks(tx, t.id, &b.lock).await?;
         Ok(())

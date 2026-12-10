@@ -36,8 +36,9 @@ pub(super) fn router() -> Router<AppState> {
         .route("/sessions", get(sessions))
         .route("/studios", get(empty_result))
         .route("/shows/upcoming", get(empty_result))
-        .route("/items/{id}/themesongs", get(empty_owned_result))
-        .route("/items/{id}/themevideos", get(empty_owned_result))
+        .route("/items/{id}/themesongs", get(theme_songs))
+        .route("/items/{id}/themevideos", get(theme_videos))
+        .route("/items/{id}/thememedia", get(theme_media))
         .route("/livetv/channels", get(empty_result))
         .route("/livetv/programs", get(empty_result).post(empty_result))
         .route("/livetv/programs/recommended", get(empty_result))
@@ -103,8 +104,61 @@ async fn empty_result(_auth: JfUser) -> Json<Value> {
     Json(dto::result(Vec::new(), 0, 0))
 }
 
-async fn empty_owned_result(_auth: JfUser, Path(id): Path<String>) -> Json<Value> {
-    Json(json!({ "Items": [], "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": id }))
+/// A title's theme songs (`theme`) or backdrop videos (`backdrop`) as Jellyfin's theme media.
+async fn themes(state: &AppState, auth: &JfUser, id: &str, kind: &str) -> Result<Value, ApiError> {
+    let item = expect(id, IdKind::Item)?;
+    let detail = state.services.items.get(&auth.actor, ItemId(item)).await?;
+    let audio = kind == "theme";
+    let items: Vec<Value> = detail
+        .extras
+        .iter()
+        .filter(|e| e.kind == kind)
+        .map(|e| {
+            json!({
+                "Id": super::ids::encode(IdKind::Item, e.id.0),
+                "Name": e.title,
+                "ServerId": state.info.server_id,
+                "Type": if audio { "Audio" } else { "Video" },
+                "MediaType": if audio { "Audio" } else { "Video" },
+                "IsFolder": false,
+                "ParentId": id,
+                "RunTimeTicks": e.duration_ms.map(ticks),
+                "ExtraType": if audio { "ThemeSong" } else { "ThemeVideo" },
+            })
+        })
+        .collect();
+    let total = items.len();
+    Ok(json!({ "Items": items, "TotalRecordCount": total, "StartIndex": 0, "OwnerId": id }))
+}
+
+async fn theme_songs(
+    State(state): State<AppState>,
+    auth: JfUser,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(themes(&state, &auth, &id, "theme").await?))
+}
+
+async fn theme_videos(
+    State(state): State<AppState>,
+    auth: JfUser,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(themes(&state, &auth, &id, "backdrop").await?))
+}
+
+async fn theme_media(
+    State(state): State<AppState>,
+    auth: JfUser,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let songs = themes(&state, &auth, &id, "theme").await?;
+    let videos = themes(&state, &auth, &id, "backdrop").await?;
+    Ok(Json(json!({
+        "ThemeSongsResult": songs,
+        "ThemeVideosResult": videos,
+        "SoundtrackSongsResult": { "Items": [], "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": id }
+    })))
 }
 
 async fn live_tv_info(_auth: JfUser) -> Json<Value> {

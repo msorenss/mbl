@@ -927,3 +927,132 @@ async fn episodes_get_guest_stars_and_crew() {
         .unwrap();
     assert_eq!(status.as_deref(), Some("Ended"));
 }
+
+#[tokio::test]
+async fn a_dvd_order_maps_the_files_onto_the_aired_episodes() {
+    let e = env(LibraryKind::Show).await;
+    let show =
+        with_file(&e, item(e.lib, MediaKind::Show, None, "Test Show"), "Test Show/show.keep").await;
+    let mut tx = e.db.write.begin().await.unwrap();
+    let mut season = item(e.lib, MediaKind::Season, Some(show), "Season 1");
+    season.idx = Some(1);
+    let season_id = media::insert_item(&mut tx, &season, now_ms()).await.unwrap();
+    let mut eps = Vec::new();
+    for n in 1..=3 {
+        let mut ep = item(e.lib, MediaKind::Episode, Some(season_id), "Episode");
+        ep.idx = Some(n);
+        eps.push(media::insert_item(&mut tx, &ep, now_ms()).await.unwrap());
+    }
+    tx.commit().await.unwrap();
+    sqlx::query("UPDATE media_items SET tmdb_id = 77 WHERE id = ?")
+        .bind(show)
+        .execute(&e.db.write)
+        .await
+        .unwrap();
+    mbl_db::repo::metadata::set_episode_order(&e.db, show, Some("dvd")).await.unwrap();
+
+    let server = MockServer::start().await;
+    Mock::given(path("/tv/77"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 77, "name": "Test Show", "first_air_date": "2019-02-01"
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77/episode_groups"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "results": [
+            { "id": "5acf93e60e0a26346d0000ce", "name": "DVD Order", "type": 3,
+              "episode_count": 3, "group_count": 1 }
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/episode_group/5acf93e60e0a26346d0000ce"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "groups": [
+            { "name": "Volume 1", "order": 1, "episodes": [
+                { "order": 0, "season_number": 1, "episode_number": 2 },
+                { "order": 1, "season_number": 1, "episode_number": 1 },
+                { "order": 2, "season_number": 2, "episode_number": 1 }
+            ]}
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77/season/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "episodes": [
+            { "episode_number": 1, "name": "Aired first" },
+            { "episode_number": 2, "name": "Pilot" }
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tv/77/season/2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "episodes": [
+            { "episode_number": 1, "name": "Next season" }
+        ]})))
+        .mount(&server)
+        .await;
+
+    let matcher = Matcher::new(e.db.clone(), Some(client(&server).await), EventBus::default());
+    matcher.match_item(show).await.unwrap();
+
+    let mut titles = Vec::new();
+    for id in &eps {
+        titles.push(row(&e.db, *id).await.0);
+    }
+    assert_eq!(titles, ["Pilot", "Aired first", "Next season"]);
+}
+
+#[tokio::test]
+async fn anime_libraries_get_anilist_text_and_score() {
+    let e = env(LibraryKind::Movie).await;
+    let film = with_file(
+        &e,
+        item(e.lib, MediaKind::Movie, None, "Spirited Away"),
+        "Spirited Away (2001)/film.mkv",
+    )
+    .await;
+    sqlx::query("UPDATE media_items SET year = 2001 WHERE id = ?")
+        .bind(film)
+        .execute(&e.db.write)
+        .await
+        .unwrap();
+    LibrariesRepo::new(e.db.clone()).set_anime_metadata(e.lib, true).await.unwrap();
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": { "Page": {
+            "media": [
+                { "id": 1, "title": { "english": "Spirited Away 2" }, "seasonYear": 2001 },
+                { "id": 199, "title": { "romaji": "Sen to Chihiro no Kamikakushi",
+                    "english": "Spirited Away", "native": "千と千尋の神隠し" },
+                  "description": "A girl<br>in a <i>spirit</i> world.", "genres": ["Fantasy"],
+                  "seasonYear": 2001, "averageScore": 86, "popularity": 300000,
+                  "coverImage": { "extraLarge": "https://img.anili.st/cover.jpg" },
+                  "format": "MOVIE" }
+            ]
+        }}})))
+        .mount(&server)
+        .await;
+    mbl_db::repo::settings::SettingsRepo::new(e.db.clone())
+        .set("anilist_base_url", &server.uri())
+        .await
+        .unwrap();
+
+    let matcher = Matcher::new(e.db.clone(), None, EventBus::default());
+    matcher.match_item(film).await.unwrap();
+
+    let (_, summary, _, _, _) = row(&e.db, film).await;
+    assert_eq!(summary.as_deref(), Some("A girl\nin a spirit world."));
+    let anilist: Option<i64> =
+        sqlx::query_scalar("SELECT anilist_id FROM media_items WHERE id = ?")
+            .bind(film)
+            .fetch_one(&e.db.read)
+            .await
+            .unwrap();
+    assert_eq!(anilist, Some(199));
+    let score: (f64, f64) = sqlx::query_as(
+        "SELECT value, max FROM item_ratings WHERE item_id = ? AND source = 'anilist'",
+    )
+    .bind(film)
+    .fetch_one(&e.db.read)
+    .await
+    .unwrap();
+    assert_eq!(score, (86.0, 100.0));
+}

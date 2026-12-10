@@ -125,6 +125,7 @@ async fn playback_info_get(
     state: State<AppState>,
     auth: JfUser,
     net: ClientNetwork,
+    headers: HeaderMap,
     path: Path<String>,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
@@ -142,13 +143,14 @@ async fn playback_info_get(
     if let Some(v) = params.get("mediasourceid") {
         body.insert("MediaSourceId".into(), json!(v));
     }
-    playback_info(state, auth, net, path, Some(Json(Value::Object(body)))).await
+    playback_info(state, auth, net, headers, path, Some(Json(Value::Object(body)))).await
 }
 
 async fn playback_info(
     State(state): State<AppState>,
     auth: JfUser,
     ClientNetwork(net): ClientNetwork,
+    headers: HeaderMap,
     Path(id): Path<String>,
     body: Option<Json<Value>>,
 ) -> Result<Json<Value>, ApiError> {
@@ -176,6 +178,7 @@ async fn playback_info(
             mbl_remote::NetworkClass::Tailnet => mbl_service::PlaybackNetwork::TailnetDirect,
             mbl_remote::NetworkClass::Lan => mbl_service::PlaybackNetwork::Lan,
         }),
+        device: app_device(&headers),
     };
     let direct_allowed = field(&body, "EnableDirectPlay").and_then(Value::as_bool).unwrap_or(true);
     let preview = state.services.playback.preview(&auth.actor, request.clone()).await?;
@@ -517,6 +520,93 @@ fn mbl_session(state: &AppState, auth: &JfUser, r: &Report) -> Option<String> {
     state.services.playback.get_session(&auth.actor, id).map(|_| id.to_owned())
 }
 
+/// A play without an MBL session (the client plays the file itself), kept until it stops so
+/// it can go into the watch history for the statistics page.
+struct DirectPlay {
+    started_at: i64,
+    last_at: i64,
+    played_ms: i64,
+    paused: bool,
+    device: Option<String>,
+    network: &'static str,
+}
+
+static DIRECT_PLAYS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<(i64, i64), DirectPlay>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// `Findroid · Pixel 8` from the app's `MediaBrowser` header.
+pub(super) fn app_device(headers: &HeaderMap) -> Option<String> {
+    let info = super::auth::client_info(headers);
+    let name = match (info.client, info.device) {
+        (Some(c), Some(d)) => format!("{c} · {d}"),
+        (Some(c), None) => c,
+        (None, Some(d)) => d,
+        (None, None) => return None,
+    };
+    Some(name.chars().take(120).collect())
+}
+
+fn network_name(net: mbl_remote::NetworkClass) -> &'static str {
+    match net {
+        mbl_remote::NetworkClass::Wan => "wan",
+        mbl_remote::NetworkClass::Tailnet => "tailnet",
+        mbl_remote::NetworkClass::Lan => "lan",
+    }
+}
+
+/// Counts time since the last report as played unless the app was paused (≤ 30 s a gap).
+fn note_direct_play(auth: &JfUser, r: &Report, device: Option<String>, network: &'static str) {
+    let Some(item) = r.item else { return };
+    let now = mbl_core::time::now_ms();
+    let Ok(mut plays) = DIRECT_PLAYS.lock() else { return };
+    // A play nobody stopped for six hours is dropped.
+    plays.retain(|_, p| now - p.last_at < 6 * 60 * 60 * 1000);
+    let play = plays.entry((auth.actor.user_id.0, item)).or_insert(DirectPlay {
+        started_at: now,
+        last_at: now,
+        played_ms: 0,
+        paused: r.paused,
+        device,
+        network,
+    });
+    if !play.paused {
+        play.played_ms += (now - play.last_at).clamp(0, 30_000);
+    }
+    play.last_at = now;
+    play.paused = r.paused;
+}
+
+/// Writes a finished direct play to the watch history.
+async fn finish_direct_play(state: &AppState, auth: &JfUser, r: &Report) -> Result<(), ApiError> {
+    let Some(item) = r.item else { return Ok(()) };
+    let now = mbl_core::time::now_ms();
+    let play = DIRECT_PLAYS.lock().ok().and_then(|mut p| p.remove(&(auth.actor.user_id.0, item)));
+    let Some(play) = play else { return Ok(()) };
+    let played =
+        play.played_ms + if play.paused { 0 } else { (now - play.last_at).clamp(0, 30_000) };
+    let detail = state.services.items.get(&auth.actor, ItemId(item)).await?;
+    mbl_db::repo::watch::insert_history(
+        &state.db,
+        &mbl_db::repo::watch::NewWatchHistory {
+            user_id: auth.actor.user_id,
+            item_id: ItemId(item),
+            started_at: play.started_at,
+            stopped_at: now,
+            method: "directPlay",
+            client: Some("jellyfin"),
+            network: play.network,
+            device: play.device.as_deref(),
+            position_ms: r.position_ms.and_then(|p| i64::try_from(p).ok()),
+            duration_ms: detail.duration_ms.filter(|d| *d > 0),
+            played_ms: Some(played),
+            reasons: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
 /// Progress without an MBL session (the client plays the file itself).
 async fn record(state: &AppState, auth: &JfUser, r: &Report) -> Result<(), ApiError> {
     let (Some(item), Some(position)) = (r.item, r.position_ms) else {
@@ -537,9 +627,14 @@ async fn record(state: &AppState, auth: &JfUser, r: &Report) -> Result<(), ApiEr
 async fn on_progress(
     state: &AppState,
     auth: &JfUser,
+    headers: &HeaderMap,
+    net: mbl_remote::NetworkClass,
     body: &Value,
 ) -> Result<StatusCode, ApiError> {
     let r = report(body);
+    if mbl_session(state, auth, &r).is_none() {
+        note_direct_play(auth, &r, app_device(headers), network_name(net));
+    }
     match mbl_session(state, auth, &r) {
         Some(session) => {
             let req = PlaybackProgressRequest {
@@ -557,17 +652,21 @@ async fn on_progress(
 async fn playing(
     State(state): State<AppState>,
     auth: JfUser,
+    ClientNetwork(net): ClientNetwork,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
-    on_progress(&state, &auth, &body).await
+    on_progress(&state, &auth, &headers, net, &body).await
 }
 
 async fn progress(
     State(state): State<AppState>,
     auth: JfUser,
+    ClientNetwork(net): ClientNetwork,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
-    on_progress(&state, &auth, &body).await
+    on_progress(&state, &auth, &headers, net, &body).await
 }
 
 async fn ping(_auth: JfUser) -> StatusCode {
@@ -585,7 +684,10 @@ async fn stopped(
             let req = PlaybackStopRequest { position_ms: r.position_ms };
             state.services.playback.stop(&auth.actor, &session, req).await?;
         }
-        None => record(&state, &auth, &r).await?,
+        None => {
+            record(&state, &auth, &r).await?;
+            finish_direct_play(&state, &auth, &r).await?;
+        }
     }
     Ok(StatusCode::NO_CONTENT)
 }

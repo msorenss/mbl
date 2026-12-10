@@ -39,7 +39,6 @@ pub(super) fn router() -> Router<AppState> {
         .route("/users/{uid}/items/{id}/specialfeatures", get(empty_list_for))
         .route("/items/{id}/localtrailers", get(empty_list))
         .route("/users/{uid}/items/{id}/localtrailers", get(empty_list_for))
-        .route("/items/{id}/thememedia", get(theme_media))
         .route("/shows/nextup", get(next_up))
         .route("/shows/{id}/seasons", get(seasons))
         .route("/shows/{id}/episodes", get(episodes))
@@ -397,15 +396,6 @@ async fn empty_list(_auth: JfUser) -> Json<Value> {
 
 async fn empty_list_for(auth: JfUser, Path(_ids): Path<(String, String)>) -> Json<Value> {
     empty_list(auth).await
-}
-
-async fn theme_media(_auth: JfUser) -> Json<Value> {
-    let empty = json!({ "Items": [], "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": "" });
-    Json(json!({
-        "ThemeVideosResult": empty,
-        "ThemeSongsResult": empty,
-        "SoundtrackSongsResult": empty
-    }))
 }
 
 // --- Lists on the home screen ---

@@ -88,6 +88,12 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-10 — 3.0 items 5 and 6: theme songs, episode orders, AniList, statistics
+- The user asked for 3.0 item 5 (AniDB/AniList, alternative episode orders, theme songs) and item 6 (a Tautulli-like statistics page). Plan and status: [docs/plans/metadata-and-statistics-3.0.md](docs/plans/metadata-and-statistics-3.0.md). Same branch `claude/jellyfin-api`; migrations 0040 (statistics columns in `watch_history`) and 0041 (`episode_order`, `anilist_id`).
+- Themes: parser kinds `theme`/`backdrop`, series own extras, `ExtraLink.partId`; web `ThemeMedia.tsx` (buttons, per browser). Episode orders: TMDB episode groups, `mbl-metadata::episode_order`, matcher maps files to aired episodes; `GET/PUT /api/v1/items/{id}/episode-order` (MCP exclusion), web `EpisodeOrderPicker.tsx` in the metadata editor. AniList: `mbl-metadata::anilist`, library setting `animeMetadata`, rating source `anilist`, test URL setting `anilist_base_url`. AniDB not used (registered client, strict bans).
+- Statistics: `repo::stats`, `StatsService`, `GET /api/v1/stats`, MCP `get_statistics` (read; 39/44/93 tools), web `/stats` (`pages/Statistics.tsx`, menu icon `stats`). Device from the User-Agent or the Jellyfin header; `played_ms` from progress gaps (≤ 30 s each); Jellyfin direct plays recorded on Stopped; imports excluded.
+- Tests: `matching.rs` (DVD order, AniList with a fake GraphQL server), `scan.rs` theme/backdrop test, `tests/statistics.rs`, unit tests for orders/AniList/devices, `Statistics.test.ts`. Not tried: real TMDB episode groups, the real AniList, the pages in a browser against real plays.
+
 ### 2026-12-10 — Jellyfin API J3 and J4 (client code)
 - The user: commit J1/J2 (`f1f3e29`), then J3 and J4. Same branch `claude/jellyfin-api`, details in the plan's status section.
 - J3: `jellyfin/music.rs`, `lists.rs`, `socket.rs`; photos through `ImageService::photo_file` (resizes the photo file, in-memory hash cache by path/size/mtime). Id kinds 7 collection, 8 playlist, 9 view (1 collections, 2 playlists). `/socket` is also matched in lower case (`jellyfin_path`).

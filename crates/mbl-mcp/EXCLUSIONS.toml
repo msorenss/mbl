@@ -794,3 +794,7 @@ reason = "A person's own MDBList API key is a human-only credential."
 [[exclusions]]
 path = "/api/v1/users/me/mdblist/sync"
 reason = "Sending runs hourly on its own; the person can start it on the Account page."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/episode-order"
+reason = "Choosing a series' episode order is an admin decision in the metadata editor; it re-matches every episode."

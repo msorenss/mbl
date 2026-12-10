@@ -14,6 +14,10 @@ pub enum ExtraKind {
     Scene,
     Short,
     Other,
+    /// `theme.mp3` or a file in `theme-music/`: played quietly on the title page.
+    Theme,
+    /// A video in `backdrops/`: shown muted behind the title instead of the backdrop picture.
+    Backdrop,
 }
 
 static SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
@@ -34,6 +38,8 @@ fn kind_from_word(word: &str) -> Option<ExtraKind> {
         "scene" | "scenes" => ExtraKind::Scene,
         "short" | "shorts" => ExtraKind::Short,
         "other" | "others" | "extra" | "extras" => ExtraKind::Other,
+        "theme-music" | "theme music" | "themes" => ExtraKind::Theme,
+        "backdrops" => ExtraKind::Backdrop,
         _ => return None,
     })
 }
@@ -49,6 +55,9 @@ pub fn classify_extra(path: &str) -> Option<ExtraKind> {
     if name.eq_ignore_ascii_case("trailer") {
         return Some(ExtraKind::Trailer);
     }
+    if name.eq_ignore_ascii_case("theme") {
+        return Some(ExtraKind::Theme);
+    }
     dirs.last().and_then(|d| kind_from_word(d))
 }
 
@@ -63,6 +72,8 @@ impl ExtraKind {
             Self::Scene => "scene",
             Self::Short => "short",
             Self::Other => "other",
+            Self::Theme => "theme",
+            Self::Backdrop => "backdrop",
         }
     }
 }
@@ -91,8 +102,20 @@ pub fn extra_owner(path: &str) -> Option<ExtraOwner> {
     if name.eq_ignore_ascii_case("trailer") {
         return Some(ExtraOwner { kind: ExtraKind::Trailer, up: 0, movie_stem: None });
     }
+    if name.eq_ignore_ascii_case("theme") {
+        return Some(ExtraOwner { kind: ExtraKind::Theme, up: 0, movie_stem: None });
+    }
     let kind = dirs.last().and_then(|d| kind_from_word(d))?;
     Some(ExtraOwner { kind, up: 1, movie_stem: None })
+}
+
+/// A theme song in a film or series folder (`theme.mp3`, `theme-music/…`), the only audio
+/// files read in film and series libraries.
+pub fn is_theme_audio(path: &str) -> bool {
+    let comps = components(path);
+    let Some((file, dirs)) = comps.split_last() else { return false };
+    stem(file).eq_ignore_ascii_case("theme")
+        || dirs.last().is_some_and(|d| kind_from_word(d) == Some(ExtraKind::Theme))
 }
 
 /// Release samples (`movie-sample.mkv`, `Sample/…`) that should never be imported.
@@ -128,5 +151,20 @@ mod owner_tests {
         );
         assert_eq!(extra_owner("Heat (1995)/Heat (1995).mkv"), None);
         assert_eq!(ExtraKind::Featurette.as_str(), "featurette");
+        assert_eq!(
+            extra_owner("Heat (1995)/theme.mp3"),
+            Some(ExtraOwner { kind: ExtraKind::Theme, up: 0, movie_stem: None })
+        );
+        assert_eq!(
+            extra_owner("Dark/theme-music/Opening.flac"),
+            Some(ExtraOwner { kind: ExtraKind::Theme, up: 1, movie_stem: None })
+        );
+        assert_eq!(
+            extra_owner("Dark/backdrops/loop.mp4"),
+            Some(ExtraOwner { kind: ExtraKind::Backdrop, up: 1, movie_stem: None })
+        );
+        assert!(is_theme_audio("Dark/theme.mp3"));
+        assert!(is_theme_audio("Dark/theme-music/a.ogg"));
+        assert!(!is_theme_audio("Dark/Season 1/song.mp3"));
     }
 }

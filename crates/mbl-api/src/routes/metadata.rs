@@ -6,7 +6,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::ItemId;
 use mbl_service::metadata_edit::{
-    ArtworkCandidates, ChooseArtwork, ItemMetadata, MatchItemRequest, UpdateItemMetadata,
+    ArtworkCandidates, ChooseArtwork, EpisodeOrders, ItemMetadata, MatchItemRequest,
+    SetEpisodeOrder, UpdateItemMetadata,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -19,6 +20,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/items/{id}/metadata", get(get_metadata).patch(update_metadata))
         .route("/api/v1/items/{id}/match", post(match_item))
         .route("/api/v1/items/{id}/artwork", get(artwork_candidates).put(choose_artwork))
+        .route("/api/v1/items/{id}/episode-order", get(episode_orders).put(set_episode_order))
 }
 
 /// Editable metadata fields and which of them are locked.
@@ -93,4 +95,31 @@ pub(crate) async fn choose_artwork(
 ) -> Result<StatusCode, ApiError> {
     state.services.metadata.choose_artwork(&auth.actor, id, body).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A series' episode order and the other orders TMDB has for it (absolute, DVD, …).
+#[utoipa::path(get, path = "/api/v1/items/{id}/episode-order", tag = "metadata",
+    params(("id" = i64, Path)),
+    responses((status = 200, body = EpisodeOrders), (status = 403), (status = 404),
+        (status = 422, description = "Not a series")))]
+pub(crate) async fn episode_orders(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<ItemId>,
+) -> Result<Json<EpisodeOrders>, ApiError> {
+    Ok(Json(state.services.metadata.episode_orders(&auth.actor, id).await?))
+}
+
+/// Choose how a series' files are numbered (`aired`, `absolute`, `dvd` or a TMDB episode group
+/// id); its episodes are matched again.
+#[utoipa::path(put, path = "/api/v1/items/{id}/episode-order", tag = "metadata",
+    params(("id" = i64, Path)), request_body = SetEpisodeOrder,
+    responses((status = 200, body = EpisodeOrders), (status = 403), (status = 404), (status = 422)))]
+pub(crate) async fn set_episode_order(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<ItemId>,
+    Json(body): Json<SetEpisodeOrder>,
+) -> Result<Json<EpisodeOrders>, ApiError> {
+    Ok(Json(state.services.metadata.set_episode_order(&auth.actor, id, &body.order).await?))
 }

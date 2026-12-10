@@ -52,6 +52,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::qr::router())
         .merge(routes::missing::router())
         .merge(routes::maintenance::router())
+        .merge(routes::stats::router())
         .merge(routes::plugin_host::router())
         .merge(routes::speech::router())
         .merge(routes::hailo_models::router())

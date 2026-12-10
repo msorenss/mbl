@@ -28,7 +28,8 @@ export type AppIconName =
   | "language"
   | "chat"
   | "photo"
-  | "dashboard";
+  | "dashboard"
+  | "stats";
 
 export interface AppIconProps {
   name: AppIconName;
@@ -51,6 +52,8 @@ export function AppIcon(props: AppIconProps) {
             <rect x="3" y="15" width="8" height="6" rx="1.5" />
           </>
         );
+      case "stats":
+        return <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />;
       case "logs":
         return (
           <>

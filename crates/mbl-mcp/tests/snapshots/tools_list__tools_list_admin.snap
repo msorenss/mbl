@@ -526,6 +526,35 @@ expression: tools
     }
   },
   {
+    "name": "get_statistics",
+    "description": "Playback statistics for the last N days: totals, plays per day/hour/weekday, most watched titles, most active users (admins), devices, direct play vs transcode with reasons, home vs remote, and recent plays. Non-admins get only their own.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "description": "Days back from now (1-3650, default 30)",
+          "type": "integer"
+        },
+        "user_id": {
+          "description": "One user (admins only; others always get their own)",
+          "type": "integer"
+        },
+        "utc_offset_minutes": {
+          "description": "Offset from UTC for days and hours (default 0)",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Get Statistics",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "mark_watched",
     "description": "Mark a media item (movie, show, season, or episode) as watched. Supports dry_run preview.",
     "inputSchema": {

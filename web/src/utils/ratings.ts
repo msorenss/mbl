@@ -18,6 +18,7 @@ const NAMES: Record<string, string> = {
   tmdb: "TMDB",
   rogerebert: "Roger Ebert",
   myanimelist: "MyAnimeList",
+  anilist: "AniList",
 };
 
 /** The label for a rating source; NFO ratings keep their own name. */
@@ -54,4 +55,5 @@ export const RATING_SOURCES = [
   "metacritic_user",
   "rogerebert",
   "myanimelist",
+  "anilist",
 ] as const;

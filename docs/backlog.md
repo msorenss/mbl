@@ -122,14 +122,8 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
     relies on Tailscale, DuckDNS and port forwarding.
   - Friend accounts that just work across servers, like Plex's; MBL's invitation links
     are good but need a reachable server.
-- **[build] Metadata edge cases:**
-  - Anime sources (AniDB, AniList).
-  - Alternative episode orders (absolute order, DVD order from TVDB).
-  - Theme songs and backdrop videos.
-- **[build] Statistics and administration:** a statistics page like Tautulli (Plex) or
-  Playback Reporting (Jellyfin): per user, most watched, when, which devices, transcode
-  vs direct play. MBL has diagnostic logs and the sessions list, but no real statistics
-  page (not fully verified).
+- **[build] Metadata edge cases:** AniDB as a plugin (AniList, episode orders from TMDB,
+  theme songs and backdrop videos are built: [plan](plans/metadata-and-statistics-3.0.md)).
 
 - **Moved from 2.x** (the user, 2026-12-10: built after the items above):
   - **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,

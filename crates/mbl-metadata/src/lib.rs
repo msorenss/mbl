@@ -3,6 +3,8 @@
 //! The agent chain for movies and shows is Local → TMDB: values from local NFO files win, TMDB
 //! fills the rest. Locked fields are never overwritten.
 
+pub mod anilist;
+pub mod episode_order;
 mod matcher;
 pub mod mdblist;
 pub mod musicbrainz;
@@ -23,8 +25,9 @@ pub use opensubtitles::{
     DownloadedSubtitle, OpenSubtitlesClient, SubtitleCandidate, SubtitleQuery,
 };
 pub use tmdb::{
-    TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbEpisode, TmdbSeason, TmdbSeasonSummary,
-    TmdbShowOverview, TmdbTvHit, TmdbWatchProvider, TmdbWatchProviders,
+    TmdbClient, TmdbCollectionPart, TmdbConfig, TmdbEpisode, TmdbEpisodeGroup, TmdbGroupSeason,
+    TmdbSeason, TmdbSeasonSummary, TmdbShowOverview, TmdbTvHit, TmdbWatchProvider,
+    TmdbWatchProviders,
 };
 pub use worker::{CERTIFICATION_COUNTRY_KEY, MatchHandler, Matcher, RefreshHandler, valid_country};
 
@@ -70,6 +73,8 @@ pub struct MetadataBundle {
     pub original_language: Option<String>,
     /// Fields this agent asks to lock (an NFO with `<lockdata>true</lockdata>`).
     pub lock: Vec<String>,
+    /// AniList's id (NFO `<uniqueid type="anilist">`).
+    pub anilist_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,6 +161,7 @@ impl MetadataBundle {
             status: self.status.or(other.status),
             original_language: self.original_language.or(other.original_language),
             lock: self.lock,
+            anilist_id: self.anilist_id.or(other.anilist_id),
         }
     }
 
