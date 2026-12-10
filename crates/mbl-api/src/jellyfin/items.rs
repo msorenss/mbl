@@ -45,6 +45,7 @@ pub(super) fn router() -> Router<AppState> {
         .route("/shows/{id}/episodes", get(episodes))
         .route("/search/hints", get(search_hints))
         .route("/genres", get(genres))
+        .route("/musicgenres", get(genres))
         .route("/persons", get(persons))
         .route("/persons/{name}", get(person_by_name))
         .route("/userfavoriteitems/{id}", post(favorite).delete(unfavorite))
@@ -61,7 +62,9 @@ fn server_id(state: &AppState) -> &str {
 
 async fn views(State(state): State<AppState>, auth: JfUser) -> Result<Json<Value>, ApiError> {
     let libs = state.services.libraries.list(&auth.actor).await?;
-    let items: Vec<Value> = libs.iter().map(|l| dto::library_view(server_id(&state), l)).collect();
+    let mut items: Vec<Value> =
+        libs.iter().map(|l| dto::library_view(server_id(&state), l)).collect();
+    items.extend(super::lists::views(&state, &auth).await?);
     let total = i64::try_from(items.len()).unwrap_or(0);
     Ok(Json(dto::result(items, total, 0)))
 }
@@ -128,10 +131,14 @@ async fn genre_names(state: &AppState, ids: &[String]) -> Result<Vec<String>, Ap
 }
 
 /// Jellyfin's `GET /Items` query as MBL's.
-async fn query_of(state: &AppState, params: &Params) -> Result<JfQuery, ApiError> {
-    let scope = match params.get("parentid") {
+pub(super) async fn query_of(state: &AppState, params: &Params) -> Result<JfQuery, ApiError> {
+    // Music clients ask for an artist's or album's titles by these instead of ParentId.
+    let music_parent = ["albumids", "artistids", "albumartistids", "contributingartistids"]
+        .iter()
+        .find_map(|k| params.list(k).into_iter().next());
+    let scope = match params.get("parentid").map(str::to_owned).or(music_parent.clone()) {
         None => None,
-        Some(id) => Some(match decode(id) {
+        Some(id) => Some(match decode(&id) {
             Some((IdKind::Library, l)) => Scope::Library(LibraryId(l)),
             Some((IdKind::Item, i)) => Scope::Item(ItemId(i)),
             _ => return Err(Error::NotFound.into()),
@@ -185,7 +192,8 @@ async fn query_of(state: &AppState, params: &Params) -> Result<JfQuery, ApiError
     };
     Ok(JfQuery {
         scope,
-        recursive: params.bool("recursive").unwrap_or(false),
+        recursive: params.bool("recursive").unwrap_or(false)
+            || (params.get("parentid").is_none() && music_parent.is_some()),
         kinds: kinds_in,
         exclude_kinds: exclude,
         ids,
@@ -208,6 +216,24 @@ async fn items(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
+    if let Some(parent) = params.get("parentid")
+        && let Some(page) = super::lists::children(&state, &auth, parent, &params).await?
+    {
+        return Ok(Json(page));
+    }
+    let types: Vec<String> =
+        params.list("includeitemtypes").iter().map(|t| t.to_ascii_lowercase()).collect();
+    if !types.is_empty() && types.iter().all(|t| t == "boxset" || t == "playlist") {
+        let mut all = Vec::new();
+        if types.iter().any(|t| t == "boxset") {
+            all.extend(super::lists::collections(&state, &auth).await?);
+        }
+        if types.iter().any(|t| t == "playlist") {
+            all.extend(super::lists::playlists(&state, &auth).await?);
+        }
+        let total = i64::try_from(all.len()).unwrap_or(0);
+        return Ok(Json(dto::result(all, total, 0)));
+    }
     let q = query_of(&state, &params).await?;
     // No parent, no search and nothing else: the user's root, i.e. the libraries.
     if q.scope.is_none()
@@ -266,6 +292,9 @@ async fn item(
     auth: JfUser,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    if let Some(v) = super::lists::detail(&state, &auth, &id).await? {
+        return Ok(Json(v));
+    }
     match decode(&id) {
         Some((IdKind::Library, l)) => {
             let lib = state.services.libraries.get(&auth.actor, LibraryId(l)).await?;

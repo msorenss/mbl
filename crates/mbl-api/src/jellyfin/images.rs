@@ -67,6 +67,31 @@ async fn serve(
         Some((IdKind::Person, person)) if kind == "primary" => {
             state.services.images.person_photo(&auth.actor, person, width, quality).await?
         }
+        Some((IdKind::Collection, c)) => {
+            let row = state
+                .services
+                .collections
+                .get_collection(&auth.actor, mbl_core::CollectionId(c))
+                .await?
+                .ok_or(Error::NotFound)?;
+            let art = match kind.as_str() {
+                "primary" => row.poster_id,
+                "backdrop" | "thumb" => row.backdrop_id,
+                _ => None,
+            }
+            .ok_or(Error::NotFound)?;
+            state.services.images.get(&auth.actor, art, width, quality).await?
+        }
+        Some((IdKind::Playlist, p)) if kind == "primary" => {
+            // A playlist shows the picture of its first title that has one.
+            let ids =
+                state.services.playlists.get_items(&auth.actor, mbl_core::PlaylistId(p)).await?;
+            let filter = mbl_db::repo::items::ItemFilter::for_user(&auth.actor);
+            let first: Vec<_> = ids.into_iter().take(20).collect();
+            let rows = mbl_db::repo::jellyfin::by_ids(&state.db, &filter, &first).await?;
+            let art = rows.iter().find_map(|r| r.primary_id).ok_or(Error::NotFound)?;
+            state.services.images.get(&auth.actor, ArtworkId(art), width, quality).await?
+        }
         Some((IdKind::Item, item)) => {
             let filter = mbl_db::repo::items::ItemFilter::for_user(&auth.actor);
             let row = mbl_db::repo::jellyfin::by_ids(&state.db, &filter, &[mbl_core::ItemId(item)])
@@ -74,16 +99,31 @@ async fn serve(
                 .into_iter()
                 .next()
                 .ok_or(Error::NotFound)?;
-            let art = match kind.as_str() {
-                "primary" => row.primary_id,
-                "backdrop" => row.backdrop_id,
-                "thumb" => row.thumb_id.or(row.backdrop_id),
-                "logo" => row.logo_id,
-                "banner" => row.banner_id,
-                _ => None,
+            if row.kind == mbl_core::MediaKind::Photo
+                && matches!(kind.as_str(), "primary" | "thumb")
+            {
+                // A photo's picture is the photo itself, made smaller.
+                let detail = state.services.items.get(&auth.actor, mbl_core::ItemId(item)).await?;
+                let part = detail
+                    .versions
+                    .iter()
+                    .flat_map(|v| v.parts.iter())
+                    .find(|p| !p.missing)
+                    .ok_or(Error::NotFound)?;
+                let resolved = state.services.stream.resolve_part(&auth.actor, part.id).await?;
+                state.services.images.photo_file(&resolved.path, width, quality).await?
+            } else {
+                let art = match kind.as_str() {
+                    "primary" => row.primary_id,
+                    "backdrop" => row.backdrop_id,
+                    "thumb" => row.thumb_id.or(row.backdrop_id),
+                    "logo" => row.logo_id,
+                    "banner" => row.banner_id,
+                    _ => None,
+                }
+                .ok_or(Error::NotFound)?;
+                state.services.images.get(&auth.actor, ArtworkId(art), width, quality).await?
             }
-            .ok_or(Error::NotFound)?;
-            state.services.images.get(&auth.actor, ArtworkId(art), width, quality).await?
         }
         _ => return Err(Error::NotFound.into()),
     };

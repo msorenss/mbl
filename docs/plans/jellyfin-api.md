@@ -97,6 +97,33 @@ booleans of `MediaSourceInfo` and `MediaStream`.
   off), images of titles without artwork (404; apps only ask for images listed in
   `ImageTags`).
 
+- **J3 built** (same branch): `music.rs` (`/Artists`, `/Artists/AlbumArtists`,
+  `/Artists/{name}`, `/Audio/{id}/Lyrics` as `LyricDto`, `InstantMix` = the artist's
+  tracks shuffled; `ArtistIds`/`AlbumArtistIds`/`AlbumIds` scope `/Items`), `lists.rs`
+  (collections as `BoxSet`, playlists, virtual views "Collections"/"Playlists" with id
+  kind `View` 9 when the user has any; `/Playlists` create/items/add/remove, where
+  `PlaylistItemId` is the title's id because MBL removes from a playlist by title;
+  `/Collections` changes need an admin), `socket.rs` (`/socket`, also lower-case:
+  `ForceKeepAlive` 60 s, answers `KeepAlive`, closes after 120 s of silence), photos
+  (`Primary` of a photo = the file made smaller via `ImageService::photo_file`, cached by
+  path, size and mtime). Id kinds 7 collection, 8 playlist, 9 view.
+- **J4, client code read** (2026-12-10, the apps themselves not run): Findroid
+  (`JellyfinRepositoryImpl.kt`) always streams `/Videos/{id}/stream?static=true&
+  mediaSourceId=` and only reads `MediaSources` from `PlaybackInfo` (protocol `File`);
+  Streamyfin (`@jellyfin/sdk` calls in about 100 files) and Swiftfin (`Paths.*`). Added
+  for them (`extra.rs`): `/MediaSegments/{id}` (MBL's intro/credits markers and chapter
+  names as `Intro`/`Outro`), `/Items/Suggestions`, `/UserItems/{id}/UserData` (GET/POST),
+  `/Items/{id}/Download`, `/QuickConnect/Authorize`, `/GetUtcTime`, `/Sessions` (empty),
+  `/Users/Configuration`, `/Devices/Options`, `/Localization/Cultures|ParentalRatings|
+  Countries`, `/Library/MediaFolders`, `/Playback/BitrateTest` (≤ 10 MB),
+  `/Videos/{id}/AdditionalParts`, `/Items/{id}/Images`, `/Studios`, `/Shows/Upcoming`,
+  theme songs/videos and every `/LiveTv/*` GET as empty answers (users get
+  `EnableLiveTvAccess: false`). Not added: Jellyfin's admin calls (users, plugins, tasks,
+  backups, metadata editing, deleting items), remote control of other sessions, trickplay
+  tiles (`Trickplay` is not in the item, so apps do not ask), user pictures.
+- **J4, left for the user:** try Findroid, Streamyfin, Swiftfin, Infuse and the Kodi
+  add-on against the Pi and note what breaks.
+
 ## Not planned
 
 Jellyfin's admin API (libraries, users, plugins, scheduled tasks), Live TV, SyncPlay

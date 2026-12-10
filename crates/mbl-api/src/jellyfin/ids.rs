@@ -14,6 +14,11 @@ pub enum IdKind {
     Genre = 5,
     /// A media file (Jellyfin's media source).
     Part = 6,
+    /// An MBL collection (Jellyfin's `BoxSet`).
+    Collection = 7,
+    Playlist = 8,
+    /// A virtual view: 1 = collections, 2 = playlists.
+    View = 9,
 }
 
 const MARK: [u8; 3] = *b"mbl";
@@ -46,6 +51,9 @@ pub fn decode(guid: &str) -> Option<(IdKind, i64)> {
         4 => IdKind::Person,
         5 => IdKind::Genre,
         6 => IdKind::Part,
+        7 => IdKind::Collection,
+        8 => IdKind::Playlist,
+        9 => IdKind::View,
         _ => return None,
     };
     let id = i64::from_be_bytes(bytes[8..].try_into().ok()?);

@@ -103,9 +103,10 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
   third-party clients (Infuse, Swiftfin, Findroid, Kodi's Jellyfin add-on, Streamyfin).
   A layer that speaks Jellyfin's API would give MBL iOS, tvOS and Kodi support without
   apps of its own; probably the largest gain per effort. MBL already speaks OpenSubsonic
-  (music) and DLNA. Plan: [docs/plans/jellyfin-api.md](plans/jellyfin-api.md). J1
-  (sign-in, browsing) and J2 (playback, watch state, favourites) are built; left: J3
-  (music, photos, lists, `/socket`) and J4 (**[try]** the real apps against the Pi).
+  (music) and DLNA. Plan: [docs/plans/jellyfin-api.md](plans/jellyfin-api.md). J1–J3
+  (sign-in, browsing, playback, watch state, favourites, music, photos, collections,
+  playlists, `/socket`) are built and the calls in Findroid's, Streamyfin's and
+  Swiftfin's code are answered; left: **[try]** the real apps against the Pi (J4).
 - **[build] Synced group watching** like Jellyfin's SyncPlay: several people on different
   devices watch the same thing in step (pause, seek and buffering follow the group).
   Today co-watching is the companion chat and movie night; `sync_playback` only pauses or

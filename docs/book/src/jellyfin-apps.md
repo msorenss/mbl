@@ -5,9 +5,9 @@ Infuse, Swiftfin (iPhone, iPad, Apple TV), Findroid and Streamyfin (Android, iPh
 others. They sign in with an MBL account and see the same libraries, age limits and watch
 state as the web app; what you watch in one shows up as resumable in the other.
 
-The Jellyfin-compatible API is still new. Sign-in, browsing, playback, resume points,
-watched marks and favourites work for films and series. Music, photos, collections and
-playlists come later.
+Films, series, music (artists, albums, lyrics, instant mixes), photos, collections and
+playlists are available. Playlists can be made and changed from the app; collections are
+made in MBL's web app (an administrator can also change them from an app).
 
 ## Turning it on
 
@@ -37,9 +37,26 @@ is (subtitles inside the file are shown by the app). Otherwise MBL converts it a
 for the web app and the app plays HLS; subtitles are then offered as WebVTT. Resume
 points, watched marks and favourites are saved to your MBL account.
 
+## Which apps
+
+The Jellyfin-compatible API is new. The table says how far each app has been checked.
+
+| App | Platforms | Checked |
+|---|---|---|
+| Findroid | Android | Its calls answered (read from its source code) |
+| Streamyfin | Android, iPhone | Its calls answered (read from its source code) |
+| Swiftfin | iPhone, iPad, Apple TV | Its viewing calls answered (read from its source code) |
+| Infuse | iPhone, iPad, Apple TV, Mac | Not yet |
+| Jellyfin for Kodi | Kodi | Not yet |
+
+None of them has been tried against a real MBL server yet. If an app does not work,
+the diagnostic log (**Administration → Diagnostic logs**) shows the requests it made.
+
 ## Notes
 
 - The server reports itself as a Jellyfin server (some apps check this), with the
   Jellyfin version MBL's layer was checked against; its name ends in "(MBL)". Administration (libraries, users, plugins) stays in MBL's
   web app; Jellyfin's admin screens in an app do nothing.
 - Jellyfin's web client is not part of MBL.
+- Live TV, remote control of other devices and trick-play thumbnails are not offered
+  through Jellyfin apps; use MBL's web app for them.

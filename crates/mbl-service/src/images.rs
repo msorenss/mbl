@@ -21,11 +21,49 @@ pub struct ImageFile {
 pub struct ImageService {
     db: Db,
     store: ImageStore,
+    /// Photo files already stored as originals: "path|size|mtime" → hash.
+    photos: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
 }
 
 impl ImageService {
     pub fn new(db: Db, store: ImageStore) -> Self {
-        Self { db, store }
+        Self { db, store, photos: Default::default() }
+    }
+
+    /// A resized JPEG of a photo file the caller has already been allowed to read (its
+    /// part resolved with the caller's access). The file is read once per change.
+    pub async fn photo_file(
+        &self,
+        path: &std::path::Path,
+        width: u32,
+        quality: u8,
+    ) -> Result<ImageFile> {
+        let meta = tokio::fs::metadata(path).await.map_err(|_| Error::NotFound)?;
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis());
+        let key = format!("{}|{}|{mtime}", path.display(), meta.len());
+        let known = self.photos.lock().ok().and_then(|m| m.get(&key).cloned());
+        let hash = match known {
+            Some(hash) => hash,
+            None => {
+                let source = format!("file:{}", path.display());
+                let ing = self.store.ingest(&source).await.map_err(|_| Error::NotFound)?;
+                if let Ok(mut m) = self.photos.lock() {
+                    if m.len() > 20_000 {
+                        m.clear();
+                    }
+                    m.insert(key, ing.hash.clone());
+                }
+                ing.hash
+            }
+        };
+        let width = mbl_images::snap_width(width);
+        let quality = quality.clamp(30, 95);
+        let path = self.store.variant(&hash, width, quality).await?;
+        Ok(ImageFile { path, hash, width, quality, blurred: false })
     }
 
     /// A resized JPEG of an artwork, downloading the original on first use.

@@ -9,10 +9,14 @@
 
 mod auth;
 mod dto;
+mod extra;
 pub mod ids;
 mod images;
 mod items;
+mod lists;
+mod music;
 mod playback;
+mod socket;
 mod system;
 
 use std::collections::HashMap;
@@ -55,6 +59,17 @@ const ROOTS: &[&str] = &[
     "playback",
     "movies",
     "trailers",
+    "musicgenres",
+    "playlists",
+    "collections",
+    "songs",
+    "albums",
+    "socket",
+    "mediasegments",
+    "getutctime",
+    "livetv",
+    "livestreams",
+    "devices",
 ];
 
 /// The lower-cased path this layer routes, or `None` when the request is not Jellyfin's.
@@ -67,6 +82,10 @@ pub fn jellyfin_path(path: &str) -> Option<String> {
         return Some(format!("/{rest}"));
     }
     let first = path.trim_start_matches('/').split('/').next().unwrap_or("");
+    // Clients open the WebSocket as `/socket` in lower case; MBL has no such path.
+    if first == "socket" {
+        return Some(lower);
+    }
     let capital = first.chars().next().is_some_and(|c| c.is_ascii_uppercase());
     (capital && ROOTS.contains(&first.to_ascii_lowercase().as_str())).then_some(lower)
 }
@@ -121,6 +140,10 @@ fn router(state: AppState) -> Router {
         .merge(items::router())
         .merge(images::router())
         .merge(playback::router())
+        .merge(lists::router())
+        .merge(music::router())
+        .merge(socket::router())
+        .merge(extra::router())
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::routes::stream::limit_wan,
@@ -215,6 +238,9 @@ mod tests {
         assert_eq!(jellyfin_path("/api/v1/items"), None);
         assert_eq!(jellyfin_path("/Admin/users"), None);
         assert_eq!(jellyfin_path("/"), None);
+        assert_eq!(jellyfin_path("/socket").as_deref(), Some("/socket"));
+        assert_eq!(jellyfin_path("/Playlists/x/Items").as_deref(), Some("/playlists/x/items"));
+        assert_eq!(jellyfin_path("/collections"), None);
     }
 
     #[test]

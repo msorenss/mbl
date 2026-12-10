@@ -283,8 +283,13 @@ fn media_source(
         v["Bitrate"] = json!(bitrate);
     }
     if direct {
+        let root = if detail.kind == MediaKind::Track { "Audio" } else { "Videos" };
         v["DirectStreamUrl"] =
-            json!(format!("/Videos/{item}/stream.{ext}?static=true&MediaSourceId={source}"));
+            json!(format!("/{root}/{item}/stream.{ext}?static=true&MediaSourceId={source}"));
+    }
+    if detail.kind == MediaKind::Track {
+        v["VideoType"] = Value::Null;
+        v["MediaType"] = json!("Audio");
     }
     if let Some(url) = transcoding_url {
         v["TranscodingUrl"] = json!(url);
@@ -384,7 +389,7 @@ async fn part_for(
         .ok_or_else(|| Error::NotFound.into())
 }
 
-async fn direct(
+pub(super) async fn direct(
     state: &AppState,
     auth: &JfUser,
     method: &Method,
