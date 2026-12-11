@@ -69,19 +69,29 @@ jobs:
           path: web/dist
       - name: Install FFmpeg
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           # The same Gyan essentials build the Windows packages ship (packaging/windows/build-msi.ps1).
           # Downloaded directly, with retries: Chocolatey's feed timing out (504) failed whole CI runs.
           $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-essentials.zip'
           $dir = Join-Path $env:RUNNER_TEMP 'ffmpeg'
-          $url = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
-          for ($attempt = 1; $attempt -le 5; $attempt++) {
+          # gyan.dev first, then the same build from Gyan's GitHub releases (gyan.dev has had 503s).
+          for ($attempt = 1; $attempt -le 6; $attempt++) {
             try {
+              if ($attempt % 2 -eq 1) {
+                $url = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+              } else {
+                $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/GyanD/codexffmpeg/releases/latest' -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" }
+                $url = ($release.assets | Where-Object { $_.name -like '*-essentials_build.zip' } | Select-Object -First 1).browser_download_url
+                if (-not $url) { throw "no essentials build in GyanD/codexffmpeg $($release.tag_name)" }
+              }
+              Write-Host "Downloading $url"
               Invoke-WebRequest -Uri $url -OutFile $zip -TimeoutSec 300
               Expand-Archive -Path $zip -DestinationPath $dir -Force
               break
             } catch {
-              if ($attempt -eq 5) { throw "FFmpeg download failed: $_" }
+              if ($attempt -eq 6) { throw "FFmpeg download failed: $_" }
               Write-Host "FFmpeg download attempt $attempt failed: $_; retrying"
               Start-Sleep -Seconds (15 * $attempt)
             }
