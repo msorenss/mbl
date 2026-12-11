@@ -18,6 +18,7 @@
 - [Hardware Acceleration](hardware-acceleration.md)
 - [Setting up a Hailo NPU](hailo-setup.md)
 - [Remote Access & Networking](remote-access.md)
+- [Home Assistant](home-assistant.md)
 - [HTTPS, TLS & Certificates](tls-certificates.md)
 - [Distributed Nodes & Workers](distributed-workers.md)
 - [Live TV, EPG & DVR](live-tv-dvr.md)

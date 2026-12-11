@@ -24,7 +24,9 @@ use mbl_analysis::features::build_spoiler_free_recap;
 use mbl_analysis::loudness::parse_ebur128_output;
 use mbl_analysis::subsync::align_srt_content;
 use mbl_remote::dlna::device_description;
-use mbl_remote::mqtt::{IncomingPlayerCommand, build_player_discovery, parse_incoming_command};
+use mbl_remote::mqtt::{
+    IncomingPlayerCommand, PlayerControls, build_player_device_discovery, parse_incoming_command,
+};
 use mbl_service::players::PlayerInfo;
 use serde_json::json;
 
@@ -575,8 +577,15 @@ fn m7_remote_mqtt_and_dlna_discovery() {
     assert!(xml.contains("urn:schemas-upnp-org:service:ContentDirectory:1"));
 
     // 2. Home Assistant MQTT Discovery payloads
-    let (topic, json) = build_player_discovery("mbl", "living_room_tv", "Living Room TV", "0.6.0");
-    assert_eq!(topic, "homeassistant/media_player/mbl_living_room_tv/config");
+    let (topic, json) = build_player_device_discovery(
+        "mbl",
+        "living_room_tv",
+        "Living Room TV",
+        "tv",
+        PlayerControls::ALL,
+        "0.6.0",
+    );
+    assert_eq!(topic, "homeassistant/device/mbl_living_room_tv/config");
     assert!(json.contains("Living Room TV"));
     assert!(json.contains("mbl/player/living_room_tv/state"));
     assert!(json.contains("mbl/player/living_room_tv/command"));

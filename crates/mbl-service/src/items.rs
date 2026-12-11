@@ -152,6 +152,35 @@ impl ItemService {
         }))
     }
 
+    /// The episode after (`forward`) or before an episode in its show, in season and episode
+    /// order, among the episodes `actor` can see. `None` for the last/first or a non-episode.
+    pub async fn adjacent_episode(
+        &self,
+        actor: &Actor,
+        episode: ItemId,
+        forward: bool,
+    ) -> Result<Option<ItemId>> {
+        let detail = self.get(actor, episode).await?;
+        if detail.kind != MediaKind::Episode {
+            return Ok(None);
+        }
+        let Some(season) = detail.parent_id else {
+            return Ok(None);
+        };
+        let show = self.get(actor, season).await?.parent_id.unwrap_or(season);
+        let episodes =
+            items::episodes_in_order(&self.db, &ItemFilter::for_user(actor), show).await?;
+        let Some(at) = episodes.iter().position(|e| e.id == episode) else {
+            return Ok(None);
+        };
+        let next = if forward {
+            episodes.get(at + 1)
+        } else {
+            at.checked_sub(1).and_then(|i| episodes.get(i))
+        };
+        Ok(next.map(|e| e.id))
+    }
+
     /// Titles in the accessible libraries credited to a person (actor, director…).
     pub async fn by_person(
         &self,
