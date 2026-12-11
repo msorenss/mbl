@@ -88,6 +88,20 @@ When a milestone is complete and the relevant checks are green:
 ## 5. Session and handoff log
 > Agent instruction: add a new section at the top of this log when a task or milestone is completed. Describe what was done, which files/crates changed, any pitfalls solved, and what the next agent should take on next.
 
+### 2026-12-10 — Player failure details in the diagnostic log (bugfix 2.3.1, uncommitted)
+- From the user's log: a Windows HLS playback (item 979, transcode) stopped at 38:17 with the video element's `onError` ("The media could not be played…") while the server had served every segment with 200; the log held no error code, so decode vs. bad segment could not be told apart.
+- `web/src/utils/playbackErrors.ts`: `mediaErrorDetails` (MediaError code/name/message, position, buffered ahead, ready/network state), `hlsErrorDetails` (type, details, fatal, fragment sn/start, HTTP status, source buffer, reason), `cleanErrorText` (URLs and `/api/v1/…` paths removed, ≤ 200 chars), `createHlsErrorThrottle` (each non-fatal kind once per 10 s, fatal always). `Player.tsx` logs hls.js errors under target `hls` and adds the media error and the last hls.js error to the `playback` failure entry. `browserLogs` details now take strings and booleans too.
+- `CompanionReactions` stops polling when the reactions endpoint answers 404/410 (the session ended after a failure or stop).
+- Tests: `playbackErrors.test.ts`, a 404 case in `CompanionReactions.test.tsx`; `just web-check` 462/462, initial JS 108.88 KB gzip. Not seen in a browser: the next real failure will show which it was.
+
+### 2026-12-10 — Bug fixes after 2.3.0 (security audit, QR over HTTPS, QSV)
+- Branch `claude/bugfix-2.3.1`, uncommitted to main. Security audit report `docs/audits/2026-12-10-security-audit.md`; all five findings fixed.
+- `mbl-remote::resolve_client_ip` reads `X-Forwarded-For` only from trusted proxies (loopback or `[server] trusted_proxies`, addresses/CIDRs, set at start via `set_trusted_proxies`) and from the right; REST `RemoteClientIp` and MCP `extract_client_ip` use it too (MCP no longer reads `X-Real-IP`).
+- QR sign-in pointed at localhost over HTTPS: HTTP/2 has no `Host`, so `request_base_url` fell back. A `map_request` layer in `app.rs` (`http_base::host_from_authority`) copies the URI authority into `Host`; `routes::system::reachable_base` swaps a loopback base for the first LAN address (QR, reset email). Test `health.rs::links_use_the_http2_authority_when_there_is_no_host_header`.
+- Pairing codes `W-XXXX-XXXX`/`N-…` (`workers::new_pairing_code`, case-insensitive), consumed with `DELETE … RETURNING`, pair routes limited through `login_limiter` (key `\0pairing`).
+- Hailo bridge in `<temp>/mbl-hailo-<uid>` (0700, owner checked, .so chmod 0700 before load). TMDB key no longer returned (web keeps it when the field is empty). `?force=true` on the update check only for admins (`Option<AuthUser>` via a new `OptionalFromRequestParts`). Self-test skips QSV when adapters were found and none is Intel.
+- Verified: workspace nextest 842/842 (1 skipped), web 462, Clippy, OpenAPI, MCP parity. Not tried: the fixes on the installed server (QR from a phone over HTTPS), a proxy in Docker, the Windows self-test.
+
 ### 2026-12-10 — Release v2.3.0
 - `release: v2.3.0` on `claude/release-2.3` at the user's request, after PR #15 (Jellyfin API J1–J4, theme songs, episode orders, AniList, statistics, lettre 0.11.26) was merged as `630cf19` with green CI. After CI is green and the release PR is merged, the tag `v2.3.0` is pushed on the merge commit; then check the release workflow (16 packages + SHA256SUMS) and the APT repository on Pages.
 

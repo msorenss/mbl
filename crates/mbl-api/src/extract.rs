@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 
-use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, header};
 use mbl_core::Error;
@@ -60,6 +60,18 @@ impl FromRequestParts<AppState> for AuthUser {
     }
 }
 
+/// `Option<AuthUser>`: the signed-in user if any, without refusing anonymous requests.
+impl OptionalFromRequestParts<AppState> for AuthUser {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        Ok(<Self as FromRequestParts<AppState>>::from_request_parts(parts, state).await.ok())
+    }
+}
+
 /// Request network classification (LAN, Tailnet, WAN).
 #[derive(Debug, Clone, Copy)]
 pub struct ClientNetwork(pub mbl_remote::NetworkClass);
@@ -84,7 +96,8 @@ impl FromRequestParts<AppState> for AdminUser {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        let AuthUser(auth) = AuthUser::from_request_parts(parts, state).await?;
+        let AuthUser(auth) =
+            <AuthUser as FromRequestParts<AppState>>::from_request_parts(parts, state).await?;
         auth.actor.require_admin()?;
 
         // M6.12: Admin endpoints LAN/tailnet-only by default
@@ -141,18 +154,11 @@ impl<S: Send + Sync> FromRequestParts<S> for RemoteClientIp {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        let ip = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ci| ci.0.ip().to_string())
-            .or_else(|| {
-                parts
-                    .headers
-                    .get("x-forwarded-for")
-                    .and_then(|v| v.to_str().ok())
-                    .map(|s| s.split(',').next().unwrap_or(s).trim().to_string())
-            })
-            .unwrap_or_else(|| "unknown".to_string());
+        let fwd = parts.headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+        let ip = parts.extensions.get::<ConnectInfo<SocketAddr>>().map_or_else(
+            || "unknown".to_string(),
+            |ci| mbl_remote::resolve_client_ip(ci.0, fwd, &[]).to_string(),
+        );
         Ok(Self(ip))
     }
 }

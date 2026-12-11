@@ -143,12 +143,7 @@ impl RemoteNodeService {
     /// Generate a 6-digit node pairing code valid for 15 minutes.
     pub async fn generate_pairing_code(&self, actor: &Actor) -> Result<String> {
         actor.require_admin()?;
-        let mut rnd_bytes = [0u8; 4];
-        getrandom::fill(&mut rnd_bytes).map_err(|e| {
-            Error::Internal(format!("failed to generate random pairing code: {e}").into())
-        })?;
-        let random_num = u32::from_ne_bytes(rnd_bytes) % 1_000_000;
-        let code = format!("N-{random_num:06}");
+        let code = crate::workers::new_pairing_code("N")?;
         let expires_at = now_ms() + (15 * 60 * 1000);
 
         m8::create_node_pairing_code(&self.db, &code, actor.user_id, expires_at).await?;
@@ -157,7 +152,11 @@ impl RemoteNodeService {
 
     /// Pair a new remote library node using a valid pairing code.
     pub async fn pair_node(&self, req: NodePairRequest) -> Result<NodePairResponse> {
-        let maybe_user = m8::consume_node_pairing_code(&self.db, &req.pairing_code).await?;
+        let maybe_user = m8::consume_node_pairing_code(
+            &self.db,
+            &crate::workers::normalize_pairing_code(&req.pairing_code),
+        )
+        .await?;
         if maybe_user.is_none() {
             return Err(Error::Unauthorized);
         }

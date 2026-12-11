@@ -168,35 +168,84 @@ fn classify_ipv6(ip: Ipv6Addr) -> NetworkClass {
     NetworkClass::Wan
 }
 
-/// Resolve the effective client IP from peer socket address and optional forward headers,
-/// strictly enforcing that proxy headers are ignored unless peer_ip is in `trusted_proxies`.
+/// Proxies whose `X-Forwarded-For` is believed, besides loopback (`[server] trusted_proxies`
+/// in `mbl.toml`): addresses or networks such as `172.18.0.0/16` for a proxy in Docker.
+static TRUSTED_PROXIES: std::sync::RwLock<Vec<(IpAddr, u8)>> = std::sync::RwLock::new(Vec::new());
+
+/// Parse `addr` or `addr/prefix`.
+pub fn parse_proxy_network(text: &str) -> Option<(IpAddr, u8)> {
+    let (addr, prefix) = match text.trim().split_once('/') {
+        Some((a, p)) => (a.trim().parse::<IpAddr>().ok()?, Some(p.trim().parse::<u8>().ok()?)),
+        None => (text.trim().parse::<IpAddr>().ok()?, None),
+    };
+    let max = if addr.is_ipv4() { 32 } else { 128 };
+    let prefix = prefix.unwrap_or(max);
+    (prefix <= max).then_some((unmap(addr), prefix))
+}
+
+/// Set the configured trusted proxies; returns the entries that could not be read.
+pub fn set_trusted_proxies(entries: &[String]) -> Vec<String> {
+    let mut nets = Vec::new();
+    let mut bad = Vec::new();
+    for e in entries {
+        match parse_proxy_network(e) {
+            Some(n) => nets.push(n),
+            None => bad.push(e.clone()),
+        }
+    }
+    *TRUSTED_PROXIES.write().unwrap_or_else(std::sync::PoisonError::into_inner) = nets;
+    bad
+}
+
+fn in_network(ip: IpAddr, (net, prefix): (IpAddr, u8)) -> bool {
+    match (unmap(ip), net) {
+        (IpAddr::V4(a), IpAddr::V4(n)) => {
+            let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
+            u32::from(a) & mask == u32::from(n) & mask
+        }
+        (IpAddr::V6(a), IpAddr::V6(n)) => {
+            let mask = u128::MAX.checked_shl(128 - u32::from(prefix)).unwrap_or(0);
+            u128::from(a) & mask == u128::from(n) & mask
+        }
+        _ => false,
+    }
+}
+
+fn is_trusted_proxy(ip: IpAddr, extra: &[IpAddr]) -> bool {
+    let ip = unmap(ip);
+    ip.is_loopback()
+        || extra.iter().any(|t| unmap(*t) == ip)
+        || TRUSTED_PROXIES
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(|n| in_network(ip, *n))
+}
+
+/// The client's address. `X-Forwarded-For` is read only when the direct peer is a trusted
+/// proxy (loopback, `trusted_proxies`, or `extra`), and then from the right: proxies append
+/// the address they saw, so the rightmost address that is not itself a trusted proxy is the
+/// client. Addresses further left were written by the client and are ignored.
 pub fn resolve_client_ip(
     peer_addr: SocketAddr,
     forwarded_for: Option<&str>,
-    trusted_proxies: &[IpAddr],
+    extra: &[IpAddr],
 ) -> IpAddr {
     let peer_ip = peer_addr.ip();
-
-    // If the direct peer is not in trusted_proxies, ignore any forwarded headers.
-    let is_trusted_proxy = trusted_proxies.contains(&peer_ip) || peer_ip.is_loopback();
-    if !is_trusted_proxy {
+    if !is_trusted_proxy(peer_ip, extra) {
         return peer_ip;
     }
-
     let Some(header) = forwarded_for else {
         return peer_ip;
     };
-
-    // Parse X-Forwarded-For: client, proxy1, proxy2
-    // Take the leftmost IP that parses validly
-    for part in header.split(',') {
-        let clean = part.trim();
-        if let Ok(ip) = clean.parse::<IpAddr>() {
-            return ip;
+    let hops: Vec<IpAddr> =
+        header.split(',').filter_map(|part| part.trim().parse::<IpAddr>().ok()).collect();
+    for ip in hops.iter().rev() {
+        if !is_trusted_proxy(*ip, extra) {
+            return *ip;
         }
     }
-
-    peer_ip
+    hops.first().copied().unwrap_or(peer_ip)
 }
 
 /// Whether a network interface belongs to a container, VM, VPN or similar rather than the
@@ -302,5 +351,22 @@ mod tests {
         // Configured trusted proxy forwarding WAN client
         let ip3 = resolve_client_ip(trusted_proxy, Some("8.8.8.8"), &trusted_list);
         assert_eq!(ip3, "8.8.8.8".parse::<IpAddr>().unwrap());
+
+        // A client behind a local proxy cannot pretend to be on the home network: the proxy
+        // appends the address it saw, and that one counts.
+        let ip4 = resolve_client_ip(loopback_peer, Some("192.168.1.10, 203.0.113.9"), &[]);
+        assert_eq!(ip4, "203.0.113.9".parse::<IpAddr>().unwrap());
+    }
+
+    #[test]
+    fn configured_proxy_networks() {
+        assert_eq!(parse_proxy_network("172.18.0.0/16"), Some(("172.18.0.0".parse().unwrap(), 16)));
+        assert_eq!(parse_proxy_network("10.0.0.2"), Some(("10.0.0.2".parse().unwrap(), 32)));
+        assert_eq!(parse_proxy_network("10.0.0.0/33"), None);
+        assert_eq!(parse_proxy_network("proxy"), None);
+        assert!(in_network("172.18.3.4".parse().unwrap(), ("172.18.0.0".parse().unwrap(), 16)));
+        assert!(!in_network("172.19.0.1".parse().unwrap(), ("172.18.0.0".parse().unwrap(), 16)));
+        assert!(in_network("fd00::5".parse().unwrap(), ("fd00::".parse().unwrap(), 8)));
+        assert!(in_network("1.2.3.4".parse().unwrap(), ("0.0.0.0".parse().unwrap(), 0)));
     }
 }

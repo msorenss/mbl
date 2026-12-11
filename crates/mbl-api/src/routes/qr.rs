@@ -62,6 +62,7 @@ pub(crate) async fn quick_connect_qr(
         &state.info.listen.public_url,
     )
     .unwrap_or_else(|| format!("http://localhost:{}", state.info.listen.port));
+    let base = crate::routes::system::reachable_base(base, state.info.listen.port).await;
     let link = format!("{}/connect?code={code}", base.trim_end_matches('/'));
     Ok(svg_response(mbl_service::qr::svg(&link)?))
 }

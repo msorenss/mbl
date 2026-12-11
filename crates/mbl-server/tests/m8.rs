@@ -31,7 +31,7 @@ async fn m8_worker_pairing_and_lifecycle() {
     assert_eq!(res.status, StatusCode::OK);
     let code = res.body["code"].as_str().unwrap().to_owned();
     assert!(code.starts_with("W-"));
-    assert_eq!(code.len(), 8);
+    assert_eq!(code.len(), 11);
 
     // 2. Submit Worker Pair Request using code
     let pair_res = app

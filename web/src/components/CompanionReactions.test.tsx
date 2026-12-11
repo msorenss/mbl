@@ -403,3 +403,21 @@ it("lets the viewer choose their own intervals and personality", async () => {
   localStorage.removeItem("mbl.companion.frameSecs");
   localStorage.removeItem("mbl.companion.frames");
 });
+
+it("stops asking for reactions once the session is gone", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(client, "PUT").mockResolvedValue({
+    response: new Response(null, { status: 204 }),
+  } as never);
+  const get = vi.spyOn(client, "GET").mockResolvedValue({
+    error: { error: "not found" },
+    response: new Response(null, { status: 404 }),
+  } as never);
+  dispose = render(
+    () =>
+      createComponent(CompanionReactions, { sessionId: "gone", open: false, onClose: () => {} }),
+    document.body,
+  );
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(get).toHaveBeenCalledTimes(1);
+});

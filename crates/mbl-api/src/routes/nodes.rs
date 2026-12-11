@@ -66,12 +66,16 @@ async fn generate_node_pairing_code(
     responses(
         (status = 200, description = "Remote library node paired", body = NodePairResponse),
         (status = 401, description = "Invalid or expired pairing code"),
+        (status = 429, description = "Too many pairing attempts"),
     )
 )]
 async fn pair_node(
     State(state): State<AppState>,
+    extensions: axum::http::Extensions,
     Json(req): Json<NodePairRequest>,
 ) -> Result<Json<NodePairResponse>, ApiError> {
+    // Public route: limit guesses per address and in total, like sign-in.
+    state.login_limiter.check(&crate::extract::client_ip(&extensions), "\0pairing")?;
     let resp = state.services.nodes.pair_node(req).await?;
     Ok(Json(resp))
 }

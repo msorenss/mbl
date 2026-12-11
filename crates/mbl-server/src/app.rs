@@ -36,6 +36,10 @@ pub(crate) async fn build_runtime(
     recent_logs: mbl_api::logs::RecentLogs,
     restart: Option<Arc<tokio::sync::Notify>>,
 ) -> anyhow::Result<Server> {
+    let unreadable = mbl_remote::set_trusted_proxies(&config.server.trusted_proxies);
+    if !unreadable.is_empty() {
+        tracing::warn!(entries = ?unreadable, "ignoring trusted_proxies entries that are not addresses or networks");
+    }
     let mut paths = config.paths();
     let mut transcode_quota = config.transcode.temp_quota_mb.saturating_mul(1024 * 1024);
     if let Some((dir, quota)) = transcode_in_memory(&config) {
@@ -246,7 +250,10 @@ pub(crate) async fn build_runtime(
     let jellyfin = mbl_api::jellyfin::Jellyfin::new(state.clone());
     let router = mbl_api::router(state)
         .merge(mbl_mcp::router(mcp_state))
-        .fallback(move |req: axum::extract::Request| crate::web::fallback(jellyfin.clone(), req));
+        .fallback(move |req: axum::extract::Request| crate::web::fallback(jellyfin.clone(), req))
+        .layer(axum::middleware::map_request(|req: axum::extract::Request| async move {
+            mbl_service::http_base::host_from_authority(req)
+        }));
 
     Ok(Server { config, paths, db, services, events, router, runner, stop })
 }

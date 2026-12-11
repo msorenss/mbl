@@ -73,12 +73,16 @@ async fn generate_worker_pairing_code(
     responses(
         (status = 200, description = "Worker successfully paired", body = WorkerPairResponse),
         (status = 401, description = "Invalid or expired pairing code"),
+        (status = 429, description = "Too many pairing attempts"),
     )
 )]
 async fn pair_worker(
     State(state): State<AppState>,
+    extensions: axum::http::Extensions,
     Json(req): Json<WorkerPairRequest>,
 ) -> Result<Json<WorkerPairResponse>, ApiError> {
+    // Public route: limit guesses per address and in total, like sign-in.
+    state.login_limiter.check(&crate::extract::client_ip(&extensions), "\0pairing")?;
     let resp = state.services.workers.pair_worker(req).await?;
     Ok(Json(resp))
 }

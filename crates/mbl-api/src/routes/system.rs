@@ -173,6 +173,21 @@ fn url_for_ip(ip: &str, port: u16) -> String {
     if ip.contains(':') { format!("http://[{ip}]:{port}") } else { format!("http://{ip}:{port}") }
 }
 
+/// A link base a phone can open: a loopback base (`localhost`, `127.0.0.1`) becomes the
+/// server's first home-network address with the same scheme and port.
+pub(crate) async fn reachable_base(base: String, default_port: u16) -> String {
+    let Some((scheme, port)) = mbl_service::http_base::loopback_base(&base) else {
+        return base;
+    };
+    let scheme = scheme.to_owned();
+    let port = port.unwrap_or(if scheme == "https" { 443 } else { default_port });
+    let lan = tokio::task::spawn_blocking(move || lan_urls(port)).await.unwrap_or_default();
+    match lan.into_iter().next() {
+        Some(url) => url.replacen("http://", &format!("{scheme}://"), 1),
+        None => base,
+    }
+}
+
 fn lan_urls(port: u16) -> Vec<String> {
     let Ok(ifaces) = if_addrs::get_if_addrs() else {
         return Vec::new();
@@ -249,9 +264,8 @@ async fn setup(
 #[serde(rename_all = "camelCase")]
 pub struct SystemSettingsDto {
     pub server_name: String,
+    /// Whether a TMDB key is saved. The key itself is never sent back.
     pub tmdb_configured: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tmdb_api_key: Option<String>,
     pub mqtt_enabled: bool,
     pub mqtt_broker_url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -372,7 +386,6 @@ async fn get_system_settings(
     let server_name = repo.get("server_name").await?.unwrap_or_else(|| "Media Box Lounge".into());
     let saved_key = repo.get("tmdb_api_key").await?;
     let is_configured = saved_key.as_deref().is_some_and(|k| !k.trim().is_empty());
-    let tmdb_api_key = if auth.actor.is_admin { saved_key } else { None };
 
     let mqtt_enabled = repo.get("mqtt_enabled").await?.as_deref() == Some("true");
     let mqtt_broker_url =
@@ -422,7 +435,6 @@ async fn get_system_settings(
     Ok(Json(SystemSettingsDto {
         server_name,
         tmdb_configured: is_configured,
-        tmdb_api_key,
         mqtt_enabled,
         mqtt_broker_url,
         mqtt_username,
@@ -625,7 +637,6 @@ async fn update_system_settings(
     Ok(Json(SystemSettingsDto {
         server_name,
         tmdb_configured: is_configured,
-        tmdb_api_key: saved_key,
         mqtt_enabled,
         mqtt_broker_url,
         mqtt_username,
@@ -947,10 +958,13 @@ fn find_recommended_asset<'a>(
     responses((status = 200, body = UpdateCheckResponse)))]
 pub async fn check_update(
     State(state): State<AppState>,
+    auth: Option<AuthUser>,
     Query(query): Query<UpdateCheckQuery>,
 ) -> Result<Json<UpdateCheckResponse>, ApiError> {
     let current_version = state.info.version.to_string();
-    let force = query.force.unwrap_or(false);
+    // Skipping the cache asks GitHub again; only admins may, so nobody can use up the
+    // unauthenticated GitHub limit and stop the update check from working.
+    let force = query.force.unwrap_or(false) && auth.is_some_and(|AuthUser(a)| a.actor.is_admin);
 
     if !force {
         let cache = UPDATE_CACHE.lock().await;

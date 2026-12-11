@@ -104,7 +104,6 @@ export default function Settings() {
     const res = await client.GET("/api/v1/system/settings");
     if (res.data) {
       setServerName(res.data.serverName || "Media Box Lounge");
-      setApiKey(res.data.tmdbApiKey || "");
       setAutoScanOnChange(res.data.autoScanOnChange ?? true);
       setPeriodicInterval(res.data.periodicScanIntervalMinutes ?? 60);
       setAutoFetchMissingMetadata(res.data.autoFetchMissingMetadata ?? true);
@@ -119,7 +118,8 @@ export default function Settings() {
     throw new Error("Could not load system settings.");
   });
 
-  const handleSave = async (e?: Event) => {
+  // The saved TMDB key is never sent back: an empty field keeps it, Remove key clears it.
+  const handleSave = async (e?: Event, clearTmdbKey = false) => {
     e?.preventDefault();
     setSaving(true);
     setTestResult(null);
@@ -127,7 +127,7 @@ export default function Settings() {
       const res = await client.PATCH("/api/v1/system/settings", {
         body: {
           serverName: serverName().trim() || undefined,
-          tmdbApiKey: apiKey().trim(),
+          tmdbApiKey: clearTmdbKey ? "" : apiKey().trim() || undefined,
           autoScanOnChange: autoScanOnChange(),
           periodicScanIntervalMinutes: Number(periodicInterval()),
           autoFetchMissingMetadata: autoFetchMissingMetadata(),
@@ -141,6 +141,7 @@ export default function Settings() {
         },
       });
       if (res.data) {
+        setApiKey("");
         await refetch();
         showToast({
           title: "Settings saved",
@@ -200,7 +201,7 @@ export default function Settings() {
 
   const handleClearTmdb = async () => {
     setApiKey("");
-    await handleSave();
+    await handleSave(undefined, true);
   };
 
   const version = () => serverInfo()?.version || __MBL_VERSION__;
@@ -434,7 +435,7 @@ export default function Settings() {
             type="button"
             variant="outline"
             size="md"
-            disabled={saving() || testing() || !apiKey().trim()}
+            disabled={saving() || testing() || !(apiKey().trim() || settings()?.tmdbConfigured)}
             onClick={handleTest}
           >
             {testing() ? "Testing…" : "Test connection"}

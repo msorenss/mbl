@@ -126,12 +126,7 @@ impl WorkerService {
     /// Generate a 6-digit pairing code valid for 15 minutes.
     pub async fn generate_pairing_code(&self, actor: &Actor) -> Result<String> {
         actor.require_admin()?;
-        let mut rnd_bytes = [0u8; 4];
-        getrandom::fill(&mut rnd_bytes).map_err(|e| {
-            Error::Internal(format!("failed to generate random pairing code: {e}").into())
-        })?;
-        let random_num = u32::from_ne_bytes(rnd_bytes) % 1_000_000;
-        let code = format!("W-{random_num:06}");
+        let code = new_pairing_code("W")?;
         let expires_at = now_ms() + (15 * 60 * 1000);
 
         m8::create_worker_pairing_code(&self.db, &code, actor.user_id, expires_at).await?;
@@ -140,7 +135,8 @@ impl WorkerService {
 
     /// Pair a new worker using a valid pairing code.
     pub async fn pair_worker(&self, req: WorkerPairRequest) -> Result<WorkerPairResponse> {
-        let maybe_user = m8::consume_worker_pairing_code(&self.db, &req.pairing_code).await?;
+        let code = normalize_pairing_code(&req.pairing_code);
+        let maybe_user = m8::consume_worker_pairing_code(&self.db, &code).await?;
         if maybe_user.is_none() {
             return Err(Error::Unauthorized);
         }
@@ -340,5 +336,41 @@ mod tests {
 
         assert!(parse_mac_address("invalid").is_err());
         assert!(parse_mac_address("00:1A:2B").is_err());
+    }
+}
+
+/// Letters and digits that cannot be mistaken for each other when read aloud or typed.
+const PAIRING_ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/// A one-time pairing code `P-XXXX-XXXX`: 8 characters from 32 (40 bits), so guessing one
+/// within its 15 minutes is out of reach even without the attempt limit on the pair routes.
+pub(crate) fn new_pairing_code(prefix: &str) -> Result<String> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|e| {
+        Error::Internal(format!("failed to generate random pairing code: {e}").into())
+    })?;
+    let chars: String =
+        bytes.iter().map(|b| char::from(PAIRING_ALPHABET[usize::from(b % 32)])).collect();
+    Ok(format!("{prefix}-{}-{}", &chars[..4], &chars[4..]))
+}
+
+/// Codes are case-insensitive and may be typed with spaces around them.
+pub(crate) fn normalize_pairing_code(code: &str) -> String {
+    code.trim().to_ascii_uppercase()
+}
+
+#[cfg(test)]
+mod pairing_code_tests {
+    use super::*;
+
+    #[test]
+    fn codes_are_long_and_readable() {
+        let code = new_pairing_code("W").unwrap();
+        assert_eq!(code.len(), 11, "{code}");
+        assert!(code.starts_with("W-"));
+        assert_eq!(&code[6..7], "-");
+        assert!(code[2..].bytes().all(|b| b == b'-' || PAIRING_ALPHABET.contains(&b)));
+        assert_ne!(code, new_pairing_code("W").unwrap());
+        assert_eq!(normalize_pairing_code(" w-ab2c-d3ef "), "W-AB2C-D3EF");
     }
 }
