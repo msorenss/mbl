@@ -94,6 +94,9 @@ When a milestone is complete and the relevant checks are green:
 - `CompanionReactions` stops polling when the reactions endpoint answers 404/410 (the session ended after a failure or stop).
 - Tests: `playbackErrors.test.ts`, a 404 case in `CompanionReactions.test.tsx`; `just web-check` 462/462, initial JS 108.88 KB gzip. Not seen in a browser: the next real failure will show which it was.
 
+### 2026-12-11 — Release v2.3.1
+- `release: v2.3.1` on `claude/release-2.3.1` at the user's request, after PR #17 (security audit fixes, QR over HTTPS, QSV, FFmpeg download fallback in CI, and `c43689a` playback error logging from another session) was merged as `ffce947` with green CI. `f0659f2` (Home Assistant MQTT devices, unlisted proxies as WAN) was on the bugfix branch but not merged, so it is not in 2.3.1. After the release PR is merged, tag `v2.3.1` on the merge commit; then check the release workflow (16 packages + SHA256SUMS) and the APT repository.
+
 ### 2026-12-10 — Bug fixes after 2.3.0 (security audit, QR over HTTPS, QSV)
 - Branch `claude/bugfix-2.3.1`, uncommitted to main. Security audit report `docs/audits/2026-12-10-security-audit.md`; all five findings fixed.
 - `mbl-remote::resolve_client_ip` reads `X-Forwarded-For` only from trusted proxies (loopback or `[server] trusted_proxies`, addresses/CIDRs, set at start via `set_trusted_proxies`) and from the right; REST `RemoteClientIp` and MCP `extract_client_ip` use it too (MCP no longer reads `X-Real-IP`).
