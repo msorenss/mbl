@@ -4,8 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-11
+
 ### Fixed
 - **QR sign-in pointed at `localhost`** when the page was opened over HTTPS (for example `https://name.duckdns.org:8443`). Browsers use HTTP/2 there, which has no `Host` header, so MBL did not know its own address. It now reads the address from the request, and a link that would still say `localhost` or `127.0.0.1` uses the server's home-network address instead. The same fix applies to password-reset emails, the OAuth details MCP clients read, and MCP clients in a browser over HTTPS (which were refused).
+- **Why playback failed is now in the diagnostic log**: the browser's media error and the last HLS error (type, details, segment, HTTP status), so a decoder problem can be told apart from a bad segment.
+- **The co-watching chat stops asking the server** once its playback session has ended.
 - **The hardware self-test no longer tries Intel Quick Sync (QSV) on a PC without an Intel GPU** (for example an NVIDIA card with the processor's graphics turned off), which only filled the table with failures.
 
 ### Security
