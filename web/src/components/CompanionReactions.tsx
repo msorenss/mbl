@@ -210,8 +210,14 @@ export default function CompanionReactions(props: {
             const result = await client.GET("/api/v1/companion/sessions/{id}/reactions", {
               params: { path: { id: sessionId }, query },
             });
+            if (disposed) return;
+            // The session ended on the server (stopped or failed playback): nothing more will come.
+            if (result.response?.status === 404 || result.response?.status === 410) {
+              stopPolling();
+              return;
+            }
             const feed = result.data;
-            if (!feed || disposed) return;
+            if (!feed) return;
             setCompanions(feed.companions);
             setListening(feed.listening ?? []);
             setAssistant(feed.assistantAvailable === true);
@@ -226,12 +232,15 @@ export default function CompanionReactions(props: {
             setShown((list) => list.filter((r) => now - r.createdAt < VISIBLE_MS));
           }
         };
-        void poll();
-        const timer = setInterval(() => void poll(), 2000);
-        onCleanup(() => {
+        let timer: ReturnType<typeof setInterval> | undefined;
+        const stopPolling = () => {
           disposed = true;
-          clearInterval(timer);
-        });
+          if (timer !== undefined) clearInterval(timer);
+          timer = undefined;
+        };
+        void poll();
+        if (!disposed) timer = setInterval(() => void poll(), 2000);
+        onCleanup(stopPolling);
       },
     ),
   );

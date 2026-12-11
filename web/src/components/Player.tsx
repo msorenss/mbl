@@ -18,7 +18,7 @@ import { findNextEpisode, type Episode as NextEpisode } from "../api/nextEpisode
 import type { components } from "../api/schema";
 import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
-import { browserLogs } from "../utils/browserLogs";
+import { type BrowserLogDetails, browserLogs } from "../utils/browserLogs";
 import { castManager } from "../utils/cast";
 import { castDiagnostics } from "../utils/castDiagnostics";
 import { type CastProfileSelection, SAFE_CAST_PROFILE } from "../utils/castProfile";
@@ -31,6 +31,11 @@ import {
   setMediaSessionInfo,
   setMediaSessionPosition,
 } from "../utils/mediaSession";
+import {
+  createHlsErrorThrottle,
+  hlsErrorDetails,
+  mediaErrorDetails,
+} from "../utils/playbackErrors";
 import {
   countAutoplay,
   resetAutoplay,
@@ -685,9 +690,16 @@ export function Player(props: PlayerProps) {
     }
   };
 
+  // The last hls.js error goes with a failure report, so a decode stop names the fragment it hit.
+  let lastHlsError: BrowserLogDetails | null = null;
   const failLocalPlayback = (message: string, expired = false) => {
     if (disposed || ended() || error()) return;
-    browserLogs.record(expired ? "warn" : "error", "playback", message, { itemId: mediaItemId() });
+    browserLogs.record(expired ? "warn" : "error", "playback", message, {
+      itemId: mediaItemId(),
+      ...(playbackData()?.method ? { method: String(playbackData()?.method) } : {}),
+      ...mediaErrorDetails(videoRef),
+      ...(lastHlsError ?? {}),
+    });
     const seconds = videoRef?.currentTime;
     setFailedPositionMs(
       Math.floor(
@@ -1012,7 +1024,22 @@ export function Player(props: PlayerProps) {
         setLoading(false);
         if (localAutoplay && !castConnecting()) vid.play().catch(() => {});
       });
-      hls.on(Hls.Events.ERROR, (_event, data) => recovery.error(data));
+      lastHlsError = null;
+      const logHlsError = createHlsErrorThrottle();
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (active()) {
+          const details = hlsErrorDetails(data);
+          lastHlsError = details;
+          if (logHlsError(data)) {
+            browserLogs.record(data.fatal ? "error" : "warn", "hls", String(data.details), {
+              itemId: mediaItemId(),
+              ...details,
+              ...mediaErrorDetails(vid),
+            });
+          }
+        }
+        recovery.error(data);
+      });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         if (active()) recovery.progress();
       });

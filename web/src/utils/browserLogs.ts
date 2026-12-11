@@ -1,9 +1,11 @@
+export type BrowserLogDetails = Record<string, string | number | boolean>;
+
 interface BrowserLogEntry {
   timestampMs: number;
   level: "info" | "warn" | "error";
   target: string;
   message: string;
-  details: Record<string, number>;
+  details: BrowserLogDetails;
 }
 
 const entries: BrowserLogEntry[] = [];
