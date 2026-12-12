@@ -158,7 +158,11 @@ export function Login() {
         <form
           hidden={forgot() || otherDevice()}
           onSubmit={handleSubmit}
-          style={{ display: "flex", "flex-direction": "column", gap: "16px" }}
+          style={{
+            display: forgot() || otherDevice() ? "none" : "flex",
+            "flex-direction": "column",
+            gap: "16px",
+          }}
         >
           <div>
             <label
