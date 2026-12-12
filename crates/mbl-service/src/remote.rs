@@ -42,6 +42,29 @@ pub struct BandwidthUsageResponse {
     pub per_stream_fair_share_kbps: u64,
 }
 
+/// Tailscale Funnel for MBL: reachable from the internet at the node's `ts.net` address.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FunnelStatus {
+    /// Tailscale runs on this machine and MBL can talk to it.
+    pub tailscale_running: bool,
+    /// The tailnet lets this machine use HTTPS certificates (`https`).
+    pub https_allowed: bool,
+    /// The tailnet's policy gives this machine the `funnel` attribute.
+    pub funnel_allowed: bool,
+    pub enabled: bool,
+    /// `https://<machine>.<tailnet>.ts.net[:port]` while Funnel is on.
+    pub url: Option<String>,
+    /// Why Funnel cannot be turned on, in words for the administrator.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetFunnelRequest {
+    pub enabled: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct RemoteService {
     db: Db,
@@ -385,6 +408,91 @@ impl RemoteService {
         self.get_status(actor).await
     }
 
+    /// Whether Tailscale Funnel sends internet traffic to MBL (listening on `port`).
+    pub async fn funnel_status(&self, actor: &Actor, port: u16) -> Result<FunnelStatus> {
+        actor.require_admin()?;
+        let mut status = FunnelStatus {
+            tailscale_running: false,
+            https_allowed: false,
+            funnel_allowed: false,
+            enabled: false,
+            url: None,
+            problem: None,
+        };
+        let ts = match self.tailscale.get_status().await {
+            Ok(ts) => ts,
+            Err(_) => {
+                status.problem = Some(
+                    "Tailscale is not running on this machine, or MBL cannot reach it.".into(),
+                );
+                return Ok(status);
+            }
+        };
+        let Some(host) = ts.magic_dns_name.filter(|_| ts.backend_state == "Running") else {
+            status.problem = Some("Tailscale is not signed in on this machine.".into());
+            return Ok(status);
+        };
+        status.tailscale_running = true;
+        let caps = self.tailscale.self_capabilities().await.unwrap_or_default();
+        status.https_allowed = caps.iter().any(|c| c == mbl_remote::funnel::CAP_HTTPS);
+        status.funnel_allowed =
+            caps.iter().any(|c| c == mbl_remote::funnel::CAP_FUNNEL || c == "funnel");
+        let target = mbl_remote::funnel::proxy_target(port);
+        match self.tailscale.serve_config().await {
+            Ok((config, _)) => {
+                if let Some(on) = mbl_remote::funnel::mbl_funnel_port(&config, &host, &target) {
+                    status.enabled = true;
+                    status.url = Some(funnel_url(&host, on));
+                }
+            }
+            Err(error) => status.problem = Some(funnel_problem(&error.to_string())),
+        }
+        if status.problem.is_none() && !status.enabled {
+            if !status.https_allowed {
+                status.problem = Some("HTTPS certificates are off for this tailnet. Turn them on in the Tailscale admin console under DNS → HTTPS certificates.".into());
+            } else if !status.funnel_allowed {
+                status.problem = Some("This machine may not use Funnel. Add the funnel attribute for it in the tailnet's access controls (nodeAttrs).".into());
+            }
+        }
+        Ok(status)
+    }
+
+    /// Turns Tailscale Funnel for MBL on or off, keeping other Serve settings.
+    pub async fn set_funnel(
+        &self,
+        actor: &Actor,
+        port: u16,
+        enabled: bool,
+    ) -> Result<FunnelStatus> {
+        actor.require_admin()?;
+        let ts = self.tailscale.get_status().await.map_err(|_| {
+            mbl_core::Error::Unavailable("Tailscale is not running on this machine.".into())
+        })?;
+        let host =
+            ts.magic_dns_name.filter(|_| ts.backend_state == "Running").ok_or_else(|| {
+                mbl_core::Error::Unavailable("Tailscale is not signed in on this machine.".into())
+            })?;
+        let target = mbl_remote::funnel::proxy_target(port);
+        let (config, etag) = self
+            .tailscale
+            .serve_config()
+            .await
+            .map_err(|e| mbl_core::Error::Unavailable(funnel_problem(&e.to_string())))?;
+        let updated = if enabled {
+            mbl_remote::funnel::with_funnel(config.clone(), &host, &target)?.0
+        } else {
+            mbl_remote::funnel::without_funnel(config.clone(), &host, &target)
+        };
+        if updated != config {
+            self.tailscale
+                .set_serve_config(&updated, etag.as_deref())
+                .await
+                .map_err(|e| mbl_core::Error::Unavailable(funnel_problem(&e.to_string())))?;
+            tracing::info!(enabled, "Tailscale Funnel for MBL changed");
+        }
+        self.funnel_status(actor, port).await
+    }
+
     /// Fetch active bandwidth allocation statistics.
     pub async fn get_bandwidth_usage(&self, actor: &Actor) -> Result<BandwidthUsageResponse> {
         actor.require_admin()?;
@@ -398,5 +506,20 @@ impl RemoteService {
             active_wan_sessions: sessions,
             per_stream_fair_share_kbps: fair_share,
         })
+    }
+}
+
+fn funnel_url(host: &str, port: u16) -> String {
+    if port == 443 { format!("https://{host}") } else { format!("https://{host}:{port}") }
+}
+
+/// Tailscale's answer, in words that say what to do.
+fn funnel_problem(error: &str) -> String {
+    if error.contains("403") || error.to_ascii_lowercase().contains("access denied") {
+        "Tailscale does not let MBL change its settings. On Linux run: sudo tailscale set --operator=mbl (on Windows MBL must run as an administrator).".into()
+    } else if error.contains("funnel") && error.contains("not") {
+        "Tailscale refused Funnel for this machine. Check that the tailnet's access controls give it the funnel attribute.".into()
+    } else {
+        format!("Tailscale refused: {}", error.chars().take(200).collect::<String>())
     }
 }

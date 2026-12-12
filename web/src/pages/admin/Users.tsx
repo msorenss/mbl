@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
+import FriendsAdmin from "../../components/FriendsAdmin";
 import Invites from "../../components/Invites";
 import UserAccountActions from "../../components/UserAccountActions";
 import UserPermissions from "../../components/UserPermissions";
@@ -361,6 +362,7 @@ export function Users() {
         </form>
       </Dialog>
       <Invites />
+      <FriendsAdmin />
     </div>
   );
 }

@@ -44,6 +44,11 @@ it("looks up the device and approves it", async () => {
   );
 });
 
+it("shows no empty error box before anything went wrong", () => {
+  dispose = render(() => createComponent(Connect, {}), document.body);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
 it("rejects a malformed code without calling the server", async () => {
   const post = vi.spyOn(client, "POST");
   dispose = render(() => createComponent(Connect, {}), document.body);

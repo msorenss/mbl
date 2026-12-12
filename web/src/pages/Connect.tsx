@@ -1,5 +1,5 @@
 import { useSearchParams } from "@solidjs/router";
-import { createSignal, Match, Switch } from "solid-js";
+import { createSignal, Match, Show, Switch } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { Button } from "../components/ui";
@@ -160,9 +160,11 @@ export default function Connect() {
             </form>
           </Match>
         </Switch>
-        <p role="alert" style={{ margin: 0, color: "var(--danger, #c0392b)" }}>
-          {error()}
-        </p>
+        <Show when={error()}>
+          <p role="alert" style={{ margin: 0 }}>
+            {error()}
+          </p>
+        </Show>
       </section>
     </div>
   );

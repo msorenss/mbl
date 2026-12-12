@@ -6,6 +6,7 @@ pub mod books;
 pub mod downloads;
 pub mod dvr;
 pub mod email;
+pub mod friends;
 pub mod hw;
 pub mod items;
 pub mod jellyfin;

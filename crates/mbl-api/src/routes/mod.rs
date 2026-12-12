@@ -9,6 +9,7 @@ pub mod dlna;
 pub mod downloads;
 pub mod email;
 pub mod events;
+pub mod friends;
 pub mod hailo_models;
 pub mod hw;
 pub mod images;
