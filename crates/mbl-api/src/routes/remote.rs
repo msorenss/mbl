@@ -4,6 +4,7 @@ use axum::extract::State;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use mbl_remote::ReachabilityReport;
+use mbl_service::remote::{FunnelStatus, SetFunnelRequest};
 use mbl_service::{BandwidthUsageResponse, RemoteStatusResponse, UpdateRemotePolicyRequest};
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -23,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/system/reachability-test", post(test_reachability))
         .route("/api/v1/system/remote-policy", put(update_policy))
         .route("/api/v1/system/bandwidth", get(get_bandwidth))
+        .route("/api/v1/system/funnel", get(get_funnel).put(set_funnel))
 }
 
 /// Fetch remote access, Tailscale, and WAN policy status (admin only).
@@ -67,4 +69,27 @@ pub(crate) async fn get_bandwidth(
     AdminUser(auth): AdminUser,
 ) -> Result<Json<BandwidthUsageResponse>, ApiError> {
     Ok(Json(state.services.remote.get_bandwidth_usage(&auth.actor).await?))
+}
+
+/// Whether Tailscale Funnel makes MBL reachable from the internet (admin only).
+#[utoipa::path(get, path = "/api/v1/system/funnel", tag = "remote",
+    responses((status = 200, body = FunnelStatus), (status = 403)))]
+pub(crate) async fn get_funnel(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<FunnelStatus>, ApiError> {
+    let port = state.info.listen.port;
+    Ok(Json(state.services.remote.funnel_status(&auth.actor, port).await?))
+}
+
+/// Turns Tailscale Funnel for MBL on or off (admin only, from the home network or tailnet).
+#[utoipa::path(put, path = "/api/v1/system/funnel", tag = "remote", request_body = SetFunnelRequest,
+    responses((status = 200, body = FunnelStatus), (status = 403), (status = 409), (status = 503)))]
+pub(crate) async fn set_funnel(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Json(req): Json<SetFunnelRequest>,
+) -> Result<Json<FunnelStatus>, ApiError> {
+    let port = state.info.listen.port;
+    Ok(Json(state.services.remote.set_funnel(&auth.actor, port, req.enabled).await?))
 }

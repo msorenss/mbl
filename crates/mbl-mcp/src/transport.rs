@@ -260,7 +260,12 @@ fn check_guards(
         .get::<ConnectInfo<SocketAddr>>()
         .map_or_else(|| SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), |ConnectInfo(addr)| *addr);
     let fwd = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
-    let net_class = match mbl_remote::classify_request(peer, fwd) {
+    let class = if headers.contains_key("tailscale-funnel-request") {
+        mbl_remote::NetworkClass::Wan
+    } else {
+        mbl_remote::classify_request(peer, fwd)
+    };
+    let net_class = match class {
         mbl_remote::NetworkClass::Lan => NetworkClass::Lan,
         mbl_remote::NetworkClass::Tailnet => NetworkClass::Tailnet,
         mbl_remote::NetworkClass::Wan => NetworkClass::Wan,

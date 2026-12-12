@@ -340,6 +340,10 @@ pub(crate) async fn login_tailscale(
     let peer_ip =
         peer_addr.map(|a| a.ip()).unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
 
+    // A Funnel request comes from the internet, never from a tailnet member.
+    if headers.contains_key("tailscale-funnel-request") {
+        return Err(mbl_core::Error::Unauthorized.into());
+    }
     let header_login = headers.get("tailscale-user-login").and_then(|v| v.to_str().ok());
     let header_name = headers.get("tailscale-user-name").and_then(|v| v.to_str().ok());
 

@@ -55,6 +55,20 @@ pub struct TailscaleWhois {
 #[async_trait::async_trait]
 pub trait TailscaleTransport: Send + Sync {
     async fn request(&self, path_and_query: &str) -> Result<String>;
+
+    /// Any method, with optional `If-Match` and JSON body; returns the body and the `Etag`.
+    async fn send(
+        &self,
+        method: &str,
+        path_and_query: &str,
+        if_match: Option<&str>,
+        body: Option<&str>,
+    ) -> Result<(String, Option<String>)> {
+        if method == "GET" && if_match.is_none() && body.is_none() {
+            return Ok((self.request(path_and_query).await?, None));
+        }
+        Err(Error::Unavailable("this Tailscale connection cannot change settings".into()))
+    }
 }
 
 /// Tailscale LocalAPI client.
@@ -107,6 +121,46 @@ impl TailscaleClient {
         self.transport.request(&format!("/localapi/v0/cert/{domain}?type=pair")).await
     }
 
+    /// Capabilities of this node (`Self.CapMap` keys and `Self.Capabilities`), e.g. whether the
+    /// tailnet lets it use HTTPS certificates and Funnel.
+    pub async fn self_capabilities(&self) -> Result<Vec<String>> {
+        let json_str = self.transport.request("/localapi/v0/status").await?;
+        let v: serde_json::Value = serde_json::from_str(&json_str).map_err(Error::internal)?;
+        let mut caps: Vec<String> = v["Self"]["CapMap"]
+            .as_object()
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default();
+        if let Some(list) = v["Self"]["Capabilities"].as_array() {
+            caps.extend(list.iter().filter_map(|c| c.as_str().map(str::to_string)));
+        }
+        caps.sort();
+        caps.dedup();
+        Ok(caps)
+    }
+
+    /// The Serve/Funnel configuration (`/localapi/v0/serve-config`) and its ETag.
+    pub async fn serve_config(&self) -> Result<(serde_json::Value, Option<String>)> {
+        let (body, etag) =
+            self.transport.send("GET", "/localapi/v0/serve-config", None, None).await?;
+        let value = if body.trim().is_empty() || body.trim() == "null" {
+            serde_json::json!({})
+        } else {
+            serde_json::from_str(&body).map_err(Error::internal)?
+        };
+        Ok((value, etag))
+    }
+
+    /// Replaces the Serve/Funnel configuration; `etag` guards against a change in between.
+    pub async fn set_serve_config(
+        &self,
+        config: &serde_json::Value,
+        etag: Option<&str>,
+    ) -> Result<()> {
+        let body = serde_json::to_string(config).map_err(Error::internal)?;
+        self.transport.send("POST", "/localapi/v0/serve-config", etag, Some(&body)).await?;
+        Ok(())
+    }
+
     /// Look up the identity of a peer IP address (`/localapi/v0/whois?addr=...`).
     pub async fn whois(&self, peer_addr: &str) -> Result<TailscaleWhois> {
         let query = format!("/localapi/v0/whois?addr={peer_addr}");
@@ -125,20 +179,43 @@ const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120)
 /// LocalAPI responses are small; refuse to buffer anything unreasonable.
 const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
-fn local_api_request(path_and_query: &str) -> String {
-    format!(
-        "GET {path_and_query} HTTP/1.1\r\nHost: local-tailscaled.sock\r\nSec-Tailscale: localapi\r\nConnection: close\r\n\r\n"
-    )
+fn local_api_request(
+    method: &str,
+    path_and_query: &str,
+    if_match: Option<&str>,
+    body: Option<&str>,
+) -> String {
+    let mut head = format!(
+        "{method} {path_and_query} HTTP/1.1\r\nHost: local-tailscaled.sock\r\nSec-Tailscale: localapi\r\nConnection: close\r\n"
+    );
+    if let Some(tag) = if_match.filter(|t| !t.contains(['\r', '\n'])) {
+        head.push_str(&format!("If-Match: {tag}\r\n"));
+    }
+    if let Some(body) = body {
+        head.push_str(&format!(
+            "Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ));
+    } else {
+        head.push_str("\r\n");
+    }
+    head
 }
 
-async fn exchange<S>(mut stream: S, path_and_query: &str) -> Result<String>
+async fn exchange<S>(
+    mut stream: S,
+    method: &str,
+    path_and_query: &str,
+    if_match: Option<&str>,
+    body: Option<&str>,
+) -> Result<(String, Option<String>)>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     stream
-        .write_all(local_api_request(path_and_query).as_bytes())
+        .write_all(local_api_request(method, path_and_query, if_match, body).as_bytes())
         .await
         .map_err(|e| Error::Unavailable(format!("Tailscale request failed: {e}")))?;
     let mut response = Vec::new();
@@ -147,7 +224,18 @@ where
         .read_to_end(&mut response)
         .await
         .map_err(|e| Error::Unavailable(format!("Tailscale response failed: {e}")))?;
-    parse_http_response(&response)
+    let etag = header_value(&response, "etag");
+    Ok((parse_http_response(&response)?, etag))
+}
+
+/// A header of a raw HTTP response, if present.
+fn header_value(raw: &[u8], name: &str) -> Option<String> {
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&raw[..split]).ok()?;
+    head.split("\r\n").skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.trim().eq_ignore_ascii_case(name).then(|| value.trim().to_string())
+    })
 }
 
 /// Split a raw HTTP/1.1 response into its body, decoding chunked transfer encoding and turning
@@ -199,6 +287,16 @@ fn dechunk_bytes(mut rest: &[u8]) -> Option<Vec<u8>> {
 #[async_trait::async_trait]
 impl TailscaleTransport for LocalSocketTransport {
     async fn request(&self, path_and_query: &str) -> Result<String> {
+        Ok(self.send("GET", path_and_query, None, None).await?.0)
+    }
+
+    async fn send(
+        &self,
+        method: &str,
+        path_and_query: &str,
+        if_match: Option<&str>,
+        body: Option<&str>,
+    ) -> Result<(String, Option<String>)> {
         #[cfg(unix)]
         {
             if !self.path.exists() {
@@ -212,7 +310,7 @@ impl TailscaleTransport for LocalSocketTransport {
                 let stream = tokio::net::UnixStream::connect(&path).await.map_err(|e| {
                     Error::Unavailable(format!("failed to connect to tailscaled: {e}"))
                 })?;
-                exchange(stream, path_and_query).await
+                exchange(stream, method, path_and_query, if_match, body).await
             };
             tokio::time::timeout(REQUEST_TIMEOUT, exchange)
                 .await
@@ -226,14 +324,17 @@ impl TailscaleTransport for LocalSocketTransport {
             let stream = ClientOptions::new().open(&self.path).map_err(|e| {
                 Error::Unavailable(format!("failed to connect to Tailscale named pipe: {e}"))
             })?;
-            tokio::time::timeout(REQUEST_TIMEOUT, exchange(stream, path_and_query))
-                .await
-                .map_err(|_| Error::Unavailable("Tailscale did not respond in time".into()))?
+            tokio::time::timeout(
+                REQUEST_TIMEOUT,
+                exchange(stream, method, path_and_query, if_match, body),
+            )
+            .await
+            .map_err(|_| Error::Unavailable("Tailscale did not respond in time".into()))?
         }
 
         #[cfg(not(any(unix, windows)))]
         {
-            let _ = path_and_query;
+            let _ = (method, path_and_query, if_match, body);
             Err(Error::Unavailable(
                 "Tailscale LocalAPI transport is unsupported on this platform".into(),
             ))
@@ -329,6 +430,10 @@ fn parse_tailscale_whois(json_str: &str) -> Result<TailscaleWhois> {
 pub struct MockTailscaleTransport {
     pub status_response: RwLock<Option<String>>,
     pub whois_response: RwLock<Option<String>>,
+    /// The Serve configuration `serve-config` answers with (`{}` when unset).
+    pub serve_config: RwLock<Option<String>>,
+    /// Every Serve configuration posted, with the `If-Match` it carried.
+    pub posted_serve_configs: RwLock<Vec<(Option<String>, String)>>,
 }
 
 #[async_trait::async_trait]
@@ -342,6 +447,32 @@ impl TailscaleTransport for MockTailscaleTransport {
             res.clone().ok_or_else(|| Error::NotFound)
         } else {
             Err(Error::NotFound)
+        }
+    }
+
+    async fn send(
+        &self,
+        method: &str,
+        path_and_query: &str,
+        if_match: Option<&str>,
+        body: Option<&str>,
+    ) -> Result<(String, Option<String>)> {
+        match (method, path_and_query) {
+            ("GET", "/localapi/v0/serve-config") => {
+                let config = self.serve_config.read().await.clone().unwrap_or_else(|| "{}".into());
+                Ok((config, Some("\"etag-1\"".into())))
+            }
+            ("POST", "/localapi/v0/serve-config") => {
+                let body = body.unwrap_or_default().to_string();
+                self.posted_serve_configs
+                    .write()
+                    .await
+                    .push((if_match.map(str::to_string), body.clone()));
+                *self.serve_config.write().await = Some(body);
+                Ok((String::new(), None))
+            }
+            ("GET", path) => Ok((self.request(path).await?, None)),
+            _ => Err(Error::NotFound),
         }
     }
 }

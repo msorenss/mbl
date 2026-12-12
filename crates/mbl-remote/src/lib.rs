@@ -3,6 +3,7 @@
 
 pub mod bandwidth;
 pub mod dlna;
+pub mod funnel;
 pub mod identity;
 pub mod mqtt;
 pub mod network;

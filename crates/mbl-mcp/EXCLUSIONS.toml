@@ -902,3 +902,7 @@ reason = "Leaving a friend's server is done on the Account page."
 [[exclusions]]
 path = "/api/v1/friends/servers/{id}/open"
 reason = "Opens a browser sign-in link; not useful to agents."
+
+[[exclusions]]
+path = "/api/v1/system/funnel"
+reason = "Opening the server to the internet through Tailscale Funnel is an administrator's choice in the web app."

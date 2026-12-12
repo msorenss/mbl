@@ -54,6 +54,27 @@ By default, administrative endpoints (`/api/v1/users`, `/api/v1/settings`, `/api
 
 The result says *Reachable from the internet* only when the HTTPS port actually answered on the public address. The same report is available to AI agents through the MCP tool `run_reachability_test`.
 
+## Tailscale Funnel
+
+Funnel makes MBL reachable from the internet at the machine's Tailscale address
+(`https://<machine>.<tailnet>.ts.net`) with a real certificate, without a port forward or a
+public IP. It works behind CGNAT. Traffic goes through Tailscale's relays, which limit bandwidth,
+so it suits friends, phones and [friend accounts](friends.md) better than 4K films.
+
+Turn it on under **Administration → Network → Remote access → Tailscale Funnel**. MBL adds one
+entry to the machine's Tailscale Serve configuration (HTTPS port 443, or 8443/10000 if 443 is
+taken by something else) that sends `/` to MBL, and removes only that entry when you turn it
+off. The card says what is missing when it cannot:
+
+- **HTTPS certificates** must be on for the tailnet (admin console → DNS).
+- The tailnet's access controls must give the machine the `funnel` attribute (`nodeAttrs`).
+- On Linux MBL runs as the user `mbl`, which may not change Tailscale's settings until you run
+  `sudo tailscale set --operator=mbl` once. On Windows the MBL service runs with the needed
+  rights.
+
+Requests through Funnel always count as **WAN**, whatever address they seem to come from: admin
+pages stay closed to them, Tailscale sign-in is refused, and the WAN upload limit applies.
+
 ## Fair WAN Bandwidth Sharing
 
 When external users stream simultaneously over WAN, MBL enforces a strict bandwidth cap (`wan_upload_limit_kbps`) with dynamic fair-share rebalancing. If upload bandwidth is saturated, active transcode streams are downgraded gracefully to prevent buffering for other users.

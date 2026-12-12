@@ -120,8 +120,8 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
     tracks MBL converts (HLS); radio and crossfade in TV mode and on Cast.
 - **[build] Sign-in and remote access:**
   - Sign-in through LDAP and OIDC/SSO (Jellyfin has them through plugins).
-  - A relay: Plex Relay lets friends reach a server behind CGNAT without setup; MBL
-    relies on Tailscale, DuckDNS and port forwarding.
+  - **[try]** Tailscale Funnel from the Network page is built (reaches a server behind CGNAT
+    without a port forward). Left: try against a real tailnet with the funnel attribute.
   - **[try]** Friend accounts across servers are built (friend links, Friends' servers,
     sign-in through the friend's own server). Left: try between two real servers over the
     internet.

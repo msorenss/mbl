@@ -85,6 +85,10 @@ impl FromRequestParts<AppState> for ClientNetwork {
             .get::<ConnectInfo<SocketAddr>>()
             .map(|ci| ci.0)
             .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 0)));
+        // Tailscale Funnel marks requests from the internet; never treat them as home network.
+        if parts.headers.contains_key("tailscale-funnel-request") {
+            return Ok(Self(mbl_remote::NetworkClass::Wan));
+        }
         let fwd_header = parts.headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
         Ok(Self(mbl_remote::classify_request(peer_addr, fwd_header)))
     }

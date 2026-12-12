@@ -984,6 +984,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/friends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Friends from other servers (administrators). */
+        get: operations["list_friends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Another MBL redeems a share invite for one of its users (public; limited like sign-in). */
+        post: operations["accept_friend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A friend's server says the friend left; their account here goes (public). */
+        post: operations["friend_leaves"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The browser trades the one-time code for a session (public). */
+        post: operations["redeem_friend_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Friends' servers this account can open. */
+        get: operations["friend_servers"];
+        put?: never;
+        /** Joins a friend's server with the friend link its administrator sent. */
+        post: operations["add_friend_server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Leaves a friend's server (tells it, then forgets it here). */
+        delete: operations["remove_friend_server"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/servers/{id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A link that opens a friend's server signed in (once, within two minutes). */
+        post: operations["open_friend_server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A friend's server trades its token for a one-time sign-in code (public). */
+        post: operations["friend_sign_in_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Ends a friendship: the friend's account here goes (administrators). */
+        delete: operations["remove_friend"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hubs/home": {
         parameters: {
             query?: never;
@@ -4466,6 +4620,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether Tailscale Funnel makes MBL reachable from the internet (admin only). */
+        get: operations["get_funnel"];
+        /** Turns Tailscale Funnel for MBL on or off (admin only, from the home network or tailnet). */
+        put: operations["set_funnel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health": {
         parameters: {
             query?: never;
@@ -5679,6 +5851,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description What a friend's server sends to redeem an invite here. */
+        AcceptFriendRequest: {
+            /** @description The share invite's code, from the friend link. */
+            code: string;
+            /** @description The friend's name, as shown here. */
+            displayName: string;
+            /** @description The friend's own server, as shown here (for example its address). */
+            serverName: string;
+        };
+        AcceptFriendResponse: {
+            /** @description Kept by the friend's server; trades for sign-in codes. Shown once. */
+            token: string;
+        };
         AcmeRequest: {
             /** @description Required for automatic issuance to accept the certificate authority terms. */
             acceptTerms?: boolean;
@@ -5737,6 +5922,15 @@ export interface components {
             /** @description The plugin's `mbl-plugin.toml` with `kind = "external"`. */
             manifest: string;
             token: string;
+        };
+        AddFriendServerRequest: {
+            /**
+             * @description The friend link the other server's administrator sent
+             *     (`https://their.server/friends/join?code=…`).
+             */
+            link: string;
+            /** @description What to call it here; the server's host name when left out. */
+            name?: string | null;
         };
         AddLinkedServerRequest: {
             name: string;
@@ -6749,6 +6943,56 @@ export interface components {
         ForgotPasswordRequest: {
             /** @description The username or the account's email address. */
             login: string;
+        };
+        /** @description A friend from another server, as administrators here see them. */
+        Friend: {
+            /** Format: int64 */
+            createdAt: number;
+            displayName: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            lastUsedAt?: number | null;
+            serverName: string;
+            /**
+             * Format: int64
+             * @description Their account here; libraries and age limit are changed on the Users page.
+             */
+            userId: number;
+        };
+        /** @description A friend's server this account can open. */
+        FriendServer: {
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            url: string;
+        };
+        FriendSession: {
+            token: string;
+        };
+        FriendSignInCode: {
+            /** @description One-time code for `/friend-sign-in#<code>`, valid for two minutes. */
+            code: string;
+        };
+        /** @description A friend's server presenting its token. */
+        FriendTokenRequest: {
+            token: string;
+        };
+        /** @description Tailscale Funnel for MBL: reachable from the internet at the node's `ts.net` address. */
+        FunnelStatus: {
+            enabled: boolean;
+            /** @description The tailnet's policy gives this machine the `funnel` attribute. */
+            funnelAllowed: boolean;
+            /** @description The tailnet lets this machine use HTTPS certificates (`https`). */
+            httpsAllowed: boolean;
+            /** @description Why Funnel cannot be turned on, in words for the administrator. */
+            problem?: string | null;
+            /** @description Tailscale runs on this machine and MBL can talk to it. */
+            tailscaleRunning: boolean;
+            /** @description `https://<machine>.<tailnet>.ts.net[:port]` while Funnel is on. */
+            url?: string | null;
         };
         GenerateSubtitlesRequest: {
             /** @description The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect. */
@@ -8248,6 +8492,10 @@ export interface components {
             logo?: string | null;
             name: string;
         };
+        OpenFriendServer: {
+            /** @description Opens the friend's server signed in; works once, within two minutes. */
+            url: string;
+        };
         /** @description OpenSubtitles settings as shown to an admin; the key and password are never returned. */
         OpenSubtitlesSettings: {
             hasApiKey: boolean;
@@ -9010,6 +9258,9 @@ export interface components {
         RecordingRuleId: number;
         /** @enum {string} */
         RecordingStatus: "scheduled" | "recording" | "completed" | "partial" | "failed" | "cancelled";
+        RedeemFriendCodeRequest: {
+            code: string;
+        };
         RegisterClientRequest: {
             client_name: string;
             grant_types?: string[] | null;
@@ -9265,6 +9516,9 @@ export interface components {
         /** @description `PUT /api/v1/items/{id}/episode-order`. */
         SetEpisodeOrder: {
             order: string;
+        };
+        SetFunnelRequest: {
+            enabled: boolean;
         };
         SetLinkedTokenRequest: {
             /** @description An API token made on the other server while signed in as yourself (scope `read`). */
@@ -12946,6 +13200,303 @@ export interface operations {
         responses: {
             /** @description Switching to WebSocket */
             101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_friends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Friend"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accept_friend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptFriendRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptFriendResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    friend_leaves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FriendTokenRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redeem_friend_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemFriendCodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendSession"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    friend_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendServer"][];
+                };
+            };
+        };
+    };
+    add_friend_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddFriendServerRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendServer"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_friend_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Friend's server id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    open_friend_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Friend's server id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenFriendServer"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    friend_sign_in_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FriendTokenRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendSignInCode"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_friend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Friend id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21563,6 +22114,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ServerEndpoints"];
                 };
+            };
+        };
+    };
+    get_funnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_funnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFunnelRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

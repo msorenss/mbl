@@ -10,11 +10,11 @@ use utoipa::{Modify, OpenApi};
 use crate::AppState;
 use crate::routes::{
     ai_engines, assistant, auth, books, collections, companion, deletion, downloads, email, events,
-    hailo_models, hw, images, import, intelligence, invites, items, libraries, linked_servers,
-    livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, music, friends, nodes, oauth,
-    online, photos, playback, players, playlists, plugin_host, plugins, push, qr, rating_accounts,
-    ratings, remote, requests, speech, stats, stream, subtitles, syncplay, system, tls, trakt,
-    users, webhooks, workers,
+    friends, hailo_models, hw, images, import, intelligence, invites, items, libraries,
+    linked_servers, livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, music,
+    nodes, oauth, online, photos, playback, players, playlists, plugin_host, plugins, push, qr,
+    rating_accounts, ratings, remote, requests, speech, stats, stream, subtitles, syncplay, system,
+    tls, trakt, users, webhooks, workers,
 };
 
 #[derive(OpenApi)]
@@ -31,7 +31,7 @@ use crate::routes::{
         users::get_permissions, users::update_permissions, users::set_pin, users::verify_pin, users::delete_own_account, users::sync_progress,
         downloads::create, downloads::list, downloads::get_one, downloads::remove, downloads::file,
         invites::create, invites::list, invites::remove, invites::inspect,
-        remote::get_status, remote::test_reachability, remote::update_policy, remote::get_bandwidth,
+        remote::get_status, remote::test_reachability, remote::update_policy, remote::get_bandwidth, remote::get_funnel, remote::set_funnel,
         oauth::oauth_authorization_server_metadata, oauth::oauth_protected_resource_metadata,
         oauth::register_client, oauth::authorize, oauth::token_endpoint, oauth::revoke_token,
         libraries::list, libraries::get_one, libraries::create, libraries::update,
@@ -173,6 +173,7 @@ use crate::routes::{
         mbl_service::BandwidthUsageResponse,
         mbl_auth::totp::TotpSetup,
         mbl_remote::ReachabilityReport,
+        mbl_service::remote::FunnelStatus, mbl_service::remote::SetFunnelRequest,
         mbl_remote::RemoteRecommendation,
         mbl_remote::TailscaleStatus,
         mbl_remote::TailscalePeer,

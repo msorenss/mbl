@@ -2358,6 +2358,290 @@
         }
       }
     },
+    "/api/v1/friends": {
+      "get": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "Friends from other servers (administrators).",
+        "operationId": "list_friends",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Friend"
+                  }
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/friends/accept": {
+      "post": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "Another MBL redeems a share invite for one of its users (public; limited like sign-in).",
+        "operationId": "accept_friend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptFriendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptFriendResponse"
+                }
+              }
+            }
+          },
+          "422": {},
+          "429": {}
+        },
+        "security": []
+      }
+    },
+    "/api/v1/friends/leave": {
+      "post": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "A friend's server says the friend left; their account here goes (public).",
+        "operationId": "friend_leaves",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FriendTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {}
+        },
+        "security": []
+      }
+    },
+    "/api/v1/friends/redeem": {
+      "post": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "The browser trades the one-time code for a session (public).",
+        "operationId": "redeem_friend_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeemFriendCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendSession"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": []
+      }
+    },
+    "/api/v1/friends/servers": {
+      "get": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "Friends' servers this account can open.",
+        "operationId": "friend_servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FriendServer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "Joins a friend's server with the friend link its administrator sent.",
+        "operationId": "add_friend_server",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFriendServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendServer"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        }
+      }
+    },
+    "/api/v1/friends/servers/{id}": {
+      "delete": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "Leaves a friend's server (tells it, then forgets it here).",
+        "operationId": "remove_friend_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Friend's server id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/friends/servers/{id}/open": {
+      "post": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "A link that opens a friend's server signed in (once, within two minutes).",
+        "operationId": "open_friend_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Friend's server id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenFriendServer"
+                }
+              }
+            }
+          },
+          "404": {},
+          "503": {}
+        }
+      }
+    },
+    "/api/v1/friends/sign-in": {
+      "post": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "A friend's server trades its token for a one-time sign-in code (public).",
+        "operationId": "friend_sign_in_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FriendTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendSignInCode"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": []
+      }
+    },
+    "/api/v1/friends/{id}": {
+      "delete": {
+        "tags": [
+          "friends"
+        ],
+        "summary": "Ends a friendship: the friend's account here goes (administrators).",
+        "operationId": "remove_friend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Friend id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      }
+    },
     "/api/v1/hubs/home": {
       "get": {
         "tags": [
@@ -12064,6 +12348,58 @@
         "security": []
       }
     },
+    "/api/v1/system/funnel": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Whether Tailscale Funnel makes MBL reachable from the internet (admin only).",
+        "operationId": "get_funnel",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelStatus"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Turns Tailscale Funnel for MBL on or off (admin only, from the home network or tailnet).",
+        "operationId": "set_funnel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFunnelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "503": {}
+        }
+      }
+    },
     "/api/v1/system/health": {
       "get": {
         "tags": [
@@ -15002,6 +15338,41 @@
   },
   "components": {
     "schemas": {
+      "AcceptFriendRequest": {
+        "type": "object",
+        "description": "What a friend's server sends to redeem an invite here.",
+        "required": [
+          "code",
+          "displayName",
+          "serverName"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The share invite's code, from the friend link."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The friend's name, as shown here."
+          },
+          "serverName": {
+            "type": "string",
+            "description": "The friend's own server, as shown here (for example its address)."
+          }
+        }
+      },
+      "AcceptFriendResponse": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Kept by the friend's server; trades for sign-in codes. Shown once."
+          }
+        }
+      },
       "AcmeRequest": {
         "type": "object",
         "required": [
@@ -15181,6 +15552,25 @@
           },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "AddFriendServerRequest": {
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "type": "string",
+            "description": "The friend link the other server's administrator sent\n(`https://their.server/friends/join?code=…`)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to call it here; the server's host name when left out."
           }
         }
       },
@@ -18561,6 +18951,147 @@
           "login": {
             "type": "string",
             "description": "The username or the account's email address."
+          }
+        }
+      },
+      "Friend": {
+        "type": "object",
+        "description": "A friend from another server, as administrators here see them.",
+        "required": [
+          "id",
+          "userId",
+          "displayName",
+          "serverName",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their account here; libraries and age limit are changed on the Users page."
+          }
+        }
+      },
+      "FriendServer": {
+        "type": "object",
+        "description": "A friend's server this account can open.",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "FriendSession": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "FriendSignInCode": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "One-time code for `/friend-sign-in#<code>`, valid for two minutes."
+          }
+        }
+      },
+      "FriendTokenRequest": {
+        "type": "object",
+        "description": "A friend's server presenting its token.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "FunnelStatus": {
+        "type": "object",
+        "description": "Tailscale Funnel for MBL: reachable from the internet at the node's `ts.net` address.",
+        "required": [
+          "tailscaleRunning",
+          "httpsAllowed",
+          "funnelAllowed",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "funnelAllowed": {
+            "type": "boolean",
+            "description": "The tailnet's policy gives this machine the `funnel` attribute."
+          },
+          "httpsAllowed": {
+            "type": "boolean",
+            "description": "The tailnet lets this machine use HTTPS certificates (`https`)."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Funnel cannot be turned on, in words for the administrator."
+          },
+          "tailscaleRunning": {
+            "type": "boolean",
+            "description": "Tailscale runs on this machine and MBL can talk to it."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`https://<machine>.<tailnet>.ts.net[:port]` while Funnel is on."
           }
         }
       },
@@ -23604,6 +24135,18 @@
           }
         }
       },
+      "OpenFriendServer": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Opens the friend's server signed in; works once, within two minutes."
+          }
+        }
+      },
       "OpenSubtitlesSettings": {
         "type": "object",
         "description": "OpenSubtitles settings as shown to an admin; the key and password are never returned.",
@@ -26256,6 +26799,17 @@
           "cancelled"
         ]
       },
+      "RedeemFriendCodeRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterClientRequest": {
         "type": "object",
         "required": [
@@ -27105,6 +27659,17 @@
         "properties": {
           "order": {
             "type": "string"
+          }
+        }
+      },
+      "SetFunnelRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },

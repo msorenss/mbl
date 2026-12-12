@@ -2,6 +2,7 @@ import CastReceiverSettings from "../../components/CastReceiverSettings";
 import DlnaSettings from "../../components/DlnaSettings";
 import LinkedServersSettings from "../../components/LinkedServersSettings";
 import SettingsSections from "../../components/SettingsSections";
+import TailscaleFunnel from "../../components/TailscaleFunnel";
 import TlsSettings from "../../components/TlsSettings";
 import { useI18n } from "../../i18n";
 import RemoteAccess from "./RemoteAccess";
@@ -20,7 +21,12 @@ export default function Network() {
           label: "Remote access",
           icon: "remote",
           description: "Reaching MBL away from home, Tailscale, bandwidth and a reachability test.",
-          content: () => <RemoteAccess embedded />,
+          content: () => (
+            <>
+              <RemoteAccess embedded />
+              <TailscaleFunnel />
+            </>
+          ),
         },
         {
           id: "https",
