@@ -23,6 +23,8 @@
 - [Live TV, EPG & DVR](live-tv-dvr.md)
 - [WebDrama: internet discovery & source checks](online-discovery.md)
 - [Music, Photos & Media Breadth](media-breadth.md)
+- [Audiobooks, books and comics](books-and-audiobooks.md)
+- [Watch together](watch-together.md)
 - [Chromecast & Remote Playback](chromecast.md)
 - [Linked MBL servers](linked-servers.md)
 - [Jellyfin apps](jellyfin-apps.md)

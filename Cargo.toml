@@ -9,7 +9,7 @@ exclude = ["vendor/sqlx-sqlite"]
 sqlx-sqlite = { path = "vendor/sqlx-sqlite" }
 
 [workspace.package]
-version = "2.3.1"
+version = "2.4.0"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-or-later"
@@ -44,6 +44,7 @@ mbl-tv = { path = "crates/mbl-tv" }
 mbl-remote = { path = "crates/mbl-remote" }
 mbl-agent = { path = "crates/mbl-agent" }
 mbl-plugins = { path = "crates/mbl-plugins" }
+mbl-books = { path = "crates/mbl-books" }
 
 # External crates (approved list: IMPLEMENTATION.md §1.4)
 anyhow = "1.0.104"

@@ -575,7 +575,7 @@ fn mime_for(path: &Path) -> &'static str {
         Some("ts" | "m2ts") => "video/mp2t",
         Some("mp3") => "audio/mpeg",
         Some("flac") => "audio/flac",
-        Some("m4a") => "audio/mp4",
+        Some("m4a" | "m4b") => "audio/mp4",
         Some("ogg" | "oga") => "audio/ogg",
         Some("opus") => "audio/opus",
         Some("wav") => "audio/wav",

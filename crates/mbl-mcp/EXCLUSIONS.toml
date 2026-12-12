@@ -798,3 +798,71 @@ reason = "Sending runs hourly on its own; the person can start it on the Account
 [[exclusions]]
 path = "/api/v1/items/{id}/episode-order"
 reason = "Choosing a series' episode order is an admin decision in the metadata editor; it re-matches every episode."
+
+[[exclusions]]
+path = "/api/v1/syncplay/groups"
+reason = "Watching together is done by people on their own players; an agent does not take part in group playback."
+
+[[exclusions]]
+path = "/api/v1/syncplay/groups/{id}"
+reason = "Watching together is done by people on their own players; an agent does not take part in group playback."
+
+[[exclusions]]
+path = "/api/v1/syncplay/groups/{id}/join"
+reason = "Watching together is done by people on their own players; an agent does not take part in group playback."
+
+[[exclusions]]
+path = "/api/v1/syncplay/groups/{id}/leave"
+reason = "Watching together is done by people on their own players; an agent does not take part in group playback."
+
+[[exclusions]]
+path = "/api/v1/syncplay/groups/{id}/queue"
+reason = "Watching together is done by people on their own players; an agent does not take part in group playback."
+
+[[exclusions]]
+path = "/api/v1/syncplay/groups/{id}/settings"
+reason = "Watching together is done by people on their own players; an agent does not take part in group playback."
+
+[[exclusions]]
+path = "/api/v1/syncplay/groups/{id}/socket"
+reason = "Watching together is done by people on their own players; an agent does not take part in group playback."
+
+[[exclusions]]
+path = "/api/v1/books/reading"
+reason = "Reading books is done by people in the reader; an agent does not turn pages or keep a place in a book."
+
+[[exclusions]]
+path = "/api/v1/books/{id}"
+reason = "Reading books is done by people in the reader; an agent does not turn pages or keep a place in a book."
+
+[[exclusions]]
+path = "/api/v1/books/{id}/pages/{page}"
+reason = "Reading books is done by people in the reader; an agent does not turn pages or keep a place in a book."
+
+[[exclusions]]
+path = "/api/v1/books/{id}/file"
+reason = "Reading books is done by people in the reader; an agent does not turn pages or keep a place in a book."
+
+[[exclusions]]
+path = "/api/v1/books/{id}/resource/{path}"
+reason = "Reading books is done by people in the reader; an agent does not turn pages or keep a place in a book."
+
+[[exclusions]]
+path = "/api/v1/books/{id}/progress"
+reason = "Reading books is done by people in the reader; an agent does not turn pages or keep a place in a book."
+
+[[exclusions]]
+path = "/api/v1/music/radio"
+reason = "Radio and mixes fill a listener's queue in their own player; an agent can already find similar music through browse_items and search_media."
+
+[[exclusions]]
+path = "/api/v1/music/mixes"
+reason = "Radio and mixes fill a listener's queue in their own player; an agent can already find similar music through browse_items and search_media."
+
+[[exclusions]]
+path = "/api/v1/music/mixes/{id}"
+reason = "Radio and mixes fill a listener's queue in their own player; an agent can already find similar music through browse_items and search_media."
+
+[[exclusions]]
+path = "/api/v1/music/analysis"
+reason = "Sonic analysis runs by itself after music scans; the status is shown on the Home page."

@@ -537,6 +537,37 @@ pub async fn episodes_in_order(
     Ok(qb.build_query_as().fetch_all(&db.read).await?)
 }
 
+/// Summaries of `ids` the viewer may see (any order; missing ids left out).
+pub async fn summaries_by_id(
+    db: &Db,
+    filter: &ItemFilter,
+    ids: &[ItemId],
+) -> Result<Vec<ItemSummary>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut qb = summary_query(filter);
+    qb.push(" AND i.id IN (");
+    let mut list = qb.separated(", ");
+    for id in ids.iter().take(500) {
+        list.push_bind(id.0);
+    }
+    qb.push(")");
+    Ok(qb.build_query_as().fetch_all(&db.read).await?)
+}
+
+/// The parts of an audiobook in listening order.
+pub async fn audiobook_parts_in_order(
+    db: &Db,
+    filter: &ItemFilter,
+    book: ItemId,
+) -> Result<Vec<ItemSummary>> {
+    let mut qb = summary_query(filter);
+    qb.push(" AND i.kind = 'track' AND i.parent_id = ").push_bind(book.0);
+    qb.push(" ORDER BY COALESCE(i.parent_idx, 0), COALESCE(i.idx, 0), i.sort_title, i.id");
+    Ok(qb.build_query_as().fetch_all(&db.read).await?)
+}
+
 /// The first unwatched episode of every show the user has watched something of.
 pub async fn up_next(db: &Db, filter: &ItemFilter, limit: u32) -> Result<Vec<ItemSummary>> {
     let mut qb = QueryBuilder::new(
@@ -638,6 +669,15 @@ pub struct ItemDetail {
     pub original_language: Option<String>,
     /// Collections the title is in.
     pub collections: Vec<CollectionLink>,
+    /// Books and audiobooks: who wrote it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<String>,
+    /// Audiobooks: who reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub narrators: Vec<String>,
+    /// Books and audiobooks: the series it belongs to (its number is `index`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
     /// The viewer's own rating, 1–10.
     pub my_rating: Option<i64>,
     pub people: Vec<Credit>,
@@ -811,6 +851,8 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
             .await?;
     let (tags, studios, countries) =
         (tags_of("tag").await?, tags_of("studio").await?, tags_of("country").await?);
+    let (authors, narrators, series) =
+        (tags_of("author").await?, tags_of("narrator").await?, tags_of("series").await?);
     let ratings = super::metadata::ratings(db, id).await?;
     let trailer_url: Option<String> =
         sqlx::query_scalar("SELECT trailer_url FROM media_items WHERE id = ?")
@@ -971,6 +1013,9 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         status,
         original_language,
         collections,
+        authors,
+        narrators,
+        series: series.into_iter().next(),
         my_rating,
         people,
         inherited_artwork: inherited_artwork(db, i.parent_id, &artwork).await?,

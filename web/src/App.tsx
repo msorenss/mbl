@@ -11,6 +11,8 @@ import { ToastProvider } from "./context/ToastContext";
 const Home = lazy(() => import("./pages/Home"));
 const Connect = lazy(() => import("./pages/Connect"));
 const Remote = lazy(() => import("./pages/Remote"));
+const Together = lazy(() => import("./pages/Together"));
+const Reader = lazy(() => import("./pages/Reader"));
 const Matchmaker = lazy(() => import("./pages/Matchmaker"));
 const Discover = lazy(() => import("./pages/Discover"));
 const ItemDetail = lazy(() => import("./pages/ItemDetail"));
@@ -107,6 +109,8 @@ export function App() {
                 <Route path="/account" component={Account} />
                 <Route path="/connect" component={Connect} />
                 <Route path="/remote" component={Remote} />
+                <Route path="/together" component={Together} />
+                <Route path="/read/:id" component={Reader} />
                 <Route path="/matchmaker" component={Matchmaker} />
                 <Route path="/matchmaker/:id" component={Matchmaker} />
                 <Route path="/discover" component={Discover} />

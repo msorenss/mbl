@@ -2,9 +2,11 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { createEffect, createResource, createSignal, For, lazy, Show, Suspense } from "solid-js";
 import client from "../api/client";
 import { getDeviceProfileInput } from "../api/deviceProfile";
+import { radioQueue } from "../api/music";
 import type { components } from "../api/schema";
 import { collectTracks, shuffled } from "../api/tracks";
 import ArrLinkButton from "../components/ArrLinkButton";
+import BookDetail from "../components/BookDetail";
 import DeleteMedia, { size as fileSize } from "../components/DeleteMedia";
 import EpisodeRow, {
   airDate,
@@ -23,6 +25,7 @@ import SubtitleOptions from "../components/SubtitleOptions";
 import ThemeMedia from "../components/ThemeMedia";
 import TitleFacts from "../components/TitleFacts";
 import { Badge, Button, Chip } from "../components/ui";
+import WatchTogetherButton from "../components/WatchTogetherButton";
 import { useAuth } from "../context/AuthContext";
 import { usePlayer } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
@@ -66,6 +69,29 @@ export function ItemDetail() {
       playQueue(shuffle ? shuffled(tracks) : tracks);
     } catch {
       showToast({ title: "Error", message: "Could not load the tracks.", type: "error" });
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+  const startRadio = async () => {
+    const current = item();
+    if (!current) return;
+    setQueueBusy(true);
+    try {
+      const { queue, sonic } = await radioQueue(current.id);
+      if (queue.length === 0) {
+        showToast({ title: "Nothing to play", message: "No tracks were found.", type: "info" });
+        return;
+      }
+      if (!sonic)
+        showToast({
+          title: "Radio",
+          message: "The music is not analysed yet, so the radio plays this artist for now.",
+          type: "info",
+        });
+      playQueue(queue);
+    } catch {
+      showToast({ title: "Error", message: "Could not start the radio.", type: "error" });
     } finally {
       setQueueBusy(false);
     }
@@ -370,1049 +396,1093 @@ export function ItemDetail() {
 
   return (
     <Show
-      when={!loading() && item()}
-      fallback={
-        <div style={{ padding: "60px 0", "text-align": "center", color: "var(--text-muted)" }}>
-          {loadError() || "Loading media details..."}
-        </div>
-      }
+      when={!(item()?.kind === "book" || item()?.kind === "audiobook")}
+      fallback={<BookDetail item={item() as ItemDetailDto} children={children()} />}
     >
-      <div
-        style={{
-          position: "relative",
-          "border-radius": "var(--radius-lg)",
-          overflow: "hidden",
-          background: `radial-gradient(circle at 80% 20%, ${ambientColors().vibrant}33 0%, transparent 60%), radial-gradient(circle at 20% 80%, ${ambientColors().dominant}88 0%, var(--bg-base) 100%)`,
-          padding: "var(--space-6)",
-        }}
+      <Show
+        when={!loading() && item()}
+        fallback={
+          <div style={{ padding: "60px 0", "text-align": "center", color: "var(--text-muted)" }}>
+            {loadError() || "Loading media details..."}
+          </div>
+        }
       >
-        {/* Ambient Blurred Backdrop Top */}
         <div
-          class="mbl-item-detail-backdrop"
           style={{
             position: "relative",
-            width: "100%",
-            height: "360px",
-            "border-radius": "var(--radius-md)",
+            "border-radius": "var(--radius-lg)",
             overflow: "hidden",
-            "margin-bottom": "-120px",
+            background: `radial-gradient(circle at 80% 20%, ${ambientColors().vibrant}33 0%, transparent 60%), radial-gradient(circle at 20% 80%, ${ambientColors().dominant}88 0%, var(--bg-base) 100%)`,
+            padding: "var(--space-6)",
           }}
         >
-          <Show when={backdropVideo()}>
-            {(url) => (
-              <video
-                src={url()}
-                autoplay
-                muted
-                loop
-                playsinline
-                tabIndex={-1}
-                aria-hidden="true"
+          {/* Ambient Blurred Backdrop Top */}
+          <div
+            class="mbl-item-detail-backdrop"
+            style={{
+              position: "relative",
+              width: "100%",
+              height: "360px",
+              "border-radius": "var(--radius-md)",
+              overflow: "hidden",
+              "margin-bottom": "-120px",
+            }}
+          >
+            <Show when={backdropVideo()}>
+              {(url) => (
+                <video
+                  src={url()}
+                  autoplay
+                  muted
+                  loop
+                  playsinline
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    width: "100%",
+                    height: "100%",
+                    "object-fit": "cover",
+                    opacity: 0.55,
+                  }}
+                />
+              )}
+            </Show>
+            <Show when={backdropUrl() && !backdropVideo()}>
+              <img
+                src={backdropUrl() || ""}
+                alt=""
                 style={{
-                  position: "absolute",
-                  inset: 0,
                   width: "100%",
                   height: "100%",
                   "object-fit": "cover",
                   opacity: 0.55,
                 }}
               />
-            )}
-          </Show>
-          <Show when={backdropUrl() && !backdropVideo()}>
-            <img
-              src={backdropUrl() || ""}
-              alt=""
+            </Show>
+            <div
               style={{
-                width: "100%",
-                height: "100%",
-                "object-fit": "cover",
-                opacity: 0.55,
+                position: "absolute",
+                inset: 0,
+                background:
+                  "linear-gradient(to top, var(--bg-base) 5%, rgba(12, 14, 20, 0.4) 100%)",
               }}
             />
-          </Show>
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: "linear-gradient(to top, var(--bg-base) 5%, rgba(12, 14, 20, 0.4) 100%)",
-            }}
-          />
-        </div>
+          </div>
 
-        {/* Details Container */}
-        <div
-          class="mbl-item-detail-layout"
-          style={{
-            position: "relative",
-            display: "flex",
-            gap: "var(--space-8)",
-            padding: "0 var(--space-4)",
-            "z-index": 2,
-            "flex-wrap": "wrap",
-          }}
-        >
-          {/* Left Poster Card & Primary Actions */}
+          {/* Details Container */}
           <div
-            class="mbl-item-detail-poster-col"
+            class="mbl-item-detail-layout"
             style={{
-              width: "240px",
-              "flex-shrink": 0,
+              position: "relative",
               display: "flex",
-              "flex-direction": "column",
-              gap: "var(--space-4)",
+              gap: "var(--space-8)",
+              padding: "0 var(--space-4)",
+              "z-index": 2,
+              "flex-wrap": "wrap",
             }}
           >
-            <Show when={isEpisode() && stillUrl()}>
+            {/* Left Poster Card & Primary Actions */}
+            <div
+              class="mbl-item-detail-poster-col"
+              style={{
+                width: "240px",
+                "flex-shrink": 0,
+                display: "flex",
+                "flex-direction": "column",
+                gap: "var(--space-4)",
+              }}
+            >
+              <Show when={isEpisode() && stillUrl()}>
+                <div
+                  class="mbl-item-detail-still"
+                  style={{
+                    width: "100%",
+                    "aspect-ratio": "16 / 9",
+                    background: "var(--bg-card)",
+                    border: "1px solid var(--border)",
+                    "border-radius": "var(--radius-lg)",
+                    overflow: "hidden",
+                    "box-shadow": "var(--shadow-xl)",
+                  }}
+                >
+                  <img
+                    src={stillUrl() || ""}
+                    alt={item()?.title}
+                    onError={() =>
+                      item()?.artwork.some((a) => a.kind === "thumb") && !stillFailed()
+                        ? setStillFailed(true)
+                        : setFrameFailed(true)
+                    }
+                    style={{ width: "100%", height: "100%", "object-fit": "cover" }}
+                  />
+                </div>
+              </Show>
               <div
-                class="mbl-item-detail-still"
                 style={{
                   width: "100%",
-                  "aspect-ratio": "16 / 9",
+                  "aspect-ratio": "2 / 3",
                   background: "var(--bg-card)",
                   border: "1px solid var(--border)",
                   "border-radius": "var(--radius-lg)",
                   overflow: "hidden",
                   "box-shadow": "var(--shadow-xl)",
+                  display: isEpisode() && stillUrl() ? "none" : undefined,
                 }}
               >
-                <img
-                  src={stillUrl() || ""}
-                  alt={item()?.title}
-                  onError={() =>
-                    item()?.artwork.some((a) => a.kind === "thumb") && !stillFailed()
-                      ? setStillFailed(true)
-                      : setFrameFailed(true)
-                  }
-                  style={{ width: "100%", height: "100%", "object-fit": "cover" }}
-                />
-              </div>
-            </Show>
-            <div
-              style={{
-                width: "100%",
-                "aspect-ratio": "2 / 3",
-                background: "var(--bg-card)",
-                border: "1px solid var(--border)",
-                "border-radius": "var(--radius-lg)",
-                overflow: "hidden",
-                "box-shadow": "var(--shadow-xl)",
-                display: isEpisode() && stillUrl() ? "none" : undefined,
-              }}
-            >
-              <Show
-                when={posterUrl()}
-                fallback={
-                  <div
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      display: "flex",
-                      "align-items": "center",
-                      "justify-content": "center",
-                      "font-size": "36px",
-                    }}
-                  >
-                    🎬
-                  </div>
-                }
-              >
-                <img
-                  src={posterUrl() || ""}
-                  alt={item()?.title}
-                  style={{ width: "100%", height: "100%", "object-fit": "cover" }}
-                />
-              </Show>
-            </div>
-
-            <Show when={(item()?.versions.length ?? 0) > 1}>
-              <div style={{ display: "flex", "flex-direction": "column", gap: "6px" }}>
-                <label
-                  for="media-version"
-                  style={{
-                    "font-size": "var(--font-size-xs)",
-                    "font-weight": "var(--font-weight-semibold)",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  Version
-                </label>
-                <select
-                  id="media-version"
-                  value={selectedVersionId() ?? ""}
-                  style={{ width: "100%" }}
-                  onChange={(e) => {
-                    setSelectedVersionId(
-                      e.currentTarget.value ? Number(e.currentTarget.value) : null,
-                    );
-                    setSelectedAudioIdx(null);
-                    setSelectedSubIdx(null);
-                  }}
-                >
-                  <option value="">Automatic</option>
-                  <For each={item()?.versions}>
-                    {(version) => (
-                      <option value={version.id}>
-                        {version.edition ? `${version.edition} · ` : ""}
-                        {version.width ?? ""}×{version.height ?? ""} {version.videoCodec ?? ""}{" "}
-                        {version.container ?? ""}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </div>
-            </Show>
-            {/* Action Buttons below poster */}
-            <div style={{ display: "flex", "flex-direction": "column", gap: "var(--space-3)" }}>
-              <Button
-                size="lg"
-                variant="primary"
-                disabled={!playable()}
-                onClick={() => handlePlay(resumeAt())}
-              >
-                <span>▶</span>
-                <span>{resumeAt() > 0 ? t("resume") : t("play")}</span>
-                <Show when={isSeries() && nextCode()}>
-                  <span>{nextCode()}</span>
-                </Show>
-              </Button>
-
-              <Show when={clip && !isSeries() && playable()}>
-                <Button
-                  size="md"
-                  variant="secondary"
-                  onClick={() => clip && handlePlay(clip.startMs, false, clip.endMs)}
-                >
-                  <span>✂</span>
-                  <span>
-                    {clip && Number.isFinite(clip.endMs)
-                      ? `Play clip ${clock(clip.startMs)} – ${clock(clip.endMs)}`
-                      : `Play from ${clock(clip?.startMs ?? 0)}`}
-                  </span>
-                </Button>
-              </Show>
-              {resumeAt() > 0 && (
-                <Button size="md" variant="secondary" onClick={() => handlePlay(0)}>
-                  {t("fromBeginning")}
-                </Button>
-              )}
-
-              {/* The Windows app's WebView2 cannot cast. */}
-              <Show when={canCast()}>
-                <Button
-                  size="md"
-                  variant="secondary"
-                  disabled={!playable()}
-                  onClick={() => handlePlay(resumeAt(), true)}
-                >
-                  <span>⎚</span>
-                  <span>Cast to TV</span>
-                </Button>
-              </Show>
-              <For each={trailers()}>
-                {(trailer) => (
-                  <Button
-                    size="md"
-                    variant="secondary"
-                    title={trailer.title}
-                    onClick={() =>
-                      playItem({
-                        itemId: trailer.id,
-                        initialStartMs: 0,
-                        title: trailer.title,
-                        subtitle: item()?.title,
-                      })
-                    }
-                  >
-                    <span>▶</span>
-                    <span>
-                      {trailers().length > 1 ? `Trailer: ${trailer.title}` : t("Trailer")}
-                    </span>
-                  </Button>
-                )}
-              </For>
-              <Show when={!isSeries() && primaryPart()}>
-                <PlayOnDevice itemId={itemId()} startMs={Math.max(0, viewOffsetMs())} />
-              </Show>
-              <Show when={isSeries() && nextEpisode()}>
-                {(next) => <PlayOnDevice itemId={next().episode.id} startMs={next().startMs} />}
-              </Show>
-
-              <Button
-                size="md"
-                variant="outline"
-                onClick={handleToggleWatched}
-                disabled={watchUpdating()}
-              >
-                <span>{isWatched() ? "✓" : "○"}</span>
-                <span>{isWatched() ? "Watched" : "Mark as Watched"}</span>
-              </Button>
-              <Show when={user()?.isAdmin}>
-                <MetadataEditor itemId={itemId()} onSaved={() => void loadData()} />
-              </Show>
-              <Show
-                when={
-                  subtitlesAvailable() && (item()?.kind === "movie" || item()?.kind === "episode")
-                }
-              >
-                <Button size="md" variant="outline" onClick={() => setFindingSubtitles(true)}>
-                  Find subtitles
-                </Button>
-              </Show>
-              <Show
-                when={user()?.isAdmin && (item()?.kind === "movie" || item()?.kind === "episode")}
-              >
-                <Button size="md" variant="outline" onClick={() => setGeneratingSubtitles(true)}>
-                  Make subtitles
-                </Button>
-              </Show>
-              <Show when={generatingSubtitles()}>
-                <Suspense>
-                  <SubtitleGenerate
-                    itemId={itemId()}
-                    title={item()?.title ?? ""}
-                    onClose={() => setGeneratingSubtitles(false)}
-                    onDone={() => void loadData()}
-                  />
-                </Suspense>
-              </Show>
-              <Show when={findingSubtitles()}>
-                <Suspense>
-                  <SubtitleSearch
-                    itemId={itemId()}
-                    title={item()?.title ?? ""}
-                    onClose={() => setFindingSubtitles(false)}
-                    onDownloaded={() => void loadData()}
-                  />
-                </Suspense>
-              </Show>
-              <Show when={user()?.isAdmin && (item()?.kind === "movie" || item()?.kind === "show")}>
-                <ArrLinkButton
-                  size="md"
-                  service={item()?.kind === "show" ? "sonarr" : "radarr"}
-                  target={{ item: itemId() }}
-                />
-              </Show>
-              <Show
-                when={
-                  user()?.isAdmin &&
-                  ["movie", "show", "season", "episode"].includes(item()?.kind ?? "")
-                }
-              >
-                <DeleteMedia
-                  itemId={itemId()}
-                  title={item()?.title ?? ""}
-                  onDeleted={(result, emptied) => {
-                    showToast({
-                      title: t("Deleted"),
-                      message:
-                        result.files === 1
-                          ? `Deleted 1 file (${fileSize(result.bytes)}).`
-                          : `Deleted ${result.files} files (${fileSize(result.bytes)}).`,
-                      type: "success",
-                    });
-                    const parent = item()?.parentId;
-                    navigate(
-                      parent && !emptied ? `/item/${parent}` : `/library/${item()?.libraryId}`,
-                    );
-                  }}
-                />
-              </Show>
-            </div>
-
-            {/* Playback Prediction Chip (M3.7) */}
-            <Show when={preview()}>
-              {(p) => {
-                const method = () => p().method;
-                const badgeVariant = () =>
-                  method() === "directPlay"
-                    ? "direct-play"
-                    : method() === "directStream"
-                      ? "direct-stream"
-                      : "transcode";
-                const badgeLabel = () =>
-                  method() === "directPlay"
-                    ? "Direct Play"
-                    : method() === "directStream"
-                      ? "Direct Stream"
-                      : "⚙ Transcode";
-
-                return (
-                  <div
-                    style={{
-                      padding: "var(--space-3)",
-                      background: "var(--bg-surface)",
-                      border: "1px solid var(--border)",
-                      "border-radius": "var(--radius-md)",
-                    }}
-                  >
+                <Show
+                  when={posterUrl()}
+                  fallback={
                     <div
                       style={{
+                        width: "100%",
+                        height: "100%",
                         display: "flex",
                         "align-items": "center",
-                        "justify-content": "space-between",
-                        "margin-bottom": "4px",
+                        "justify-content": "center",
+                        "font-size": "36px",
                       }}
                     >
-                      <span
-                        style={{
-                          "font-size": "11px",
-                          color: "var(--text-muted)",
-                          "text-transform": "uppercase",
-                          "font-weight": "bold",
-                        }}
-                      >
-                        Playback engine
-                      </span>
-                      <Badge variant={badgeVariant()}>{badgeLabel()}</Badge>
+                      🎬
                     </div>
-                    <Show when={p().reasons.length > 0}>
-                      <div
-                        style={{
-                          "font-size": "11px",
-                          color: "var(--text-secondary)",
-                          "margin-top": "4px",
-                        }}
-                      >
-                        {p().reasons[0]}
-                      </div>
-                    </Show>
-                  </div>
-                );
-              }}
-            </Show>
-          </div>
-
-          {/* Right Info Details */}
-          <div
-            class="mbl-item-detail-info-col"
-            style={{ flex: 1, "min-width": "280px", "margin-top": "var(--space-6)" }}
-          >
-            <button
-              type="button"
-              onClick={() => navigate(`/library/${item()?.libraryId}`)}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "var(--text-secondary)",
-                "font-size": "var(--font-size-sm)",
-                cursor: "pointer",
-                padding: 0,
-                "margin-bottom": "var(--space-2)",
-              }}
-            >
-              &larr; Back to Library
-            </button>
-
-            <h1
-              style={{
-                margin: "0 0 8px",
-                "font-size": "clamp(26px, 4vw, 38px)",
-                "font-weight": "800",
-              }}
-            >
-              <Show when={logoUrl()} fallback={item()?.title}>
-                {(url) => (
+                  }
+                >
                   <img
-                    src={url()}
-                    alt={item()?.title ?? ""}
-                    onError={() => setLogoFailed(true)}
-                    style={{
-                      display: "block",
-                      "max-height": "clamp(64px, 12vw, 120px)",
-                      "max-width": "min(420px, 80%)",
-                      "object-fit": "contain",
-                      "object-position": "left center",
-                    }}
+                    src={posterUrl() || ""}
+                    alt={item()?.title}
+                    style={{ width: "100%", height: "100%", "object-fit": "cover" }}
                   />
-                )}
-              </Show>
-            </h1>
-            <Show
-              when={item()?.versions?.length === 1 ? item()?.versions?.[0]?.edition : undefined}
-            >
-              {(edition) => (
-                <div style={{ "margin-bottom": "8px" }}>
-                  <Badge variant="accent">{edition()}</Badge>
-                </div>
-              )}
-            </Show>
-
-            <RatingsRow ratings={item()?.ratings ?? []} />
-            <Show
-              when={
-                item() &&
-                ["movie", "show", "season", "episode"].includes(item()?.kind ?? "") &&
-                item()
-              }
-              keyed
-            >
-              {(it) => (
-                <div style={{ "margin-bottom": "var(--space-3)" }}>
-                  <MyRating itemId={it.id} rating={it.myRating} />
-                </div>
-              )}
-            </Show>
-
-            <Show when={item()?.tagline}>
-              <div
-                style={{
-                  "font-size": "var(--font-size-md)",
-                  "font-style": "italic",
-                  color: "var(--text-muted)",
-                  "margin-bottom": "var(--space-4)",
-                }}
-              >
-                "{item()?.tagline}"
+                </Show>
               </div>
-            </Show>
 
-            {/* Badges / Meta row with Media Tags & "Ends at" time */}
-            <div
-              style={{
-                display: "flex",
-                "align-items": "center",
-                gap: "var(--space-2)",
-                "font-size": "var(--font-size-sm)",
-                color: "var(--text-secondary)",
-                "margin-bottom": "var(--space-4)",
-                "flex-wrap": "wrap",
-              }}
-            >
-              {item()?.originallyAvailableAt && (
-                <span>
-                  {isEpisode()
-                    ? airDate(item()?.originallyAvailableAt ?? "", locale())
-                    : item()?.originallyAvailableAt?.substring(0, 4)}
-                </span>
-              )}
-
-              {item()?.durationMs && (
-                <>
-                  <span>•</span>
-                  <span>{formatDuration(item()?.durationMs)}</span>
-                  <span>•</span>
-                  <span style={{ color: "var(--accent)" }}>
-                    {t("endsAt")} {endsAtTime(item()?.durationMs)}
-                  </span>
-                </>
-              )}
-
-              {item()?.contentRating && <Badge variant="default">{item()?.contentRating}</Badge>}
-              {item()?.rating && <Badge variant="warning">★ {item()?.rating?.toFixed(1)}</Badge>}
-
-              {/* Resolution & Codec Badges */}
-              {(primaryVersion()?.width ?? 0) >= 3800 && (
-                <Badge variant="accent">4K Ultra HD</Badge>
-              )}
-              {primaryVersion()?.hdr && <Badge variant="accent">{primaryVersion()?.hdr}</Badge>}
-              {primaryVersion()?.videoCodec && (
-                <Badge variant="default">{primaryVersion()?.videoCodec?.toUpperCase()}</Badge>
-              )}
-              {primaryVersion()?.audioCodec && (
-                <Badge variant="default">
-                  {primaryVersion()?.audioCodec?.toUpperCase()} {primaryVersion()?.audioChannels}ch
-                </Badge>
-              )}
-            </div>
-
-            {/* Genres */}
-            <Show when={(item()?.genres.length ?? 0) > 0}>
-              <div
-                style={{
-                  display: "flex",
-                  gap: "var(--space-2)",
-                  "margin-bottom": "var(--space-6)",
-                  "flex-wrap": "wrap",
-                }}
-              >
-                <For each={item()?.genres}>{(g) => <Chip label={g} />}</For>
-              </div>
-            </Show>
-
-            {/* Overview */}
-            <div style={{ "margin-bottom": "var(--space-6)" }}>
-              <h3
-                style={{
-                  margin: "0 0 8px",
-                  "font-size": "var(--font-size-md)",
-                  "font-weight": "var(--font-weight-bold)",
-                }}
-              >
-                Overview
-              </h3>
-              <p
-                style={{
-                  margin: 0,
-                  "font-size": "var(--font-size-sm)",
-                  "line-height": "1.6",
-                  color: "var(--text-secondary)",
-                  "max-width": "800px",
-                }}
-              >
-                {item()?.summary || "No description provided."}
-              </p>
-            </div>
-
-            <Show when={item()}>{(it) => <TitleFacts item={it()} />}</Show>
-
-            <Show when={item()?.extras?.length}>
-              <ThemeMedia extras={item()?.extras ?? []} onBackdrop={setBackdropVideo} />
-            </Show>
-
-            <Show when={listedExtras().some((e) => e.kind !== "trailer")}>
-              <ExtrasList
-                extras={listedExtras()}
-                onPlay={(extra) =>
-                  playItem({
-                    itemId: extra.id,
-                    initialStartMs: 0,
-                    title: extra.title,
-                    subtitle: item()?.title,
-                  })
-                }
-              />
-            </Show>
-
-            {/* Stream Pickers before playback (Audio / Subtitles) */}
-            <div
-              style={{
-                display: "flex",
-                gap: "var(--space-6)",
-                "margin-bottom": "var(--space-6)",
-                "flex-wrap": "wrap",
-              }}
-            >
-              {primaryPart() && (
-                <div>
+              <Show when={(item()?.versions.length ?? 0) > 1}>
+                <div style={{ display: "flex", "flex-direction": "column", gap: "6px" }}>
                   <label
-                    for="quality-select"
+                    for="media-version"
                     style={{
-                      display: "block",
                       "font-size": "var(--font-size-xs)",
-                      "font-weight": "bold",
-                      color: "var(--text-muted)",
-                      "margin-bottom": "4px",
+                      "font-weight": "var(--font-weight-semibold)",
+                      color: "var(--text-secondary)",
                     }}
                   >
-                    Quality
+                    Version
                   </label>
                   <select
-                    id="quality-select"
-                    value={selectedQuality()}
-                    onChange={(e) => setSelectedQuality(Number(e.currentTarget.value))}
-                    style={{
-                      background: "var(--bg-surface)",
-                      border: "1px solid var(--border)",
-                      color: "var(--text-primary)",
-                      padding: "6px 10px",
-                      "border-radius": "var(--radius-sm)",
-                    }}
-                  >
-                    <option value={0}>Automatic</option>
-                    <option value={2000000}>2 Mbps</option>
-                    <option value={4000000}>4 Mbps</option>
-                    <option value={8000000}>8 Mbps</option>
-                    <option value={20000000}>20 Mbps</option>
-                  </select>
-                </div>
-              )}
-
-              {audioStreams().length > 0 && (
-                <div>
-                  <label
-                    for="audio-stream-select"
-                    style={{
-                      display: "block",
-                      "font-size": "var(--font-size-xs)",
-                      "font-weight": "bold",
-                      color: "var(--text-muted)",
-                      "margin-bottom": "4px",
-                    }}
-                  >
-                    {t("audio")}
-                  </label>
-                  <select
-                    id="audio-stream-select"
-                    value={selectedAudioIdx() ?? ""}
-                    onChange={(e) =>
-                      setSelectedAudioIdx(
-                        e.currentTarget.value === "" ? null : Number(e.currentTarget.value),
-                      )
-                    }
-                    style={{
-                      background: "var(--bg-surface)",
-                      border: "1px solid var(--border)",
-                      color: "var(--text-primary)",
-                      padding: "6px 10px",
-                      "border-radius": "var(--radius-sm)",
+                    id="media-version"
+                    value={selectedVersionId() ?? ""}
+                    style={{ width: "100%" }}
+                    onChange={(e) => {
+                      setSelectedVersionId(
+                        e.currentTarget.value ? Number(e.currentTarget.value) : null,
+                      );
+                      setSelectedAudioIdx(null);
+                      setSelectedSubIdx(null);
                     }}
                   >
                     <option value="">Automatic</option>
-                    <For each={audioStreams()}>
-                      {(s) => (
-                        <option value={s.idx}>
-                          {s.language?.toUpperCase() || "Unknown"} ({s.codec} {s.channels}ch)
+                    <For each={item()?.versions}>
+                      {(version) => (
+                        <option value={version.id}>
+                          {version.edition ? `${version.edition} · ` : ""}
+                          {version.width ?? ""}×{version.height ?? ""} {version.videoCodec ?? ""}{" "}
+                          {version.container ?? ""}
                         </option>
                       )}
                     </For>
                   </select>
                 </div>
-              )}
+              </Show>
+              {/* Action Buttons below poster */}
+              <div style={{ display: "flex", "flex-direction": "column", gap: "var(--space-3)" }}>
+                <Button
+                  size="lg"
+                  variant="primary"
+                  disabled={!playable()}
+                  onClick={() => handlePlay(resumeAt())}
+                >
+                  <span>▶</span>
+                  <span>{resumeAt() > 0 ? t("resume") : t("play")}</span>
+                  <Show when={isSeries() && nextCode()}>
+                    <span>{nextCode()}</span>
+                  </Show>
+                </Button>
 
-              {subStreams().length > 0 && (
-                <div>
-                  <label
-                    for="subtitle-stream-select"
-                    style={{
-                      display: "block",
-                      "font-size": "var(--font-size-xs)",
-                      "font-weight": "bold",
-                      color: "var(--text-muted)",
-                      "margin-bottom": "4px",
-                    }}
+                <Show when={clip && !isSeries() && playable()}>
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    onClick={() => clip && handlePlay(clip.startMs, false, clip.endMs)}
                   >
-                    {t("subtitles")}
-                  </label>
-                  <select
-                    id="subtitle-stream-select"
-                    value={selectedSubIdx() ?? ""}
-                    onChange={(e) =>
-                      setSelectedSubIdx(
-                        e.currentTarget.value ? Number(e.currentTarget.value) : null,
-                      )
-                    }
-                    style={{
-                      background: "var(--bg-surface)",
-                      border: "1px solid var(--border)",
-                      color: "var(--text-primary)",
-                      padding: "6px 10px",
-                      "border-radius": "var(--radius-sm)",
-                    }}
+                    <span>✂</span>
+                    <span>
+                      {clip && Number.isFinite(clip.endMs)
+                        ? `Play clip ${clock(clip.startMs)} – ${clock(clip.endMs)}`
+                        : `Play from ${clock(clip?.startMs ?? 0)}`}
+                    </span>
+                  </Button>
+                </Show>
+                {resumeAt() > 0 && (
+                  <Button size="md" variant="secondary" onClick={() => handlePlay(0)}>
+                    {t("fromBeginning")}
+                  </Button>
+                )}
+
+                {/* The Windows app's WebView2 cannot cast. */}
+                <Show when={canCast()}>
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    disabled={!playable()}
+                    onClick={() => handlePlay(resumeAt(), true)}
                   >
-                    <option value="">Off</option>
-                    <For each={subStreams()}>
-                      {(s) => (
-                        <option value={s.idx}>
-                          {s.language?.toUpperCase() || "Subtitle"} ({s.codec}){" "}
-                          {s.isForced ? "[Forced]" : ""}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                  <details style={{ "margin-top": "6px", "font-size": "var(--font-size-xs)" }}>
-                    <summary style={{ cursor: "pointer", color: "var(--text-muted)" }}>
-                      Subtitle settings
-                    </summary>
-                    <SubtitleOptions
-                      style={theme.subtitleStyle()}
-                      onChange={(patch) =>
-                        theme.setSubtitleStyle({ ...theme.subtitleStyle(), ...patch })
+                    <span>⎚</span>
+                    <span>Cast to TV</span>
+                  </Button>
+                </Show>
+                <WatchTogetherButton
+                  disabled={!playable()}
+                  queue={
+                    isSeries()
+                      ? nextEpisode()
+                        ? [nextEpisode()?.episode.id as number]
+                        : []
+                      : [itemId()]
+                  }
+                  startMs={resumeAt()}
+                  title={isSeries() ? nextEpisode()?.episode.title : item()?.title}
+                  subtitle={isSeries() ? `${item()?.title ?? ""} · ${nextCode()}` : undefined}
+                />
+                <For each={trailers()}>
+                  {(trailer) => (
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      title={trailer.title}
+                      onClick={() =>
+                        playItem({
+                          itemId: trailer.id,
+                          initialStartMs: 0,
+                          title: trailer.title,
+                          subtitle: item()?.title,
+                        })
                       }
+                    >
+                      <span>▶</span>
+                      <span>
+                        {trailers().length > 1 ? `Trailer: ${trailer.title}` : t("Trailer")}
+                      </span>
+                    </Button>
+                  )}
+                </For>
+                <Show when={!isSeries() && primaryPart()}>
+                  <PlayOnDevice itemId={itemId()} startMs={Math.max(0, viewOffsetMs())} />
+                </Show>
+                <Show when={isSeries() && nextEpisode()}>
+                  {(next) => <PlayOnDevice itemId={next().episode.id} startMs={next().startMs} />}
+                </Show>
+
+                <Button
+                  size="md"
+                  variant="outline"
+                  onClick={handleToggleWatched}
+                  disabled={watchUpdating()}
+                >
+                  <span>{isWatched() ? "✓" : "○"}</span>
+                  <span>{isWatched() ? "Watched" : "Mark as Watched"}</span>
+                </Button>
+                <Show when={user()?.isAdmin}>
+                  <MetadataEditor itemId={itemId()} onSaved={() => void loadData()} />
+                </Show>
+                <Show
+                  when={
+                    subtitlesAvailable() && (item()?.kind === "movie" || item()?.kind === "episode")
+                  }
+                >
+                  <Button size="md" variant="outline" onClick={() => setFindingSubtitles(true)}>
+                    Find subtitles
+                  </Button>
+                </Show>
+                <Show
+                  when={user()?.isAdmin && (item()?.kind === "movie" || item()?.kind === "episode")}
+                >
+                  <Button size="md" variant="outline" onClick={() => setGeneratingSubtitles(true)}>
+                    Make subtitles
+                  </Button>
+                </Show>
+                <Show when={generatingSubtitles()}>
+                  <Suspense>
+                    <SubtitleGenerate
+                      itemId={itemId()}
+                      title={item()?.title ?? ""}
+                      onClose={() => setGeneratingSubtitles(false)}
+                      onDone={() => void loadData()}
                     />
-                  </details>
-                </div>
-              )}
-
-              <div>
-                <label
-                  for="companion-select"
-                  style={{
-                    display: "block",
-                    "font-size": "var(--font-size-xs)",
-                    "font-weight": "bold",
-                    color: "var(--text-muted)",
-                    "margin-bottom": "4px",
-                  }}
+                  </Suspense>
+                </Show>
+                <Show when={findingSubtitles()}>
+                  <Suspense>
+                    <SubtitleSearch
+                      itemId={itemId()}
+                      title={item()?.title ?? ""}
+                      onClose={() => setFindingSubtitles(false)}
+                      onDownloaded={() => void loadData()}
+                    />
+                  </Suspense>
+                </Show>
+                <Show
+                  when={user()?.isAdmin && (item()?.kind === "movie" || item()?.kind === "show")}
                 >
-                  AI companion
-                </label>
-                <select
-                  id="companion-select"
-                  value={companionChoice()}
-                  onChange={(e) => setCompanionChoice(e.currentTarget.value)}
-                  style={{
-                    background: "var(--bg-surface)",
-                    border: "1px solid var(--border)",
-                    color: "var(--text-primary)",
-                    padding: "6px 10px",
-                    "border-radius": "var(--radius-sm)",
-                  }}
+                  <ArrLinkButton
+                    size="md"
+                    service={item()?.kind === "show" ? "sonarr" : "radarr"}
+                    target={{ item: itemId() }}
+                  />
+                </Show>
+                <Show
+                  when={
+                    user()?.isAdmin &&
+                    ["movie", "show", "season", "episode"].includes(item()?.kind ?? "")
+                  }
                 >
-                  <option value="on:high">Comments often</option>
-                  <option value="on:medium">Comments sometimes</option>
-                  <option value="on:low">Comments rarely</option>
-                  <option value="replies">Only answers me</option>
-                  <option value="off">Off</option>
-                </select>
+                  <DeleteMedia
+                    itemId={itemId()}
+                    title={item()?.title ?? ""}
+                    onDeleted={(result, emptied) => {
+                      showToast({
+                        title: t("Deleted"),
+                        message:
+                          result.files === 1
+                            ? `Deleted 1 file (${fileSize(result.bytes)}).`
+                            : `Deleted ${result.files} files (${fileSize(result.bytes)}).`,
+                        type: "success",
+                      });
+                      const parent = item()?.parentId;
+                      navigate(
+                        parent && !emptied ? `/item/${parent}` : `/library/${item()?.libraryId}`,
+                      );
+                    }}
+                  />
+                </Show>
               </div>
-            </div>
 
-            {/* Cast & Crew */}
-            <Show when={(item()?.people.length ?? 0) > 0}>
-              <div style={{ "margin-bottom": "var(--space-6)" }}>
-                <h3
-                  style={{
-                    margin: "0 0 10px",
-                    "font-size": "var(--font-size-md)",
-                    "font-weight": "var(--font-weight-bold)",
-                  }}
-                >
-                  {t("cast")}
-                </h3>
-                <div style={{ display: "flex", gap: "var(--space-3)", "flex-wrap": "wrap" }}>
-                  <For each={item()?.people.slice(0, 10)}>
-                    {(person) => (
+              {/* Playback Prediction Chip (M3.7) */}
+              <Show when={preview()}>
+                {(p) => {
+                  const method = () => p().method;
+                  const badgeVariant = () =>
+                    method() === "directPlay"
+                      ? "direct-play"
+                      : method() === "directStream"
+                        ? "direct-stream"
+                        : "transcode";
+                  const badgeLabel = () =>
+                    method() === "directPlay"
+                      ? "Direct Play"
+                      : method() === "directStream"
+                        ? "Direct Stream"
+                        : "⚙ Transcode";
+
+                  return (
+                    <div
+                      style={{
+                        padding: "var(--space-3)",
+                        background: "var(--bg-surface)",
+                        border: "1px solid var(--border)",
+                        "border-radius": "var(--radius-md)",
+                      }}
+                    >
                       <div
                         style={{
                           display: "flex",
                           "align-items": "center",
-                          gap: "8px",
-                          padding: "6px 12px",
-                          background: "var(--bg-surface)",
-                          border: "1px solid var(--border)",
-                          "border-radius": "var(--radius-sm)",
+                          "justify-content": "space-between",
+                          "margin-bottom": "4px",
                         }}
                       >
-                        <Show when={person.photo}>
-                          <img
-                            class="mbl-cast-face"
-                            src={personPhotoUrl(person.id, 96)}
-                            alt=""
-                            loading="lazy"
-                            onError={(e) => e.currentTarget.remove()}
-                          />
-                        </Show>
-                        <div>
-                          <div
-                            style={{
-                              "font-weight": "600",
-                              "font-size": "var(--font-size-xs)",
-                              color: "var(--text-primary)",
-                            }}
-                          >
-                            {person.name}
-                          </div>
-                          <div style={{ color: "var(--text-muted)", "font-size": "10px" }}>
-                            {person.character || person.role}
-                          </div>
-                        </div>
+                        <span
+                          style={{
+                            "font-size": "11px",
+                            color: "var(--text-muted)",
+                            "text-transform": "uppercase",
+                            "font-weight": "bold",
+                          }}
+                        >
+                          Playback engine
+                        </span>
+                        <Badge variant={badgeVariant()}>{badgeLabel()}</Badge>
                       </div>
-                    )}
-                  </For>
-                </div>
-              </div>
-            </Show>
+                      <Show when={p().reasons.length > 0}>
+                        <div
+                          style={{
+                            "font-size": "11px",
+                            color: "var(--text-secondary)",
+                            "margin-top": "4px",
+                          }}
+                        >
+                          {p().reasons[0]}
+                        </div>
+                      </Show>
+                    </div>
+                  );
+                }}
+              </Show>
+            </div>
 
-            <Show when={item()?.kind === "show" || item()?.kind === "season"}>
-              <div style={{ "margin-top": "var(--space-6)" }}>
-                <RecapPanel itemId={itemId()} />
-              </div>
-            </Show>
-            <Show when={item()?.kind === "show"}>
-              <div style={{ "margin-top": "var(--space-4)" }}>
-                <MissingEpisodes showId={itemId()} />
-              </div>
-            </Show>
-
-            <Show when={item()?.kind === "album" || item()?.kind === "artist"}>
-              <div
-                style={{ display: "flex", gap: "var(--space-3)", "margin-top": "var(--space-6)" }}
+            {/* Right Info Details */}
+            <div
+              class="mbl-item-detail-info-col"
+              style={{ flex: 1, "min-width": "280px", "margin-top": "var(--space-6)" }}
+            >
+              <button
+                type="button"
+                onClick={() => navigate(`/library/${item()?.libraryId}`)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "var(--text-secondary)",
+                  "font-size": "var(--font-size-sm)",
+                  cursor: "pointer",
+                  padding: 0,
+                  "margin-bottom": "var(--space-2)",
+                }}
               >
-                <Button onClick={() => void playAll(false)} disabled={queueBusy()}>
-                  ▶ Play all
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => void playAll(true)}
-                  disabled={queueBusy()}
-                >
-                  Shuffle
-                </Button>
-              </div>
-            </Show>
+                &larr; Back to Library
+              </button>
 
-            {/* Children: Seasons / Episodes */}
-            <Show when={children().length > 0 || wholeMissing().length > 0}>
-              <div style={{ "margin-top": "var(--space-8)" }}>
-                <h2
+              <h1
+                style={{
+                  margin: "0 0 8px",
+                  "font-size": "clamp(26px, 4vw, 38px)",
+                  "font-weight": "800",
+                }}
+              >
+                <Show when={logoUrl()} fallback={item()?.title}>
+                  {(url) => (
+                    <img
+                      src={url()}
+                      alt={item()?.title ?? ""}
+                      onError={() => setLogoFailed(true)}
+                      style={{
+                        display: "block",
+                        "max-height": "clamp(64px, 12vw, 120px)",
+                        "max-width": "min(420px, 80%)",
+                        "object-fit": "contain",
+                        "object-position": "left center",
+                      }}
+                    />
+                  )}
+                </Show>
+              </h1>
+              <Show
+                when={item()?.versions?.length === 1 ? item()?.versions?.[0]?.edition : undefined}
+              >
+                {(edition) => (
+                  <div style={{ "margin-bottom": "8px" }}>
+                    <Badge variant="accent">{edition()}</Badge>
+                  </div>
+                )}
+              </Show>
+
+              <RatingsRow ratings={item()?.ratings ?? []} />
+              <Show
+                when={
+                  item() &&
+                  ["movie", "show", "season", "episode"].includes(item()?.kind ?? "") &&
+                  item()
+                }
+                keyed
+              >
+                {(it) => (
+                  <div style={{ "margin-bottom": "var(--space-3)" }}>
+                    <MyRating itemId={it.id} rating={it.myRating} />
+                  </div>
+                )}
+              </Show>
+
+              <Show when={item()?.tagline}>
+                <div
                   style={{
-                    margin: "0 0 16px",
-                    "font-size": "var(--font-size-xl)",
+                    "font-size": "var(--font-size-md)",
+                    "font-style": "italic",
+                    color: "var(--text-muted)",
+                    "margin-bottom": "var(--space-4)",
+                  }}
+                >
+                  "{item()?.tagline}"
+                </div>
+              </Show>
+
+              {/* Badges / Meta row with Media Tags & "Ends at" time */}
+              <div
+                style={{
+                  display: "flex",
+                  "align-items": "center",
+                  gap: "var(--space-2)",
+                  "font-size": "var(--font-size-sm)",
+                  color: "var(--text-secondary)",
+                  "margin-bottom": "var(--space-4)",
+                  "flex-wrap": "wrap",
+                }}
+              >
+                {item()?.originallyAvailableAt && (
+                  <span>
+                    {isEpisode()
+                      ? airDate(item()?.originallyAvailableAt ?? "", locale())
+                      : item()?.originallyAvailableAt?.substring(0, 4)}
+                  </span>
+                )}
+
+                {item()?.durationMs && (
+                  <>
+                    <span>•</span>
+                    <span>{formatDuration(item()?.durationMs)}</span>
+                    <span>•</span>
+                    <span style={{ color: "var(--accent)" }}>
+                      {t("endsAt")} {endsAtTime(item()?.durationMs)}
+                    </span>
+                  </>
+                )}
+
+                {item()?.contentRating && <Badge variant="default">{item()?.contentRating}</Badge>}
+                {item()?.rating && <Badge variant="warning">★ {item()?.rating?.toFixed(1)}</Badge>}
+
+                {/* Resolution & Codec Badges */}
+                {(primaryVersion()?.width ?? 0) >= 3800 && (
+                  <Badge variant="accent">4K Ultra HD</Badge>
+                )}
+                {primaryVersion()?.hdr && <Badge variant="accent">{primaryVersion()?.hdr}</Badge>}
+                {primaryVersion()?.videoCodec && (
+                  <Badge variant="default">{primaryVersion()?.videoCodec?.toUpperCase()}</Badge>
+                )}
+                {primaryVersion()?.audioCodec && (
+                  <Badge variant="default">
+                    {primaryVersion()?.audioCodec?.toUpperCase()} {primaryVersion()?.audioChannels}
+                    ch
+                  </Badge>
+                )}
+              </div>
+
+              {/* Genres */}
+              <Show when={(item()?.genres.length ?? 0) > 0}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "var(--space-2)",
+                    "margin-bottom": "var(--space-6)",
+                    "flex-wrap": "wrap",
+                  }}
+                >
+                  <For each={item()?.genres}>{(g) => <Chip label={g} />}</For>
+                </div>
+              </Show>
+
+              {/* Overview */}
+              <div style={{ "margin-bottom": "var(--space-6)" }}>
+                <h3
+                  style={{
+                    margin: "0 0 8px",
+                    "font-size": "var(--font-size-md)",
                     "font-weight": "var(--font-weight-bold)",
                   }}
                 >
-                  {item()?.kind === "show" ? t("seasons") : t("episodes")}
-                </h2>
-                <div style={{ display: "flex", "flex-direction": "column", gap: "var(--space-3)" }}>
-                  <For
-                    each={
-                      item()?.kind === "season"
-                        ? withMissing(children(), missingHere())
-                        : item()?.kind === "show"
-                          ? withMissingSeasons(children(), wholeMissing())
-                          : withMissing(children(), [])
-                    }
+                  Overview
+                </h3>
+                <p
+                  style={{
+                    margin: 0,
+                    "font-size": "var(--font-size-sm)",
+                    "line-height": "1.6",
+                    color: "var(--text-secondary)",
+                    "max-width": "800px",
+                  }}
+                >
+                  {item()?.summary || "No description provided."}
+                </p>
+              </div>
+
+              <Show when={item()}>{(it) => <TitleFacts item={it()} />}</Show>
+
+              <Show when={item()?.extras?.length}>
+                <ThemeMedia extras={item()?.extras ?? []} onBackdrop={setBackdropVideo} />
+              </Show>
+
+              <Show when={listedExtras().some((e) => e.kind !== "trailer")}>
+                <ExtrasList
+                  extras={listedExtras()}
+                  onPlay={(extra) =>
+                    playItem({
+                      itemId: extra.id,
+                      initialStartMs: 0,
+                      title: extra.title,
+                      subtitle: item()?.title,
+                    })
+                  }
+                />
+              </Show>
+
+              {/* Stream Pickers before playback (Audio / Subtitles) */}
+              <div
+                style={{
+                  display: "flex",
+                  gap: "var(--space-6)",
+                  "margin-bottom": "var(--space-6)",
+                  "flex-wrap": "wrap",
+                }}
+              >
+                {primaryPart() && (
+                  <div>
+                    <label
+                      for="quality-select"
+                      style={{
+                        display: "block",
+                        "font-size": "var(--font-size-xs)",
+                        "font-weight": "bold",
+                        color: "var(--text-muted)",
+                        "margin-bottom": "4px",
+                      }}
+                    >
+                      Quality
+                    </label>
+                    <select
+                      id="quality-select"
+                      value={selectedQuality()}
+                      onChange={(e) => setSelectedQuality(Number(e.currentTarget.value))}
+                      style={{
+                        background: "var(--bg-surface)",
+                        border: "1px solid var(--border)",
+                        color: "var(--text-primary)",
+                        padding: "6px 10px",
+                        "border-radius": "var(--radius-sm)",
+                      }}
+                    >
+                      <option value={0}>Automatic</option>
+                      <option value={2000000}>2 Mbps</option>
+                      <option value={4000000}>4 Mbps</option>
+                      <option value={8000000}>8 Mbps</option>
+                      <option value={20000000}>20 Mbps</option>
+                    </select>
+                  </div>
+                )}
+
+                {audioStreams().length > 0 && (
+                  <div>
+                    <label
+                      for="audio-stream-select"
+                      style={{
+                        display: "block",
+                        "font-size": "var(--font-size-xs)",
+                        "font-weight": "bold",
+                        color: "var(--text-muted)",
+                        "margin-bottom": "4px",
+                      }}
+                    >
+                      {t("audio")}
+                    </label>
+                    <select
+                      id="audio-stream-select"
+                      value={selectedAudioIdx() ?? ""}
+                      onChange={(e) =>
+                        setSelectedAudioIdx(
+                          e.currentTarget.value === "" ? null : Number(e.currentTarget.value),
+                        )
+                      }
+                      style={{
+                        background: "var(--bg-surface)",
+                        border: "1px solid var(--border)",
+                        color: "var(--text-primary)",
+                        padding: "6px 10px",
+                        "border-radius": "var(--radius-sm)",
+                      }}
+                    >
+                      <option value="">Automatic</option>
+                      <For each={audioStreams()}>
+                        {(s) => (
+                          <option value={s.idx}>
+                            {s.language?.toUpperCase() || "Unknown"} ({s.codec} {s.channels}ch)
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  </div>
+                )}
+
+                {subStreams().length > 0 && (
+                  <div>
+                    <label
+                      for="subtitle-stream-select"
+                      style={{
+                        display: "block",
+                        "font-size": "var(--font-size-xs)",
+                        "font-weight": "bold",
+                        color: "var(--text-muted)",
+                        "margin-bottom": "4px",
+                      }}
+                    >
+                      {t("subtitles")}
+                    </label>
+                    <select
+                      id="subtitle-stream-select"
+                      value={selectedSubIdx() ?? ""}
+                      onChange={(e) =>
+                        setSelectedSubIdx(
+                          e.currentTarget.value ? Number(e.currentTarget.value) : null,
+                        )
+                      }
+                      style={{
+                        background: "var(--bg-surface)",
+                        border: "1px solid var(--border)",
+                        color: "var(--text-primary)",
+                        padding: "6px 10px",
+                        "border-radius": "var(--radius-sm)",
+                      }}
+                    >
+                      <option value="">Off</option>
+                      <For each={subStreams()}>
+                        {(s) => (
+                          <option value={s.idx}>
+                            {s.language?.toUpperCase() || "Subtitle"} ({s.codec}){" "}
+                            {s.isForced ? "[Forced]" : ""}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <details style={{ "margin-top": "6px", "font-size": "var(--font-size-xs)" }}>
+                      <summary style={{ cursor: "pointer", color: "var(--text-muted)" }}>
+                        Subtitle settings
+                      </summary>
+                      <SubtitleOptions
+                        style={theme.subtitleStyle()}
+                        onChange={(patch) =>
+                          theme.setSubtitleStyle({ ...theme.subtitleStyle(), ...patch })
+                        }
+                      />
+                    </details>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    for="companion-select"
+                    style={{
+                      display: "block",
+                      "font-size": "var(--font-size-xs)",
+                      "font-weight": "bold",
+                      color: "var(--text-muted)",
+                      "margin-bottom": "4px",
+                    }}
                   >
-                    {(entry) =>
-                      entry.kind === "missing" ? (
-                        <MissingEpisodeRow episode={entry.episode} />
-                      ) : entry.kind === "missingSeason" ? (
-                        ((season: components["schemas"]["MissingSeason"]) => (
-                          <div class="mbl-season-row-missing" data-testid="missing-season-row">
-                            <span class="mbl-season-row-missing-number">#{season.season}</span>
-                            <div>
-                              <div
-                                style={{ "font-weight": "600", "font-size": "var(--font-size-sm)" }}
-                              >
-                                {season.name ?? `Season ${season.season}`}
-                              </div>
-                              <div class="mbl-episode-row-facts">
-                                <span class="mbl-episode-row-badge">{t("Missing")}</span>
-                                <span>{`${season.episodes.length} episodes`}</span>
-                              </div>
-                            </div>
-                          </div>
-                        ))(entry.season)
-                      ) : (
-                        ((child: ItemSummary) => (
-                          <Show
-                            when={child.kind !== "episode"}
-                            fallback={
-                              <EpisodeRow
-                                episode={child}
-                                onPlay={() =>
-                                  playItem({
-                                    itemId: child.id,
-                                    initialStartMs: Math.max(0, child.viewOffsetMs),
-                                    title: child.title,
-                                    subtitle: item()?.title,
-                                  })
-                                }
-                              />
-                            }
-                          >
+                    AI companion
+                  </label>
+                  <select
+                    id="companion-select"
+                    value={companionChoice()}
+                    onChange={(e) => setCompanionChoice(e.currentTarget.value)}
+                    style={{
+                      background: "var(--bg-surface)",
+                      border: "1px solid var(--border)",
+                      color: "var(--text-primary)",
+                      padding: "6px 10px",
+                      "border-radius": "var(--radius-sm)",
+                    }}
+                  >
+                    <option value="on:high">Comments often</option>
+                    <option value="on:medium">Comments sometimes</option>
+                    <option value="on:low">Comments rarely</option>
+                    <option value="replies">Only answers me</option>
+                    <option value="off">Off</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Cast & Crew */}
+              <Show when={(item()?.people.length ?? 0) > 0}>
+                <div style={{ "margin-bottom": "var(--space-6)" }}>
+                  <h3
+                    style={{
+                      margin: "0 0 10px",
+                      "font-size": "var(--font-size-md)",
+                      "font-weight": "var(--font-weight-bold)",
+                    }}
+                  >
+                    {t("cast")}
+                  </h3>
+                  <div style={{ display: "flex", gap: "var(--space-3)", "flex-wrap": "wrap" }}>
+                    <For each={item()?.people.slice(0, 10)}>
+                      {(person) => (
+                        <div
+                          style={{
+                            display: "flex",
+                            "align-items": "center",
+                            gap: "8px",
+                            padding: "6px 12px",
+                            background: "var(--bg-surface)",
+                            border: "1px solid var(--border)",
+                            "border-radius": "var(--radius-sm)",
+                          }}
+                        >
+                          <Show when={person.photo}>
+                            <img
+                              class="mbl-cast-face"
+                              src={personPhotoUrl(person.id, 96)}
+                              alt=""
+                              loading="lazy"
+                              onError={(e) => e.currentTarget.remove()}
+                            />
+                          </Show>
+                          <div>
                             <div
                               style={{
-                                display: "flex",
-                                "align-items": "center",
-                                "justify-content": "space-between",
-                                padding: "14px 18px",
-                                background: "var(--bg-surface)",
-                                border: "1px solid var(--border)",
-                                "border-radius": "var(--radius-md)",
+                                "font-weight": "600",
+                                "font-size": "var(--font-size-xs)",
+                                color: "var(--text-primary)",
                               }}
+                            >
+                              {person.name}
+                            </div>
+                            <div style={{ color: "var(--text-muted)", "font-size": "10px" }}>
+                              {person.character || person.role}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </div>
+              </Show>
+
+              <Show when={item()?.kind === "show" || item()?.kind === "season"}>
+                <div style={{ "margin-top": "var(--space-6)" }}>
+                  <RecapPanel itemId={itemId()} />
+                </div>
+              </Show>
+              <Show when={item()?.kind === "show"}>
+                <div style={{ "margin-top": "var(--space-4)" }}>
+                  <MissingEpisodes showId={itemId()} />
+                </div>
+              </Show>
+
+              <Show
+                when={
+                  item()?.kind === "album" || item()?.kind === "artist" || item()?.kind === "track"
+                }
+              >
+                <div
+                  style={{ display: "flex", gap: "var(--space-3)", "margin-top": "var(--space-6)" }}
+                >
+                  <Show when={item()?.kind !== "track"}>
+                    <Button onClick={() => void playAll(false)} disabled={queueBusy()}>
+                      ▶ Play all
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void playAll(true)}
+                      disabled={queueBusy()}
+                    >
+                      Shuffle
+                    </Button>
+                  </Show>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void startRadio()}
+                    disabled={queueBusy()}
+                    title="Tracks that sound like this"
+                  >
+                    Radio
+                  </Button>
+                </div>
+              </Show>
+
+              {/* Children: Seasons / Episodes */}
+              <Show when={children().length > 0 || wholeMissing().length > 0}>
+                <div style={{ "margin-top": "var(--space-8)" }}>
+                  <h2
+                    style={{
+                      margin: "0 0 16px",
+                      "font-size": "var(--font-size-xl)",
+                      "font-weight": "var(--font-weight-bold)",
+                    }}
+                  >
+                    {item()?.kind === "show" ? t("seasons") : t("episodes")}
+                  </h2>
+                  <div
+                    style={{ display: "flex", "flex-direction": "column", gap: "var(--space-3)" }}
+                  >
+                    <For
+                      each={
+                        item()?.kind === "season"
+                          ? withMissing(children(), missingHere())
+                          : item()?.kind === "show"
+                            ? withMissingSeasons(children(), wholeMissing())
+                            : withMissing(children(), [])
+                      }
+                    >
+                      {(entry) =>
+                        entry.kind === "missing" ? (
+                          <MissingEpisodeRow episode={entry.episode} />
+                        ) : entry.kind === "missingSeason" ? (
+                          ((season: components["schemas"]["MissingSeason"]) => (
+                            <div class="mbl-season-row-missing" data-testid="missing-season-row">
+                              <span class="mbl-season-row-missing-number">#{season.season}</span>
+                              <div>
+                                <div
+                                  style={{
+                                    "font-weight": "600",
+                                    "font-size": "var(--font-size-sm)",
+                                  }}
+                                >
+                                  {season.name ?? `Season ${season.season}`}
+                                </div>
+                                <div class="mbl-episode-row-facts">
+                                  <span class="mbl-episode-row-badge">{t("Missing")}</span>
+                                  <span>{`${season.episodes.length} episodes`}</span>
+                                </div>
+                              </div>
+                            </div>
+                          ))(entry.season)
+                        ) : (
+                          ((child: ItemSummary) => (
+                            <Show
+                              when={child.kind !== "episode"}
+                              fallback={
+                                <EpisodeRow
+                                  episode={child}
+                                  onPlay={() =>
+                                    playItem({
+                                      itemId: child.id,
+                                      initialStartMs: Math.max(0, child.viewOffsetMs),
+                                      title: child.title,
+                                      subtitle: item()?.title,
+                                    })
+                                  }
+                                />
+                              }
                             >
                               <div
                                 style={{
                                   display: "flex",
                                   "align-items": "center",
-                                  gap: "var(--space-4)",
+                                  "justify-content": "space-between",
+                                  padding: "14px 18px",
+                                  background: "var(--bg-surface)",
+                                  border: "1px solid var(--border)",
+                                  "border-radius": "var(--radius-md)",
                                 }}
                               >
-                                <span
+                                <div
                                   style={{
-                                    "font-size": "var(--font-size-sm)",
-                                    "font-weight": "bold",
-                                    color: "var(--text-muted)",
-                                    width: "32px",
+                                    display: "flex",
+                                    "align-items": "center",
+                                    gap: "var(--space-4)",
                                   }}
                                 >
-                                  {child.idx ? `#${child.idx}` : "-"}
-                                </span>
-                                <div>
-                                  <div
+                                  <span
                                     style={{
-                                      "font-weight": "600",
                                       "font-size": "var(--font-size-sm)",
-                                    }}
-                                  >
-                                    <a href={`/item/${child.id}`}>{child.title}</a>
-                                  </div>
-                                  <div
-                                    style={{
+                                      "font-weight": "bold",
                                       color: "var(--text-muted)",
-                                      "font-size": "var(--font-size-xs)",
+                                      width: "32px",
                                     }}
                                   >
-                                    {formatDuration(child.durationMs)}
-                                    <Show
-                                      when={
-                                        child.kind === "season" &&
-                                        !wholeMissing().some((m) => m.season === child.idx) &&
-                                        missingIn(child.idx)
-                                      }
+                                    {child.idx ? `#${child.idx}` : "-"}
+                                  </span>
+                                  <div>
+                                    <div
+                                      style={{
+                                        "font-weight": "600",
+                                        "font-size": "var(--font-size-sm)",
+                                      }}
                                     >
-                                      {(count) => (
-                                        <span class="mbl-season-row-gaps">{`${count()} missing`}</span>
-                                      )}
-                                    </Show>
+                                      <a href={`/item/${child.id}`}>{child.title}</a>
+                                    </div>
+                                    <div
+                                      style={{
+                                        color: "var(--text-muted)",
+                                        "font-size": "var(--font-size-xs)",
+                                      }}
+                                    >
+                                      {formatDuration(child.durationMs)}
+                                      <Show
+                                        when={
+                                          child.kind === "season" &&
+                                          !wholeMissing().some((m) => m.season === child.idx) &&
+                                          missingIn(child.idx)
+                                        }
+                                      >
+                                        {(count) => (
+                                          <span class="mbl-season-row-gaps">{`${count()} missing`}</span>
+                                        )}
+                                      </Show>
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
 
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                onClick={() => {
-                                  if (["show", "season", "artist", "album"].includes(child.kind)) {
-                                    navigate(`/item/${child.id}`);
-                                    return;
-                                  }
-                                  if (child.kind === "track") {
-                                    // Play the album from this track onwards.
-                                    const tracks = children().filter((c) => c.kind === "track");
-                                    playQueue(
-                                      tracks.map((t) => ({
-                                        itemId: t.id,
-                                        initialStartMs: 0,
-                                        title: t.title,
-                                        subtitle: item()?.title,
-                                      })),
-                                      tracks.findIndex((t) => t.id === child.id),
-                                    );
-                                    return;
-                                  }
-                                  playItem({
-                                    itemId: child.id,
-                                    initialStartMs: Math.max(0, child.viewOffsetMs),
-                                    title: child.title,
-                                    subtitle: item()?.title,
-                                  });
-                                }}
-                              >
-                                {["show", "season", "artist", "album"].includes(child.kind)
-                                  ? child.title
-                                  : "▶ Play"}
-                              </Button>
-                              <Show when={child.kind === "track"}>
                                 <Button
                                   size="sm"
-                                  variant="ghost"
-                                  onClick={() =>
-                                    addToQueue({
+                                  variant="primary"
+                                  onClick={() => {
+                                    if (
+                                      ["show", "season", "artist", "album"].includes(child.kind)
+                                    ) {
+                                      navigate(`/item/${child.id}`);
+                                      return;
+                                    }
+                                    if (child.kind === "track") {
+                                      // Play the album from this track onwards.
+                                      const tracks = children().filter((c) => c.kind === "track");
+                                      playQueue(
+                                        tracks.map((t) => ({
+                                          itemId: t.id,
+                                          initialStartMs: 0,
+                                          title: t.title,
+                                          subtitle: item()?.title,
+                                          albumId: item()?.id,
+                                        })),
+                                        tracks.findIndex((t) => t.id === child.id),
+                                      );
+                                      return;
+                                    }
+                                    playItem({
                                       itemId: child.id,
-                                      initialStartMs: 0,
+                                      initialStartMs: Math.max(0, child.viewOffsetMs),
                                       title: child.title,
                                       subtitle: item()?.title,
-                                    })
-                                  }
+                                    });
+                                  }}
                                 >
-                                  Add to queue
+                                  {["show", "season", "artist", "album"].includes(child.kind)
+                                    ? child.title
+                                    : "▶ Play"}
                                 </Button>
-                              </Show>
-                            </div>
-                          </Show>
-                        ))(entry.item)
-                      )
-                    }
-                  </For>
+                                <Show when={child.kind === "track"}>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      addToQueue({
+                                        itemId: child.id,
+                                        initialStartMs: 0,
+                                        title: child.title,
+                                        subtitle: item()?.title,
+                                      })
+                                    }
+                                  >
+                                    Add to queue
+                                  </Button>
+                                </Show>
+                              </div>
+                            </Show>
+                          ))(entry.item)
+                        )
+                      }
+                    </For>
+                  </div>
                 </div>
-              </div>
-            </Show>
+              </Show>
+            </div>
           </div>
         </div>
-      </div>
+      </Show>
     </Show>
   );
 }

@@ -44,6 +44,16 @@ segment. The wait is limited by the server's configured window (15 seconds for
 HLS by default). Known early hardware errors can fall back to the next backend.
 If the start fails, the reason is shown.
 
+**Automatic quality.** With the quality limit on *Automatic* the browser picks between the
+levels the server offers (a 640 px level under 720p conversions, and a 720p level under
+1080p conversions made on a graphics card). When there is nothing lower to switch to (a
+file played as it is, or a conversion with one level) and playback keeps stopping to wait
+for data (three stops within 90 seconds, or one longer than 8 seconds, not counting the
+first seconds after a start or a jump), the player asks the server for a lower bit rate,
+one step at a time (20, 12, 8, 4, 2, 1 Mbit/s), shows a message and keeps the place. The
+quality menu then says *Automatic (now …)*. The same happens while casting when the
+Chromecast keeps buffering. Choosing a quality yourself turns this off.
+
 When you change quality, audio sync or a track, the old session keeps playing
 while the new one is negotiated. If preparing fails, the old one stays. A
 successful switch uses the latest position and pause state, even if you kept

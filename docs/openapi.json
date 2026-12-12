@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "2.3.1"
+    "version": "2.4.0"
   },
   "paths": {
     "/.well-known/oauth-authorization-server": {
@@ -972,6 +972,251 @@
           },
           "400": {},
           "401": {}
+        }
+      }
+    },
+    "/api/v1/books/reading": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Books the signed-in person has started and not finished, latest first.",
+        "operationId": "continue_reading",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many books (default 20, at most 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReadingItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/books/{id}": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "What the reader needs to open a book: format, pages or documents, chapters and the place.",
+        "operationId": "manifest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookManifest"
+                }
+              }
+            }
+          },
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/books/{id}/file": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "The book file itself (PDF readers fetch it in ranges).",
+        "operationId": "file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file"
+          },
+          "206": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/books/{id}/pages/{page}": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "One page of a comic (from 0).",
+        "operationId": "page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page image"
+          },
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/books/{id}/progress": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "The signed-in person's place in the book.",
+        "operationId": "get_progress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ReadingProgress"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Saves the place in the book.",
+        "operationId": "save_progress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReadingProgress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingProgress"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/books/{id}/resource/{path}": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "A file inside an EPUB: a document of the book, or its stylesheet, picture or font.",
+        "operationId": "resource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "The entry's name in the archive",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file"
+          },
+          "404": {}
         }
       }
     },
@@ -7223,6 +7468,153 @@
         }
       }
     },
+    "/api/v1/music/analysis": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "How many of the music tracks the signed-in person may hear are analysed.",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicAnalysisStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Queues sonic analysis of every music library (admins).",
+        "operationId": "analyze",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisQueued"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/music/mixes": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "The mixes there are enough analysed tracks for.",
+        "operationId": "mixes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MixInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/music/mixes/{id}": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "The tracks of one mix (`for-you`, `discover`, `upbeat`, `calm`), different each time.",
+        "operationId": "mix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Tracks (default 50, at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicList"
+                }
+              }
+            }
+          },
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/music/radio": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Tracks that sound like a track, an album or an artist.",
+        "operationId": "radio",
+        "parameters": [
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "A track, album or artist the radio starts from.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Tracks (default 50, at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicList"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/nodes": {
       "get": {
         "tags": [
@@ -11043,6 +11435,329 @@
         ]
       }
     },
+    "/api/v1/syncplay/groups": {
+      "get": {
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Groups one may join: those whose current title one may see.",
+        "operationId": "list_groups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WatchGroupSummary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Starts a group with the caller as host and first member.",
+        "operationId": "create_group",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWatchGroupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchMembership"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/syncplay/groups/{id}": {
+      "get": {
+        "tags": [
+          "syncplay"
+        ],
+        "operationId": "get_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchGroup"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Ends a group (its host or an admin).",
+        "operationId": "end_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/syncplay/groups/{id}/join": {
+      "post": {
+        "tags": [
+          "syncplay"
+        ],
+        "operationId": "join_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchMembership"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/syncplay/groups/{id}/leave": {
+      "post": {
+        "tags": [
+          "syncplay"
+        ],
+        "operationId": "leave_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/syncplay/groups/{id}/queue": {
+      "put": {
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Moves the group to other titles. Members who may not see the new title leave.",
+        "operationId": "set_group_queue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWatchQueueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchGroup"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/syncplay/groups/{id}/settings": {
+      "put": {
+        "tags": [
+          "syncplay"
+        ],
+        "operationId": "set_group_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchGroupSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/syncplay/groups/{id}/socket": {
+      "get": {
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "A member's channel: JSON `WatchClientMessage`s in, `WatchServerMessage`s out.",
+        "operationId": "group_socket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Member WebSocket"
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/assistant": {
       "get": {
         "tags": [
@@ -14733,6 +15448,19 @@
           }
         }
       },
+      "AnalysisQueued": {
+        "type": "object",
+        "required": [
+          "libraries"
+        ],
+        "properties": {
+          "libraries": {
+            "type": "integer",
+            "description": "Music libraries queued.",
+            "minimum": 0
+          }
+        }
+      },
       "ApiTokenInfo": {
         "type": "object",
         "required": [
@@ -15329,6 +16057,68 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "BookFormat": {
+        "type": "string",
+        "enum": [
+          "epub",
+          "pdf",
+          "cbz"
+        ]
+      },
+      "BookManifest": {
+        "type": "object",
+        "description": "What the reader needs to open a book.",
+        "required": [
+          "itemId",
+          "title",
+          "format",
+          "toc",
+          "spine"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/BookFormat"
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "pages": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Pages of a PDF or comic.",
+            "minimum": 0
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadingProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spine": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpineItem"
+            },
+            "description": "EPUB documents in reading order; fetch each from `…/resource/{href}`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "toc": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TocEntry"
+            }
           }
         }
       },
@@ -16624,6 +17414,38 @@
           }
         }
       },
+      "CreateWatchGroupRequest": {
+        "type": "object",
+        "required": [
+          "queue"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "Where in the queue to start.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Shown in the list of groups; empty gives \"<your name> · <title>\"."
+          },
+          "onlyHostControls": {
+            "type": "boolean",
+            "description": "Only the host (and admins) may play, pause and seek."
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemId"
+            },
+            "description": "Titles to play in order (episodes, tracks, films), 1–500."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CreateWebhookRequest": {
         "type": "object",
         "required": [
@@ -17781,6 +18603,14 @@
           }
         }
       },
+      "GroupState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "paused",
+          "playing"
+        ]
+      },
       "HailoDeviceInfo": {
         "type": "object",
         "description": "Detected Hailo NPU device details (`/dev/h1x-*` or `/dev/hailo*`).",
@@ -18865,6 +19695,13 @@
               "$ref": "#/components/schemas/ArtworkInfo"
             }
           },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Books and audiobooks: who wrote it."
+          },
           "collections": {
             "type": "array",
             "items": {
@@ -18948,6 +19785,13 @@
             "format": "int64",
             "description": "The viewer's own rating, 1–10."
           },
+          "narrators": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Audiobooks: who reads it."
+          },
           "needsReview": {
             "type": "boolean"
           },
@@ -19006,6 +19850,13 @@
               "$ref": "#/components/schemas/ItemRating"
             },
             "description": "Ratings from named sources (NFO, MDBList); `rating` stays the main one."
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Books and audiobooks: the series it belongs to (its number is `index`)."
           },
           "status": {
             "type": [
@@ -19584,7 +20435,9 @@
           "show",
           "music",
           "photo",
-          "homevideo"
+          "homevideo",
+          "audiobook",
+          "book"
         ]
       },
       "LibraryMissing": {
@@ -21107,7 +21960,9 @@
           "track",
           "photo",
           "collection",
-          "extra"
+          "extra",
+          "audiobook",
+          "book"
         ]
       },
       "MediaRequestRow": {
@@ -21294,6 +22149,78 @@
           "whole": {
             "type": "boolean",
             "description": "No episode of this season is in the library."
+          }
+        }
+      },
+      "MixInfo": {
+        "type": "object",
+        "description": "A mix the listener can start.",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "preview"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "`for-you`, `discover`, `upbeat` or `calm`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "description": "A few of its tracks, for the artwork."
+          }
+        }
+      },
+      "MusicAnalysisStatus": {
+        "type": "object",
+        "required": [
+          "total",
+          "analyzed",
+          "failed"
+        ],
+        "properties": {
+          "analyzed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Music tracks the listener may hear."
+          }
+        }
+      },
+      "MusicList": {
+        "type": "object",
+        "description": "Tracks to play, in order.",
+        "required": [
+          "items",
+          "sonic"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            }
+          },
+          "sonic": {
+            "type": "boolean",
+            "description": "False when the tracks were chosen without sonic analysis (none for the seed yet)."
           }
         }
       },
@@ -23659,6 +24586,15 @@
             "format": "int64",
             "minimum": 0
           },
+          "streamBitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The stream's highest bit rate (the top level when converted, else the file's own), so a\nclient in automatic quality can ask for less when it keeps stalling.",
+            "minimum": 0
+          },
           "subtitleOptions": {
             "type": "array",
             "items": {
@@ -24899,6 +25835,55 @@
           }
         }
       },
+      "ReadingItem": {
+        "type": "object",
+        "description": "A book being read, for \"Continue reading\".",
+        "required": [
+          "item",
+          "progress",
+          "updatedAt"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemSummary"
+          },
+          "progress": {
+            "type": "number",
+            "format": "double"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReadingProgress": {
+        "type": "object",
+        "required": [
+          "locator",
+          "progress",
+          "finished",
+          "updatedAt"
+        ],
+        "properties": {
+          "finished": {
+            "type": "boolean"
+          },
+          "locator": {
+            "type": "string",
+            "description": "The reader's own position (JSON it understands), at most 2000 characters."
+          },
+          "progress": {
+            "type": "number",
+            "format": "double",
+            "description": "0..1 through the whole book."
+          },
+          "updatedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Recording": {
         "type": "object",
         "required": [
@@ -25555,6 +26540,28 @@
           }
         }
       },
+      "SaveReadingProgress": {
+        "type": "object",
+        "required": [
+          "locator",
+          "progress"
+        ],
+        "properties": {
+          "finished": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "locator": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "SavedServer": {
         "type": "object",
         "description": "A server address the user saved for quick switching.",
@@ -26136,6 +27143,32 @@
           }
         }
       },
+      "SetWatchQueueRequest": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "queue"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemId"
+            }
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SetupRequest": {
         "type": "object",
         "required": [
@@ -26400,6 +27433,23 @@
               "type": "string"
             },
             "description": "Languages the server can read aloud (Piper voices installed)."
+          }
+        }
+      },
+      "SpineItem": {
+        "type": "object",
+        "description": "A document in reading order.",
+        "required": [
+          "href",
+          "mediaType"
+        ],
+        "properties": {
+          "href": {
+            "type": "string",
+            "description": "The entry's name in the archive."
+          },
+          "mediaType": {
+            "type": "string"
           }
         }
       },
@@ -27845,6 +28895,25 @@
             "items": {
               "$ref": "#/components/schemas/TmdbSearchHit"
             }
+          }
+        }
+      },
+      "TocEntry": {
+        "type": "object",
+        "description": "A chapter in a book's table of contents.",
+        "required": [
+          "title",
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The spine position it starts in (EPUB) or its page, counted from 0.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -30237,6 +31306,450 @@
           "too-big",
           "unknown"
         ]
+      },
+      "WatchClientMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Clock check; answered with `pong`.",
+            "required": [
+              "clientTime",
+              "type"
+            ],
+            "properties": {
+              "clientTime": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ping"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Loaded and standing at `positionMs` of `itemId`, able to play.",
+            "required": [
+              "itemId",
+              "positionMs",
+              "type"
+            ],
+            "properties": {
+              "itemId": {
+                "$ref": "#/components/schemas/ItemId"
+              },
+              "positionMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ready"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "itemId",
+              "positionMs",
+              "type"
+            ],
+            "properties": {
+              "itemId": {
+                "$ref": "#/components/schemas/ItemId"
+              },
+              "positionMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "buffering"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Start playing, from `positionMs` or where the group is.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "positionMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "play"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "positionMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "pause"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "positionMs",
+              "type"
+            ],
+            "properties": {
+              "positionMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "seek"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The title played to its end on this member.",
+            "required": [
+              "itemId",
+              "type"
+            ],
+            "properties": {
+              "itemId": {
+                "$ref": "#/components/schemas/ItemId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ended"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a member's socket sends."
+      },
+      "WatchGroup": {
+        "type": "object",
+        "description": "The whole group, sent to members whenever it changes.",
+        "required": [
+          "id",
+          "name",
+          "hostUserId",
+          "hostName",
+          "onlyHostControls",
+          "queue",
+          "index",
+          "itemId",
+          "itemTitle",
+          "state",
+          "positionMs",
+          "at",
+          "finished",
+          "members",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished": {
+            "type": "boolean",
+            "description": "Set when the queue has been played to its end."
+          },
+          "hostName": {
+            "type": "string"
+          },
+          "hostUserId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "itemTitle": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchMember"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "onlyHostControls": {
+            "type": "boolean"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position at server time `at` (ms since the epoch). While playing the position moves on\nfrom there; `at` may lie a little in the future when playing is about to start."
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemId"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the state last changed (\"play\", \"pause\", \"seek\", \"buffering\", \"ready\", \"next\",\n\"join\", \"leave\", \"timeout\", \"queue\") and by whom."
+          },
+          "state": {
+            "$ref": "#/components/schemas/GroupState"
+          }
+        }
+      },
+      "WatchGroupSettingsRequest": {
+        "type": "object",
+        "required": [
+          "onlyHostControls"
+        ],
+        "properties": {
+          "onlyHostControls": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WatchGroupSummary": {
+        "type": "object",
+        "description": "A group in the list of groups one may join.",
+        "required": [
+          "id",
+          "name",
+          "hostName",
+          "itemId",
+          "itemTitle",
+          "state",
+          "positionMs",
+          "members"
+        ],
+        "properties": {
+          "hostName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "itemTitle": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/GroupState"
+          }
+        }
+      },
+      "WatchMember": {
+        "type": "object",
+        "description": "A member as the others see it.",
+        "required": [
+          "id",
+          "name",
+          "isHost",
+          "connected",
+          "ready",
+          "buffering",
+          "lagging"
+        ],
+        "properties": {
+          "buffering": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isHost": {
+            "type": "boolean"
+          },
+          "lagging": {
+            "type": "boolean",
+            "description": "Fell behind and catches up on its own; the group does not wait for it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Ready at the group's position (meaningful while the group waits)."
+          }
+        }
+      },
+      "WatchMemberRequest": {
+        "type": "object",
+        "required": [
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "description": "From joining or creating the group."
+          }
+        }
+      },
+      "WatchMembership": {
+        "type": "object",
+        "description": "Answer to joining or creating a group.",
+        "required": [
+          "memberId",
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/WatchGroup"
+          },
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
+      "WatchServerMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "clientTime",
+              "serverTime",
+              "type"
+            ],
+            "properties": {
+              "clientTime": {
+                "type": "number",
+                "format": "double"
+              },
+              "serverTime": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "pong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "group",
+              "type"
+            ],
+            "properties": {
+              "group": {
+                "$ref": "#/components/schemas/WatchGroup"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "state"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "This member is no longer in the group.",
+            "required": [
+              "reason",
+              "type"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "left"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A request this member made was refused.",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What the server sends to a member."
       },
       "WatchState": {
         "type": "object",

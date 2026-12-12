@@ -9,12 +9,12 @@ use utoipa::{Modify, OpenApi};
 
 use crate::AppState;
 use crate::routes::{
-    ai_engines, assistant, auth, collections, companion, deletion, downloads, email, events,
+    ai_engines, assistant, auth, books, collections, companion, deletion, downloads, email, events,
     hailo_models, hw, images, import, intelligence, invites, items, libraries, linked_servers,
-    livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, nodes, oauth, online,
-    photos, playback, players, playlists, plugin_host, plugins, push, qr, rating_accounts, ratings,
-    remote, requests, speech, stats, stream, subtitles, system, tls, trakt, users, webhooks,
-    workers,
+    livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, music, nodes, oauth,
+    online, photos, playback, players, playlists, plugin_host, plugins, push, qr, rating_accounts,
+    ratings, remote, requests, speech, stats, stream, subtitles, syncplay, system, tls, trakt,
+    users, webhooks, workers,
 };
 
 #[derive(OpenApi)]
@@ -63,6 +63,9 @@ use crate::routes::{
         requests::get_arr_settings, requests::update_arr_settings, requests::test_arr_connection, requests::search_music, requests::arr_links, ratings::get_ratings_settings, ratings::update_ratings_settings, ratings::test_ratings_key, subtitles::get_settings, subtitles::update_settings, subtitles::test_settings, subtitles::status, subtitles::search, subtitles::download, subtitles::generate, subtitles::generation, subtitles::cancel_generation, missing::show_missing, missing::library_missing, maintenance::get_maintenance, maintenance::update_maintenance, maintenance::run_maintenance, stats::get_statistics, metadata::episode_orders, metadata::set_episode_order, deletion::preview_deletion, deletion::delete_item, online::find_online_series, online::online_series_season, online::play_online_episode, online::recent_online_series, online::forget_online_series, plugin_host::list_installed_plugins, plugin_host::install_plugin, plugin_host::upload_plugin, plugin_host::add_external_plugin, plugin_host::update_installed_plugin, plugin_host::remove_plugin, plugin_host::approve_plugin, plugin_host::rollback_plugin, plugin_host::list_plugin_repositories, plugin_host::set_plugin_repositories, plugin_host::plugin_catalog, speech::speech_status, speech::transcribe, speech::say, speech::voices_status, speech::install_piper, speech::install_voice, speech::remove_voice, hailo_models::hailo_models, hailo_models::download_hailo_model, hailo_models::remove_hailo_model, hailo_models::npu_activity, hailo_models::set_npu, hailo_models::hailo_ollama_status, hailo_models::start_hailo_ollama, hailo_models::stop_hailo_ollama, hailo_models::pull_hailo_ollama_model, hailo_models::delete_hailo_ollama_model, ai_engines::ai_engines, ai_engines::update_ai_engines, ai_engines::ai_ollama_models, ai_engines::install_ai_component, ai_engines::remove_ai_component, ai_engines::ai_vision_models, ai_engines::pull_ai_vision_model, ai_engines::remove_ai_vision_model, requests::request_arr_link, requests::item_arr_link,
         matchmaker::create_matchmaker_session,
         matchmaker::join_session, matchmaker::get_matchmaker_session, matchmaker::record_vote, matchmaker::allow_guests, matchmaker::stop_guests, matchmaker::join_as_guest, matchmaker::guest_view, matchmaker::guest_vote, matchmaker::guest_image,
+        syncplay::list_groups, syncplay::create_group, syncplay::get_group, syncplay::end_group, syncplay::join_group, syncplay::leave_group, syncplay::set_group_queue, syncplay::set_group_settings, syncplay::group_socket,
+        books::continue_reading, books::manifest, books::page, books::file, books::resource, books::get_progress, books::save_progress,
+        music::radio, music::mixes, music::mix, music::status, music::analyze,
         players::list_players, players::register_player, players::unregister_player, players::connect_player, players::send_player_command,
         companion::join_companion_session, companion::send_companion_reaction, companion::get_companion_context, companion::get_companion_reactions, companion::set_companion_mode, companion::post_viewer_message, companion::request_companion_comment, companion::wait_for_companion_events, companion::companion_frame, companion::companion_receiver_token, linked_servers::list_linked_servers, linked_servers::add_linked_server, linked_servers::remove_linked_server, linked_servers::my_linked_servers, linked_servers::linked_continue_watching, linked_servers::set_my_linked_token, linked_servers::remove_my_linked_token, linked_servers::start_linked_cast, linked_servers::linked_cast_progress, linked_servers::linked_server_overview, linked_servers::linked_server_names, linked_servers::search_linked_server, linked_servers::command_linked_player, linked_servers::play_on_linked_player, linked_servers::linked_player_comments, players::player_comments, companion::receiver_reactions, companion::receiver_speech, assistant::get_assistant_settings, assistant::update_assistant_settings, assistant::test_assistant_connection, assistant::list_assistant_models, assistant::assistant_status, assistant::list_conversations, assistant::get_conversation, assistant::delete_conversation, assistant::assistant_chat,
         media_audio::stream_audio, photos::get_photo_timeline, photos::list_photos,
@@ -217,6 +220,10 @@ use crate::routes::{
         mbl_service::MatchmakerVoteRequest, mbl_service::MatchmakerGuestLink, mbl_service::JoinMatchmakerAsGuest, mbl_service::MatchmakerGuestJoined, mbl_service::MatchmakerGuestTitle, mbl_service::MatchmakerGuestView, mbl_service::MatchmakerGuestVote,
         mbl_service::MatchmakerMatchResult,
         mbl_service::PlayerInfo,
+        mbl_service::syncplay::WatchGroup, mbl_service::syncplay::WatchGroupSummary, mbl_service::syncplay::WatchMember, mbl_service::syncplay::WatchMembership, mbl_service::syncplay::GroupState, mbl_service::syncplay::WatchClientMessage, mbl_service::syncplay::WatchServerMessage,
+        crate::routes::syncplay::CreateWatchGroupRequest, crate::routes::syncplay::WatchMemberRequest, crate::routes::syncplay::SetWatchQueueRequest, crate::routes::syncplay::WatchGroupSettingsRequest,
+        mbl_service::books::BookManifest, mbl_service::books::ReadingProgress, mbl_service::books::SaveReadingProgress, mbl_service::books::ReadingItem, mbl_books::BookFormat, mbl_books::TocEntry, mbl_books::SpineItem,
+        mbl_service::music::MusicList, mbl_service::music::MixInfo, mbl_service::music::MusicAnalysisStatus, music::AnalysisQueued,
         mbl_service::PlayerCommand,
         mbl_service::LiveSessionContext, mbl_service::SceneAnalysis,
         mbl_service::CompanionReaction,

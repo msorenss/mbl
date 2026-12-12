@@ -133,10 +133,19 @@ impl ItemService {
     /// first. `None` when it has no playable episode.
     pub async fn next_episode(&self, actor: &Actor, id: ItemId) -> Result<Option<NextEpisode>> {
         let parent = self.get(actor, id).await?;
-        if !matches!(parent.kind, MediaKind::Show | MediaKind::Season) {
-            return Err(Error::Validation("only shows and seasons have episodes".into()));
-        }
-        let episodes = items::episodes_in_order(&self.db, &ItemFilter::for_user(actor), id).await?;
+        let filter = ItemFilter::for_user(actor);
+        let episodes = match parent.kind {
+            MediaKind::Show | MediaKind::Season => {
+                items::episodes_in_order(&self.db, &filter, id).await?
+            }
+            // An audiobook continues in the part after the last one listened to.
+            MediaKind::Audiobook => items::audiobook_parts_in_order(&self.db, &filter, id).await?,
+            _ => {
+                return Err(Error::Validation(
+                    "only shows, seasons and audiobooks have parts to continue".into(),
+                ));
+            }
+        };
         Ok(pick_next_episode(&episodes).map(|episode| NextEpisode {
             start_ms: episode.view_offset_ms.max(0),
             episode: episode.clone(),

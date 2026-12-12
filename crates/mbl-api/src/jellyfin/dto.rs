@@ -35,6 +35,8 @@ pub fn type_name(kind: MediaKind) -> &'static str {
         MediaKind::Photo => "Photo",
         MediaKind::Collection => "BoxSet",
         MediaKind::Extra => "Video",
+        MediaKind::Audiobook => "MusicAlbum",
+        MediaKind::Book => "Book",
     }
 }
 
@@ -50,6 +52,7 @@ pub fn kinds_for(type_name: &str) -> &'static [MediaKind] {
         "audio" => &[MediaKind::Track],
         "photo" => &[MediaKind::Photo],
         "boxset" => &[MediaKind::Collection],
+        "book" => &[MediaKind::Book],
         "video" | "trailer" => &[MediaKind::Extra],
         _ => &[],
     }
@@ -72,6 +75,7 @@ fn is_folder(kind: MediaKind) -> bool {
             | MediaKind::Artist
             | MediaKind::Album
             | MediaKind::Collection
+            | MediaKind::Audiobook
     )
 }
 
@@ -82,6 +86,9 @@ pub fn collection_type(kind: LibraryKind) -> &'static str {
         LibraryKind::Music => "music",
         LibraryKind::Photo => "photos",
         LibraryKind::HomeVideo => "homevideos",
+        // Jellyfin apps play an audiobook's parts like an album's tracks.
+        LibraryKind::Audiobook => "music",
+        LibraryKind::Book => "books",
     }
 }
 

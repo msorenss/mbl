@@ -73,6 +73,9 @@ lacks next to the Pi:
   seek, volume and "Play on this player", also for a linked server's players.
 - **[try]** Linked servers M5 between two real servers: "Continue watching" from the other
   server on Home, and casting its titles to a Chromecast through this browser.
+- **[build] Media controls on Android Wear (Wear OS)** (the user, 2026-12-12): play/pause,
+  skip and volume from the watch still do not work. Built in the MBL-Android repository;
+  note here any server change it needs (e.g. the media session's actions).
 
 ## 7. Release and quality
 
@@ -103,15 +106,18 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
   (sign-in, browsing, playback, watch state, favourites, music, photos, collections,
   playlists, `/socket`) are built and the calls in Findroid's, Streamyfin's and
   Swiftfin's code are answered; left: **[try]** the real apps against the Pi (J4).
-- **[build] Synced group watching** like Jellyfin's SyncPlay: several people on different
-  devices watch the same thing in step (pause, seek and buffering follow the group).
-  Today co-watching is the companion chat and movie night; `sync_playback` only pauses or
-  rewinds one player for the companion.
+- **[try] Synced group watching** (built, [plan](plans/watch-together-and-media-types.md)):
+  groups on **Watch together**, members follow the group's play, pause, seek and buffering
+  over a WebSocket, drift is corrected by speed or a jump. Left: try it on two or three
+  real devices at once (phone, TV mode, Cast) and over the internet.
 - **[build] More media types:**
-  - Audiobooks (chapters, position per book, speed) and books/comics; Jellyfin has them
-    built in or through plugins.
-  - Music like Plexamp: crossfade (not in the code), sonic analysis that gives "radio"
-    and mixes (smart playlists by rules exist since 1.14).
+  - **[try]** Audiobooks and books/comics are built (scanner, title pages, parts with the
+    place and speed per book, a reader for EPUB, CBZ and PDF with the place kept). Left:
+    try them with real libraries; covers embedded in `.m4b`/`.mp3` files (only folder
+    pictures are used); CBR (RAR) comics; Jellyfin apps' book screens.
+  - **[try]** Music like Plexamp is built (sonic analysis, radio, mixes, crossfade). Left:
+    try it with a real music library and tune the distance weights by ear; crossfade for
+    tracks MBL converts (HLS); radio and crossfade in TV mode and on Cast.
 - **[build] Sign-in and remote access:**
   - Sign-in through LDAP and OIDC/SSO (Jellyfin has them through plugins).
   - A relay: Plex Relay lets friends reach a server behind CGNAT without setup; MBL

@@ -4,6 +4,7 @@
 //! moves by quick hash, probes new/changed files with bounded concurrency, writes items in batched
 //! transactions, and marks vanished files as missing (never deleting them).
 
+mod book;
 mod hash;
 pub mod subtitles;
 pub mod watch;
@@ -309,7 +310,21 @@ impl Scanner {
         }
 
         stats.new_items = new_top_items.len();
-        if let Some(jobs) = &self.jobs {
+        let books =
+            matches!(library.kind, mbl_core::LibraryKind::Audiobook | mbl_core::LibraryKind::Book);
+        if let Some(jobs) = &self.jobs
+            && books
+        {
+            // Books and audiobooks are not looked up on TMDB: their covers come from the files.
+            for id in new_top_items {
+                jobs.enqueue(
+                    mbl_jobs::kinds::ARTWORK_FETCH,
+                    &json!({ "itemId": id }),
+                    Priority::Normal,
+                )
+                .await?;
+            }
+        } else if let Some(jobs) = &self.jobs {
             let mut to_match: HashSet<ItemId> = new_top_items.into_iter().collect();
             // Automatically look for metadata on any existing items in this library that lack metadata if enabled
             let auto_fetch = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
@@ -371,6 +386,18 @@ impl Scanner {
                 )
                 .await?;
             }
+        }
+        // Sonic analysis for radio and mixes.
+        if total > 0
+            && library.kind == mbl_core::LibraryKind::Music
+            && let Some(jobs) = &self.jobs
+        {
+            jobs.enqueue(
+                mbl_jobs::kinds::MUSIC_ANALYSIS,
+                &json!({"libraryId": library_id}),
+                Priority::Idle,
+            )
+            .await?;
         }
         media::touch_library_paths(&self.db, library_id, now).await?;
         // One show per series, also across folders and after metadata renamed one.
@@ -588,8 +615,13 @@ impl Scanner {
                             .flatten()
                     }
                 };
-                let mut info =
-                    tools.probe(std::path::Path::new(&file.path), DEFAULT_PROBE_TIMEOUT).await;
+                let mut info = if mbl_books::BookFormat::from_path(std::path::Path::new(&file.path))
+                    .is_some()
+                {
+                    book::probe(&file).await
+                } else {
+                    tools.probe(std::path::Path::new(&file.path), DEFAULT_PROBE_TIMEOUT).await
+                };
                 if let Ok(media_info) = &mut info {
                     let next_idx =
                         media_info.streams.iter().map(|s| s.index + 1).max().unwrap_or(0);

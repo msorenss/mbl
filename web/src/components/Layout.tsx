@@ -283,6 +283,7 @@ export function Layout(props: { children?: JSX.Element }) {
     { href: "/collections", icon: "collections", label: () => t("collections") },
     { href: "/discover", icon: "ai-agents", label: () => t("Scene search") },
     { href: "/matchmaker", icon: "profiles", label: () => t("Movie night") },
+    { href: "/together", icon: "together", label: () => t("Watch together") },
     { href: "/requests", icon: "requests", label: () => t("mediaRequests") },
     { href: "/remote", icon: "remote", label: () => t("Remote control") },
     { href: "/stats", icon: "stats", label: () => t("Statistics") },

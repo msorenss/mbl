@@ -15,13 +15,23 @@ export async function collectTracks(itemId: number, kind: string): Promise<PlayR
   const groups =
     kind === "artist"
       ? await Promise.all(
-          albums.map(async (a) => ({ album: a.title, tracks: await children(a.id) })),
+          albums.map(async (a) => ({
+            album: a.title,
+            albumId: a.id,
+            tracks: await children(a.id),
+          })),
         )
-      : [{ album: undefined, tracks: await children(itemId) }];
+      : [{ album: undefined, albumId: itemId, tracks: await children(itemId) }];
   return groups.flatMap((group) =>
     group.tracks
       .filter((t) => t.kind === "track")
-      .map((t) => ({ itemId: t.id, title: t.title, subtitle: group.album, initialStartMs: 0 })),
+      .map((t) => ({
+        itemId: t.id,
+        title: t.title,
+        subtitle: group.album,
+        initialStartMs: 0,
+        albumId: group.albumId,
+      })),
   );
 }
 

@@ -2,7 +2,9 @@ import { A, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import ContinueReadingRow from "../components/ContinueReadingRow";
 import LinkedContinueWatching from "../components/LinkedContinueWatching";
+import MusicMixesRow from "../components/MusicMixesRow";
 import OnlineSeriesRow from "../components/OnlineSeriesRow";
 import { PosterCard } from "../components/PosterCard";
 import { Hero, HubRow, LandscapeCard, Skeleton } from "../components/ui";
@@ -225,6 +227,8 @@ export function Home() {
             }}
           </For>
         </Show>
+        <ContinueReadingRow />
+        <MusicMixesRow />
         <OnlineSeriesRow />
         <LinkedContinueWatching />
       </Show>

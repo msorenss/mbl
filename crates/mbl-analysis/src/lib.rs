@@ -10,6 +10,7 @@ pub mod features;
 pub mod intro;
 pub mod loudness;
 pub mod optimize;
+pub mod sonic;
 pub mod subsync;
 pub mod trickplay;
 

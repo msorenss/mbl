@@ -18,10 +18,21 @@ import { findNextEpisode, type Episode as NextEpisode } from "../api/nextEpisode
 import type { components } from "../api/schema";
 import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
+import { lowerCap, StallWatch } from "../utils/autoQuality";
 import { type BrowserLogDetails, browserLogs } from "../utils/browserLogs";
 import { castManager } from "../utils/cast";
 import { castDiagnostics } from "../utils/castDiagnostics";
 import { type CastProfileSelection, SAFE_CAST_PROFILE } from "../utils/castProfile";
+import {
+  CROSSFADE_CHOICES,
+  crossfadeSeconds,
+  fadeIn,
+  setCrossfadeSeconds,
+  shouldCrossfade,
+  startTail,
+  stopTail,
+  takeFadeIn,
+} from "../utils/crossfade";
 import { frameUrl } from "../utils/frameUrl";
 import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
 import { startLocalRemote } from "../utils/localRemote";
@@ -46,6 +57,14 @@ import {
 } from "../utils/sleepGuard";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 import { subtitleUrl } from "../utils/subtitleUrl";
+import {
+  driftAction,
+  groupNotice,
+  groupPositionMs,
+  type WatchGroup,
+  type WatchGroupRef,
+  WatchTogether,
+} from "../utils/syncPlay";
 import { createTimedSignal } from "../utils/timedSignal";
 import CastDiagnostics from "./CastDiagnostics";
 import ClipMaker from "./ClipMaker";
@@ -55,6 +74,7 @@ import PlayerXRay from "./PlayerXRay";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
 import { AppIcon, Button } from "./ui";
+import WatchTogetherBar from "./WatchTogetherBar";
 
 const SubtitleSearch = lazy(() => import("./SubtitleSearch"));
 
@@ -83,6 +103,10 @@ export interface PlayerProps {
   onStopped?: () => void;
   autoplayNext?: boolean;
   onPlayNext?: (request: PlayRequest) => void;
+  /** Keep the chosen speed under this key (an audiobook's) and start at it. */
+  speedKey?: string;
+  /** The album of this track, so tracks of one album follow without a crossfade. */
+  albumId?: number;
   /** Next and previous titles in the play queue, if any. */
   queueNext?: () => PlayRequest | null;
   queuePrevious?: () => PlayRequest | null;
@@ -95,6 +119,8 @@ export interface PlayerProps {
   castFirst?: boolean;
   /** Pause at this position (the end of a clip), in ms. */
   clipEndMs?: number;
+  /** Watch in step with a group: play, pause and seek go through the group. */
+  watchGroup?: WatchGroupRef;
 }
 
 type TvTrackRow = { kind: "audio" | "subtitle"; index: number; label: string; selected: boolean };
@@ -205,6 +231,10 @@ export function Player(props: PlayerProps) {
     props.audioStreamIndex,
   );
   const [quality, setQuality] = createSignal(props.maxBitrate ?? 0);
+  /** In automatic quality: the limit chosen after playback kept stalling (0 = none). */
+  const [autoCap, setAutoCap] = createSignal(0);
+  const effectiveQuality = () => quality() || autoCap();
+  const stallWatch = new StallWatch();
   const [minimized, setMinimized] = createSignal(false);
   let castPlayRequestedAt = 0;
   const [adaptiveLevels, setAdaptiveLevels] = createSignal(0);
@@ -273,7 +303,46 @@ export function Player(props: PlayerProps) {
   const [subtitlesAvailable] = createResource(subtitleSearchAvailable);
   const [findingSubtitles, setFindingSubtitles] = createSignal(false);
   const [showSpeedMenu, setShowSpeedMenu] = createSignal(false);
-  const [playbackRate, setPlaybackRate] = createSignal(1.0);
+  // Crossfade into the next track of the queue (music played as files only).
+  const [crossfade, setCrossfade] = createSignal(crossfadeSeconds());
+  let crossfading = false;
+  let fadingIn = false;
+  let stopFadeIn: (() => void) | null = null;
+  onCleanup(() => stopFadeIn?.());
+  const maybeCrossfade = (video: HTMLMediaElement) => {
+    if (crossfading || isCasting() || inGroup() || !isAudioOnly() || video.paused) return;
+    const seconds = crossfade();
+    const remaining = video.duration - video.currentTime;
+    if (!Number.isFinite(remaining) || remaining > seconds) return;
+    const next = props.queueNext?.();
+    if (
+      !shouldCrossfade(
+        seconds,
+        { itemId: props.itemId, albumId: props.albumId },
+        next,
+        video.duration,
+      )
+    )
+      return;
+    crossfading = true;
+    autoAdvance(() => {
+      void startTail(video, Math.max(1, remaining)).then((ok) => {
+        if (ok) void stepQueue(1);
+        else crossfading = false;
+      });
+    });
+  };
+  const SPEEDS = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+  const savedSpeed = (() => {
+    if (!props.speedKey) return 1;
+    try {
+      const value = Number(localStorage.getItem(`mbl.speed.${props.speedKey}`));
+      return SPEEDS.includes(value) ? value : 1;
+    } catch {
+      return 1;
+    }
+  })();
+  const [playbackRate, setPlaybackRate] = createSignal(savedSpeed);
   const [showStats, setShowStats] = createSignal(false);
   // X-Ray, clips and the sleep guard.
   const [showXRay, setShowXRay] = createSignal(false);
@@ -604,7 +673,7 @@ export function Player(props: PlayerProps) {
       );
       if (success) setAudioOffsetMs?.(audioSyncMs());
     } else {
-      await changeQuality(quality(), milliseconds);
+      await changeQuality(effectiveQuality(), milliseconds);
     }
   };
 
@@ -666,7 +735,7 @@ export function Player(props: PlayerProps) {
       setError(null);
       setPlaybackData(result.data);
       setMediaPartId(result.data.partId);
-      setQuality(maxBitrate);
+      if (!(quality() === 0 && maxBitrate === autoCap())) setQuality(maxBitrate);
       setSelectedAudioIndex(
         result.data.audioStreamIndex !== undefined
           ? (result.data.audioStreamIndex ?? undefined)
@@ -881,7 +950,7 @@ export function Player(props: PlayerProps) {
       if (disposed || playbackData()?.sessionId !== data.sessionId) return;
       if (
         await changeQuality(
-          quality(),
+          effectiveQuality(),
           audioSyncMs(),
           selectedAudioIndex(),
           selectedSubtitleIndex(),
@@ -906,7 +975,7 @@ export function Player(props: PlayerProps) {
         partId: mediaPartId(),
         profile: getDeviceProfileInput(),
         startMs,
-        maxBitrate: quality() || undefined,
+        maxBitrate: effectiveQuality() || undefined,
         audioOffsetMs: offset,
         audioStreamIndex: selectedAudioIndex(),
         subtitleStreamIndex: props.subtitleStreamIndex ?? undefined,
@@ -946,6 +1015,7 @@ export function Player(props: PlayerProps) {
     autoplay = true,
     subtitleSelection?: number | null,
   ) => {
+    stallWatch.reset();
     const vid = videoRef;
     if (!vid) return;
 
@@ -1281,6 +1351,9 @@ export function Player(props: PlayerProps) {
           videoRef?.load();
           recordLocalCastState("local.released");
         }
+        // The receiver buffering again and again: lower the automatic quality there too.
+        if (cState.playerState === "buffering") stallWatch.stalled();
+        else if (cState.playerState === "playing" && stallWatch.resumed()) void stepDownAuto();
         setIsPlaying(cState.playerState === "playing");
         setCurrentTime(cState.currentTime);
         if (cState.duration > 0) setDuration(cState.duration);
@@ -1330,8 +1403,9 @@ export function Player(props: PlayerProps) {
       : undefined,
     offset = audioSyncMs(),
     preservePosition = false,
-    maxBitrate = quality(),
+    maxBitrate = effectiveQuality(),
   ) => {
+    stallWatch.reset();
     if (castConnecting() || changingQuality()) return false;
     if (isCasting() && !receiverAutoplaySupported()) {
       setCastStatus(
@@ -1470,7 +1544,7 @@ export function Player(props: PlayerProps) {
         setFailedPositionMs(null);
         setSessionExpired(false);
         setError(null);
-        setQuality(maxBitrate);
+        if (!(quality() === 0 && maxBitrate === autoCap())) setQuality(maxBitrate);
         setAudioSyncMs(accepted.audioOffsetMs ?? offset);
         setMediaItemId(itemId);
         setMediaPartId(accepted.partId);
@@ -1573,8 +1647,165 @@ export function Player(props: PlayerProps) {
     }
   };
 
+  /**
+   * Automatic quality that the stream cannot do by itself (one level, or a file played as it
+   * is): after repeated stalls, ask the server for a lower bit rate.
+   */
+  let steppingDown = false;
+  const stepDownAuto = async () => {
+    if (quality() !== 0 || steppingDown || changingQuality() || loading() || castConnecting())
+      return;
+    const hls = hlsInstance;
+    // hls.js still has a lower level to switch to on its own.
+    if (
+      !isCasting() &&
+      hls &&
+      hls.levels.length > 1 &&
+      hls.autoLevelEnabled &&
+      hls.currentLevel > 0
+    )
+      return;
+    const current = autoCap() || playbackData()?.streamBitrate || null;
+    const cap = lowerCap(current);
+    if (!cap) return;
+    steppingDown = true;
+    const previous = autoCap();
+    setAutoCap(cap);
+    browserLogs.record("info", "playback", "Automatic quality lowered after stalls", {
+      from: current ?? 0,
+      to: cap,
+      casting: isCasting(),
+    });
+    try {
+      const ok = await changeQuality(cap);
+      if (ok)
+        setControlNotice(
+          `Playback kept stopping, so the quality was lowered to ${formatKbps(cap / 1000)}.`,
+        );
+      else setAutoCap(previous);
+    } finally {
+      steppingDown = false;
+      stallWatch.reset();
+    }
+  };
+  const stallTimer = window.setInterval(() => {
+    if (stallWatch.stillStalled()) void stepDownAuto();
+  }, 1000);
+  onCleanup(() => window.clearInterval(stallTimer));
+
+  // Watching together: the group decides play, pause and position; this player follows.
+  const [watchGroup, setWatchGroup] = createSignal<WatchGroup | null>(null);
+  const [watchNotice, setWatchNotice] = createTimedSignal<string>("", 6000);
+  let together: WatchTogether | null = null;
+  let readyKey = "";
+  let startKey = "";
+  let startTimer: number | undefined;
+  let ownSeekAt = 0;
+  const inGroup = () => together !== null && !isCasting();
+  const groupKey = (g: WatchGroup) => `${g.itemId}:${g.state}:${g.positionMs}:${g.at}`;
+  /** Brings the local player in line with the group. Safe to call at any time. */
+  const followGroup = () => {
+    const g = watchGroup();
+    const vid = videoRef;
+    if (!together || !g || !vid || isCasting() || g.itemId !== mediaItemId()) return;
+    const now = together.clock.serverNow();
+    const target = groupPositionMs(g, now) / 1000;
+    const canSeek = vid.readyState >= 1 && !vid.seeking;
+    const align = (tolerance: number, to = target) => {
+      if (canSeek && Math.abs(vid.currentTime - to) > tolerance) {
+        ownSeekAt = Date.now();
+        vid.currentTime = to;
+      }
+    };
+    if (g.state !== "playing" || g.at > now) {
+      if (vid.playbackRate !== 1) vid.playbackRate = 1;
+      if (!vid.paused) vid.pause();
+    }
+    if (g.state === "waiting") {
+      align(0.3);
+      const key = groupKey(g);
+      if (
+        readyKey !== key &&
+        vid.readyState >= 3 &&
+        !vid.seeking &&
+        Math.abs(vid.currentTime - target) <= 0.5
+      ) {
+        readyKey = key;
+        together.send({ type: "ready", itemId: g.itemId, positionMs: Math.round(target * 1000) });
+      }
+    } else if (g.state === "paused") {
+      align(1);
+    } else if (g.at > now) {
+      align(0.2, g.positionMs / 1000);
+      const key = groupKey(g);
+      if (startKey !== key) {
+        startKey = key;
+        window.clearTimeout(startTimer);
+        startTimer = window.setTimeout(() => {
+          if (watchGroup() && groupKey(watchGroup() as WatchGroup) === key)
+            void vid.play().catch(() => {});
+        }, g.at - now);
+      }
+    } else if (vid.paused) {
+      align(0.3);
+      if (vid.readyState >= 3) void vid.play().catch(() => {});
+    } else if (!vid.seeking) {
+      const action = driftAction(vid.currentTime * 1000, target * 1000, vid.playbackRate);
+      if (action.kind === "seek") align(0, action.toMs / 1000);
+      else if (action.kind === "rate") vid.playbackRate = action.rate;
+    }
+  };
+  if (props.watchGroup) {
+    const ref = props.watchGroup;
+    together = new WatchTogether(ref, {
+      onState: (g) => {
+        const previous = watchGroup();
+        setWatchGroup(g);
+        const notice = groupNotice(g);
+        if (notice && (!previous || previous.reason !== g.reason || previous.by !== g.by))
+          setWatchNotice(notice);
+        if (g.itemId !== mediaItemId()) {
+          // The group moved on: this player is replaced by one for the new title.
+          props.onPlayNext?.({
+            itemId: g.itemId,
+            title: g.itemTitle,
+            initialStartMs: groupPositionMs(g, together?.clock.serverNow() ?? Date.now()),
+            watchGroup: ref,
+          });
+          return;
+        }
+        followGroup();
+      },
+      onLeft: (reason) => {
+        together = null;
+        setWatchGroup(null);
+        setWatchNotice(reason);
+      },
+      onError: (message) => setWatchNotice(message),
+    });
+    const followTimer = window.setInterval(followGroup, 500);
+    onCleanup(() => {
+      window.clearInterval(followTimer);
+      window.clearTimeout(startTimer);
+      // Closing the player leaves the group (handleClose); a new title keeps the membership.
+      together?.close(false);
+    });
+  }
+  const leaveGroup = () => {
+    together?.close(true);
+    together = null;
+    setWatchGroup(null);
+  };
+
   const togglePlay = () => {
     if (castConnecting()) return;
+    if (inGroup() && together) {
+      const g = watchGroup();
+      const position = Math.round(currentTime() * 1000);
+      const running = g?.state === "playing" || (g?.state === "waiting" && isPlaying());
+      together.send(running ? { type: "pause", positionMs: position } : { type: "play" });
+      return;
+    }
     if (isCasting()) {
       if (isPlaying()) {
         castPlayRequestedAt = 0;
@@ -1637,6 +1868,11 @@ export function Player(props: PlayerProps) {
       return;
     }
     setCurrentTime(targetTime);
+    stallWatch.reset();
+    if (inGroup() && together) {
+      together.send({ type: "seek", positionMs: Math.round(targetTime * 1000) });
+      return;
+    }
     if (isCasting()) {
       castManager.seek(targetTime);
       return;
@@ -1664,14 +1900,28 @@ export function Player(props: PlayerProps) {
     setPlaybackVolume(Number(e.currentTarget.value));
 
   const handleSetSpeed = (rate: number) => {
+    if (inGroup()) {
+      setShowSpeedMenu(false);
+      setControlNotice("Everyone in the group watches at normal speed.");
+      return;
+    }
     if (videoRef) {
       videoRef.playbackRate = rate;
       setPlaybackRate(rate);
+    }
+    if (props.speedKey) {
+      try {
+        localStorage.setItem(`mbl.speed.${props.speedKey}`, String(rate));
+      } catch {
+        /* The speed still applies now. */
+      }
     }
     setShowSpeedMenu(false);
   };
 
   const handleClose = () => {
+    stopTail();
+    leaveGroup();
     props.onClose();
   };
 
@@ -1816,7 +2066,7 @@ export function Player(props: PlayerProps) {
         true,
       );
     } else {
-      await changeQuality(quality(), audioSyncMs(), index);
+      await changeQuality(effectiveQuality(), audioSyncMs(), index);
     }
   };
   const selectSubtitle = async (index: number) => {
@@ -1842,7 +2092,9 @@ export function Player(props: PlayerProps) {
           ))
         )
           return;
-      } else if (!(await changeQuality(quality(), audioSyncMs(), selectedAudioIndex(), index)))
+      } else if (
+        !(await changeQuality(effectiveQuality(), audioSyncMs(), selectedAudioIndex(), index))
+      )
         return;
     } else {
       if (isCasting() && !(await castManager.selectSubtitle(index < 0 ? null : index))) {
@@ -2191,7 +2443,12 @@ export function Player(props: PlayerProps) {
             onDownloaded={(track) => {
               setFindingSubtitles(false);
               // A new session lists the new track; it is selected right away.
-              void changeQuality(quality(), audioSyncMs(), selectedAudioIndex(), track.streamIndex);
+              void changeQuality(
+                effectiveQuality(),
+                audioSyncMs(),
+                selectedAudioIndex(),
+                track.streamIndex,
+              );
             }}
           />
         </Suspense>
@@ -2210,6 +2467,24 @@ export function Player(props: PlayerProps) {
             : null
         }
       />
+      <Show when={watchGroup()}>
+        {(group) => (
+          <WatchTogetherBar
+            group={group()}
+            memberId={props.watchGroup?.memberId ?? ""}
+            notice={watchNotice()}
+            onLeave={() => {
+              leaveGroup();
+              setWatchNotice("You left the group; playback goes on here.");
+            }}
+          />
+        )}
+      </Show>
+      <Show when={!watchGroup() && watchNotice()}>
+        <p class="mbl-watch-notice" role="status">
+          {watchNotice()}
+        </p>
+      </Show>
       <Show when={controlNotice()}>
         <p
           role="alert"
@@ -2255,6 +2530,7 @@ export function Player(props: PlayerProps) {
               setControlNotice("End of the clip. Press play to keep watching.");
             }
             setDuration(e.currentTarget.duration || 0);
+            if (crossfade() > 0) maybeCrossfade(video);
           }
         }}
         onPlay={() => {
@@ -2268,7 +2544,9 @@ export function Player(props: PlayerProps) {
             }
           }
         }}
+        onCanPlay={followGroup}
         onSeeked={(e) => {
+          followGroup();
           const video = e.currentTarget;
           if (!isCasting())
             setMediaSessionPosition(
@@ -2286,6 +2564,12 @@ export function Player(props: PlayerProps) {
           if (!isCasting() && !error()) {
             confirmedSessionId = playbackData()?.sessionId ?? null;
             localBuffering = false;
+            if (stallWatch.resumed()) void stepDownAuto();
+            if (!fadingIn) {
+              fadingIn = true;
+              const seconds = takeFadeIn();
+              if (seconds && isAudioOnly()) stopFadeIn = fadeIn(video, seconds, volume);
+            }
             setIsPlaying(true);
             void reportProgress("playing");
           }
@@ -2300,15 +2584,23 @@ export function Player(props: PlayerProps) {
         }}
         onLoadedMetadata={(e) => {
           if (!isCasting()) {
+            // A new source starts at normal speed; keep the chosen one (audiobooks).
+            if (!inGroup() && e.currentTarget.playbackRate !== playbackRate())
+              e.currentTarget.playbackRate = playbackRate();
             setDuration(e.currentTarget.duration || 0);
             collectLocalStats();
           }
         }}
         onEnded={() => {
-          if (isCasting()) return;
+          if (isCasting() || crossfading) return;
           setIsPlaying(false);
           setEnded(true);
           setShowControls(true);
+          if (inGroup() && together) {
+            // The group moves everyone to the next title together.
+            together.send({ type: "ended", itemId: mediaItemId() });
+            return;
+          }
           if (props.queueNext?.()) autoAdvance(() => void stepQueue(1));
           else if (autoplayNext() && nextEpisode()) autoAdvance(() => void playNextEpisode());
           else void stopPlayback();
@@ -2323,6 +2615,15 @@ export function Player(props: PlayerProps) {
           if (!isCasting()) {
             localBuffering = true;
             void reportProgress("buffering");
+            if (!videoRef?.seeking) stallWatch.stalled();
+            const g = watchGroup();
+            // Our own small catch-up seeks do not hold the whole group.
+            if (together && g?.state === "playing" && Date.now() - ownSeekAt > 2000)
+              together.send({
+                type: "buffering",
+                itemId: g.itemId,
+                positionMs: Math.round((videoRef?.currentTime ?? 0) * 1000),
+              });
           }
         }}
         onClick={togglePlay}
@@ -3280,6 +3581,24 @@ export function Player(props: PlayerProps) {
                     </For>
                   </select>
                 </Show>
+                <Show when={isAudioOnly() && !props.speedKey}>
+                  <label for="player-crossfade">Crossfade</label>
+                  <select
+                    id="player-crossfade"
+                    value={crossfade()}
+                    onChange={(event) => {
+                      const seconds = Number(event.currentTarget.value);
+                      setCrossfadeSeconds(seconds);
+                      setCrossfade(crossfadeSeconds());
+                    }}
+                  >
+                    <For each={CROSSFADE_CHOICES}>
+                      {(seconds) => (
+                        <option value={seconds}>{seconds === 0 ? "Off" : `${seconds} s`}</option>
+                      )}
+                    </For>
+                  </select>
+                </Show>
                 <Show when={!isAudioOnly()}>
                   <label for="player-quality">Quality limit</label>
                   <select
@@ -3293,12 +3612,18 @@ export function Player(props: PlayerProps) {
                     }
                     onChange={(event) => {
                       const select = event.currentTarget;
+                      setAutoCap(0);
+                      stallWatch.reset();
                       void changeQuality(Number(select.value)).finally(() => {
                         select.value = String(quality());
                       });
                     }}
                   >
-                    <option value={0}>Automatic</option>
+                    <option value={0}>
+                      {autoCap() > 0
+                        ? `Automatic (now ${formatKbps(autoCap() / 1000)})`
+                        : "Automatic"}
+                    </option>
                     <option value={2000000}>2 Mbps</option>
                     <option value={4000000}>4 Mbps</option>
                     <option value={8000000}>8 Mbps</option>
@@ -3413,7 +3738,7 @@ export function Player(props: PlayerProps) {
                     "z-index": 10002,
                   }}
                 >
-                  <For each={[0.5, 0.75, 1.0, 1.25, 1.5, 2.0]}>
+                  <For each={props.speedKey ? SPEEDS : [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]}>
                     {(rate) => (
                       <button
                         type="button"

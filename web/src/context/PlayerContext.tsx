@@ -1,4 +1,5 @@
 import { createContext, createSignal, type JSX, lazy, Show, useContext } from "solid-js";
+import type { WatchGroupRef } from "../utils/syncPlay";
 
 const Player = lazy(() => import("../components/Player"));
 
@@ -17,6 +18,12 @@ export interface PlayRequest {
   castFirst?: boolean;
   /** Pause here (a clip's end), in ms. */
   clipEndMs?: number;
+  /** Watch in step with this group. */
+  watchGroup?: WatchGroupRef;
+  /** Keep the chosen speed under this key (one per audiobook) and start at it. */
+  speedKey?: string;
+  /** The track's album: tracks of one album follow each other without a crossfade. */
+  albumId?: number;
 }
 
 interface PlayerContextType {
@@ -111,6 +118,9 @@ export function PlayerProvider(props: { children: JSX.Element }) {
             maxBitrate={item.maxBitrate}
             castFirst={item.castFirst}
             clipEndMs={item.clipEndMs}
+            watchGroup={item.watchGroup}
+            speedKey={item.speedKey}
+            albumId={item.albumId}
             queueNext={() => queue()[queueIndex() + 1] ?? null}
             queuePrevious={() => queue()[queueIndex() - 1] ?? null}
             queuePosition={() =>

@@ -105,6 +105,18 @@ async fn instant_mix(
         _ => return Err(Error::NotFound.into()),
     };
     let limit = params.int("limit").and_then(|l| u32::try_from(l).ok()).unwrap_or(100).min(200);
+    // Tracks that sound alike, once the music is analysed.
+    if let Ok(radio) = state.services.music.radio(&auth.actor, ItemId(id), limit as usize).await
+        && radio.sonic
+        && !radio.items.is_empty()
+    {
+        let ids: Vec<ItemId> = radio.items.iter().map(|s| s.id).collect();
+        let mut rows = repo::by_ids(&state.db, &filter, &ids).await?;
+        rows.sort_by_key(|r| ids.iter().position(|i| i.0 == r.id).unwrap_or(usize::MAX));
+        let total = rows.len() as i64;
+        let items = rows.iter().map(|r| dto::item(&state.info.server_id, r)).collect();
+        return Ok(Json(dto::result(items, total, 0)));
+    }
     let q = JfQuery {
         scope: Some(Scope::Item(ItemId(artist))),
         recursive: true,

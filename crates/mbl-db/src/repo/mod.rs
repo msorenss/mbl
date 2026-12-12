@@ -2,6 +2,7 @@
 
 pub mod artwork;
 pub mod assistant;
+pub mod books;
 pub mod downloads;
 pub mod dvr;
 pub mod email;
@@ -28,6 +29,7 @@ pub mod rating_sync;
 pub mod sessions;
 pub mod settings;
 pub mod smart;
+pub mod sonic;
 pub mod stats;
 pub mod trakt;
 pub mod users;

@@ -257,12 +257,12 @@ impl DlnaService {
         let class = match entry.kind {
             MediaKind::Show | MediaKind::Season => "object.container.storageFolder",
             MediaKind::Artist => "object.container.person.musicArtist",
-            MediaKind::Album => "object.container.album.musicAlbum",
+            MediaKind::Album | MediaKind::Audiobook => "object.container.album.musicAlbum",
             MediaKind::Movie => "object.item.videoItem.movie",
             MediaKind::Episode => "object.item.videoItem",
             MediaKind::Track => "object.item.audioItem.musicTrack",
             MediaKind::Photo => "object.item.imageItem.photo",
-            MediaKind::Collection | MediaKind::Extra => return Ok(None),
+            MediaKind::Collection | MediaKind::Extra | MediaKind::Book => return Ok(None),
         };
         let title = match (entry.kind, entry.idx) {
             (MediaKind::Episode | MediaKind::Track, Some(idx)) => format!("{idx}. {}", entry.title),
