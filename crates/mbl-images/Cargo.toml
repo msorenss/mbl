@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 blurhash.workspace = true
 image.workspace = true
+mbl-books.workspace = true
 mbl-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true

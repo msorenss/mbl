@@ -192,6 +192,8 @@ pub async fn write_new(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result
         LibraryKind::Show => write_episode(conn, ctx).await,
         LibraryKind::Music => write_track(conn, ctx).await,
         LibraryKind::Photo => write_photo(conn, ctx).await,
+        LibraryKind::Audiobook => write_audiobook(conn, ctx).await,
+        LibraryKind::Book => write_book(conn, ctx).await,
     }
 }
 
@@ -541,9 +543,273 @@ async fn write_photo(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<W
     Ok(written)
 }
 
+/// A picture next to a book or in its folder: `<stem>.jpg`, then `cover`/`folder`/`poster`.
+fn folder_cover(file: &str) -> Option<String> {
+    let path = std::path::Path::new(file);
+    let dir = path.parent()?;
+    let stem = path.file_stem()?.to_str()?;
+    let mut names: Vec<String> = Vec::new();
+    for ext in ["jpg", "jpeg", "png", "webp"] {
+        names.push(format!("{stem}.{ext}"));
+    }
+    for base in ["cover", "folder", "poster", "front"] {
+        for ext in ["jpg", "jpeg", "png", "webp"] {
+            names.push(format!("{base}.{ext}"));
+        }
+    }
+    let entries: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+        .collect();
+    names.iter().find_map(|want| {
+        entries
+            .iter()
+            .find(|have| have.eq_ignore_ascii_case(want))
+            .and_then(|have| dir.join(have).to_str().map(|p| format!("file:{p}")))
+    })
+}
+
+/// Sets the item's poster to `source` unless it already has artwork.
+async fn set_cover(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    source: Option<String>,
+) -> Result<()> {
+    let Some(source) = source else { return Ok(()) };
+    let has: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM artwork WHERE item_id = ? AND kind = 'poster'")
+            .bind(item.0)
+            .fetch_one(&mut *conn)
+            .await?;
+    if has == 0 {
+        mbl_db::repo::metadata::replace_artwork_urls(conn, item, "poster", &[source]).await?;
+    }
+    Ok(())
+}
+
+/// Authors, narrators and series are tags (kinds `author`, `narrator`, `series`).
+async fn set_people(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    kind: &str,
+    names: &[String],
+) -> Result<()> {
+    let names: Vec<String> = names
+        .iter()
+        .flat_map(|n| n.split([';', '&']))
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty() && n.chars().count() <= 200)
+        .take(16)
+        .collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+    mbl_db::repo::metadata::replace_tags(conn, item, kind, &names).await
+}
+
+async fn set_book_details(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    summary: Option<&str>,
+    publisher: Option<&str>,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE media_items SET summary = COALESCE(summary, ?), studio = COALESCE(studio, ?) WHERE id = ?",
+    )
+    .bind(summary)
+    .bind(publisher)
+    .bind(item.0)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The leading number of a name ("03 - Chapter", "Part 2"), for ordering parts.
+fn leading_number(name: &str) -> Option<u32> {
+    let digits: String = name
+        .trim_start_matches(|c: char| !c.is_ascii_digit())
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// An e-book, PDF or comic: one item per file.
+async fn write_book(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<Written> {
+    let info = crate::book::info(ctx.info);
+    let path = std::path::Path::new(&ctx.file.path);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Book");
+    let title =
+        info.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| stem.to_owned());
+    let sort = sort_title(&title);
+    let mut written = Written::default();
+    let mut item = ctx.item(MediaKind::Book, None, &title, &sort);
+    item.year = info.year;
+    item.idx = info.number.filter(|n| n.is_finite() && *n >= 0.0).map(|n| n as i64);
+    // Same title by another author is another book: look for one with this file's authors.
+    let existing =
+        match media::find_top_item(conn, ctx.library_id, MediaKind::Book, &title, info.year, None)
+            .await?
+        {
+            Some(id) if same_authors(conn, id, &info.authors).await? => Some(id),
+            _ => None,
+        };
+    let item_id = match existing {
+        Some(id) => id,
+        None => {
+            let id = media::insert_item(conn, &item, ctx.now).await?;
+            written.new_top_items.push(id);
+            id
+        }
+    };
+    let summary = Summary::new(ctx.info);
+    let version_id = media::insert_version(conn, item_id, &summary.as_version(None)).await?;
+    ctx.add_part(conn, version_id, 0).await?;
+
+    set_people(conn, item_id, "author", &info.authors).await?;
+    if let Some(series) = &info.series {
+        set_people(conn, item_id, "series", std::slice::from_ref(series)).await?;
+    }
+    set_book_details(conn, item_id, info.description.as_deref(), info.publisher.as_deref()).await?;
+    let cover = info
+        .cover
+        .as_deref()
+        .and_then(|entry| mbl_images::zip_source(&ctx.file.path, entry))
+        .or_else(|| folder_cover(&ctx.file.path));
+    set_cover(conn, item_id, cover).await?;
+    Ok(written)
+}
+
+async fn same_authors(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    authors: &[String],
+) -> Result<bool> {
+    let have: Vec<String> = sqlx::query_scalar(
+        "SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id
+         WHERE it.item_id = ? AND t.kind = 'author'",
+    )
+    .bind(item.0)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(have.is_empty()
+        || authors.is_empty()
+        || authors.iter().any(|a| have.iter().any(|h| h.eq_ignore_ascii_case(a.trim()))))
+}
+
+/// An audiobook file. A book is one `.m4b` or a folder of parts: the album tag, else the folder.
+async fn write_audiobook(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<Written> {
+    let tags = &ctx.info.tags;
+    let tag = |k: &str| tags.get(k).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+    let rel = std::path::Path::new(ctx.file.relative());
+    let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("Part").to_owned();
+    let folders: Vec<String> = rel
+        .parent()
+        .map(|p| p.iter().filter_map(|c| c.to_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    let single_file =
+        rel.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("m4b"));
+
+    let book = tag("album")
+        .or_else(|| if single_file { tag("title") } else { None })
+        .or_else(|| folders.last().cloned())
+        .unwrap_or_else(|| stem.clone());
+    let authors: Vec<String> = tag("album_artist")
+        .or_else(|| tag("artist"))
+        .or_else(|| tag("author"))
+        .or_else(|| (folders.len() >= 2).then(|| folders[0].clone()))
+        .into_iter()
+        .collect();
+    let narrators: Vec<String> = tag("narrator")
+        .or_else(|| tag("narratedby"))
+        .or_else(|| tag("composer"))
+        .into_iter()
+        .collect();
+    let series = tag("series").or_else(|| tag("mvnm")).or_else(|| tag("grouping"));
+    let number = tag("series-part")
+        .or_else(|| tag("mvin"))
+        .and_then(|n| n.split('/').next().and_then(|n| n.trim().parse::<f64>().ok()));
+    let year = tag("date").and_then(|d| d.get(..4).and_then(|y| y.parse::<i32>().ok()));
+
+    let mut written = Written::default();
+    let sort = sort_title(&book);
+    let mut item = ctx.item(MediaKind::Audiobook, None, &book, &sort);
+    item.year = year;
+    item.idx = number.filter(|n| n.is_finite() && *n >= 0.0).map(|n| n as i64);
+    let existing =
+        match media::find_top_item(conn, ctx.library_id, MediaKind::Audiobook, &book, None, None)
+            .await?
+        {
+            Some(id) if same_authors(conn, id, &authors).await? => Some(id),
+            _ => None,
+        };
+    let book_id = match existing {
+        Some(id) => id,
+        None => {
+            let id = media::insert_item(conn, &item, ctx.now).await?;
+            written.new_top_items.push(id);
+            id
+        }
+    };
+
+    let part_title =
+        if single_file { book.clone() } else { tag("title").unwrap_or_else(|| stem.clone()) };
+    let track = tag("track")
+        .and_then(|t| t.split('/').next().and_then(|n| n.trim().parse::<u32>().ok()))
+        .or_else(|| leading_number(&stem));
+    let disc =
+        tag("disc").and_then(|t| t.split('/').next().and_then(|n| n.trim().parse::<u32>().ok()));
+    let part_sort =
+        format!("{:05}-{:05}-{}", disc.unwrap_or(0), track.unwrap_or(0), stem.to_lowercase());
+    let mut part = ctx.item(MediaKind::Track, Some(book_id), &part_title, &part_sort);
+    part.idx = track.map(i64::from);
+    part.parent_idx = disc.map(i64::from);
+    part.duration_ms = ctx.duration();
+    // Parts are found by their file name: titles like "Chapter 1" repeat across discs.
+    let part_id =
+        match media::find_child(conn, book_id, MediaKind::Track, None, &part_title).await? {
+            Some(id) if !single_file && tag("title").is_some() => {
+                // Two files with the same title tag: keep them apart by file name.
+                let same_file: Option<i64> =
+                    sqlx::query_scalar("SELECT 1 FROM media_items WHERE id = ? AND sort_title = ?")
+                        .bind(id.0)
+                        .bind(&part_sort)
+                        .fetch_optional(&mut *conn)
+                        .await?;
+                match same_file {
+                    Some(_) => id,
+                    None => media::insert_item(conn, &part, ctx.now).await?,
+                }
+            }
+            Some(id) => id,
+            None => media::insert_item(conn, &part, ctx.now).await?,
+        };
+    let summary = Summary::new(ctx.info);
+    let version_id = media::insert_version(conn, part_id, &summary.as_version(None)).await?;
+    ctx.add_part(conn, version_id, 0).await?;
+
+    set_people(conn, book_id, "author", &authors).await?;
+    set_people(conn, book_id, "narrator", &narrators).await?;
+    if let Some(series) = &series {
+        set_people(conn, book_id, "series", std::slice::from_ref(series)).await?;
+    }
+    let description = tag("description").or_else(|| tag("comment")).or_else(|| tag("synopsis"));
+    set_book_details(conn, book_id, description.as_deref(), tag("publisher").as_deref()).await?;
+    set_cover(conn, book_id, folder_cover(&ctx.file.path)).await?;
+    Ok(written)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn part_numbers_come_from_the_name() {
+        assert_eq!(leading_number("03 - Chapter Three"), Some(3));
+        assert_eq!(leading_number("Part 12"), Some(12));
+        assert_eq!(leading_number("Prologue"), None);
+    }
 
     #[test]
     fn sort_titles_drop_articles() {

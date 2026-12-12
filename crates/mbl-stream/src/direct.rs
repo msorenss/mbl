@@ -105,7 +105,7 @@ pub fn content_type_for_path(path: &Path, container: Option<&str>) -> &'static s
         "heic" => "image/heic",
         "heif" => "image/heif",
         "mp4" | "m4v" => "video/mp4",
-        "m4a" => "audio/mp4",
+        "m4a" | "m4b" => "audio/mp4",
         "mov" => "video/quicktime",
         "webm" => "video/webm",
         "mkv" => "video/x-matroska",

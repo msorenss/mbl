@@ -1,6 +1,7 @@
 pub mod ai_engines;
 pub mod assistant;
 pub mod auth;
+pub mod books;
 pub mod collections;
 pub mod companion;
 pub mod deletion;
@@ -44,6 +45,7 @@ pub mod stats;
 pub mod stream;
 pub mod subsonic;
 pub mod subtitles;
+pub mod syncplay;
 pub mod system;
 pub mod tls;
 pub mod trakt;

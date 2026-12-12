@@ -14,6 +14,11 @@ pub const AUDIO_EXTS: &[&str] = &[
     "dsf", "dff", "mka",
 ];
 pub const PHOTO_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp", "tiff", "tif"];
+/// Audiobooks: audio files and `.m4b` books.
+pub const AUDIOBOOK_EXTS: &[&str] =
+    &["m4b", "mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "wma", "aiff", "aif", "mka"];
+/// E-books, PDFs and comics (CBR is RAR, which MBL cannot read).
+pub const BOOK_EXTS: &[&str] = &["epub", "pdf", "cbz"];
 
 /// Folders created by NAS software, OSes and recycle bins.
 const SKIP_DIRS: &[&str] =
@@ -39,6 +44,8 @@ pub fn extensions(kind: LibraryKind) -> &'static [&'static str] {
         LibraryKind::Movie | LibraryKind::Show | LibraryKind::HomeVideo => VIDEO_EXTS,
         LibraryKind::Music => AUDIO_EXTS,
         LibraryKind::Photo => PHOTO_EXTS,
+        LibraryKind::Audiobook => AUDIOBOOK_EXTS,
+        LibraryKind::Book => BOOK_EXTS,
     }
 }
 

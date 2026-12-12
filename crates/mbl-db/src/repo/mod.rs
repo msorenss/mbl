@@ -2,6 +2,7 @@
 
 pub mod artwork;
 pub mod assistant;
+pub mod books;
 pub mod downloads;
 pub mod dvr;
 pub mod email;

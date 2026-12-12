@@ -35,6 +35,7 @@ mbl-plugins.workspace = true
 mbl-probe.workspace = true
 mbl-remote.workspace = true
 mbl-scanner.workspace = true
+mbl-books.workspace = true
 mbl-stream.workspace = true
 mbl-transcode.workspace = true
 hmac.workspace = true

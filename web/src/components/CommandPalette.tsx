@@ -125,6 +125,13 @@ export function CommandPalette(props: CommandPaletteProps) {
         run: () => navigate("/remote"),
       },
       {
+        id: "nav-together",
+        category: t("personal"),
+        label: t("Watch together"),
+        icon: <AppIcon name="together" size={16} />,
+        run: () => navigate("/together"),
+      },
+      {
         id: "nav-matchmaker",
         category: t("personal"),
         label: t("Movie night"),

@@ -2,6 +2,7 @@ import { A, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import ContinueReadingRow from "../components/ContinueReadingRow";
 import LinkedContinueWatching from "../components/LinkedContinueWatching";
 import OnlineSeriesRow from "../components/OnlineSeriesRow";
 import { PosterCard } from "../components/PosterCard";
@@ -225,6 +226,7 @@ export function Home() {
             }}
           </For>
         </Show>
+        <ContinueReadingRow />
         <OnlineSeriesRow />
         <LinkedContinueWatching />
       </Show>

@@ -56,9 +56,18 @@ impl ImageStore {
         self.root.join("orig").join(hash)
     }
 
-    /// Download (`http(s):`) or read (`file:`) an image, validate it and store the original.
+    /// Download (`http(s):`) or read (`file:`, or `zip:` for a picture inside an EPUB or comic
+    /// archive, see [`zip_source`]) an image, validate it and store the original.
     pub async fn ingest(&self, source_url: &str) -> Result<Ingested> {
-        let bytes = if let Some(path) = source_url.strip_prefix("file:") {
+        let bytes = if let Some((archive, entry)) = parse_zip_source(source_url) {
+            let (archive, entry) = (PathBuf::from(archive), entry.to_owned());
+            tokio::task::spawn_blocking(move || {
+                mbl_books::read_entry(&archive, &entry, MAX_DOWNLOAD)
+                    .map_err(|e| Error::Validation(e.to_string()))
+            })
+            .await
+            .map_err(Error::internal)??
+        } else if let Some(path) = source_url.strip_prefix("file:") {
             let path = PathBuf::from(path);
             tokio::task::spawn_blocking(move || read_capped(&path))
                 .await
@@ -179,6 +188,16 @@ impl ImageStore {
         .await
         .map_err(Error::internal)?
     }
+}
+
+/// The artwork source for `entry` inside the archive at `archive` (an EPUB or CBZ file).
+/// `None` when either contains a tab, which separates them.
+pub fn zip_source(archive: &str, entry: &str) -> Option<String> {
+    (!archive.contains('\t') && !entry.contains('\t')).then(|| format!("zip:{archive}\t{entry}"))
+}
+
+fn parse_zip_source(source: &str) -> Option<(&str, &str)> {
+    source.strip_prefix("zip:")?.split_once('\t')
 }
 
 fn read_capped(path: &Path) -> Result<Vec<u8>> {

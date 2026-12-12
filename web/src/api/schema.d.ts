@@ -525,6 +525,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/books/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Books the signed-in person has started and not finished, latest first. */
+        get: operations["continue_reading"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the reader needs to open a book: format, pages or documents, chapters and the place. */
+        get: operations["manifest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The book file itself (PDF readers fetch it in ranges). */
+        get: operations["file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{id}/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of a comic (from 0). */
+        get: operations["page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's place in the book. */
+        get: operations["get_progress"];
+        /** Saves the place in the book. */
+        put: operations["save_progress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/books/{id}/resource/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A file inside an EPUB: a document of the book, or its stylesheet, picture or font. */
+        get: operations["resource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections": {
         parameters: {
             query?: never;
@@ -4036,6 +4139,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/syncplay/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Groups one may join: those whose current title one may see. */
+        get: operations["list_groups"];
+        put?: never;
+        /** Starts a group with the caller as host and first member. */
+        post: operations["create_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/syncplay/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_group"];
+        put?: never;
+        post?: never;
+        /** Ends a group (its host or an admin). */
+        delete: operations["end_group"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/syncplay/groups/{id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["join_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/syncplay/groups/{id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["leave_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/syncplay/groups/{id}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Moves the group to other titles. Members who may not see the new title leave. */
+        put: operations["set_group_queue"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/syncplay/groups/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_group_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/syncplay/groups/{id}/socket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A member's channel: JSON `WatchClientMessage`s in, `WatchServerMessage`s out. */
+        get: operations["group_socket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/assistant": {
         parameters: {
             query?: never;
@@ -5723,6 +5943,23 @@ export interface components {
             perStreamFairShareKbps: number;
         };
         /** @enum {string} */
+        BookFormat: "epub" | "pdf" | "cbz";
+        /** @description What the reader needs to open a book. */
+        BookManifest: {
+            format: components["schemas"]["BookFormat"];
+            itemId: components["schemas"]["ItemId"];
+            /**
+             * Format: int32
+             * @description Pages of a PDF or comic.
+             */
+            pages?: number | null;
+            progress?: components["schemas"]["ReadingProgress"] | null;
+            /** @description EPUB documents in reading order; fetch each from `…/resource/{href}`. */
+            spine: components["schemas"]["SpineItem"][];
+            title: string;
+            toc: components["schemas"]["TocEntry"][];
+        };
+        /** @enum {string} */
         BrowserCodec: "hevc" | "av1" | "ac3" | "eac3";
         /** @description Optional browser codecs probed separately for file playback and HLS. */
         BrowserCodecs: {
@@ -6092,6 +6329,18 @@ export interface components {
             name: string;
             rules?: components["schemas"]["SmartRules"] | null;
         };
+        CreateWatchGroupRequest: {
+            /** @description Where in the queue to start. */
+            index?: number;
+            /** @description Shown in the list of groups; empty gives "<your name> · <title>". */
+            name?: string;
+            /** @description Only the host (and admins) may play, pause and seek. */
+            onlyHostControls?: boolean;
+            /** @description Titles to play in order (episodes, tracks, films), 1–500. */
+            queue: components["schemas"]["ItemId"][];
+            /** Format: int64 */
+            startMs?: number;
+        };
         CreateWebhookRequest: {
             events: string[];
             name: string;
@@ -6440,6 +6689,8 @@ export interface components {
             /** Format: int64 */
             vramBytes: number;
         };
+        /** @enum {string} */
+        GroupState: "waiting" | "paused" | "playing";
         /** @description Detected Hailo NPU device details (`/dev/h1x-*` or `/dev/hailo*`). */
         HailoDeviceInfo: {
             architecture: string;
@@ -6717,6 +6968,8 @@ export interface components {
             /** Format: int64 */
             addedAt: number;
             artwork: components["schemas"]["ArtworkInfo"][];
+            /** @description Books and audiobooks: who wrote it. */
+            authors?: string[];
             /** @description Collections the title is in. */
             collections: components["schemas"]["CollectionLink"][];
             contentRating?: string | null;
@@ -6744,6 +6997,8 @@ export interface components {
              * @description The viewer's own rating, 1–10.
              */
             myRating?: number | null;
+            /** @description Audiobooks: who reads it. */
+            narrators?: string[];
             needsReview: boolean;
             /** @description ISO 639-1, e.g. `ko`. */
             originalLanguage?: string | null;
@@ -6757,6 +7012,8 @@ export interface components {
             rating?: number | null;
             /** @description Ratings from named sources (NFO, MDBList); `rating` stays the main one. */
             ratings: components["schemas"]["ItemRating"][];
+            /** @description Books and audiobooks: the series it belongs to (its number is `index`). */
+            series?: string | null;
             /** @description `Ended`, `Returning Series`, `Released`, ... */
             status?: string | null;
             studio?: string | null;
@@ -6923,7 +7180,7 @@ export interface components {
         /** Format: int64 */
         LibraryId: number;
         /** @enum {string} */
-        LibraryKind: "movie" | "show" | "music" | "photo" | "homevideo";
+        LibraryKind: "movie" | "show" | "music" | "photo" | "homevideo" | "audiobook" | "book";
         LibraryMissing: {
             /**
              * Format: int32
@@ -7422,7 +7679,7 @@ export interface components {
             watchedSent: number;
         };
         /** @enum {string} */
-        MediaKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "photo" | "collection" | "extra";
+        MediaKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "photo" | "collection" | "extra" | "audiobook" | "book";
         MediaRequestRow: {
             /** Format: int64 */
             arrId?: number | null;
@@ -8171,6 +8428,12 @@ export interface components {
             sessionId: string;
             /** Format: int64 */
             startMs: number;
+            /**
+             * Format: int64
+             * @description The stream's highest bit rate (the top level when converted, else the file's own), so a
+             *     client in automatic quality can ask for less when it keeps stalling.
+             */
+            streamBitrate?: number | null;
             subtitleOptions: components["schemas"]["PlaybackSubtitleOption"][];
             subtitles: components["schemas"]["PlaybackSubtitleTrack"][];
             url: string;
@@ -8541,6 +8804,26 @@ export interface components {
         ReachabilityTestRequest: {
             publicIpOverride?: string | null;
         };
+        /** @description A book being read, for "Continue reading". */
+        ReadingItem: {
+            item: components["schemas"]["ItemSummary"];
+            /** Format: double */
+            progress: number;
+            /** Format: int64 */
+            updatedAt: number;
+        };
+        ReadingProgress: {
+            finished: boolean;
+            /** @description The reader's own position (JSON it understands), at most 2000 characters. */
+            locator: string;
+            /**
+             * Format: double
+             * @description 0..1 through the whole book.
+             */
+            progress: number;
+            /** Format: int64 */
+            updatedAt: number;
+        };
         Recording: {
             /** @description Whether this caller may cancel/delete the recording. */
             canDelete?: boolean;
@@ -8703,6 +8986,12 @@ export interface components {
             cleanup?: boolean;
             /** @description Report what would happen without changing anything. */
             dryRun?: boolean;
+        };
+        SaveReadingProgress: {
+            finished?: boolean | null;
+            locator: string;
+            /** Format: double */
+            progress: number;
         };
         /** @description A server address the user saved for quick switching. */
         SavedServer: {
@@ -8889,6 +9178,13 @@ export interface components {
             /** @description 4-8 numeric digits, or null to remove PIN. */
             pin?: string | null;
         };
+        SetWatchQueueRequest: {
+            index?: number;
+            memberId: string;
+            queue: components["schemas"]["ItemId"][];
+            /** Format: int64 */
+            startMs?: number;
+        };
         SetupRequest: {
             clientName?: string | null;
             deviceName?: string | null;
@@ -9001,6 +9297,12 @@ export interface components {
             serverRecognition: boolean;
             /** @description Languages the server can read aloud (Piper voices installed). */
             serverVoices?: string[];
+        };
+        /** @description A document in reading order. */
+        SpineItem: {
+            /** @description The entry's name in the archive. */
+            href: string;
+            mediaType: string;
         };
         SpoilerFreeRecap: {
             episodesIncluded: number;
@@ -9447,6 +9749,15 @@ export interface components {
         TmdbSearchResponse: {
             configured: boolean;
             results: components["schemas"]["TmdbSearchHit"][];
+        };
+        /** @description A chapter in a book's table of contents. */
+        TocEntry: {
+            /**
+             * Format: int32
+             * @description The spine position it starts in (EPUB) or its page, counted from 0.
+             */
+            index: number;
+            title: string;
         };
         TokenForm: {
             client_id?: string | null;
@@ -10147,6 +10458,132 @@ export interface components {
          * @enum {string}
          */
         VramFit: "fits" | "tight" | "too-big" | "unknown";
+        /** @description What a member's socket sends. */
+        WatchClientMessage: {
+            /** Format: double */
+            clientTime: number;
+            /** @enum {string} */
+            type: "ping";
+        } | {
+            itemId: components["schemas"]["ItemId"];
+            /** Format: int64 */
+            positionMs: number;
+            /** @enum {string} */
+            type: "ready";
+        } | {
+            itemId: components["schemas"]["ItemId"];
+            /** Format: int64 */
+            positionMs: number;
+            /** @enum {string} */
+            type: "buffering";
+        } | {
+            /** Format: int64 */
+            positionMs?: number | null;
+            /** @enum {string} */
+            type: "play";
+        } | {
+            /** Format: int64 */
+            positionMs?: number | null;
+            /** @enum {string} */
+            type: "pause";
+        } | {
+            /** Format: int64 */
+            positionMs: number;
+            /** @enum {string} */
+            type: "seek";
+        } | {
+            itemId: components["schemas"]["ItemId"];
+            /** @enum {string} */
+            type: "ended";
+        };
+        /** @description The whole group, sent to members whenever it changes. */
+        WatchGroup: {
+            /** Format: int64 */
+            at: number;
+            by?: string | null;
+            /** @description Set when the queue has been played to its end. */
+            finished: boolean;
+            hostName: string;
+            /** Format: int64 */
+            hostUserId: number;
+            id: string;
+            index: number;
+            itemId: components["schemas"]["ItemId"];
+            itemTitle: string;
+            members: components["schemas"]["WatchMember"][];
+            name: string;
+            onlyHostControls: boolean;
+            /**
+             * Format: int64
+             * @description Position at server time `at` (ms since the epoch). While playing the position moves on
+             *     from there; `at` may lie a little in the future when playing is about to start.
+             */
+            positionMs: number;
+            queue: components["schemas"]["ItemId"][];
+            /**
+             * @description Why the state last changed ("play", "pause", "seek", "buffering", "ready", "next",
+             *     "join", "leave", "timeout", "queue") and by whom.
+             */
+            reason: string;
+            state: components["schemas"]["GroupState"];
+        };
+        WatchGroupSettingsRequest: {
+            onlyHostControls: boolean;
+        };
+        /** @description A group in the list of groups one may join. */
+        WatchGroupSummary: {
+            hostName: string;
+            id: string;
+            itemId: components["schemas"]["ItemId"];
+            itemTitle: string;
+            members: number;
+            name: string;
+            /** Format: int64 */
+            positionMs: number;
+            state: components["schemas"]["GroupState"];
+        };
+        /** @description A member as the others see it. */
+        WatchMember: {
+            buffering: boolean;
+            connected: boolean;
+            id: string;
+            isHost: boolean;
+            /** @description Fell behind and catches up on its own; the group does not wait for it. */
+            lagging: boolean;
+            name: string;
+            /** @description Ready at the group's position (meaningful while the group waits). */
+            ready: boolean;
+        };
+        WatchMemberRequest: {
+            /** @description From joining or creating the group. */
+            memberId: string;
+        };
+        /** @description Answer to joining or creating a group. */
+        WatchMembership: {
+            group: components["schemas"]["WatchGroup"];
+            memberId: string;
+        };
+        /** @description What the server sends to a member. */
+        WatchServerMessage: {
+            /** Format: double */
+            clientTime: number;
+            /** Format: int64 */
+            serverTime: number;
+            /** @enum {string} */
+            type: "pong";
+        } | {
+            group: components["schemas"]["WatchGroup"];
+            /** @enum {string} */
+            type: "state";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            type: "left";
+        } | {
+            message: string;
+            /** @enum {string} */
+            type: "error";
+        };
         WatchState: {
             /** Format: int64 */
             lastViewedAt?: number | null;
@@ -11293,6 +11730,200 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    continue_reading: {
+        parameters: {
+            query?: {
+                /** @description At most this many books (default 20, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingItem"][];
+                };
+            };
+        };
+    };
+    manifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookManifest"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingProgress"] | null;
+                };
+            };
+        };
+    };
+    save_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveReadingProgress"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingProgress"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                /** @description The entry's name in the archive */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20126,6 +20757,292 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SubtitleSearchStatus"];
                 };
+            };
+        };
+    };
+    list_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchGroupSummary"][];
+                };
+            };
+        };
+    };
+    create_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWatchGroupRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchMembership"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchGroup"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    end_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    join_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchMembership"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    leave_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchMemberRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_group_queue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWatchQueueRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchGroup"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_group_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchGroupSettingsRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    group_socket: {
+        parameters: {
+            query: {
+                memberId: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member WebSocket */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

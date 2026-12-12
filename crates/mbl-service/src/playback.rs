@@ -169,6 +169,21 @@ pub struct PlaybackResponse {
     pub start_ms: u64,
     pub markers: Vec<PlaybackMarker>,
     pub duration_ms: u64,
+    /// The stream's highest bit rate (the top level when converted, else the file's own), so a
+    /// client in automatic quality can ask for less when it keeps stalling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_bitrate: Option<u64>,
+}
+
+/// A lower level for adaptive streaming under a top level `top_width` wide: 640 px at a third
+/// under a 720p-class top, and 1280 px at 45 % under a 1080p-class top on a GPU (a second
+/// 1080p-class software encode would not keep up).
+fn lower_rendition(top_width: u32, max_bitrate: u64, gpu: bool) -> Option<(u32, u64)> {
+    match top_width {
+        960..=1280 => Some((640, max_bitrate / 3)),
+        1281..=1920 if gpu => Some((1280, max_bitrate * 45 / 100)),
+        _ => None,
+    }
 }
 
 /// Decision preview returned by `preview_playback`.
@@ -733,6 +748,10 @@ impl PlaybackService {
             start_ms,
             markers,
             duration_ms,
+            stream_bitrate: match &decision.video {
+                StreamAction::Transcode { bitrate, .. } => Some(*bitrate),
+                _ => media_info.bitrate,
+            },
         })
     }
 
@@ -1445,14 +1464,16 @@ impl PlaybackService {
             && source.frame_rate.is_none_or(|fps| fps <= 60.0)
             && let (Some(source_width), Some(source_height), Some(top_width)) =
                 (source.width, source.height, width)
-            && (960..=1280).contains(&top_width)
+            && let Some((low_width, low_bitrate)) =
+                lower_rendition(top_width, max_bitrate, selected_backend.is_gpu())
             && source_width >= top_width
-            && u64::from(source_height) * u64::from(top_width) <= 720 * u64::from(source_width)
+            && u64::from(source_height) * u64::from(top_width)
+                <= u64::from(if top_width > 1280 { 1080u32 } else { 720 }) * u64::from(source_width)
         {
             renditions.push(Rendition {
                 name: "1".to_owned(),
-                width: Some(640),
-                max_bitrate: max_bitrate / 3,
+                width: Some(low_width),
+                max_bitrate: low_bitrate,
             });
         }
         let adaptive = renditions.len() > 1;
@@ -1880,6 +1901,16 @@ fn slow_encoder_width(
 
 #[cfg(test)]
 mod cast_profile_tests {
+    #[test]
+    fn a_lower_level_under_720p_always_and_under_1080p_on_a_gpu() {
+        use super::lower_rendition;
+        assert_eq!(lower_rendition(1280, 4_500_000, false), Some((640, 1_500_000)));
+        assert_eq!(lower_rendition(1920, 8_000_000, true), Some((1280, 3_600_000)));
+        // A second 1080p-class software encode would not keep up.
+        assert_eq!(lower_rendition(1920, 8_000_000, false), None);
+        assert_eq!(lower_rendition(3840, 20_000_000, true), None);
+    }
+
     use super::*;
 
     #[test]

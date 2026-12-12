@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Watch together** (like Jellyfin's SyncPlay). **Watch together** on a title page starts a group; others join from the new **Watch together** page (`/together`) and everyone's player follows the group: play, pause, a jump and someone's buffering apply to all, and players that drift are brought back by playing slightly faster or slower, or by jumping. The host can let only themselves control playback. Each member sees only what their libraries and age limit allow; a title someone cannot see is never played for them. REST under `/api/v1/syncplay/…` and a WebSocket per member.
+- **Audiobook libraries.** A book is one `.m4b` file or a folder of parts (`Author/Book/01 - ….mp3`); the album, artist, narrator and series tags are read, and the folders fill in what the tags lack. The title page lists the parts, **Continue listening** starts where you left off, and the speed you choose (0.5–3×) is kept per book. Chapters in `.m4b` files show in the player.
+- **Book and comic libraries** (EPUB, PDF, CBZ). Title, authors, series, description and the cover are read from the files. A reader (`/read/{id}`) shows EPUB chapters with your text size and a light, sepia or dark page, comics page by page, and PDF in the browser's own viewer; your place is kept on the server, and Home has a **Continue reading** row. Scripts inside books never run. `GET /api/v1/books/{id}` and the routes under it.
+
+### Fixed
+- **Automatic quality now steps down when playback keeps stopping.** A file played as it is, or a conversion with one level, could not adapt; after repeated pauses to wait for data the player now asks the server for a lower bit rate (also while casting, when the Chromecast keeps buffering) and says so. 1080p conversions on a graphics card also get a 720p level under them, so the browser can switch by itself.
+
 ## [2.3.1] - 2026-12-11
 
 ### Fixed

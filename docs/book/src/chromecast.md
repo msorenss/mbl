@@ -43,7 +43,8 @@ playback.
 - **Audio sync** between −10 and +10 seconds is applied in the server's audio
   stream (negative is earlier, positive later) and follows to the receiver.
   Video is copied when compatible; only the audio is re-encoded.
-- **Quality** can be capped while casting through a new negotiation.
+- **Quality** can be capped while casting through a new negotiation. On *Automatic*, a
+  receiver that keeps buffering gets a lower bit rate by itself (see *Web player*).
 - Speed and night mode are local controls and are disabled while casting.
 
 If the server reports full transcode capacity, the player releases its own

@@ -2449,6 +2449,7 @@ dependencies = [
  "mbl-ai",
  "mbl-analysis",
  "mbl-auth",
+ "mbl-books",
  "mbl-core",
  "mbl-db",
  "mbl-hailo",
@@ -2489,6 +2490,18 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.1",
  "utoipa",
+]
+
+[[package]]
+name = "mbl-books"
+version = "2.3.1"
+dependencies = [
+ "flate2",
+ "quick-xml",
+ "serde",
+ "tempfile",
+ "utoipa",
+ "zip",
 ]
 
 [[package]]
@@ -2571,6 +2584,7 @@ version = "2.3.1"
 dependencies = [
  "blurhash",
  "image",
+ "mbl-books",
  "mbl-core",
  "reqwest",
  "serde",
@@ -2783,8 +2797,10 @@ dependencies = [
  "async-trait",
  "camino",
  "ignore",
+ "mbl-books",
  "mbl-core",
  "mbl-db",
+ "mbl-images",
  "mbl-jobs",
  "mbl-parser",
  "mbl-platform",
@@ -2798,6 +2814,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "xxhash-rust",
+ "zip",
 ]
 
 [[package]]
@@ -2862,6 +2879,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -2885,6 +2903,7 @@ dependencies = [
  "mbl-ai",
  "mbl-analysis",
  "mbl-auth",
+ "mbl-books",
  "mbl-core",
  "mbl-db",
  "mbl-hailo",

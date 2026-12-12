@@ -11,6 +11,8 @@ pub enum LibraryKind {
     Music,
     Photo,
     HomeVideo,
+    Audiobook,
+    Book,
 }
 
 #[derive(
@@ -29,6 +31,10 @@ pub enum MediaKind {
     Photo,
     Collection,
     Extra,
+    /// An audiobook; its audio files are `track`s under it.
+    Audiobook,
+    /// An e-book, PDF or comic.
+    Book,
 }
 
 #[derive(

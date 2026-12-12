@@ -7,6 +7,7 @@ pub mod ai_engines;
 pub mod arr;
 pub mod assistant;
 pub mod auth;
+pub mod books;
 pub mod cache_sweep;
 pub mod certificates;
 pub mod collections;
@@ -52,6 +53,7 @@ pub mod speech;
 pub mod stats;
 pub mod stream;
 pub mod subtitle_search;
+pub mod syncplay;
 pub mod users;
 mod validate;
 pub mod voices;
@@ -179,6 +181,9 @@ pub struct Services {
     pub collections: CollectionService,
     pub playlists: PlaylistService,
     pub players: PlayerRegistry,
+    /// Watching together (groups in memory).
+    pub syncplay: syncplay::SyncPlayService,
+    pub books: books::BookService,
     pub companion: CompanionService,
     pub webhooks: WebhookService,
     pub requests: MediaRequestService,
@@ -263,13 +268,22 @@ impl Services {
         let ratings = RatingsService::new(db.clone(), Some(jobs.clone()))
             .with_plugin_admin(plugin_admin.clone());
 
+        let items = ItemService::new(db.clone()).with_ratings(ratings.clone());
         let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
             auth,
             users: UserService::new(db.clone()),
             libraries: LibraryService::new(db.clone(), jobs),
             images: ImageService::new(db.clone(), images),
-            items: ItemService::new(db.clone()).with_ratings(ratings.clone()),
+            items: items.clone(),
+            books: books::BookService::new(db.clone(), stream.clone()),
+            syncplay: syncplay::SyncPlayService::new({
+                let items = items.clone();
+                Arc::new(move |actor, item| {
+                    let items = items.clone();
+                    Box::pin(async move { items.get(&actor, item).await.map(|d| d.title) })
+                })
+            }),
             ratings,
             passwords: password::PasswordService::new(db.clone()),
             email: email::EmailService::new(db.clone()),

@@ -373,6 +373,18 @@ impl Server {
         let trakt_scrobble =
             tokio::spawn(crate::trakt_scrobble::run(self.services.clone(), stop.clone()));
         let movie_nights = tokio::spawn(close_movie_nights(self.services.clone(), stop.clone()));
+        let watch_groups = {
+            let (syncplay, stop) = (self.services.syncplay.clone(), stop.clone());
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_millis(500));
+                loop {
+                    tokio::select! {
+                        () = stop.cancelled() => break,
+                        _ = tick.tick() => syncplay.tick(),
+                    }
+                }
+            })
+        };
         let maintenance = tokio::spawn(scheduled_maintenance(self.services.clone(), stop.clone()));
         if let Err(e) = self.services.hailo_models.apply_saved_setting().await {
             tracing::warn!(failure = e.code(), "could not read the NPU setting");
@@ -451,6 +463,7 @@ impl Server {
         let _ = ssdp.await;
         let _ = companion.await;
         let _ = movie_nights.await;
+        let _ = watch_groups.await;
         let _ = maintenance.await;
         if let Some(mdns) = mdns {
             let _ = mdns.await;

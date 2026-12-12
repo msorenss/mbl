@@ -594,6 +594,8 @@ export function Libraries() {
                 <option value="movie">Movies</option>
                 <option value="show">TV Shows</option>
                 <option value="music">Music</option>
+                <option value="audiobook">Audiobooks</option>
+                <option value="book">Books &amp; comics</option>
                 <option value="other">Other / Mixed</option>
               </select>
             </div>

@@ -29,7 +29,11 @@ export type AppIconName =
   | "chat"
   | "photo"
   | "dashboard"
-  | "stats";
+  | "stats"
+  | "together"
+  | "book"
+  | "audiobook"
+  | "radio";
 
 export interface AppIconProps {
   name: AppIconName;
@@ -50,6 +54,38 @@ export function AppIcon(props: AppIconProps) {
             <rect x="13" y="3" width="8" height="6" rx="1.5" />
             <rect x="13" y="11" width="8" height="10" rx="1.5" />
             <rect x="3" y="15" width="8" height="6" rx="1.5" />
+          </>
+        );
+      case "together":
+        return (
+          <>
+            <rect x="2.5" y="3.5" width="19" height="12" rx="2" />
+            <circle cx="9" cy="18.5" r="1.8" />
+            <circle cx="15" cy="18.5" r="1.8" />
+            <path d="M10 7.5l4.5 2.5-4.5 2.5z" />
+          </>
+        );
+      case "book":
+        return (
+          <>
+            <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H12v17H5.5A1.5 1.5 0 0 0 4 21.5z" />
+            <path d="M20 4.5A1.5 1.5 0 0 0 18.5 3H12v17h6.5a1.5 1.5 0 0 1 1.5 1.5z" />
+          </>
+        );
+      case "audiobook":
+        return (
+          <>
+            <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
+            <rect x="3" y="14" width="4" height="7" rx="1.5" />
+            <rect x="17" y="14" width="4" height="7" rx="1.5" />
+          </>
+        );
+      case "radio":
+        return (
+          <>
+            <circle cx="12" cy="12" r="2" />
+            <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7" />
+            <path d="M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13" />
           </>
         );
       case "stats":
