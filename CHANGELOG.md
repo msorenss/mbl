@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-12
+
 ### Added
 - **Watch together** (like Jellyfin's SyncPlay). **Watch together** on a title page starts a group; others join from the new **Watch together** page (`/together`) and everyone's player follows the group: play, pause, a jump and someone's buffering apply to all, and players that drift are brought back by playing slightly faster or slower, or by jumping. The host can let only themselves control playback. Each member sees only what their libraries and age limit allow; a title someone cannot see is never played for them. REST under `/api/v1/syncplay/…` and a WebSocket per member.
 - **Audiobook libraries.** A book is one `.m4b` file or a folder of parts (`Author/Book/01 - ….mp3`); the album, artist, narrator and series tags are read, and the folders fill in what the tags lack. The title page lists the parts, **Continue listening** starts where you left off, and the speed you choose (0.5–3×) is kept per book. Chapters in `.m4b` files show in the player.
