@@ -16,13 +16,14 @@ pub use identity::{
     TailscaleAuthIdentity, evaluate_tailscale_serve_headers, resolve_tailnet_peer_identity,
 };
 pub use mqtt::{
-    IncomingPlayerCommand, MediaPlayerDiscovery, MqttConfig, PlayerStatePayload, SensorDiscovery,
-    build_measurement_sensor_discovery, build_player_discovery, build_sensor_discovery,
-    create_mqtt_client, parse_broker_url, parse_incoming_command, playback_event_topic,
+    IncomingPlayerCommand, MqttConfig, PlayerAttributes, PlayerControls, PlayerTopics,
+    SensorDiscovery, build_measurement_sensor_discovery, build_player_device_discovery,
+    build_sensor_discovery, create_mqtt_client, parse_broker_url, parse_incoming_command,
+    player_topics, topic_safe_id,
 };
 pub use network::{
-    NetworkClass, classify_client, classify_ip, home_addresses, resolve_client_ip,
-    set_home_addresses, set_trusted_proxies, url_host,
+    NetworkClass, classify_client, classify_ip, classify_request, home_addresses,
+    resolve_client_ip, set_home_addresses, set_trusted_proxies, url_host,
 };
 pub use reachability::{
     CheckStatus, ReachabilityCheck, ReachabilityReport, RemoteRecommendation, analyze_reachability,

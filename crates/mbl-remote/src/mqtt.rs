@@ -94,61 +94,223 @@ pub struct HassDeviceInfo {
     pub sw_version: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MediaPlayerDiscovery {
-    pub name: String,
-    pub unique_id: String,
-    pub state_topic: String,
-    pub command_topic: String,
-    pub json_attributes_topic: String,
-    pub supported_features: u32,
-    pub device: HassDeviceInfo,
+/// What a player can be told to do. Home Assistant gets a control only for what works:
+/// a player with a live command connection takes everything, a playback session without one
+/// (an app that only reports progress) can only be stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlayerControls {
+    pub play_pause: bool,
+    pub stop: bool,
+    pub seek: bool,
+    pub volume: bool,
+    pub next_previous: bool,
 }
 
-/// Home Assistant media_player supported features bitflags
-pub const SUPPORT_PAUSE: u32 = 1;
-pub const SUPPORT_SEEK: u32 = 2;
-pub const SUPPORT_VOLUME_SET: u32 = 4;
-pub const SUPPORT_VOLUME_MUTE: u32 = 8;
-pub const SUPPORT_PREVIOUS_TRACK: u32 = 16;
-pub const SUPPORT_NEXT_TRACK: u32 = 32;
-pub const SUPPORT_PLAY: u32 = 128;
-pub const SUPPORT_STOP: u32 = 256;
+impl PlayerControls {
+    pub const ALL: Self =
+        Self { play_pause: true, stop: true, seek: true, volume: true, next_previous: true };
+    pub const STOP_ONLY: Self =
+        Self { play_pause: false, stop: true, seek: false, volume: false, next_previous: false };
+}
 
-/// Builds the Home Assistant MQTT Discovery topic and JSON payload for a player.
-pub fn build_player_discovery(
+/// A player id as used in topics and entity ids: letters, digits, `_` and `-` only, so ids
+/// from clients can never add MQTT levels or wildcards.
+pub fn topic_safe_id(id: &str) -> String {
+    let cleaned: String = id
+        .chars()
+        .take(96)
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .collect();
+    if cleaned.is_empty() { "player".into() } else { cleaned }
+}
+
+/// Topics of one player under the prefix.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerTopics {
+    /// `playing`, `paused` or `idle`.
+    pub state: String,
+    /// JSON with title, position, volume … (see [`PlayerAttributes`]).
+    pub attributes: String,
+    /// `online` / `offline`, retained.
+    pub availability: String,
+    /// Commands in, see [`parse_incoming_command`].
+    pub command: String,
+    /// Home Assistant device discovery, retained.
+    pub discovery: String,
+    /// Where releases before 2.3.1 published a `media_player` config nobody read; cleared.
+    pub legacy_discovery: String,
+}
+
+pub fn player_topics(topic_prefix: &str, safe_id: &str) -> PlayerTopics {
+    let base = format!("{topic_prefix}/player/{safe_id}");
+    PlayerTopics {
+        state: format!("{base}/state"),
+        attributes: format!("{base}/attributes"),
+        availability: format!("{base}/availability"),
+        command: format!("{base}/command"),
+        discovery: format!("homeassistant/device/{topic_prefix}_{safe_id}/config"),
+        legacy_discovery: format!("homeassistant/media_player/{topic_prefix}_{safe_id}/config"),
+    }
+}
+
+/// What a player shows in Home Assistant, published on the attributes topic.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayerAttributes {
+    pub state: String,
+    /// What plays, e.g. `Dark Matter – S2E9 – How to Build the Box`; empty when idle.
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub season: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub episode: Option<i64>,
+    /// `movie`, `episode`, `track` …
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<i64>,
+    pub position_s: i64,
+    pub duration_s: i64,
+    /// 0–100, whole percent.
+    pub progress: i64,
+    /// 0–100; absent when MBL does not know it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume: Option<u32>,
+    pub device_type: String,
+    /// Whether Home Assistant can do more than stop it.
+    pub controllable: bool,
+}
+
+/// Home Assistant device discovery for one player (`homeassistant/device/…/config`): a device
+/// with sensors (state, now playing, position, duration, progress) and, for what the player
+/// supports, buttons (play, pause, stop, next, previous) and numbers (volume, seek).
+pub fn build_player_device_discovery(
     topic_prefix: &str,
-    player_id: &str,
+    safe_id: &str,
     player_name: &str,
+    model: &str,
+    controls: PlayerControls,
     server_version: &str,
 ) -> (String, String) {
-    let discovery_topic = format!("homeassistant/media_player/{topic_prefix}_{player_id}/config");
-    let state_topic = format!("{topic_prefix}/player/{player_id}/state");
-    let command_topic = format!("{topic_prefix}/player/{player_id}/command");
-    let attrs_topic = format!("{topic_prefix}/player/{player_id}/attributes");
-
-    let payload = MediaPlayerDiscovery {
-        name: format!("MBL {}", player_name),
-        unique_id: format!("{topic_prefix}_{player_id}"),
-        state_topic,
-        command_topic,
-        json_attributes_topic: attrs_topic,
-        supported_features: SUPPORT_PLAY
-            | SUPPORT_PAUSE
-            | SUPPORT_STOP
-            | SUPPORT_SEEK
-            | SUPPORT_VOLUME_SET,
-        device: HassDeviceInfo {
-            identifiers: vec![format!("{topic_prefix}_{player_id}")],
-            name: format!("MBL Player ({player_name})"),
-            manufacturer: "MBL".into(),
-            model: "Media Player Client".into(),
-            sw_version: server_version.into(),
-        },
+    use serde_json::{Map, Value, json};
+    let t = player_topics(topic_prefix, safe_id);
+    let uid = |key: &str| format!("{topic_prefix}_{safe_id}_{key}");
+    let availability = json!([
+        { "topic": format!("{topic_prefix}/status") },
+        { "topic": t.availability },
+    ]);
+    let mut cmps = Map::new();
+    let mut add = |key: &str, mut cmp: Value| {
+        if let Some(obj) = cmp.as_object_mut() {
+            obj.insert("unique_id".into(), json!(uid(key)));
+            obj.insert("object_id".into(), json!(uid(key)));
+            obj.insert("availability".into(), availability.clone());
+            obj.insert("availability_mode".into(), json!("all"));
+        }
+        cmps.insert(key.into(), cmp);
     };
-
-    let json = serde_json::to_string(&payload).unwrap_or_default();
-    (discovery_topic, json)
+    add(
+        "state",
+        json!({
+            "p": "sensor", "name": "State", "icon": "mdi:play-pause",
+            "device_class": "enum", "options": ["playing", "paused", "idle"],
+            "state_topic": t.state,
+        }),
+    );
+    add(
+        "now_playing",
+        json!({
+            "p": "sensor", "name": "Now playing", "icon": "mdi:filmstrip",
+            "state_topic": t.attributes,
+            "value_template": "{{ value_json.title | default('', true) | truncate(250, true) }}",
+            "json_attributes_topic": t.attributes,
+        }),
+    );
+    add(
+        "position",
+        json!({
+            "p": "sensor", "name": "Position", "device_class": "duration",
+            "unit_of_measurement": "s", "state_topic": t.attributes,
+            "value_template": "{{ value_json.position_s }}",
+        }),
+    );
+    add(
+        "duration",
+        json!({
+            "p": "sensor", "name": "Duration", "device_class": "duration",
+            "unit_of_measurement": "s", "state_topic": t.attributes,
+            "value_template": "{{ value_json.duration_s }}",
+            "entity_category": "diagnostic",
+        }),
+    );
+    add(
+        "progress",
+        json!({
+            "p": "sensor", "name": "Progress", "icon": "mdi:progress-clock",
+            "unit_of_measurement": "%", "state_topic": t.attributes,
+            "value_template": "{{ value_json.progress }}",
+        }),
+    );
+    let mut button = |key: &str, name: &str, icon: &str, payload: &str| {
+        add(
+            key,
+            json!({
+                "p": "button", "name": name, "icon": icon,
+                "command_topic": t.command, "payload_press": payload,
+            }),
+        );
+    };
+    if controls.play_pause {
+        button("play", "Play", "mdi:play", "PLAY");
+        button("pause", "Pause", "mdi:pause", "PAUSE");
+    }
+    if controls.stop {
+        button("stop", "Stop", "mdi:stop", "STOP");
+    }
+    if controls.next_previous {
+        button("next", "Next episode", "mdi:skip-next", "NEXT");
+        button("previous", "Previous episode", "mdi:skip-previous", "PREVIOUS");
+    }
+    if controls.volume {
+        add(
+            "volume",
+            json!({
+                "p": "number", "name": "Volume", "icon": "mdi:volume-high",
+                "min": 0, "max": 100, "step": 1, "mode": "slider", "unit_of_measurement": "%",
+                "state_topic": t.attributes,
+                "value_template": "{{ value_json.volume | default(0) }}",
+                "command_topic": t.command,
+                "command_template": "VOLUME {{ value | int }}",
+            }),
+        );
+    }
+    if controls.seek {
+        add(
+            "seek",
+            json!({
+                "p": "number", "name": "Go to position", "icon": "mdi:timer-play-outline",
+                "min": 0, "max": 86400, "step": 1, "mode": "box", "unit_of_measurement": "s",
+                "state_topic": t.attributes,
+                "value_template": "{{ value_json.position_s }}",
+                "command_topic": t.command,
+                "command_template": "SEEK {{ value | int }}",
+            }),
+        );
+    }
+    let payload = json!({
+        "dev": {
+            "ids": [format!("{topic_prefix}_{safe_id}")],
+            "name": format!("MBL {player_name}"),
+            "mf": "MBL",
+            "mdl": model,
+            "sw": server_version,
+            "via_device": format!("{topic_prefix}_server"),
+        },
+        "o": { "name": "MBL", "sw": server_version, "url": "https://github.com/msorenss/mbl" },
+        "cmps": cmps,
+    });
+    (t.discovery, payload.to_string())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -227,23 +389,6 @@ pub fn build_measurement_sensor_discovery(
     (discovery_topic, json)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PlayerStatePayload {
-    pub state: String, // "playing", "paused", "idle"
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub media_title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub media_artist: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub media_series: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub media_episode: Option<i64>,
-    pub position_ms: i64,
-    pub duration_ms: i64,
-    pub volume_level: f64, // 0.0 .. 1.0
-    pub playback_method: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IncomingPlayerCommand {
     Play,
@@ -251,7 +396,27 @@ pub enum IncomingPlayerCommand {
     Stop,
     Seek(i64),
     SetVolume(u32),
+    /// Pause when playing, otherwise play.
+    PlayPause,
+    /// The next or previous episode of the show that plays.
+    Next,
+    Previous,
+    /// Start a title (an automation's `PLAY_ITEM 123` or `{"action":"play_item","item_id":123}`).
+    PlayItem {
+        item_id: i64,
+        start_ms: Option<i64>,
+    },
     Unknown(String),
+}
+
+fn play_item(item: Option<i64>, start_s: Option<f64>) -> Option<IncomingPlayerCommand> {
+    let item_id = item.filter(|id| *id > 0)?;
+    let start_ms = match start_s {
+        Some(s) if s.is_finite() && s >= 0.0 => Some((s * 1000.0) as i64),
+        Some(_) => return None,
+        None => None,
+    };
+    Some(IncomingPlayerCommand::PlayItem { item_id, start_ms })
 }
 
 /// Parses raw text received on a player's command topic.
@@ -263,6 +428,30 @@ pub fn parse_incoming_command(msg: &str) -> IncomingPlayerCommand {
         IncomingPlayerCommand::Pause
     } else if trimmed.eq_ignore_ascii_case("STOP") {
         IncomingPlayerCommand::Stop
+    } else if trimmed.eq_ignore_ascii_case("PLAY_PAUSE") || trimmed.eq_ignore_ascii_case("TOGGLE") {
+        IncomingPlayerCommand::PlayPause
+    } else if trimmed.eq_ignore_ascii_case("NEXT") {
+        IncomingPlayerCommand::Next
+    } else if trimmed.eq_ignore_ascii_case("PREVIOUS") || trimmed.eq_ignore_ascii_case("PREV") {
+        IncomingPlayerCommand::Previous
+    } else if let Some(rest) = trimmed
+        .get(..10)
+        .filter(|head| head.eq_ignore_ascii_case("PLAY_ITEM "))
+        .map(|_| &trimmed[10..])
+    {
+        let mut parts = rest.split_whitespace();
+        let item = parts.next().and_then(|v| v.parse::<i64>().ok());
+        let start = match parts.next() {
+            Some(v) => match v.parse::<f64>() {
+                Ok(s) => Some(s),
+                Err(_) => return IncomingPlayerCommand::Unknown(trimmed.to_owned()),
+            },
+            None => None,
+        };
+        if parts.next().is_some() {
+            return IncomingPlayerCommand::Unknown(trimmed.to_owned());
+        }
+        play_item(item, start).unwrap_or_else(|| IncomingPlayerCommand::Unknown(trimmed.to_owned()))
     } else if let Some(seek_s) = trimmed.strip_prefix("SEEK ") {
         if let Ok(sec) = seek_s.trim().parse::<f64>() {
             IncomingPlayerCommand::Seek((sec * 1000.0) as i64)
@@ -293,6 +482,14 @@ pub fn parse_incoming_command(msg: &str) -> IncomingPlayerCommand {
                 "play" | "resume" => IncomingPlayerCommand::Play,
                 "pause" => IncomingPlayerCommand::Pause,
                 "stop" => IncomingPlayerCommand::Stop,
+                "play_pause" | "toggle" => IncomingPlayerCommand::PlayPause,
+                "next" => IncomingPlayerCommand::Next,
+                "previous" | "prev" => IncomingPlayerCommand::Previous,
+                "play_item" => play_item(
+                    val.get("item_id").and_then(serde_json::Value::as_i64),
+                    val.get("start").and_then(serde_json::Value::as_f64),
+                )
+                .unwrap_or_else(|| IncomingPlayerCommand::Unknown(trimmed.to_owned())),
                 "seek" => {
                     let pos_ms = val.get("position_ms").and_then(|v| v.as_i64()).or_else(|| {
                         val.get("position").and_then(|v| v.as_f64()).map(|s| (s * 1000.0) as i64)
@@ -331,23 +528,98 @@ pub fn parse_incoming_command(msg: &str) -> IncomingPlayerCommand {
     }
 }
 
-/// Event topics for room lighting and cinema automation triggers.
-pub fn playback_event_topic(topic_prefix: &str, event_type: &str) -> String {
-    format!("{topic_prefix}/events/playback_{event_type}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn player_discovery_payload_generation() {
-        let (topic, json) =
-            build_player_discovery("mbl", "living_room_tv", "Living Room TV", "0.6.0");
-        assert_eq!(topic, "homeassistant/media_player/mbl_living_room_tv/config");
-        assert!(json.contains("Living Room TV"));
-        assert!(json.contains("mbl/player/living_room_tv/state"));
-        assert!(json.contains("mbl/player/living_room_tv/command"));
+    fn player_device_discovery_has_the_entities_the_player_supports() {
+        let (topic, json) = build_player_device_discovery(
+            "mbl",
+            "living_room_tv",
+            "Living Room TV",
+            "web",
+            PlayerControls::ALL,
+            "2.3.1",
+        );
+        assert_eq!(topic, "homeassistant/device/mbl_living_room_tv/config");
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["dev"]["name"], "MBL Living Room TV");
+        assert_eq!(v["dev"]["ids"][0], "mbl_living_room_tv");
+        assert_eq!(v["o"]["name"], "MBL");
+        let cmps = v["cmps"].as_object().unwrap();
+        for key in [
+            "state",
+            "now_playing",
+            "position",
+            "duration",
+            "progress",
+            "play",
+            "pause",
+            "stop",
+            "next",
+            "previous",
+            "volume",
+            "seek",
+        ] {
+            let c = &cmps[key];
+            assert!(c.is_object(), "{key} missing");
+            assert_eq!(c["unique_id"], format!("mbl_living_room_tv_{key}"));
+            assert_eq!(c["availability_mode"], "all");
+            assert_eq!(c["availability"][0]["topic"], "mbl/status");
+            assert_eq!(c["availability"][1]["topic"], "mbl/player/living_room_tv/availability");
+        }
+        assert_eq!(cmps["play"]["p"], "button");
+        assert_eq!(cmps["play"]["command_topic"], "mbl/player/living_room_tv/command");
+        assert_eq!(cmps["play"]["payload_press"], "PLAY");
+        assert_eq!(cmps["next"]["payload_press"], "NEXT");
+        assert_eq!(cmps["volume"]["p"], "number");
+        assert_eq!(cmps["volume"]["command_template"], "VOLUME {{ value | int }}");
+        assert_eq!(cmps["seek"]["command_template"], "SEEK {{ value | int }}");
+        assert_eq!(cmps["state"]["state_topic"], "mbl/player/living_room_tv/state");
+        assert_eq!(
+            cmps["now_playing"]["json_attributes_topic"],
+            "mbl/player/living_room_tv/attributes"
+        );
+
+        // A session that can only be stopped gets no buttons it cannot carry out.
+        let (_, json) = build_player_device_discovery(
+            "mbl",
+            "session_abc",
+            "Android",
+            "android",
+            PlayerControls::STOP_ONLY,
+            "2.3.1",
+        );
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let cmps = v["cmps"].as_object().unwrap();
+        assert!(cmps.contains_key("stop") && cmps.contains_key("now_playing"));
+        for key in ["play", "pause", "next", "previous", "volume", "seek"] {
+            assert!(!cmps.contains_key(key), "{key} should be absent");
+        }
+    }
+
+    #[test]
+    fn player_ids_cannot_add_topic_levels_or_wildcards() {
+        assert_eq!(topic_safe_id("web-1a2b_3"), "web-1a2b_3");
+        assert_eq!(topic_safe_id("a/b+#c d"), "a_b__c_d");
+        assert_eq!(topic_safe_id(""), "player");
+        assert_eq!(topic_safe_id(&"x".repeat(200)).len(), 96);
+        let t = player_topics("mbl", "tv");
+        assert_eq!(t.legacy_discovery, "homeassistant/media_player/mbl_tv/config");
+        assert_eq!(t.availability, "mbl/player/tv/availability");
+    }
+
+    #[test]
+    fn attributes_leave_out_what_is_unknown() {
+        let a = PlayerAttributes {
+            state: "idle".into(),
+            device_type: "web".into(),
+            ..Default::default()
+        };
+        let v = serde_json::to_value(&a).unwrap();
+        assert_eq!(v["title"], "");
+        assert!(v.get("volume").is_none() && v.get("series").is_none());
     }
 
     #[test]
@@ -365,6 +637,28 @@ mod tests {
             parse_incoming_command("{\"action\": \"volume\", \"volume\": 50}"),
             IncomingPlayerCommand::SetVolume(50)
         );
+        assert_eq!(parse_incoming_command("NEXT"), IncomingPlayerCommand::Next);
+        assert_eq!(parse_incoming_command("prev"), IncomingPlayerCommand::Previous);
+        assert_eq!(parse_incoming_command("PLAY_PAUSE"), IncomingPlayerCommand::PlayPause);
+        assert_eq!(
+            parse_incoming_command("PLAY_ITEM 979"),
+            IncomingPlayerCommand::PlayItem { item_id: 979, start_ms: None }
+        );
+        assert_eq!(
+            parse_incoming_command("play_item 979 60.5"),
+            IncomingPlayerCommand::PlayItem { item_id: 979, start_ms: Some(60_500) }
+        );
+        assert_eq!(
+            parse_incoming_command("{\"action\": \"play_item\", \"item_id\": 5, \"start\": 10}"),
+            IncomingPlayerCommand::PlayItem { item_id: 5, start_ms: Some(10_000) }
+        );
+        for bad in ["PLAY_ITEM", "PLAY_ITEM x", "PLAY_ITEM 0", "PLAY_ITEM 5 -1", "PLAY_ITEM 5 1 2"]
+        {
+            assert!(
+                matches!(parse_incoming_command(bad), IncomingPlayerCommand::Unknown(_)),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

@@ -253,10 +253,14 @@ fn check_guards(
         )));
     }
 
-    let client_ip = extract_client_ip(headers, extensions);
     // Same classification as the REST API, including the server's own public address (a home
-    // device reaching MBL through its public hostname) counting as LAN.
-    let net_class = match mbl_remote::classify_client(client_ip) {
+    // device reaching MBL through its public hostname) counting as LAN, and a request through a
+    // proxy that is not in `trusted_proxies` counting as WAN.
+    let peer = extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map_or_else(|| SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), |ConnectInfo(addr)| *addr);
+    let fwd = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    let net_class = match mbl_remote::classify_request(peer, fwd) {
         mbl_remote::NetworkClass::Lan => NetworkClass::Lan,
         mbl_remote::NetworkClass::Tailnet => NetworkClass::Tailnet,
         mbl_remote::NetworkClass::Wan => NetworkClass::Wan,

@@ -518,7 +518,7 @@ export default function Settings() {
       <div class="mbl-card-head">
         <div>
           <h2>Home Assistant & MQTT Automation</h2>
-          <p>Auto-discovery of media player entities, live telemetry & incoming control commands</p>
+          <p>Players as Home Assistant devices, live telemetry & incoming control commands</p>
         </div>
         <label class="mbl-check" style={{ "align-items": "center" }}>
           <input
@@ -531,11 +531,9 @@ export default function Settings() {
         </label>
       </div>
       <p>
-        Connect Media Box Lounge to your Home Assistant instance via MQTT Discovery. Home Assistant
-        automatically discovers all active players as <code>media_player</code> entities, receives
-        real-time telemetry (playing state, title, series/episode, position, duration, volume), and
-        can send playback commands (<code>PLAY</code>, <code>PAUSE</code>, <code>STOP</code>,{" "}
-        <code>SEEK &lt;seconds&gt;</code>, <code>VOLUME &lt;0-100&gt;</code>).
+        Connect Media Box Lounge to Home Assistant via MQTT discovery. Each player appears as a
+        device with sensors (state, title, position), buttons (play, pause, stop, next and previous
+        episode) and volume and position controls.
       </p>
       <form class="mbl-fields" onSubmit={handleSave}>
         <div class="mbl-fields-grid">

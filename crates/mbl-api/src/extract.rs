@@ -86,9 +86,7 @@ impl FromRequestParts<AppState> for ClientNetwork {
             .map(|ci| ci.0)
             .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 0)));
         let fwd_header = parts.headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
-        let client_ip = mbl_remote::resolve_client_ip(peer_addr, fwd_header, &[]);
-
-        Ok(Self(mbl_remote::classify_client(client_ip)))
+        Ok(Self(mbl_remote::classify_request(peer_addr, fwd_header)))
     }
 }
 

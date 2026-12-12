@@ -185,6 +185,25 @@ impl PlayerRegistry {
         Ok((owner, player.info.now_playing_item_id))
     }
 
+    /// Every live player with its owner (`None` for trusted in-process ones) and whether it
+    /// has a command connection now, for integrations that run as the server (Home Assistant).
+    pub fn snapshot(&self) -> Vec<(PlayerInfo, Option<UserId>, bool)> {
+        let Ok(players) = self.players.read() else {
+            return Vec::new();
+        };
+        let now = now_ms();
+        let mut list: Vec<_> = players
+            .values()
+            .filter(|p| now.saturating_sub(p.info.last_seen_at) < 60_000)
+            .map(|p| {
+                let connected = p.connection.as_ref().is_some_and(|(_, tx)| !tx.is_closed());
+                (p.info.clone(), p.owner.map(|(user, _)| user), connected)
+            })
+            .collect();
+        list.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+        list
+    }
+
     pub fn get_player(&self, player_id: &str) -> Option<PlayerInfo> {
         self.players.read().ok()?.get(player_id).map(|p| p.info.clone())
     }

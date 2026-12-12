@@ -23,8 +23,9 @@ Every incoming request is categorized into one of four trust tiers based on sour
 MBL reads `X-Forwarded-For` only from a proxy it trusts, and then takes the address the proxy
 added (the rightmost one), never one the client wrote. A proxy on the same machine (Caddy,
 nginx, Traefik on the host, `tailscale serve`) is trusted without setup. A proxy in a container
-or on another machine must be listed, or every client it forwards counts as the proxy's own
-(private) address and therefore as home network:
+or on another machine must be listed. Until it is, every request it forwards (one that carries
+`X-Forwarded-For`) counts as coming from the internet, so admin pages are closed through it and
+admins need two-step sign-in, and the server log says once an hour which proxy address to add:
 
 ```toml
 [server]

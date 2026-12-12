@@ -248,6 +248,53 @@ pub fn resolve_client_ip(
     hops.first().copied().unwrap_or(peer_ip)
 }
 
+/// The network class of a request. Like `classify_client(resolve_client_ip(..))`, except that
+/// a request carrying `X-Forwarded-For` from a peer that is not a trusted proxy counts as WAN:
+/// such a peer is a reverse proxy MBL was not told about (for example Traefik on a Docker
+/// bridge), and its own private address says nothing about where the client is. The admin is
+/// told once an hour per proxy to list it in `[server] trusted_proxies`.
+pub fn classify_request(peer: SocketAddr, forwarded_for: Option<&str>) -> NetworkClass {
+    let peer_ip = unmap(peer.ip());
+    let forwarded = forwarded_for.is_some_and(|h| h.split(',').any(|p| !p.trim().is_empty()));
+    if forwarded && !is_trusted_proxy(peer_ip, &[]) {
+        let class = classify_ip(peer_ip);
+        if class != NetworkClass::Wan {
+            if untrusted_proxy_warning_due(peer_ip) {
+                tracing::warn!(
+                    proxy = %peer_ip,
+                    "a request came through a reverse proxy that is not in [server] trusted_proxies; \
+                     it is treated as coming from the internet. Add the proxy's address to \
+                     trusted_proxies in mbl.toml if it is yours"
+                );
+            }
+            return NetworkClass::Wan;
+        }
+        return class;
+    }
+    classify_client(resolve_client_ip(peer, forwarded_for, &[]))
+}
+
+/// Once an hour per proxy address, so a busy proxy does not flood the log.
+fn untrusted_proxy_warning_due(proxy: IpAddr) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    static LAST: OnceLock<Mutex<HashMap<IpAddr, Instant>>> = OnceLock::new();
+    let mut last = LAST
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let now = Instant::now();
+    if last.get(&proxy).is_some_and(|at| now.duration_since(*at) < Duration::from_secs(3600)) {
+        return false;
+    }
+    if last.len() >= 256 {
+        last.clear();
+    }
+    last.insert(proxy, now);
+    true
+}
+
 /// Whether a network interface belongs to a container, VM, VPN or similar rather than the
 /// machine's own home-network connection (by its name: `docker0`, `br-…`, `veth…`,
 /// `vEthernet (WSL)`, `tailscale0` and so on).
@@ -356,6 +403,36 @@ mod tests {
         // appends the address it saw, and that one counts.
         let ip4 = resolve_client_ip(loopback_peer, Some("192.168.1.10, 203.0.113.9"), &[]);
         assert_eq!(ip4, "203.0.113.9".parse::<IpAddr>().unwrap());
+    }
+
+    #[test]
+    fn forwarded_requests_from_unknown_proxies_count_as_internet() {
+        let docker_proxy: SocketAddr = "172.18.0.1:40000".parse().unwrap();
+        // Traefik on a Docker bridge that MBL was not told about: whatever it forwards is WAN,
+        // not the bridge's private address, and not the LAN address a client wrote itself.
+        assert_eq!(classify_request(docker_proxy, Some("203.0.113.9")), NetworkClass::Wan);
+        assert_eq!(classify_request(docker_proxy, Some("192.168.1.10")), NetworkClass::Wan);
+        // The same peer without the header is an ordinary LAN client.
+        assert_eq!(classify_request(docker_proxy, None), NetworkClass::Lan);
+        assert_eq!(classify_request(docker_proxy, Some("  ")), NetworkClass::Lan);
+        // A WAN peer stays WAN; a local proxy is trusted and read from the right.
+        let wan: SocketAddr = "198.51.100.4:1".parse().unwrap();
+        assert_eq!(classify_request(wan, Some("192.168.1.10")), NetworkClass::Wan);
+        let local: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        assert_eq!(classify_request(local, Some("192.168.1.10")), NetworkClass::Lan);
+        assert_eq!(classify_request(local, Some("192.168.1.10, 203.0.113.9")), NetworkClass::Wan);
+    }
+
+    #[test]
+    fn a_listed_proxy_passes_on_the_client_network() {
+        // Own test for the global list, kept apart from the other tests' addresses.
+        let bad = set_trusted_proxies(&["172.30.0.0/16".into(), "nonsense".into()]);
+        assert_eq!(bad, vec!["nonsense".to_string()]);
+        let listed: SocketAddr = "172.30.0.5:40000".parse().unwrap();
+        assert_eq!(classify_request(listed, Some("192.168.1.10")), NetworkClass::Lan);
+        assert_eq!(classify_request(listed, Some("203.0.113.9")), NetworkClass::Wan);
+        set_trusted_proxies(&[]);
+        assert_eq!(classify_request(listed, Some("192.168.1.10")), NetworkClass::Wan);
     }
 
     #[test]

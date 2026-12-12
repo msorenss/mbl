@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-12
+
+### Fixed
+- **MBL's players now show up in Home Assistant.** They were announced as MQTT `media_player`s, a type Home Assistant's MQTT integration does not have, so only the two server sensors appeared. Each player is now a device with sensors (state, now playing with series/season/episode, position, duration, progress) and, when the player can take commands, buttons (play, pause, stop, next and previous episode) and numbers (volume, go to position). A playback in an app without a command channel gets only **Stop**. Players are marked unavailable when MBL or the player goes away, and removed after 10 minutes. New commands for automations: `PLAY_PAUSE`, `NEXT`, `PREVIOUS` and `PLAY_ITEM <id> [seconds]` (only titles the player's owner may watch). Playback sessions no longer show up as extra players on the Remote page and in MCP.
+
+### Security
+- **A reverse proxy that is not listed in `[server] trusted_proxies`** (for example in Docker or on another machine) made everyone it forwarded look like the proxy's home-network address. Such requests now count as coming from the internet, and the server log names the proxy address to add. A device on the home network that goes through such a proxy counts as away from home until the proxy is listed.
+
 ## [2.4.0] - 2026-12-12
 
 ### Added
