@@ -70,8 +70,9 @@ export default function Invites() {
     >
       <h2 style={{ margin: 0 }}>Invitations</h2>
       <p>
-        Each link creates one ordinary account with the selected library access. Treat links as
-        secrets.
+        Each link creates one account with the selected library access. Send the invitation link to
+        someone without MBL; send the friend link to someone with their own MBL server, who then
+        opens yours from theirs without a password here. Treat links as secrets.
       </p>
       <Show when={error()}>
         <p role="alert">{error()}</p>
@@ -147,6 +148,14 @@ export default function Invites() {
                     <input
                       readonly
                       value={`${window.location.origin}/invite/${encodeURIComponent(invite.code)}`}
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                  </label>
+                  <label>
+                    Friend link (for someone with their own MBL server)
+                    <input
+                      readonly
+                      value={`${window.location.origin}/friends/join?code=${encodeURIComponent(invite.code)}`}
                       onFocus={(e) => e.currentTarget.select()}
                     />
                   </label>

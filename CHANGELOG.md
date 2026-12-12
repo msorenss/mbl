@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Friends on other MBL servers.** Next to each invitation there is now a **Friend link** for someone with their own MBL. They paste it on their server (**Account & security → Servers → Friends' servers**) and from then on open yours with **Open**, signed in, without a password on your server. You see them under **Friends from other servers** on the Users page, with the libraries and age limit of the invitation, and either side can end the friendship.
+
 ### Fixed
 - **An empty red box on Sign in a device.** The page drew its error line even when there was no error, and the shared error style made it a red bar. It now appears only with an error.
 - **The password form stayed visible under the QR code** after choosing **Sign in with another device** (and under Forgot password). It is now hidden while those are open.

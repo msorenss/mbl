@@ -28,6 +28,7 @@
 - [Watch together](watch-together.md)
 - [Chromecast & Remote Playback](chromecast.md)
 - [Linked MBL servers](linked-servers.md)
+- [Friends on other MBL servers](friends.md)
 - [Jellyfin apps](jellyfin-apps.md)
 - [Requests, Radarr, Sonarr & Lidarr](requests.md)
 

@@ -3,6 +3,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import ChangePasswordForm from "../components/ChangePasswordForm";
 import EmailAccount from "../components/EmailAccount";
+import FriendServers from "../components/FriendServers";
 import HistoryImport from "../components/HistoryImport";
 import LinkedServerTokens from "../components/LinkedServerTokens";
 import MdbListAccount from "../components/MdbListAccount";
@@ -431,10 +432,12 @@ export default function Account() {
           id: "servers",
           label: "Servers",
           icon: "workers",
-          description: "Other MBL servers you use, and your sign-in on linked servers.",
+          description:
+            "Other MBL servers you use, friends' servers and your sign-in on linked servers.",
           content: () => (
             <>
               <ServerSwitcher />
+              <FriendServers />
               <LinkedServerTokens />
             </>
           ),

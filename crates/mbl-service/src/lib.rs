@@ -18,6 +18,7 @@ pub mod downloads;
 mod dvr;
 pub mod email;
 pub mod events;
+pub mod friends;
 pub mod hailo_models;
 pub mod hailo_ollama;
 pub mod http_base;
@@ -186,6 +187,7 @@ pub struct Services {
     pub syncplay: syncplay::SyncPlayService,
     pub books: books::BookService,
     pub music: music::MusicService,
+    pub friends: friends::FriendService,
     pub companion: CompanionService,
     pub webhooks: WebhookService,
     pub requests: MediaRequestService,
@@ -273,6 +275,7 @@ impl Services {
         let items = ItemService::new(db.clone()).with_ratings(ratings.clone());
         let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
+            friends: friends::FriendService::new(db.clone(), auth.clone()),
             auth,
             users: UserService::new(db.clone()),
             libraries: LibraryService::new(db.clone(), jobs.clone()),

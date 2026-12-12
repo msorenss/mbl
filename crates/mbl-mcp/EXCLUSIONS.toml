@@ -866,3 +866,39 @@ reason = "Radio and mixes fill a listener's queue in their own player; an agent 
 [[exclusions]]
 path = "/api/v1/music/analysis"
 reason = "Sonic analysis runs by itself after music scans; the status is shown on the Home page."
+
+[[exclusions]]
+path = "/api/v1/friends/accept"
+reason = "Server to server: another MBL redeems a share invite for its user."
+
+[[exclusions]]
+path = "/api/v1/friends/sign-in"
+reason = "Server to server: a friend's server trades its token for a sign-in code."
+
+[[exclusions]]
+path = "/api/v1/friends/redeem"
+reason = "Browser sign-in with a one-time code from a friend's server; not for agents."
+
+[[exclusions]]
+path = "/api/v1/friends/leave"
+reason = "Server to server: a friend's server ends the friendship."
+
+[[exclusions]]
+path = "/api/v1/friends"
+reason = "Friendships are managed by administrators on the Users page."
+
+[[exclusions]]
+path = "/api/v1/friends/{id}"
+reason = "Friendships are managed by administrators on the Users page."
+
+[[exclusions]]
+path = "/api/v1/friends/servers"
+reason = "Joining a friend's server uses a link meant for one person; done on the Account page."
+
+[[exclusions]]
+path = "/api/v1/friends/servers/{id}"
+reason = "Leaving a friend's server is done on the Account page."
+
+[[exclusions]]
+path = "/api/v1/friends/servers/{id}/open"
+reason = "Opens a browser sign-in link; not useful to agents."
