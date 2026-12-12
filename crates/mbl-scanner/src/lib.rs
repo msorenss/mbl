@@ -387,6 +387,18 @@ impl Scanner {
                 .await?;
             }
         }
+        // Sonic analysis for radio and mixes.
+        if total > 0
+            && library.kind == mbl_core::LibraryKind::Music
+            && let Some(jobs) = &self.jobs
+        {
+            jobs.enqueue(
+                mbl_jobs::kinds::MUSIC_ANALYSIS,
+                &json!({"libraryId": library_id}),
+                Priority::Idle,
+            )
+            .await?;
+        }
         media::touch_library_paths(&self.db, library_id, now).await?;
         // One show per series, also across folders and after metadata renamed one.
         match media::merge_duplicate_shows(&self.db, library_id).await {

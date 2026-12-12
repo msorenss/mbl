@@ -29,6 +29,7 @@ pub mod rating_sync;
 pub mod sessions;
 pub mod settings;
 pub mod smart;
+pub mod sonic;
 pub mod stats;
 pub mod trakt;
 pub mod users;

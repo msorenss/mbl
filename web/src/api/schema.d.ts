@@ -2754,6 +2754,75 @@ export interface paths {
         patch: operations["update_status"];
         trace?: never;
     };
+    "/api/v1/music/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many of the music tracks the signed-in person may hear are analysed. */
+        get: operations["status"];
+        put?: never;
+        /** Queues sonic analysis of every music library (admins). */
+        post: operations["analyze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/mixes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The mixes there are enough analysed tracks for. */
+        get: operations["mixes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/mixes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tracks of one mix (`for-you`, `discover`, `upbeat`, `calm`), different each time. */
+        get: operations["mix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/radio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tracks that sound like a track, an album or an artist. */
+        get: operations["radio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes": {
         parameters: {
             query?: never;
@@ -5756,6 +5825,10 @@ export interface components {
             /** @description `ggml-base.bin` or `ggml-small.bin`. */
             speechModel: string;
         };
+        AnalysisQueued: {
+            /** @description Music libraries queued. */
+            libraries: number;
+        };
         ApiTokenInfo: {
             allowedNetworks: string[];
             /** Format: int64 */
@@ -7731,6 +7804,32 @@ export interface components {
             season: number;
             /** @description No episode of this season is in the library. */
             whole: boolean;
+        };
+        /** @description A mix the listener can start. */
+        MixInfo: {
+            description: string;
+            /** @description `for-you`, `discover`, `upbeat` or `calm`. */
+            id: string;
+            name: string;
+            /** @description A few of its tracks, for the artwork. */
+            preview: components["schemas"]["ItemSummary"][];
+        };
+        MusicAnalysisStatus: {
+            /** Format: int64 */
+            analyzed: number;
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Music tracks the listener may hear.
+             */
+            total: number;
+        };
+        /** @description Tracks to play, in order. */
+        MusicList: {
+            items: components["schemas"]["ItemSummary"][];
+            /** @description False when the tracks were chosen without sonic analysis (none for the seed yet). */
+            sonic: boolean;
         };
         /** @description An artist or album found through Lidarr, ready to be requested. */
         MusicSearchHit: {
@@ -17340,6 +17439,135 @@ export interface operations {
             };
             /** @description Forbidden (admin only) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicAnalysisStatus"];
+                };
+            };
+        };
+    };
+    analyze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisQueued"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mixes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixInfo"][];
+                };
+            };
+        };
+    };
+    mix: {
+        parameters: {
+            query?: {
+                /** @description Tracks (default 50, at most 200). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicList"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    radio: {
+        parameters: {
+            query: {
+                /** @description A track, album or artist the radio starts from. */
+                seed: number;
+                /** @description Tracks (default 50, at most 200). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicList"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

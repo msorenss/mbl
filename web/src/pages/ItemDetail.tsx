@@ -2,6 +2,7 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { createEffect, createResource, createSignal, For, lazy, Show, Suspense } from "solid-js";
 import client from "../api/client";
 import { getDeviceProfileInput } from "../api/deviceProfile";
+import { radioQueue } from "../api/music";
 import type { components } from "../api/schema";
 import { collectTracks, shuffled } from "../api/tracks";
 import ArrLinkButton from "../components/ArrLinkButton";
@@ -68,6 +69,29 @@ export function ItemDetail() {
       playQueue(shuffle ? shuffled(tracks) : tracks);
     } catch {
       showToast({ title: "Error", message: "Could not load the tracks.", type: "error" });
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+  const startRadio = async () => {
+    const current = item();
+    if (!current) return;
+    setQueueBusy(true);
+    try {
+      const { queue, sonic } = await radioQueue(current.id);
+      if (queue.length === 0) {
+        showToast({ title: "Nothing to play", message: "No tracks were found.", type: "info" });
+        return;
+      }
+      if (!sonic)
+        showToast({
+          title: "Radio",
+          message: "The music is not analysed yet, so the radio plays this artist for now.",
+          type: "info",
+        });
+      playQueue(queue);
+    } catch {
+      showToast({ title: "Error", message: "Could not start the radio.", type: "error" });
     } finally {
       setQueueBusy(false);
     }
@@ -1238,19 +1262,33 @@ export function ItemDetail() {
                 </div>
               </Show>
 
-              <Show when={item()?.kind === "album" || item()?.kind === "artist"}>
+              <Show
+                when={
+                  item()?.kind === "album" || item()?.kind === "artist" || item()?.kind === "track"
+                }
+              >
                 <div
                   style={{ display: "flex", gap: "var(--space-3)", "margin-top": "var(--space-6)" }}
                 >
-                  <Button onClick={() => void playAll(false)} disabled={queueBusy()}>
-                    ▶ Play all
-                  </Button>
+                  <Show when={item()?.kind !== "track"}>
+                    <Button onClick={() => void playAll(false)} disabled={queueBusy()}>
+                      ▶ Play all
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void playAll(true)}
+                      disabled={queueBusy()}
+                    >
+                      Shuffle
+                    </Button>
+                  </Show>
                   <Button
                     variant="secondary"
-                    onClick={() => void playAll(true)}
+                    onClick={() => void startRadio()}
                     disabled={queueBusy()}
+                    title="Tracks that sound like this"
                   >
-                    Shuffle
+                    Radio
                   </Button>
                 </div>
               </Show>
@@ -1398,6 +1436,7 @@ export function ItemDetail() {
                                           initialStartMs: 0,
                                           title: t.title,
                                           subtitle: item()?.title,
+                                          albumId: item()?.id,
                                         })),
                                         tracks.findIndex((t) => t.id === child.id),
                                       );

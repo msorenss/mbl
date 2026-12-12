@@ -92,7 +92,7 @@ async fn books_comics_and_audiobooks_are_scanned_with_their_people_and_covers() 
     );
     let root = std::fs::canonicalize(&books_root).unwrap().to_str().unwrap().to_owned();
     let books = LibrariesRepo::new(db.clone())
-        .insert("Books", LibraryKind::Book, &[root.clone()], now_ms())
+        .insert("Books", LibraryKind::Book, std::slice::from_ref(&root), now_ms())
         .await
         .unwrap();
     let stats = scanner.scan(books, &cancel, |_| {}).await.unwrap();

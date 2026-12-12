@@ -115,8 +115,9 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
     place and speed per book, a reader for EPUB, CBZ and PDF with the place kept). Left:
     try them with real libraries; covers embedded in `.m4b`/`.mp3` files (only folder
     pictures are used); CBR (RAR) comics; Jellyfin apps' book screens.
-  - Music like Plexamp: crossfade (not in the code), sonic analysis that gives "radio"
-    and mixes (smart playlists by rules exist since 1.14).
+  - **[try]** Music like Plexamp is built (sonic analysis, radio, mixes, crossfade). Left:
+    try it with a real music library and tune the distance weights by ear; crossfade for
+    tracks MBL converts (HLS); radio and crossfade in TV mode and on Cast.
 - **[build] Sign-in and remote access:**
   - Sign-in through LDAP and OIDC/SSO (Jellyfin has them through plugins).
   - A relay: Plex Relay lets friends reach a server behind CGNAT without setup; MBL

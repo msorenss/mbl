@@ -850,3 +850,19 @@ reason = "Reading books is done by people in the reader; an agent does not turn 
 [[exclusions]]
 path = "/api/v1/books/{id}/progress"
 reason = "Reading books is done by people in the reader; an agent does not turn pages or keep a place in a book."
+
+[[exclusions]]
+path = "/api/v1/music/radio"
+reason = "Radio and mixes fill a listener's queue in their own player; an agent can already find similar music through browse_items and search_media."
+
+[[exclusions]]
+path = "/api/v1/music/mixes"
+reason = "Radio and mixes fill a listener's queue in their own player; an agent can already find similar music through browse_items and search_media."
+
+[[exclusions]]
+path = "/api/v1/music/mixes/{id}"
+reason = "Radio and mixes fill a listener's queue in their own player; an agent can already find similar music through browse_items and search_media."
+
+[[exclusions]]
+path = "/api/v1/music/analysis"
+reason = "Sonic analysis runs by itself after music scans; the status is shown on the Home page."

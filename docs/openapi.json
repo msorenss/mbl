@@ -7468,6 +7468,153 @@
         }
       }
     },
+    "/api/v1/music/analysis": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "How many of the music tracks the signed-in person may hear are analysed.",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicAnalysisStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Queues sonic analysis of every music library (admins).",
+        "operationId": "analyze",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisQueued"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/music/mixes": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "The mixes there are enough analysed tracks for.",
+        "operationId": "mixes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MixInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/music/mixes/{id}": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "The tracks of one mix (`for-you`, `discover`, `upbeat`, `calm`), different each time.",
+        "operationId": "mix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Tracks (default 50, at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicList"
+                }
+              }
+            }
+          },
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/music/radio": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Tracks that sound like a track, an album or an artist.",
+        "operationId": "radio",
+        "parameters": [
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "A track, album or artist the radio starts from.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Tracks (default 50, at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicList"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/nodes": {
       "get": {
         "tags": [
@@ -15301,6 +15448,19 @@
           }
         }
       },
+      "AnalysisQueued": {
+        "type": "object",
+        "required": [
+          "libraries"
+        ],
+        "properties": {
+          "libraries": {
+            "type": "integer",
+            "description": "Music libraries queued.",
+            "minimum": 0
+          }
+        }
+      },
       "ApiTokenInfo": {
         "type": "object",
         "required": [
@@ -21989,6 +22149,78 @@
           "whole": {
             "type": "boolean",
             "description": "No episode of this season is in the library."
+          }
+        }
+      },
+      "MixInfo": {
+        "type": "object",
+        "description": "A mix the listener can start.",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "preview"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "`for-you`, `discover`, `upbeat` or `calm`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "description": "A few of its tracks, for the artwork."
+          }
+        }
+      },
+      "MusicAnalysisStatus": {
+        "type": "object",
+        "required": [
+          "total",
+          "analyzed",
+          "failed"
+        ],
+        "properties": {
+          "analyzed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Music tracks the listener may hear."
+          }
+        }
+      },
+      "MusicList": {
+        "type": "object",
+        "description": "Tracks to play, in order.",
+        "required": [
+          "items",
+          "sonic"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            }
+          },
+          "sonic": {
+            "type": "boolean",
+            "description": "False when the tracks were chosen without sonic analysis (none for the seed yet)."
           }
         }
       },

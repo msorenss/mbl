@@ -23,6 +23,16 @@ import { type BrowserLogDetails, browserLogs } from "../utils/browserLogs";
 import { castManager } from "../utils/cast";
 import { castDiagnostics } from "../utils/castDiagnostics";
 import { type CastProfileSelection, SAFE_CAST_PROFILE } from "../utils/castProfile";
+import {
+  CROSSFADE_CHOICES,
+  crossfadeSeconds,
+  fadeIn,
+  setCrossfadeSeconds,
+  shouldCrossfade,
+  startTail,
+  stopTail,
+  takeFadeIn,
+} from "../utils/crossfade";
 import { frameUrl } from "../utils/frameUrl";
 import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
 import { startLocalRemote } from "../utils/localRemote";
@@ -95,6 +105,8 @@ export interface PlayerProps {
   onPlayNext?: (request: PlayRequest) => void;
   /** Keep the chosen speed under this key (an audiobook's) and start at it. */
   speedKey?: string;
+  /** The album of this track, so tracks of one album follow without a crossfade. */
+  albumId?: number;
   /** Next and previous titles in the play queue, if any. */
   queueNext?: () => PlayRequest | null;
   queuePrevious?: () => PlayRequest | null;
@@ -291,6 +303,35 @@ export function Player(props: PlayerProps) {
   const [subtitlesAvailable] = createResource(subtitleSearchAvailable);
   const [findingSubtitles, setFindingSubtitles] = createSignal(false);
   const [showSpeedMenu, setShowSpeedMenu] = createSignal(false);
+  // Crossfade into the next track of the queue (music played as files only).
+  const [crossfade, setCrossfade] = createSignal(crossfadeSeconds());
+  let crossfading = false;
+  let fadingIn = false;
+  let stopFadeIn: (() => void) | null = null;
+  onCleanup(() => stopFadeIn?.());
+  const maybeCrossfade = (video: HTMLMediaElement) => {
+    if (crossfading || isCasting() || inGroup() || !isAudioOnly() || video.paused) return;
+    const seconds = crossfade();
+    const remaining = video.duration - video.currentTime;
+    if (!Number.isFinite(remaining) || remaining > seconds) return;
+    const next = props.queueNext?.();
+    if (
+      !shouldCrossfade(
+        seconds,
+        { itemId: props.itemId, albumId: props.albumId },
+        next,
+        video.duration,
+      )
+    )
+      return;
+    crossfading = true;
+    autoAdvance(() => {
+      void startTail(video, Math.max(1, remaining)).then((ok) => {
+        if (ok) void stepQueue(1);
+        else crossfading = false;
+      });
+    });
+  };
   const SPEEDS = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
   const savedSpeed = (() => {
     if (!props.speedKey) return 1;
@@ -1879,6 +1920,7 @@ export function Player(props: PlayerProps) {
   };
 
   const handleClose = () => {
+    stopTail();
     leaveGroup();
     props.onClose();
   };
@@ -2488,6 +2530,7 @@ export function Player(props: PlayerProps) {
               setControlNotice("End of the clip. Press play to keep watching.");
             }
             setDuration(e.currentTarget.duration || 0);
+            if (crossfade() > 0) maybeCrossfade(video);
           }
         }}
         onPlay={() => {
@@ -2522,6 +2565,11 @@ export function Player(props: PlayerProps) {
             confirmedSessionId = playbackData()?.sessionId ?? null;
             localBuffering = false;
             if (stallWatch.resumed()) void stepDownAuto();
+            if (!fadingIn) {
+              fadingIn = true;
+              const seconds = takeFadeIn();
+              if (seconds && isAudioOnly()) stopFadeIn = fadeIn(video, seconds, volume);
+            }
             setIsPlaying(true);
             void reportProgress("playing");
           }
@@ -2544,7 +2592,7 @@ export function Player(props: PlayerProps) {
           }
         }}
         onEnded={() => {
-          if (isCasting()) return;
+          if (isCasting() || crossfading) return;
           setIsPlaying(false);
           setEnded(true);
           setShowControls(true);
@@ -3529,6 +3577,24 @@ export function Player(props: PlayerProps) {
                           {track.title || track.language || `Track ${track.index}`} · {track.codec}
                           {track.channels ? ` · ${track.channels}ch` : ""}
                         </option>
+                      )}
+                    </For>
+                  </select>
+                </Show>
+                <Show when={isAudioOnly() && !props.speedKey}>
+                  <label for="player-crossfade">Crossfade</label>
+                  <select
+                    id="player-crossfade"
+                    value={crossfade()}
+                    onChange={(event) => {
+                      const seconds = Number(event.currentTarget.value);
+                      setCrossfadeSeconds(seconds);
+                      setCrossfade(crossfadeSeconds());
+                    }}
+                  >
+                    <For each={CROSSFADE_CHOICES}>
+                      {(seconds) => (
+                        <option value={seconds}>{seconds === 0 ? "Off" : `${seconds} s`}</option>
                       )}
                     </For>
                   </select>

@@ -213,6 +213,10 @@ pub(crate) async fn build_runtime(
         intelligence: state.services.intelligence.clone(),
         playback: state.services.playback.clone(),
     }));
+    runner.register(Arc::new(mbl_service::music::MusicAnalysisJobHandler {
+        music: state.services.music.clone(),
+        playback: state.services.playback.clone(),
+    }));
     runner.register(Arc::new(mbl_service::RatingsJobHandler {
         ratings: state.services.ratings.clone(),
     }));

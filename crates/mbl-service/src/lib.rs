@@ -36,6 +36,7 @@ pub mod matchmaker;
 pub mod mcp;
 pub mod metadata_edit;
 pub mod missing;
+pub mod music;
 pub mod nodes;
 pub mod paths;
 pub mod playback;
@@ -184,6 +185,7 @@ pub struct Services {
     /// Watching together (groups in memory).
     pub syncplay: syncplay::SyncPlayService,
     pub books: books::BookService,
+    pub music: music::MusicService,
     pub companion: CompanionService,
     pub webhooks: WebhookService,
     pub requests: MediaRequestService,
@@ -273,10 +275,11 @@ impl Services {
         Self {
             auth,
             users: UserService::new(db.clone()),
-            libraries: LibraryService::new(db.clone(), jobs),
+            libraries: LibraryService::new(db.clone(), jobs.clone()),
             images: ImageService::new(db.clone(), images),
             items: items.clone(),
             books: books::BookService::new(db.clone(), stream.clone()),
+            music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
             syncplay: syncplay::SyncPlayService::new({
                 let items = items.clone();
                 Arc::new(move |actor, item| {

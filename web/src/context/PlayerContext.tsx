@@ -22,6 +22,8 @@ export interface PlayRequest {
   watchGroup?: WatchGroupRef;
   /** Keep the chosen speed under this key (one per audiobook) and start at it. */
   speedKey?: string;
+  /** The track's album: tracks of one album follow each other without a crossfade. */
+  albumId?: number;
 }
 
 interface PlayerContextType {
@@ -118,6 +120,7 @@ export function PlayerProvider(props: { children: JSX.Element }) {
             clipEndMs={item.clipEndMs}
             watchGroup={item.watchGroup}
             speedKey={item.speedKey}
+            albumId={item.albumId}
             queueNext={() => queue()[queueIndex() + 1] ?? null}
             queuePrevious={() => queue()[queueIndex() - 1] ?? null}
             queuePosition={() =>

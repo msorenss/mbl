@@ -11,10 +11,10 @@ use crate::AppState;
 use crate::routes::{
     ai_engines, assistant, auth, books, collections, companion, deletion, downloads, email, events,
     hailo_models, hw, images, import, intelligence, invites, items, libraries, linked_servers,
-    livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, nodes, oauth, online,
-    photos, playback, players, playlists, plugin_host, plugins, push, qr, rating_accounts, ratings,
-    remote, requests, speech, stats, stream, subtitles, syncplay, system, tls, trakt, users,
-    webhooks, workers,
+    livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, music, nodes, oauth,
+    online, photos, playback, players, playlists, plugin_host, plugins, push, qr, rating_accounts,
+    ratings, remote, requests, speech, stats, stream, subtitles, syncplay, system, tls, trakt,
+    users, webhooks, workers,
 };
 
 #[derive(OpenApi)]
@@ -65,6 +65,7 @@ use crate::routes::{
         matchmaker::join_session, matchmaker::get_matchmaker_session, matchmaker::record_vote, matchmaker::allow_guests, matchmaker::stop_guests, matchmaker::join_as_guest, matchmaker::guest_view, matchmaker::guest_vote, matchmaker::guest_image,
         syncplay::list_groups, syncplay::create_group, syncplay::get_group, syncplay::end_group, syncplay::join_group, syncplay::leave_group, syncplay::set_group_queue, syncplay::set_group_settings, syncplay::group_socket,
         books::continue_reading, books::manifest, books::page, books::file, books::resource, books::get_progress, books::save_progress,
+        music::radio, music::mixes, music::mix, music::status, music::analyze,
         players::list_players, players::register_player, players::unregister_player, players::connect_player, players::send_player_command,
         companion::join_companion_session, companion::send_companion_reaction, companion::get_companion_context, companion::get_companion_reactions, companion::set_companion_mode, companion::post_viewer_message, companion::request_companion_comment, companion::wait_for_companion_events, companion::companion_frame, companion::companion_receiver_token, linked_servers::list_linked_servers, linked_servers::add_linked_server, linked_servers::remove_linked_server, linked_servers::my_linked_servers, linked_servers::linked_continue_watching, linked_servers::set_my_linked_token, linked_servers::remove_my_linked_token, linked_servers::start_linked_cast, linked_servers::linked_cast_progress, linked_servers::linked_server_overview, linked_servers::linked_server_names, linked_servers::search_linked_server, linked_servers::command_linked_player, linked_servers::play_on_linked_player, linked_servers::linked_player_comments, players::player_comments, companion::receiver_reactions, companion::receiver_speech, assistant::get_assistant_settings, assistant::update_assistant_settings, assistant::test_assistant_connection, assistant::list_assistant_models, assistant::assistant_status, assistant::list_conversations, assistant::get_conversation, assistant::delete_conversation, assistant::assistant_chat,
         media_audio::stream_audio, photos::get_photo_timeline, photos::list_photos,
@@ -222,6 +223,7 @@ use crate::routes::{
         mbl_service::syncplay::WatchGroup, mbl_service::syncplay::WatchGroupSummary, mbl_service::syncplay::WatchMember, mbl_service::syncplay::WatchMembership, mbl_service::syncplay::GroupState, mbl_service::syncplay::WatchClientMessage, mbl_service::syncplay::WatchServerMessage,
         crate::routes::syncplay::CreateWatchGroupRequest, crate::routes::syncplay::WatchMemberRequest, crate::routes::syncplay::SetWatchQueueRequest, crate::routes::syncplay::WatchGroupSettingsRequest,
         mbl_service::books::BookManifest, mbl_service::books::ReadingProgress, mbl_service::books::SaveReadingProgress, mbl_service::books::ReadingItem, mbl_books::BookFormat, mbl_books::TocEntry, mbl_books::SpineItem,
+        mbl_service::music::MusicList, mbl_service::music::MixInfo, mbl_service::music::MusicAnalysisStatus, music::AnalysisQueued,
         mbl_service::PlayerCommand,
         mbl_service::LiveSessionContext, mbl_service::SceneAnalysis,
         mbl_service::CompanionReaction,

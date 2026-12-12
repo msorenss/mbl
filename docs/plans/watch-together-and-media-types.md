@@ -19,7 +19,22 @@ change them here if the user decides otherwise.
   `pages/Reader.tsx`, `ContinueReadingRow`. Tests `mbl-scanner/tests/books.rs`,
   `mbl-server/tests/books.rs`. PDF pages are the browser's viewer, so the place in a PDF
   only follows MBL's own page buttons.
-- **4 Music: not started.**
+- **4 Music: built.** `mbl-analysis::sonic` (FFmpeg decodes 60 s from the body at
+  11,025 Hz mono; own FFT; tempo from the onset autocorrelation with a 120 BPM prior,
+  energy/dynamics/brightness/roll-off/flatness/pulse, Krumhansl key, 12-bin chroma;
+  weighted distance where double time counts as close), migration 0043 `track_features`
+  (one row per track, errors stored and not retried until `VERSION` changes),
+  `mbl-db::repo::sonic`, `mbl-service::music` (radio from a track/album/artist,
+  `pick` with chance and variety, a distance cut-off so a radio does not drift, mixes
+  for-you/discover/upbeat/calm, `MusicAnalysisJobHandler` queued after music scans),
+  routes `/api/v1/music/…` (MCP exclusions), Jellyfin Instant Mix uses the radio. Web
+  `utils/crossfade.ts` (a detached copy of the ending track fades out, the next fades in;
+  not between tracks of one album, not for HLS), **Radio** buttons, `MusicMixesRow` on
+  Home. Differs from the design above: 60 s instead of 90 s, 11,025 Hz, no zero-crossing
+  rate, no genre in the distance, and the crossfade copies the ending track instead of
+  starting the next one in a second element (the player is replaced per track). Tests
+  `sonic::tests`, `music::tests`, `mbl-server/tests/music.rs` (real FFmpeg audio),
+  `crossfade.test.ts`. Not tried with a real music library.
 - Also in this branch: automatic quality steps down after repeated stalls (local and Cast,
   `web/src/utils/autoQuality.ts`), and 1080p GPU conversions get a 720p level.
 

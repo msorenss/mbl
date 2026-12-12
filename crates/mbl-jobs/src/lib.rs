@@ -32,6 +32,7 @@ pub mod kinds {
     pub const MEDIA_CREDITS_DETECT: &str = "media.credits_detect";
     pub const MEDIA_SCENE_INDEX: &str = "media.scene_index";
     pub const MEDIA_SUBTITLES: &str = "media.subtitles";
+    pub const MUSIC_ANALYSIS: &str = "music.analysis";
     pub const DOWNLOAD_TRANSCODE: &str = "download.transcode";
 }
 
