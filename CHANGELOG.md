@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-12
+
+### Fixed
+- **MBL's players now show up in Home Assistant.** They were announced as MQTT `media_player`s, a type Home Assistant's MQTT integration does not have, so only the two server sensors appeared. Each player is now a device with sensors (state, now playing with series/season/episode, position, duration, progress) and, when the player can take commands, buttons (play, pause, stop, next and previous episode) and numbers (volume, go to position). A playback in an app without a command channel gets only **Stop**. Players are marked unavailable when MBL or the player goes away, and removed after 10 minutes. New commands for automations: `PLAY_PAUSE`, `NEXT`, `PREVIOUS` and `PLAY_ITEM <id> [seconds]` (only titles the player's owner may watch). Playback sessions no longer show up as extra players on the Remote page and in MCP.
+
+### Security
+- **A reverse proxy that is not listed in `[server] trusted_proxies`** (for example in Docker or on another machine) made everyone it forwarded look like the proxy's home-network address. Such requests now count as coming from the internet, and the server log names the proxy address to add. A device on the home network that goes through such a proxy counts as away from home until the proxy is listed.
+
 ## [2.4.0] - 2026-12-12
 
 ### Added
@@ -18,14 +26,13 @@ All notable changes to this project are documented here. The format is based on 
 ## [2.3.1] - 2026-12-11
 
 ### Fixed
-- **MBL's players now show up in Home Assistant.** They were announced as MQTT `media_player`s, a type Home Assistant's MQTT integration does not have, so only the two server sensors appeared. Each player is now a device with sensors (state, now playing with series/season/episode, position, duration, progress) and, when the player can take commands, buttons (play, pause, stop, next and previous episode) and numbers (volume, go to position). A playback in an app without a command channel gets only **Stop**. Players are marked unavailable when MBL or the player goes away, and removed after 10 minutes. New commands for automations: `PLAY_PAUSE`, `NEXT`, `PREVIOUS` and `PLAY_ITEM <id> [seconds]` (only titles the player's owner may watch). Playback sessions no longer show up as extra players on the Remote page and in MCP.
 - **QR sign-in pointed at `localhost`** when the page was opened over HTTPS (for example `https://name.duckdns.org:8443`). Browsers use HTTP/2 there, which has no `Host` header, so MBL did not know its own address. It now reads the address from the request, and a link that would still say `localhost` or `127.0.0.1` uses the server's home-network address instead. The same fix applies to password-reset emails, the OAuth details MCP clients read, and MCP clients in a browser over HTTPS (which were refused).
 - **Why playback failed is now in the diagnostic log**: the browser's media error and the last HLS error (type, details, segment, HTTP status), so a decoder problem can be told apart from a bad segment.
 - **The co-watching chat stops asking the server** once its playback session has ended.
 - **The hardware self-test no longer tries Intel Quick Sync (QSV) on a PC without an Intel GPU** (for example an NVIDIA card with the processor's graphics turned off), which only filled the table with failures.
 
 ### Security
-- **Requests through a reverse proxy could pretend to come from the home network.** Behind a proxy on the same machine, MBL took the client's address from the left end of `X-Forwarded-For`, which the client writes itself, so someone on the internet could reach the admin pages and skip the two-step sign-in admins need away from home. MBL now takes the address the proxy added (the right end). A proxy in a container or on another machine must be listed in the new `[server] trusted_proxies` setting in `mbl.toml` (for example `["172.18.0.0/16"]`); until then everything it forwards counts as coming from the internet (not as home network), and the server log names the proxy address to add. The MCP server uses the same rule (it also believed `X-Real-IP`).
+- **Requests through a reverse proxy could pretend to come from the home network.** Behind a proxy on the same machine, MBL took the client's address from the left end of `X-Forwarded-For`, which the client writes itself, so someone on the internet could reach the admin pages and skip the two-step sign-in admins need away from home. MBL now takes the address the proxy added (the right end). A proxy in a container or on another machine must be listed in the new `[server] trusted_proxies` setting in `mbl.toml` (for example `["172.18.0.0/16"]`); until then everyone it forwards counts as that proxy's address. The MCP server uses the same rule (it also believed `X-Real-IP`).
 - **Pairing codes for transcode workers and storage nodes** are now 8 characters (`W-XXXX-XXXX`, letters and digits, any case) instead of 6 digits, the public pair routes allow 5 attempts a minute, and a code can be used once even by two requests at the same moment.
 - **The Hailo bridge is built in a folder only MBL can write** (`<temp>/mbl-hailo-<uid>`, mode 0700) instead of a fixed name in `/tmp`, and is loaded only if MBL owns it and nobody else can change it. The packaged service already had a private `/tmp`; this covers other ways of running MBL.
 - **The TMDB key is no longer sent back** by `GET`/`PATCH /api/v1/system/settings` (only `tmdbConfigured`), like every other key. Leaving the field empty in Server settings keeps the saved key; **Remove key** clears it.
