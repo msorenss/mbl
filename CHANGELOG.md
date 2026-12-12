@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-12
+
 ### Added
 - **Friends on other MBL servers.** Next to each invitation there is now a **Friend link** for someone with their own MBL. They paste it on their server (**Account & security → Servers → Friends' servers**) and from then on open yours with **Open**, signed in, without a password on your server. You see them under **Friends from other servers** on the Users page, with the libraries and age limit of the invitation, and either side can end the friendship.
 - **Tailscale Funnel from the Network page.** One switch makes MBL reachable from the internet at the machine's `ts.net` address with a real certificate, without a port forward (also behind CGNAT). MBL adds and removes only its own entry in Tailscale's Serve settings and says what is missing (HTTPS certificates, the `funnel` attribute, `tailscale set --operator=mbl` on Linux). Requests through Funnel always count as internet: no admin pages, no Tailscale sign-in.
