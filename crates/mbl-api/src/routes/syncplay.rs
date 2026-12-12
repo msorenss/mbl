@@ -246,10 +246,23 @@ pub(crate) async fn group_socket(
                             break;
                         }
                     }
-                    Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                     _ => {}
                 },
             }
+        }
+        // Close properly, so the last message (why the member left) is read before the
+        // connection goes; a dropped socket can reset it first (Windows does).
+        let close = axum::extract::ws::CloseFrame { code: 1000, reason: "".into() };
+        if socket.send(Message::Close(Some(close))).await.is_ok() {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                while let Some(Ok(message)) = socket.recv().await {
+                    if matches!(message, Message::Close(_)) {
+                        break;
+                    }
+                }
+            })
+            .await;
         }
     }))
 }

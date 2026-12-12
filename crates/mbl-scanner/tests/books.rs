@@ -117,9 +117,15 @@ async fn books_comics_and_audiobooks_are_scanned_with_their_people_and_covers() 
     assert_eq!(tags(&db, comic.0, "author").await, ["Brian K. Vaughan"]);
     assert_eq!(
         poster(&db, epub.0).await,
-        Some(format!("zip:{root}/left-hand.epub\tOEBPS/cover.png"))
+        Some(format!(
+            "zip:{}\tOEBPS/cover.png",
+            std::path::Path::new(&root).join("left-hand.epub").display()
+        ))
     );
-    assert_eq!(poster(&db, comic.0).await, Some(format!("zip:{root}/Saga 001.cbz\tp1.jpg")));
+    assert_eq!(
+        poster(&db, comic.0).await,
+        Some(format!("zip:{}\tp1.jpg", std::path::Path::new(&root).join("Saga 001.cbz").display()))
+    );
     // A rescan finds nothing new.
     let again = scanner.scan(books, &cancel, |_| {}).await.unwrap();
     assert_eq!((again.failed, again.new_items), (0, 0), "{again:?}");
@@ -174,5 +180,10 @@ async fn books_comics_and_audiobooks_are_scanned_with_their_people_and_covers() 
     assert_eq!(tags(&db, book.0, "author").await, ["Frank Herbert"]);
     assert_eq!(tags(&db, book.0, "narrator").await, ["Scott Brick"]);
     let cover = poster(&db, book.0).await.unwrap();
-    assert!(cover.starts_with("file:") && cover.ends_with("Dune/cover.jpg"), "{cover}");
+    assert!(
+        cover.starts_with("file:")
+            && cover
+                .ends_with(&std::path::Path::new("Dune").join("cover.jpg").display().to_string()),
+        "{cover}"
+    );
 }
