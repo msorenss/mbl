@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-13
+
 ### Added
 - **Single sign-on with OpenID Connect.** Sign in with Authentik, Authelia, Keycloak, Pocket ID, Kanidm, Google, Microsoft Entra ID or another OpenID Connect provider (**Administration → Server settings → Users & sign-in**). People link a provider to their account under **Account & security**; optionally an account is linked by the same verified email or made at the first sign-in. Allowed groups limit who may sign in, and administrator groups can decide who is an administrator. Invitations get **Join with …** buttons: the person signs in at the provider and gets an account with the invitation's libraries and age limit, even with new accounts turned off. Passwords keep working. The handbook chapter *Single sign-on* walks through each provider step by step, with a troubleshooting table.
 
