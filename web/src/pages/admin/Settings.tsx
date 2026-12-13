@@ -9,6 +9,7 @@ import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
 import RatingsSettings from "../../components/RatingsSettings";
 import { RestartServerControl } from "../../components/RestartServerControl";
 import SettingsSections from "../../components/SettingsSections";
+import SsoSettings from "../../components/SsoSettings";
 import StorageCheck from "../../components/StorageCheck";
 import TraktSettings from "../../components/TraktSettings";
 import { Button } from "../../components/ui";
@@ -661,7 +662,8 @@ export default function Settings() {
           id: "accounts",
           label: "Users & sign-in",
           icon: "users",
-          description: "Email for password resets and sign-in codes, and the Trakt app for users.",
+          description:
+            "Single sign-on, email for password resets and sign-in codes, and the Trakt app for users.",
           content: () => (
             <>
               {links([
@@ -672,6 +674,7 @@ export default function Settings() {
                   text: "Accounts, profiles, invitations and library access",
                 },
               ])}
+              <SsoSettings />
               <EmailSettings />
               <TraktSettings />
             </>

@@ -73,9 +73,9 @@ lacks next to the Pi:
   seek, volume and "Play on this player", also for a linked server's players.
 - **[try]** Linked servers M5 between two real servers: "Continue watching" from the other
   server on Home, and casting its titles to a Chromecast through this browser.
-- **[build] Media controls on Android Wear (Wear OS)** (the user, 2026-12-12): play/pause,
-  skip and volume from the watch still do not work. Built in the MBL-Android repository;
-  note here any server change it needs (e.g. the media session's actions).
+- **[try] Media controls on Android Wear (Wear OS)** (the user, 2026-12-12): play/pause,
+  skip 5/15 s and volume from the watch are built in MBL-Android (PR MBL-Android#7, branch
+  `claude/wear-seek`; no server change needed). Left: CI's build and a try on a real watch.
 
 ## 7. Release and quality
 
@@ -118,8 +118,13 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
   - **[try]** Music like Plexamp is built (sonic analysis, radio, mixes, crossfade). Left:
     try it with a real music library and tune the distance weights by ear; crossfade for
     tracks MBL converts (HLS); radio and crossfade in TV mode and on Cast.
-- **[build] Sign-in and remote access:**
-  - Sign-in through LDAP and OIDC/SSO (Jellyfin has them through plugins).
+- **Sign-in and remote access:**
+  - **[try]** Single sign-on with OpenID Connect is built (Authentik, Authelia, Keycloak,
+    Pocket ID, Kanidm, Google, Microsoft Entra ID and other providers; linking, accounts
+    made at first sign-in, allowed and administrator groups; handbook
+    [Single sign-on](book/src/sso.md)). Left: try it against a real provider (tested only
+    against a fake one in the test suite).
+  - **[build]** Sign-in through LDAP (Jellyfin has it through a plugin).
   - **[try]** Tailscale Funnel from the Network page is built (reaches a server behind CGNAT
     without a port forward). Left: try against a real tailnet with the funnel attribute.
   - **[try]** Friend accounts across servers are built (friend links, Friends' servers,
@@ -139,6 +144,29 @@ biggest gap of all; the API layer below is the cheapest way to close part of it.
     and Docker.
   - **[build]** More plugins in the catalogue (MBL's repository has YouTube channels and OMDb
     ratings), e.g. anime metadata and site adapters as plugins.
+
+## Done since 2.0.0
+
+Details per release are in [CHANGELOG.md](../CHANGELOG.md); items still to try on real
+devices stay in the lists above.
+
+- **Not released yet:** single sign-on with OpenID Connect (see section 3.0 → Sign-in).
+- **2.5.0** (2026-12-12): friends on other MBL servers; Tailscale Funnel from the Network
+  page; no empty red box on *Sign in a device* and the password form hidden under the QR
+  code. Outside this repository: Wear OS media controls (MBL-Android#7).
+- **2.4.1** (2026-12-12): Home Assistant players as MQTT devices with sensors, buttons and
+  numbers; requests through an unlisted reverse proxy count as internet.
+- **2.4.0** (2026-12-12): Watch together (synced group playback); audiobook, book and comic
+  libraries with a reader; music radio, mixes and crossfade; automatic quality steps down
+  when playback keeps stopping.
+- **2.3.1** (2026-12-11): the security audit's findings, QR links over HTTPS, the QSV
+  self-test, player failure details in the diagnostic log.
+- **2.3.0** (2026-12-10): the Jellyfin-compatible API (J1–J3), statistics, theme songs and
+  backdrop videos, episode orders, AniList.
+- **2.2.1 / 2.2.0** (2026-12-09/10): cast photos through MBL, smaller 720p/1080p downloads,
+  the Quick Connect cookie; tray icon and Start menu entry; pictures in the assistant chat.
+- **2.1.0** (2026-12-08): admin overview and pages by subject, settings in groups, shared
+  page blocks, WCAG AA contrast, more in the player's statistics.
 
 ## Done since 1.14.0 (for 2.0)
 

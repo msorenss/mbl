@@ -29,6 +29,7 @@ pub mod missing;
 pub mod music;
 pub mod nodes;
 pub mod oauth;
+pub mod oidc;
 pub mod online;
 pub mod photos;
 pub mod playback;

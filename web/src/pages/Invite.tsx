@@ -1,6 +1,7 @@
 import { A, useNavigate, useParams } from "@solidjs/router";
 import { createResource, createSignal, Show } from "solid-js";
 import client, { setStoredToken } from "../api/client";
+import SsoButtons from "../components/SsoButtons";
 import { Button } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 export default function Invite() {
@@ -135,6 +136,7 @@ export default function Invite() {
                         Create account
                       </Button>
                     </form>
+                    <SsoButtons next="/" invite={params.code ?? ""} />
                   </>
                 )}
               </Show>
