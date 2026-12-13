@@ -39,6 +39,7 @@ pub mod metadata_edit;
 pub mod missing;
 pub mod music;
 pub mod nodes;
+pub mod oidc;
 pub mod paths;
 pub mod playback;
 pub mod players;
@@ -188,6 +189,7 @@ pub struct Services {
     pub books: books::BookService,
     pub music: music::MusicService,
     pub friends: friends::FriendService,
+    pub oidc: oidc::OidcService,
     pub companion: CompanionService,
     pub webhooks: WebhookService,
     pub requests: MediaRequestService,
@@ -276,6 +278,7 @@ impl Services {
         let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
             friends: friends::FriendService::new(db.clone(), auth.clone()),
+            oidc: oidc::OidcService::new(db.clone(), auth.clone()),
             auth,
             users: UserService::new(db.clone()),
             libraries: LibraryService::new(db.clone(), jobs.clone()),

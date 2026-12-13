@@ -32,6 +32,7 @@ const MovieNightGuest = lazy(() => import("./pages/MovieNightGuest"));
 const FriendJoin = lazy(() =>
   import("./pages/FriendPages").then((m) => ({ default: m.FriendJoin })),
 );
+const SsoDone = lazy(() => import("./pages/SsoDone"));
 const FriendSignIn = lazy(() =>
   import("./pages/FriendPages").then((m) => ({ default: m.FriendSignIn })),
 );
@@ -77,6 +78,7 @@ export function App() {
               <Route path="/movie-night/:code" component={MovieNightGuest} />
               <Route path="/friends/join" component={FriendJoin} />
               <Route path="/friend-sign-in" component={FriendSignIn} />
+              <Route path="/sso" component={SsoDone} />
               <Route path="/login" component={Login} />
               <Route path="/setup" component={Setup} />
               <Route

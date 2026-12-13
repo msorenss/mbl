@@ -419,6 +419,165 @@
         }
       }
     },
+    "/api/v1/auth/oidc/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Where the provider sends the browser back (public). Redirects into the web app.",
+        "operationId": "oidc_callback",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "error",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "error_description",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "303": {}
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/oidc/providers": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The sign-in buttons for the login page (public).",
+        "operationId": "oidc_login_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OidcLoginOption"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/oidc/redeem": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The web app trades the callback's one-time code for a session (public).",
+        "operationId": "oidc_redeem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeemOidcRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcSession"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/oidc/{id}/start": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Starts signing in with a provider, or linking it to the signed-in account (`link`).\nReturns the address to send the browser to and sets a short state cookie (public).",
+        "operationId": "oidc_start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartOidcRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedOidc"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {},
+          "503": {}
+        },
+        "security": []
+      }
+    },
     "/api/v1/auth/password": {
       "post": {
         "tags": [
@@ -12670,6 +12829,90 @@
         ]
       }
     },
+    "/api/v1/system/oidc": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Single sign-on providers (administrators).",
+        "operationId": "get_oidc_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Saves the single sign-on providers. A removed provider's links are removed too.",
+        "operationId": "save_oidc_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OidcSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/system/oidc/test": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Reads a provider's discovery document and keys (administrators).",
+        "operationId": "test_oidc_issuer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestOidcRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcTestResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        }
+      }
+    },
     "/api/v1/system/opensubtitles": {
       "get": {
         "tags": [
@@ -13833,6 +14076,54 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/users/me/oidc": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Provider accounts linked to my account.",
+        "operationId": "oidc_linked",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkedIdentity"
+                  }
+                }
+              }
+            }
+          },
+          "401": {}
+        }
+      }
+    },
+    "/api/v1/users/me/oidc/{id}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Unlinks a provider account from my account.",
+        "operationId": "oidc_unlink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {}
+        }
       }
     },
     "/api/v1/users/me/preferences": {
@@ -21235,6 +21526,44 @@
           }
         }
       },
+      "LinkedIdentity": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "providerName",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastLoginAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          }
+        }
+      },
       "LinkedItem": {
         "type": "object",
         "description": "A title in a linked server's library.",
@@ -23502,6 +23831,183 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "OidcLoginOption": {
+        "type": "object",
+        "description": "A sign-in button on the login page.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "OidcProvider": {
+        "type": "object",
+        "description": "One provider, as administrators set it up.",
+        "required": [
+          "id",
+          "name",
+          "issuer",
+          "clientId"
+        ],
+        "properties": {
+          "adminGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When not empty, members of these groups are administrators and others are not."
+          },
+          "allowedGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When not empty, only members of one of these groups may sign in."
+          },
+          "autoCreate": {
+            "type": "boolean",
+            "description": "Make an MBL account the first time someone signs in."
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Never returned: `<set>` when one is stored. Send `<set>` back to keep it, empty to\nremove it (a public client)."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "groupsClaim": {
+            "type": "string",
+            "description": "The claim with the person's groups; dots reach into objects (`realm_access.roles`)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Short id used in MBL (`authentik`, `google`); letters, digits and `-`."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "The issuer URL; MBL reads `<issuer>/.well-known/openid-configuration`."
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryId"
+            },
+            "description": "Libraries new accounts may see; empty means all."
+          },
+          "linkByEmail": {
+            "type": "boolean",
+            "description": "Sign in to the MBL account with the same confirmed email, when the provider says the\naddress is verified."
+          },
+          "linkedAccounts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Linked MBL accounts (read only)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The button text: \"Sign in with {name}\"."
+          },
+          "scopes": {
+            "type": "string"
+          },
+          "usernameClaim": {
+            "type": "string",
+            "description": "The claim new accounts take their username from."
+          }
+        }
+      },
+      "OidcSession": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "OidcSettings": {
+        "type": "object",
+        "required": [
+          "providers"
+        ],
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OidcProvider"
+            }
+          },
+          "redirectUri": {
+            "type": "string",
+            "description": "The redirect URI to register at every provider."
+          }
+        }
+      },
+      "OidcTestResult": {
+        "type": "object",
+        "description": "What testing a provider found.",
+        "required": [
+          "issuer",
+          "authorizationEndpoint",
+          "tokenEndpoint",
+          "signingAlgorithms",
+          "keys",
+          "pkce",
+          "warnings"
+        ],
+        "properties": {
+          "authorizationEndpoint": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pkce": {
+            "type": "boolean"
+          },
+          "signingAlgorithms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokenEndpoint": {
+            "type": "string"
+          },
+          "userinfoEndpoint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Things worth fixing, in words for the administrator."
           }
         }
       },
@@ -26810,6 +27316,17 @@
           }
         }
       },
+      "RedeemOidcRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterClientRequest": {
         "type": "object",
         "required": [
@@ -28047,6 +28564,41 @@
           }
         }
       },
+      "StartOidcRequest": {
+        "type": "object",
+        "properties": {
+          "invite": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Make the account from this invitation (its libraries and age limit) when the provider\naccount is not linked yet. The invitation is used up only when an account is made."
+          },
+          "link": {
+            "type": "boolean",
+            "description": "Link the provider account to the signed-in MBL account instead of signing in."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go afterwards: a path on this site."
+          }
+        }
+      },
+      "StartedOidc": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Send the browser here."
+          }
+        }
+      },
       "Statistics": {
         "type": "object",
         "required": [
@@ -29180,6 +29732,17 @@
           "to": {
             "type": "string",
             "description": "Where to send the test message."
+          }
+        }
+      },
+      "TestOidcRequest": {
+        "type": "object",
+        "required": [
+          "issuer"
+        ],
+        "properties": {
+          "issuer": {
+            "type": "string"
           }
         }
       },

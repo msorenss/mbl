@@ -228,6 +228,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the provider sends the browser back (public). Redirects into the web app. */
+        get: operations["oidc_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sign-in buttons for the login page (public). */
+        get: operations["oidc_login_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The web app trades the callback's one-time code for a session (public). */
+        post: operations["oidc_redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts signing in with a provider, or linking it to the signed-in account (`link`).
+         *     Returns the address to send the browser to and sets a short state cookie (public).
+         */
+        post: operations["oidc_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password": {
         parameters: {
             query?: never;
@@ -4761,6 +4832,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Single sign-on providers (administrators). */
+        get: operations["get_oidc_settings"];
+        /** Saves the single sign-on providers. A removed provider's links are removed too. */
+        put: operations["save_oidc_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/oidc/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads a provider's discovery document and keys (administrators). */
+        post: operations["test_oidc_issuer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/opensubtitles": {
         parameters: {
             query?: never;
@@ -5247,6 +5353,40 @@ export interface paths {
         /** Send your ratings and watch history to MDBList now (the server also does it every hour). */
         post: operations["sync_mdblist_account"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Provider accounts linked to my account. */
+        get: operations["oidc_linked"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/oidc/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlinks a provider account from my account. */
+        delete: operations["oidc_unlink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7580,6 +7720,17 @@ export interface components {
             /** @description The other server's web address; its item page is `{url}/item/{id}`. */
             url: string;
         };
+        LinkedIdentity: {
+            /** Format: int64 */
+            createdAt: number;
+            email?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            lastLoginAt?: number | null;
+            provider: string;
+            providerName: string;
+        };
         /** @description A title in a linked server's library. */
         LinkedItem: {
             /** Format: int64 */
@@ -8315,6 +8466,70 @@ export interface components {
             authorization_servers: string[];
             resource: string;
             scopes_supported: string[];
+        };
+        /** @description A sign-in button on the login page. */
+        OidcLoginOption: {
+            id: string;
+            name: string;
+        };
+        /** @description One provider, as administrators set it up. */
+        OidcProvider: {
+            /** @description When not empty, members of these groups are administrators and others are not. */
+            adminGroups?: string[];
+            /** @description When not empty, only members of one of these groups may sign in. */
+            allowedGroups?: string[];
+            /** @description Make an MBL account the first time someone signs in. */
+            autoCreate?: boolean;
+            clientId: string;
+            /**
+             * @description Never returned: `<set>` when one is stored. Send `<set>` back to keep it, empty to
+             *     remove it (a public client).
+             */
+            clientSecret?: string | null;
+            enabled?: boolean;
+            /** @description The claim with the person's groups; dots reach into objects (`realm_access.roles`). */
+            groupsClaim?: string;
+            /** @description Short id used in MBL (`authentik`, `google`); letters, digits and `-`. */
+            id: string;
+            /** @description The issuer URL; MBL reads `<issuer>/.well-known/openid-configuration`. */
+            issuer: string;
+            /** @description Libraries new accounts may see; empty means all. */
+            libraryIds?: components["schemas"]["LibraryId"][];
+            /**
+             * @description Sign in to the MBL account with the same confirmed email, when the provider says the
+             *     address is verified.
+             */
+            linkByEmail?: boolean;
+            /**
+             * Format: int64
+             * @description Linked MBL accounts (read only).
+             */
+            linkedAccounts?: number;
+            /** @description The button text: "Sign in with {name}". */
+            name: string;
+            scopes?: string;
+            /** @description The claim new accounts take their username from. */
+            usernameClaim?: string;
+        };
+        OidcSession: {
+            token: string;
+        };
+        OidcSettings: {
+            providers: components["schemas"]["OidcProvider"][];
+            /** @description The redirect URI to register at every provider. */
+            redirectUri?: string;
+        };
+        /** @description What testing a provider found. */
+        OidcTestResult: {
+            authorizationEndpoint: string;
+            issuer: string;
+            keys: number;
+            pkce: boolean;
+            signingAlgorithms: string[];
+            tokenEndpoint: string;
+            userinfoEndpoint?: string | null;
+            /** @description Things worth fixing, in words for the administrator. */
+            warnings: string[];
         };
         OllamaModelInfo: {
             name: string;
@@ -9261,6 +9476,9 @@ export interface components {
         RedeemFriendCodeRequest: {
             code: string;
         };
+        RedeemOidcRequest: {
+            code: string;
+        };
         RegisterClientRequest: {
             client_name: string;
             grant_types?: string[] | null;
@@ -9664,6 +9882,21 @@ export interface components {
             showTitle: string;
             spoilerProtectedUnwatchedExcluded: number;
         };
+        StartOidcRequest: {
+            /**
+             * @description Make the account from this invitation (its libraries and age limit) when the provider
+             *     account is not linked yet. The invitation is used up only when an account is made.
+             */
+            invite?: string | null;
+            /** @description Link the provider account to the signed-in MBL account instead of signing in. */
+            link?: boolean;
+            /** @description Where to go afterwards: a path on this site. */
+            next?: string | null;
+        };
+        StartedOidc: {
+            /** @description Send the browser here. */
+            url: string;
+        };
         Statistics: {
             /** Format: int32 */
             days: number;
@@ -10012,6 +10245,9 @@ export interface components {
         TestEmailRequest: {
             /** @description Where to send the test message. */
             to: string;
+        };
+        TestOidcRequest: {
+            issuer: string;
         };
         TestTmdbRequest: {
             apiKey?: string | null;
@@ -11511,6 +11747,119 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserDto"];
                 };
+            };
+        };
+    };
+    oidc_callback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string | null;
+                state: string | null;
+                error: string | null;
+                error_description: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oidc_login_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcLoginOption"][];
+                };
+            };
+        };
+    };
+    oidc_redeem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemOidcRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcSession"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oidc_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartOidcRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedOidc"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -22451,6 +22800,107 @@ export interface operations {
             };
         };
     };
+    get_oidc_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_oidc_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OidcSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_oidc_issuer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestOidcRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcTestResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_opensubtitles_settings: {
         parameters: {
             query?: never;
@@ -23684,6 +24134,56 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oidc_linked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedIdentity"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oidc_unlink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

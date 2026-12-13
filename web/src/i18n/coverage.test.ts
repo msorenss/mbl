@@ -14,6 +14,13 @@ const KEEP_ENGLISH = new Set([
   "themoviedb.org ↗",
   "Brave Search API",
   "Trakt",
+  "Authelia",
+  "Authentik",
+  "Google",
+  "Kanidm",
+  "Keycloak",
+  "Pocket ID",
+  "Microsoft Entra ID",
   // A language tag shown when no language name is available.
   "en-US",
   "DuckDuckGo",

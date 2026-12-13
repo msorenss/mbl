@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, Show } from "solid-js";
 import { ForgotPassword } from "../components/ForgotPassword";
 import { QuickConnectSignIn } from "../components/QuickConnectSignIn";
+import SsoButtons from "../components/SsoButtons";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
@@ -329,6 +330,9 @@ export function Login() {
             Sign in with another device
           </button>
         </form>
+        <Show when={!forgot() && !otherDevice()}>
+          <SsoButtons next={next()} />
+        </Show>
       </div>
     </div>
   );

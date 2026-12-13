@@ -906,3 +906,35 @@ reason = "Opens a browser sign-in link; not useful to agents."
 [[exclusions]]
 path = "/api/v1/system/funnel"
 reason = "Opening the server to the internet through Tailscale Funnel is an administrator's choice in the web app."
+
+[[exclusions]]
+path = "/api/v1/auth/oidc/providers"
+reason = "Single sign-on is a browser flow (redirects to the provider and back); agents use API tokens."
+
+[[exclusions]]
+path = "/api/v1/auth/oidc/{id}/start"
+reason = "Single sign-on is a browser flow (redirects to the provider and back); agents use API tokens."
+
+[[exclusions]]
+path = "/api/v1/auth/oidc/callback"
+reason = "Single sign-on is a browser flow (redirects to the provider and back); agents use API tokens."
+
+[[exclusions]]
+path = "/api/v1/auth/oidc/redeem"
+reason = "Single sign-on is a browser flow (redirects to the provider and back); agents use API tokens."
+
+[[exclusions]]
+path = "/api/v1/users/me/oidc"
+reason = "Linking sign-in accounts is done by the person in the browser."
+
+[[exclusions]]
+path = "/api/v1/users/me/oidc/{id}"
+reason = "Linking sign-in accounts is done by the person in the browser."
+
+[[exclusions]]
+path = "/api/v1/system/oidc"
+reason = "Single sign-on settings hold client secrets and decide who may sign in; administrators set them in the web app."
+
+[[exclusions]]
+path = "/api/v1/system/oidc/test"
+reason = "Part of setting up single sign-on in the web app."

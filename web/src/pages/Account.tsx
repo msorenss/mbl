@@ -10,6 +10,7 @@ import MdbListAccount from "../components/MdbListAccount";
 import PushNotices from "../components/PushNotices";
 import ServerSwitcher from "../components/ServerSwitcher";
 import SettingsSections from "../components/SettingsSections";
+import SsoAccount from "../components/SsoAccount";
 import TmdbAccount from "../components/TmdbAccount";
 import TraktAccount from "../components/TraktAccount";
 import { Badge, Button } from "../components/ui";
@@ -397,6 +398,7 @@ export default function Account() {
               {problem()}
               {password()}
               {twoFactor()}
+              <SsoAccount />
               {devices()}
             </>
           ),

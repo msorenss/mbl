@@ -22,6 +22,7 @@ pub mod maintenance;
 pub mod mcp;
 pub mod media;
 pub mod metadata;
+pub mod oidc;
 pub mod online;
 pub mod password_resets;
 pub mod people;
