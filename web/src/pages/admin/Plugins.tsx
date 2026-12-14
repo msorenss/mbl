@@ -4,7 +4,7 @@ import { apiErrorMessage } from "../../api/errors";
 import type { components } from "../../api/schema";
 import BuiltInSources from "../../components/BuiltInSources";
 import PluginSettingsForm from "../../components/PluginSettingsForm";
-import { Badge, Button, Dialog, SegmentedControl, Switch } from "../../components/ui";
+import { Badge, Button, Dialog, Row, SegmentedControl, Switch } from "../../components/ui";
 import { useI18n } from "../../i18n";
 
 type Installed = components["schemas"]["InstalledPlugin"];
@@ -282,7 +282,7 @@ export default function Plugins() {
           aria-label={t("Installed")}
           style={{ display: "grid", gap: "12px" }}
         >
-          <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+          <Row gap={2} wrap>
             <Button variant="secondary" disabled={busy()} onClick={() => fileInput?.click()}>
               {t("Install from file…")}
             </Button>
@@ -297,7 +297,7 @@ export default function Plugins() {
                 if (file) upload(file);
               }}
             />
-          </div>
+          </Row>
           <details>
             <summary>{t("Add an external plugin…")}</summary>
             <form
@@ -648,14 +648,14 @@ export default function Plugins() {
               </ul>
             </div>
           </Show>
-          <div style={{ display: "flex", gap: "8px", "justify-content": "flex-end" }}>
+          <Row gap={2} justify="flex-end">
             <Button variant="ghost" onClick={() => setApproval(null)}>
               {t("Not now")}
             </Button>
             <Button disabled={busy()} onClick={approve}>
               {t("Approve and start")}
             </Button>
-          </div>
+          </Row>
         </div>
       </Dialog>
 

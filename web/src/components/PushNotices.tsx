@@ -1,7 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import { currentSubscription, disablePush, enablePush, pushProblem } from "../utils/push";
-import { Badge, Button } from "./ui";
+import { Badge, Button, Row } from "./ui";
 
 interface Device {
   endpoint: string;
@@ -81,7 +81,7 @@ export default function PushNotices() {
         when={!problem}
         fallback={<p style={{ margin: 0, color: "var(--text-secondary)" }}>{problem}</p>}
       >
-        <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+        <Row gap={2} wrap>
           <Show
             when={here()}
             fallback={
@@ -116,7 +116,7 @@ export default function PushNotices() {
               Send a test notice
             </Button>
           </Show>
-        </div>
+        </Row>
       </Show>
       <Show when={devices().length > 0}>
         <ul style={{ margin: 0, padding: 0, "list-style": "none", display: "grid", gap: "6px" }}>

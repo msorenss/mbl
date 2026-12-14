@@ -2,6 +2,7 @@ import { A } from "@solidjs/router";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import { Row } from "../components/ui";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { useAuth } from "../context/AuthContext";
@@ -139,7 +140,7 @@ function Ranked(props: {
           <For each={props.rows}>
             {(row) => (
               <li>
-                <div style={{ display: "flex", "justify-content": "space-between", gap: "8px" }}>
+                <Row gap={2} justify="space-between">
                   <span style={{ overflow: "hidden", "text-overflow": "ellipsis" }}>
                     {row.name}
                   </span>
@@ -147,7 +148,7 @@ function Ranked(props: {
                     {row.plays}
                     {row.note ? ` · ${row.note}` : ""}
                   </span>
-                </div>
+                </Row>
                 <div
                   aria-hidden="true"
                   style={{

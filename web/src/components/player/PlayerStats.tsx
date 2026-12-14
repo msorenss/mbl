@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 import type { CastProfileSelection } from "../../utils/castProfile";
 import { createTimedSignal } from "../../utils/timedSignal";
 import CastDiagnostics from "../CastDiagnostics";
+import { Stack } from "../ui";
 
 type PlaybackResponse = components["schemas"]["PlaybackResponse"];
 type PlaybackDiagnostics = components["schemas"]["PlaybackDiagnostics"];
@@ -269,7 +270,7 @@ export function PlayerStatsPanel(props: PlayerStatsPanelProps) {
         </button>
       </div>
       <CastDiagnostics />
-      <div style={{ display: "flex", "flex-direction": "column", gap: "4px" }}>
+      <Stack gap={1}>
         <div>
           Method:{" "}
           <strong style={{ color: "var(--accent)" }}>
@@ -421,7 +422,7 @@ export function PlayerStatsPanel(props: PlayerStatsPanelProps) {
             </>
           )}
         </Show>
-      </div>
+      </Stack>
     </div>
   );
 }

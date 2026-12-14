@@ -15,6 +15,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import { LibraryScanControl } from "../components/LibraryScanControl";
 import { PosterCard } from "../components/PosterCard";
+import { Row } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
@@ -276,7 +277,7 @@ export function LibraryDetail() {
 
         {/* Scan & Refresh Buttons (Admin) */}
         <Show when={user()?.isAdmin}>
-          <div style={{ display: "flex", gap: "8px", "align-items": "center" }}>
+          <Row gap={2} align="center">
             <Show when={library()?.id} keyed>
               {(id) => (
                 <LibraryScanControl
@@ -310,7 +311,7 @@ export function LibraryDetail() {
             >
               <span>{isRefreshing() ? "Refreshing..." : "Refresh TMDB"}</span>
             </button>
-          </div>
+          </Row>
         </Show>
       </div>
 
@@ -330,7 +331,7 @@ export function LibraryDetail() {
           "flex-wrap": "wrap",
         }}
       >
-        <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+        <Row gap={3} align="center">
           {/* Sort Dropdown */}
           <div style={{ display: "flex", "align-items": "center", gap: "6px" }}>
             <span style={{ "font-size": "13px", color: "var(--text-secondary)" }}>Sort:</span>
@@ -377,7 +378,7 @@ export function LibraryDetail() {
           >
             {sortOrder() === "asc" ? "▲ Asc" : "▼ Desc"}
           </button>
-        </div>
+        </Row>
 
         {/* Unwatched Filter Toggle */}
         <label

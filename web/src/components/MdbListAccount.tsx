@@ -1,7 +1,7 @@
 import { createResource, createSignal, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Badge, Button } from "./ui";
+import { Badge, Button, Row } from "./ui";
 
 type Status = components["schemas"]["MdbListAccountStatus"];
 
@@ -121,14 +121,14 @@ export default function MdbListAccount() {
             <Show when={s().lastError}>
               <p style={{ margin: 0, color: "var(--danger)" }}>{s().lastError}</p>
             </Show>
-            <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+            <Row gap={2} wrap>
               <Button onClick={() => void sync()} disabled={busy()}>
                 Send now
               </Button>
               <Button variant="secondary" onClick={() => void disconnect()} disabled={busy()}>
                 Disconnect
               </Button>
-            </div>
+            </Row>
           </Show>
         )}
       </Show>

@@ -2,7 +2,7 @@ import { useSearchParams } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
-import { SegmentedControl } from "../components/ui";
+import { Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 
@@ -36,7 +36,7 @@ export function WebTv() {
         }}
       >
         <div>
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <Row gap={3} align="center">
             <h1
               style={{
                 margin: 0,
@@ -47,7 +47,7 @@ export function WebTv() {
             >
               WebTV
             </h1>
-          </div>
+          </Row>
           <p style={{ margin: "6px 0 0", color: "var(--text-secondary)", "font-size": "14px" }}>
             {t("onlineDescription")}
           </p>

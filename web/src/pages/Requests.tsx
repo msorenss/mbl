@@ -2,7 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import ArrLinkButton from "../components/ArrLinkButton";
-import { Button } from "../components/ui";
+import { Button, Row } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 
@@ -346,7 +346,7 @@ export default function Requests() {
           >
             Title
           </label>
-          <div style={{ display: "flex", gap: "8px" }}>
+          <Row gap={2}>
             <input
               id="request-title"
               required
@@ -373,7 +373,7 @@ export default function Requests() {
             >
               {searching() ? "Searching…" : isMusic() ? "Search music" : "Search TMDB"}
             </Button>
-          </div>
+          </Row>
         </div>
 
         {/* TMDB Search Results Dropdown/Grid */}
@@ -736,7 +736,7 @@ export default function Requests() {
                     </div>
                   </div>
                   <Show when={user()?.isAdmin}>
-                    <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+                    <Row gap={2} wrap>
                       <Show when={SERVICE_KEY[request.kind]}>
                         {(service) => (
                           <ArrLinkButton service={service()} target={{ request: request.id }} />
@@ -776,7 +776,7 @@ export default function Requests() {
                       >
                         Mark available
                       </Button>
-                    </div>
+                    </Row>
                   </Show>
                 </li>
               )}

@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
+import { Row } from "./ui";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 
@@ -161,7 +162,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
         </div>
 
         {/* Manual directory or file path input */}
-        <div style={{ display: "flex", gap: "8px" }}>
+        <Row gap={2}>
           <input
             type="text"
             aria-label="Directory or .hef path"
@@ -207,7 +208,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
           >
             {pathInput().trim().toLowerCase().endsWith(".hef") ? "Use file" : "Open folder"}
           </Button>
-        </div>
+        </Row>
 
         <Show when={error()}>
           <div
@@ -377,7 +378,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
           >
             ↺ Reset to automatic detection
           </Button>
-          <div style={{ display: "flex", gap: "8px" }}>
+          <Row gap={2}>
             <Button type="button" variant="secondary" size="sm" onClick={() => props.onClose()}>
               Cancel
             </Button>
@@ -390,7 +391,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
             >
               Save selection
             </Button>
-          </div>
+          </Row>
         </div>
       </div>
     </Dialog>

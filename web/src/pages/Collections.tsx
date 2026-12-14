@@ -8,7 +8,7 @@ import {
   type SmartRules,
   SmartRulesEditor,
 } from "../components/SmartRulesEditor";
-import { Button } from "../components/ui";
+import { Button, Row } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { type PlayRequest, usePlayer } from "../context/PlayerContext";
 
@@ -282,7 +282,7 @@ export default function Collections() {
         <p role="status">Loading…</p>
       </Show>
       <div class="mbl-card-section">
-        <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+        <Row gap={2} wrap>
           <For
             each={entries()}
             fallback={<p style={{ margin: 0, color: "var(--text-muted)" }}>No entries yet.</p>}
@@ -298,7 +298,7 @@ export default function Collections() {
               </Button>
             )}
           </For>
-        </div>
+        </Row>
       </div>
       <Show when={selected()}>
         {(entry) => (
@@ -322,7 +322,7 @@ export default function Collections() {
                 </Show>
               </div>
               <Show when={queueable().length > 0}>
-                <div style={{ display: "flex", gap: "8px" }}>
+                <Row gap={2}>
                   <Button size="sm" onClick={() => player.playQueue(queueable())}>
                     ▶ Play all
                   </Button>
@@ -335,7 +335,7 @@ export default function Collections() {
                   >
                     Add all to queue
                   </Button>
-                </div>
+                </Row>
               </Show>
             </div>
             <Show when={handPicked() && items().length < ids().length && ids().length > 1}>

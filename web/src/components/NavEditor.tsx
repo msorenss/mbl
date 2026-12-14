@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 import { useTheme } from "../context/ThemeContext";
 import { ALWAYS_VISIBLE, arrangeNav, moveInOrder } from "../utils/navLayout";
-import { AppIcon, type AppIconName, Button, Dialog } from "./ui";
+import { AppIcon, type AppIconName, Button, Dialog, Row, Stack } from "./ui";
 
 interface Link {
   href: string;
@@ -64,7 +64,7 @@ export default function NavEditor(props: {
       title="Edit menu"
       description="Choose which entries the menu shows and in which order. Drag an entry, or use the arrows."
     >
-      <div style={{ display: "flex", "flex-direction": "column", gap: "16px" }}>
+      <Stack gap={4}>
         <For each={props.groups}>
           {(group) => (
             <section>
@@ -153,13 +153,13 @@ export default function NavEditor(props: {
             </section>
           )}
         </For>
-        <div style={{ display: "flex", gap: "8px", "justify-content": "flex-end" }}>
+        <Row gap={2} justify="flex-end">
           <Button variant="secondary" onClick={() => setNavLayout([], [])}>
             Reset to default
           </Button>
           <Button onClick={() => props.onClose()}>Done</Button>
-        </div>
-      </div>
+        </Row>
+      </Stack>
     </Dialog>
   );
 }

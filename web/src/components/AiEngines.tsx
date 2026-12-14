@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Badge, Button, Switch } from "./ui";
+import { Badge, Button, Row, Switch } from "./ui";
 
 type Status = components["schemas"]["AiEnginesStatus"];
 type Component = components["schemas"]["AiComponent"];
@@ -337,7 +337,7 @@ export default function AiEngines() {
             <label style={label} for="ai-ollama-model">
               Vision model
             </label>
-            <div style={{ display: "flex", gap: "8px", "align-items": "start" }}>
+            <Row gap={2} align="start">
               <input
                 id="ai-ollama-model"
                 list="ai-ollama-models"
@@ -354,7 +354,7 @@ export default function AiEngines() {
               <Button size="sm" variant="secondary" onClick={() => void fetchModels()}>
                 Fetch models
               </Button>
-            </div>
+            </Row>
             <Show when={models().length > 0 && !models().some((m) => m.vision)}>
               <p style={{ margin: "0 0 12px", "font-size": "13px" }}>
                 Ollama has no vision model. Pull one first, for example: ollama pull qwen2.5vl:7b
@@ -465,7 +465,7 @@ export default function AiEngines() {
                           <Show
                             when={running()?.component === `ollama:${m.name}`}
                             fallback={
-                              <div style={{ display: "flex", gap: "8px" }}>
+                              <Row gap={2}>
                                 <Show
                                   when={m.installed}
                                   fallback={
@@ -501,7 +501,7 @@ export default function AiEngines() {
                                     Remove
                                   </Button>
                                 </Show>
-                              </div>
+                              </Row>
                             }
                           >
                             {(() => {

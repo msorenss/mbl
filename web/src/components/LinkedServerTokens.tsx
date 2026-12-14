@@ -1,7 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Badge, Button } from "./ui";
+import { Badge, Button, Row } from "./ui";
 
 type Mine = components["schemas"]["MyLinkedServer"];
 
@@ -75,7 +75,7 @@ export default function LinkedServerTokens() {
         Home can show what you started on another MBL server. On that server, press Make a token
         here, then paste the token on this server under your account there.
       </p>
-      <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
+      <Row gap={2} wrap align="center">
         <Button size="sm" variant="secondary" onClick={() => void make()}>
           Make a token
         </Button>
@@ -87,7 +87,7 @@ export default function LinkedServerTokens() {
             {made()}
           </code>
         </Show>
-      </div>
+      </Row>
       <Show when={made()}>
         <p style={{ margin: 0, "font-size": "13px", color: "var(--text-muted)" }}>
           Copy it now; it is not shown again. It can read and start playback, nothing else.
@@ -104,7 +104,7 @@ export default function LinkedServerTokens() {
                   <Badge>Connected</Badge>
                 </Show>
               </div>
-              <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+              <Row gap={2} wrap>
                 <input
                   type="password"
                   autocomplete="off"
@@ -131,7 +131,7 @@ export default function LinkedServerTokens() {
                     Remove
                   </Button>
                 </Show>
-              </div>
+              </Row>
             </div>
           )}
         </For>

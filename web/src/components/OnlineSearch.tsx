@@ -7,6 +7,7 @@ import { classifyStreamingProvider } from "../utils/streamingProviders";
 import { OnlineHistory } from "./OnlineHistory";
 import { OnlinePlayer } from "./OnlinePlayer";
 import { OnlinePreview } from "./OnlinePreview";
+import { Stack } from "./ui";
 import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
@@ -606,7 +607,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
       </Show>
       <Show when={results()} keyed>
         {(response) => (
-          <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
+          <Stack gap={3}>
             <Show when={response.warning}>
               <p role="status">{response.warning}</p>
             </Show>
@@ -704,7 +705,7 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
               </p>
               <For each={response.results}>{sourceCard}</For>
             </Show>
-          </div>
+          </Stack>
         )}
       </Show>
     </div>

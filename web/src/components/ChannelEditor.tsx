@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, Row } from "./ui";
 
 type Channel = components["schemas"]["Channel"];
 
@@ -121,7 +121,7 @@ export default function ChannelEditor(props: { channel: Channel; onChanged: () =
           <Show when={error()}>
             <p role="alert">{error()}</p>
           </Show>
-          <div style={{ display: "flex", gap: "8px", "justify-content": "space-between" }}>
+          <Row gap={2} justify="space-between">
             <Show
               when={confirmDelete()}
               fallback={
@@ -137,7 +137,7 @@ export default function ChannelEditor(props: { channel: Channel; onChanged: () =
             <Button type="submit" disabled={busy()}>
               Save
             </Button>
-          </div>
+          </Row>
         </form>
       </Dialog>
     </>

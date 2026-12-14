@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { clipLink, clock, MAX_CLIP_MS } from "../utils/clips";
+import { Row } from "./ui";
 
 /** Makes a link to a stretch of the title: the last 30 seconds by default. */
 export default function ClipMaker(props: {
@@ -67,14 +68,14 @@ export default function ClipMaker(props: {
           aria-label="Clip link"
           onFocus={(e) => e.currentTarget.select()}
         />
-        <div style={{ display: "flex", gap: "8px" }}>
+        <Row gap={2}>
           <button type="button" onClick={() => void copy()}>
             Copy link
           </button>
           <button type="button" onClick={props.onClose}>
             Close
           </button>
-        </div>
+        </Row>
         <p>
           <small>
             The link only plays for people signed in to this server who may see the title.

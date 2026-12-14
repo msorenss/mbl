@@ -26,6 +26,7 @@ import {
   stopSpeaking,
 } from "../utils/speech";
 import MicButton from "./MicButton";
+import { Row } from "./ui";
 
 type Reaction = components["schemas"]["CompanionReaction"];
 type Mode = components["schemas"]["CompanionMode"];
@@ -471,7 +472,7 @@ export default function CompanionReactions(props: {
               "pointer-events": "auto",
             }}
           >
-            <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
+            <Row gap={2} align="center">
               <strong style={{ flex: 1, "font-size": "0.9rem" }}>
                 <Show when={listening().length > 0}>
                   <span aria-hidden="true" style={{ color: "#5be37d" }}>
@@ -489,7 +490,7 @@ export default function CompanionReactions(props: {
               >
                 ✕
               </button>
-            </div>
+            </Row>
             <Show
               when={props.sessionId}
               fallback={

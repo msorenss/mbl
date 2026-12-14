@@ -2,7 +2,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import { useI18n } from "../i18n";
-import { Button } from "./ui";
+import { Button, Row } from "./ui";
 import { Dialog } from "./ui/Dialog";
 
 export function RestartServerControl(props: { onRestart: () => void }) {
@@ -72,14 +72,14 @@ export function RestartServerControl(props: { onRestart: () => void }) {
         title={t("Restart server")}
         description={t("Active playback will stop and the server will be briefly unavailable.")}
       >
-        <div style={{ display: "flex", gap: "8px", "justify-content": "end" }}>
+        <Row gap={2} justify="end">
           <Button variant="secondary" onClick={() => setConfirm(false)}>
             {t("cancel")}
           </Button>
           <Button variant="danger" onClick={restart}>
             {t("Restart server")}
           </Button>
-        </div>
+        </Row>
       </Dialog>
     </>
   );

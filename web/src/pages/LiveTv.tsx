@@ -5,6 +5,7 @@ import type { components } from "../api/schema";
 import ChannelEditor from "../components/ChannelEditor";
 import LiveStreamPlayer from "../components/LiveStreamPlayer";
 import { rulesJson, type SmartRules, SmartRulesEditor } from "../components/SmartRulesEditor";
+import { Row, Stack } from "../components/ui";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
@@ -991,7 +992,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
           TAB 1: EPG TV GUIDE
           ======================================================================= */}
       <Show when={activeTab() === "guide"}>
-        <div style={{ display: "flex", "flex-direction": "column", gap: "20px" }}>
+        <Stack gap={5}>
           {/* Guide Controls Bar */}
           <div
             style={{
@@ -1007,7 +1008,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
             }}
           >
             {/* Time Shift Buttons */}
-            <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
+            <Row gap={2} align="center">
               <Button variant="secondary" onClick={() => shiftWindow(-2)}>
                 ◀ -2h
               </Button>
@@ -1020,7 +1021,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               <span style={{ "font-size": "14px", "font-weight": "600", "margin-left": "8px" }}>
                 {formatTime(startTime())} – {formatTime(endTime())}
               </span>
-            </div>
+            </Row>
 
             {/* Guide Search Bar */}
             <div
@@ -1085,7 +1086,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                   <div style={{ color: "var(--text-muted)" }}>No programs matched your query.</div>
                 }
               >
-                <div style={{ display: "flex", "flex-direction": "column", gap: "8px" }}>
+                <Stack gap={2}>
                   <For each={searchResults()}>
                     {(prog) => (
                       <div
@@ -1119,7 +1120,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                             </div>
                           )}
                         </div>
-                        <div style={{ display: "flex", gap: "8px" }}>
+                        <Row gap={2}>
                           <Button
                             variant="secondary"
                             onClick={() => {
@@ -1132,11 +1133,11 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                           <Button variant="primary" onClick={() => handleScheduleRecording(prog)}>
                             Record
                           </Button>
-                        </div>
+                        </Row>
                       </div>
                     )}
                   </For>
-                </div>
+                </Stack>
               </Show>
             </div>
           </Show>
@@ -1347,14 +1348,14 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               </For>
             </Show>
           </div>
-        </div>
+        </Stack>
       </Show>
 
       {/* =======================================================================
           TAB 2: TUNERS & SOURCES
           ======================================================================= */}
       <Show when={activeTab() === "tuners" || activeTab() === "channels"}>
-        <div style={{ display: "flex", "flex-direction": "column", gap: "24px" }}>
+        <Stack gap={6}>
           <Show when={activeTab() === "tuners"}>
             {/* Action Header */}
             <div
@@ -1375,7 +1376,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 </p>
               </div>
               <Show when={user()?.isAdmin}>
-                <div style={{ display: "flex", gap: "8px" }}>
+                <Row gap={2}>
                   <Button variant="secondary" onClick={handleDiscoverTuners}>
                     Discover HDHomeRun
                   </Button>
@@ -1385,7 +1386,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                   <Button variant="primary" onClick={() => setM3uModalOpen(true)}>
                     Add M3U tuner
                   </Button>
-                </div>
+                </Row>
               </Show>
             </div>
 
@@ -1538,14 +1539,14 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               </table>
             </div>
           </div>
-        </div>
+        </Stack>
       </Show>
 
       {/* =======================================================================
           TAB 3: DVR RECORDINGS & RULES
           ======================================================================= */}
       <Show when={activeTab() === "recordings"}>
-        <div style={{ display: "flex", "flex-direction": "column", gap: "24px" }}>
+        <Stack gap={6}>
           {/* Header & Sub-controls */}
           <div
             style={{
@@ -1565,11 +1566,11 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 capture.
               </p>
             </div>
-            <div style={{ display: "flex", gap: "8px" }}>
+            <Row gap={2}>
               <Button variant="primary" onClick={() => setRuleModalOpen(true)}>
                 New series rule
               </Button>
-            </div>
+            </Row>
           </div>
 
           {/* Recordings Section */}
@@ -1831,16 +1832,16 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               </Show>
             </div>
           </div>
-        </div>
+        </Stack>
       </Show>
 
       {/* =======================================================================
           TAB 4: VIRTUAL 24/7 CHANNELS & STREAMING PLUGINS
           ======================================================================= */}
       <Show when={activeTab() === "virtual"}>
-        <div style={{ display: "flex", "flex-direction": "column", gap: "32px" }}>
+        <Stack gap={8}>
           {/* Virtual Channels Section */}
-          <div style={{ display: "flex", "flex-direction": "column", gap: "16px" }}>
+          <Stack gap={4}>
             <div
               style={{
                 display: "flex",
@@ -2019,7 +2020,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                             "margin-top": "8px",
                           }}
                         >
-                          <div style={{ display: "flex", gap: "8px" }}>
+                          <Row gap={2}>
                             <Button
                               variant="danger"
                               onClick={() => handleDeleteVirtualChannel(vc.id)}
@@ -2035,7 +2036,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                                 Refresh
                               </Button>
                             </Show>
-                          </div>
+                          </Row>
                           <Button
                             variant="primary"
                             disabled={vc.items.length === 0}
@@ -2050,8 +2051,8 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                 </For>
               </div>
             </Show>
-          </div>
-        </div>
+          </Stack>
+        </Stack>
       </Show>
 
       {/* =======================================================================
@@ -2071,7 +2072,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
           {(prog) => {
             const genres = () => prog().genres;
             return (
-              <div style={{ display: "flex", "flex-direction": "column", gap: "16px" }}>
+              <Stack gap={4}>
                 <div style={{ "font-size": "13px", color: "var(--text-secondary)" }}>
                   <div>
                     <strong>Time:</strong> {formatDate(prog().startTime)} –{" "}
@@ -2211,7 +2212,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
                     Record program
                   </Button>
                 </div>
-              </div>
+              </Stack>
             );
           }}
         </Show>
@@ -2226,7 +2227,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         title="Add M3U Playlist Tuner"
         description="Import channels from an IPTV playlist URL or raw #EXTM3U text."
       >
-        <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
+        <Stack gap={3}>
           <div>
             <label
               for="m3uNameInput"
@@ -2302,7 +2303,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Import channels
             </Button>
           </div>
-        </div>
+        </Stack>
       </Dialog>
 
       {/* =======================================================================
@@ -2314,7 +2315,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         title="Import XMLTV guide"
         description="Streamingly parse and populate channel electronic program guides (EPG)."
       >
-        <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
+        <Stack gap={3}>
           <div>
             <label
               for="xmltvContentInput"
@@ -2361,7 +2362,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Import guide
             </Button>
           </div>
-        </div>
+        </Stack>
       </Dialog>
 
       {/* =======================================================================
@@ -2373,7 +2374,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         title="Create series recording rule"
         description="Automatically capture future airings with conflict handling and padding."
       >
-        <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
+        <Stack gap={3}>
           <div>
             <label
               for="newRuleTitleInput"
@@ -2576,7 +2577,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Create series rule
             </Button>
           </div>
-        </div>
+        </Stack>
       </Dialog>
 
       {/* =======================================================================
@@ -2588,7 +2589,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         title="Create Virtual 24/7 Channel"
         description="A channel that airs titles from your libraries around the clock. Pick the libraries and rules; each title runs to the end before the next one starts."
       >
-        <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
+        <Stack gap={3}>
           <div>
             <label
               for="newVcNameInput"
@@ -2693,7 +2694,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               Create channel
             </Button>
           </div>
-        </div>
+        </Stack>
       </Dialog>
     </div>
   );

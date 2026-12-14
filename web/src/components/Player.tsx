@@ -69,7 +69,7 @@ import { UpNext } from "./player/UpNext";
 import { useSleepGuard } from "./player/useSleepGuard";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
-import { AppIcon, Button } from "./ui";
+import { AppIcon, Button, Row } from "./ui";
 import WatchTogetherBar from "./WatchTogetherBar";
 
 const SubtitleSearch = lazy(() => import("./SubtitleSearch"));
@@ -2058,7 +2058,7 @@ export function Player(props: PlayerProps) {
             You previously stopped watching at{" "}
             <strong>{formatTime((props.initialStartMs ?? 0) / 1000)}</strong>.
           </p>
-          <div style={{ display: "flex", gap: "12px", "justify-content": "center" }}>
+          <Row gap={3} justify="center">
             <Button
               variant="primary"
               size="md"
@@ -2079,7 +2079,7 @@ export function Player(props: PlayerProps) {
             >
               Start over
             </Button>
-          </div>
+          </Row>
         </div>
       </Show>
 

@@ -3,7 +3,7 @@ import client, { getStoredToken } from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import { useToast } from "../context/ToastContext";
 import LetsEncryptHelp from "./LetsEncryptHelp";
-import { Button } from "./ui";
+import { Button, Row } from "./ui";
 
 type CertTab = "local_ca" | "tailscale" | "letsencrypt";
 
@@ -741,7 +741,7 @@ export default function TlsSettings() {
           gap: "12px",
         }}
       >
-        <div style={{ display: "flex", "flex-wrap": "wrap", "align-items": "center", gap: "16px" }}>
+        <Row gap={4} wrap align="center">
           <label
             style={{
               display: "flex",
@@ -761,7 +761,7 @@ export default function TlsSettings() {
             <span>Enable HTTPS listener</span>
           </label>
 
-          <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
+          <Row gap={2} align="center">
             <label for="tls-port" style={{ "font-size": "13px", color: "var(--text-secondary)" }}>
               HTTPS Port:
             </label>
@@ -774,8 +774,8 @@ export default function TlsSettings() {
               onInput={(e) => setPort(Number(e.currentTarget.value))}
               style={{ ...inputStyle, width: "100px", padding: "6px 10px" }}
             />
-          </div>
-        </div>
+          </Row>
+        </Row>
 
         <Button
           type="submit"

@@ -3,7 +3,7 @@ import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid
 import client from "../api/client";
 import type { components } from "../api/schema";
 import PhotoImage from "../components/PhotoImage";
-import { Button } from "../components/ui";
+import { Button, Row } from "../components/ui";
 import { Dialog } from "../components/ui/Dialog";
 
 type Photo = components["schemas"]["PhotoSummary"];
@@ -345,7 +345,7 @@ export default function Photos() {
               >
                 {new Date(photo.takenAt).toLocaleString()}
               </p>
-              <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+              <Row gap={2} wrap>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -369,7 +369,7 @@ export default function Photos() {
                 >
                   {slideshow() ? "Pause slideshow" : "Start slideshow"}
                 </Button>
-              </div>
+              </Row>
               <p role="status" style={{ margin: 0 }}>
                 {(selected() ?? 0) + 1} / {photos().length}
                 {selected() === photos().length - 1 && cursor()

@@ -2,7 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { useTheme } from "../context/ThemeContext";
-import { Badge, Button, Dialog } from "./ui";
+import { Badge, Button, Dialog, Row, Stack } from "./ui";
 
 type Hit = components["schemas"]["SubtitleSearchHit"];
 export type DownloadedTrack = components["schemas"]["DownloadedSubtitleTrack"];
@@ -102,8 +102,8 @@ export default function SubtitleSearch(props: {
       title="Find subtitles"
       description={`Search OpenSubtitles for ${props.title}. The subtitle is saved next to the video.`}
     >
-      <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
-        <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
+      <Stack gap={3}>
+        <Row gap={2} wrap align="center">
           <label>
             Language{" "}
             <select value={language()} onChange={(e) => setLanguage(e.currentTarget.value)}>
@@ -119,7 +119,7 @@ export default function SubtitleSearch(props: {
           <Button onClick={() => void search()} disabled={busy()}>
             Search
           </Button>
-        </div>
+        </Row>
         <Show when={error()}>
           <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
             {error()}
@@ -193,7 +193,7 @@ export default function SubtitleSearch(props: {
             </Show>
           )}
         </Show>
-      </div>
+      </Stack>
     </Dialog>
   );
 }

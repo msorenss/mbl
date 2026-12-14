@@ -2,7 +2,7 @@ import { createSignal, For, type JSX, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import EpisodeOrderPicker from "./EpisodeOrderPicker";
-import { Button, Dialog, SegmentedControl } from "./ui";
+import { Button, Dialog, Row, SegmentedControl } from "./ui";
 
 type Metadata = components["schemas"]["ItemMetadata"];
 type Candidate = components["schemas"]["ArtworkCandidate"];
@@ -237,10 +237,10 @@ export default function MetadataEditor(props: { itemId: number; onSaved: () => v
 
   const field = (name: string, text: string, input: JSX.Element) => (
     <div style={label}>
-      <div style={{ display: "flex", "justify-content": "space-between", gap: "8px" }}>
+      <Row gap={2} justify="space-between">
         <span style={{ "font-weight": 600 }}>{text}</span>
         <Show when={LOCK[name]}>{lockBox(name)}</Show>
-      </div>
+      </Row>
       {input}
     </div>
   );

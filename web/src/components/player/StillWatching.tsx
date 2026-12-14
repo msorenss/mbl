@@ -1,3 +1,4 @@
+import { Row } from "../ui";
 import type { StillWatchingReason } from "./useSleepGuard";
 
 /** Asked when the sleep timer paused playback or several titles started on their own. */
@@ -18,14 +19,14 @@ export function StillWatching(props: {
             : "Several titles have started on their own."}
         </small>
       </p>
-      <div style={{ display: "flex", gap: "8px", "justify-content": "center" }}>
+      <Row gap={2} justify="center">
         <button type="button" onClick={props.onKeepWatching}>
           Keep watching
         </button>
         <button type="button" onClick={props.onStop}>
           Stop
         </button>
-      </div>
+      </Row>
     </div>
   );
 }

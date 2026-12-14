@@ -2,7 +2,7 @@ import { createResource, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
-import { Badge, Button } from "./ui";
+import { Badge, Button, Row } from "./ui";
 
 type Webhook = components["schemas"]["WebhookRow"];
 
@@ -167,7 +167,7 @@ export default function WebhookSettings() {
               <span style={{ "font-size": "var(--font-size-xs)", color: "var(--text-secondary)" }}>
                 {hook.events.map((e) => t(label[e] ?? e)).join(", ")}
               </span>
-              <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+              <Row gap={2} wrap>
                 <Button size="sm" variant="secondary" disabled={busy()} onClick={() => test(hook)}>
                   Test
                 </Button>
@@ -187,7 +187,7 @@ export default function WebhookSettings() {
                 >
                   Delete
                 </Button>
-              </div>
+              </Row>
             </li>
           )}
         </For>

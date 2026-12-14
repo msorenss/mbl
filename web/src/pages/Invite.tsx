@@ -2,7 +2,7 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createResource, createSignal, Show } from "solid-js";
 import client, { setStoredToken } from "../api/client";
 import SsoButtons from "../components/SsoButtons";
-import { Button } from "../components/ui";
+import { Button, Field } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 export default function Invite() {
   const params = useParams();
@@ -90,17 +90,7 @@ export default function Invite() {
                       rating: {details().contentRatingCeiling || "No age limit"}.
                     </p>
                     <form onSubmit={submit} style={{ display: "grid", gap: "12px" }}>
-                      <div style={{ display: "grid", gap: "6px" }}>
-                        <label
-                          for="invite-username"
-                          style={{
-                            "font-size": "var(--font-size-xs)",
-                            "font-weight": "var(--font-weight-semibold)",
-                            color: "var(--text-secondary)",
-                          }}
-                        >
-                          Username
-                        </label>
+                      <Field for="invite-username" label="Username">
                         <input
                           id="invite-username"
                           required
@@ -109,18 +99,8 @@ export default function Invite() {
                           value={username()}
                           onInput={(e) => setUsername(e.currentTarget.value)}
                         />
-                      </div>
-                      <div style={{ display: "grid", gap: "6px" }}>
-                        <label
-                          for="invite-password"
-                          style={{
-                            "font-size": "var(--font-size-xs)",
-                            "font-weight": "var(--font-weight-semibold)",
-                            color: "var(--text-secondary)",
-                          }}
-                        >
-                          Password (at least 8 characters)
-                        </label>
+                      </Field>
+                      <Field for="invite-password" label="Password (at least 8 characters)">
                         <input
                           id="invite-password"
                           type="password"
@@ -131,7 +111,7 @@ export default function Invite() {
                           value={password()}
                           onInput={(e) => setPassword(e.currentTarget.value)}
                         />
-                      </div>
+                      </Field>
                       <Button type="submit" disabled={busy()}>
                         Create account
                       </Button>

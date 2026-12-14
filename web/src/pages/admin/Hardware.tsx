@@ -2,6 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
 import { HefModelPickerDialog, type HefModelSlot } from "../../components/HefModelPickerDialog";
+import { Stack } from "../../components/ui";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useToast } from "../../context/ToastContext";
 import { useI18n } from "../../i18n";
@@ -247,7 +248,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
         fallback={<EmptyState loading title="Loading hardware report…" />}
       >
         {(rep) => (
-          <div style={{ display: "flex", "flex-direction": "column", gap: "24px" }}>
+          <Stack gap={6}>
             <Show when={nvencDriverWarning(rep())}>
               {(warning) => (
                 <div
@@ -946,7 +947,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                 </div>
               </div>
             </Show>
-          </div>
+          </Stack>
         )}
       </Show>
 
