@@ -199,7 +199,7 @@ async fn dvr_executes_real_media_and_reports_live_tuner_conflicts() {
     let source = common::live_source_with_duration(300).await;
     let (app, db, services, token, channel) = fixture(&source.url).await;
     let now = mbl_core::time::now_ms();
-    let id = mbl_db::repo::m9::schedule_recording(
+    let id = mbl_db::repo::recordings::schedule_recording(
         &db,
         None,
         ChannelId(channel),
@@ -222,7 +222,7 @@ async fn dvr_executes_real_media_and_reports_live_tuner_conflicts() {
     ));
     let recording = tokio::time::timeout(Duration::from_secs(12), async {
         loop {
-            let row = mbl_db::repo::m9::get_recording(&db, id).await.unwrap().unwrap();
+            let row = mbl_db::repo::recordings::get_recording(&db, id).await.unwrap().unwrap();
             if row.status == "completed" || row.status == "failed" {
                 break row;
             }
@@ -308,7 +308,7 @@ async fn dvr_executes_real_media_and_reports_live_tuner_conflicts() {
     let live = start(&app, &token, channel).await;
     assert_eq!(live.status, StatusCode::OK, "{}", live.body);
     let now = mbl_core::time::now_ms();
-    let conflict = mbl_db::repo::m9::schedule_recording(
+    let conflict = mbl_db::repo::recordings::schedule_recording(
         &db,
         None,
         ChannelId(channel),
@@ -321,7 +321,8 @@ async fn dvr_executes_real_media_and_reports_live_tuner_conflicts() {
     .unwrap();
     let row = tokio::time::timeout(Duration::from_secs(6), async {
         loop {
-            let row = mbl_db::repo::m9::get_recording(&db, conflict).await.unwrap().unwrap();
+            let row =
+                mbl_db::repo::recordings::get_recording(&db, conflict).await.unwrap().unwrap();
             if row.status == "failed" {
                 break row;
             }
@@ -346,7 +347,7 @@ async fn legacy_recording(
     program: Option<mbl_core::ProgramId>,
 ) -> (RecordingId, std::path::PathBuf) {
     let now = mbl_core::time::now_ms();
-    let id = mbl_db::repo::m9::schedule_recording(
+    let id = mbl_db::repo::recordings::schedule_recording(
         db,
         None,
         ChannelId(channel),
@@ -361,7 +362,7 @@ async fn legacy_recording(
     tokio::fs::create_dir_all(&root).await.unwrap();
     let path = root.join(format!("{}.ts", id.0));
     tokio::fs::write(&path, source).await.unwrap();
-    mbl_db::repo::m9::update_recording_status(
+    mbl_db::repo::recordings::update_recording_status(
         db,
         id,
         "completed",
@@ -391,7 +392,8 @@ async fn dvr_recovers_legacy_files_once_enforces_acl_rating_and_deletes_the_save
     .await;
     sqlx::query("DELETE FROM epg_programs").execute(&db.write).await.unwrap();
     services.livetv.reconcile_recordings().await;
-    let item = mbl_db::repo::m9::get_recording(&db, id).await.unwrap().unwrap().item_id.unwrap();
+    let item =
+        mbl_db::repo::recordings::get_recording(&db, id).await.unwrap().unwrap().item_id.unwrap();
     let again = services.livetv.publish_recording(id).await.unwrap();
     assert_eq!(again.0, item);
     let (library, duration, probe): (i64, i64, String) = sqlx::query_as("SELECT i.library_id,i.duration_ms,p.probe FROM media_items i JOIN media_versions v ON v.item_id=i.id JOIN media_parts p ON p.version_id=v.id WHERE i.id=?").bind(item).fetch_one(&db.read).await.unwrap();
@@ -485,7 +487,7 @@ async fn dvr_recovers_legacy_files_once_enforces_acl_rating_and_deletes_the_save
         .await
         .unwrap();
     assert_eq!(count, 0);
-    assert!(mbl_db::repo::m9::get_recording(&db, id).await.unwrap().is_none());
+    assert!(mbl_db::repo::recordings::get_recording(&db, id).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -563,7 +565,7 @@ async fn dvr_publication_is_idempotent_and_cancellation_during_probing_leaves_no
     );
     assert!(deletion.unwrap());
     assert!(!path.exists());
-    assert!(mbl_db::repo::m9::get_recording(&db, id).await.unwrap().is_none());
+    assert!(mbl_db::repo::recordings::get_recording(&db, id).await.unwrap().is_none());
     let items: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM media_items").fetch_one(&db.read).await.unwrap();
     assert_eq!(items, 0);

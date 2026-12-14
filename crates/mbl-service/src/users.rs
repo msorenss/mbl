@@ -1,6 +1,7 @@
 use mbl_core::{Actor, Error, LibraryId, Result, UserId, time::now_ms};
 use mbl_db::Db;
-use mbl_db::repo::m6::{self, UserSecurityInfo};
+use mbl_db::repo::access;
+use mbl_db::repo::access::UserSecurityInfo;
 use mbl_db::repo::sessions::SessionsRepo;
 use mbl_db::repo::users::{
     HomeLayoutRequest, NewUser, SubtitleStylePreferences, UpdateUserPreferences, User,
@@ -166,7 +167,7 @@ impl UserService {
     pub async fn list_profiles(&self, _actor: &Actor) -> Result<Vec<(User, bool, bool)>> {
         let mut out = Vec::new();
         for user in self.users.list().await? {
-            let security = m6::get_user_security_info(&self.db, user.id).await?;
+            let security = access::get_user_security_info(&self.db, user.id).await?;
             let (managed, pin) = security.map_or((false, false), |s| (s.is_managed, s.has_pin));
             out.push((user, managed, pin));
         }
@@ -289,7 +290,7 @@ impl UserService {
 
         if input.is_managed || input.content_rating_ceiling.is_some() || input.library_ids.is_some()
         {
-            m6::update_user_permissions(
+            access::update_user_permissions(
                 &self.db,
                 id,
                 Some(input.is_managed),
@@ -308,7 +309,7 @@ impl UserService {
         if !actor.is_admin && actor.user_id != id {
             return Err(Error::NotFound);
         }
-        m6::get_user_security_info(&self.db, id).await?.ok_or(Error::NotFound)
+        access::get_user_security_info(&self.db, id).await?.ok_or(Error::NotFound)
     }
 
     /// Update managed status, content rating ceiling, or library ACLs (admin only).
@@ -321,7 +322,7 @@ impl UserService {
         actor.require_admin()?;
         self.users.get(id).await?.ok_or(Error::NotFound)?;
 
-        m6::update_user_permissions(
+        access::update_user_permissions(
             &self.db,
             id,
             req.is_managed,
@@ -346,14 +347,14 @@ impl UserService {
             _ => None,
         };
 
-        m6::set_user_pin(&self.db, id, pin_hash.as_deref()).await?;
+        access::set_user_pin(&self.db, id, pin_hash.as_deref()).await?;
         tracing::info!(user_id = %id, by = %actor.user_id, has_pin = pin_hash.is_some(), "user PIN updated");
         Ok(())
     }
 
     /// Verify a candidate numeric PIN against the user's stored PIN hash.
     pub async fn verify_pin(&self, _actor: &Actor, id: UserId, pin: &str) -> Result<bool> {
-        let hash = m6::get_user_pin_hash(&self.db, id).await?;
+        let hash = access::get_user_pin_hash(&self.db, id).await?;
         let Some(stored_hash) = hash else {
             return Ok(true); // No PIN set
         };

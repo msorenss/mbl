@@ -1,6 +1,7 @@
 //! Remote Library Node service (M8.10, M8.11).
 //! Handles pairing codes, node registration, delta catalog sync, and smart handover.
 
+use mbl_db::repo::nodes;
 use std::sync::Arc;
 
 use mbl_auth::hash_token;
@@ -11,7 +12,7 @@ use mbl_core::{
 };
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
-use mbl_db::repo::m8::{self, RemoteNodeLibraryRow, RemoteNodeRow};
+use mbl_db::repo::nodes::{RemoteNodeLibraryRow, RemoteNodeRow};
 use mbl_scanner::{RemoteFile, Scanner};
 
 /// Files the server asks a node to probe per sync round.
@@ -36,8 +37,8 @@ impl std::fmt::Debug for RemoteNodeService {
 /// Signed URL for one file on a storage node, valid for `ttl_secs`.
 pub async fn signed_node_file_url(db: &Db, node_path: &str, ttl_secs: i64) -> Result<String> {
     let (node_id, library, rel) = parse_node_path(node_path).ok_or(Error::NotFound)?;
-    let node = m8::get_node(db, node_id).await?.ok_or(Error::NotFound)?;
-    let secret = m8::node_stream_secret(db, node_id).await?.ok_or_else(|| {
+    let node = nodes::get_node(db, node_id).await?.ok_or(Error::NotFound)?;
+    let secret = nodes::node_stream_secret(db, node_id).await?.ok_or_else(|| {
         Error::Unavailable(format!(
             "storage node '{}' was paired with an older version; pair it again",
             node.name
@@ -146,13 +147,13 @@ impl RemoteNodeService {
         let code = crate::workers::new_pairing_code("N")?;
         let expires_at = now_ms() + (15 * 60 * 1000);
 
-        m8::create_node_pairing_code(&self.db, &code, actor.user_id, expires_at).await?;
+        nodes::create_node_pairing_code(&self.db, &code, actor.user_id, expires_at).await?;
         Ok(code)
     }
 
     /// Pair a new remote library node using a valid pairing code.
     pub async fn pair_node(&self, req: NodePairRequest) -> Result<NodePairResponse> {
-        let maybe_user = m8::consume_node_pairing_code(
+        let maybe_user = nodes::consume_node_pairing_code(
             &self.db,
             &crate::workers::normalize_pairing_code(&req.pairing_code),
         )
@@ -178,7 +179,7 @@ impl RemoteNodeService {
             .map_err(|e| Error::Internal(format!("failed to generate node secret: {e}").into()))?;
         let stream_secret: String = secret_bytes.iter().map(|b| format!("{b:02x}")).collect();
 
-        let node_id = m8::register_node(
+        let node_id = nodes::register_node(
             &self.db,
             &req.name,
             base_url,
@@ -202,24 +203,24 @@ impl RemoteNodeService {
         let token = header_value.strip_prefix("Bearer ").unwrap_or(header_value).trim();
         let token_hash = hash_token(token);
 
-        let node = m8::get_node_by_token_hash(&self.db, &token_hash).await?;
+        let node = nodes::get_node_by_token_hash(&self.db, &token_hash).await?;
         node.ok_or(Error::Unauthorized)
     }
 
     pub async fn list_nodes(&self, actor: &Actor) -> Result<Vec<RemoteNodeRow>> {
         actor.require_admin()?;
-        m8::list_nodes(&self.db).await
+        nodes::list_nodes(&self.db).await
     }
 
     pub async fn get_node(&self, actor: &Actor, id: NodeId) -> Result<RemoteNodeRow> {
         actor.require_admin()?;
-        let node = m8::get_node(&self.db, id).await?;
+        let node = nodes::get_node(&self.db, id).await?;
         node.ok_or(Error::NotFound)
     }
 
     pub async fn delete_node(&self, actor: &Actor, id: NodeId) -> Result<bool> {
         actor.require_admin()?;
-        m8::delete_node(&self.db, id).await
+        nodes::delete_node(&self.db, id).await
     }
 
     /// Sync the delta catalog of libraries and items from a storage node.
@@ -228,10 +229,10 @@ impl RemoteNodeService {
         node_id: NodeId,
         req: NodeCatalogSyncRequest,
     ) -> Result<NodeCatalogSyncResponse> {
-        let node = m8::get_node(&self.db, node_id).await?.ok_or(Error::NotFound)?;
+        let node = nodes::get_node(&self.db, node_id).await?.ok_or(Error::NotFound)?;
         let (synced_libraries, total_items) =
-            m8::sync_node_libraries(&self.db, node_id, &req.libraries).await?;
-        m8::update_node_heartbeat(&self.db, node_id, "online", now_ms()).await?;
+            nodes::sync_node_libraries(&self.db, node_id, &req.libraries).await?;
+        nodes::update_node_heartbeat(&self.db, node_id, "online", now_ms()).await?;
 
         let mut need_probe = Vec::new();
         for lib in &req.libraries {
@@ -247,7 +248,7 @@ impl RemoteNodeService {
             ))
             .map_err(|_| Error::Validation(format!("unknown library kind '{}'", lib.kind)))?;
             let root = node_library_root(node_id, lib.remote_library_id);
-            let library_id = match m8::linked_library(&self.db, node_id, lib.remote_library_id)
+            let library_id = match nodes::linked_library(&self.db, node_id, lib.remote_library_id)
                 .await?
             {
                 Some(id) => id,
@@ -256,7 +257,7 @@ impl RemoteNodeService {
                     let id = LibrariesRepo::new((*self.db).clone())
                         .insert(&name, kind, std::slice::from_ref(&root), now_ms())
                         .await?;
-                    m8::link_library(&self.db, node_id, lib.remote_library_id, id).await?;
+                    nodes::link_library(&self.db, node_id, lib.remote_library_id, id).await?;
                     tracing::info!(node_id = node_id.0, library_id = id.0, %name, "created library for storage node folder");
                     id
                 }
@@ -279,7 +280,9 @@ impl RemoteNodeService {
 
         // A folder the node no longer shares: its files are gone from this server's view.
         if req.libraries.iter().any(|l| l.files.is_some()) {
-            for (remote_library_id, library_id) in m8::linked_libraries(&self.db, node_id).await? {
+            for (remote_library_id, library_id) in
+                nodes::linked_libraries(&self.db, node_id).await?
+            {
                 if !req.libraries.iter().any(|l| l.remote_library_id == remote_library_id) {
                     let root = node_library_root(node_id, remote_library_id);
                     self.scanner()?.reconcile_remote(library_id, &root, &[], 0).await?;
@@ -318,7 +321,8 @@ impl RemoteNodeService {
         }
         let mut imported = 0u32;
         for (remote_library_id, files) in by_library {
-            let Some(library_id) = m8::linked_library(&self.db, node_id, remote_library_id).await?
+            let Some(library_id) =
+                nodes::linked_library(&self.db, node_id, remote_library_id).await?
             else {
                 failed += u32::try_from(files.len()).unwrap_or(u32::MAX);
                 continue;
@@ -328,7 +332,7 @@ impl RemoteNodeService {
             imported += u32::try_from(stats.added + stats.changed).unwrap_or(u32::MAX);
             failed += u32::try_from(stats.failed).unwrap_or(u32::MAX);
         }
-        m8::update_node_heartbeat(&self.db, node_id, "online", now_ms()).await?;
+        nodes::update_node_heartbeat(&self.db, node_id, "online", now_ms()).await?;
         Ok(NodeProbeUploadResponse { imported, failed })
     }
 
@@ -338,7 +342,7 @@ impl RemoteNodeService {
         node_id: NodeId,
     ) -> Result<Vec<RemoteNodeLibraryRow>> {
         actor.require_admin()?;
-        m8::list_node_libraries(&self.db, node_id).await
+        nodes::list_node_libraries(&self.db, node_id).await
     }
 
     pub async fn list_all_node_libraries(
@@ -346,7 +350,7 @@ impl RemoteNodeService {
         actor: &Actor,
     ) -> Result<Vec<RemoteNodeLibraryRow>> {
         actor.require_admin()?;
-        m8::list_all_node_libraries(&self.db).await
+        nodes::list_all_node_libraries(&self.db).await
     }
 
     /// Smart handover for a node part the caller may play: LAN clients get a signed URL straight

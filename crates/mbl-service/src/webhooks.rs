@@ -3,8 +3,9 @@
 use hmac::{Hmac, KeyInit, Mac};
 use mbl_core::{Actor, Error, Result, WebhookId};
 use mbl_db::Db;
-use mbl_db::repo::m7;
-pub use mbl_db::repo::m7::WebhookRow;
+use mbl_db::repo::webhooks;
+
+pub use mbl_db::repo::webhooks::WebhookRow;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use std::sync::Arc;
@@ -76,23 +77,28 @@ impl WebhookService {
             ));
         }
 
-        let id =
-            m7::create_webhook(&self.db, &req.url, &req.name, &req.events, req.secret.as_deref())
-                .await?;
+        let id = webhooks::create_webhook(
+            &self.db,
+            &req.url,
+            &req.name,
+            &req.events,
+            req.secret.as_deref(),
+        )
+        .await?;
 
-        let list = m7::list_webhooks(&self.db).await?;
+        let list = webhooks::list_webhooks(&self.db).await?;
         list.into_iter().find(|w| w.id == id).map(mask_secret).ok_or(Error::NotFound)
     }
 
     /// Webhooks with the signing secret replaced by `********`; it is only shown when created.
     pub async fn list_webhooks(&self, actor: &Actor) -> Result<Vec<WebhookRow>> {
         actor.require_admin()?;
-        Ok(m7::list_webhooks(&self.db).await?.into_iter().map(mask_secret).collect())
+        Ok(webhooks::list_webhooks(&self.db).await?.into_iter().map(mask_secret).collect())
     }
 
     pub async fn delete_webhook(&self, actor: &Actor, id: WebhookId) -> Result<()> {
         actor.require_admin()?;
-        if !m7::delete_webhook(&self.db, id).await? {
+        if !webhooks::delete_webhook(&self.db, id).await? {
             return Err(Error::NotFound);
         }
         Ok(())
@@ -100,7 +106,7 @@ impl WebhookService {
 
     pub async fn set_enabled(&self, actor: &Actor, id: WebhookId, enabled: bool) -> Result<()> {
         actor.require_admin()?;
-        if !m7::set_webhook_enabled(&self.db, id, enabled).await? {
+        if !webhooks::set_webhook_enabled(&self.db, id, enabled).await? {
             return Err(Error::NotFound);
         }
         Ok(())
@@ -109,7 +115,7 @@ impl WebhookService {
     /// Send `payload` to every enabled webhook subscribed to `event_name` (or `*`).
     /// Delivery runs in the background; failures are logged and retried once after 10 s.
     pub async fn dispatch_event(&self, event_name: &str, payload: &serde_json::Value) {
-        let Ok(hooks) = m7::list_webhooks(&self.db).await else {
+        let Ok(hooks) = webhooks::list_webhooks(&self.db).await else {
             return;
         };
         for hook in hooks {
@@ -139,7 +145,7 @@ impl WebhookService {
     /// Send a `test` event to one webhook now and report the receiver's HTTP status.
     pub async fn test_webhook(&self, actor: &Actor, id: WebhookId) -> Result<WebhookTestResult> {
         actor.require_admin()?;
-        let hook = m7::list_webhooks(&self.db)
+        let hook = webhooks::list_webhooks(&self.db)
             .await?
             .into_iter()
             .find(|w| w.id == id)

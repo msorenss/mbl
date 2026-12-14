@@ -1,3 +1,4 @@
+use mbl_db::repo::{access, invites};
 use std::sync::Arc;
 
 use mbl_auth::tokens::{ScopeSet, new_api_token, validate_allowed_networks};
@@ -7,8 +8,9 @@ use mbl_core::{
     Actor, Error, LibraryAccess, LibraryId, PartId, Result, SessionId, UserId, time::now_ms,
 };
 use mbl_db::Db;
-use mbl_db::repo::m6::{self, InviteRow, get_remote_setting};
+use mbl_db::repo::invites::InviteRow;
 use mbl_db::repo::mcp::{self, ApiTokenInfo, NewApiToken};
+use mbl_db::repo::remote_policy::get_remote_setting;
 use mbl_db::repo::sessions::{NewSession, SessionInfo, SessionsRepo};
 use mbl_db::repo::users::{NewUser, User, UsersRepo};
 use mbl_remote::TailscaleAuthIdentity;
@@ -211,7 +213,7 @@ impl AuthService {
         }
 
         // Check TOTP 2FA
-        let totp_info = m6::get_user_totp(&self.db, user.id).await.map_err(plain)?;
+        let totp_info = access::get_user_totp(&self.db, user.id).await.map_err(plain)?;
         let (totp_secret, totp_enabled) = totp_info.unwrap_or((None, false));
 
         // M6.3: Admins on WAN connections require TOTP 2FA
@@ -299,7 +301,7 @@ impl AuthService {
             return Err(Error::Validation("This profile is already active".into()));
         }
         let security =
-            m6::get_user_security_info(&self.db, target).await?.ok_or(Error::NotFound)?;
+            access::get_user_security_info(&self.db, target).await?.ok_or(Error::NotFound)?;
         let user = self.users.get(target).await?.ok_or(Error::NotFound)?;
         // Managed profiles switch freely or with their PIN. Other non-admin accounts can be
         // reached with a PIN the administrator has set; administrators always use the password.
@@ -309,7 +311,7 @@ impl AuthService {
                 "This account signs in with its password, not a profile PIN".into(),
             ));
         }
-        if let Some(hash) = m6::get_user_pin_hash(&self.db, target).await? {
+        if let Some(hash) = access::get_user_pin_hash(&self.db, target).await? {
             let candidate = pin.unwrap_or_default().to_owned();
             let ok = blocking(move || Ok(mbl_auth::verify_pin(&candidate, &hash))).await?;
             if !ok {
@@ -558,7 +560,7 @@ impl AuthService {
         if is_admin {
             return Ok((LibraryAccess::All, false, None));
         }
-        let actor = mbl_db::repo::m6::actor_for_user(&self.db, user_id)
+        let actor = mbl_db::repo::access::actor_for_user(&self.db, user_id)
             .await?
             .ok_or(Error::Unauthorized)?;
         Ok((actor.library_access, actor.is_managed, actor.content_rating_ceiling))
@@ -579,7 +581,7 @@ impl AuthService {
         let ttl_ms = i64::from(req.ttl_hours.clamp(1, 720)) * 3600 * 1000;
         let expires_at = now_ms().saturating_add(ttl_ms);
 
-        let row = m6::create_invite(
+        let row = invites::create_invite(
             &self.db,
             &code,
             actor.user_id,
@@ -594,16 +596,16 @@ impl AuthService {
 
     pub async fn list_invites(&self, actor: &Actor) -> Result<Vec<InviteRow>> {
         actor.require_admin()?;
-        m6::list_invites(&self.db).await
+        invites::list_invites(&self.db).await
     }
 
     pub async fn delete_invite(&self, actor: &Actor, id: i64) -> Result<()> {
         actor.require_admin()?;
-        if m6::delete_invite(&self.db, id).await? { Ok(()) } else { Err(Error::NotFound) }
+        if invites::delete_invite(&self.db, id).await? { Ok(()) } else { Err(Error::NotFound) }
     }
 
     pub async fn inspect_invite(&self, code: &str) -> Result<InviteRow> {
-        let invite = m6::get_invite_by_code(&self.db, code).await?.ok_or(Error::NotFound)?;
+        let invite = invites::get_invite_by_code(&self.db, code).await?.ok_or(Error::NotFound)?;
         if invite.used_at.is_some() || invite.expires_at <= now_ms() {
             return Err(Error::NotFound);
         }
@@ -615,7 +617,7 @@ impl AuthService {
         req: RegisterInviteRequest,
         device: &DeviceInfo,
     ) -> Result<LoginResult> {
-        let invite = m6::get_invite_by_code(&self.db, &req.code)
+        let invite = invites::get_invite_by_code(&self.db, &req.code)
             .await?
             .ok_or_else(|| Error::Validation("invalid or expired invite code".into()))?;
 
@@ -637,7 +639,8 @@ impl AuthService {
             is_admin: false,
         };
 
-        let user_id = m6::register_with_invite(&self.db, &req.code, &new_user, now_ms()).await?;
+        let user_id =
+            invites::register_with_invite(&self.db, &req.code, &new_user, now_ms()).await?;
 
         let user = self.users.get(user_id).await?.ok_or(Error::NotFound)?;
         tracing::info!(user_id = %user_id, "registered new user via invite");
@@ -651,7 +654,7 @@ impl AuthService {
     pub async fn totp_setup(&self, actor: &Actor) -> Result<TotpSetup> {
         let secret = mbl_auth::totp::generate_secret()?;
         let user = self.users.get(actor.user_id).await?.ok_or(Error::NotFound)?;
-        if !m6::begin_user_totp_setup(&self.db, actor.user_id, &secret).await? {
+        if !access::begin_user_totp_setup(&self.db, actor.user_id, &secret).await? {
             return Err(Error::Conflict(
                 "TOTP is already enabled; disable it before replacing it".into(),
             ));
@@ -662,14 +665,14 @@ impl AuthService {
     }
 
     pub async fn totp_verify(&self, actor: &Actor, code: &str) -> Result<bool> {
-        let totp = m6::get_user_totp(&self.db, actor.user_id).await?.ok_or(Error::NotFound)?;
+        let totp = access::get_user_totp(&self.db, actor.user_id).await?.ok_or(Error::NotFound)?;
         let (Some(secret), _) = totp else {
             return Err(Error::Validation("no pending TOTP setup for user".into()));
         };
 
         let now_secs = (now_ms() / 1000) as u64;
         if mbl_auth::totp::verify_code(&secret, code, now_secs) {
-            m6::set_user_totp(&self.db, actor.user_id, Some(&secret), true).await?;
+            access::set_user_totp(&self.db, actor.user_id, Some(&secret), true).await?;
             tracing::info!(user_id = %actor.user_id, "TOTP 2FA successfully enabled");
             Ok(true)
         } else {

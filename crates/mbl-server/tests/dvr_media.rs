@@ -4,7 +4,8 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::TestApp;
 use mbl_core::{RecordingId, StreamKind, time::now_ms};
-use mbl_db::{Db, repo::m9};
+use mbl_db::Db;
+use mbl_db::repo::recordings;
 use mbl_probe::FfTools;
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
@@ -140,7 +141,7 @@ async fn source(media: Media) -> Source {
 async fn capture(
     source: &Source,
     seconds: i64,
-) -> (TestApp, Db, mbl_service::Services, String, m9::RecordingRow) {
+) -> (TestApp, Db, mbl_service::Services, String, recordings::RecordingRow) {
     let (app, db, services) = TestApp::new_with_services().await;
     let admin = app.setup_admin().await;
     let tuner = app
@@ -178,7 +179,7 @@ async fn capture(
     ));
     let row = tokio::time::timeout(Duration::from_secs(20), async {
         loop {
-            let row = m9::get_recording(&db, id).await.unwrap().unwrap();
+            let row = recordings::get_recording(&db, id).await.unwrap().unwrap();
             if matches!(row.status.as_str(), "completed" | "partial" | "failed") {
                 break row;
             }
@@ -326,7 +327,7 @@ async fn radio_is_a_playable_track_with_history_profile_guards_and_owned_deletio
             .execute(&db.write)
             .await
             .unwrap();
-        mbl_db::repo::m6::grant_library_access(
+        mbl_db::repo::access::grant_library_access(
             &db,
             user,
             mbl_core::LibraryId(row.library_id.unwrap()),
@@ -387,7 +388,7 @@ async fn radio_is_a_playable_track_with_history_profile_guards_and_owned_deletio
             .status,
             StatusCode::FORBIDDEN
         );
-        mbl_db::repo::m6::set_user_libraries(&db, user, &[]).await.unwrap();
+        mbl_db::repo::access::set_user_libraries(&db, user, &[]).await.unwrap();
         assert_eq!(
             app.call(
                 Method::POST,
@@ -521,7 +522,7 @@ async fn subtitle_only_files_with_a_real_duration_are_not_published_as_radio() {
     let info = tools.probe(&path, Duration::from_secs(10)).await.unwrap();
     assert!(info.duration_ms > 0);
     assert_eq!(info.streams_of(StreamKind::Subtitle).count(), 1);
-    m9::update_recording_status(
+    recordings::update_recording_status(
         &db,
         id,
         "recording",
@@ -534,5 +535,5 @@ async fn subtitle_only_files_with_a_real_duration_are_not_published_as_radio() {
     .unwrap();
     let error = services.livetv.publish_recording_capture(id, None).await.unwrap_err();
     assert!(error.to_string().contains("no playable audio/video"));
-    assert!(m9::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
+    assert!(recordings::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
 }

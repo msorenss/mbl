@@ -1,6 +1,7 @@
 //! Persistent DVR reservations executed by owned, cancellable FFmpeg children.
 use mbl_core::{RecordingId, time::now_ms};
-use mbl_db::{Db, repo::m9};
+use mbl_db::Db;
+use mbl_db::repo::{livetv, recordings};
 use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::process::Command;
@@ -15,7 +16,7 @@ pub async fn run(
     output: PathBuf,
     stop: CancellationToken,
 ) {
-    if let Err(error) = m9::recover_interrupted_recordings(&db, now_ms()).await {
+    if let Err(error) = recordings::recover_interrupted_recordings(&db, now_ms()).await {
         tracing::error!(%error, "DVR recovery failed");
         return;
     }
@@ -59,18 +60,18 @@ pub async fn run(
             Some(result) = background.join_next(), if !background.is_empty() => { if let Err(error) = result { tracing::error!(%error, "DVR background task failed"); } },
             Some(result) = tasks.join_next(), if !tasks.is_empty() => { if let Err(error) = result { tracing::error!(%error, "DVR task failed"); } },
             _ = tick.tick() => {
-                match m9::list_recordings(&db, Some("scheduled")).await {
+                match recordings::list_recordings(&db, Some("scheduled")).await {
                     Ok(rows) => for row in rows {
                         let now = now_ms();
                         if row.end_time <= now {
-                            let _ = m9::update_recording_status(&db, RecordingId(row.id), "failed", None, None, None, Some("Recording window missed")).await;
+                            let _ = recordings::update_recording_status(&db, RecordingId(row.id), "failed", None, None, None, Some("Recording window missed")).await;
                         } else if row.start_time <= now && tasks.len() < 32 {
                             if let Err(error)=livetv.authorize_recording_job(&row).await {
                                 let message=format!("Recording no longer authorized or source unavailable: {error}");
-                                let _=m9::update_recording_status(&db,RecordingId(row.id),"failed",None,None,None,Some(&message)).await;
+                                let _=recordings::update_recording_status(&db,RecordingId(row.id),"failed",None,None,None,Some(&message)).await;
                                 continue;
                             }
-                            match m9::claim_recording(&db, RecordingId(row.id), now).await {
+                            match recordings::claim_recording(&db, RecordingId(row.id), now).await {
                                 Ok(true) => { tasks.spawn(record(db.clone(), livetv.clone(), ffmpeg.clone(), output.clone(), row, stop.clone())); },
                                 Ok(false) => {}, Err(error) => tracing::error!(%error, "DVR claim failed"),
                             }
@@ -91,7 +92,7 @@ async fn record(
     livetv: mbl_service::LiveTvService,
     ffmpeg: PathBuf,
     output: PathBuf,
-    row: m9::RecordingRow,
+    row: recordings::RecordingRow,
     stop: CancellationToken,
 ) {
     let id = RecordingId(row.id);
@@ -107,7 +108,7 @@ async fn record(
         if row.end_time <= now_ms() {return Err(mbl_core::Error::Validation("Recording window ended before capture could start".into()));}
         let channel_id=row.channel_id.ok_or(mbl_core::Error::NotFound)?;
         tuner_lease = Some(livetv.reserve_recording(id, mbl_core::ChannelId(channel_id), row.end_time).await?);
-        let channel = m9::get_channel(&db, mbl_core::ChannelId(channel_id)).await?.ok_or(mbl_core::Error::NotFound)?;
+        let channel = livetv::get_channel(&db, mbl_core::ChannelId(channel_id)).await?.ok_or(mbl_core::Error::NotFound)?;
         if !channel.stream_url.starts_with("http://") && !channel.stream_url.starts_with("https://") {
             return Err(mbl_core::Error::Validation("DVR requires an HTTP or HTTPS channel stream".into()));
         }
@@ -180,9 +181,16 @@ async fn record(
         .err()
         .map(|e| e.to_string())
         .or_else(|| (bytes == 0).then(|| "Recording produced no media".into()));
-    if let Err(error) =
-        m9::finish_recording(&db, id, false, &path.to_string_lossy(), bytes, 0, error.as_deref())
-            .await
+    if let Err(error) = recordings::finish_recording(
+        &db,
+        id,
+        false,
+        &path.to_string_lossy(),
+        bytes,
+        0,
+        error.as_deref(),
+    )
+    .await
     {
         tracing::error!(%error, "DVR final status write failed");
     }
@@ -201,7 +209,8 @@ async fn inspect_capture(
     limit: u64,
     policy_due: bool,
 ) -> mbl_core::Result<CaptureCheck> {
-    let Some(row) = m9::get_recording(db, id).await?.filter(|r| r.status == "recording") else {
+    let Some(row) = recordings::get_recording(db, id).await?.filter(|r| r.status == "recording")
+    else {
         return Ok(CaptureCheck::Cancelled);
     };
     if policy_due {
@@ -217,7 +226,7 @@ async fn inspect_capture(
 }
 
 async fn abandoned(db: &Db, id: RecordingId) -> bool {
-    match m9::get_recording(db, id).await {
+    match recordings::get_recording(db, id).await {
         Ok(None) => true,
         Ok(Some(row)) => matches!(row.status.as_str(), "failed" | "cancelled"),
         Err(_) => false,

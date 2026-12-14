@@ -1,11 +1,12 @@
 //! Watch history and library metadata import service from Plex and Jellyfin (M10.5).
 
+use mbl_db::repo::history_import;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use mbl_core::{Actor, Result};
 use mbl_db::Db;
-use mbl_db::repo::{m10, watch};
+use mbl_db::repo::watch;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -84,7 +85,7 @@ impl ImportService {
         let now = mbl_core::time::now_ms();
 
         for item in req.items {
-            let matched_id = m10::find_item_by_external_ids(
+            let matched_id = history_import::find_item_by_external_ids(
                 &self.db,
                 item.imdb_id.as_deref(),
                 item.tmdb_id,
@@ -94,7 +95,10 @@ impl ImportService {
 
             let final_id = match matched_id {
                 Some(id) => Some(id),
-                None => m10::find_item_by_title_and_year(&self.db, &item.title, item.year).await?,
+                None => {
+                    history_import::find_item_by_title_and_year(&self.db, &item.title, item.year)
+                        .await?
+                }
             };
 
             if let Some(item_id) = final_id {
@@ -103,7 +107,7 @@ impl ImportService {
                 let view_offset = item.view_offset_ms.unwrap_or(0);
                 let last_viewed = item.last_viewed_at.unwrap_or(now);
 
-                m10::upsert_watch_state_imported(
+                history_import::upsert_watch_state_imported(
                     &self.db,
                     actor.user_id,
                     item_id,
@@ -166,13 +170,18 @@ impl ImportService {
                 .or_else(|| providers.get("tvdb"))
                 .and_then(|s| s.parse::<i64>().ok());
 
-            let matched_id = m10::find_item_by_external_ids(&self.db, imdb, tmdb, tvdb).await?;
+            let matched_id =
+                history_import::find_item_by_external_ids(&self.db, imdb, tmdb, tvdb).await?;
 
             let final_id = match matched_id {
                 Some(id) => Some(id),
                 None => {
-                    m10::find_item_by_title_and_year(&self.db, &item.name, item.production_year)
-                        .await?
+                    history_import::find_item_by_title_and_year(
+                        &self.db,
+                        &item.name,
+                        item.production_year,
+                    )
+                    .await?
                 }
             };
 
@@ -187,7 +196,7 @@ impl ImportService {
 
                 let last_viewed = now;
 
-                m10::upsert_watch_state_imported(
+                history_import::upsert_watch_state_imported(
                     &self.db,
                     actor.user_id,
                     item_id,

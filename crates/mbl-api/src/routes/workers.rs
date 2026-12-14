@@ -11,7 +11,7 @@ use mbl_core::{
     Actor, Error, PartId, UserId, WorkerHeartbeat, WorkerId, WorkerJobReport, WorkerPairRequest,
     WorkerPairResponse, WorkerPollRequest, WorkerPollResponse,
 };
-use mbl_db::repo::m8::WorkerRow;
+use mbl_db::repo::workers::WorkerRow;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

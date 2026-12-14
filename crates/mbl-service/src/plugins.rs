@@ -4,6 +4,7 @@
 //! that surface online audio/video feeds, channel feeds, and streaming media items
 //! into the core MBL media graph.
 
+use mbl_db::repo::plugin_configs;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -14,7 +15,6 @@ use mbl_core::plugins::{
 use mbl_core::{Error, MediaKind, Result};
 use mbl_db::Db;
 use mbl_db::repo::items::ItemSummary;
-use mbl_db::repo::m9;
 
 /// Online streaming plugin coordinator.
 /// Built-in plugin settings that hold secrets; the API never returns their values.
@@ -92,7 +92,7 @@ impl PluginService {
     }
 
     pub async fn list_plugins(&self) -> Result<Vec<PluginManifest>> {
-        let configs = m9::list_plugin_configs(&self.db).await.unwrap_or_default();
+        let configs = plugin_configs::list_plugin_configs(&self.db).await.unwrap_or_default();
         let config_map: HashMap<String, bool> =
             configs.into_iter().map(|c| (c.plugin_id, c.enabled != 0)).collect();
 
@@ -117,7 +117,7 @@ impl PluginService {
 
     pub async fn get_config(&self, plugin_id: &str) -> Result<PluginConfig> {
         let manifest = self.get_manifest(plugin_id)?;
-        let row = m9::get_plugin_config(&self.db, plugin_id).await?;
+        let row = plugin_configs::get_plugin_config(&self.db, plugin_id).await?;
 
         if let Some(r) = row {
             let settings = serde_json::from_str(&r.settings).unwrap_or_default();
@@ -181,7 +181,14 @@ impl PluginService {
         if plugin_id == "webdrama" {
             crate::online::search::validate_settings(&settings)?;
         }
-        m9::upsert_plugin_config(&self.db, plugin_id, &manifest.name, enabled, &settings).await?;
+        plugin_configs::upsert_plugin_config(
+            &self.db,
+            plugin_id,
+            &manifest.name,
+            enabled,
+            &settings,
+        )
+        .await?;
         self.get_config(plugin_id).await
     }
 

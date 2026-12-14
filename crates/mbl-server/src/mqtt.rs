@@ -517,7 +517,7 @@ async fn run_client(
 async fn owner_actor(db: &Db, owner: Option<UserId>) -> Option<Actor> {
     match owner {
         None => Some(Actor::admin(UserId(1))),
-        Some(user) => mbl_db::repo::m6::actor_for_user(db, user).await.ok().flatten(),
+        Some(user) => mbl_db::repo::access::actor_for_user(db, user).await.ok().flatten(),
     }
 }
 

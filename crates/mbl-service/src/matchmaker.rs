@@ -4,8 +4,9 @@ use mbl_core::events::{Event, EventBus};
 use mbl_core::time::now_ms;
 use mbl_core::{Actor, ArtworkId, Error, ItemId, LibraryId, Result, UserId};
 use mbl_db::Db;
-use mbl_db::repo::m7;
-pub use mbl_db::repo::m7::MatchmakerSessionRow;
+use mbl_db::repo::matchmaker;
+
+pub use mbl_db::repo::matchmaker::MatchmakerSessionRow;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -106,7 +107,7 @@ fn session_library(session: &MatchmakerSessionRow) -> Option<LibraryId> {
 
 /// A guest, their movie night and the host whose access decides what they may see.
 struct GuestContext {
-    guest: m7::MatchmakerGuest,
+    guest: matchmaker::MatchmakerGuest,
     session: MatchmakerSessionRow,
     host: Actor,
 }
@@ -164,7 +165,7 @@ impl MatchmakerService {
             }
         }
 
-        m7::create_matchmaker_session(
+        matchmaker::create_matchmaker_session(
             &self.db,
             &session_id,
             user_id,
@@ -180,15 +181,15 @@ impl MatchmakerService {
                 starts_at,
                 host_id: user_id,
                 host,
-                user_ids: m7::matchmaker_member_ids(&self.db, &session_id).await?,
+                user_ids: matchmaker::matchmaker_member_ids(&self.db, &session_id).await?,
             });
         }
-        m7::get_matchmaker_session(&self.db, &session_id).await?.ok_or(Error::NotFound)
+        matchmaker::get_matchmaker_session(&self.db, &session_id).await?.ok_or(Error::NotFound)
     }
 
     /// Close voting on every planned movie night whose time has come (run periodically).
     pub async fn decide_due(&self) -> Result<usize> {
-        let due = m7::due_matchmaker_sessions(&self.db, now_ms()).await?;
+        let due = matchmaker::due_matchmaker_sessions(&self.db, now_ms()).await?;
         let mut decided = 0;
         for id in due {
             if self.decide(&id).await? {
@@ -200,7 +201,8 @@ impl MatchmakerService {
 
     /// Close voting on one session if its time has come, and tell its members.
     async fn decide(&self, id: &str) -> Result<bool> {
-        let Some(winner) = m7::decide_matchmaker_session(&self.db, id, now_ms()).await? else {
+        let Some(winner) = matchmaker::decide_matchmaker_session(&self.db, id, now_ms()).await?
+        else {
             return Ok(false);
         };
         let title = match winner {
@@ -212,7 +214,7 @@ impl MatchmakerService {
             session_id: id.to_owned(),
             item_id: winner,
             title,
-            user_ids: m7::matchmaker_member_ids(&self.db, id).await?,
+            user_ids: matchmaker::matchmaker_member_ids(&self.db, id).await?,
         });
         Ok(true)
     }
@@ -222,11 +224,11 @@ impl MatchmakerService {
         actor: &Actor,
         id: &str,
     ) -> Result<Option<MatchmakerSessionRow>> {
-        if !m7::is_matchmaker_member(&self.db, id, actor.user_id).await? {
+        if !matchmaker::is_matchmaker_member(&self.db, id, actor.user_id).await? {
             return Err(Error::NotFound);
         }
         self.decide(id).await?;
-        let session = m7::get_matchmaker_session(&self.db, id).await?;
+        let session = matchmaker::get_matchmaker_session(&self.db, id).await?;
         if let Some(item) = session.as_ref().and_then(|s| s.matched_item_id) {
             crate::ItemService::new((*self.db).clone()).get(actor, item).await?;
         }
@@ -240,25 +242,26 @@ impl MatchmakerService {
         if session.status != "active" {
             return Err(Error::Conflict("this movie night is over".into()));
         }
-        if let Some(code) = m7::matchmaker_guest_code(&self.db, id).await? {
+        if let Some(code) = matchmaker::matchmaker_guest_code(&self.db, id).await? {
             return Ok(MatchmakerGuestLink { code });
         }
         let code = mbl_auth::new_token()?.value;
-        m7::set_matchmaker_guest_code(&self.db, id, Some(&code)).await?;
+        matchmaker::set_matchmaker_guest_code(&self.db, id, Some(&code)).await?;
         Ok(MatchmakerGuestLink { code })
     }
 
     /// Stop allowing guests; removes the guests and their votes.
     pub async fn stop_guests(&self, actor: &Actor, id: &str) -> Result<()> {
         self.hosted(actor, id).await?;
-        m7::set_matchmaker_guest_code(&self.db, id, None).await
+        matchmaker::set_matchmaker_guest_code(&self.db, id, None).await
     }
 
     /// A session the actor created (or any session for an admin).
     async fn hosted(&self, actor: &Actor, id: &str) -> Result<MatchmakerSessionRow> {
-        let session = m7::get_matchmaker_session(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let session =
+            matchmaker::get_matchmaker_session(&self.db, id).await?.ok_or(Error::NotFound)?;
         if session.created_by != actor.user_id && !actor.is_admin {
-            return Err(if m7::is_matchmaker_member(&self.db, id, actor.user_id).await? {
+            return Err(if matchmaker::is_matchmaker_member(&self.db, id, actor.user_id).await? {
                 Error::Forbidden
             } else {
                 Error::NotFound
@@ -281,7 +284,7 @@ impl MatchmakerService {
             return Err(Error::NotFound);
         }
         let token = mbl_auth::new_token()?;
-        let guest = m7::join_matchmaker_guest(&self.db, code, &name, &token.hash).await?;
+        let guest = matchmaker::join_matchmaker_guest(&self.db, code, &name, &token.hash).await?;
         Ok(MatchmakerGuestJoined { token: token.value, name: guest.name })
     }
 
@@ -301,14 +304,14 @@ impl MatchmakerService {
         if token.is_empty() || token.len() > 100 {
             return Err(Error::Unauthorized);
         }
-        let guest = m7::matchmaker_guest_by_token(&self.db, &mbl_auth::hash_token(token))
+        let guest = matchmaker::matchmaker_guest_by_token(&self.db, &mbl_auth::hash_token(token))
             .await?
             .ok_or(Error::Unauthorized)?;
-        let session = m7::get_matchmaker_session(&self.db, &guest.session_id)
+        let session = matchmaker::get_matchmaker_session(&self.db, &guest.session_id)
             .await?
             .ok_or(Error::NotFound)?;
         // Guests see what the host may see; a host who is gone ends the guests' access.
-        let host = mbl_db::repo::m6::actor_for_user(&self.db, session.created_by)
+        let host = mbl_db::repo::access::actor_for_user(&self.db, session.created_by)
             .await?
             .ok_or(Error::NotFound)?;
         Ok(GuestContext { guest, session, host })
@@ -387,11 +390,13 @@ impl MatchmakerService {
             return Err(Error::NotFound);
         }
         let voter = format!("guest:{}", guest.id);
-        m7::record_matchmaker_vote(&self.db, &session.id, &voter, req.item_id, req.vote).await?;
-        let required = m7::matchmaker_member_count(&self.db, &session.id).await?.max(2);
-        if let Some(matched) = m7::check_matchmaker_matches(&self.db, &session.id, required).await?
+        matchmaker::record_matchmaker_vote(&self.db, &session.id, &voter, req.item_id, req.vote)
+            .await?;
+        let required = matchmaker::matchmaker_member_count(&self.db, &session.id).await?.max(2);
+        if let Some(matched) =
+            matchmaker::check_matchmaker_matches(&self.db, &session.id, required).await?
         {
-            m7::complete_matchmaker_session(&self.db, &session.id, matched).await?;
+            matchmaker::complete_matchmaker_session(&self.db, &session.id, matched).await?;
             return Ok(MatchmakerMatchResult { matched: true, matched_item_id: Some(matched) });
         }
         Ok(MatchmakerMatchResult { matched: false, matched_item_id: None })
@@ -403,7 +408,7 @@ impl MatchmakerService {
     }
 
     pub async fn join_session(&self, actor: &Actor, id: &str) -> Result<()> {
-        m7::join_matchmaker(&self.db, id, actor.user_id).await
+        matchmaker::join_matchmaker(&self.db, id, actor.user_id).await
     }
 
     pub async fn record_vote(
@@ -418,13 +423,14 @@ impl MatchmakerService {
             return Err(Error::Validation("vote must be 0 or 1".into()));
         }
         crate::ItemService::new((*self.db).clone()).get(actor, req.item_id).await?;
-        let required_participants = m7::matchmaker_member_count(&self.db, session_id).await?.max(2);
+        let required_participants =
+            matchmaker::matchmaker_member_count(&self.db, session_id).await?.max(2);
 
         if let Some(result) = Self::finished(&session)? {
             return Ok(result);
         }
 
-        m7::record_matchmaker_vote(
+        matchmaker::record_matchmaker_vote(
             &self.db,
             session_id,
             &format!("user:{}", actor.user_id.0),
@@ -435,9 +441,10 @@ impl MatchmakerService {
 
         // Check if all participants voted positive for this item
         if let Some(matched_item) =
-            m7::check_matchmaker_matches(&self.db, session_id, required_participants).await?
+            matchmaker::check_matchmaker_matches(&self.db, session_id, required_participants)
+                .await?
         {
-            m7::complete_matchmaker_session(&self.db, session_id, matched_item).await?;
+            matchmaker::complete_matchmaker_session(&self.db, session_id, matched_item).await?;
             Ok(MatchmakerMatchResult { matched: true, matched_item_id: Some(matched_item) })
         } else {
             Ok(MatchmakerMatchResult { matched: false, matched_item_id: None })

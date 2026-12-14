@@ -1,6 +1,4 @@
-//! Database operations for Milestone M10:
-//! - Plex & Jellyfin watch history and state import matching and upserting.
-
+//! Matching titles and writing watch state when importing history from Plex or Jellyfin.
 use mbl_core::{ItemId, Result, UserId};
 use sqlx::Sqlite;
 

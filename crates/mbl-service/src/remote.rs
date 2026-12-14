@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use mbl_core::{Actor, Result};
 use mbl_db::Db;
-use mbl_db::repo::m6::{get_remote_setting, set_remote_setting};
+use mbl_db::repo::remote_policy::{get_remote_setting, set_remote_setting};
 use std::time::Duration;
 
 use mbl_db::repo::settings::SettingsRepo;

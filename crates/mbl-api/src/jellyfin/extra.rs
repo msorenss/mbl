@@ -212,7 +212,7 @@ async fn media_segments(
     let item = expect(&id, IdKind::Item)?;
     let detail = state.services.items.get(&auth.actor, ItemId(item)).await?;
     let mut found: Vec<(&'static str, i64, i64)> = Vec::new();
-    let markers = mbl_db::repo::m5::MarkersRepo::new(state.db.clone())
+    let markers = mbl_db::repo::markers::MarkersRepo::new(state.db.clone())
         .list_for_item(ItemId(item))
         .await
         .unwrap_or_default();

@@ -715,9 +715,15 @@ async fn real_hls_relay_is_login_bound_and_resume_survives_session_recreation() 
         .await
         .unwrap();
     assert_eq!(service.online_history(&actor).await.unwrap()[0].position, 0.0);
-    mbl_db::repo::m6::update_user_permissions(&service.db, actor.user_id, Some(true), None, None)
-        .await
-        .unwrap();
+    mbl_db::repo::access::update_user_permissions(
+        &service.db,
+        actor.user_id,
+        Some(true),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     assert!(matches!(service.online_resource(&auth, &playback.id, 0).await, Err(Error::Forbidden)));
     assert!(matches!(service.online_history(&actor).await, Err(Error::Forbidden)));
 }

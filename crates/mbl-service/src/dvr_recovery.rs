@@ -3,7 +3,8 @@ use super::Dvr;
 use mbl_core::{
     Actor, Error, ItemId, RecordingId, Result, livetv::RecordingRecoveryPlan, time::now_ms,
 };
-use mbl_db::repo::m9;
+use mbl_db::repo::recordings;
+
 use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -17,7 +18,7 @@ fn missing(error: &Error) -> bool {
 }
 
 impl Dvr {
-    async fn recovery_source(&self, row: &m9::RecordingRow) -> Result<(PathBuf, bool)> {
+    async fn recovery_source(&self, row: &recordings::RecordingRow) -> Result<(PathBuf, bool)> {
         // Once linked into place, a snapshot is never opened for writing again.
         if row.output_path.as_deref().is_some_and(|p| {
             Path::new(p) != self.root.join(format!("{}.ts", row.id))
@@ -36,7 +37,10 @@ impl Dvr {
         }
     }
 
-    pub async fn preview_recovery(&self, row: &m9::RecordingRow) -> Result<RecordingRecoveryPlan> {
+    pub async fn preview_recovery(
+        &self,
+        row: &recordings::RecordingRow,
+    ) -> Result<RecordingRecoveryPlan> {
         let mut plan = RecordingRecoveryPlan {
             recording_id: RecordingId(row.id),
             title: row.title.clone(),
@@ -213,13 +217,17 @@ impl Dvr {
     }
 
     pub(super) async fn cleanup_deleted_locked(&self) -> Result<()> {
-        let rows =
-            m9::deleted_recording_files(&self.db, self.cleanup_cursor.load(Ordering::Relaxed))
-                .await?;
+        let rows = recordings::deleted_recording_files(
+            &self.db,
+            self.cleanup_cursor.load(Ordering::Relaxed),
+        )
+        .await?;
         let next = if rows.len() == 200 { rows.last().map_or(0, |r| r.0) } else { 0 };
         for (id, path) in rows {
             match self.remove_artifacts(RecordingId(id), path.as_deref()).await {
-                Ok(()) => m9::prune_deleted_recording(&self.db, RecordingId(id), now_ms()).await?,
+                Ok(()) => {
+                    recordings::prune_deleted_recording(&self.db, RecordingId(id), now_ms()).await?
+                }
                 Err(error) => {
                     tracing::warn!(recording_id=id,%error,"DVR deleted files retained for cleanup retry")
                 }

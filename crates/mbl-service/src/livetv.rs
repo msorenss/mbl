@@ -5,6 +5,7 @@
 //! rules and tuner conflict detection, and virtual 24/7 linear channels.
 
 use crate::StreamService;
+use mbl_db::repo::{livetv, recordings, virtual_channels};
 #[path = "live_profile.rs"]
 mod profile;
 #[path = "dvr_scheduler.rs"]
@@ -30,7 +31,7 @@ use mbl_core::plugins::{
 use mbl_core::smart::SmartRules;
 use mbl_core::{Error, Result, SessionId};
 use mbl_db::Db;
-use mbl_db::repo::m9::{self, EpgProgramInsert};
+use mbl_db::repo::livetv::EpgProgramInsert;
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 
@@ -136,7 +137,7 @@ impl LiveTvService {
         id: RecordingId,
         failure: Option<&str>,
     ) -> Result<mbl_core::ItemId> {
-        let row = m9::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let row = recordings::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
         self.authorize_recording_job(&row).await?;
         self.dvr
             .as_ref()
@@ -182,11 +183,11 @@ impl LiveTvService {
         &self,
         caller: &mbl_core::Actor,
         id: RecordingId,
-    ) -> Result<m9::RecordingRow> {
-        let caller = mbl_db::repo::m6::actor_for_user(&self.db, caller.user_id)
+    ) -> Result<recordings::RecordingRow> {
+        let caller = mbl_db::repo::access::actor_for_user(&self.db, caller.user_id)
             .await?
             .ok_or(Error::Forbidden)?;
-        let row = m9::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let row = recordings::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
         if !caller.is_admin && row.owner_id != Some(caller.user_id.0) {
             return Err(Error::NotFound);
         }
@@ -194,10 +195,13 @@ impl LiveTvService {
         Ok(row)
     }
 
-    pub(crate) async fn authorize_recording_archive(&self, row: &m9::RecordingRow) -> Result<()> {
+    pub(crate) async fn authorize_recording_archive(
+        &self,
+        row: &recordings::RecordingRow,
+    ) -> Result<()> {
         let owner = row.owner_id.map(UserId).ok_or(Error::Forbidden)?;
         let owner =
-            mbl_db::repo::m6::actor_for_user(&self.db, owner).await?.ok_or(Error::Forbidden)?;
+            mbl_db::repo::access::actor_for_user(&self.db, owner).await?.ok_or(Error::Forbidden)?;
         let library = row.library_id.map(mbl_core::LibraryId).ok_or(Error::Forbidden)?;
         if !owner.can_access_library(library)
             || !owner.can_view_rating(row.content_rating.as_deref())
@@ -210,7 +214,7 @@ impl LiveTvService {
             return Err(Error::Forbidden);
         }
         if let Some(id) = row.program_id
-            && let Some(program) = m9::get_epg_program(&self.db, ProgramId(id)).await?
+            && let Some(program) = livetv::get_epg_program(&self.db, ProgramId(id)).await?
             && (program.channel_id != row.channel_id
                 || program.start_time != row.program_start_time
                 || program.end_time != row.program_end_time
@@ -232,7 +236,7 @@ impl LiveTvService {
     // -----------------------------------------------------------------------
 
     pub async fn list_tuners(&self) -> Result<Vec<Tuner>> {
-        let rows = m9::list_tuners(&self.db).await?;
+        let rows = livetv::list_tuners(&self.db).await?;
         Ok(rows
             .into_iter()
             .map(|r| {
@@ -265,7 +269,7 @@ impl LiveTvService {
         };
 
         let tuner_count = req.tuner_count.unwrap_or(2);
-        let id = m9::create_tuner(&self.db, &req.name, kind_str, &req.url, tuner_count).await?;
+        let id = livetv::create_tuner(&self.db, &req.name, kind_str, &req.url, tuner_count).await?;
 
         // If HDHomeRun, optionally fetch lineup immediately
         if matches!(req.kind, TunerKind::Hdhomerun) {
@@ -276,7 +280,7 @@ impl LiveTvService {
     }
 
     pub async fn get_tuner(&self, id: TunerId) -> Result<Tuner> {
-        let row = m9::get_tuner(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let row = livetv::get_tuner(&self.db, id).await?.ok_or(Error::NotFound)?;
 
         Ok(Tuner {
             id: TunerId(row.id),
@@ -298,7 +302,7 @@ impl LiveTvService {
     }
 
     pub async fn delete_tuner(&self, id: TunerId) -> Result<bool> {
-        let deleted = m9::delete_tuner(&self.db, id).await?;
+        let deleted = livetv::delete_tuner(&self.db, id).await?;
         if deleted {
             let ids: Vec<_> = self
                 .active_tuner_streams
@@ -388,7 +392,7 @@ impl LiveTvService {
                 None => format!("{trimmed}/auto/v{guide_number}"),
             };
 
-            m9::upsert_channel(
+            livetv::upsert_channel(
                 &self.db,
                 Some(tuner_id),
                 guide_number,
@@ -403,7 +407,7 @@ impl LiveTvService {
             count += 1;
         }
 
-        m9::auto_map_channels_to_epg(&self.db).await?;
+        livetv::auto_map_channels_to_epg(&self.db).await?;
         Ok(count)
     }
 
@@ -418,7 +422,7 @@ impl LiveTvService {
             ));
         }
 
-        let tuner_id = m9::create_tuner(
+        let tuner_id = livetv::create_tuner(
             &self.db,
             tuner_name,
             "m3u",
@@ -429,7 +433,7 @@ impl LiveTvService {
 
         let parsed = parse_m3u_entries(content);
         for item in parsed {
-            m9::upsert_channel(
+            livetv::upsert_channel(
                 &self.db,
                 Some(tuner_id),
                 &item.channel_number,
@@ -443,7 +447,7 @@ impl LiveTvService {
             .await?;
         }
 
-        m9::auto_map_channels_to_epg(&self.db).await?;
+        livetv::auto_map_channels_to_epg(&self.db).await?;
         Ok(tuner_id)
     }
 
@@ -459,8 +463,8 @@ impl LiveTvService {
         }
 
         let programs = parse_xmltv_streaming(xml_bytes)?;
-        let count = m9::batch_upsert_epg_programs(&self.db, &programs).await?;
-        m9::auto_map_channels_to_epg(&self.db).await?;
+        let count = livetv::batch_upsert_epg_programs(&self.db, &programs).await?;
+        livetv::auto_map_channels_to_epg(&self.db).await?;
         Ok(count)
     }
 
@@ -469,13 +473,13 @@ impl LiveTvService {
     // -----------------------------------------------------------------------
 
     pub async fn list_channels(&self, include_hidden: bool) -> Result<Vec<Channel>> {
-        let rows = m9::list_channels(&self.db, include_hidden).await?;
+        let rows = livetv::list_channels(&self.db, include_hidden).await?;
         let now = mbl_core::time::now_ms();
         let mut channels = Vec::new();
 
         for r in rows {
             let (curr, next) =
-                m9::get_current_and_next_program(&self.db, ChannelId(r.id), now).await?;
+                livetv::get_current_and_next_program(&self.db, ChannelId(r.id), now).await?;
             channels.push(row_to_channel(
                 r,
                 curr.map(row_to_epg_program),
@@ -487,9 +491,9 @@ impl LiveTvService {
     }
 
     pub async fn get_channel(&self, id: ChannelId) -> Result<Channel> {
-        let row = m9::get_channel(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let row = livetv::get_channel(&self.db, id).await?.ok_or(Error::NotFound)?;
         let now = mbl_core::time::now_ms();
-        let (curr, next) = m9::get_current_and_next_program(&self.db, id, now).await?;
+        let (curr, next) = livetv::get_current_and_next_program(&self.db, id, now).await?;
         Ok(row_to_channel(row, curr.map(row_to_epg_program), next.map(row_to_epg_program)))
     }
 
@@ -503,7 +507,7 @@ impl LiveTvService {
         {
             return Err(Error::Validation("channel name and number must not be empty".into()));
         }
-        m9::update_channel(
+        livetv::update_channel(
             &self.db,
             id,
             req.name.as_deref(),
@@ -519,7 +523,7 @@ impl LiveTvService {
     }
 
     pub async fn delete_channel(&self, id: ChannelId) -> Result<bool> {
-        let deleted = m9::delete_channel(&self.db, id).await?;
+        let deleted = livetv::delete_channel(&self.db, id).await?;
         if deleted {
             let ids: Vec<_> = self
                 .active_tuner_streams
@@ -557,7 +561,7 @@ impl LiveTvService {
 
         for mut channel in channels {
             let prog_rows =
-                m9::get_programs_for_channel(&self.db, channel.id, start_time_ms, end_time_ms)
+                livetv::get_programs_for_channel(&self.db, channel.id, start_time_ms, end_time_ms)
                     .await?;
             let mut programs: Vec<EpgProgram> =
                 prog_rows.into_iter().map(row_to_epg_program).collect();
@@ -593,7 +597,7 @@ impl LiveTvService {
         let start = start_time.map(|t| if t < 10_000_000_000 { t * 1000 } else { t });
         let end = end_time.map(|t| if t < 10_000_000_000 { t * 1000 } else { t });
 
-        let rows = m9::search_epg(&self.db, query, start, end, limit).await?;
+        let rows = livetv::search_epg(&self.db, query, start, end, limit).await?;
         Ok(rows.into_iter().map(row_to_epg_program).collect())
     }
 
@@ -941,7 +945,7 @@ impl LiveTvService {
 
         // Create the backing Channel entity so it appears in guide and playback APIs
         let stream_url = format!("/api/v1/livetv/channels/virtual/{}/stream", req.channel_number);
-        let channel_id = m9::upsert_channel(
+        let channel_id = livetv::upsert_channel(
             &self.db,
             None,
             &req.channel_number,
@@ -955,7 +959,7 @@ impl LiveTvService {
         .await?;
 
         let source = rules.as_ref().map(|r| r.to_json());
-        let id = m9::create_virtual_channel(
+        let id = virtual_channels::create_virtual_channel(
             &self.db,
             channel_id,
             &req.name,
@@ -982,14 +986,15 @@ impl LiveTvService {
         };
         let channel = self.get_channel(vc.channel_id).await?;
         let items = self.items_from_rules(&rules, vc.mode, &channel.channel_number).await?;
-        m9::set_virtual_channel_items(&self.db, id, &items).await?;
+        virtual_channels::set_virtual_channel_items(&self.db, id, &items).await?;
         self.get_virtual_channel(id).await
     }
 
     /// One title as a channel item, with its real length; `None` for a title without a playable
     /// file or a known length.
     async fn channel_item(&self, item_id: ItemId) -> Result<Option<VirtualChannelItem>> {
-        let Some((title, duration_ms, path)) = m9::get_item_media_info(&self.db, item_id).await?
+        let Some((title, duration_ms, path)) =
+            virtual_channels::get_item_media_info(&self.db, item_id).await?
         else {
             return Ok(None);
         };
@@ -1016,7 +1021,7 @@ impl LiveTvService {
         let mut items = Vec::new();
         for id in ids {
             // A show or season airs as its episodes, in order.
-            let episodes = m9::airable_items(&self.db, id).await?;
+            let episodes = virtual_channels::airable_items(&self.db, id).await?;
             for episode in episodes {
                 if items.len() >= MAX_CHANNEL_ITEMS {
                     break;
@@ -1033,23 +1038,24 @@ impl LiveTvService {
     }
 
     pub async fn list_virtual_channels(&self) -> Result<Vec<VirtualChannel>> {
-        let rows = m9::list_virtual_channels(&self.db).await?;
+        let rows = virtual_channels::list_virtual_channels(&self.db).await?;
         Ok(rows.into_iter().map(row_to_virtual_channel).collect())
     }
 
     pub async fn get_virtual_channel(&self, id: VirtualChannelId) -> Result<VirtualChannel> {
-        let row = m9::get_virtual_channel(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let row =
+            virtual_channels::get_virtual_channel(&self.db, id).await?.ok_or(Error::NotFound)?;
         Ok(row_to_virtual_channel(row))
     }
 
     pub async fn delete_virtual_channel(&self, id: VirtualChannelId) -> Result<bool> {
         // The guide channel goes too (it cascades to the virtual channel).
         if let Ok(vc) = self.get_virtual_channel(id).await {
-            let removed = m9::delete_virtual_channel(&self.db, id).await?;
-            let _ = m9::delete_channel(&self.db, vc.channel_id).await;
+            let removed = virtual_channels::delete_virtual_channel(&self.db, id).await?;
+            let _ = livetv::delete_channel(&self.db, vc.channel_id).await;
             return Ok(removed);
         }
-        m9::delete_virtual_channel(&self.db, id).await
+        virtual_channels::delete_virtual_channel(&self.db, id).await
     }
 
     /// Calculates the active playhead for a virtual channel at `now_ms`.
@@ -1518,7 +1524,7 @@ fn parse_xmltv_ns(s: &str) -> Option<(u32, u32)> {
 // ---------------------------------------------------------------------------
 
 fn row_to_channel(
-    r: m9::ChannelRow,
+    r: livetv::ChannelRow,
     current_program: Option<EpgProgram>,
     next_program: Option<EpgProgram>,
 ) -> Channel {
@@ -1542,7 +1548,7 @@ fn row_to_channel(
     }
 }
 
-fn row_to_epg_program(r: m9::EpgProgramRow) -> EpgProgram {
+fn row_to_epg_program(r: livetv::EpgProgramRow) -> EpgProgram {
     let genres: Vec<String> = serde_json::from_str(&r.genres).unwrap_or_default();
     EpgProgram {
         id: ProgramId(r.id),
@@ -1561,7 +1567,7 @@ fn row_to_epg_program(r: m9::EpgProgramRow) -> EpgProgram {
     }
 }
 
-fn row_to_recording(r: m9::RecordingRow) -> Recording {
+fn row_to_recording(r: recordings::RecordingRow) -> Recording {
     let status = match r.status.as_str() {
         "recording" => RecordingStatus::Recording,
         "completed" => RecordingStatus::Completed,
@@ -1591,7 +1597,7 @@ fn row_to_recording(r: m9::RecordingRow) -> Recording {
     }
 }
 
-fn row_to_recording_rule(r: m9::RecordingRuleRow) -> RecordingRule {
+fn row_to_recording_rule(r: recordings::RecordingRuleRow) -> RecordingRule {
     RecordingRule {
         id: RecordingRuleId(r.id),
         user_id: UserId(r.user_id),
@@ -1660,7 +1666,7 @@ fn shuffle(items: &mut [VirtualChannelItem], seed: &str) {
     }
 }
 
-fn row_to_virtual_channel(r: m9::VirtualChannelRow) -> VirtualChannel {
+fn row_to_virtual_channel(r: virtual_channels::VirtualChannelRow) -> VirtualChannel {
     let mode = VirtualChannelMode::parse(&r.mode).unwrap_or(VirtualChannelMode::LinearLoop);
     let items: Vec<VirtualChannelItem> = serde_json::from_str(&r.items).unwrap_or_default();
     let total_duration_ms = items.iter().map(|i| i.duration_ms).sum();

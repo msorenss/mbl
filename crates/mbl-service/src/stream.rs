@@ -113,7 +113,7 @@ impl StreamService {
         if !actor.can_access_library(part.library_id) {
             return Err(Error::NotFound);
         }
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, part.item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, part.item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Err(Error::NotFound);
         }
@@ -172,7 +172,7 @@ impl StreamService {
         if !actor.can_access_library(part.library_id) {
             return Err(Error::NotFound);
         }
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, part.item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, part.item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Err(Error::NotFound);
         }

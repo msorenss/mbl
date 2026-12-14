@@ -12,6 +12,7 @@
 
 pub mod jwt;
 
+use mbl_db::repo::{access, invites};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -23,7 +24,7 @@ use mbl_core::{Actor, Error, LibraryId, Result, UserId};
 use mbl_db::Db;
 use mbl_db::repo::settings::SettingsRepo;
 use mbl_db::repo::users::{NewUser, UsersRepo};
-use mbl_db::repo::{email, m6, oidc as repo};
+use mbl_db::repo::{email, oidc as repo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -614,7 +615,7 @@ impl OidcService {
                 return Err(Error::Validation("an invitation cannot be used to link".into()));
             }
             Some(code) => {
-                let usable = m6::get_invite_by_code(&self.db, code)
+                let usable = invites::get_invite_by_code(&self.db, code)
                     .await?
                     .is_some_and(|i| i.used_at.is_none() && i.expires_at > now_ms());
                 if !usable {
@@ -867,7 +868,7 @@ impl OidcService {
                 _ => None,
             }
         {
-            let managed = m6::get_user_security_info(&self.db, user)
+            let managed = access::get_user_security_info(&self.db, user)
                 .await
                 .map_err(db)?
                 .is_some_and(|i| i.is_managed);
@@ -955,7 +956,7 @@ impl OidcService {
         let new_user =
             NewUser { username: &username, display_name: &display, password_hash: &hash, is_admin };
         let user = if let Some(code) = invite {
-            m6::register_with_invite(&self.db, code, &new_user, now_ms()).await.map_err(
+            invites::register_with_invite(&self.db, code, &new_user, now_ms()).await.map_err(
                 |e| match e {
                     Error::NotFound => {
                         Refused("invite", "the invitation was used up meanwhile".into())
@@ -967,7 +968,9 @@ impl OidcService {
             let user =
                 UsersRepo::new(self.db.clone()).insert(&new_user, now_ms()).await.map_err(db)?;
             if !provider.library_ids.is_empty() && !is_admin {
-                m6::set_user_libraries(&self.db, user, &provider.library_ids).await.map_err(db)?;
+                access::set_user_libraries(&self.db, user, &provider.library_ids)
+                    .await
+                    .map_err(db)?;
             }
             user
         };

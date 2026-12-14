@@ -128,13 +128,13 @@ async fn dvr_checks_all_channels_padding_and_peak_concurrency() {
     let (app, db, _) = TestApp::new_with_services().await;
     let admin = app.setup_admin().await;
     let tuner =
-        mbl_db::repo::m9::create_tuner(&db, "Single tuner", "m3u", "http://localhost/list", 1)
+        mbl_db::repo::livetv::create_tuner(&db, "Single tuner", "m3u", "http://localhost/list", 1)
             .await
             .unwrap();
     let mut channels = Vec::new();
     for name in ["One", "Two"] {
         channels.push(
-            mbl_db::repo::m9::upsert_channel(
+            mbl_db::repo::livetv::upsert_channel(
                 &db,
                 Some(tuner),
                 name,
@@ -194,9 +194,14 @@ async fn dvr_checks_all_channels_padding_and_peak_concurrency() {
     assert_eq!(second.status, StatusCode::OK);
     // Two sequential reservations have peak concurrency one, not two.
     assert_eq!(
-        mbl_db::repo::m9::count_overlapping_recordings(&db, channels[0], start, start + 120_000)
-            .await
-            .unwrap(),
+        mbl_db::repo::recordings::count_overlapping_recordings(
+            &db,
+            channels[0],
+            start,
+            start + 120_000
+        )
+        .await
+        .unwrap(),
         1
     );
     let invalid = app

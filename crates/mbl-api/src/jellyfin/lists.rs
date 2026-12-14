@@ -6,9 +6,10 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::{CollectionId, Error, ItemId, MediaKind, PlaylistId};
+use mbl_db::repo::collections::CollectionRow;
 use mbl_db::repo::items::ItemFilter;
 use mbl_db::repo::jellyfin as repo;
-use mbl_db::repo::m7::{CollectionRow, PlaylistRow};
+use mbl_db::repo::playlists::PlaylistRow;
 use mbl_service::collections::{CreateCollectionRequest, CreatePlaylistRequest};
 use serde_json::{Value, json};
 

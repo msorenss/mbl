@@ -3,10 +3,9 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::TestApp;
 use mbl_core::{Actor, ChannelId, LibraryId, RecordingId, time::now_ms};
-use mbl_db::{
-    Db,
-    repo::{m6, m9},
-};
+use mbl_db::Db;
+use mbl_db::repo::access;
+use mbl_db::repo::{livetv, recordings};
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
 use tokio_util::sync::CancellationToken;
@@ -34,9 +33,9 @@ async fn fixture(
     (app, server.db, server.services, admin, channel)
 }
 async fn programme(db: &Db, ch: i64, title: &str, start: i64, end: i64) -> i64 {
-    m9::batch_upsert_epg_programs(
+    livetv::batch_upsert_epg_programs(
         db,
-        &[m9::EpgProgramInsert {
+        &[livetv::EpgProgramInsert {
             channel_id: Some(ChannelId(ch)),
             epg_channel_id: "plans".into(),
             title: title.into(),
@@ -168,13 +167,13 @@ async fn retry_preserves_managed_owner_rule_and_retention_and_rechecks_policy() 
         .execute(&db.write)
         .await
         .unwrap();
-    m6::grant_library_access(&db, user, LibraryId(lib)).await.unwrap();
+    access::grant_library_access(&db, user, LibraryId(lib)).await.unwrap();
     let start = now_ms() + 3600000;
     programme(&db, ch, "Retried", start, start + 60000).await;
     let rule=app.call(Method::POST,"/api/v1/livetv/rules",Some(&child),Some(json!({"title":"Retried","channelId":ch,"keepMax":2,"autoDeleteWatched":true,"startPaddingSecs":30,"endPaddingSecs":60}))).await;
     assert_eq!(rule.status, StatusCode::OK, "{}", rule.body);
     let rule_id = rule.body["id"].as_i64().unwrap();
-    let old = m9::list_recordings(&db, None)
+    let old = recordings::list_recordings(&db, None)
         .await
         .unwrap()
         .into_iter()
@@ -182,7 +181,7 @@ async fn retry_preserves_managed_owner_rule_and_retention_and_rechecks_policy() 
         .unwrap();
     let path = app.recordings_dir().join(format!("{}.ts", old.id));
     tokio::fs::write(&path, &source.bytes).await.unwrap();
-    m9::update_recording_status(
+    recordings::update_recording_status(
         &db,
         RecordingId(old.id),
         "recording",
@@ -215,7 +214,7 @@ async fn retry_preserves_managed_owner_rule_and_retention_and_rechecks_policy() 
     assert_eq!(scheduled.status, StatusCode::OK, "{}", scheduled.body);
     let new_id = RecordingId(scheduled.body["id"].as_i64().unwrap());
     assert_ne!(new_id.0, old.id);
-    let row = m9::get_recording(&db, new_id).await.unwrap().unwrap();
+    let row = recordings::get_recording(&db, new_id).await.unwrap().unwrap();
     assert_eq!(row.owner_id, Some(user.0));
     assert_eq!(row.rule_id, Some(rule_id));
     assert!(path.exists());
@@ -231,7 +230,7 @@ async fn retry_preserves_managed_owner_rule_and_retention_and_rechecks_policy() 
         .status,
         StatusCode::FORBIDDEN
     );
-    m6::set_user_libraries(&db, user, &[]).await.unwrap();
+    access::set_user_libraries(&db, user, &[]).await.unwrap();
     assert_eq!(
         app.call(
             Method::POST,
@@ -243,12 +242,12 @@ async fn retry_preserves_managed_owner_rule_and_retention_and_rechecks_policy() 
         .status,
         StatusCode::NOT_FOUND
     );
-    m6::grant_library_access(&db, user, LibraryId(lib)).await.unwrap();
+    access::grant_library_access(&db, user, LibraryId(lib)).await.unwrap();
     let stale: mbl_core::RecordingPlan = serde_json::from_value(plan.body.clone()).unwrap();
     app.call(Method::DELETE, &format!("/api/v1/livetv/rules/{rule_id}"), Some(&child), None).await;
-    let rejected = m9::schedule_owned_recording(
+    let rejected = recordings::schedule_owned_recording(
         &db,
-        &m9::NewRecording {
+        &recordings::NewRecording {
             retry_of: Some(RecordingId(old.id)),
             owner_id: Some(user),
             library_id: Some(LibraryId(lib)),
@@ -268,7 +267,7 @@ async fn retry_preserves_managed_owner_rule_and_retention_and_rechecks_policy() 
     let manual =
         app.call(Method::POST, "/api/v1/livetv/recordings", Some(&admin), Some(body.clone())).await;
     assert_eq!(manual.status, StatusCode::OK, "{}", manual.body);
-    let row = m9::get_recording(&db, RecordingId(manual.body["id"].as_i64().unwrap()))
+    let row = recordings::get_recording(&db, RecordingId(manual.body["id"].as_i64().unwrap()))
         .await
         .unwrap()
         .unwrap();
@@ -328,10 +327,10 @@ async fn preview_reports_conflicts_and_reuses_existing_reservations() {
     assert_eq!(count(&db, "recordings").await, 1);
 }
 
-async fn finished(db: &Db, id: RecordingId) -> m9::RecordingRow {
+async fn finished(db: &Db, id: RecordingId) -> recordings::RecordingRow {
     tokio::time::timeout(Duration::from_secs(15), async {
         loop {
-            let row = m9::get_recording(db, id).await.unwrap().unwrap();
+            let row = recordings::get_recording(db, id).await.unwrap().unwrap();
             if matches!(row.status.as_str(), "failed" | "partial" | "completed") {
                 break row;
             }
@@ -469,7 +468,7 @@ async fn policy_failure_during_capture_reaps_the_child_without_publishing_a_part
         .execute(&db.write)
         .await
         .unwrap();
-    m6::grant_library_access(&db, user, LibraryId(lib)).await.unwrap();
+    access::grant_library_access(&db, user, LibraryId(lib)).await.unwrap();
     let now = now_ms();
     let p = programme(&db, ch, "PG programme", now - 100, now + 60000).await;
     sqlx::query("UPDATE epg_programs SET rating='PG' WHERE id=?")

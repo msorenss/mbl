@@ -8,7 +8,7 @@
 
 use mbl_core::{Actor, Error, Result};
 use mbl_db::Db;
-use mbl_db::repo::m7::MediaRequestRow;
+use mbl_db::repo::media_requests::MediaRequestRow;
 use mbl_db::repo::settings::SettingsRepo;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

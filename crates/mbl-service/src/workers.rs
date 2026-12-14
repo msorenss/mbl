@@ -2,6 +2,7 @@
 //! Handles pairing codes, worker registration, Wake-on-LAN magic packets,
 //! signed media range tokens, segment uploads, and worker selection.
 
+use mbl_db::repo::workers;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ use mbl_transcode::RemoteDispatcher;
 /// Largest single file a worker may upload.
 pub const MAX_WORKER_UPLOAD_BYTES: usize = mbl_transcode::remote::MAX_UPLOAD_BYTES;
 use mbl_db::Db;
-use mbl_db::repo::m8::{self, WorkerRow};
+use mbl_db::repo::workers::WorkerRow;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -88,7 +89,7 @@ impl WorkerService {
     ) -> Result<WorkerPollResponse> {
         let dispatcher = self.require_dispatcher()?;
         let state = if req.paused { "paused_gaming" } else { "idle" };
-        m8::update_worker_heartbeat(&self.db, worker.id, state, now_ms()).await?;
+        workers::update_worker_heartbeat(&self.db, worker.id, state, now_ms()).await?;
         let notify = dispatcher.register_poll(worker.id, req);
         let notified = notify.notified();
         let mut messages = dispatcher.take_messages(worker.id);
@@ -129,14 +130,14 @@ impl WorkerService {
         let code = new_pairing_code("W")?;
         let expires_at = now_ms() + (15 * 60 * 1000);
 
-        m8::create_worker_pairing_code(&self.db, &code, actor.user_id, expires_at).await?;
+        workers::create_worker_pairing_code(&self.db, &code, actor.user_id, expires_at).await?;
         Ok(code)
     }
 
     /// Pair a new worker using a valid pairing code.
     pub async fn pair_worker(&self, req: WorkerPairRequest) -> Result<WorkerPairResponse> {
         let code = normalize_pairing_code(&req.pairing_code);
-        let maybe_user = m8::consume_worker_pairing_code(&self.db, &code).await?;
+        let maybe_user = workers::consume_worker_pairing_code(&self.db, &code).await?;
         if maybe_user.is_none() {
             return Err(Error::Unauthorized);
         }
@@ -149,7 +150,7 @@ impl WorkerService {
         let token_hash = hash_token(&auth_token);
 
         let max_sessions = req.capabilities.max_concurrent_sessions.max(1);
-        let worker_id = m8::register_worker(
+        let worker_id = workers::register_worker(
             &self.db,
             &req.name,
             req.hostname.as_deref(),
@@ -175,24 +176,24 @@ impl WorkerService {
         let token = header_value.strip_prefix("Bearer ").unwrap_or(header_value).trim();
         let token_hash = hash_token(token);
 
-        let worker = m8::get_worker_by_token_hash(&self.db, &token_hash).await?;
+        let worker = workers::get_worker_by_token_hash(&self.db, &token_hash).await?;
         worker.ok_or(Error::Unauthorized)
     }
 
     pub async fn list_workers(&self, actor: &Actor) -> Result<Vec<WorkerRow>> {
         actor.require_admin()?;
-        m8::list_workers(&self.db).await
+        workers::list_workers(&self.db).await
     }
 
     pub async fn get_worker(&self, actor: &Actor, id: WorkerId) -> Result<WorkerRow> {
         actor.require_admin()?;
-        let worker = m8::get_worker(&self.db, id).await?;
+        let worker = workers::get_worker(&self.db, id).await?;
         worker.ok_or(Error::NotFound)
     }
 
     pub async fn delete_worker(&self, actor: &Actor, id: WorkerId) -> Result<bool> {
         actor.require_admin()?;
-        let deleted = m8::delete_worker(&self.db, id).await?;
+        let deleted = workers::delete_worker(&self.db, id).await?;
         if let Some(dispatcher) = &self.dispatcher {
             dispatcher.remove_worker(id);
         }
@@ -203,7 +204,7 @@ impl WorkerService {
         if let Some(dispatcher) = &self.dispatcher {
             dispatcher.touch(heartbeat.worker_id);
         }
-        m8::update_worker_heartbeat(
+        workers::update_worker_heartbeat(
             &self.db,
             heartbeat.worker_id,
             &heartbeat.status.state,
@@ -261,7 +262,7 @@ impl WorkerService {
 
     /// Select an idle transcode worker for job dispatch.
     pub async fn select_transcode_worker(&self) -> Result<Option<WorkerRow>> {
-        let workers = m8::list_workers(&self.db).await?;
+        let workers = workers::list_workers(&self.db).await?;
         let now = now_ms();
         for w in workers {
             if w.status == "idle" && w.last_heartbeat_at.is_some_and(|hb| now - hb < 30_000) {

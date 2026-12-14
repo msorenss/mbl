@@ -105,12 +105,13 @@ impl FromRequestParts<AppState> for AdminUser {
         // M6.12: Admin endpoints LAN/tailnet-only by default
         let ClientNetwork(net) = ClientNetwork::from_request_parts(parts, state).await?;
         if net.is_wan() {
-            let admin_lan_only = mbl_db::repo::m6::get_remote_setting(&state.db, "admin_lan_only")
-                .await
-                .ok()
-                .flatten()
-                .map(|s| s == "true" || s == "1")
-                .unwrap_or(true);
+            let admin_lan_only =
+                mbl_db::repo::remote_policy::get_remote_setting(&state.db, "admin_lan_only")
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|s| s == "true" || s == "1")
+                    .unwrap_or(true);
             if admin_lan_only {
                 return Err(Error::Forbidden.into());
             }
