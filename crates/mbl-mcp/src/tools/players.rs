@@ -12,6 +12,7 @@ use crate::server::{
     CallToolResult, JsonRpcError, RegisteredTool, ToolAnnotations, ToolDefinition,
     map_service_error,
 };
+use crate::tools::{required_i64, required_str};
 
 pub fn definitions() -> Vec<RegisteredTool> {
     vec![
@@ -380,455 +381,455 @@ pub async fn execute(
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match tool_name {
-        "list_players" => {
-            let players =
-                services.players.list_players(&caller.actor).map_err(map_service_error)?;
-            Ok(CallToolResult::structured(
-                &json!({ "players": players }),
-                format!("Found {} player(s)", players.len()),
-            ))
-        }
-        "play_on_player" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let player_id = args
-                .get("player_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing player_id"))?;
-            let item_id = args
-                .get("item_id")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing item_id"))?;
-            let start_ms = args.get("start_ms").and_then(Value::as_i64);
-
-            services
-                .players
-                .send_command(
-                    &caller.actor,
-                    player_id,
-                    PlayerCommand::Play { item_id: ItemId(item_id), start_ms },
-                )
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "playerId": player_id, "itemId": item_id, "startMs": start_ms }),
-                format!("Triggered playback of item {item_id} on player '{player_id}'"),
-            ))
-        }
-        "control_player" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let player_id = args
-                .get("player_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing player_id"))?;
-            let action = args
-                .get("action")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing action"))?;
-
-            let cmd = match action {
-                "pause" => PlayerCommand::Pause,
-                "resume" => PlayerCommand::Resume,
-                "stop" => {
-                    let msg = args.get("message").and_then(Value::as_str).map(String::from);
-                    PlayerCommand::Stop { message: msg }
-                }
-                "seek" => {
-                    let pos = args.get("position_ms").and_then(Value::as_i64).ok_or_else(|| {
-                        JsonRpcError::invalid_params("missing position_ms for seek")
-                    })?;
-                    PlayerCommand::Seek { position_ms: pos }
-                }
-                "volume" => {
-                    let vol = args
-                        .get("volume")
-                        .and_then(Value::as_u64)
-                        .ok_or_else(|| JsonRpcError::invalid_params("missing volume for volume"))?;
-                    PlayerCommand::SetVolume { volume: vol as u32 }
-                }
-                other => {
-                    return Err(JsonRpcError::invalid_params(format!(
-                        "unknown control action: {other}"
-                    )));
-                }
-            };
-
-            services
-                .players
-                .send_command(&caller.actor, player_id, cmd)
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "playerId": player_id, "action": action }),
-                format!("Sent command '{action}' to player '{player_id}'"),
-            ))
-        }
-        "set_player_tracks" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let player_id = args
-                .get("player_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing player_id"))?;
-            let audio_idx = args.get("audio_stream_index").and_then(Value::as_i64);
-            let sub_idx = args.get("subtitle_stream_index").and_then(Value::as_i64);
-
-            services
-                .players
-                .send_command(
-                    &caller.actor,
-                    player_id,
-                    PlayerCommand::SetTracks {
-                        audio_stream_index: audio_idx,
-                        subtitle_stream_index: sub_idx,
-                    },
-                )
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "playerId": player_id, "audioStreamIndex": audio_idx, "subtitleStreamIndex": sub_idx }),
-                format!(
-                    "Updated audio ({audio_idx:?}) and subtitle ({sub_idx:?}) tracks on player '{player_id}'"
-                ),
-            ))
-        }
-        "start_cast_stream" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let item_id = args
-                .get("item_id")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing item_id"))?;
-            let index =
-                |k: &str| args.get(k).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok());
-            let profile = args
-                .get("profile")
-                .and_then(Value::as_str)
-                .filter(|p| p.len() <= 64)
-                .unwrap_or("cast-safe-720");
-            let mut req: mbl_service::PlaybackRequest = serde_json::from_value(json!({
-                "itemId": item_id,
-                "profile": profile,
-            }))
-            .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
-            req.start_ms = args.get("start_ms").and_then(Value::as_u64);
-            req.audio_stream_index = index("audio_stream_index");
-            req.subtitle_stream_index = index("subtitle_stream_index");
-            // Linked servers reach each other on the LAN or tailnet.
-            req.network = Some(mbl_service::PlaybackNetwork::Lan);
-            let res =
-                services.playback.start(&caller.actor, req).await.map_err(map_service_error)?;
-            let title = services
-                .items
-                .get(&caller.actor, ItemId(item_id))
-                .await
-                .ok()
-                .map(|i| crate::sanitize::untrusted_title(&i.title));
-            let subtitles: Vec<Value> = res
-                .subtitles
-                .iter()
-                .map(|s| {
-                    json!({ "index": s.index, "url": s.url, "language": s.language,
-                        "title": s.title, "isDefault": s.is_default, "format": s.format })
-                })
-                .collect();
-            Ok(CallToolResult::structured(
-                &json!({
-                    "sessionId": res.session_id,
-                    "url": res.url,
-                    "contentType": res.content_type,
-                    "startMs": res.start_ms,
-                    "durationMs": res.duration_ms,
-                    "title": title,
-                    "subtitles": subtitles,
-                    "burnedSubtitleStreamIndex": res.burned_subtitle_stream_index,
-                }),
-                format!("Started a cast stream of item {item_id}"),
-            ))
-        }
-        "report_cast_progress" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
-            let req: mbl_service::PlaybackProgressRequest = serde_json::from_value(json!({
-                "positionMs": args.get("position_ms").and_then(Value::as_u64).unwrap_or(0),
-                "state": args.get("state").and_then(Value::as_str).unwrap_or("playing"),
-            }))
-            .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
-            services
-                .playback
-                .progress(&caller.actor, session_id, req)
-                .await
-                .map_err(map_service_error)?;
-            Ok(CallToolResult::structured(&json!({ "ok": true }), "Progress saved".to_owned()))
-        }
-        "stop_cast_stream" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
-            let req = PlaybackStopRequest {
-                position_ms: args.get("position_ms").and_then(Value::as_u64),
-            };
-            services
-                .playback
-                .stop(&caller.actor, session_id, req)
-                .await
-                .map_err(map_service_error)?;
-            Ok(CallToolResult::structured(&json!({ "ok": true }), "Stream stopped".to_owned()))
-        }
-        "stop_session" => {
-            caller.require(Scope::Admin).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
-            let message = args.get("message").and_then(Value::as_str);
-
-            let req = PlaybackStopRequest { position_ms: None };
-            services
-                .playback
-                .stop(&caller.actor, session_id, req)
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "sessionId": session_id, "message": message }),
-                format!("Stopped session '{session_id}'"),
-            ))
-        }
-        "join_watch_session" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
-            let bot_name = args
-                .get("bot_name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing bot_name"))?;
-
-            services
-                .companion
-                .join_session(&caller.actor, session_id, bot_name)
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "sessionId": session_id, "botName": bot_name }),
-                format!("Agent '{bot_name}' joined watch session '{session_id}'"),
-            ))
-        }
-        "send_companion_reaction" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
-            let bot_name = args
-                .get("bot_name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing bot_name"))?;
-            let timestamp_ms = args.get("timestamp_ms").and_then(Value::as_i64).unwrap_or(0);
-            let commentary = args
-                .get("commentary")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing commentary"))?;
-            let sentiment = args.get("sentiment").and_then(Value::as_str);
-            let reply_to = match args.get("reply_to") {
-                None | Some(Value::Null) => None,
-                Some(v) => Some(v.as_u64().ok_or_else(|| {
-                    JsonRpcError::invalid_params("reply_to must be a positive integer")
-                })?),
-            };
-
-            let reaction = services
-                .companion
-                .send_reaction(
-                    &caller.actor,
-                    session_id,
-                    bot_name,
-                    timestamp_ms,
-                    commentary,
-                    sentiment,
-                    reply_to,
-                )
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "reaction": reaction }),
-                format!("Reaction sent from '{bot_name}': {commentary}"),
-            ))
-        }
-        "sync_playback" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let player_id = args
-                .get("player_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing player_id"))?;
-            let action = args
-                .get("action")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing action"))?;
-            let rewind_ms = args.get("rewind_ms").and_then(Value::as_i64).unwrap_or(10_000);
-
-            let cmd = match action {
-                "pause" => PlayerCommand::Pause,
-                "resume" => PlayerCommand::Resume,
-                "rewind" => {
-                    let current_pos =
-                        services.players.get_player(player_id).map(|p| p.position_ms).unwrap_or(0);
-                    let target_pos = (current_pos - rewind_ms).max(0);
-                    PlayerCommand::Seek { position_ms: target_pos }
-                }
-                other => {
-                    return Err(JsonRpcError::invalid_params(format!(
-                        "unknown sync action: {other}"
-                    )));
-                }
-            };
-
-            services
-                .players
-                .send_command(&caller.actor, player_id, cmd)
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "playerId": player_id, "action": action }),
-                format!("Sync playback action '{action}' executed on player '{player_id}'"),
-            ))
-        }
-        "explain_scene" => {
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
-
-            let ctx = services
-                .companion
-                .live_context(&caller.actor, session_id)
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "liveContext": ctx }),
-                format!(
-                    "Context for session '{session_id}': title '{}' at {}s",
-                    ctx.title,
-                    ctx.position_ms / 1000
-                ),
-            ))
-        }
-        "get_companion_frame" => {
-            let session_id = match args.get("session_id").and_then(Value::as_str) {
-                Some(id) => id.to_owned(),
-                None => services
-                    .playback
-                    .latest_session_for(caller.actor.user_id)
-                    .ok_or_else(|| JsonRpcError::invalid_params("nothing is playing right now"))?,
-            };
-            let frame = services
-                .companion
-                .frame(&caller.actor, &session_id)
-                .await
-                .map_err(map_service_error)?;
-            let seconds = frame.position_ms / 1000;
-            Ok(CallToolResult {
-                content: vec![
-                    crate::server::ContentBlock::text(format!(
-                        "Screenshot of session '{session_id}' at {}:{:02}",
-                        seconds / 60,
-                        seconds % 60
-                    )),
-                    crate::server::ContentBlock::image(&frame.jpeg, "image/jpeg"),
-                ],
-                structured_content: Some(
-                    json!({ "sessionId": session_id, "positionMs": frame.position_ms }),
-                ),
-                is_error: false,
-            })
-        }
-        "read_companion_chat" => {
-            let after_id = match args.get("after_id") {
-                None | Some(Value::Null) => None,
-                Some(v) => Some(v.as_u64().ok_or_else(|| {
-                    JsonRpcError::invalid_params("after_id must be a non-negative integer")
-                })?),
-            };
-            if let Some(player_id) = args.get("player_id").and_then(Value::as_str) {
-                let comments = services
-                    .companion
-                    .player_comments(&caller.actor, &services.players, player_id, after_id)
-                    .map_err(map_service_error)?;
-                let n = comments.comments.len();
-                return Ok(CallToolResult::structured(
-                    &json!({ "playerComments": comments }),
-                    format!("{n} companion comment(s)"),
-                ));
-            }
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id or player_id"))?;
-            let feed = services
-                .companion
-                .reactions_since(&caller.actor, session_id, 0, after_id)
-                .map_err(map_service_error)?;
-            let viewer = feed.reactions.iter().filter(|r| r.from_viewer).count();
-            Ok(CallToolResult::structured(
-                &json!({ "feed": feed }),
-                format!(
-                    "{} entr(y/ies), {viewer} from the viewer; mode '{}'",
-                    feed.reactions.len(),
-                    serde_json::to_value(feed.mode)
-                        .ok()
-                        .and_then(|v| v.as_str().map(str::to_owned))
-                        .unwrap_or_default()
-                ),
-            ))
-        }
-        "wait_for_companion_events" => {
-            caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let session_id = args
-                .get("session_id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing session_id"))?;
-            let bot_name = args
-                .get("bot_name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing bot_name"))?;
-            let after_id = match args.get("after_id") {
-                None | Some(Value::Null) => None,
-                Some(v) => Some(v.as_u64().ok_or_else(|| {
-                    JsonRpcError::invalid_params("after_id must be a non-negative integer")
-                })?),
-            };
-            let timeout_ms = match args.get("timeout_ms") {
-                None | Some(Value::Null) => mbl_service::COMPANION_WAIT_MAX_MS,
-                Some(v) => v.as_u64().ok_or_else(|| {
-                    JsonRpcError::invalid_params("timeout_ms must be a non-negative integer")
-                })?,
-            };
-            let wake = services
-                .companion
-                .wait_for_events(&caller.actor, session_id, bot_name, after_id, timeout_ms)
-                .await
-                .map_err(map_service_error)?;
-            let summary = if wake.timed_out {
-                "Nothing new; call again to keep listening".to_owned()
-            } else {
-                format!(
-                    "{} viewer message(s){}",
-                    wake.viewer_messages.len(),
-                    match wake.comment_due {
-                        Some(mbl_service::CommentReason::Requested) =>
-                            "; the viewer asked for a comment",
-                        Some(mbl_service::CommentReason::Scheduled) => "; time for a comment",
-                        None => "",
-                    }
-                )
-            };
-            Ok(CallToolResult::structured(&json!({ "wake": wake }), summary))
-        }
+        "list_players" => list_players(caller, services),
+        "play_on_player" => play_on_player(args, caller, services),
+        "control_player" => control_player(args, caller, services),
+        "set_player_tracks" => set_player_tracks(args, caller, services),
+        "start_cast_stream" => start_cast_stream(args, caller, services).await,
+        "report_cast_progress" => report_cast_progress(args, caller, services).await,
+        "stop_cast_stream" => stop_cast_stream(args, caller, services).await,
+        "stop_session" => stop_session(args, caller, services).await,
+        "join_watch_session" => join_watch_session(args, caller, services),
+        "send_companion_reaction" => send_companion_reaction(args, caller, services),
+        "sync_playback" => sync_playback(args, caller, services),
+        "explain_scene" => explain_scene(args, caller, services).await,
+        "get_companion_frame" => get_companion_frame(args, caller, services).await,
+        "read_companion_chat" => read_companion_chat(args, caller, services),
+        "wait_for_companion_events" => wait_for_companion_events(args, caller, services).await,
         _ => Err(JsonRpcError::invalid_params(format!("unknown player tool: {tool_name}"))),
     }
+}
+
+fn list_players(caller: &Caller, services: &Services) -> Result<CallToolResult, JsonRpcError> {
+    let players = services.players.list_players(&caller.actor).map_err(map_service_error)?;
+    Ok(CallToolResult::structured(
+        &json!({ "players": players }),
+        format!("Found {} player(s)", players.len()),
+    ))
+}
+
+fn play_on_player(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let player_id = required_str(args, "player_id")?;
+    let item_id = required_i64(args, "item_id")?;
+    let start_ms = args.get("start_ms").and_then(Value::as_i64);
+
+    services
+        .players
+        .send_command(
+            &caller.actor,
+            player_id,
+            PlayerCommand::Play { item_id: ItemId(item_id), start_ms },
+        )
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "playerId": player_id, "itemId": item_id, "startMs": start_ms }),
+        format!("Triggered playback of item {item_id} on player '{player_id}'"),
+    ))
+}
+
+fn control_player(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let player_id = required_str(args, "player_id")?;
+    let action = required_str(args, "action")?;
+
+    let cmd = match action {
+        "pause" => PlayerCommand::Pause,
+        "resume" => PlayerCommand::Resume,
+        "stop" => {
+            let msg = args.get("message").and_then(Value::as_str).map(String::from);
+            PlayerCommand::Stop { message: msg }
+        }
+        "seek" => {
+            let pos = args
+                .get("position_ms")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| JsonRpcError::invalid_params("missing position_ms for seek"))?;
+            PlayerCommand::Seek { position_ms: pos }
+        }
+        "volume" => {
+            let vol = args
+                .get("volume")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| JsonRpcError::invalid_params("missing volume for volume"))?;
+            PlayerCommand::SetVolume { volume: vol as u32 }
+        }
+        other => {
+            return Err(JsonRpcError::invalid_params(format!("unknown control action: {other}")));
+        }
+    };
+
+    services.players.send_command(&caller.actor, player_id, cmd).map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "playerId": player_id, "action": action }),
+        format!("Sent command '{action}' to player '{player_id}'"),
+    ))
+}
+
+fn set_player_tracks(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let player_id = required_str(args, "player_id")?;
+    let audio_idx = args.get("audio_stream_index").and_then(Value::as_i64);
+    let sub_idx = args.get("subtitle_stream_index").and_then(Value::as_i64);
+
+    services
+        .players
+        .send_command(
+            &caller.actor,
+            player_id,
+            PlayerCommand::SetTracks {
+                audio_stream_index: audio_idx,
+                subtitle_stream_index: sub_idx,
+            },
+        )
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "playerId": player_id, "audioStreamIndex": audio_idx, "subtitleStreamIndex": sub_idx }),
+        format!(
+            "Updated audio ({audio_idx:?}) and subtitle ({sub_idx:?}) tracks on player '{player_id}'"
+        ),
+    ))
+}
+
+async fn start_cast_stream(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let item_id = required_i64(args, "item_id")?;
+    let index = |k: &str| args.get(k).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok());
+    let profile = args
+        .get("profile")
+        .and_then(Value::as_str)
+        .filter(|p| p.len() <= 64)
+        .unwrap_or("cast-safe-720");
+    let mut req: mbl_service::PlaybackRequest = serde_json::from_value(json!({
+        "itemId": item_id,
+        "profile": profile,
+    }))
+    .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
+    req.start_ms = args.get("start_ms").and_then(Value::as_u64);
+    req.audio_stream_index = index("audio_stream_index");
+    req.subtitle_stream_index = index("subtitle_stream_index");
+    // Linked servers reach each other on the LAN or tailnet.
+    req.network = Some(mbl_service::PlaybackNetwork::Lan);
+    let res = services.playback.start(&caller.actor, req).await.map_err(map_service_error)?;
+    let title = services
+        .items
+        .get(&caller.actor, ItemId(item_id))
+        .await
+        .ok()
+        .map(|i| crate::sanitize::untrusted_title(&i.title));
+    let subtitles: Vec<Value> = res
+        .subtitles
+        .iter()
+        .map(|s| {
+            json!({ "index": s.index, "url": s.url, "language": s.language,
+                "title": s.title, "isDefault": s.is_default, "format": s.format })
+        })
+        .collect();
+    Ok(CallToolResult::structured(
+        &json!({
+            "sessionId": res.session_id,
+            "url": res.url,
+            "contentType": res.content_type,
+            "startMs": res.start_ms,
+            "durationMs": res.duration_ms,
+            "title": title,
+            "subtitles": subtitles,
+            "burnedSubtitleStreamIndex": res.burned_subtitle_stream_index,
+        }),
+        format!("Started a cast stream of item {item_id}"),
+    ))
+}
+
+async fn report_cast_progress(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let session_id = required_str(args, "session_id")?;
+    let req: mbl_service::PlaybackProgressRequest = serde_json::from_value(json!({
+        "positionMs": args.get("position_ms").and_then(Value::as_u64).unwrap_or(0),
+        "state": args.get("state").and_then(Value::as_str).unwrap_or("playing"),
+    }))
+    .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
+    services.playback.progress(&caller.actor, session_id, req).await.map_err(map_service_error)?;
+    Ok(CallToolResult::structured(&json!({ "ok": true }), "Progress saved".to_owned()))
+}
+
+async fn stop_cast_stream(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let session_id = required_str(args, "session_id")?;
+    let req = PlaybackStopRequest { position_ms: args.get("position_ms").and_then(Value::as_u64) };
+    services.playback.stop(&caller.actor, session_id, req).await.map_err(map_service_error)?;
+    Ok(CallToolResult::structured(&json!({ "ok": true }), "Stream stopped".to_owned()))
+}
+
+async fn stop_session(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let session_id = required_str(args, "session_id")?;
+    let message = args.get("message").and_then(Value::as_str);
+
+    let req = PlaybackStopRequest { position_ms: None };
+    services.playback.stop(&caller.actor, session_id, req).await.map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "sessionId": session_id, "message": message }),
+        format!("Stopped session '{session_id}'"),
+    ))
+}
+
+fn join_watch_session(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let session_id = required_str(args, "session_id")?;
+    let bot_name = required_str(args, "bot_name")?;
+
+    services
+        .companion
+        .join_session(&caller.actor, session_id, bot_name)
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "sessionId": session_id, "botName": bot_name }),
+        format!("Agent '{bot_name}' joined watch session '{session_id}'"),
+    ))
+}
+
+fn send_companion_reaction(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let session_id = required_str(args, "session_id")?;
+    let bot_name = required_str(args, "bot_name")?;
+    let timestamp_ms = args.get("timestamp_ms").and_then(Value::as_i64).unwrap_or(0);
+    let commentary = required_str(args, "commentary")?;
+    let sentiment = args.get("sentiment").and_then(Value::as_str);
+    let reply_to =
+        match args.get("reply_to") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_u64().ok_or_else(|| {
+                JsonRpcError::invalid_params("reply_to must be a positive integer")
+            })?),
+        };
+
+    let reaction = services
+        .companion
+        .send_reaction(
+            &caller.actor,
+            session_id,
+            bot_name,
+            timestamp_ms,
+            commentary,
+            sentiment,
+            reply_to,
+        )
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "reaction": reaction }),
+        format!("Reaction sent from '{bot_name}': {commentary}"),
+    ))
+}
+
+fn sync_playback(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let player_id = required_str(args, "player_id")?;
+    let action = required_str(args, "action")?;
+    let rewind_ms = args.get("rewind_ms").and_then(Value::as_i64).unwrap_or(10_000);
+
+    let cmd = match action {
+        "pause" => PlayerCommand::Pause,
+        "resume" => PlayerCommand::Resume,
+        "rewind" => {
+            let current_pos =
+                services.players.get_player(player_id).map(|p| p.position_ms).unwrap_or(0);
+            let target_pos = (current_pos - rewind_ms).max(0);
+            PlayerCommand::Seek { position_ms: target_pos }
+        }
+        other => {
+            return Err(JsonRpcError::invalid_params(format!("unknown sync action: {other}")));
+        }
+    };
+
+    services.players.send_command(&caller.actor, player_id, cmd).map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "playerId": player_id, "action": action }),
+        format!("Sync playback action '{action}' executed on player '{player_id}'"),
+    ))
+}
+
+async fn explain_scene(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let session_id = required_str(args, "session_id")?;
+
+    let ctx = services
+        .companion
+        .live_context(&caller.actor, session_id)
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "liveContext": ctx }),
+        format!(
+            "Context for session '{session_id}': title '{}' at {}s",
+            ctx.title,
+            ctx.position_ms / 1000
+        ),
+    ))
+}
+
+async fn get_companion_frame(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let session_id = match args.get("session_id").and_then(Value::as_str) {
+        Some(id) => id.to_owned(),
+        None => services
+            .playback
+            .latest_session_for(caller.actor.user_id)
+            .ok_or_else(|| JsonRpcError::invalid_params("nothing is playing right now"))?,
+    };
+    let frame =
+        services.companion.frame(&caller.actor, &session_id).await.map_err(map_service_error)?;
+    let seconds = frame.position_ms / 1000;
+    Ok(CallToolResult {
+        content: vec![
+            crate::server::ContentBlock::text(format!(
+                "Screenshot of session '{session_id}' at {}:{:02}",
+                seconds / 60,
+                seconds % 60
+            )),
+            crate::server::ContentBlock::image(&frame.jpeg, "image/jpeg"),
+        ],
+        structured_content: Some(
+            json!({ "sessionId": session_id, "positionMs": frame.position_ms }),
+        ),
+        is_error: false,
+    })
+}
+
+fn read_companion_chat(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let after_id = match args.get("after_id") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_u64().ok_or_else(|| {
+            JsonRpcError::invalid_params("after_id must be a non-negative integer")
+        })?),
+    };
+    if let Some(player_id) = args.get("player_id").and_then(Value::as_str) {
+        let comments = services
+            .companion
+            .player_comments(&caller.actor, &services.players, player_id, after_id)
+            .map_err(map_service_error)?;
+        let n = comments.comments.len();
+        return Ok(CallToolResult::structured(
+            &json!({ "playerComments": comments }),
+            format!("{n} companion comment(s)"),
+        ));
+    }
+    let session_id = args
+        .get("session_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing session_id or player_id"))?;
+    let feed = services
+        .companion
+        .reactions_since(&caller.actor, session_id, 0, after_id)
+        .map_err(map_service_error)?;
+    let viewer = feed.reactions.iter().filter(|r| r.from_viewer).count();
+    Ok(CallToolResult::structured(
+        &json!({ "feed": feed }),
+        format!(
+            "{} entr(y/ies), {viewer} from the viewer; mode '{}'",
+            feed.reactions.len(),
+            serde_json::to_value(feed.mode)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default()
+        ),
+    ))
+}
+
+async fn wait_for_companion_events(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Playback).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let session_id = required_str(args, "session_id")?;
+    let bot_name = required_str(args, "bot_name")?;
+    let after_id = match args.get("after_id") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_u64().ok_or_else(|| {
+            JsonRpcError::invalid_params("after_id must be a non-negative integer")
+        })?),
+    };
+    let timeout_ms = match args.get("timeout_ms") {
+        None | Some(Value::Null) => mbl_service::COMPANION_WAIT_MAX_MS,
+        Some(v) => v.as_u64().ok_or_else(|| {
+            JsonRpcError::invalid_params("timeout_ms must be a non-negative integer")
+        })?,
+    };
+    let wake = services
+        .companion
+        .wait_for_events(&caller.actor, session_id, bot_name, after_id, timeout_ms)
+        .await
+        .map_err(map_service_error)?;
+    let summary = if wake.timed_out {
+        "Nothing new; call again to keep listening".to_owned()
+    } else {
+        format!(
+            "{} viewer message(s){}",
+            wake.viewer_messages.len(),
+            match wake.comment_due {
+                Some(mbl_service::CommentReason::Requested) => "; the viewer asked for a comment",
+                Some(mbl_service::CommentReason::Scheduled) => "; time for a comment",
+                None => "",
+            }
+        )
+    };
+    Ok(CallToolResult::structured(&json!({ "wake": wake }), summary))
 }

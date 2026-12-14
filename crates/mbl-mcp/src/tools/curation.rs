@@ -13,6 +13,7 @@ use crate::server::{
     CallToolResult, JsonRpcError, MutationOpts, RegisteredTool, ToolAnnotations, ToolDefinition,
     map_service_error,
 };
+use crate::tools::{required_i64, required_str};
 
 pub fn definitions() -> Vec<RegisteredTool> {
     vec![
@@ -276,280 +277,311 @@ pub async fn execute(
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match tool_name {
-        "list_collections" => {
-            let cols = services
-                .collections
-                .list_collections(&caller.actor)
-                .await
-                .map_err(map_service_error)?;
-            Ok(CallToolResult::structured(
-                &json!({ "collections": cols }),
-                format!("Found {} collection(s)", cols.len()),
-            ))
-        }
-        "create_collection" => {
-            caller.require(Scope::Library).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
-            let name = args
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
-            let overview = args.get("overview").and_then(Value::as_str).map(String::from);
-
-            if opts.dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({ "dryRun": true, "name": name, "overview": overview }),
-                    format!("[DRY RUN] Would create collection '{name}'"),
-                ));
-            }
-
-            let col = services
-                .collections
-                .create_collection(
-                    &caller.actor,
-                    CreateCollectionRequest {
-                        name: name.to_string(),
-                        overview,
-                        is_smart: Some(false),
-                        smart_filter: None,
-                    },
-                )
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "collection": col }),
-                format!("Created collection '{}' (ID {})", col.name, col.id.0),
-            ))
-        }
-        "add_to_collection" => {
-            caller.require(Scope::Library).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
-            let col_id = args
-                .get("collection_id")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing collection_id"))?;
-            let item_id = args
-                .get("item_id")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing item_id"))?;
-
-            if opts.dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({ "dryRun": true, "collectionId": col_id, "itemId": item_id }),
-                    format!("[DRY RUN] Would add item {item_id} to collection {col_id}"),
-                ));
-            }
-
-            services
-                .collections
-                .add_item(&caller.actor, CollectionId(col_id), ItemId(item_id))
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "collectionId": col_id, "itemId": item_id }),
-                format!("Added item {item_id} to collection {col_id}"),
-            ))
-        }
-        "create_smart_collection" => {
-            caller.require(Scope::Library).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
-            let name = args
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
-            let filter = args
-                .get("filter_config")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing filter_config"))?;
-            let overview = args.get("overview").and_then(Value::as_str).map(String::from);
-
-            if opts.dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({ "dryRun": true, "name": name, "smartFilter": filter }),
-                    format!(
-                        "[DRY RUN] Would create smart collection '{name}' with filter '{filter}'"
-                    ),
-                ));
-            }
-
-            let col = services
-                .collections
-                .create_collection(
-                    &caller.actor,
-                    CreateCollectionRequest {
-                        name: name.to_string(),
-                        overview,
-                        is_smart: Some(true),
-                        smart_filter: Some(filter.to_string()),
-                    },
-                )
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "collection": col }),
-                format!("Created smart collection '{}' (ID {})", col.name, col.id.0),
-            ))
-        }
-        "list_playlists" => {
-            let pls = services
-                .playlists
-                .list_playlists(&caller.actor)
-                .await
-                .map_err(map_service_error)?;
-            Ok(CallToolResult::structured(
-                &json!({ "playlists": pls }),
-                format!("Found {} playlist(s)", pls.len()),
-            ))
-        }
-        "create_playlist" => {
-            let name = args
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
-            let is_public = args.get("is_public").and_then(Value::as_bool);
-
-            let pl = services
-                .playlists
-                .create_playlist(
-                    &caller.actor,
-                    CreatePlaylistRequest {
-                        name: name.to_string(),
-                        is_public,
-                        is_smart: Some(false),
-                        smart_filter: None,
-                    },
-                )
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "playlist": pl }),
-                format!("Created playlist '{}' (ID {})", pl.name, pl.id.0),
-            ))
-        }
-        "add_to_playlist" => {
-            let pl_id = args
-                .get("playlist_id")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing playlist_id"))?;
-            let item_id = args
-                .get("item_id")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing item_id"))?;
-
-            services
-                .playlists
-                .add_item(&caller.actor, PlaylistId(pl_id), ItemId(item_id))
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "playlistId": pl_id, "itemId": item_id }),
-                format!("Added item {item_id} to playlist {pl_id}"),
-            ))
-        }
-        "list_webhooks" => {
-            caller.require(Scope::Admin).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let hooks =
-                services.webhooks.list_webhooks(&caller.actor).await.map_err(map_service_error)?;
-            Ok(CallToolResult::structured(
-                &json!({ "webhooks": hooks }),
-                format!("Found {} webhook(s)", hooks.len()),
-            ))
-        }
-        "create_webhook" => {
-            caller.require(Scope::Admin).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
-            let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
-            let name = args
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
-            let url = args
-                .get("url")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: url"))?;
-            let events_vals = args.get("events").and_then(Value::as_array).ok_or_else(|| {
-                JsonRpcError::invalid_params("missing required parameter: events")
-            })?;
-            let events: Vec<String> =
-                events_vals.iter().filter_map(Value::as_str).map(String::from).collect();
-            let secret = args.get("secret").and_then(Value::as_str).map(String::from);
-
-            if opts.dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({ "dryRun": true, "name": name, "url": url, "events": events }),
-                    format!("[DRY RUN] Would create webhook '{name}' targeting '{url}'"),
-                ));
-            }
-
-            let hook = services
-                .webhooks
-                .create_webhook(
-                    &caller.actor,
-                    CreateWebhookRequest {
-                        name: name.to_string(),
-                        url: url.to_string(),
-                        events,
-                        secret,
-                    },
-                )
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "webhook": hook }),
-                format!("Created webhook '{}' (ID {})", hook.name, hook.id.0),
-            ))
-        }
-        "create_media_request" => {
-            let kind = args
-                .get("kind")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: kind"))?;
-            let tmdb_id = args.get("tmdb_id").and_then(Value::as_i64).unwrap_or_default();
-            let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned);
-            let title = args
-                .get("title")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: title"))?;
-            let year = args.get("year").and_then(Value::as_i64).map(|y| y as i32);
-
-            let req_row = services
-                .requests
-                .create_request(
-                    &caller.actor,
-                    CreateMediaRequest {
-                        kind: kind.to_string(),
-                        tmdb_id,
-                        title: title.to_string(),
-                        year,
-                        musicbrainz_id: text("musicbrainz_id"),
-                        artist: text("artist"),
-                    },
-                )
-                .await
-                .map_err(map_service_error)?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "request": req_row }),
-                format!("Created media request for '{}' (ID {})", req_row.title, req_row.id.0),
-            ))
-        }
-        "list_media_requests" => {
-            let status = args.get("status").and_then(Value::as_str);
-            let reqs = services
-                .requests
-                .list_requests(&caller.actor, status)
-                .await
-                .map_err(map_service_error)?;
-            Ok(CallToolResult::structured(
-                &json!({ "requests": reqs }),
-                format!("Found {} media request(s)", reqs.len()),
-            ))
-        }
+        "list_collections" => list_collections(caller, services).await,
+        "create_collection" => create_collection(args, caller, services).await,
+        "add_to_collection" => add_to_collection(args, caller, services).await,
+        "create_smart_collection" => create_smart_collection(args, caller, services).await,
+        "list_playlists" => list_playlists(caller, services).await,
+        "create_playlist" => create_playlist(args, caller, services).await,
+        "add_to_playlist" => add_to_playlist(args, caller, services).await,
+        "list_webhooks" => list_webhooks(caller, services).await,
+        "create_webhook" => create_webhook(args, caller, services).await,
+        "create_media_request" => create_media_request(args, caller, services).await,
+        "list_media_requests" => list_media_requests(args, caller, services).await,
         _ => Err(JsonRpcError::invalid_params(format!("unknown curation tool: {tool_name}"))),
     }
+}
+
+async fn list_collections(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let cols =
+        services.collections.list_collections(&caller.actor).await.map_err(map_service_error)?;
+    Ok(CallToolResult::structured(
+        &json!({ "collections": cols }),
+        format!("Found {} collection(s)", cols.len()),
+    ))
+}
+
+async fn create_collection(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Library).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
+    let name = args
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
+    let overview = args.get("overview").and_then(Value::as_str).map(String::from);
+
+    if opts.dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({ "dryRun": true, "name": name, "overview": overview }),
+            format!("[DRY RUN] Would create collection '{name}'"),
+        ));
+    }
+
+    let col = services
+        .collections
+        .create_collection(
+            &caller.actor,
+            CreateCollectionRequest {
+                name: name.to_string(),
+                overview,
+                is_smart: Some(false),
+                smart_filter: None,
+            },
+        )
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "collection": col }),
+        format!("Created collection '{}' (ID {})", col.name, col.id.0),
+    ))
+}
+
+async fn add_to_collection(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Library).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
+    let col_id = required_i64(args, "collection_id")?;
+    let item_id = required_i64(args, "item_id")?;
+
+    if opts.dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({ "dryRun": true, "collectionId": col_id, "itemId": item_id }),
+            format!("[DRY RUN] Would add item {item_id} to collection {col_id}"),
+        ));
+    }
+
+    services
+        .collections
+        .add_item(&caller.actor, CollectionId(col_id), ItemId(item_id))
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "collectionId": col_id, "itemId": item_id }),
+        format!("Added item {item_id} to collection {col_id}"),
+    ))
+}
+
+async fn create_smart_collection(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Library).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
+    let name = args
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
+    let filter = required_str(args, "filter_config")?;
+    let overview = args.get("overview").and_then(Value::as_str).map(String::from);
+
+    if opts.dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({ "dryRun": true, "name": name, "smartFilter": filter }),
+            format!("[DRY RUN] Would create smart collection '{name}' with filter '{filter}'"),
+        ));
+    }
+
+    let col = services
+        .collections
+        .create_collection(
+            &caller.actor,
+            CreateCollectionRequest {
+                name: name.to_string(),
+                overview,
+                is_smart: Some(true),
+                smart_filter: Some(filter.to_string()),
+            },
+        )
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "collection": col }),
+        format!("Created smart collection '{}' (ID {})", col.name, col.id.0),
+    ))
+}
+
+async fn list_playlists(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let pls = services.playlists.list_playlists(&caller.actor).await.map_err(map_service_error)?;
+    Ok(CallToolResult::structured(
+        &json!({ "playlists": pls }),
+        format!("Found {} playlist(s)", pls.len()),
+    ))
+}
+
+async fn create_playlist(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let name = args
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
+    let is_public = args.get("is_public").and_then(Value::as_bool);
+
+    let pl = services
+        .playlists
+        .create_playlist(
+            &caller.actor,
+            CreatePlaylistRequest {
+                name: name.to_string(),
+                is_public,
+                is_smart: Some(false),
+                smart_filter: None,
+            },
+        )
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "playlist": pl }),
+        format!("Created playlist '{}' (ID {})", pl.name, pl.id.0),
+    ))
+}
+
+async fn add_to_playlist(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let pl_id = required_i64(args, "playlist_id")?;
+    let item_id = required_i64(args, "item_id")?;
+
+    services
+        .playlists
+        .add_item(&caller.actor, PlaylistId(pl_id), ItemId(item_id))
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "playlistId": pl_id, "itemId": item_id }),
+        format!("Added item {item_id} to playlist {pl_id}"),
+    ))
+}
+
+async fn list_webhooks(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let hooks = services.webhooks.list_webhooks(&caller.actor).await.map_err(map_service_error)?;
+    Ok(CallToolResult::structured(
+        &json!({ "webhooks": hooks }),
+        format!("Found {} webhook(s)", hooks.len()),
+    ))
+}
+
+async fn create_webhook(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(|e| JsonRpcError::forbidden(e.to_string()))?;
+    let opts: MutationOpts = serde_json::from_value(args.clone()).unwrap_or_default();
+    let name = args
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: name"))?;
+    let url = args
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: url"))?;
+    let events_vals = args
+        .get("events")
+        .and_then(Value::as_array)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: events"))?;
+    let events: Vec<String> =
+        events_vals.iter().filter_map(Value::as_str).map(String::from).collect();
+    let secret = args.get("secret").and_then(Value::as_str).map(String::from);
+
+    if opts.dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({ "dryRun": true, "name": name, "url": url, "events": events }),
+            format!("[DRY RUN] Would create webhook '{name}' targeting '{url}'"),
+        ));
+    }
+
+    let hook = services
+        .webhooks
+        .create_webhook(
+            &caller.actor,
+            CreateWebhookRequest { name: name.to_string(), url: url.to_string(), events, secret },
+        )
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "webhook": hook }),
+        format!("Created webhook '{}' (ID {})", hook.name, hook.id.0),
+    ))
+}
+
+async fn create_media_request(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let kind = args
+        .get("kind")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: kind"))?;
+    let tmdb_id = args.get("tmdb_id").and_then(Value::as_i64).unwrap_or_default();
+    let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned);
+    let title = args
+        .get("title")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required parameter: title"))?;
+    let year = args.get("year").and_then(Value::as_i64).map(|y| y as i32);
+
+    let req_row = services
+        .requests
+        .create_request(
+            &caller.actor,
+            CreateMediaRequest {
+                kind: kind.to_string(),
+                tmdb_id,
+                title: title.to_string(),
+                year,
+                musicbrainz_id: text("musicbrainz_id"),
+                artist: text("artist"),
+            },
+        )
+        .await
+        .map_err(map_service_error)?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "request": req_row }),
+        format!("Created media request for '{}' (ID {})", req_row.title, req_row.id.0),
+    ))
+}
+
+async fn list_media_requests(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let status = args.get("status").and_then(Value::as_str);
+    let reqs =
+        services.requests.list_requests(&caller.actor, status).await.map_err(map_service_error)?;
+    Ok(CallToolResult::structured(
+        &json!({ "requests": reqs }),
+        format!("Found {} media request(s)", reqs.len()),
+    ))
 }

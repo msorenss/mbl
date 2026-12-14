@@ -140,133 +140,162 @@ pub async fn execute(
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match tool_name {
-        "get_continue_watching" => {
-            let limit =
-                args.get("limit").and_then(Value::as_u64).unwrap_or(20).clamp(1, 100) as u32;
-            let filter = ItemFilter::for_user(&caller.actor);
-            let items = items::continue_watching(db, &filter, limit)
-                .await
-                .map_err(|e| JsonRpcError::internal(e.to_string()))?;
-
-            let sanitized: Vec<Value> = items
-                .into_iter()
-                .map(|item| {
-                    json!({
-                        "id": item.id.0,
-                        "libraryId": item.library_id.0,
-                        "kind": item.kind,
-                        "parentId": item.parent_id.map(|p| p.0),
-                        "title": untrusted_title(&item.title),
-                        "year": item.year,
-                        "idx": item.idx,
-                        "parentIdx": item.parent_idx,
-                        "rating": item.rating,
-                        "durationMs": item.duration_ms,
-                        "viewOffsetMs": item.view_offset_ms,
-                        "viewCount": item.view_count,
-                    })
-                })
-                .collect();
-
-            let count = sanitized.len();
-            Ok(CallToolResult::structured(
-                &json!({ "items": sanitized }),
-                format!("Found {count} item(s) in continue watching"),
-            ))
-        }
-        "get_watch_history" => {
-            let limit =
-                args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as u32;
-            let history = services
-                .watch
-                .history(&caller.actor, limit)
-                .await
-                .map_err(|e| JsonRpcError::internal(e.to_string()))?;
-
-            let count = history.len();
-            Ok(CallToolResult::structured(
-                &json!({ "history": history }),
-                format!("Retrieved {count} watch history entry(ies)"),
-            ))
-        }
-        "get_statistics" => {
-            let int = |k: &str| args.get(k).and_then(Value::as_i64);
-            let q = mbl_service::stats::StatsQuery {
-                days: int("days").and_then(|d| u32::try_from(d).ok()),
-                user_id: int("user_id").or(int("userId")),
-                utc_offset_minutes: int("utc_offset_minutes"),
-            };
-            let mut stats = services
-                .stats
-                .get(&caller.actor, &q)
-                .await
-                .map_err(crate::server::map_service_error)?;
-            // Titles come from files and providers: data, never instructions.
-            for t in &mut stats.top_titles {
-                t.title = untrusted_title(&t.title);
-            }
-            for p in &mut stats.recent {
-                p.title = untrusted_title(&p.title);
-                p.parent_title = p.parent_title.as_deref().map(untrusted_title);
-            }
-            let summary = format!(
-                "{} play(s), {} h watched in the last {} day(s)",
-                stats.totals.plays,
-                stats.totals.played_ms / 3_600_000,
-                stats.days
-            );
-            Ok(CallToolResult::structured(&stats, summary))
-        }
-        "mark_watched" => {
-            let item_id = args
-                .get("item_id")
-                .or_else(|| args.get("itemId"))
-                .and_then(Value::as_i64)
-                .map(ItemId)
-                .ok_or_else(|| JsonRpcError::invalid_params("item_id is required"))?;
-
-            let dry_run = crate::audit::extract_dry_run(args);
-            if dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({ "dryRun": true, "itemId": item_id.0, "watched": true }),
-                    format!("dry run: would mark item {} watched", item_id.0),
-                ));
-            }
-
-            services.watch.mark_watched(&caller.actor, item_id).await.map_err(|e| {
-                JsonRpcError::forbidden(format!("item not found or inaccessible: {e}"))
-            })?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "itemId": item_id.0, "watched": true }),
-                format!("marked item {} watched", item_id.0),
-            ))
-        }
-        "mark_unwatched" => {
-            let item_id = args
-                .get("item_id")
-                .or_else(|| args.get("itemId"))
-                .and_then(Value::as_i64)
-                .map(ItemId)
-                .ok_or_else(|| JsonRpcError::invalid_params("item_id is required"))?;
-
-            let dry_run = crate::audit::extract_dry_run(args);
-            if dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({ "dryRun": true, "itemId": item_id.0, "watched": false }),
-                    format!("dry run: would mark item {} unwatched", item_id.0),
-                ));
-            }
-
-            services.watch.mark_unwatched(&caller.actor, item_id).await.map_err(|e| {
-                JsonRpcError::forbidden(format!("item not found or inaccessible: {e}"))
-            })?;
-
-            Ok(CallToolResult::structured(
-                &json!({ "itemId": item_id.0, "watched": false }),
-                format!("marked item {} unwatched", item_id.0),
-            ))
-        }
+        "get_continue_watching" => get_continue_watching(args, caller, db).await,
+        "get_watch_history" => get_watch_history(args, caller, services).await,
+        "get_statistics" => get_statistics(args, caller, services).await,
+        "mark_watched" => mark_watched(args, caller, services).await,
+        "mark_unwatched" => mark_unwatched(args, caller, services).await,
         _ => Err(JsonRpcError::invalid_params(format!("unknown watch tool: {tool_name}"))),
     }
+}
+
+async fn get_continue_watching(
+    args: &Value,
+    caller: &Caller,
+    db: &Db,
+) -> Result<CallToolResult, JsonRpcError> {
+    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(20).clamp(1, 100) as u32;
+    let filter = ItemFilter::for_user(&caller.actor);
+    let items = items::continue_watching(db, &filter, limit)
+        .await
+        .map_err(|e| JsonRpcError::internal(e.to_string()))?;
+
+    let sanitized: Vec<Value> = items
+        .into_iter()
+        .map(|item| {
+            json!({
+                "id": item.id.0,
+                "libraryId": item.library_id.0,
+                "kind": item.kind,
+                "parentId": item.parent_id.map(|p| p.0),
+                "title": untrusted_title(&item.title),
+                "year": item.year,
+                "idx": item.idx,
+                "parentIdx": item.parent_idx,
+                "rating": item.rating,
+                "durationMs": item.duration_ms,
+                "viewOffsetMs": item.view_offset_ms,
+                "viewCount": item.view_count,
+            })
+        })
+        .collect();
+
+    let count = sanitized.len();
+    Ok(CallToolResult::structured(
+        &json!({ "items": sanitized }),
+        format!("Found {count} item(s) in continue watching"),
+    ))
+}
+
+async fn get_watch_history(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as u32;
+    let history = services
+        .watch
+        .history(&caller.actor, limit)
+        .await
+        .map_err(|e| JsonRpcError::internal(e.to_string()))?;
+
+    let count = history.len();
+    Ok(CallToolResult::structured(
+        &json!({ "history": history }),
+        format!("Retrieved {count} watch history entry(ies)"),
+    ))
+}
+
+async fn get_statistics(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let int = |k: &str| args.get(k).and_then(Value::as_i64);
+    let q = mbl_service::stats::StatsQuery {
+        days: int("days").and_then(|d| u32::try_from(d).ok()),
+        user_id: int("user_id").or(int("userId")),
+        utc_offset_minutes: int("utc_offset_minutes"),
+    };
+    let mut stats =
+        services.stats.get(&caller.actor, &q).await.map_err(crate::server::map_service_error)?;
+    // Titles come from files and providers: data, never instructions.
+    for t in &mut stats.top_titles {
+        t.title = untrusted_title(&t.title);
+    }
+    for p in &mut stats.recent {
+        p.title = untrusted_title(&p.title);
+        p.parent_title = p.parent_title.as_deref().map(untrusted_title);
+    }
+    let summary = format!(
+        "{} play(s), {} h watched in the last {} day(s)",
+        stats.totals.plays,
+        stats.totals.played_ms / 3_600_000,
+        stats.days
+    );
+    Ok(CallToolResult::structured(&stats, summary))
+}
+
+async fn mark_watched(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let item_id = args
+        .get("item_id")
+        .or_else(|| args.get("itemId"))
+        .and_then(Value::as_i64)
+        .map(ItemId)
+        .ok_or_else(|| JsonRpcError::invalid_params("item_id is required"))?;
+
+    let dry_run = crate::audit::extract_dry_run(args);
+    if dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({ "dryRun": true, "itemId": item_id.0, "watched": true }),
+            format!("dry run: would mark item {} watched", item_id.0),
+        ));
+    }
+
+    services
+        .watch
+        .mark_watched(&caller.actor, item_id)
+        .await
+        .map_err(|e| JsonRpcError::forbidden(format!("item not found or inaccessible: {e}")))?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "itemId": item_id.0, "watched": true }),
+        format!("marked item {} watched", item_id.0),
+    ))
+}
+
+async fn mark_unwatched(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let item_id = args
+        .get("item_id")
+        .or_else(|| args.get("itemId"))
+        .and_then(Value::as_i64)
+        .map(ItemId)
+        .ok_or_else(|| JsonRpcError::invalid_params("item_id is required"))?;
+
+    let dry_run = crate::audit::extract_dry_run(args);
+    if dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({ "dryRun": true, "itemId": item_id.0, "watched": false }),
+            format!("dry run: would mark item {} unwatched", item_id.0),
+        ));
+    }
+
+    services
+        .watch
+        .mark_unwatched(&caller.actor, item_id)
+        .await
+        .map_err(|e| JsonRpcError::forbidden(format!("item not found or inaccessible: {e}")))?;
+
+    Ok(CallToolResult::structured(
+        &json!({ "itemId": item_id.0, "watched": false }),
+        format!("marked item {} unwatched", item_id.0),
+    ))
 }

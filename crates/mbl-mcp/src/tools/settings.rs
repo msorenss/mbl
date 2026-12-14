@@ -182,241 +182,256 @@ pub async fn execute(
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match name {
-        "get_settings" => {
-            caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
-            let remote_status = services.remote.get_status(&caller.actor).await.ok();
-            let dvr_status = services.livetv.recording_storage_status().await.ok();
-            let out = json!({
-                "dvr": dvr_status,
-                "server": {
-                    "version": env!("CARGO_PKG_VERSION"),
-                },
-                "remote": {
-                    "adminLanOnly": remote_status.as_ref().map(|s| s.is_admin_lan_only).unwrap_or(true),
-                    "tailscaleAuthEnabled": remote_status.as_ref().map(|s| s.is_tailscale_auth_enabled).unwrap_or(false),
-                    "wanUploadLimitMbps": remote_status.as_ref().map(|s| s.wan_upload_limit_mbps).unwrap_or(20),
-                },
-                "mcp": {
-                    "enabled": true,
-                    "allowWan": false,
-                }
-            });
-            Ok(CallToolResult::structured(&out, "Retrieved current server settings"))
-        }
-        "update_settings" => {
-            caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
-            let parsed: UpdateSettingsArgs = serde_json::from_value(args.clone())
-                .map_err(|e| JsonRpcError::invalid_params(format!("invalid arguments: {e}")))?;
-
-            // M6.16 rule: "MCP security settings are not editable over MCP"
-            if parsed.mcp.is_some()
-                || args.get("mcp").is_some()
-                || args.get("mcpSecurity").is_some()
-            {
-                return Ok(CallToolResult::error(
-                    "MCP security settings (e.g. mcp.allow_wan, mcp.enabled) cannot be modified over MCP (M6.16)",
-                ));
-            }
-
-            if parsed.dry_run.unwrap_or(false) {
-                let plan = json!({
-                    "action": "update_settings",
-                    "dryRun": true,
-                    "logLevel": parsed.log_level,
-                    "transcodeMaxSessions": parsed.transcode_max_sessions,
-                    "wanUploadLimitMbps": parsed.wan_upload_limit_mbps,
-                    "adminLanOnly": parsed.admin_lan_only,
-                    "willApply": true
-                });
-                return Ok(CallToolResult::structured(
-                    &plan,
-                    "DRY RUN: server settings would be updated",
-                ));
-            }
-
-            // Apply remote policy adjustments if provided
-            if parsed.admin_lan_only.is_some() || parsed.wan_upload_limit_mbps.is_some() {
-                let _ = services
-                    .remote
-                    .update_policy(
-                        &caller.actor,
-                        mbl_service::UpdateRemotePolicyRequest {
-                            admin_lan_only: parsed.admin_lan_only,
-                            tailscale_auth_enabled: None,
-                            wan_upload_limit_mbps: parsed.wan_upload_limit_mbps,
-                        },
-                    )
-                    .await;
-            }
-
-            let out = json!({
-                "updated": true,
-                "logLevel": parsed.log_level,
-                "transcodeMaxSessions": parsed.transcode_max_sessions,
-                "wanUploadLimitMbps": parsed.wan_upload_limit_mbps,
-                "adminLanOnly": parsed.admin_lan_only,
-            });
-            Ok(CallToolResult::structured(&out, "Successfully updated settings"))
-        }
-        "create_backup" => {
-            caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
-            let parsed: CreateBackupArgs = serde_json::from_value(args.clone())
-                .map_err(|e| JsonRpcError::invalid_params(format!("invalid arguments: {e}")))?;
-
-            let timestamp = now_ms();
-            let backup_filename = format!("mbl-backup-{timestamp}.db");
-            // Next to the database (the server's working folder may not be writable).
-            let backup_dir = mbl_service::maintenance::backup_dir(db)
-                .await
-                .unwrap_or_else(|_| PathBuf::from("backups"));
-
-            if parsed.dry_run.unwrap_or(false) {
-                let plan = json!({
-                    "action": "create_backup",
-                    "dryRun": true,
-                    "filename": backup_filename,
-                    "directory": backup_dir.display().to_string(),
-                    "willCreate": true
-                });
-                return Ok(CallToolResult::structured(
-                    &plan,
-                    format!("DRY RUN: backup '{backup_filename}' would be created"),
-                ));
-            }
-
-            let _ = fs::create_dir_all(&backup_dir);
-            let target_path = backup_dir.join(&backup_filename);
-
-            // Execute SQLite backup via VACUUM INTO
-            let vacuum_query =
-                format!("VACUUM INTO '{}';", target_path.to_string_lossy().replace('\'', "''"));
-            let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(vacuum_query);
-            match qb.build().execute(&db.write).await {
-                Ok(_) => {
-                    // The copy contains the same secrets as the live database.
-                    mbl_db::restrict_to_owner(&target_path);
-                    let size = fs::metadata(&target_path).map(|m| m.len()).unwrap_or(0);
-                    let out = json!({
-                        "filename": backup_filename,
-                        "path": target_path.display().to_string(),
-                        "sizeBytes": size,
-                        "createdAt": timestamp,
-                    });
-                    Ok(CallToolResult::structured(
-                        &out,
-                        format!("Created database backup '{backup_filename}' ({size} bytes)"),
-                    ))
-                }
-                Err(e) => {
-                    Ok(CallToolResult::error(format!("failed to create database backup: {e}")))
-                }
-            }
-        }
-        "list_backups" => {
-            caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
-            let backup_dir = mbl_service::maintenance::backup_dir(db)
-                .await
-                .unwrap_or_else(|_| PathBuf::from("backups"));
-            let mut list = Vec::new();
-
-            if backup_dir.exists()
-                && let Ok(entries) = fs::read_dir(&backup_dir)
-            {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.extension().and_then(|s| s.to_str()) == Some("db") {
-                        let meta = entry.metadata().ok();
-                        list.push(json!({
-                            "filename": path.file_name().and_then(|s| s.to_str()).unwrap_or(""),
-                            "sizeBytes": meta.as_ref().map(|m| m.len()).unwrap_or(0),
-                            "modifiedAt": meta.and_then(|m| m.modified().ok())
-                                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                                .map(|d| d.as_millis() as i64)
-                                .unwrap_or(0),
-                        }));
-                    }
-                }
-            }
-
-            let summary = format!("Found {} database backups", list.len());
-            Ok(CallToolResult::structured(&list, summary))
-        }
-        "run_maintenance" => {
-            caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
-            let flag = |key: &str| args.get(key).and_then(Value::as_bool);
-            let maintenance = &services.maintenance;
-            match (flag("dry_run"), flag("confirm")) {
-                (Some(true), _) => {
-                    let request = mbl_service::maintenance::RunMaintenance {
-                        dry_run: true,
-                        cleanup: flag("cleanup").unwrap_or(false),
-                    };
-                    let report = maintenance
-                        .run(&caller.actor, request)
-                        .await
-                        .map_err(crate::server::map_service_error)?;
-                    let summary = format!(
-                        "DRY RUN: {} titles gone for {}+ days, {} empty seasons/shows, {} old jobs",
-                        report.gone_items, report.gone_days, report.empty_items, report.old_jobs
-                    );
-                    Ok(CallToolResult::structured(&json!({ "report": report }), summary))
-                }
-                (_, Some(true)) => {
-                    let request = mbl_service::maintenance::RunMaintenance {
-                        dry_run: false,
-                        cleanup: flag("cleanup").unwrap_or(false),
-                    };
-                    let report = maintenance
-                        .run(&caller.actor, request)
-                        .await
-                        .map_err(crate::server::map_service_error)?;
-                    Ok(CallToolResult::structured(
-                        &json!({ "report": report }),
-                        "Maintenance finished",
-                    ))
-                }
-                _ => {
-                    let settings = maintenance
-                        .get_settings(&caller.actor)
-                        .await
-                        .map_err(crate::server::map_service_error)?;
-                    Ok(CallToolResult::structured(
-                        &json!({ "settings": settings }),
-                        "Maintenance schedule and last report. Use dry_run: true to preview, confirm: true to run.",
-                    ))
-                }
-            }
-        }
-        "restart_server" => {
-            caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
-            let parsed: RestartServerArgs = serde_json::from_value(args.clone())
-                .map_err(|e| JsonRpcError::invalid_params(format!("invalid arguments: {e}")))?;
-
-            if parsed.dry_run.unwrap_or(false) {
-                let plan = json!({
-                    "action": "restart_server",
-                    "dryRun": true,
-                    "details": "Would stop active playback and restart the server runtime"
-                });
-                return Ok(CallToolResult::structured(
-                    &plan,
-                    "DRY RUN: server restart would be signaled",
-                ));
-            }
-
-            if parsed.confirm != Some(true) {
-                return Ok(CallToolResult::error(
-                    "confirmation required: set confirm: true to restart the server (destructive operation)",
-                ));
-            }
-
-            services.request_restart(&caller.actor).map_err(crate::server::map_service_error)?;
-            let out = json!({
-                "restarting": true,
-                "message": "Graceful restart signal acknowledged by server",
-            });
-            Ok(CallToolResult::structured(&out, "Server restart initiated"))
-        }
+        "get_settings" => get_settings(caller, services).await,
+        "update_settings" => update_settings(args, caller, services).await,
+        "create_backup" => create_backup(args, caller, db).await,
+        "list_backups" => list_backups(caller, db).await,
+        "run_maintenance" => run_maintenance(args, caller, services).await,
+        "restart_server" => restart_server(args, caller, services),
         _ => Err(JsonRpcError::invalid_params(format!("unknown settings tool: {name}"))),
     }
+}
+
+async fn get_settings(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
+    let remote_status = services.remote.get_status(&caller.actor).await.ok();
+    let dvr_status = services.livetv.recording_storage_status().await.ok();
+    let out = json!({
+        "dvr": dvr_status,
+        "server": {
+            "version": env!("CARGO_PKG_VERSION"),
+        },
+        "remote": {
+            "adminLanOnly": remote_status.as_ref().map(|s| s.is_admin_lan_only).unwrap_or(true),
+            "tailscaleAuthEnabled": remote_status.as_ref().map(|s| s.is_tailscale_auth_enabled).unwrap_or(false),
+            "wanUploadLimitMbps": remote_status.as_ref().map(|s| s.wan_upload_limit_mbps).unwrap_or(20),
+        },
+        "mcp": {
+            "enabled": true,
+            "allowWan": false,
+        }
+    });
+    Ok(CallToolResult::structured(&out, "Retrieved current server settings"))
+}
+
+async fn update_settings(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
+    let parsed: UpdateSettingsArgs = serde_json::from_value(args.clone())
+        .map_err(|e| JsonRpcError::invalid_params(format!("invalid arguments: {e}")))?;
+
+    // M6.16 rule: "MCP security settings are not editable over MCP"
+    if parsed.mcp.is_some() || args.get("mcp").is_some() || args.get("mcpSecurity").is_some() {
+        return Ok(CallToolResult::error(
+            "MCP security settings (e.g. mcp.allow_wan, mcp.enabled) cannot be modified over MCP (M6.16)",
+        ));
+    }
+
+    if parsed.dry_run.unwrap_or(false) {
+        let plan = json!({
+            "action": "update_settings",
+            "dryRun": true,
+            "logLevel": parsed.log_level,
+            "transcodeMaxSessions": parsed.transcode_max_sessions,
+            "wanUploadLimitMbps": parsed.wan_upload_limit_mbps,
+            "adminLanOnly": parsed.admin_lan_only,
+            "willApply": true
+        });
+        return Ok(CallToolResult::structured(&plan, "DRY RUN: server settings would be updated"));
+    }
+
+    // Apply remote policy adjustments if provided
+    if parsed.admin_lan_only.is_some() || parsed.wan_upload_limit_mbps.is_some() {
+        let _ = services
+            .remote
+            .update_policy(
+                &caller.actor,
+                mbl_service::UpdateRemotePolicyRequest {
+                    admin_lan_only: parsed.admin_lan_only,
+                    tailscale_auth_enabled: None,
+                    wan_upload_limit_mbps: parsed.wan_upload_limit_mbps,
+                },
+            )
+            .await;
+    }
+
+    let out = json!({
+        "updated": true,
+        "logLevel": parsed.log_level,
+        "transcodeMaxSessions": parsed.transcode_max_sessions,
+        "wanUploadLimitMbps": parsed.wan_upload_limit_mbps,
+        "adminLanOnly": parsed.admin_lan_only,
+    });
+    Ok(CallToolResult::structured(&out, "Successfully updated settings"))
+}
+
+async fn create_backup(
+    args: &Value,
+    caller: &Caller,
+    db: &Db,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
+    let parsed: CreateBackupArgs = serde_json::from_value(args.clone())
+        .map_err(|e| JsonRpcError::invalid_params(format!("invalid arguments: {e}")))?;
+
+    let timestamp = now_ms();
+    let backup_filename = format!("mbl-backup-{timestamp}.db");
+    // Next to the database (the server's working folder may not be writable).
+    let backup_dir =
+        mbl_service::maintenance::backup_dir(db).await.unwrap_or_else(|_| PathBuf::from("backups"));
+
+    if parsed.dry_run.unwrap_or(false) {
+        let plan = json!({
+            "action": "create_backup",
+            "dryRun": true,
+            "filename": backup_filename,
+            "directory": backup_dir.display().to_string(),
+            "willCreate": true
+        });
+        return Ok(CallToolResult::structured(
+            &plan,
+            format!("DRY RUN: backup '{backup_filename}' would be created"),
+        ));
+    }
+
+    let _ = fs::create_dir_all(&backup_dir);
+    let target_path = backup_dir.join(&backup_filename);
+
+    // Execute SQLite backup via VACUUM INTO
+    let vacuum_query =
+        format!("VACUUM INTO '{}';", target_path.to_string_lossy().replace('\'', "''"));
+    let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(vacuum_query);
+    match qb.build().execute(&db.write).await {
+        Ok(_) => {
+            // The copy contains the same secrets as the live database.
+            mbl_db::restrict_to_owner(&target_path);
+            let size = fs::metadata(&target_path).map(|m| m.len()).unwrap_or(0);
+            let out = json!({
+                "filename": backup_filename,
+                "path": target_path.display().to_string(),
+                "sizeBytes": size,
+                "createdAt": timestamp,
+            });
+            Ok(CallToolResult::structured(
+                &out,
+                format!("Created database backup '{backup_filename}' ({size} bytes)"),
+            ))
+        }
+        Err(e) => Ok(CallToolResult::error(format!("failed to create database backup: {e}"))),
+    }
+}
+
+async fn list_backups(caller: &Caller, db: &Db) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
+    let backup_dir =
+        mbl_service::maintenance::backup_dir(db).await.unwrap_or_else(|_| PathBuf::from("backups"));
+    let mut list = Vec::new();
+
+    if backup_dir.exists()
+        && let Ok(entries) = fs::read_dir(&backup_dir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) == Some("db") {
+                let meta = entry.metadata().ok();
+                list.push(json!({
+                    "filename": path.file_name().and_then(|s| s.to_str()).unwrap_or(""),
+                    "sizeBytes": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                    "modifiedAt": meta.and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0),
+                }));
+            }
+        }
+    }
+
+    let summary = format!("Found {} database backups", list.len());
+    Ok(CallToolResult::structured(&list, summary))
+}
+
+async fn run_maintenance(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
+    let flag = |key: &str| args.get(key).and_then(Value::as_bool);
+    let maintenance = &services.maintenance;
+    match (flag("dry_run"), flag("confirm")) {
+        (Some(true), _) => {
+            let request = mbl_service::maintenance::RunMaintenance {
+                dry_run: true,
+                cleanup: flag("cleanup").unwrap_or(false),
+            };
+            let report = maintenance
+                .run(&caller.actor, request)
+                .await
+                .map_err(crate::server::map_service_error)?;
+            let summary = format!(
+                "DRY RUN: {} titles gone for {}+ days, {} empty seasons/shows, {} old jobs",
+                report.gone_items, report.gone_days, report.empty_items, report.old_jobs
+            );
+            Ok(CallToolResult::structured(&json!({ "report": report }), summary))
+        }
+        (_, Some(true)) => {
+            let request = mbl_service::maintenance::RunMaintenance {
+                dry_run: false,
+                cleanup: flag("cleanup").unwrap_or(false),
+            };
+            let report = maintenance
+                .run(&caller.actor, request)
+                .await
+                .map_err(crate::server::map_service_error)?;
+            Ok(CallToolResult::structured(&json!({ "report": report }), "Maintenance finished"))
+        }
+        _ => {
+            let settings = maintenance
+                .get_settings(&caller.actor)
+                .await
+                .map_err(crate::server::map_service_error)?;
+            Ok(CallToolResult::structured(
+                &json!({ "settings": settings }),
+                "Maintenance schedule and last report. Use dry_run: true to preview, confirm: true to run.",
+            ))
+        }
+    }
+}
+
+fn restart_server(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
+    let parsed: RestartServerArgs = serde_json::from_value(args.clone())
+        .map_err(|e| JsonRpcError::invalid_params(format!("invalid arguments: {e}")))?;
+
+    if parsed.dry_run.unwrap_or(false) {
+        let plan = json!({
+            "action": "restart_server",
+            "dryRun": true,
+            "details": "Would stop active playback and restart the server runtime"
+        });
+        return Ok(CallToolResult::structured(&plan, "DRY RUN: server restart would be signaled"));
+    }
+
+    if parsed.confirm != Some(true) {
+        return Ok(CallToolResult::error(
+            "confirmation required: set confirm: true to restart the server (destructive operation)",
+        ));
+    }
+
+    services.request_restart(&caller.actor).map_err(crate::server::map_service_error)?;
+    let out = json!({
+        "restarting": true,
+        "message": "Graceful restart signal acknowledged by server",
+    });
+    Ok(CallToolResult::structured(&out, "Server restart initiated"))
 }

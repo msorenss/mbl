@@ -145,3 +145,37 @@ pub async fn execute_tool(
         _ => Err(JsonRpcError::invalid_params(format!("unknown tool: {tool_name}"))),
     }
 }
+
+/// A required string argument; missing or not a string gives `missing <key>`.
+pub(crate) fn required_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, JsonRpcError> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params(format!("missing {key}")))
+}
+
+/// A required integer argument; missing or not an integer gives `missing <key>`.
+pub(crate) fn required_i64(args: &Value, key: &str) -> Result<i64, JsonRpcError> {
+    args.get(key)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| JsonRpcError::invalid_params(format!("missing {key}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn required_arguments_name_what_is_missing() {
+        let args = json!({ "player_id": "tv", "item_id": 7, "text": 3 });
+        assert_eq!(required_str(&args, "player_id").unwrap(), "tv");
+        assert_eq!(required_i64(&args, "item_id").unwrap(), 7);
+        for error in [
+            required_str(&args, "session_id").unwrap_err(),
+            required_str(&args, "text").unwrap_err(),
+            required_i64(&args, "player_id").unwrap_err(),
+        ] {
+            assert!(error.message.starts_with("missing "), "{}", error.message);
+        }
+    }
+}
