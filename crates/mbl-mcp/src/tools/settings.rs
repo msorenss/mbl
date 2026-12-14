@@ -1,11 +1,6 @@
 //! MCP Settings, Backup and Maintenance tools (`M6.16`): `get_settings`, `update_settings`, `create_backup`, `list_backups`, `restart_server`.
 
-use std::fs;
-use std::path::PathBuf;
-
 use mbl_auth::tokens::Scope;
-use mbl_core::time::now_ms;
-use mbl_db::Db;
 use mbl_service::Services;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -178,14 +173,13 @@ pub async fn execute(
     name: &str,
     args: &Value,
     caller: &Caller,
-    db: &Db,
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match name {
         "get_settings" => get_settings(caller, services).await,
         "update_settings" => update_settings(args, caller, services).await,
-        "create_backup" => create_backup(args, caller, db).await,
-        "list_backups" => list_backups(caller, db).await,
+        "create_backup" => create_backup(args, caller, services).await,
+        "list_backups" => list_backups(caller, services).await,
         "run_maintenance" => run_maintenance(args, caller, services).await,
         "restart_server" => restart_server(args, caller, services),
         _ => Err(JsonRpcError::invalid_params(format!("unknown settings tool: {name}"))),
@@ -274,84 +268,69 @@ async fn update_settings(
 async fn create_backup(
     args: &Value,
     caller: &Caller,
-    db: &Db,
+    services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
     let parsed: CreateBackupArgs = serde_json::from_value(args.clone())
         .map_err(|e| JsonRpcError::invalid_params(format!("invalid arguments: {e}")))?;
 
-    let timestamp = now_ms();
-    let backup_filename = format!("mbl-backup-{timestamp}.db");
-    // Next to the database (the server's working folder may not be writable).
-    let backup_dir =
-        mbl_service::maintenance::backup_dir(db).await.unwrap_or_else(|_| PathBuf::from("backups"));
-
     if parsed.dry_run.unwrap_or(false) {
-        let plan = json!({
+        let plan = services
+            .maintenance
+            .plan_backup(&caller.actor)
+            .await
+            .map_err(crate::server::map_service_error)?;
+        let directory = plan.path.parent().map(|d| d.display().to_string()).unwrap_or_default();
+        let out = json!({
             "action": "create_backup",
             "dryRun": true,
-            "filename": backup_filename,
-            "directory": backup_dir.display().to_string(),
+            "filename": plan.filename,
+            "directory": directory,
             "willCreate": true
         });
         return Ok(CallToolResult::structured(
-            &plan,
-            format!("DRY RUN: backup '{backup_filename}' would be created"),
+            &out,
+            format!("DRY RUN: backup '{}' would be created", plan.filename),
         ));
     }
 
-    let _ = fs::create_dir_all(&backup_dir);
-    let target_path = backup_dir.join(&backup_filename);
-
-    // Execute SQLite backup via VACUUM INTO
-    let vacuum_query =
-        format!("VACUUM INTO '{}';", target_path.to_string_lossy().replace('\'', "''"));
-    let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(vacuum_query);
-    match qb.build().execute(&db.write).await {
-        Ok(_) => {
-            // The copy contains the same secrets as the live database.
-            mbl_db::restrict_to_owner(&target_path);
-            let size = fs::metadata(&target_path).map(|m| m.len()).unwrap_or(0);
+    match services.maintenance.create_backup(&caller.actor).await {
+        Ok(backup) => {
             let out = json!({
-                "filename": backup_filename,
-                "path": target_path.display().to_string(),
-                "sizeBytes": size,
-                "createdAt": timestamp,
+                "filename": backup.filename,
+                "path": backup.path.display().to_string(),
+                "sizeBytes": backup.size_bytes,
+                "createdAt": backup.at_ms,
             });
             Ok(CallToolResult::structured(
                 &out,
-                format!("Created database backup '{backup_filename}' ({size} bytes)"),
+                format!(
+                    "Created database backup '{}' ({} bytes)",
+                    backup.filename, backup.size_bytes
+                ),
             ))
         }
+        Err(mbl_core::Error::Forbidden) => Err(JsonRpcError::forbidden("admin only")),
         Err(e) => Ok(CallToolResult::error(format!("failed to create database backup: {e}"))),
     }
 }
 
-async fn list_backups(caller: &Caller, db: &Db) -> Result<CallToolResult, JsonRpcError> {
+async fn list_backups(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
     caller.require(Scope::Admin).map_err(crate::server::map_service_error)?;
-    let backup_dir =
-        mbl_service::maintenance::backup_dir(db).await.unwrap_or_else(|_| PathBuf::from("backups"));
-    let mut list = Vec::new();
-
-    if backup_dir.exists()
-        && let Ok(entries) = fs::read_dir(&backup_dir)
-    {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) == Some("db") {
-                let meta = entry.metadata().ok();
-                list.push(json!({
-                    "filename": path.file_name().and_then(|s| s.to_str()).unwrap_or(""),
-                    "sizeBytes": meta.as_ref().map(|m| m.len()).unwrap_or(0),
-                    "modifiedAt": meta.and_then(|m| m.modified().ok())
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map(|d| d.as_millis() as i64)
-                        .unwrap_or(0),
-                }));
-            }
-        }
-    }
-
+    let backups = services
+        .maintenance
+        .list_backups(&caller.actor)
+        .await
+        .map_err(crate::server::map_service_error)?;
+    let list: Vec<Value> = backups
+        .iter()
+        .map(
+            |b| json!({ "filename": b.filename, "sizeBytes": b.size_bytes, "modifiedAt": b.at_ms }),
+        )
+        .collect();
     let summary = format!("Found {} database backups", list.len());
     Ok(CallToolResult::structured(&list, summary))
 }

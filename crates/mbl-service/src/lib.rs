@@ -19,8 +19,8 @@ pub use ai::{
     ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
 };
 pub use catalog::{
-    books, collections, deletion, images, imdb_episodes, import, items, libraries, lyrics,
-    matchmaker, metadata_edit, missing, music, ratings, requests, subtitle_search,
+    books, collections, deletion, images, imdb_episodes, import, items, jellyfin, libraries,
+    lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, subtitle_search,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
@@ -171,6 +171,7 @@ pub struct Services {
     pub missing: missing::MissingService,
     pub maintenance: maintenance::MaintenanceService,
     pub stats: stats::StatsService,
+    pub jellyfin: jellyfin::JellyfinService,
     pub deletion: deletion::DeletionService,
     pub speech: speech::SpeechService,
     pub voices: voices::VoiceService,
@@ -292,6 +293,7 @@ impl Services {
             missing: missing::MissingService::new(db_missing.clone()),
             deletion: deletion::DeletionService::new(db_missing.clone()).with_arr(arr_for_deletion),
             stats: stats::StatsService::new(db_missing.clone()),
+            jellyfin: jellyfin::JellyfinService::new(db_missing.clone()),
             maintenance: maintenance::MaintenanceService::new(db_missing).with_cache_dir(cache_dir),
             speech: speech::SpeechService::new(),
             voices: voices::VoiceService::new(db_hailo.clone()),

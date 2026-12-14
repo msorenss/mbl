@@ -7,6 +7,7 @@ pub mod images;
 pub mod imdb_episodes;
 pub mod import;
 pub mod items;
+pub mod jellyfin;
 pub mod libraries;
 pub mod lyrics;
 pub mod matchmaker;

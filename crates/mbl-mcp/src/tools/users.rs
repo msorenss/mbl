@@ -2,7 +2,6 @@
 
 use mbl_auth::tokens::Scope;
 use mbl_core::{LibraryId, UserId};
-use mbl_db::Db;
 use mbl_service::{CreateInviteRequest, CreateUser, Services, UpdateUserPermissionsRequest};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -228,7 +227,6 @@ pub async fn execute(
     name: &str,
     args: &Value,
     caller: &Caller,
-    db: &Db,
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match name {
@@ -236,7 +234,7 @@ pub async fn execute(
         "create_user" => create_user(args, caller, services).await,
         "update_user_permissions" => update_user_permissions(args, caller, services).await,
         "create_invite" => create_invite(args, caller, services).await,
-        "revoke_sessions" => revoke_sessions(args, caller, db, services).await,
+        "revoke_sessions" => revoke_sessions(args, caller, services).await,
         "delete_user" => delete_user(args, caller, services).await,
         _ => Err(JsonRpcError::invalid_params(format!("unknown user tool: {name}"))),
     }
@@ -417,7 +415,6 @@ async fn create_invite(
 async fn revoke_sessions(
     args: &Value,
     caller: &Caller,
-    db: &Db,
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     caller.require(Scope::Users).map_err(crate::server::map_service_error)?;
@@ -450,10 +447,11 @@ async fn revoke_sessions(
             Err(e) => Ok(service_error_to_tool_result(e)),
         }
     } else {
-        let count = mbl_db::repo::sessions::SessionsRepo::new(db.clone())
-            .delete_all_for_user(uid)
+        let count = services
+            .users
+            .revoke_all_sessions(&caller.actor, uid)
             .await
-            .map_err(|e| JsonRpcError::internal(e.to_string()))?;
+            .map_err(crate::server::map_service_error)?;
         Ok(CallToolResult::structured(
             &json!({ "revokedCount": count, "userId": parsed.user_id }),
             format!("Revoked {count} sessions for user {}", parsed.user_id),

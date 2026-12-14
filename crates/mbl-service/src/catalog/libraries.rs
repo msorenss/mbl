@@ -24,13 +24,25 @@ pub struct UpdateLibrary {
 
 #[derive(Debug, Clone)]
 pub struct LibraryService {
+    db: Db,
     repo: LibrariesRepo,
     jobs: JobQueue,
 }
 
 impl LibraryService {
     pub fn new(db: Db, jobs: JobQueue) -> Self {
-        Self { repo: LibrariesRepo::new(db), jobs }
+        Self { repo: LibrariesRepo::new(db.clone()), db, jobs }
+    }
+
+    /// Every media file path in the libraries the viewer can see, missing ones included.
+    pub async fn file_paths(&self, actor: &Actor) -> Result<Vec<String>> {
+        let mut paths = Vec::new();
+        for lib in self.list(actor).await? {
+            if let Ok(parts) = mbl_db::repo::media::parts_for_library(&self.db, lib.id).await {
+                paths.extend(parts.into_iter().map(|p| p.path));
+            }
+        }
+        Ok(paths)
     }
 
     /// Queue a scan (deduplicated if one is already pending for this library).

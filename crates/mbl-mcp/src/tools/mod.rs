@@ -94,7 +94,7 @@ pub async fn execute_tool(
         | "update_user_permissions"
         | "create_invite"
         | "revoke_sessions"
-        | "delete_user" => users::execute(tool_name, args, caller, db, services).await,
+        | "delete_user" => users::execute(tool_name, args, caller, services).await,
         "get_remote_access_status"
         | "run_reachability_test"
         | "get_bandwidth_usage"
@@ -104,7 +104,7 @@ pub async fn execute_tool(
         }
         "get_settings" | "update_settings" | "create_backup" | "list_backups"
         | "run_maintenance" | "restart_server" => {
-            settings::execute(tool_name, args, caller, db, services).await
+            settings::execute(tool_name, args, caller, services).await
         }
         "list_collections"
         | "create_collection"

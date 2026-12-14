@@ -586,24 +586,27 @@ async fn finish_direct_play(state: &AppState, auth: &JfUser, r: &Report) -> Resu
     let played =
         play.played_ms + if play.paused { 0 } else { (now - play.last_at).clamp(0, 30_000) };
     let detail = state.services.items.get(&auth.actor, ItemId(item)).await?;
-    mbl_db::repo::watch::insert_history(
-        &state.db,
-        &mbl_db::repo::watch::NewWatchHistory {
-            user_id: auth.actor.user_id,
-            item_id: ItemId(item),
-            started_at: play.started_at,
-            stopped_at: now,
-            method: "directPlay",
-            client: Some("jellyfin"),
-            network: play.network,
-            device: play.device.as_deref(),
-            position_ms: r.position_ms.and_then(|p| i64::try_from(p).ok()),
-            duration_ms: detail.duration_ms.filter(|d| *d > 0),
-            played_ms: Some(played),
-            reasons: None,
-        },
-    )
-    .await?;
+    state
+        .services
+        .jellyfin
+        .record_play(
+            &auth.actor,
+            mbl_db::repo::watch::NewWatchHistory {
+                user_id: auth.actor.user_id,
+                item_id: ItemId(item),
+                started_at: play.started_at,
+                stopped_at: now,
+                method: "directPlay",
+                client: Some("jellyfin"),
+                network: play.network,
+                device: play.device.as_deref(),
+                position_ms: r.position_ms.and_then(|p| i64::try_from(p).ok()),
+                duration_ms: detail.duration_ms.filter(|d| *d > 0),
+                played_ms: Some(played),
+                reasons: None,
+            },
+        )
+        .await?;
     Ok(())
 }
 
