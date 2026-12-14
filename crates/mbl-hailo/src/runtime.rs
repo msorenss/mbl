@@ -1702,12 +1702,15 @@ fn shared() -> &'static Mutex<SharedNpu> {
     static SHARED: OnceLock<Mutex<SharedNpu>> = OnceLock::new();
     SHARED.get_or_init(|| {
         // Close idle models in the background.
-        let _ = std::thread::Builder::new().name("mbl-npu-idle".into()).spawn(|| {
+        let idle = std::thread::Builder::new().name("mbl-npu-idle".into()).spawn(|| {
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(20));
                 release_idle(false);
             }
         });
+        if let Err(e) = idle {
+            tracing::warn!(target: "mbl::npu", error = %e, "could not start the thread that releases idle NPU models; they stay loaded");
+        }
         Mutex::new(SharedNpu::default())
     })
 }

@@ -329,7 +329,11 @@ fn unzip(zip: &Path, dir: &Path, wanted: &[&str]) -> Result<usize> {
         #[cfg(unix)]
         if entry.unix_mode().is_some_and(|m| m & 0o111 != 0) {
             use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755));
+            if let Err(e) =
+                std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
+            {
+                tracing::warn!(target: "mbl::ai", file = %target.display(), error = %e, "could not mark an unpacked program as executable");
+            }
         }
         count += 1;
     }
@@ -551,7 +555,9 @@ impl AiEngineService {
                     tracing::info!(target: "mbl::ai", model = entry.name, "vision model pulled into Ollama");
                     let repo = service.settings_repo();
                     if repo.get(OLLAMA_MODEL).await.ok().flatten().unwrap_or_default().is_empty() {
-                        let _ = repo.set(OLLAMA_MODEL, entry.name).await;
+                        if let Err(e) = repo.set(OLLAMA_MODEL, entry.name).await {
+                            tracing::warn!(target: "mbl::ai", model = entry.name, error = %e, "could not choose the pulled model for scene descriptions");
+                        }
                         service.apply().await;
                     }
                 }

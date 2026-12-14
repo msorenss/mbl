@@ -441,6 +441,37 @@ describe("Google Cast lifecycle", () => {
     expect(sdk.controller.seek).toHaveBeenCalledTimes(1);
     expect(sdk.player.currentTime).toBe(88);
   });
+  it("records unreadable and failed remote commands in the Cast log", async () => {
+    let socket: { onmessage?: (event: { data: string }) => void } | undefined;
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        onmessage?: (event: { data: string }) => void;
+        onclose = null;
+        constructor() {
+          socket = this;
+        }
+        close() {}
+      },
+    );
+    const { castDiagnostics } = await import("./castDiagnostics");
+    const sdk = await google();
+    await manager?.requestCastSession(media);
+    await tick();
+    const stages = () => castDiagnostics.getHistory().map((e) => e.stage);
+    socket?.onmessage?.({ data: "{not json" });
+    await tick();
+    expect(stages()).toContain("commands.unreadable");
+    sdk.controller.seek.mockImplementationOnce(() => {
+      throw new Error("receiver gone");
+    });
+    socket?.onmessage?.({
+      data: JSON.stringify({ action: "seek", params: { positionMs: 1000 } }),
+    });
+    await tick();
+    const failed = castDiagnostics.getHistory().find((e) => e.stage === "commands.failed");
+    expect(failed?.details.message).toBe("receiver gone");
+  });
   it("uses idempotent play/pause commands and sends mute to the receiver", async () => {
     const sdk = await google();
     await manager?.requestCastSession(media);

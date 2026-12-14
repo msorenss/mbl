@@ -129,7 +129,9 @@ pub(crate) async fn build_runtime(
     let effective_key = match (saved_key.as_deref(), config.metadata.tmdb_api_key.trim()) {
         (Some(saved), _) if !saved.trim().is_empty() => saved.trim().to_string(),
         (_, cfg) if !cfg.is_empty() => {
-            let _ = settings_repo.set("tmdb_api_key", cfg).await;
+            if let Err(e) = settings_repo.set("tmdb_api_key", cfg).await {
+                tracing::warn!(error = %e, "could not store the TMDB key from mbl.toml; it is used for this run only");
+            }
             cfg.to_string()
         }
         _ => String::new(),

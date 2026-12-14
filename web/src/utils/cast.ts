@@ -296,8 +296,12 @@ class CastManager {
       if (typeof event.data !== "string") return;
       try {
         const command = JSON.parse(event.data) as RemoteCommand;
-        void this.dispatchCommand(command).catch(() => {});
-      } catch {}
+        void this.dispatchCommand(command).catch((error) =>
+          castDiagnostics.error("commands.failed", error),
+        );
+      } catch (error) {
+        castDiagnostics.error("commands.unreadable", error);
+      }
     };
     socket.onclose = (event) => {
       castDiagnostics.record("commands.closed", { code: event?.code, clean: event?.wasClean });
@@ -477,7 +481,9 @@ class CastManager {
         if (typeof previousCallback === "function") {
           previousCallback(isAvailable);
         }
-      } catch {}
+      } catch (error) {
+        castDiagnostics.error("sdk.previous_callback", error);
+      }
       if (isAvailable) {
         this.setupCastFramework();
       }
@@ -743,7 +749,7 @@ class CastManager {
         .then(async () => {
           await client.DELETE("/api/v1/players/{id}", { params: { path: { id } } });
         })
-        .catch(() => {});
+        .catch((error) => castDiagnostics.error("registry.unregister_failed", error));
     }
     this.notify();
   }
@@ -1222,7 +1228,9 @@ class CastManager {
     if (this.mode === "google") {
       try {
         window.cast?.framework?.CastContext.getInstance().endCurrentSession(true);
-      } catch {}
+      } catch (error) {
+        castDiagnostics.error("session.end_failed", error);
+      }
     }
     this.clearSession();
   }

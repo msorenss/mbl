@@ -1,0 +1,358 @@
+# Code quality audit — 2026-12-14 (v2.6.0)
+
+A read-through of how well the code is written: structure, safety, error handling,
+readability, tests and tooling. It is not a security audit (see
+[2026-12-10-security-audit.md](2026-12-10-security-audit.md)) and not a feature review.
+The report itself changed nothing; the quick wins at the end were done the same day (see
+*Done 2026-12-14*).
+
+**Method.** The figures were measured on `b3fcc1d` (release v2.6.0) with scripts. Test
+modules (`#[cfg(test)]`, `tests/`) are counted apart from production code. In addition,
+the central parts were read directly: playback, the scanner, OIDC, SQL building, routes and
+MCP tools, and the web player and settings pages. Rust tests were counted, not run; the
+whole suite last passed on 2026-12-13 (887 passed, 1 skipped).
+
+## Summary
+
+**Overall: good, clearly above average for a project of this size, with a few structural
+debts that grow with every feature.**
+
+| Area | Grade | In one line |
+|---|---|---|
+| Safety (panics, unsafe, SQL) | **A** | Practically no `unwrap` in production code; `unsafe` is denied and confined to FFI; all SQL is bound. |
+| Error handling | **B+** | One error type, clear messages, mapped to HTTP status codes. Some swallowed errors. |
+| Tests | **A−** | 888 Rust tests, 106 integration test files, real FFmpeg in tests, CI on three platforms. Some crates are thin. |
+| Tooling and CI | **A** | fmt, clippy `-D warnings`, cargo-deny, sqlx offline check, OpenAPI and token checks, bundle budget. |
+| Readability | **B** | Good comments explaining *why*; but long functions and very large files in the busiest areas. |
+| Structure and naming | **C+** | Repository modules named after milestones (`m5`…`m10`); a large service layer without sub-grouping; one 4,000-line player component. |
+| Web client | **B** | Strict TypeScript, no `any`, generated API types; but huge components and inline styles everywhere. |
+| Documentation | **B−** | Handbook and module docs are good; `AGENTS.md` (337 KB) has become too large to be useful as a handoff. |
+
+The code is careful about the things that hurt most (panics, injection, unsafe), and the
+test and CI setup is solid. The debts are about *size and organisation*: several files and
+functions have grown past what one person can hold in their head, and some module names
+describe when code was written rather than what it does.
+
+## Figures
+
+| | |
+|---|---|
+| Rust | 160,600 lines in 494 files, 31 crates; 32,200 of them in `tests/` |
+| Rust functions (production) | 4,188; 86 longer than 100 lines, 18 longer than 200 |
+| Database | 45 migrations |
+| Web (TypeScript/TSX) | 136,200 lines incl. ~67,000 lines of translation tables; 121 test files |
+| Dependencies | 613 crates in `Cargo.lock`; the web app has 7 runtime and 8 dev dependencies |
+| Module docs (`//!`) | 338 of 382 source files |
+
+## Strengths
+
+1. **Panic-free production code.** `clippy::unwrap_used` and `expect_used` are workspace
+   lints and CI denies warnings. Outside tests there are 5 `unwrap()` and 12 `expect()`, and
+   all of them are in examples or on static regexes. `release` builds use `panic = "abort"`,
+   so this discipline matters, and it holds.
+2. **`unsafe` is denied workspace-wide** (`unsafe_code = "deny"`) and allowed only in the
+   11 files that talk to C or Windows: the Hailo runtime, Windows service/tray/throttle and
+   a few platform calls. That is where it belongs.
+3. **SQL is always bound.** There is no `format!` into `sqlx::query`. Dynamic queries use
+   `QueryBuilder` with `push_bind`. The only formatted SQL fragments are `ORDER BY`
+   columns, and those come from `match` on enums
+   (`items.rs::SortField`, `jellyfin.rs::JfSort`, `smart.rs::SmartSort`), never from input.
+   Access rules (`ItemFilter::push_acl`) are written once and reused by browse, Jellyfin,
+   smart lists and statistics.
+4. **Comments explain decisions, not syntax.** Examples are the HLS remux note in
+   `playback::start_hls_session` and the HTTP/2 `Host` note in `http_base.rs`. Pitfalls found
+   in production (FFmpeg quirks, Hailo behaviour) are written where the next person will
+   trip over them.
+5. **Tests that test the real thing.** Integration tests start the whole server, use real
+   FFmpeg output, fake external services on localhost (TMDB, Trakt, OIDC with real ES256
+   signatures, SMTP, MQTT) and check end-to-end behaviour, not mocks of the code itself.
+6. **A strong CI gate.** It runs on Linux, Windows and ARM64 with nextest, `cargo deny`,
+   `sqlx prepare --check`, OpenAPI drift, design-token drift, the plugin schema, Biome, web
+   tests and a bundle-size budget. The release workflow refuses to publish unless CI on the
+   exact commit is green.
+7. **Generated contracts.** OpenAPI is generated from the code. The web app's API types are
+   generated from it, so a route change that breaks the web fails `tsc`. This caught a real
+   name collision during the OIDC work.
+8. **The web client is type-safe.** TypeScript 6 runs in strict mode (the default; checked),
+   with `noUnusedLocals`/`Parameters`, 2 `as any` and no `@ts-ignore`. There is no
+   `innerHTML`, and EPUB chapters render in a sandboxed `iframe`.
+
+## Findings
+
+Ordered by how much they cost over time. Each has a suggested fix; none is urgent.
+
+### 1. Repository modules named after milestones — high cost, cheap fix
+
+`mbl-db/src/repo/` has `m5.rs`, `m6.rs`, `m7.rs`, `m8.rs`, `m9.rs` and `m10.rs` (4,600
+lines together) next to well-named modules like `items.rs`, `oidc.rs` and `trakt.rs`. Each
+`mN` is a grab-bag of whatever that milestone needed:
+
+- `m7.rs` holds collections, playlists, field locks, track details, photo EXIF, webhooks,
+  media requests and more.
+- `m6.rs` holds invitations, PINs, TOTP, remote policy and the actor lookup.
+
+To find "where are invitations stored" you need the project's history. New code keeps
+landing there because the functions it needs already live there (the OIDC work used
+`m6::register_with_invite`).
+
+**Fix:** split by subject into `collections.rs`, `playlists.rs`, `webhooks.rs`,
+`requests.rs`, `invites.rs`, `profiles.rs`, `remote_policy.rs`, `livetv.rs`, `workers.rs`
+and so on. Re-export from `m6` etc. for one release if needed. This is mechanical, purely a
+move, and needs no change in behaviour.
+
+### 2. Very long functions in the busiest code — high cost
+
+There are 18 functions over 200 lines. The worst are in the code that changes most often:
+
+| Function | Lines |
+|---|---|
+| `mbl-mcp/tools/players.rs::execute` (+ `definitions` 359) | 459 |
+| `mbl-service/playback.rs::start_hls_session` (15 parameters) | 442 |
+| `mbl-mcp/tools/media.rs::execute` | 328 |
+| `mbl-scanner/lib.rs::scan_folders` | 315 |
+| `mbl-api/routes/subsonic.rs::subsonic_handler` | 267 |
+| `mbl-service/playback.rs::start` | 246 |
+
+`start_hls_session` takes 15 arguments, several of them booleans (`generated_playlist`,
+`allow_adaptive`, `wait_for_ready`), and builds the video operation, audio operation,
+bounds and ladder in one body. The MCP `execute` functions are one large `match` over tool
+names with each tool's body inline.
+
+**Fix:**
+- For playback, pass a `HlsRequest` struct instead of 15 arguments, and move the
+  `video_op`/`audio_op`/`ladder` derivations into small pure functions. Those can then be
+  unit-tested without starting FFmpeg, which today needs integration tests.
+- For MCP, give each tool its own function (`fn play_on_player(args, ctx)`) and keep
+  `execute` as a dispatch table. 19 `#[allow(clippy::too_many_arguments)]` mark the same
+  pattern elsewhere (most in `m5.rs`/`m9.rs`).
+
+### 3. Very large files — medium cost
+
+These are past the size where one person can review them in one sitting:
+
+- **Rust:** `hailo/runtime.rs` (2,117 lines), `service/playback.rs` (1,972), `livetv.rs`
+  (1,679), `companion.rs` (1,609), `transcode/session.rs` (1,538).
+- **Web:** `Player.tsx` (3,954 lines, 65 signals), `LiveTv.tsx` (2,702), `ItemDetail.tsx`
+  (1,490), `Layout.tsx` (1,448).
+
+`Player.tsx` holds HLS setup, error recovery, Cast, tracks, quality, statistics, the
+companion, X-Ray, the sleep timer, Up Next and keyboard handling. Most of these are already
+partly in `utils/`. The component still wires everything, so a change to one feature risks
+the others.
+
+**Fix:** split the player along the lines already visible. Make `usePlayerSession` (start,
+renegotiate, stop, heartbeat), `useHls` (load and recovery) and `useCastBridge` hooks, and
+turn the overlays (statistics, X-Ray, Up Next, sleep timer) into components that receive
+signals. For `LiveTv.tsx`, one file per tab.
+
+### 4. `mbl-service` is a flat list of 70 modules — medium cost
+
+`mbl-service/src` has about 70 files side by side (`arr.rs`, `cache_sweep.rs`, `dlna.rs`,
+`hailo_models.rs`, `trakt.rs`, `voices.rs` …). `Services` in `lib.rs` has 56 public fields.
+`Services::new` wires them all by hand (85 `.clone()` calls). It works, but it gives no
+hint of which services depend on which, and every service can reach every other.
+
+**Fix:** group into folders by area, as `online/` and `oidc/` already are. Candidates:
+
+- `accounts/` (auth, users, password, email, oidc, friends)
+- `media/` (items, libraries, deletion, metadata_edit, missing)
+- `playback/`
+- `integrations/` (arr, trakt, tmdb_account, mdblist, webhooks, dlna)
+- `ai/`
+- `livetv/`
+
+No API change is needed.
+
+### 5. Routes and MCP tools sometimes skip the service layer — medium cost
+
+28 files in `mbl-api` and 10 in `mbl-mcp` use `mbl_db` directly. Most uses are DTO
+conversions (fine). Some are real queries, though:
+
+- the Jellyfin layer calls `repo::jellyfin`, `m5::MarkersRepo` and `media::part_chapters`;
+- `extract.rs` reads `admin_lan_only` from settings;
+- MCP `users.rs`, `libraries.rs` and `settings.rs` read repositories.
+
+Access rules then live in two places. The ACL filter is applied correctly today because
+`ItemFilter::for_user` is used, but a future route could forget it.
+
+**Fix:** a rule of thumb in `AGENTS.md` that routes and tools call `Services` only. Move the
+Jellyfin queries behind a `JellyfinService`, and the remaining reads behind existing
+services.
+
+### 6. Blocking file I/O on async threads — low to medium cost
+
+There are 176 uses of `std::fs` in production code. Most are at start-up, in tests or inside
+`spawn_blocking` (57 call sites use it). Some run inside async request paths, for example
+`transcode/session.rs`: `create_dir_all`, `read_dir` and `remove_file` while starting or
+cleaning a session. They are on a tmpfs on the Pi, so in practice they are fast. On the
+Windows server's disk, or with an SD card under load (the stall seen on 2026-11-21), they
+block a Tokio worker thread.
+
+**Fix:** use `tokio::fs` or one `spawn_blocking` per batch in `session.rs` and the
+maintenance/cache sweep paths. Add `clippy::disallowed_methods` for `std::fs::*` in the
+crates that are async-only, with an allow where it is deliberate.
+
+### 7. Swallowed errors — low cost each, adds up
+
+There are 241 `let _ = …` and 20 `.ok();` in production code. Most are deliberate and fine:
+
+- best-effort cleanup (`remove_file` of temp files);
+- `JoinHandle`s at shutdown (`app.rs:456–461`);
+- sending on a channel whose receiver may be gone.
+
+Looked at one by one, almost all are deliberate:
+
+- The `.ok()` in `mbl-mcp/tools/settings.rs` are optional parts of a status answer.
+- Most of the 35 in `mbl-hailo/runtime.rs` release C handles on error paths.
+- Most of the 12 in `ai_engines.rs` remove temporary files.
+
+Four hid failures someone would want to know about:
+
+- `app.rs:132`: `let _ = settings_repo.set("tmdb_api_key", cfg)`. If this fails, the key
+  from the config file is silently not stored.
+- The NPU idle-release thread: if it could not start, models would stay loaded on the
+  board forever without a word.
+- Marking an unpacked program (`whisper-cli`) executable.
+- Choosing a freshly pulled Ollama model for scene descriptions.
+
+**Fix:** `if let Err(e) = … { tracing::warn!(…) }` for the ones that are not cleanup. Since
+clippy has no lint for `let _ =` on a `Result`, a short grep in review is enough.
+
+### 8. Web: inline styles everywhere — low to medium cost
+
+There are 1,927 `style={{ … }}` blocks in the web client. The design system (tokens,
+`.mbl-*` classes, `PageHeader`, `EmptyState`, `StatusPill`, `.mbl-table` from 2.1.0) exists,
+but most pages still repeat the same label, field and card styles inline. For example,
+`Invite.tsx` writes the same label style twice in 30 lines.
+
+The cost is consistency: the 2.1.0 polish had to convert tables by script, and a theme
+change needs edits in hundreds of places.
+
+**Fix:** create `Field` (label + input + help) and `Stack`/`Row` components with the token
+spacing, and convert page by page as pages are touched, not as a big-bang change.
+
+### 9. Silent `catch` in the web client — low cost
+
+There are 111 `catch {}` / `.catch(() => undefined)`. Many are correct: optional browser
+APIs, closing an `AudioContext`, best-effort clipboard and `localStorage` (all of
+`speech.ts`'s are of this kind). In `cast.ts`, however, four hid real Cast failures:
+
+- a remote command that failed or could not be read;
+- the player registry's unregister call;
+- ending the Cast session;
+- an exception in another page's Cast SDK callback.
+
+**Fix:** record them in `castDiagnostics`, the Cast log that is already shown in the
+player's statistics.
+
+### 10. Translation by phrase lookup — a design to keep an eye on
+
+The web app is written in English. Other languages come from phrase tables:
+
+- `uiPhrases.ts` alone is 45,700 lines;
+- translation runs at runtime, including through a `MutationObserver` over the DOM
+  (`localizeDomSubtree`);
+- a coverage test forces every new string into 22 languages.
+
+It works, and the coverage test keeps it honest. The trade-offs:
+
+- Translations are matched on exact English text, so fixing a typo or a comma orphans 22
+  translations.
+- Strings built from template literals need patterns.
+- The tables cost about 36 KB gzip of the initial JS.
+
+**Consider:** keep the approach, since it is consistent and fully tested. But have the
+`i18n-extract` script report "translation exists for a string that no longer appears", so
+orphans are found, and leave the phrase-table files out of normal review diffs.
+
+### 11. `AGENTS.md` is 337 KB — documentation
+
+The handoff log has grown to 1,574 lines and 337 KB. It is loaded into every agent session,
+which costs context and time on every task. Most of it is history that `git log`,
+`CHANGELOG.md` and `IMPLEMENTATION.md` already hold. `IMPLEMENTATION.md` (141 KB) and
+`PLAN.md` (110 KB) have the same problem to a lesser degree.
+
+**Fix:**
+- Keep sections 1–4 (status, documents, machine rules, release checklist) plus the last
+  ~10 log entries in `AGENTS.md`.
+- Move older entries to `docs/archive/agents-log-<year>.md`.
+- The pitfalls worth keeping can go into a short "Known pitfalls" section (Hailo DKMS, SD
+  stalls, `let _` on settings, migrations never edited, FFmpeg quirks).
+
+### 12. Thin test coverage in a few crates
+
+Most crates are well covered. A few have very few or no tests of their own:
+
+| Crate | Tests |
+|---|---|
+| `mbl-cli` | 0 |
+| `mbl-worker` | 1 |
+| `mbl-node` | 2 |
+| `mbl-images` | 4 |
+| `mbl-books` | 6 |
+| `mbl-hailo` | 7 |
+| `mbl-tray` | 8 |
+
+`mbl-worker` and `mbl-node` are exercised through server integration tests
+(`worker_offload.rs`), and `mbl-hailo` needs hardware. `mbl-books` parses untrusted files
+(EPUB/CBZ/PDF) and deserves parser tests with odd archives: zip bombs, missing OPF,
+path tricks.
+
+The `fuzz/` targets exist but CI does not run them. A short nightly fuzz job (5 minutes per
+target) would keep them alive.
+
+### Smaller notes
+
+- **Casts:** there are 292 `as i64`/`as u64`/`as u32` casts in production code. Most are on
+  values known to fit (milliseconds, counts). Where the values come from outside (file
+  sizes, durations from ffprobe, plugin input), `try_from` or `saturating_*` would make the
+  intent explicit. The most are in `livetv.rs` (20), `intelligence.rs` (19) and `m9.rs`
+  (16).
+- **MCP parity check:** `cargo xtask mcp-parity` is not in CI (only `openapi-check` is),
+  yet `AGENTS.md` makes parity a rule. Adding the step costs seconds.
+- **`mbl-core::plugin_api`** is 1,118 lines of protocol types in the core crate that every
+  crate depends on. It could be its own crate (`mbl-plugin-api`), so plugin authors depend
+  on that crate alone.
+- **Dead and historical code:** the M6/M8 notes mention a Windows worker tray that does not
+  exist, and `item_metadata_locks` (m7) is noted as unused. A pass with
+  `cargo udeps`/`cargo machete` and a check for unused tables would trim this.
+
+## Suggested order
+
+If you want to act on this, in order of value per hour:
+
+1. Add `mcp-parity` to CI and log the swallowed errors in `app.rs` and the Hailo and AI
+   paths (finding 7). About an hour.
+2. Trim `AGENTS.md` (finding 11). About an hour; it saves context on every future task.
+3. Split `repo/m5…m10` by subject (finding 1). Mechanical; half a day.
+4. `HlsRequest` and smaller pure functions in `playback.rs`, and one function per MCP tool
+   (finding 2). A day; makes the most-changed code testable in pieces.
+5. Split `Player.tsx` into hooks and overlay components (finding 3). One to two days, best
+   done together with the next player feature.
+6. Group `mbl-service` into folders, and keep routes on the service layer (findings 4–5).
+   Ongoing, as code is touched.
+7. `Field`/`Stack` components to replace inline styles (finding 8). Ongoing.
+
+## Done 2026-12-14
+
+The quick wins, all in one commit:
+
+- **MCP parity in CI.** `cargo xtask mcp-parity` now runs in the lint job (finding 7,
+  smaller notes).
+- **Swallowed server errors are logged** (finding 7):
+  - the TMDB key from `mbl.toml` (`app.rs`);
+  - the NPU idle-release thread (`mbl::npu`);
+  - executable bits on unpacked AI programs and the pulled scene model (`mbl::ai`).
+- **Cast failures are recorded** in `castDiagnostics` (finding 9):
+  - failed and unreadable remote commands;
+  - unregister errors;
+  - ending the session;
+  - a foreign SDK callback.
+
+  The records come only on failure paths, so normal Cast attempts log exactly what they did
+  before. All 92 earlier Cast web tests pass unchanged, and a new test checks the
+  remote-command records.
+- **`AGENTS.md` cut from 337 KB to about 50 KB** (finding 11). The status section is
+  current again, and the log before release 2.0.0 is moved unchanged to
+  `docs/archive/agents-log-2026.md`. A new *Known pitfalls* section collects what still
+  matters, with Cast first.
