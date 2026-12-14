@@ -3,10 +3,10 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::TestApp;
 use mbl_core::{ChannelId, LibraryId, RecordingId, time::now_ms};
-use mbl_db::{
-    Db,
-    repo::{dvr, m6, m9},
-};
+use mbl_db::Db;
+use mbl_db::repo::access;
+use mbl_db::repo::dvr;
+use mbl_db::repo::{livetv, recordings};
 use serde_json::json;
 #[cfg(unix)]
 use std::path::Path;
@@ -34,9 +34,9 @@ async fn schedule(
     rating: &str,
 ) -> RecordingId {
     let now = now_ms();
-    m9::batch_upsert_epg_programs(
+    livetv::batch_upsert_epg_programs(
         db,
-        &[m9::EpgProgramInsert {
+        &[livetv::EpgProgramInsert {
             channel_id: Some(ChannelId(channel)),
             epg_channel_id: "capture".into(),
             title: "Captured programme".into(),
@@ -79,10 +79,10 @@ fn launch(
     ));
     (stop, task)
 }
-async fn finished(db: &Db, id: RecordingId) -> m9::RecordingRow {
+async fn finished(db: &Db, id: RecordingId) -> recordings::RecordingRow {
     tokio::time::timeout(Duration::from_secs(15), async {
         loop {
-            let row = m9::get_recording(db, id).await.unwrap().unwrap();
+            let row = recordings::get_recording(db, id).await.unwrap().unwrap();
             if matches!(row.status.as_str(), "completed" | "partial" | "failed") {
                 break row;
             }
@@ -128,7 +128,7 @@ async fn clean_early_eof_is_playable_partial_with_acl_retry_and_owned_deletion()
         .execute(&db.write)
         .await
         .unwrap();
-    m6::grant_library_access(&db, user, library).await.unwrap();
+    access::grant_library_access(&db, user, library).await.unwrap();
     let detail = app
         .call(Method::GET, &format!("/api/v1/livetv/recordings/{}", id.0), Some(&viewer), None)
         .await;
@@ -161,7 +161,7 @@ async fn clean_early_eof_is_playable_partial_with_acl_retry_and_owned_deletion()
         None,
     )
     .await;
-    m6::set_user_libraries(&db, user, &[]).await.unwrap();
+    access::set_user_libraries(&db, user, &[]).await.unwrap();
     assert_eq!(
         app.call(Method::GET, &format!("/api/v1/livetv/recordings/{}", id.0), Some(&viewer), None)
             .await
@@ -302,7 +302,7 @@ async fn profile_changes_during_probe_do_not_publish_stale_ratings() {
         .execute(&db.write)
         .await
         .unwrap();
-    m6::grant_library_access(&db, user, library).await.unwrap();
+    access::grant_library_access(&db, user, library).await.unwrap();
     let id = schedule(&app, &db, &viewer, channel, 120, "G").await;
     let barrier = app.dir.path().join("probe-ready");
     let resume = app.dir.path().join("probe-resume");
@@ -355,7 +355,7 @@ async fn shutdown_never_publishes_an_interrupted_capture_as_a_source_error_parti
     wait_for(&ready).await;
     stop.cancel();
     task.await.unwrap();
-    let row = m9::get_recording(&db, id).await.unwrap().unwrap();
+    let row = recordings::get_recording(&db, id).await.unwrap().unwrap();
     assert_eq!(row.status, "failed");
     assert!(row.item_id.is_none());
     assert!(row.error_message.unwrap().contains("shutdown"));
@@ -374,7 +374,7 @@ async fn stalled_capture_stops_at_the_approved_end_and_preserves_only_a_marked_p
         &format!("for last; do true; done\ncp '{}' \"$last\"\nexec sleep 30", input.display()),
     );
     let id = schedule(&app, &db, &admin, channel, 3, "G").await;
-    let end = m9::get_recording(&db, id).await.unwrap().unwrap().end_time;
+    let end = recordings::get_recording(&db, id).await.unwrap().unwrap().end_time;
     let (stop, task) = launch(&app, &db, &services, services.livetv.clone(), ffmpeg);
     let row = tokio::time::timeout(Duration::from_secs(7), finished(&db, id)).await.unwrap();
     stop.cancel();

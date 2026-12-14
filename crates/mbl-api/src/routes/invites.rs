@@ -4,7 +4,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use mbl_db::repo::m6::InviteRow;
+use mbl_db::repo::invites::InviteRow;
 use mbl_service::CreateInviteRequest;
 
 use crate::extract::AdminUser;

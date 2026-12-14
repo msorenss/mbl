@@ -8,6 +8,7 @@
 //! the sharing server already signed in, with that server's own permissions, history and rules.
 //! Nothing is copied between the servers, and either side can end the friendship.
 
+use mbl_db::repo::invites;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,7 +16,8 @@ use std::time::Duration;
 use mbl_core::time::now_ms;
 use mbl_core::{Actor, Error, Result, UserId};
 use mbl_db::Db;
-use mbl_db::repo::{friends, m6, users::NewUser};
+use mbl_db::repo::friends;
+use mbl_db::repo::users::NewUser;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -144,7 +146,7 @@ impl FriendService {
         let hash = tokio::task::spawn_blocking(move || mbl_auth::hash_password(&secret))
             .await
             .map_err(Error::internal)??;
-        let user = m6::register_with_invite(
+        let user = invites::register_with_invite(
             &self.db,
             &invite.code,
             &NewUser {

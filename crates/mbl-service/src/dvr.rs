@@ -1,12 +1,9 @@
 //! DVR file validation, probing and catalogue publication. No arbitrary database paths are opened.
 use mbl_core::{Error, ItemId, RecordingId, Result, StreamKind, time::now_ms};
-use mbl_db::{
-    Db,
-    repo::{
-        dvr, m9,
-        media::{NewStream, VersionSummary},
-    },
-};
+use mbl_db::Db;
+use mbl_db::repo::dvr;
+use mbl_db::repo::media::{NewStream, VersionSummary};
+use mbl_db::repo::recordings;
 use mbl_probe::FfTools;
 use std::{
     path::PathBuf,
@@ -112,14 +109,14 @@ impl Dvr {
         self.cleanup_deleted_locked().await?;
         let mut attempted = 0;
         // The rule owner's watch state decides auto-delete, even in shared libraries.
-        let rules = m9::list_recording_rules(&self.db, None).await?;
+        let rules = recordings::list_recording_rules(&self.db, None).await?;
         for rule in rules {
             let keep_max = rule.keep_max.filter(|n| (1..=10000).contains(n));
             if keep_max.is_none() && rule.auto_delete_watched == 0 {
                 continue;
             }
             let rows: Vec<(i64, i64, i64)> =
-                m9::retention_rows(&self.db, rule.id, rule.user_id).await?;
+                recordings::retention_rows(&self.db, rule.id, rule.user_id).await?;
             for (index, (id, item, watched)) in rows.into_iter().enumerate() {
                 if playing.contains(&ItemId(item)) {
                     continue;
@@ -181,7 +178,7 @@ impl Dvr {
         recovery_caller: Option<&mbl_core::Actor>,
     ) -> Result<ItemId> {
         let recovered = recovery_caller.is_some();
-        let row = m9::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let row = recordings::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
         if let Some(item) = row.item_id {
             return Ok(ItemId(item));
         }
@@ -304,7 +301,7 @@ impl Dvr {
         };
         // A profile/guide change during a slow probe must not publish stale ratings.
         if let Some(policy) = policy {
-            let latest = m9::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
+            let latest = recordings::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
             if let Some(caller) = recovery_caller {
                 policy.authorize_recording_recovery(caller, id).await?;
             } else {
@@ -321,7 +318,7 @@ impl Dvr {
                 tracing::warn!(%error,"DVR deleted-file recovery failed");
             }
         }
-        match m9::list_recordings(&self.db, None).await {
+        match recordings::list_recordings(&self.db, None).await {
             Ok(rows) => {
                 for row in rows.into_iter().filter(|row| {
                     row.item_id.is_none() && matches!(row.status.as_str(), "completed" | "partial")
@@ -341,12 +338,12 @@ impl Dvr {
     }
 
     async fn delete_locked(&self, id: RecordingId) -> Result<bool> {
-        let Some(row) = m9::get_recording(&self.db, id).await? else {
+        let Some(row) = recordings::get_recording(&self.db, id).await? else {
             return Ok(false);
         };
         self.validate_artifacts(id, row.output_path.as_deref()).await?;
         // Commit deletion before unlinking. Its tombstone is the durable cleanup queue.
-        let deleted = m9::delete_recording(&self.db, id).await?;
+        let deleted = recordings::delete_recording(&self.db, id).await?;
         if let Err(error) = self.remove_artifacts(id, row.output_path.as_deref()).await {
             tracing::warn!(recording_id=id.0,%error,"DVR deletion committed; file cleanup will retry");
         }

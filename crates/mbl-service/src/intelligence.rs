@@ -13,11 +13,12 @@ use mbl_core::time::now_ms;
 use mbl_core::{Actor, Error, ItemId, LibraryId, MediaKind, PartId, Result, VersionId};
 use mbl_db::Db;
 use mbl_db::repo::items::{self, ItemFilter, ListQuery};
-use mbl_db::repo::m5::{
-    MarkerRow, MarkersRepo, OptimizationRepo, QuickConnectRepo, SceneEmbeddingRow,
-    SceneEmbeddingsRepo, TrickplayRepo, TrickplayRow,
-};
+use mbl_db::repo::markers::{MarkerRow, MarkersRepo};
 use mbl_db::repo::media;
+use mbl_db::repo::optimization::OptimizationRepo;
+use mbl_db::repo::quick_connect::QuickConnectRepo;
+use mbl_db::repo::scene_embeddings::{SceneEmbeddingRow, SceneEmbeddingsRepo};
+use mbl_db::repo::trickplay::{TrickplayRepo, TrickplayRow};
 use mbl_db::repo::watch;
 use mbl_hailo::{
     HailoEmbeddingBenchmark, HailoEngine, SpoilerFreeRecap, WatchedEpisodeContext,

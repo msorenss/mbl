@@ -3,7 +3,8 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::TestApp;
 use mbl_core::{RecordingId, time::now_ms};
-use mbl_db::{Db, repo::m9};
+use mbl_db::Db;
+use mbl_db::repo::recordings;
 use serde_json::json;
 use std::path::PathBuf;
 #[cfg(unix)]
@@ -24,7 +25,7 @@ async fn failed() -> (TestApp, Db, mbl_service::Services, String, RecordingId, P
     let id = RecordingId(rec.body["id"].as_i64().unwrap());
     let path = app.recordings_dir().join(format!("{}.ts", id.0));
     tokio::fs::write(&path, &bytes).await.unwrap();
-    m9::update_recording_status(
+    recordings::update_recording_status(
         &db,
         id,
         "failed",
@@ -90,8 +91,8 @@ async fn recovery_preview_is_read_only_and_the_snapshot_is_playable_and_immutabl
     assert_eq!(dry.structured_content.unwrap()["plan"]["sizeBytes"], bytes.len());
     assert!(!archive.exists());
     assert!(!path.parent().unwrap().join(".recovery-staging").exists());
-    assert!(m9::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
-    let channel = m9::get_recording(&db, id).await.unwrap().unwrap().channel_id.unwrap();
+    assert!(recordings::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
+    let channel = recordings::get_recording(&db, id).await.unwrap().unwrap().channel_id.unwrap();
     assert_eq!(
         app.call(Method::DELETE, &format!("/api/v1/livetv/channels/{channel}"), Some(&admin), None)
             .await
@@ -172,7 +173,10 @@ async fn simultaneous_recovery_requests_keep_one_snapshot_and_catalogue_item() {
     assert!(!b.is_error, "{b:?}");
     assert_eq!(a.body["itemId"], b.structured_content.unwrap()["itemId"]);
     assert_eq!(a.body["ruleId"], rule);
-    assert_eq!(m9::get_recording(&db, id).await.unwrap().unwrap().owner_id, Some(actor.user_id.0));
+    assert_eq!(
+        recordings::get_recording(&db, id).await.unwrap().unwrap().owner_id,
+        Some(actor.user_id.0)
+    );
     assert!(path.with_file_name(format!("{}.recovered.ts", id.0)).exists());
     let n: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM media_items").fetch_one(&db.read).await.unwrap();
@@ -203,7 +207,7 @@ async fn missing_empty_corrupt_and_low_space_captures_never_create_a_playable_it
         app.call(Method::POST, &url, Some(&admin), None).await.status,
         StatusCode::UNPROCESSABLE_ENTITY
     );
-    assert!(m9::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
+    assert!(recordings::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
     assert_eq!(tokio::fs::read(&path).await.unwrap(), b"not media");
     assert_ne!(bytes, b"not media");
 }
@@ -211,7 +215,7 @@ async fn missing_empty_corrupt_and_low_space_captures_never_create_a_playable_it
 #[tokio::test]
 async fn deleted_capture_files_are_retried_before_the_tombstone_is_pruned() {
     let (app, db, services, _admin, id, path, bytes) = failed().await;
-    m9::delete_recording(&db, id).await.unwrap();
+    recordings::delete_recording(&db, id).await.unwrap();
     sqlx::query("UPDATE recordings SET program_end_time=?,end_time=? WHERE id=?")
         .bind(now_ms() - 172800000)
         .bind(now_ms() - 172800000)
@@ -255,7 +259,7 @@ async fn recovery_rechecks_the_owner_during_probe_and_refuses_shared_viewers() {
     let (app, db, services, admin, id, path, _) = failed().await;
     let token = app.create_user(&admin, "recovery-owner").await;
     let owner = services.auth.authenticate(&token).await.unwrap().actor.user_id;
-    let row = m9::get_recording(&db, id).await.unwrap().unwrap();
+    let row = recordings::get_recording(&db, id).await.unwrap().unwrap();
     sqlx::query("UPDATE recordings SET owner_id=? WHERE id=?")
         .bind(owner.0)
         .bind(id.0)
@@ -267,7 +271,7 @@ async fn recovery_rechecks_the_owner_during_probe_and_refuses_shared_viewers() {
         .execute(&db.write)
         .await
         .unwrap();
-    mbl_db::repo::m6::grant_library_access(
+    mbl_db::repo::access::grant_library_access(
         &db,
         owner,
         mbl_core::LibraryId(row.library_id.unwrap()),
@@ -295,11 +299,11 @@ async fn recovery_rechecks_the_owner_during_probe_and_refuses_shared_viewers() {
     })
     .await
     .unwrap();
-    mbl_db::repo::m6::set_user_libraries(&db, owner, &[]).await.unwrap();
+    mbl_db::repo::access::set_user_libraries(&db, owner, &[]).await.unwrap();
     tokio::fs::write(release, b"go").await.unwrap();
     assert!(pending.await.unwrap().is_err());
-    assert!(m9::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
-    mbl_db::repo::m6::grant_library_access(
+    assert!(recordings::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
+    mbl_db::repo::access::grant_library_access(
         &db,
         owner,
         mbl_core::LibraryId(row.library_id.unwrap()),

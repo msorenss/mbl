@@ -3,8 +3,9 @@
 use crate::arr::{ArrKind, ArrLink, ArrService};
 use mbl_core::{Actor, Error, RequestId, Result};
 use mbl_db::Db;
-use mbl_db::repo::m7;
-pub use mbl_db::repo::m7::MediaRequestRow;
+use mbl_db::repo::media_requests;
+
+pub use mbl_db::repo::media_requests::MediaRequestRow;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -89,10 +90,10 @@ impl MediaRequestService {
             other => return Err(Error::Validation(format!("Unknown request kind '{other}'"))),
         }
         let music = matches!(req.kind.as_str(), "artist" | "album");
-        let id = m7::create_media_request(
+        let id = media_requests::create_media_request(
             &self.db,
             actor.user_id,
-            &m7::NewMediaRequest {
+            &media_requests::NewMediaRequest {
                 kind: &req.kind,
                 tmdb_id: if music { 0 } else { req.tmdb_id },
                 title,
@@ -103,7 +104,7 @@ impl MediaRequestService {
         )
         .await?;
 
-        let list = m7::list_media_requests(&self.db, None, None).await?;
+        let list = media_requests::list_media_requests(&self.db, None, None).await?;
         list.into_iter().find(|r| r.id == id).ok_or(Error::NotFound)
     }
 
@@ -113,15 +114,15 @@ impl MediaRequestService {
         status: Option<&str>,
     ) -> Result<Vec<MediaRequestRow>> {
         // Requests whose title has shown up in a library are fulfilled.
-        m7::mark_requests_available_from_library(&self.db).await?;
+        media_requests::mark_requests_available_from_library(&self.db).await?;
         let user_filter = if actor.is_admin { None } else { Some(actor.user_id) };
-        m7::list_media_requests(&self.db, user_filter, status).await
+        media_requests::list_media_requests(&self.db, user_filter, status).await
     }
 
     /// "Open in Radarr/Sonarr/Lidarr" for a request (admin only).
     pub async fn arr_link(&self, actor: &Actor, id: RequestId) -> Result<Option<ArrLink>> {
         actor.require_admin()?;
-        let request = m7::list_media_requests(&self.db, None, None)
+        let request = media_requests::list_media_requests(&self.db, None, None)
             .await?
             .into_iter()
             .find(|r| r.id == id)
@@ -141,7 +142,7 @@ impl MediaRequestService {
         if !STATUSES.contains(&status) {
             return Err(Error::Validation(format!("Unknown status '{status}'")));
         }
-        let current = m7::list_media_requests(&self.db, None, None)
+        let current = media_requests::list_media_requests(&self.db, None, None)
             .await?
             .into_iter()
             .find(|r| r.id == id)
@@ -174,7 +175,7 @@ impl MediaRequestService {
         } else {
             arr_id
         };
-        if !m7::update_media_request_status(&self.db, id, status, arr_id).await? {
+        if !media_requests::update_media_request_status(&self.db, id, status, arr_id).await? {
             return Err(Error::NotFound);
         }
         Ok(())

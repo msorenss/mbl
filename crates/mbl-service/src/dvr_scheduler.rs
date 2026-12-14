@@ -7,7 +7,9 @@ use mbl_core::{
     Actor, ChannelId, Error, ItemId, LibraryId, ProgramId, RecordingId, RecordingRuleId, Result,
     UserId, time::now_ms,
 };
-use mbl_db::repo::{items, m6, m9};
+use mbl_db::repo::access;
+use mbl_db::repo::items;
+use mbl_db::repo::{livetv, recordings};
 
 fn epoch_ms(value: i64) -> Result<i64> {
     if value <= 0 {
@@ -77,7 +79,7 @@ impl LiveTvService {
             if !self.get_recording_for(caller, id).await?.can_delete {
                 return Err(Error::Forbidden);
             }
-            let old = m9::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
+            let old = recordings::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?;
             if !matches!(old.status.as_str(), "failed" | "partial") {
                 return Err(Error::Conflict(
                     "Only failed or partial recordings can be retried".into(),
@@ -87,7 +89,7 @@ impl LiveTvService {
                 .owner_id
                 .map(UserId)
                 .ok_or_else(|| Error::Conflict("Recording owner no longer exists".into()))?;
-            owner = m6::actor_for_user(&self.db, owner_id).await?.ok_or(Error::NotFound)?;
+            owner = access::actor_for_user(&self.db, owner_id).await?.ok_or(Error::NotFound)?;
             req.channel_id = ChannelId(
                 old.channel_id
                     .ok_or_else(|| Error::Conflict("Recording source was removed".into()))?,
@@ -95,7 +97,7 @@ impl LiveTvService {
             req.program_id = old.program_id.map(ProgramId);
             if req.program_id.is_none() && owner.content_rating_ceiling.is_some() {
                 req.program_id =
-                    m9::get_epg_program_at(&self.db, req.channel_id.0, old.program_start_time)
+                    livetv::get_epg_program_at(&self.db, req.channel_id.0, old.program_start_time)
                         .await?
                         .map(|p| ProgramId(p.id));
             }
@@ -111,7 +113,7 @@ impl LiveTvService {
             req.start_padding_secs = Some(before);
             req.end_padding_secs = Some(after);
             if let Some(id) = old.rule_id {
-                let inherited = m9::list_recording_rules(&self.db, Some(owner.user_id))
+                let inherited = recordings::list_recording_rules(&self.db, Some(owner.user_id))
                     .await?
                     .into_iter()
                     .find(|r| r.id == id)
@@ -138,7 +140,8 @@ impl LiveTvService {
         let after = padding(req.end_padding_secs)?;
         let (title, start, end) = match req.program_id {
             Some(id) => {
-                let program = m9::get_epg_program(&self.db, id).await?.ok_or(Error::NotFound)?;
+                let program =
+                    livetv::get_epg_program(&self.db, id).await?.ok_or(Error::NotFound)?;
                 if program.channel_id != Some(req.channel_id.0)
                     || !owner.can_view_rating(program.rating.as_deref())
                 {
@@ -168,7 +171,8 @@ impl LiveTvService {
             if owner.content_rating_ceiling.is_some() { (0, 0) } else { (before, after) };
         let (capture_start, capture_end) = recording_window(start, end, before, after)?;
         let existing =
-            m9::existing_owned_recording(&self.db, owner.user_id, req.channel_id, start).await?;
+            recordings::existing_owned_recording(&self.db, owner.user_id, req.channel_id, start)
+                .await?;
         if let Some(id) = existing {
             self.get_recording_for(&owner, id).await?;
         }
@@ -176,7 +180,7 @@ impl LiveTvService {
         if existing.is_none()
             && let Some(tuner) = channel.tuner_id
         {
-            let count = m9::count_overlapping_recordings(
+            let count = recordings::count_overlapping_recordings(
                 &self.db,
                 req.channel_id,
                 capture_start,
@@ -220,9 +224,9 @@ impl LiveTvService {
             return Err(Error::Conflict(conflict.clone()));
         }
         let library = self.recording_library(&owner).await?;
-        let id = m9::schedule_owned_recording(
+        let id = recordings::schedule_owned_recording(
             &self.db,
-            &m9::NewRecording {
+            &recordings::NewRecording {
                 retry_of: plan.retry_of,
                 owner_id: Some(owner.user_id),
                 library_id: Some(library),
@@ -265,7 +269,7 @@ impl LiveTvService {
         let before = padding(req.start_padding_secs)?;
         let after = padding(req.end_padding_secs)?;
         self.recording_library(actor).await?;
-        let id = m9::create_recording_rule(
+        let id = recordings::create_recording_rule(
             &self.db,
             actor.user_id,
             title,
@@ -279,7 +283,7 @@ impl LiveTvService {
             req.auto_delete_watched.unwrap_or(false),
         )
         .await?;
-        let row = m9::list_recording_rules(&self.db, Some(actor.user_id))
+        let row = recordings::list_recording_rules(&self.db, Some(actor.user_id))
             .await?
             .into_iter()
             .find(|r| r.id == id.0)
@@ -290,12 +294,16 @@ impl LiveTvService {
         Ok(row_to_recording_rule(row))
     }
 
-    async fn match_recording_rule(&self, actor: &Actor, rule: &m9::RecordingRuleRow) -> Result<()> {
+    async fn match_recording_rule(
+        &self,
+        actor: &Actor,
+        rule: &recordings::RecordingRuleRow,
+    ) -> Result<()> {
         let library = self.recording_library(actor).await?;
         let now = now_ms();
         let mut cursor = (now.saturating_sub(1), 0);
         loop {
-            let programs = m9::matching_rule_programs(&self.db, rule, now, cursor).await?;
+            let programs = livetv::matching_rule_programs(&self.db, rule, now, cursor).await?;
             let done = programs.len() < 200;
             for program in programs {
                 cursor = (program.start_time, program.id);
@@ -337,9 +345,9 @@ impl LiveTvService {
                         continue;
                     }
                 };
-                m9::schedule_owned_recording(
+                recordings::schedule_owned_recording(
                     &self.db,
-                    &m9::NewRecording {
+                    &recordings::NewRecording {
                         retry_of: None,
                         owner_id: Some(actor.user_id),
                         library_id: Some(library),
@@ -366,8 +374,8 @@ impl LiveTvService {
 
     /// Called periodically by the recorder, independently of due-recording execution.
     pub(crate) async fn refresh_recording_rules(&self) -> Result<()> {
-        for rule in m9::list_recording_rules(&self.db, None).await? {
-            let Some(actor) = m6::actor_for_user(&self.db, UserId(rule.user_id)).await? else {
+        for rule in recordings::list_recording_rules(&self.db, None).await? {
+            let Some(actor) = access::actor_for_user(&self.db, UserId(rule.user_id)).await? else {
                 continue;
             };
             if let Err(error) = self.match_recording_rule(&actor, &rule).await {
@@ -385,11 +393,11 @@ impl LiveTvService {
     }
 
     /// Recheck current permissions before claiming a job and during capture.
-    pub async fn authorize_recording_job(&self, row: &m9::RecordingRow) -> Result<()> {
+    pub async fn authorize_recording_job(&self, row: &recordings::RecordingRow) -> Result<()> {
         let channel = row.channel_id.ok_or(Error::NotFound)?;
         if let Some(owner) = row.owner_id {
             let actor =
-                m6::actor_for_user(&self.db, UserId(owner)).await?.ok_or(Error::Forbidden)?;
+                access::actor_for_user(&self.db, UserId(owner)).await?.ok_or(Error::Forbidden)?;
             let library = match row.library_id {
                 Some(id) => LibraryId(id),
                 None => self.recording_library(&actor).await?,
@@ -400,9 +408,9 @@ impl LiveTvService {
                 return Err(Error::Forbidden);
             }
             let programme = match row.program_id {
-                Some(id) => m9::get_epg_program(&self.db, ProgramId(id)).await?,
+                Some(id) => livetv::get_epg_program(&self.db, ProgramId(id)).await?,
                 None if actor.content_rating_ceiling.is_some() => {
-                    m9::get_epg_program_at(&self.db, channel, row.program_start_time).await?
+                    livetv::get_epg_program_at(&self.db, channel, row.program_start_time).await?
                 }
                 None => None,
             };
@@ -431,7 +439,7 @@ impl LiveTvService {
     }
 
     pub async fn list_recording_rules(&self, actor: &Actor) -> Result<Vec<RecordingRule>> {
-        let rows = m9::list_recording_rules(
+        let rows = recordings::list_recording_rules(
             &self.db,
             if actor.is_admin { None } else { Some(actor.user_id) },
         )
@@ -451,18 +459,22 @@ impl LiveTvService {
     }
     pub async fn delete_recording_rule(&self, actor: &Actor, id: RecordingRuleId) -> Result<bool> {
         self.get_recording_rule(actor, id).await?;
-        m9::delete_recording_rule(&self.db, id).await
+        recordings::delete_recording_rule(&self.db, id).await
     }
 
     pub async fn list_recordings(&self, status: Option<&str>) -> Result<Vec<Recording>> {
-        Ok(m9::list_recordings(&self.db, status).await?.into_iter().map(row_to_recording).collect())
+        Ok(recordings::list_recordings(&self.db, status)
+            .await?
+            .into_iter()
+            .map(row_to_recording)
+            .collect())
     }
     pub async fn list_recordings_for(
         &self,
         actor: &Actor,
         status: Option<&str>,
     ) -> Result<Vec<Recording>> {
-        let rows = m9::list_recordings(&self.db, status).await?;
+        let rows = recordings::list_recordings(&self.db, status).await?;
         let ids: Vec<_> = rows.iter().filter_map(|r| r.item_id.map(ItemId)).collect();
         let visible = items::visible_ids(&self.db, actor, &ids).await?;
         Ok(rows
@@ -497,7 +509,7 @@ impl LiveTvService {
             .ok_or(Error::NotFound)
     }
     pub async fn get_recording(&self, id: RecordingId) -> Result<Recording> {
-        Ok(row_to_recording(m9::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?))
+        Ok(row_to_recording(recordings::get_recording(&self.db, id).await?.ok_or(Error::NotFound)?))
     }
     pub async fn cancel_recording(&self, actor: &Actor, id: RecordingId) -> Result<bool> {
         if !self.get_recording_for(actor, id).await?.can_delete {
@@ -506,6 +518,6 @@ impl LiveTvService {
         if let Some(dvr) = &self.dvr {
             return dvr.delete(id).await;
         }
-        m9::delete_recording(&self.db, id).await
+        recordings::delete_recording(&self.db, id).await
     }
 }

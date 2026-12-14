@@ -472,7 +472,7 @@ impl PlaybackService {
         if !actor.can_access_library(part.library_id) {
             return Err(Error::NotFound);
         }
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, part.item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, part.item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Err(Error::NotFound);
         }
@@ -529,7 +529,7 @@ impl PlaybackService {
         if !actor.can_access_library(part.library_id) {
             return Err(Error::NotFound);
         }
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, part.item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, part.item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Err(Error::NotFound);
         }
@@ -1237,7 +1237,7 @@ impl PlaybackService {
             .collect();
 
         if let Ok(db_rows) =
-            mbl_db::repo::m5::MarkersRepo::new(self.db.clone()).list_for_item(item_id).await
+            mbl_db::repo::markers::MarkersRepo::new(self.db.clone()).list_for_item(item_id).await
         {
             for r in db_rows {
                 let start_ms = u64::try_from(r.start_ms.max(0)).unwrap_or(0);

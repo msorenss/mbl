@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use mbl_core::UserId;
-use mbl_db::repo::m6::UserSecurityInfo;
+use mbl_db::repo::access::UserSecurityInfo;
 use mbl_db::repo::users::{HomeLayoutRequest, UpdateUserPreferences, UserPreferences};
 use mbl_service::{
     CreateUser, DeleteOwnAccountRequest, ProgressSyncRequest, ProgressSyncResponse, SetPinRequest,
@@ -54,8 +54,9 @@ async fn list(
     for user in users {
         let id = user.id;
         let mut dto: UserDto = user.into();
-        dto.two_factor =
-            Some(mbl_db::repo::m6::get_user_totp(&state.db, id).await?.is_some_and(|(_, on)| on));
+        dto.two_factor = Some(
+            mbl_db::repo::access::get_user_totp(&state.db, id).await?.is_some_and(|(_, on)| on),
+        );
         dto.must_change_password = state.services.passwords.must_change(id).await?;
         let email = mbl_db::repo::email::get(&state.db, id).await?;
         dto.email_verified = email.email.as_ref().map(|_| email.verified);

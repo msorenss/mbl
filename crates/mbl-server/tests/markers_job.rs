@@ -5,7 +5,7 @@ mod common;
 
 use common::{TestApp, seed_playback_fixtures};
 use mbl_core::{ItemId, LibraryId};
-use mbl_db::repo::m5::MarkersRepo;
+use mbl_db::repo::markers::MarkersRepo;
 
 #[tokio::test]
 async fn analysis_finds_markers_and_is_not_repeated() {

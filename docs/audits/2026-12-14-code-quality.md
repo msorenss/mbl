@@ -356,3 +356,6 @@ The quick wins, all in one commit:
   current again, and the log before release 2.0.0 is moved unchanged to
   `docs/archive/agents-log-2026.md`. A new *Known pitfalls* section collects what still
   matters, with Cast first.
+
+Later the same day: **`repo/m5`–`m10` split into 25 modules by subject** (finding 1),
+paths only, no change in SQL or behaviour.

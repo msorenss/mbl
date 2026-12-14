@@ -24,7 +24,7 @@ pub(super) struct Session {
 impl OnlineService {
     async fn login_identity(&self, auth: &Authenticated) -> Result<Vec<u8>> {
         Self::authorize(&auth.actor)?;
-        let actor = mbl_db::repo::m6::actor_for_user(&self.db, auth.actor.user_id)
+        let actor = mbl_db::repo::access::actor_for_user(&self.db, auth.actor.user_id)
             .await?
             .ok_or(Error::Unauthorized)?;
         Self::authorize(&actor)?;
@@ -440,7 +440,7 @@ impl OnlineService {
         actor: &Actor,
     ) -> Result<Vec<mbl_core::online::OnlineHistoryEntry>> {
         Self::authorize(actor)?;
-        let actor = mbl_db::repo::m6::actor_for_user(&self.db, actor.user_id)
+        let actor = mbl_db::repo::access::actor_for_user(&self.db, actor.user_id)
             .await?
             .ok_or(Error::Unauthorized)?;
         Self::authorize(&actor)?;

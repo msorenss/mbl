@@ -12,7 +12,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_analysis::TrickplayManifest;
 use mbl_core::{ItemId, PartId};
-use mbl_db::repo::m5::{MarkerRow, SceneEmbeddingRow};
+use mbl_db::repo::markers::MarkerRow;
+use mbl_db::repo::scene_embeddings::SceneEmbeddingRow;
 use mbl_hailo::{HailoEmbeddingBenchmark, SpoilerFreeRecap};
 use mbl_service::{
     CreateOptimizedRequest, CreateOptimizedResponse, IndexScenesRequest, LibrarySceneIndexStatus,

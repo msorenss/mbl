@@ -2,7 +2,9 @@
 use super::{LiveLease, LiveOwner, LiveTvService};
 use mbl_core::livetv::{Channel, EpgGridResponse, EpgProgram, Tuner};
 use mbl_core::{Actor, ChannelId, Error, ProgramId, Result, SessionId, UserId, time::now_ms};
-use mbl_db::repo::{m6, m9, sessions::SessionsRepo};
+use mbl_db::repo::access;
+use mbl_db::repo::livetv;
+use mbl_db::repo::sessions::SessionsRepo;
 
 #[derive(Debug, Clone)]
 pub(super) struct LiveAccess {
@@ -50,7 +52,7 @@ impl LiveTvService {
             .active_identity(owner, now_ms())
             .await?
             .ok_or(Error::Unauthorized)?;
-        let actor = m6::actor_for_user(&self.db, user).await?.ok_or(Error::Unauthorized)?;
+        let actor = access::actor_for_user(&self.db, user).await?.ok_or(Error::Unauthorized)?;
         Ok((actor, hash))
     }
 
@@ -178,7 +180,7 @@ impl LiveTvService {
         let mut found = Vec::new();
         let mut after = (i64::MIN, i64::MIN);
         while found.len() < limit {
-            let page = m9::search_epg_page(&self.db, query, start, end, after).await?;
+            let page = livetv::search_epg_page(&self.db, query, start, end, after).await?;
             if page.is_empty() {
                 break;
             }

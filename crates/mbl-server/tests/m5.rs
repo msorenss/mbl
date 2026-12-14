@@ -20,7 +20,7 @@ use common::{TestApp, seed_playback_fixtures};
 use mbl_core::ItemId;
 use mbl_core::events::EventBus;
 use mbl_core::time::now_ms;
-use mbl_db::repo::m5::MarkersRepo;
+use mbl_db::repo::markers::MarkersRepo;
 use mbl_jobs::{ActivityProbe, JobCtx, JobHandler, JobRunner, Priority, RunnerConfig};
 use mbl_mcp::McpClient;
 use serde_json::json;

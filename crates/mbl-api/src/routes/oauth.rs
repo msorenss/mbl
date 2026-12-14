@@ -15,7 +15,7 @@ use axum::{Form, Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use mbl_core::{Error, Result, time::now_ms};
-use mbl_db::repo::m6::{
+use mbl_db::repo::oauth::{
     OAuthClient, create_oauth_auth_code, exchange_oauth_code_for_tokens, find_oauth_grant_by_code,
     find_oauth_grant_by_refresh_token_hash, get_oauth_client, register_oauth_client,
     revoke_oauth_grant_by_token,

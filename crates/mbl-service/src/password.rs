@@ -6,7 +6,9 @@
 //! an administrator can turn it off for someone who lost their authenticator.
 use mbl_core::{Actor, Error, Result, SessionId, UserId, time::now_ms};
 use mbl_db::Db;
-use mbl_db::repo::{m6, password_resets, users::UsersRepo};
+use mbl_db::repo::access;
+use mbl_db::repo::password_resets;
+use mbl_db::repo::users::UsersRepo;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -177,7 +179,7 @@ impl PasswordService {
             (Some(p), _) => self.password_ok(actor.user_id, p).await?,
             (None, Some(c)) => {
                 let (secret, enabled) =
-                    m6::get_user_totp(&self.db, actor.user_id).await?.unwrap_or((None, false));
+                    access::get_user_totp(&self.db, actor.user_id).await?.unwrap_or((None, false));
                 let now_secs = u64::try_from(now_ms() / 1000).unwrap_or(0);
                 enabled && secret.is_some_and(|s| mbl_auth::totp::verify_code(&s, c, now_secs))
             }
@@ -190,7 +192,7 @@ impl PasswordService {
         if !ok {
             return Err(Error::Validation("The password or code is not right".into()));
         }
-        m6::set_user_totp(&self.db, actor.user_id, None, false).await?;
+        access::set_user_totp(&self.db, actor.user_id, None, false).await?;
         tracing::info!(user_id = %actor.user_id, "TOTP 2FA disabled");
         Ok(())
     }
@@ -204,7 +206,7 @@ impl PasswordService {
             ));
         }
         self.users.get(user).await?.ok_or(Error::NotFound)?;
-        m6::set_user_totp(&self.db, user, None, false).await?;
+        access::set_user_totp(&self.db, user, None, false).await?;
         mbl_db::repo::email::set_two_factor(&self.db, user, false).await?;
         tracing::info!(user_id = %user, by = %actor.user_id, "TOTP 2FA disabled by an admin");
         Ok(())

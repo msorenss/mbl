@@ -107,7 +107,7 @@ impl WatchService {
         if !actor.can_access_library(library_id) {
             return Err(Error::NotFound);
         }
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Err(Error::NotFound);
         }
@@ -123,7 +123,7 @@ impl WatchService {
         if !actor.can_access_library(library_id) {
             return Err(Error::NotFound);
         }
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Err(Error::NotFound);
         }
@@ -143,7 +143,7 @@ impl WatchService {
         duration_ms: u64,
         increment_count: bool,
     ) -> Result<bool> {
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Err(Error::NotFound);
         }
@@ -197,7 +197,7 @@ impl WatchService {
         if !actor.can_access_library(library_id) {
             return Ok(ProgressSyncOutcome::NotFound);
         }
-        let rating = mbl_db::repo::m6::get_item_content_rating(&self.db, entry.item_id).await?;
+        let rating = mbl_db::repo::access::get_item_content_rating(&self.db, entry.item_id).await?;
         if !actor.can_view_rating(rating.as_deref()) {
             return Ok(ProgressSyncOutcome::NotFound);
         }

@@ -90,7 +90,7 @@ impl Worker {
         let Some(session) = self.services.playback.get_session(&system, session_id) else {
             return;
         };
-        let actor = match mbl_db::repo::m6::actor_for_user(&self.db, session.user_id).await {
+        let actor = match mbl_db::repo::access::actor_for_user(&self.db, session.user_id).await {
             Ok(Some(actor)) if !actor.is_managed => actor,
             _ => return,
         };

@@ -5,6 +5,7 @@
 //! `{"approved": {version, capabilities, hosts}, "values": {...}, "external": {...},
 //! "autoUpdate": bool}`.
 
+use mbl_db::repo::plugin_configs;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 use mbl_core::plugin_api::{Capability, PluginKind, PluginManifestV1};
 use mbl_core::{Actor, Error, Result};
 use mbl_db::Db;
-use mbl_db::repo::m9;
+
 use mbl_db::repo::settings::SettingsRepo;
 use mbl_plugins::repository::{self, RepositoryIndex};
 use mbl_plugins::{ExternalConfig, PluginHealth, PluginHost, install};
@@ -294,7 +295,7 @@ impl PluginAdminService {
     }
 
     async fn all_stored(&self) -> BTreeMap<String, (bool, Stored)> {
-        m9::list_plugin_configs(&self.db)
+        plugin_configs::list_plugin_configs(&self.db)
             .await
             .unwrap_or_default()
             .into_iter()
@@ -307,14 +308,14 @@ impl PluginAdminService {
     }
 
     async fn stored(&self, id: &str) -> Result<Option<(bool, Stored)>> {
-        Ok(m9::get_plugin_config(&self.db, id)
+        Ok(plugin_configs::get_plugin_config(&self.db, id)
             .await?
             .map(|row| (row.enabled != 0, serde_json::from_str(&row.settings).unwrap_or_default())))
     }
 
     async fn save(&self, id: &str, name: &str, enabled: bool, stored: &Stored) -> Result<()> {
         let value = serde_json::to_value(stored).map_err(Error::internal)?;
-        m9::upsert_plugin_config(&self.db, id, name, enabled, &value).await?;
+        plugin_configs::upsert_plugin_config(&self.db, id, name, enabled, &value).await?;
         Ok(())
     }
 
@@ -621,7 +622,7 @@ impl PluginAdminService {
         if let Ok(root) = self.root().await {
             install::remove(&root, id).map_err(Error::Unavailable)?;
         }
-        if !m9::delete_plugin_config(&self.db, id).await? {
+        if !plugin_configs::delete_plugin_config(&self.db, id).await? {
             return Err(Error::NotFound);
         }
         Ok(())

@@ -3,10 +3,9 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::TestApp;
 use mbl_core::{Actor, ChannelId, LibraryId, RecordingId, UserId, time::now_ms};
-use mbl_db::{
-    Db,
-    repo::{m6, m9},
-};
+use mbl_db::Db;
+use mbl_db::repo::access;
+use mbl_db::repo::{livetv, recordings};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -34,9 +33,9 @@ async fn programme(
     episode: Option<u32>,
     new: bool,
 ) -> i64 {
-    m9::batch_upsert_epg_programs(
+    livetv::batch_upsert_epg_programs(
         db,
-        &[m9::EpgProgramInsert {
+        &[livetv::EpgProgramInsert {
             channel_id: Some(ChannelId(channel)),
             epg_channel_id: format!("c{channel}"),
             title: title.into(),
@@ -89,7 +88,7 @@ async fn make_profile(
         .execute(&db.write)
         .await
         .unwrap();
-    m6::grant_library_access(db, UserId(id), LibraryId(lib)).await.unwrap();
+    access::grant_library_access(db, UserId(id), LibraryId(lib)).await.unwrap();
     (token, UserId(id))
 }
 async fn publish(
@@ -102,7 +101,7 @@ async fn publish(
     let path = app.recordings_dir().join(format!("{id}.ts"));
     tokio::fs::create_dir_all(path.parent().unwrap()).await.unwrap();
     tokio::fs::write(&path, bytes).await.unwrap();
-    m9::update_recording_status(
+    recordings::update_recording_status(
         db,
         RecordingId(id),
         "completed",
@@ -174,8 +173,8 @@ async fn profiles_use_real_guide_metadata_and_own_pending_recordings() {
             .status,
         StatusCode::NOT_FOUND
     );
-    m6::set_user_libraries(&db, user, &[]).await.unwrap();
-    let row = m9::get_recording(&db, RecordingId(id)).await.unwrap().unwrap();
+    access::set_user_libraries(&db, user, &[]).await.unwrap();
+    let row = recordings::get_recording(&db, RecordingId(id)).await.unwrap().unwrap();
     assert!(services.livetv.authorize_recording_job(&row).await.is_err());
     assert!(
         app.call(Method::GET, "/api/v1/livetv/recordings", Some(&alice), None)
@@ -189,7 +188,7 @@ async fn profiles_use_real_guide_metadata_and_own_pending_recordings() {
         make_profile(&app, &db, &admin, "changed-age-policy", None, lib).await;
     let manual=app.call(Method::POST,"/api/v1/livetv/recordings",Some(&transition),Some(json!({"channelId":channel,"title":"Manual span","startTime":starts,"endTime":starts+60000,"startPaddingSecs":120,"endPaddingSecs":300}))).await;
     assert_eq!(manual.status, StatusCode::OK, "{}", manual.body);
-    let manual = m9::get_recording(&db, RecordingId(manual.body["id"].as_i64().unwrap()))
+    let manual = recordings::get_recording(&db, RecordingId(manual.body["id"].as_i64().unwrap()))
         .await
         .unwrap()
         .unwrap();
@@ -209,10 +208,11 @@ async fn profiles_use_real_guide_metadata_and_own_pending_recordings() {
         .execute(&db.write)
         .await
         .unwrap();
-    let admin_row = m9::get_recording(&db, RecordingId(seeded.body["id"].as_i64().unwrap()))
-        .await
-        .unwrap()
-        .unwrap();
+    let admin_row =
+        recordings::get_recording(&db, RecordingId(seeded.body["id"].as_i64().unwrap()))
+            .await
+            .unwrap()
+            .unwrap();
     assert!(services.livetv.authorize_recording_job(&admin_row).await.is_err());
 }
 
@@ -266,7 +266,7 @@ async fn recurring_rules_page_reimported_guide_and_respect_cancellation_and_expl
     .await;
     services.playback.maintain_dvr(&services.livetv).await.unwrap();
     services.playback.maintain_dvr(&services.livetv).await.unwrap();
-    let rows = m9::list_recordings(&db, None).await.unwrap();
+    let rows = recordings::list_recordings(&db, None).await.unwrap();
     assert_eq!(rows.len(), 205);
     assert!(rows.iter().all(|r| r.status == "scheduled"));
     let original = rows.iter().find(|r| r.program_id == Some(first)).unwrap().id;
@@ -275,7 +275,7 @@ async fn recurring_rules_page_reimported_guide_and_respect_cancellation_and_expl
         .await;
     assert_eq!(deleted.status, StatusCode::OK);
     services.playback.maintain_dvr(&services.livetv).await.unwrap();
-    assert_eq!(m9::list_recordings(&db, None).await.unwrap().len(), 204);
+    assert_eq!(recordings::list_recordings(&db, None).await.unwrap().len(), 204);
     let retry = app
         .call(
             Method::POST,
@@ -286,7 +286,7 @@ async fn recurring_rules_page_reimported_guide_and_respect_cancellation_and_expl
         .await;
     assert_eq!(retry.status, StatusCode::OK, "{}", retry.body);
     assert!(retry.body["id"].as_i64().unwrap() > original);
-    assert_eq!(m9::list_recordings(&db, None).await.unwrap().len(), 205);
+    assert_eq!(recordings::list_recordings(&db, None).await.unwrap().len(), 205);
 }
 
 #[tokio::test]
@@ -324,7 +324,7 @@ async fn conflicts_are_visible_and_duplicate_requests_do_not_use_an_extra_tuner(
         )
         .await;
     assert_eq!(rule.status, StatusCode::OK, "{}", rule.body);
-    let rows = m9::list_recordings(&db, Some("failed")).await.unwrap();
+    let rows = recordings::list_recordings(&db, Some("failed")).await.unwrap();
     assert_eq!(rows.len(), 1);
     assert!(rows[0].error_message.as_ref().unwrap().contains("Tuner conflict"));
     services
@@ -366,7 +366,7 @@ async fn retention_keeps_latest_files_and_preserves_active_playback() {
         )
         .await;
     assert_eq!(rule.status, StatusCode::OK, "{}", rule.body);
-    let mut rows = m9::list_recordings(&db, None).await.unwrap();
+    let mut rows = recordings::list_recordings(&db, None).await.unwrap();
     rows.sort_by_key(|r| r.start_time);
     let mut media = Vec::new();
     for row in rows {
@@ -401,7 +401,7 @@ async fn retention_keeps_latest_files_and_preserves_active_playback() {
     assert!(!media[0].1.exists());
     assert!(media[1].1.exists());
     assert!(media[2].1.exists());
-    assert_eq!(m9::list_recordings(&db, Some("completed")).await.unwrap().len(), 2);
+    assert_eq!(recordings::list_recordings(&db, Some("completed")).await.unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -430,7 +430,7 @@ async fn runtime_matches_later_guide_imports_and_rechecks_revoked_profiles() {
         .await;
     assert_eq!(scheduled.status, StatusCode::OK, "{}", scheduled.body);
     let id = scheduled.body["id"].as_i64().unwrap();
-    m6::set_user_libraries(&db, user, &[]).await.unwrap();
+    access::set_user_libraries(&db, user, &[]).await.unwrap();
     sqlx::query("UPDATE recordings SET start_time=?,end_time=? WHERE id=?")
         .bind(now_ms() - 100)
         .bind(now_ms() + 60_000)
@@ -450,7 +450,7 @@ async fn runtime_matches_later_guide_imports_and_rechecks_revoked_profiles() {
     ));
     tokio::time::timeout(Duration::from_secs(8), async {
         loop {
-            let rows = m9::list_recordings(&db, None).await.unwrap();
+            let rows = recordings::list_recordings(&db, None).await.unwrap();
             if rows.iter().any(|r| r.title == "Later")
                 && rows.iter().any(|r| r.id == id && r.status == "failed")
             {
@@ -497,7 +497,7 @@ async fn watched_retention_uses_only_the_rule_owner_and_shared_viewers_cannot_de
         .await;
 
     assert_eq!(rule.status, StatusCode::OK, "{}", rule.body);
-    let row = m9::list_recordings(&db, None)
+    let row = recordings::list_recordings(&db, None)
         .await
         .unwrap()
         .into_iter()
@@ -585,7 +585,9 @@ async fn watched_retention_uses_only_the_rule_owner_and_shared_viewers_cannot_de
     services.playback.maintain_dvr(&services.livetv).await.unwrap();
     assert!(!path.exists());
     services.playback.maintain_dvr(&services.livetv).await.unwrap();
-    assert!(m9::list_recordings(&db, None).await.unwrap().iter().all(|r| r.title != "Shared"));
+    assert!(
+        recordings::list_recordings(&db, None).await.unwrap().iter().all(|r| r.title != "Shared")
+    );
 }
 
 #[tokio::test]
@@ -649,7 +651,7 @@ async fn managed_library_is_stable_and_completed_files_survive_tuner_removal() {
     assert_eq!(archive.status, StatusCode::OK, "{}", archive.body);
     assert!(archive.body["channelId"].is_null());
     assert_eq!(archive.body["channelName"], "One");
-    let pending = m9::get_recording(&db, RecordingId(pending.body["id"].as_i64().unwrap()))
+    let pending = recordings::get_recording(&db, RecordingId(pending.body["id"].as_i64().unwrap()))
         .await
         .unwrap()
         .unwrap();
@@ -701,7 +703,7 @@ async fn rule_access_and_deletion_preserve_saved_media_and_cancel_only_pending_j
             StatusCode::NOT_FOUND
         );
     }
-    let rows = m9::list_recordings(&db, None).await.unwrap();
+    let rows = recordings::list_recordings(&db, None).await.unwrap();
     let (item, path) = publish(&app, &db, &services, rows[0].id, &source.bytes).await;
     assert_eq!(
         app.call(Method::DELETE, &format!("/api/v1/livetv/rules/{rid}"), Some(&admin), None)
@@ -710,7 +712,7 @@ async fn rule_access_and_deletion_preserve_saved_media_and_cancel_only_pending_j
         StatusCode::OK
     );
     assert!(path.exists());
-    let rows = m9::list_recordings(&db, None).await.unwrap();
+    let rows = recordings::list_recordings(&db, None).await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].item_id, Some(item));
     let recreated = app
@@ -722,7 +724,7 @@ async fn rule_access_and_deletion_preserve_saved_media_and_cancel_only_pending_j
         )
         .await;
     assert_eq!(recreated.status, StatusCode::OK, "{}", recreated.body);
-    assert_eq!(m9::list_recordings(&db, None).await.unwrap().len(), 2);
+    assert_eq!(recordings::list_recordings(&db, None).await.unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -748,7 +750,7 @@ async fn removed_owners_cannot_turn_pending_jobs_into_anonymous_system_recording
         .await;
     assert_eq!(scheduled.status, StatusCode::OK, "{}", scheduled.body);
     sqlx::query("DELETE FROM users WHERE id=?").bind(id.0).execute(&db.write).await.unwrap();
-    let row = m9::get_recording(&db, RecordingId(scheduled.body["id"].as_i64().unwrap()))
+    let row = recordings::get_recording(&db, RecordingId(scheduled.body["id"].as_i64().unwrap()))
         .await
         .unwrap()
         .unwrap();

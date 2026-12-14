@@ -3,7 +3,8 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::TestApp;
 use mbl_core::{ChannelId, UserId, time::now_ms};
-use mbl_db::{Db, repo::m9};
+use mbl_db::Db;
+use mbl_db::repo::livetv;
 use serde_json::json;
 use std::time::Duration;
 
@@ -33,9 +34,9 @@ async fn programme(
     end: i64,
     rating: Option<&str>,
 ) -> i64 {
-    m9::batch_upsert_epg_programs(
+    livetv::batch_upsert_epg_programs(
         db,
-        &[m9::EpgProgramInsert {
+        &[livetv::EpgProgramInsert {
             channel_id: Some(ChannelId(channel)),
             epg_channel_id: "profile".into(),
             title: title.into(),

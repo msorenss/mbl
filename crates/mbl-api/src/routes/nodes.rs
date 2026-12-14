@@ -9,7 +9,7 @@ use mbl_core::{
     Error, ItemId, NodeCatalogSyncRequest, NodeCatalogSyncResponse, NodeHandoverResponse, NodeId,
     NodePairRequest, NodePairResponse, NodeProbeUpload, NodeProbeUploadResponse,
 };
-use mbl_db::repo::m8::{RemoteNodeLibraryRow, RemoteNodeRow};
+use mbl_db::repo::nodes::{RemoteNodeLibraryRow, RemoteNodeRow};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

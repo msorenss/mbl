@@ -2,6 +2,7 @@
 
 use camino::Utf8PathBuf;
 use mbl_db::repo::settings::SettingsRepo;
+use mbl_db::repo::{access, invites};
 use mbl_db::{Db, DbOptions};
 
 fn temp_db_path(dir: &tempfile::TempDir) -> Utf8PathBuf {
@@ -122,10 +123,7 @@ async fn existing_unmigrated_db_is_backed_up_once() {
 
 #[tokio::test]
 async fn invitation_redemption_is_atomic_and_failed_creation_does_not_consume_it() {
-    use mbl_db::repo::{
-        m6,
-        users::{NewUser, UsersRepo},
-    };
+    use mbl_db::repo::users::{NewUser, UsersRepo};
     let dir = tempfile::tempdir().unwrap();
     let db = Db::connect(&temp_db_path(&dir), &DbOptions::default()).await.unwrap();
     let now = mbl_core::time::now_ms();
@@ -149,7 +147,7 @@ async fn invitation_redemption_is_atomic_and_failed_creation_does_not_consume_it
     .fetch_one(&db.write)
     .await
     .unwrap();
-    m6::create_invite(
+    invites::create_invite(
         &db,
         "single-use",
         admin,
@@ -166,8 +164,10 @@ async fn invitation_redemption_is_atomic_and_failed_creation_does_not_consume_it
         password_hash: "test",
         is_admin: false,
     };
-    assert!(m6::register_with_invite(&db, "single-use", &duplicate, now).await.is_err());
-    assert!(m6::get_invite_by_code(&db, "single-use").await.unwrap().unwrap().used_at.is_none());
+    assert!(invites::register_with_invite(&db, "single-use", &duplicate, now).await.is_err());
+    assert!(
+        invites::get_invite_by_code(&db, "single-use").await.unwrap().unwrap().used_at.is_none()
+    );
     let alice = NewUser {
         username: "alice",
         display_name: "Alice",
@@ -177,19 +177,19 @@ async fn invitation_redemption_is_atomic_and_failed_creation_does_not_consume_it
     let bob =
         NewUser { username: "bob", display_name: "Bob", password_hash: "test", is_admin: false };
     let (a, b) = tokio::join!(
-        m6::register_with_invite(&db, "single-use", &alice, now),
-        m6::register_with_invite(&db, "single-use", &bob, now)
+        invites::register_with_invite(&db, "single-use", &alice, now),
+        invites::register_with_invite(&db, "single-use", &bob, now)
     );
     assert_ne!(a.is_ok(), b.is_ok(), "redemptions: {a:?}, {b:?}");
     let winner = a.or(b).unwrap();
     let total: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM users").fetch_one(&db.read).await.unwrap();
     assert_eq!(total, 2);
-    let security = m6::get_user_security_info(&db, winner).await.unwrap().unwrap();
+    let security = access::get_user_security_info(&db, winner).await.unwrap().unwrap();
     assert_eq!(security.content_rating_ceiling.as_deref(), Some("PG"));
     assert_eq!(security.library_ids, vec![mbl_core::LibraryId(library)]);
     assert_eq!(
-        m6::get_invite_by_code(&db, "single-use").await.unwrap().unwrap().used_by,
+        invites::get_invite_by_code(&db, "single-use").await.unwrap().unwrap().used_by,
         Some(winner)
     );
 }
