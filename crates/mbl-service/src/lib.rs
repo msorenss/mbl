@@ -3,71 +3,45 @@
 //! Every method takes the acting [`Actor`](mbl_core::Actor) (or is explicitly pre-auth) and
 //! performs its own permission checks; adapters never authorize on their own.
 
-pub mod ai_engines;
-pub mod arr;
-pub mod assistant;
-pub mod auth;
-pub mod books;
-pub mod cache_sweep;
-pub mod certificates;
-pub mod collections;
-pub mod companion;
-pub mod deletion;
-pub mod dlna;
-pub mod downloads;
-mod dvr;
-pub mod email;
-pub mod events;
-pub mod friends;
-pub mod hailo_models;
-pub mod hailo_ollama;
-pub mod http_base;
-pub mod hw;
-pub mod images;
-pub mod import;
-pub mod intelligence;
-pub mod items;
-pub mod libraries;
-pub mod linked_servers;
-mod live_relay;
-pub mod livetv;
-pub mod lyrics;
-pub mod maintenance;
-pub mod matchmaker;
-pub mod mcp;
-pub mod metadata_edit;
-pub mod missing;
-pub mod music;
-pub mod nodes;
-pub mod oidc;
-pub mod paths;
-pub mod playback;
-pub mod players;
-pub mod plugin_admin;
-pub mod plugin_http;
-pub mod plugins;
-pub mod push;
-pub mod qr;
-pub mod remote;
-pub mod remote_probe;
-pub mod requests;
-pub mod server_id;
-pub mod speech;
-pub mod stats;
-pub mod stream;
-pub mod subtitle_search;
-pub mod syncplay;
-pub mod users;
-mod validate;
-pub mod voices;
-pub mod watch;
-pub mod webhooks;
-pub mod workers;
+pub mod accounts;
+pub mod addons;
+pub mod ai;
+pub mod catalog;
+pub mod integrations;
+pub mod server;
+pub mod streaming;
+pub mod tv;
+
+// The modules keep their flat paths (`mbl_service::trakt`, `crate::playback`) for callers.
+pub use accounts::{auth, email, friends, oidc, password, qr, users};
+pub use addons::{online, plugin_admin, plugin_http, plugins};
+pub use ai::{
+    ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
+};
+pub use catalog::{
+    books, collections, deletion, images, imdb_episodes, import, items, libraries, lyrics,
+    matchmaker, metadata_edit, missing, music, ratings, requests, subtitle_search,
+};
+pub use integrations::{
+    arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
+};
+use server::validate;
+pub use server::{
+    cache_sweep, certificates, events, http_base, hw, maintenance, mcp, nodes, paths, remote,
+    remote_probe, server_id, stats, workers,
+};
+pub use streaming::{downloads, playback, players, stream, syncplay, watch};
+pub use tv::livetv;
+use tv::{dvr, live_relay};
 
 use std::sync::{Arc, RwLock};
 
 use mbl_db::Db;
 
+pub use arr::{
+    ArrConnectionReport, ArrKind, ArrLink, ArrOption, ArrService, ArrSettings, MusicSearchHit,
+    TestArrConnection, UpdateArrSettings,
+};
 pub use auth::{
     AuthService, Authenticated, AuthenticatedApiToken, CreateApiTokenRequest, CreateInviteRequest,
     CreatedApiToken, DeviceInfo, LoginRequest, LoginResult, RegisterInviteRequest,
@@ -105,6 +79,7 @@ pub use intelligence::{
 pub use items::{Hub, ItemService, SearchGroup};
 pub use libraries::{CreateLibrary, LibraryService, UpdateLibrary};
 pub use livetv::LiveTvService;
+pub use lyrics::{LyricLine, LyricsResponse, LyricsSource};
 pub use matchmaker::{
     CreateMatchmakerSessionRequest, JoinMatchmakerAsGuest, MatchmakerGuestJoined,
     MatchmakerGuestLink, MatchmakerGuestTitle, MatchmakerGuestView, MatchmakerGuestVote,
@@ -116,6 +91,7 @@ pub use mcp::{
     UpdateMcpStatusRequest, generate_snippets, mcp_presets,
 };
 pub use nodes::RemoteNodeService;
+pub use online::OnlineService;
 pub use playback::{
     ActivePlaybackSession, PlaybackAudioTrack, PlaybackMarker, PlaybackPreview,
     PlaybackProfileInput, PlaybackProgressRequest, PlaybackRequest, PlaybackResponse,
@@ -124,19 +100,6 @@ pub use playback::{
 };
 pub use players::{PlayerCommand, PlayerInfo, PlayerRegistry};
 pub use plugins::PluginService;
-pub mod imdb_episodes;
-pub mod mdblist_sync;
-pub mod online;
-pub mod password;
-pub mod ratings;
-pub mod tmdb_account;
-pub mod trakt;
-pub use arr::{
-    ArrConnectionReport, ArrKind, ArrLink, ArrOption, ArrService, ArrSettings, MusicSearchHit,
-    TestArrConnection, UpdateArrSettings,
-};
-pub use lyrics::{LyricLine, LyricsResponse, LyricsSource};
-pub use online::OnlineService;
 pub use ratings::{RatingsJobHandler, RatingsService};
 pub use remote::{
     BandwidthUsageResponse, RemoteService, RemoteStatusResponse, UpdateRemotePolicyRequest,
