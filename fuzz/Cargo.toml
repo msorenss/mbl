@@ -7,8 +7,17 @@ edition = "2024"
 [package.metadata]
 cargo-fuzz = true
 
+# Its own workspace: libFuzzer needs nightly and stays out of the main build. The lockfile
+# starts from the main one, so the code under test uses the same versions.
+[workspace]
+members = ["."]
+
+[patch.crates-io]
+sqlx-sqlite = { path = "../vendor/sqlx-sqlite" }
+
 [dependencies]
 libfuzzer-sys = "0.4"
+mbl-books = { path = "../crates/mbl-books" }
 mbl-parser = { path = "../crates/mbl-parser" }
 mbl-metadata = { path = "../crates/mbl-metadata" }
 mbl-service = { path = "../crates/mbl-service" }
@@ -48,5 +57,11 @@ doc = false
 [[bin]]
 name = "fuzz_hls"
 path = "fuzz_targets/fuzz_hls.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_books"
+path = "fuzz_targets/fuzz_books.rs"
 test = false
 doc = false
