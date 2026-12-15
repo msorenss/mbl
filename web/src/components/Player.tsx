@@ -33,7 +33,7 @@ import {
   stopTail,
   takeFadeIn,
 } from "../utils/crossfade";
-import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
+import type { createHlsRecovery } from "../utils/hlsRecovery";
 import { startLocalRemote } from "../utils/localRemote";
 import {
   connectMediaSession,
@@ -41,11 +41,7 @@ import {
   setMediaSessionInfo,
   setMediaSessionPosition,
 } from "../utils/mediaSession";
-import {
-  createHlsErrorThrottle,
-  hlsErrorDetails,
-  mediaErrorDetails,
-} from "../utils/playbackErrors";
+import { mediaErrorDetails } from "../utils/playbackErrors";
 import { resetAutoplay, SLEEP_CHOICES, type SleepChoice } from "../utils/sleepGuard";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 import { subtitleUrl } from "../utils/subtitleUrl";
@@ -55,6 +51,7 @@ import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
 import LyricsPanel from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
+import { createHls } from "./player/createHls";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
 import { StillWatching } from "./player/StillWatching";
 import { type TvTrackRow, TvTracks } from "./player/TvTracks";
@@ -779,41 +776,19 @@ export function Player(props: PlayerProps) {
     setAdaptiveLevels(0);
 
     if (isHls && Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        capLevelToPlayerSize: true,
-        capLevelOnFPSDrop: true,
-        startFragPrefetch: true,
-        progressive: true,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
-        backBufferLength: 30,
-        startPosition: startMs > 0 ? startMs / 1000 : -1,
-        manifestLoadPolicy: hlsLoadPolicy(),
-        playlistLoadPolicy: hlsLoadPolicy(),
-        fragLoadPolicy: hlsLoadPolicy(),
-      });
-      const active = () =>
-        !disposed &&
-        hlsInstance === hls &&
-        playbackData()?.sessionId === data.sessionId &&
-        !isCasting();
-      const recovery = createHlsRecovery({
-        active,
-        stop: () => hls.stopLoad(),
+      lastHlsError = null;
+      const { hls, recovery, start } = createHls({
+        video: vid,
+        url: streamUrl,
+        startMs,
+        isActive: (hls) =>
+          !disposed &&
+          hlsInstance === hls &&
+          playbackData()?.sessionId === data.sessionId &&
+          !isCasting(),
+        hasFailed: () => !!error(),
+        position: () => (vid.readyState > 0 ? vid.currentTime : currentTime() || startMs / 1000),
         notice: setRecoveryNotice,
-        retry: (reloadManifest) => {
-          const position = Math.max(
-            0,
-            vid.readyState > 0 ? vid.currentTime : currentTime() || startMs / 1000,
-          );
-          // PlaylistLoader.startLoad is a no-op: a failed master needs loadSource again.
-          if (reloadManifest) {
-            hls.config.startPosition = position;
-            hls.loadSource(streamUrl);
-          }
-          if (active() && !error()) hls.startLoad(position);
-        },
         fail: (reason) => {
           if (reason === "expired") return expirePlayback();
           const message =
@@ -826,42 +801,27 @@ export function Player(props: PlayerProps) {
                   : "The stream could not be loaded. Check the connection and retry playback.";
           failLocalPlayback(message);
         },
-      });
-      hlsInstance = hls;
-      hlsRecovery = recovery;
-      // Register before loading: loaders and attach validation may emit errors synchronously.
-      hls.on(Hls.Events.MANIFEST_PARSED, (_event, manifest) => {
-        if (!active() || error()) return;
-        setAdaptiveLevels(manifest?.levels.length ?? 0);
-        setLoading(false);
-        if (localAutoplay && !castConnecting()) vid.play().catch(() => {});
-      });
-      lastHlsError = null;
-      const logHlsError = createHlsErrorThrottle();
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (active()) {
-          const details = hlsErrorDetails(data);
+        onManifest: (levels) => {
+          setAdaptiveLevels(levels);
+          setLoading(false);
+          if (localAutoplay && !castConnecting()) vid.play().catch(() => {});
+        },
+        onError: (details, fatal, kind, log) => {
           lastHlsError = details;
-          if (logHlsError(data)) {
-            browserLogs.record(data.fatal ? "error" : "warn", "hls", String(data.details), {
+          if (log)
+            browserLogs.record(fatal ? "error" : "warn", "hls", kind, {
               itemId: mediaItemId(),
               ...details,
               ...mediaErrorDetails(vid),
             });
-          }
-        }
-        recovery.error(data);
+        },
+        onFragmentKbps: (kbps) => {
+          lastFragKbps = kbps;
+        },
       });
-      hls.on(Hls.Events.FRAG_BUFFERED, () => {
-        if (active()) recovery.progress();
-      });
-      hls.on(Hls.Events.FRAG_LOADED, (_event, loaded) => {
-        const stats = loaded.frag.stats;
-        const ms = stats.loading.end - stats.loading.start;
-        if (ms > 0 && stats.loaded > 0) lastFragKbps = (stats.loaded * 8) / ms;
-      });
-      hls.loadSource(streamUrl);
-      if (!error()) hls.attachMedia(vid);
+      hlsInstance = hls;
+      hlsRecovery = recovery;
+      start();
     } else {
       vid.src = streamUrl;
       if (startMs > 0) {
