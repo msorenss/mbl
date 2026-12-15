@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-15
+
 ### Changed
 - **Faster jumps in converted streams.** When the video is re-encoded, the stream is cut in 2-second pieces instead of 6, so after a jump playback starts again sooner: on a Raspberry Pi 5 with a 1080p film about 2 s instead of 4–8 s in the browser, and the Android and Quest apps, which wait for about 5 s of video, no longer need two 6-second pieces. Copied video and Cast are unchanged. The playback answer gains `seekRestartMs`, how long a jump usually takes on this server, for apps that jump to catch up when watching together. The web app (and so the Windows app) uses it too: when a player in a group jumps to catch up to a place that is not loaded yet, it aims that far ahead.
 

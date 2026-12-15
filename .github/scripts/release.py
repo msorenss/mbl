@@ -80,7 +80,8 @@ def prepare():
 
 def verify_ci():
     repo, source = os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_SHA"]
-    deadline = time.monotonic() + 1200
+    # CI on main takes ~20 min (the ARM build alone ~18); 20 min was too short for v2.6.1.
+    deadline = time.monotonic() + 2700
     while time.monotonic() < deadline:
         runs = gh(f"repos/{repo}/actions/runs?head_sha={source}&event=push&per_page=30")
         candidates = [r for r in runs["workflow_runs"] if r["name"] == "CI" and r["head_branch"] == "main"]
