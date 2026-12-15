@@ -3,7 +3,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 
 ---
 ## 1. Current status (quick overview)
-- Latest release: `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
+- Latest release: `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
 - Open work: [docs/backlog.md](docs/backlog.md) is the one list (sections 1–7, then *Planned for 3.0*). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
@@ -126,6 +126,9 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-15 — Release v2.7.0
+- `release: v2.7.0` on `claude/release-2.7.0` at the user's request: PR #27 (Quest Q-S1 `quest` profile, 2 s segments when encoding, `seekRestartMs`) and PR #28 (web watch-together catch-up lead). Minor, not patch, because of the new profile. Also: `.github/scripts/release.py` waits 45 min (was 20) for CI on the release commit and the `prepare` job may run 50 min (was 25); v2.6.1's first release run timed out 2 s before CI finished. After CI is green and the PR is merged, push the tag `v2.7.0` on the merge commit; then check the release (16 packages + SHA256SUMS) and the APT repository on Pages.
 
 ### 2026-12-15 — Quest Q-S1: a built-in `quest` profile (branch `claude/quest-profile`)
 - From MBL-Android's `docs/plans/quest-server-work.md` (branch `quest/store-manifest`), the server items for the Quest client in its suggested order; the user chose item 1 first. `crates/mbl-playback/profiles/quest.toml` (H.264 High ≤ level 5.1 and HEVC Main/Main 10 with HDR10/HLG up to 3840×2160; AAC/MP3/Opus/Vorbis/FLAC/AC-3/E-AC-3, 6 channels; no AV1/VP9/DTS/TrueHD), names `quest` and `meta-quest`. There is no `deviceType` in playback requests: the app sends `profile: "quest"` or uses `quest` as its overlay's name/base (it sends `android-exoplayer` today, which is a client change).
