@@ -222,11 +222,17 @@ impl Combined {
         let s = self.segments.get(n).ok_or(Error::NotFound)?;
         let v = &self.video.fragments;
         let video = (v[s.first].offset, v[s.last - 1].offset + v[s.last - 1].size);
-        let micros = |t: u64| (u128::from(t) * 1_000_000 / u128::from(self.video.timescale)) as u64;
+        // Timescales come from the source's `sidx`; a result past u64 saturates instead of wrapping.
+        let micros = |t: u64| {
+            u64::try_from(u128::from(t) * 1_000_000 / u128::from(self.video.timescale))
+                .unwrap_or(u64::MAX)
+        };
         let span = (micros(v[s.first].start), micros(v[s.last - 1].end));
         let a = &self.audio.fragments;
-        let ticks =
-            |us: u64| (u128::from(us) * u128::from(self.audio.timescale) / 1_000_000) as u64;
+        let ticks = |us: u64| {
+            u64::try_from(u128::from(us) * u128::from(self.audio.timescale) / 1_000_000)
+                .unwrap_or(u64::MAX)
+        };
         let (from, to) = (ticks(span.0), ticks(span.1));
         let covering: Vec<&Fragment> = a.iter().filter(|f| f.end > from && f.start < to).collect();
         let audio = match (covering.first(), covering.last()) {

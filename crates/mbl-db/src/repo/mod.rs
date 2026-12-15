@@ -7,7 +7,6 @@ pub mod collections;
 pub mod downloads;
 pub mod dvr;
 pub mod email;
-pub mod field_locks;
 pub mod friends;
 pub mod history_import;
 pub mod hw;
