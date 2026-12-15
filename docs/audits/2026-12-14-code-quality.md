@@ -442,3 +442,27 @@ Then the rest of **finding 2**, the three long functions left:
   accounts with two-step sign-in are refused and admins sign in only at home or over
   Tailscale. The API turned out to be browsing only (no `stream`), and XML answers carry no
   content; the handbook said "full compatibility" and now says what is there.
+
+Last, **finding 12** and the **smaller notes**:
+
+- `mbl-books` has `tests/odd_files.rs` (missing EPUB parts, manifest entries leaving the
+  archive, odd percent signs, 200,000-deep XML, entries inflating past the read limit,
+  damaged comics, odd PDFs). They found three faults, fixed: an href like `%aé` panicked
+  (`percent_decode` sliced the string by bytes), a PDF full of `/Type /Pages` without `>>`
+  took quadratic time (86 s for 3 MB, now 0.5 s), and an odd number of hex digits in a PDF
+  string gave a control character.
+- The fuzz targets had not built for some time: `fuzz/` sat under the workspace without
+  being a member, and two targets had drifted. `fuzz/` is now its own workspace (lockfile
+  from the main one), `fuzz_books` is new, and `.github/workflows/fuzz.yml` runs every
+  target for five minutes each night, keeping the corpus. Built and smoke-tested here; the
+  workflow itself has not run yet.
+- Casts on values from outside (an HDHomeRun's tuner count, `sidx` timescales, Live TV
+  columns that could be negative) are checked conversions now. Casts on values MBL computes
+  itself are left alone.
+- `mbl-db`'s `field_locks` module was never called and is gone; the `item_metadata_locks`
+  table stays until a migration drops it.
+- **Not done, on purpose:** moving `plugin_api` into its own crate. It uses `mbl-core`'s
+  error type, so it would need its own and touch 18 files, and the reason given (plugin
+  authors depending on that crate alone) does not hold: the plugins in `plugins/` depend on
+  no MBL crate and follow `docs/plugins/plugin-api.json`. `cargo machete`/`udeps` was not run
+  (not installed here).
