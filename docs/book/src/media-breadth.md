@@ -13,7 +13,7 @@ MBL is a complete personal media platform spanning video, music, and photography
 - **Mixes:** Home shows **Mixes** once enough tracks are analysed: *Your mix* (sounds like the tracks you played lately), *Discovery mix* (the same, only tracks you have not played), *Upbeat mix* and *Calm mix* (by loudness, tempo and beat). Each start gives a new order. Before that, Home says how far the analysis has come. Admins can queue it again with `POST /api/v1/music/analysis`; `GET` gives the numbers.
 - **Crossfade:** in the player's settings for music: off, 2, 4, 6, 8 or 12 seconds, kept in the browser. The end of a track fades out while the next fades in. Tracks that follow each other on one album play without a fade, so live and gapless albums stay whole; tracks MBL has to convert (HLS) switch without a fade.
 - To compare files yourself: `cargo run --release -p mbl-analysis --example sonic -- a.flac b.mp3` prints the features of each and the distances between them.
-- **OpenSubsonic API (`/rest/*`):** Full compatibility with third-party audio apps like Symfonium, DSub, and Feishin.
+- **Subsonic API (`/rest/*`), limited:** apps such as Symfonium, DSub and Feishin can sign in, list music folders, artists, albums and playlists, and search. They cannot play yet (there is no `stream` or `download`), and only JSON answers (`f=json`) carry content. Sign in with the account's password: choose plain-password or "legacy" authentication in the app, since token sign-in (`t`/`s`) needs the password in plain text and MBL keeps only a hash. The app sees what the account may see (libraries, age limit). Accounts with two-step sign-in cannot use Subsonic apps, and administrators can only at home or over Tailscale.
 
 ## Photos & Timeline
 

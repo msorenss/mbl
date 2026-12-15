@@ -28,7 +28,7 @@ MBL immediately launches background filesystem indexing, metadata matching, and 
 You can stream directly in your browser, or:
 - **Install the web app:** on a phone or tablet, use the browser's *Add to Home screen* / *Install* to get MBL as an app.
 - **Cast to a TV:** press the Cast button in the player or **Cast to TV** on a title page (see [Chromecast](chromecast.md)).
-- **OpenSubsonic Clients:** Connect Symfonium, DSub, or Feishin to `http://<server-ip>:8420/rest/` using your user credentials.
+- **Subsonic clients:** Symfonium, DSub or Feishin can browse music at `http://<server-ip>:8420/rest/` with your user name and password (plain-password or "legacy" sign-in in the app); playback through them is not there yet.
 - **DLNA / UPnP Players:** Turn on **DLNA for TVs** in server settings and choose libraries; smart TVs on the home network can then browse and play them.
 
 ## Next steps
