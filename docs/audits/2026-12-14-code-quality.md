@@ -466,3 +466,8 @@ Last, **finding 12** and the **smaller notes**:
   authors depending on that crate alone) does not hold: the plugins in `plugins/` depend on
   no MBL crate and follow `docs/plugins/plugin-api.json`. `cargo machete`/`udeps` was not run
   (not installed here).
+- **Finding 10:** `node scripts/i18n-extract.mjs --orphans` lists translations in
+  `uiPhrases.ts` whose English text appears nowhere in the web sources or the Rust code (as
+  the lookup does, it ignores case and reads "…" as "..."; patterns count when each piece
+  between holes is found); `--remove-orphans` removes them. It found 58, all text that had
+  been reworded later, and they are gone (1,500 lines). The coverage test still passes.
