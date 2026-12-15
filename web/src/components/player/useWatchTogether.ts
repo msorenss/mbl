@@ -20,6 +20,8 @@ export function useWatchTogether(opts: {
   video: () => HTMLVideoElement | undefined;
   isCasting: Accessor<boolean>;
   mediaItemId: Accessor<number>;
+  /** The playback answer's `seekRestartMs`: how long a seek usually stands still. */
+  seekRestartMs?: Accessor<number | undefined>;
   onPlayNext?: (next: PlayRequest) => void;
 }) {
   const [watchGroup, setWatchGroup] = createSignal<WatchGroup | null>(null);
@@ -77,7 +79,8 @@ export function useWatchTogether(opts: {
       align(0.3);
       if (vid.readyState >= 3) void vid.play().catch(() => {});
     } else if (!vid.seeking) {
-      const action = driftAction(vid.currentTime * 1000, target * 1000, vid.playbackRate);
+      const lead = isBuffered(vid, target) ? 0 : (opts.seekRestartMs?.() ?? 0);
+      const action = driftAction(vid.currentTime * 1000, target * 1000, vid.playbackRate, lead);
       if (action.kind === "seek") align(0, action.toMs / 1000);
       else if (action.kind === "rate") vid.playbackRate = action.rate;
     }
@@ -137,4 +140,13 @@ export function useWatchTogether(opts: {
       setWatchGroup(null);
     },
   };
+}
+
+/** Whether `seconds` is in what the video has already loaded (a seek there plays at once). */
+function isBuffered(vid: HTMLVideoElement, seconds: number): boolean {
+  const ranges = vid.buffered;
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= seconds && seconds < ranges.end(i) - 1) return true;
+  }
+  return false;
 }

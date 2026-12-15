@@ -1398,6 +1398,7 @@ export function Player(props: PlayerProps) {
     video: () => videoRef,
     isCasting: () => isCasting(),
     mediaItemId,
+    seekRestartMs: () => playbackData()?.seekRestartMs ?? undefined,
     onPlayNext: (next) => props.onPlayNext?.(next),
   });
   const inGroup = group.inGroup;
