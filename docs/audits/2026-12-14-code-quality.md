@@ -407,3 +407,21 @@ Then **blocking file I/O** (finding 6), at the user's choice:
   does the upload rename that is done under the job lock on purpose. The lint found one
   call while this was being written. `mbl-service` has no such rule: most of its file work
   is already in blocking helpers, so the rule would be mostly exceptions.
+
+Then the rest of **finding 3**, also at the user's choice:
+
+- `LiveTv.tsx` (2,703 lines) is a 350-line shell and one file per tab in `pages/livetv/`
+  (`GuideTab`, `SourcesTab`, `RecordingsTab`, `VirtualTab`, `shared.ts`). The shell keeps
+  the live stream and its lease, the channel list and watching a channel. Each tab loads its
+  data when it opens rather than all at page open.
+- `Player.tsx`, 3,468 → 3,267 lines: watch-together (`useWatchTogether`, which had no
+  player test and now has five), night-mode audio (`useNightAudio`) and the hls.js setup
+  (`createHls`) are their own modules.
+- **Left in `Player.tsx` on purpose:** starting, renegotiating and stopping the session,
+  progress, `onMount` and Cast (`startReceiverPlayback`). About 650 lines share some twenty
+  `let` variables (the confirmed session, the stop promise, the request counter, buffering
+  and autoplay flags); a hook would have to pass all of them in and out, and the Cast path
+  can only be checked against a real receiver. Splitting them is worth it together with the
+  next change to that code, with a Cast test on the TV.
+- Tried in a browser against the test server: resuming through hls.js, a seek, night mode,
+  the statistics and stopping; all Live TV tabs open.
