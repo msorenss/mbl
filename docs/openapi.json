@@ -25627,6 +25627,15 @@
               "type": "string"
             }
           },
+          "seekRestartMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the video is encoded: how long a seek usually takes on this server before the\nfirst segment at the new position is ready (FFmpeg restarts there), measured over recent\nseeks. A client seeking to catch up (watching together) can aim this far ahead. Absent\nfor copied video and before the server has measured a seek.",
+            "minimum": 0
+          },
           "sessionId": {
             "type": "string"
           },

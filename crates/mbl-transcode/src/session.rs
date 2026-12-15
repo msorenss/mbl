@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
@@ -121,6 +121,8 @@ struct SessionState {
     remote_disabled: bool,
     /// A remote job just failed; the next segment wait restarts encoding locally.
     remote_failover: bool,
+    /// A seek restart in progress: the segment asked for and when FFmpeg was restarted.
+    seek_started: Option<(u32, Instant)>,
 }
 
 #[derive(Default)]
@@ -233,6 +235,7 @@ pub struct HlsSession {
     remote: Option<Arc<RemoteDispatcher>>,
     /// Mirrors `state.remote_job.is_some()` for lock-free capacity accounting.
     remote_active: AtomicBool,
+    seek_times: Arc<SeekTimes>,
     state: Mutex<SessionState>,
 }
 
@@ -637,6 +640,9 @@ impl HlsSession {
                     self.advance_fallback_locked(&mut st);
                 } else {
                     st.restart_count = st.restart_count.saturating_add(1);
+                    if self.is_video_transcode {
+                        st.seek_started = Some((segment_num, Instant::now()));
+                    }
                 }
                 self.spawn_at_segment_locked(&mut st, segment_num).await?;
             }
@@ -651,6 +657,12 @@ impl HlsSession {
                 let progress = st.rendition(rendition)?;
                 progress.refresh(rendition_dir.as_std_path()).await;
                 if progress.completed.contains(&segment_num) && file_has_data(&seg_path).await {
+                    if let Some((wanted, started)) = st.seek_started
+                        && wanted == segment_num
+                    {
+                        st.seek_started = None;
+                        self.seek_times.record(started.elapsed());
+                    }
                     return Ok(seg_path);
                 }
                 if !running {
@@ -902,6 +914,27 @@ impl HlsSession {
     }
 }
 
+/// How long a seek takes to deliver its first segment while encoding video, measured on
+/// this server: from the FFmpeg restart to the requested segment being ready. Kept as a
+/// moving average over recent seeks; clients use it to aim ahead when they seek to catch up.
+#[derive(Debug, Default)]
+struct SeekTimes {
+    average_ms: AtomicU64,
+}
+
+impl SeekTimes {
+    fn record(&self, took: Duration) {
+        let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX).max(1);
+        let _ = self.average_ms.try_update(Ordering::AcqRel, Ordering::Acquire, |old| {
+            Some(if old == 0 { ms } else { (old.saturating_mul(3).saturating_add(ms)) / 4 })
+        });
+    }
+
+    fn estimate(&self) -> Option<u64> {
+        Some(self.average_ms.load(Ordering::Acquire)).filter(|&ms| ms > 0)
+    }
+}
+
 /// Manages active HLS sessions, concurrency caps, inactivity cleanup, disk quotas, and bad-backend TTLs.
 #[derive(Clone, Debug)]
 pub struct SessionManager {
@@ -913,9 +946,16 @@ pub struct SessionManager {
     bad_backends: Arc<RwLock<HashMap<(Backend, String), Instant>>>,
     bad_backend_ttl: Duration,
     remote: Option<Arc<RemoteDispatcher>>,
+    seek_times: Arc<SeekTimes>,
 }
 
 impl SessionManager {
+    /// How long a seek usually takes to deliver its first segment while encoding video on this
+    /// server (a moving average of measured seeks), or `None` before the first one.
+    pub fn seek_restart_ms(&self) -> Option<u64> {
+        self.seek_times.estimate()
+    }
+
     #[allow(clippy::disallowed_methods)] // once, at start-up
     pub fn new(config: SessionManagerConfig) -> Result<Self> {
         std::fs::create_dir_all(config.transcode_dir.as_std_path())
@@ -929,6 +969,7 @@ impl SessionManager {
             bad_backends: Arc::new(RwLock::new(HashMap::new())),
             bad_backend_ttl: Duration::from_secs(600),
             remote: None,
+            seek_times: Arc::default(),
         })
     }
 
@@ -1127,6 +1168,7 @@ impl SessionManager {
             bad_backends: self.bad_backends.clone(),
             bad_backend_ttl: self.bad_backend_ttl,
             remote: self.remote.clone(),
+            seek_times: self.seek_times.clone(),
             remote_active: AtomicBool::new(false),
             state: Mutex::new(SessionState {
                 closed: false,
@@ -1147,6 +1189,7 @@ impl SessionManager {
                 remote_worker: None,
                 remote_disabled: false,
                 remote_failover: false,
+                seek_started: None,
             }),
         });
 

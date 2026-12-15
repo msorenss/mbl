@@ -69,6 +69,15 @@ On a Raspberry Pi (no GPU encoder), a stream that has to be re-encoded, for
 example at the lower bitrate used outside home, is at most 1280 px wide so the
 first segment is ready in time.
 
+**Jumping in a converted stream.** When the video is re-encoded, a jump beyond what
+is already converted restarts the conversion at the new place, and the player waits
+for the first piece there. These streams are cut in 2-second pieces (6 seconds
+otherwise), so on a Raspberry Pi 5 with a 1080p film playback starts again about
+2 seconds after a jump (it was 4–8 seconds with 6-second pieces). Streams where the
+video is copied, and Cast, keep 6-second pieces. The playback answer's
+`seekRestartMs` says how long such a jump has usually taken on this server, so apps
+that jump to catch up (watching together) can aim that far ahead.
+
 ## Errors and retries
 
 After a temporary HLS network error the player shows **Connection interrupted.
