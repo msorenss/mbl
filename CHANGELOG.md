@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **A built-in `quest` playback profile** for MBL Quest (Meta Quest 2 and later), used when the headset sends no profile of its own: H.264 and HEVC (8- and 10-bit, HDR10/HLG) up to 2160p direct-play with AAC, AC-3 and E-AC-3 up to 5.1; AV1, DTS and TrueHD are converted (DTS/TrueHD only the audio).
+
 ## [2.6.1] - 2026-12-15
 
 ### Changed

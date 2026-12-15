@@ -127,6 +127,10 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-15 — Quest Q-S1: a built-in `quest` profile (branch `claude/quest-profile`)
+- From MBL-Android's `docs/plans/quest-server-work.md` (branch `quest/store-manifest`), the server items for the Quest client in its suggested order; the user chose item 1 first. `crates/mbl-playback/profiles/quest.toml` (H.264 High ≤ level 5.1 and HEVC Main/Main 10 with HDR10/HLG up to 3840×2160; AAC/MP3/Opus/Vorbis/FLAC/AC-3/E-AC-3, 6 channels; no AV1/VP9/DTS/TrueHD), names `quest` and `meta-quest`. There is no `deviceType` in playback requests: the app sends `profile: "quest"` or uses `quest` as its overlay's name/base (it sends `android-exoplayer` today, which is a client change).
+- Tests: `profile::tests`, `decide.rs` `quest_fallback_*`, the fixture-matrix snapshot (11 new `quest` rows). Next on that list: faster seeks in transcoded streams; then Q-S2–Q-S4 (3D/360, after Q4 by decision), voice and presence later.
+
 ### 2026-12-15 — Release v2.6.1
 - `release: v2.6.1` on `claude/audit-refactor` at the user's request (no new feature, so a patch release): the code-quality audit (all findings worked through; see the report's Done section), the Subsonic sign-in fix and the book-file fixes. After CI is green and the PR is merged, the tag `v2.6.1` is pushed on the merge commit; then check the release workflow (16 packages + SHA256SUMS) and the APT repository on Pages. The nightly fuzz workflow first runs after the merge.
 

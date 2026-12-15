@@ -1,0 +1,97 @@
+# Fallback for MBL Quest (Meta Quest 2 and later, Media3/ExoPlayer on Horizon OS).
+# The app normally sends a dynamic overlay built from the headset's decoders;
+# this baseline is used when that overlay is missing or refused. No AV1 (the
+# Quest 2 has no AV1 decoder) and no DTS/TrueHD: the headset decodes audio
+# itself and has no receiver to pass it to. HDR10/HLG HEVC stays allowed, as the
+# app direct-plays it today; turning it off would force 4K transcodes.
+name = "quest"
+max_audio_channels = 6
+
+[[direct_play]]
+containers = ["mp4", "mov", "m4v", "matroska", "webm"]
+video_codecs = ["h264", "hevc"]
+audio_codecs = ["aac", "mp3", "opus", "vorbis", "flac", "ac3", "eac3"]
+
+[[direct_play]]
+containers = ["mp3", "flac", "ogg", "wav", "aac", "m4a"]
+video_codecs = []
+audio_codecs = ["mp3", "flac", "opus", "vorbis", "pcm_s16le", "aac", "alac"]
+
+[[codec_limits]]
+codec = "h264"
+profiles = ["Baseline", "Constrained Baseline", "Main", "High"]
+max_level = 51
+max_width = 3840
+max_height = 2160
+max_bit_depth = 8
+hdr = false
+
+[[codec_limits]]
+codec = "hevc"
+profiles = ["Main", "Main 10"]
+max_level = 153
+max_width = 3840
+max_height = 2160
+max_bit_depth = 10
+hdr = true
+hdr_formats = ["hdr10", "hlg"]
+
+[transcode_target]
+container = "fmp4"
+video_codecs = ["h264", "hevc"]
+audio_codecs = ["aac"]
+
+[[subtitles]]
+format = "webvtt"
+method = "external"
+target_format = "vtt"
+
+[[subtitles]]
+format = "vtt"
+method = "external"
+target_format = "vtt"
+
+[[subtitles]]
+format = "subrip"
+method = "external"
+target_format = "vtt"
+
+[[subtitles]]
+format = "srt"
+method = "external"
+target_format = "vtt"
+
+[[subtitles]]
+format = "ass"
+method = "external"
+target_format = "vtt"
+
+[[subtitles]]
+format = "ssa"
+method = "external"
+target_format = "vtt"
+
+[[subtitles]]
+format = "mov_text"
+method = "external"
+target_format = "vtt"
+
+[[subtitles]]
+format = "hdmv_pgs_subtitle"
+method = "burn"
+
+[[subtitles]]
+format = "pgs"
+method = "burn"
+
+[[subtitles]]
+format = "dvd_subtitle"
+method = "burn"
+
+[[subtitles]]
+format = "dvdsub"
+method = "burn"
+
+[[subtitles]]
+format = "dvb_subtitle"
+method = "burn"
