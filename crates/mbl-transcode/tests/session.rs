@@ -867,3 +867,61 @@ async fn generated_cast_timeline_preserves_variable_gops_and_init_across_receive
     assert_eq!(decoded.stdout.len(), 3 * 320 * 180, "three real frames at resume must decode");
     manager.shutdown_all().await;
 }
+
+#[tokio::test]
+async fn a_seek_restart_is_measured_for_the_playback_answer() {
+    let Ok(tools) = mbl_probe::FfTools::locate("", "").await else {
+        eprintln!("skipping: ffmpeg not available");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let media_file = tmp.path().join("seek_40s.mkv");
+    generate_synthetic_media(&tools.ffmpeg, &media_file, 40).await;
+
+    let transcode_dir = Utf8PathBuf::from_path_buf(tmp.path().join("transcode")).unwrap();
+    let mut cfg = SessionManagerConfig::new(tools.ffmpeg, transcode_dir, PlatformProfile::Generic);
+    cfg.ahead_segments = 2;
+    let mgr = SessionManager::new(cfg).unwrap();
+    assert_eq!(mgr.seek_restart_ms(), None);
+
+    let session = mgr
+        .create_session(CreateSessionReq {
+            user_id: UserId(1),
+            part_id: PartId(30),
+            duration_ms: 40_000,
+            pipeline: sample_pipeline(
+                &media_file,
+                2,
+                VideoOp::Encode {
+                    bounds: None,
+                    max_frame_rate: None,
+                    codec: VideoCodec::H264,
+                    width: Some(320),
+                    max_bitrate: 600_000,
+                    deinterlace: false,
+                    tonemap: false,
+                },
+            ),
+            master_playlist: "#EXTM3U\n".to_owned(),
+            media_playlists: vec![("0".into(), "#EXTM3U\n".into())],
+            fast_start_segments: false,
+            generated_playlist_start_ms: None,
+        })
+        .await
+        .unwrap();
+    session.request_segment("0", 0).await.unwrap();
+    // The start is not a seek.
+    assert_eq!(mgr.seek_restart_ms(), None);
+
+    // Far beyond the encoder's head: FFmpeg restarts at segment 15 and that wait is measured.
+    let restarts = session.restart_count().await;
+    session.request_segment("0", 15).await.unwrap();
+    assert_eq!(session.restart_count().await, restarts + 1);
+    let measured = mgr.seek_restart_ms().expect("the seek was measured");
+    assert!(measured > 0 && measured < 15_000, "{measured} ms");
+
+    // A segment that is already made is served at once and changes nothing.
+    session.request_segment("0", 15).await.unwrap();
+    assert_eq!(mgr.seek_restart_ms(), Some(measured));
+    mgr.shutdown_all().await;
+}

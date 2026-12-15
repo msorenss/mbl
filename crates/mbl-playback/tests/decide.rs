@@ -1088,6 +1088,75 @@ fn android_exoplayer_direct_plays_typical_phone_hevc_hdr10_mkv() {
 }
 
 #[test]
+fn quest_fallback_direct_plays_hevc_main10_with_eac3_5_1() {
+    // What the Quest 2 plays today through its dynamic profile, now also without one.
+    let media = synthetic_video_media(
+        "matroska,webm",
+        "hevc",
+        Some("Main 10"),
+        Some(150),
+        3840,
+        2160,
+        10,
+        Some(HdrKind::Hdr10),
+        false,
+        "eac3",
+        6,
+        Some(20_000_000),
+    );
+    let profile = DeviceProfile::builtin("quest").unwrap();
+    let decision = decide(&media, &profile, &DecisionContext::default());
+    assert_eq!(decision.method, PlayMethod::DirectPlay, "{:?}", decision.reasons);
+
+    let h264_4k = synthetic_video_media(
+        "mp4",
+        "h264",
+        Some("High"),
+        Some(51),
+        3840,
+        2160,
+        8,
+        None,
+        false,
+        "aac",
+        2,
+        None,
+    );
+    assert_eq!(
+        decide(&h264_4k, &profile, &DecisionContext::default()).method,
+        PlayMethod::DirectPlay
+    );
+}
+
+#[test]
+fn quest_fallback_converts_dts_audio_and_av1_video() {
+    let profile = DeviceProfile::builtin("quest").unwrap();
+    let dts = synthetic_video_media(
+        "matroska,webm",
+        "hevc",
+        Some("Main"),
+        Some(120),
+        1920,
+        1080,
+        8,
+        None,
+        false,
+        "dts",
+        6,
+        None,
+    );
+    let decision = decide(&dts, &profile, &DecisionContext::default());
+    assert_ne!(decision.method, PlayMethod::DirectPlay);
+    assert_eq!(decision.video, StreamAction::Copy, "{:?}", decision.reasons);
+    assert_ne!(decision.audio, StreamAction::Copy);
+
+    let av1 = probe_fixture("av1_opus_mkv");
+    let decision = decide(&av1, &profile, &DecisionContext::default());
+    assert_ne!(decision.method, PlayMethod::DirectPlay);
+    assert_ne!(decision.video, StreamAction::Copy);
+}
+
+#[test]
 fn android_exoplayer_direct_plays_av1_when_client_advertises_support() {
     let profile = DeviceProfile::builtin("android-exoplayer").unwrap();
     let av1 = probe_fixture("av1_opus_mkv");

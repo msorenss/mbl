@@ -10,6 +10,7 @@ const SAFARI_TOML: &str = include_str!("../profiles/safari.toml");
 const EDGE_TOML: &str = include_str!("../profiles/edge.toml");
 const GENERIC_HLS_TOML: &str = include_str!("../profiles/generic-hls.toml");
 const ANDROID_EXOPLAYER_TOML: &str = include_str!("../profiles/android-exoplayer.toml");
+const QUEST_TOML: &str = include_str!("../profiles/quest.toml");
 
 /// Names of all built-in device profiles.
 pub const BUILTIN_PROFILES: &[&str] = &[
@@ -20,6 +21,7 @@ pub const BUILTIN_PROFILES: &[&str] = &[
     "generic-hls",
     "chromecast",
     "android-exoplayer",
+    "quest",
     "cast-safe-720",
     "nest-hub",
     "nest-hub-max",
@@ -196,7 +198,7 @@ impl DeviceProfile {
         Ok(profile)
     }
 
-    /// Look up one of the built-in profiles (`chrome`, `firefox`, `safari`, `edge`, `generic-hls`).
+    /// Look up one of the built-in profiles ([`BUILTIN_PROFILES`]).
     pub fn builtin(name: &str) -> Result<Self> {
         let normalized = name.trim().to_ascii_lowercase();
         if let Some(&(width, height, _)) = crate::cast_profiles::modes(&normalized).first() {
@@ -220,6 +222,7 @@ impl DeviceProfile {
             "edge" => EDGE_TOML,
             "generic-hls" | "generic" => GENERIC_HLS_TOML,
             "android-exoplayer" | "android" => ANDROID_EXOPLAYER_TOML,
+            "quest" | "meta-quest" => QUEST_TOML,
             other => {
                 return Err(Error::Validation(format!(
                     "unknown built-in device profile '{other}' (expected one of: {})",
@@ -510,6 +513,17 @@ mod tests {
         assert!(hevc.hdr_formats.iter().any(|f| f == "hdr10"));
         assert!(android.codec_limit("av1").is_none());
         assert_eq!(DeviceProfile::builtin("android").unwrap().name, "android-exoplayer");
+
+        let quest = DeviceProfile::builtin("quest").unwrap();
+        assert_eq!(DeviceProfile::builtin("Meta-Quest").unwrap(), quest);
+        assert!(quest.codec_limit("av1").is_none());
+        assert_eq!(quest.codec_limit("hevc").unwrap().max_bit_depth, Some(10));
+        assert!(
+            quest.direct_play.iter().all(|rule| !rule
+                .audio_codecs
+                .iter()
+                .any(|c| matches!(c.as_str(), "dts" | "truehd")))
+        );
 
         let generic = DeviceProfile::builtin("generic-hls").unwrap();
         assert_eq!(generic.max_audio_channels, 2);

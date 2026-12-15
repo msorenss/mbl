@@ -109,7 +109,7 @@ native renderer) rather than Unity, so the Android modules stay reused.
 
 | # | Change | Why | Phase |
 |---|---|---|---|
-| Q-S1 | A built-in fallback profile `quest` (TOML), like `android-exoplayer`: H.264 and HEVC, AAC/AC-3 stereo and 5.1, no AV1 | A safe start if the dynamic profile is missing | Q1 |
+| Q-S1 | A built-in fallback profile `quest` (TOML), like `android-exoplayer`: H.264 and HEVC, AAC/AC-3 stereo and 5.1, no AV1 | A safe start if the dynamic profile is missing | Q1 (**done** 2026-12-15: `crates/mbl-playback/profiles/quest.toml`, name `quest` or `meta-quest`; the app sends it as `profile` or as the `name`/`base` of its overlay) |
 | Q-S2 | Stereo 3D in the media metadata: read ffprobe's `stereo3d` side data and file-name tags (`.3D.`, `.SBS.`, `.HSBS.`, `.OU.`, `.TAB.`), stored per part (migration) and returned in the playback answer (`stereoMode`: `mono`, `sbs`, `half_sbs`, `ou`, `half_ou`) | The headset must know how to split the picture | Q3 |
 | Q-S3 | Spherical video: ffprobe's `spherical` side data and tags (`180`, `360`, `_LR`, `_TB`) → `projection` (`flat`, `equirect_180`, `equirect_360`) | 180°/360° rendering | Q3 |
 | Q-S4 | Keep stereo when transcoding: the HLS pipeline must not scale a side-by-side picture as if it were mono, and must keep the side data or pass `stereoMode` through | Transcoded 3D must still be 3D | Q3 |

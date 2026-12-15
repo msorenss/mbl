@@ -32,6 +32,11 @@ use crate::stream::{StreamService, verify_under_library_roots};
 use crate::watch::WatchService;
 
 const DEFAULT_SEGMENT_SECS: u32 = 6;
+/// Segment length when the video is encoded (not for Cast). A seek restarts FFmpeg at the
+/// target, and the player waits until the first segment (hls.js) or ~5 s (ExoPlayer) is
+/// encoded: measured on a Pi 5 with a 1080p source, 6 s segments took 3–8 s to play again
+/// after a seek and 2 s segments 1.7–2.5 s.
+const ENCODED_SEGMENT_SECS: u32 = 2;
 
 /// Flexible device profile input accepted by `POST /api/v1/playback`:
 /// - a built-in profile name (`"chrome"`, `"firefox"`, `"safari"`, `"edge"`, `"generic-hls"`),
@@ -173,6 +178,12 @@ pub struct PlaybackResponse {
     /// client in automatic quality can ask for less when it keeps stalling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream_bitrate: Option<u64>,
+    /// When the video is encoded: how long a seek usually takes on this server before the
+    /// first segment at the new position is ready (FFmpeg restarts there), measured over recent
+    /// seeks. A client seeking to catch up (watching together) can aim this far ahead. Absent
+    /// for copied video and before the server has measured a seek.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seek_restart_ms: Option<u64>,
 }
 
 /// A lower level for adaptive streaming under a top level `top_width` wide: 640 px at a third
@@ -678,6 +689,12 @@ impl PlaybackService {
             stream_bitrate: match &decision.video {
                 StreamAction::Transcode { bitrate, .. } => Some(*bitrate),
                 _ => media_info.bitrate,
+            },
+            seek_restart_ms: match &decision.video {
+                StreamAction::Transcode { .. } if is_hls => {
+                    self.stream.hls_manager().and_then(|manager| manager.seek_restart_ms())
+                }
+                _ => None,
             },
         })
     }
@@ -1295,6 +1312,7 @@ impl PlaybackService {
         let plan = segment_plan(SegmentInput {
             generated_playlist,
             is_video_copy,
+            video_encoded: matches!(decision.video, StreamAction::Transcode { .. }),
             adaptive,
             cast: profile.is_cast(),
             start_ms,
@@ -1313,7 +1331,7 @@ impl PlaybackService {
             subtitle: subtitle_op,
             output: HlsOutput {
                 dir: Utf8PathBuf::from("/tmp/mbl-hls"),
-                segment_secs: DEFAULT_SEGMENT_SECS,
+                segment_secs: plan.segment_secs,
                 start_number: plan.initial_segment,
                 renditions,
             },
@@ -1337,7 +1355,7 @@ impl PlaybackService {
         let master = render_master_playlist(&variants);
         let media_m3u8 = render_media_playlist_with_target(
             eff_duration,
-            DEFAULT_SEGMENT_SECS,
+            plan.segment_secs,
             plan.target_duration,
             plan.fast_start_segments,
         );
@@ -1647,6 +1665,8 @@ fn ladder_rendition(input: LadderInput<'_>) -> Option<Rendition> {
 struct SegmentInput {
     generated_playlist: bool,
     is_video_copy: bool,
+    /// The video is encoded (not copied, not dropped).
+    video_encoded: bool,
     adaptive: bool,
     cast: bool,
     start_ms: u64,
@@ -1655,6 +1675,7 @@ struct SegmentInput {
 
 #[derive(Debug, PartialEq, Eq)]
 struct SegmentPlan {
+    segment_secs: u32,
     target_duration: u32,
     fast_start_segments: bool,
     /// The segment holding the resume position.
@@ -1665,12 +1686,26 @@ struct SegmentPlan {
 }
 
 fn segment_plan(input: SegmentInput) -> SegmentPlan {
-    let SegmentInput { generated_playlist, is_video_copy, adaptive, cast, start_ms, duration_ms } =
-        input;
+    let SegmentInput {
+        generated_playlist,
+        is_video_copy,
+        video_encoded,
+        adaptive,
+        cast,
+        start_ms,
+        duration_ms,
+    } = input;
     let cast_adaptive = adaptive && cast;
-    let target_duration =
-        if is_video_copy { 10.max(DEFAULT_SEGMENT_SECS) } else { DEFAULT_SEGMENT_SECS };
-    let fast_start_segments = !generated_playlist && !is_video_copy && !adaptive && !cast;
+    // Short segments make seeks fast while encoding. Copied video can only be cut at the
+    // source's keyframes, and Cast keeps the timeline its receivers were tested with.
+    let segment_secs = if video_encoded && !cast && !generated_playlist {
+        ENCODED_SEGMENT_SECS
+    } else {
+        DEFAULT_SEGMENT_SECS
+    };
+    let target_duration = if is_video_copy { 10.max(segment_secs) } else { segment_secs };
+    let fast_start_segments =
+        !generated_playlist && !is_video_copy && !adaptive && !cast && segment_secs >= 6;
     // Cast can probe the head of the VOD playlist before seeking to its resume point.
     // Other remux clients can prepare the requested fragment directly.
     let starts_at_head = generated_playlist || (is_video_copy && cast) || cast_adaptive;
@@ -1679,14 +1714,12 @@ fn segment_plan(input: SegmentInput) -> SegmentPlan {
     } else {
         start_ms
     };
-    let resume_segment = segment_index_for_ms(seek_ms, DEFAULT_SEGMENT_SECS, fast_start_segments);
+    let resume_segment = segment_index_for_ms(seek_ms, segment_secs, fast_start_segments);
     let initial_segment = if starts_at_head { 0 } else { resume_segment };
-    let initial_start_ms = mbl_stream::hls::segment_start_ms_full(
-        initial_segment,
-        DEFAULT_SEGMENT_SECS,
-        fast_start_segments,
-    );
+    let initial_start_ms =
+        mbl_stream::hls::segment_start_ms_full(initial_segment, segment_secs, fast_start_segments);
     SegmentPlan {
+        segment_secs,
         target_duration,
         fast_start_segments,
         resume_segment,
@@ -2386,21 +2419,41 @@ mod hls_plan_tests {
         let base = SegmentInput {
             generated_playlist: false,
             is_video_copy: false,
+            video_encoded: true,
             adaptive: false,
             cast: false,
             start_ms: 600_000,
             duration_ms: 3_600_000,
         };
+        // Encoded video for a browser or an app: short segments, so a seek plays again soon.
         let web = segment_plan(SegmentInput { ..base });
-        assert!(web.fast_start_segments);
-        assert_eq!(web.target_duration, DEFAULT_SEGMENT_SECS);
+        assert_eq!((web.segment_secs, web.target_duration), (2, 2));
+        assert!(!web.fast_start_segments);
         assert_eq!(web.initial_segment, web.resume_segment);
-        assert_eq!(
-            web.initial_start_ms,
-            mbl_stream::hls::segment_start_ms_full(web.resume_segment, DEFAULT_SEGMENT_SECS, true)
-        );
+        assert_eq!(web.resume_segment, 300);
+        assert_eq!(web.initial_start_ms, 600_000);
 
-        let cast_copy = segment_plan(SegmentInput { is_video_copy: true, cast: true, ..base });
+        // Encoded audio with no video (or copied video) keeps 6 s, with the short first two.
+        let audio = segment_plan(SegmentInput { video_encoded: false, ..base });
+        assert_eq!(audio.segment_secs, DEFAULT_SEGMENT_SECS);
+        assert!(audio.fast_start_segments);
+        assert_eq!(
+            audio.initial_start_ms,
+            mbl_stream::hls::segment_start_ms_full(
+                audio.resume_segment,
+                DEFAULT_SEGMENT_SECS,
+                true
+            )
+        );
+        let encoded_cast = segment_plan(SegmentInput { cast: true, ..base });
+        assert_eq!(encoded_cast.segment_secs, DEFAULT_SEGMENT_SECS);
+
+        let cast_copy = segment_plan(SegmentInput {
+            is_video_copy: true,
+            video_encoded: false,
+            cast: true,
+            ..base
+        });
         assert!(!cast_copy.fast_start_segments);
         assert_eq!(cast_copy.target_duration, 10);
         assert_eq!((cast_copy.initial_segment, cast_copy.initial_start_ms), (0, 0));
@@ -2419,7 +2472,12 @@ mod hls_plan_tests {
         assert_eq!(cast_ladder.resume_segment, 100);
 
         // A resume point past the end is held to the last millisecond for copied video.
-        let past = segment_plan(SegmentInput { is_video_copy: true, start_ms: 9_000_000, ..base });
+        let past = segment_plan(SegmentInput {
+            is_video_copy: true,
+            video_encoded: false,
+            start_ms: 9_000_000,
+            ..base
+        });
         assert_eq!(past.resume_segment, (3_599_999 / 6_000) as u32);
         assert_eq!(past.initial_segment, past.resume_segment);
     }

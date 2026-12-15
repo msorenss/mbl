@@ -8987,6 +8987,14 @@ export interface components {
             method: components["schemas"]["PlayMethod"];
             partId: components["schemas"]["PartId"];
             reasons: string[];
+            /**
+             * Format: int64
+             * @description When the video is encoded: how long a seek usually takes on this server before the
+             *     first segment at the new position is ready (FFmpeg restarts there), measured over recent
+             *     seeks. A client seeking to catch up (watching together) can aim this far ahead. Absent
+             *     for copied video and before the server has measured a seek.
+             */
+            seekRestartMs?: number | null;
             sessionId: string;
             /** Format: int64 */
             startMs: number;
