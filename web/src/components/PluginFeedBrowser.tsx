@@ -3,6 +3,7 @@ import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
+import { Stack } from "./ui";
 import { Button } from "./ui/Button";
 
 type Feed = components["schemas"]["PluginChannelFeed"];
@@ -75,7 +76,7 @@ export function PluginFeedBrowser(props: { pluginId: string }) {
   });
 
   return (
-    <div style={{ display: "flex", "flex-direction": "column", gap: "16px" }}>
+    <Stack gap={4}>
       <p role="note">{t("pluginDemoHelp")}</p>
       <div style={{ display: "flex", "flex-wrap": "wrap", gap: "6px" }}>
         <For each={feeds()}>
@@ -142,6 +143,6 @@ export function PluginFeedBrowser(props: { pluginId: string }) {
           )}
         </For>
       </div>
-    </div>
+    </Stack>
   );
 }

@@ -25,13 +25,12 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, Uri};
 use axum::response::Response;
-use mbl_db::repo::settings::SettingsRepo;
 use tower::ServiceExt;
 
 use crate::state::AppState;
 
 /// Setting that turns the Jellyfin-compatible API on (`true`).
-pub const ENABLED_KEY: &str = "jellyfin_api_enabled";
+pub use mbl_service::jellyfin::ENABLED_KEY;
 
 /// Jellyfin's first path segments (lower case) that this layer answers at the root.
 const ROOTS: &[&str] = &[
@@ -103,12 +102,7 @@ impl Jellyfin {
     }
 
     async fn enabled(&self) -> bool {
-        SettingsRepo::new(self.state.db.clone())
-            .get(ENABLED_KEY)
-            .await
-            .ok()
-            .flatten()
-            .is_some_and(|v| v == "true")
+        self.state.services.jellyfin.enabled().await
     }
 
     /// Answer a Jellyfin request, or give it back when it is not one (or the layer is off).

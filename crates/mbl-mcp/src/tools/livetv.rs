@@ -12,6 +12,7 @@ use crate::server::{
     CallToolResult, JsonRpcError, RegisteredTool, ToolAnnotations, ToolDefinition,
     map_service_error, service_error_to_tool_result,
 };
+use crate::tools::{required_i64, required_str};
 
 pub fn definitions() -> Vec<RegisteredTool> {
     vec![
@@ -173,252 +174,269 @@ pub async fn execute(
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match tool_name {
-        "recover_recording" => {
-            caller.require(Scope::Admin).map_err(map_service_error)?;
-            let id = RecordingId(
-                args.get("recording_id")
-                    .and_then(Value::as_i64)
-                    .filter(|id| *id > 0)
-                    .ok_or_else(|| JsonRpcError::invalid_params("recording_id must be positive"))?,
-            );
-            if args.get("dry_run").and_then(Value::as_bool).unwrap_or(false)
-                || !args.get("confirm").and_then(Value::as_bool).unwrap_or(false)
-            {
-                let plan = match services.livetv.preview_recording_recovery(&caller.actor, id).await
-                {
-                    Ok(plan) => plan,
-                    Err(e) => return Ok(service_error_to_tool_result(e)),
-                };
-                if args.get("dry_run").and_then(Value::as_bool).unwrap_or(false) {
-                    return Ok(CallToolResult::structured(
-                        &json!({"dryRun":true,"plan":plan}),
-                        "Recovery preview: no media or catalogue changes",
-                    ));
-                }
-                return Ok(CallToolResult::error(
-                    "confirmation required: set confirm: true to recover saved media as an incomplete recording; existing series retention applies",
-                ));
-            }
-            match services.livetv.recover_recording(&caller.actor, id).await {
-                Ok(recording) => {
-                    Ok(CallToolResult::structured(&recording, "Recovered saved recording"))
-                }
-                Err(e) => Ok(service_error_to_tool_result(e)),
-            }
-        }
-        "search_guide" => {
-            let query = args
-                .get("query")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing query parameter"))?;
-            let limit = optional_u32(args, "limit")?.unwrap_or(50);
-
-            let programs = services
-                .livetv
-                .search_guide_for(&caller.actor, query, None, None, limit)
-                .await
-                .map_err(map_service_error)?;
-
-            let summary = format!("Found {} guide program(s) matching '{query}'", programs.len());
-            Ok(CallToolResult::structured(&programs, summary))
-        }
-        "list_recordings" => {
-            let status = args.get("status").and_then(Value::as_str);
-            let recordings = services
-                .livetv
-                .list_recordings_for(&caller.actor, status)
-                .await
-                .map_err(map_service_error)?;
-
-            let summary = format!("Found {} recording(s)", recordings.len());
-            Ok(CallToolResult::structured(&recordings, summary))
-        }
-        "schedule_recording" => {
-            let channel_id = args
-                .get("channel_id")
-                .and_then(Value::as_i64)
-                .map(ChannelId)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing channel_id"))?;
-            let program_id = args.get("program_id").and_then(Value::as_i64).map(ProgramId);
-            let title = args
-                .get("title")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing title"))?;
-            let start_time = args
-                .get("start_time")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing start_time"))?;
-            let end_time = args
-                .get("end_time")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing end_time"))?;
-            let start_padding_secs = optional_u32(args, "start_padding_secs")?;
-            let end_padding_secs = optional_u32(args, "end_padding_secs")?;
-
-            let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
-            let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
-
-            let req = ScheduleRecordingRequest {
-                retry_of: match args.get("retry_of") {
-                    None | Some(Value::Null) => None,
-                    Some(value) => {
-                        Some(RecordingId(value.as_i64().filter(|id| *id > 0).ok_or_else(|| {
-                            JsonRpcError::invalid_params("retry_of must be a positive recording ID")
-                        })?))
-                    }
-                },
-                channel_id,
-                program_id,
-                title: title.to_string(),
-                start_time,
-                end_time,
-                start_padding_secs,
-                end_padding_secs,
-            };
-            if dry_run || !confirm {
-                let plan = match services.livetv.preview_recording(&caller.actor, req).await {
-                    Ok(plan) => plan,
-                    Err(e) => return Ok(service_error_to_tool_result(e)),
-                };
-                if dry_run {
-                    let mut value = serde_json::to_value(&plan)
-                        .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
-                    value["dryRun"] = json!(true);
-                    return Ok(CallToolResult::structured(
-                        &value,
-                        format!(
-                            "dry run: would schedule recording '{}' on channel {}",
-                            plan.title, plan.channel_id.0
-                        ),
-                    ));
-                }
-                return Ok(CallToolResult::error(format!(
-                    "confirmation required: set confirm: true to schedule recording '{}'",
-                    plan.title
-                )));
-            }
-
-            match services.livetv.schedule_recording(&caller.actor, req).await {
-                Ok(rec) => Ok(CallToolResult::structured(
-                    &rec,
-                    format!("Successfully scheduled recording '{}' (ID: {})", rec.title, rec.id.0),
-                )),
-                Err(e) => Ok(service_error_to_tool_result(e)),
-            }
-        }
-        "create_series_rule" => {
-            let title = args
-                .get("title")
-                .and_then(Value::as_str)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing title"))?;
-            let channel_id = args.get("channel_id").and_then(Value::as_i64).map(ChannelId);
-            let series_only = args.get("series_only").and_then(Value::as_bool).unwrap_or(false);
-            let season_number = optional_u32(args, "season_number")?;
-            let new_only = args.get("new_only").and_then(Value::as_bool).unwrap_or(false);
-            let start_padding_secs = optional_u32(args, "start_padding_secs")?;
-            let end_padding_secs = optional_u32(args, "end_padding_secs")?;
-            let keep_max = optional_u32(args, "keep_max")?;
-            let auto_delete_watched = args.get("auto_delete_watched").and_then(Value::as_bool);
-
-            let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
-            let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
-
-            if dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({
-                        "dryRun": true,
-                        "title": title,
-                        "channelId": channel_id.map(|c| c.0),
-                        "keepMax": keep_max,
-                        "autoDeleteWatched": auto_delete_watched.unwrap_or(false),
-                        "newOnly": new_only
-                    }),
-                    format!("dry run: would create series rule for '{title}'"),
-                ));
-            }
-
-            if !confirm {
-                return Ok(CallToolResult::error(format!(
-                    "confirmation required (retention settings may delete saved files): set confirm: true to create series rule for '{title}'"
-                )));
-            }
-
-            let req = CreateRecordingRuleRequest {
-                title: title.to_string(),
-                channel_id,
-                series_only,
-                season_number,
-                new_only,
-                start_padding_secs,
-                end_padding_secs,
-                keep_max,
-                auto_delete_watched,
-            };
-
-            match services.livetv.create_series_rule(&caller.actor, req).await {
-                Ok(rule) => Ok(CallToolResult::structured(
-                    &rule,
-                    format!(
-                        "Successfully created series recording rule for '{}' (ID: {})",
-                        rule.title, rule.id.0
-                    ),
-                )),
-                Err(e) => Ok(service_error_to_tool_result(e)),
-            }
-        }
-        "cancel_recording" => {
-            let recording_id = args
-                .get("recording_id")
-                .and_then(Value::as_i64)
-                .map(RecordingId)
-                .ok_or_else(|| JsonRpcError::invalid_params("missing recording_id"))?;
-
-            let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
-            let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
-
-            let recording =
-                match services.livetv.get_recording_for(&caller.actor, recording_id).await {
-                    Ok(r) => r,
-                    Err(e) => return Ok(service_error_to_tool_result(e)),
-                };
-
-            if !recording.can_delete {
-                return Ok(service_error_to_tool_result(mbl_core::Error::Forbidden));
-            }
-            if dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({
-                        "dryRun": true,
-                        "recordingId": recording_id.0,
-                        "title": recording.title,
-                        "deletesSavedFile": matches!(recording.status, mbl_core::RecordingStatus::Completed | mbl_core::RecordingStatus::Partial | mbl_core::RecordingStatus::Failed)
-                    }),
-                    format!(
-                        "dry run: would cancel or delete recording {} ('{}') and remove any saved file",
-                        recording_id.0, recording.title
-                    ),
-                ));
-            }
-
-            if !confirm {
-                return Ok(CallToolResult::error(format!(
-                    "confirmation required: set confirm: true to cancel or delete recording {} ('{}'), including its saved file",
-                    recording_id.0, recording.title
-                )));
-            }
-
-            match services.livetv.cancel_recording(&caller.actor, recording_id).await {
-                Ok(_) => Ok(CallToolResult::structured(
-                    &json!({ "recordingId": recording_id.0, "cancelled": true }),
-                    format!(
-                        "Recording {} ('{}') successfully cancelled",
-                        recording_id.0, recording.title
-                    ),
-                )),
-                Err(e) => Ok(service_error_to_tool_result(e)),
-            }
-        }
+        "recover_recording" => recover_recording(args, caller, services).await,
+        "search_guide" => search_guide(args, caller, services).await,
+        "list_recordings" => list_recordings(args, caller, services).await,
+        "schedule_recording" => schedule_recording(args, caller, services).await,
+        "create_series_rule" => create_series_rule(args, caller, services).await,
+        "cancel_recording" => cancel_recording(args, caller, services).await,
         _ => Err(JsonRpcError::method_not_found(tool_name)),
+    }
+}
+
+async fn recover_recording(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    caller.require(Scope::Admin).map_err(map_service_error)?;
+    let id = RecordingId(
+        args.get("recording_id")
+            .and_then(Value::as_i64)
+            .filter(|id| *id > 0)
+            .ok_or_else(|| JsonRpcError::invalid_params("recording_id must be positive"))?,
+    );
+    if args.get("dry_run").and_then(Value::as_bool).unwrap_or(false)
+        || !args.get("confirm").and_then(Value::as_bool).unwrap_or(false)
+    {
+        let plan = match services.livetv.preview_recording_recovery(&caller.actor, id).await {
+            Ok(plan) => plan,
+            Err(e) => return Ok(service_error_to_tool_result(e)),
+        };
+        if args.get("dry_run").and_then(Value::as_bool).unwrap_or(false) {
+            return Ok(CallToolResult::structured(
+                &json!({"dryRun":true,"plan":plan}),
+                "Recovery preview: no media or catalogue changes",
+            ));
+        }
+        return Ok(CallToolResult::error(
+            "confirmation required: set confirm: true to recover saved media as an incomplete recording; existing series retention applies",
+        ));
+    }
+    match services.livetv.recover_recording(&caller.actor, id).await {
+        Ok(recording) => Ok(CallToolResult::structured(&recording, "Recovered saved recording")),
+        Err(e) => Ok(service_error_to_tool_result(e)),
+    }
+}
+
+async fn search_guide(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let query = args
+        .get("query")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing query parameter"))?;
+    let limit = optional_u32(args, "limit")?.unwrap_or(50);
+
+    let programs = services
+        .livetv
+        .search_guide_for(&caller.actor, query, None, None, limit)
+        .await
+        .map_err(map_service_error)?;
+
+    let summary = format!("Found {} guide program(s) matching '{query}'", programs.len());
+    Ok(CallToolResult::structured(&programs, summary))
+}
+
+async fn list_recordings(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let status = args.get("status").and_then(Value::as_str);
+    let recordings = services
+        .livetv
+        .list_recordings_for(&caller.actor, status)
+        .await
+        .map_err(map_service_error)?;
+
+    let summary = format!("Found {} recording(s)", recordings.len());
+    Ok(CallToolResult::structured(&recordings, summary))
+}
+
+async fn schedule_recording(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let channel_id = args
+        .get("channel_id")
+        .and_then(Value::as_i64)
+        .map(ChannelId)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing channel_id"))?;
+    let program_id = args.get("program_id").and_then(Value::as_i64).map(ProgramId);
+    let title = required_str(args, "title")?;
+    let start_time = required_i64(args, "start_time")?;
+    let end_time = required_i64(args, "end_time")?;
+    let start_padding_secs = optional_u32(args, "start_padding_secs")?;
+    let end_padding_secs = optional_u32(args, "end_padding_secs")?;
+
+    let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+
+    let req = ScheduleRecordingRequest {
+        retry_of: match args.get("retry_of") {
+            None | Some(Value::Null) => None,
+            Some(value) => {
+                Some(RecordingId(value.as_i64().filter(|id| *id > 0).ok_or_else(|| {
+                    JsonRpcError::invalid_params("retry_of must be a positive recording ID")
+                })?))
+            }
+        },
+        channel_id,
+        program_id,
+        title: title.to_string(),
+        start_time,
+        end_time,
+        start_padding_secs,
+        end_padding_secs,
+    };
+    if dry_run || !confirm {
+        let plan = match services.livetv.preview_recording(&caller.actor, req).await {
+            Ok(plan) => plan,
+            Err(e) => return Ok(service_error_to_tool_result(e)),
+        };
+        if dry_run {
+            let mut value = serde_json::to_value(&plan)
+                .map_err(|e| JsonRpcError::invalid_params(e.to_string()))?;
+            value["dryRun"] = json!(true);
+            return Ok(CallToolResult::structured(
+                &value,
+                format!(
+                    "dry run: would schedule recording '{}' on channel {}",
+                    plan.title, plan.channel_id.0
+                ),
+            ));
+        }
+        return Ok(CallToolResult::error(format!(
+            "confirmation required: set confirm: true to schedule recording '{}'",
+            plan.title
+        )));
+    }
+
+    match services.livetv.schedule_recording(&caller.actor, req).await {
+        Ok(rec) => Ok(CallToolResult::structured(
+            &rec,
+            format!("Successfully scheduled recording '{}' (ID: {})", rec.title, rec.id.0),
+        )),
+        Err(e) => Ok(service_error_to_tool_result(e)),
+    }
+}
+
+async fn create_series_rule(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let title = required_str(args, "title")?;
+    let channel_id = args.get("channel_id").and_then(Value::as_i64).map(ChannelId);
+    let series_only = args.get("series_only").and_then(Value::as_bool).unwrap_or(false);
+    let season_number = optional_u32(args, "season_number")?;
+    let new_only = args.get("new_only").and_then(Value::as_bool).unwrap_or(false);
+    let start_padding_secs = optional_u32(args, "start_padding_secs")?;
+    let end_padding_secs = optional_u32(args, "end_padding_secs")?;
+    let keep_max = optional_u32(args, "keep_max")?;
+    let auto_delete_watched = args.get("auto_delete_watched").and_then(Value::as_bool);
+
+    let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+
+    if dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({
+                "dryRun": true,
+                "title": title,
+                "channelId": channel_id.map(|c| c.0),
+                "keepMax": keep_max,
+                "autoDeleteWatched": auto_delete_watched.unwrap_or(false),
+                "newOnly": new_only
+            }),
+            format!("dry run: would create series rule for '{title}'"),
+        ));
+    }
+
+    if !confirm {
+        return Ok(CallToolResult::error(format!(
+            "confirmation required (retention settings may delete saved files): set confirm: true to create series rule for '{title}'"
+        )));
+    }
+
+    let req = CreateRecordingRuleRequest {
+        title: title.to_string(),
+        channel_id,
+        series_only,
+        season_number,
+        new_only,
+        start_padding_secs,
+        end_padding_secs,
+        keep_max,
+        auto_delete_watched,
+    };
+
+    match services.livetv.create_series_rule(&caller.actor, req).await {
+        Ok(rule) => Ok(CallToolResult::structured(
+            &rule,
+            format!(
+                "Successfully created series recording rule for '{}' (ID: {})",
+                rule.title, rule.id.0
+            ),
+        )),
+        Err(e) => Ok(service_error_to_tool_result(e)),
+    }
+}
+
+async fn cancel_recording(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let recording_id = args
+        .get("recording_id")
+        .and_then(Value::as_i64)
+        .map(RecordingId)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing recording_id"))?;
+
+    let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+
+    let recording = match services.livetv.get_recording_for(&caller.actor, recording_id).await {
+        Ok(r) => r,
+        Err(e) => return Ok(service_error_to_tool_result(e)),
+    };
+
+    if !recording.can_delete {
+        return Ok(service_error_to_tool_result(mbl_core::Error::Forbidden));
+    }
+    if dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({
+                "dryRun": true,
+                "recordingId": recording_id.0,
+                "title": recording.title,
+                "deletesSavedFile": matches!(recording.status, mbl_core::RecordingStatus::Completed | mbl_core::RecordingStatus::Partial | mbl_core::RecordingStatus::Failed)
+            }),
+            format!(
+                "dry run: would cancel or delete recording {} ('{}') and remove any saved file",
+                recording_id.0, recording.title
+            ),
+        ));
+    }
+
+    if !confirm {
+        return Ok(CallToolResult::error(format!(
+            "confirmation required: set confirm: true to cancel or delete recording {} ('{}'), including its saved file",
+            recording_id.0, recording.title
+        )));
+    }
+
+    match services.livetv.cancel_recording(&caller.actor, recording_id).await {
+        Ok(_) => Ok(CallToolResult::structured(
+            &json!({ "recordingId": recording_id.0, "cancelled": true }),
+            format!("Recording {} ('{}') successfully cancelled", recording_id.0, recording.title),
+        )),
+        Err(e) => Ok(service_error_to_tool_result(e)),
     }
 }
 

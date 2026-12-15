@@ -113,7 +113,17 @@ pub struct AuthService {
     users: UsersRepo,
     sessions: SessionsRepo,
     stream_secret: Arc<[u8; 32]>,
+    subsonic_logins: Arc<std::sync::Mutex<SubsonicLogins>>,
 }
+
+/// Subsonic passwords accepted recently: SHA-256 of `username\0password` → the user, the
+/// stored password hash it was checked against, and when it stops counting.
+type SubsonicLogins = std::collections::HashMap<[u8; 32], (UserId, String, i64)>;
+
+/// How long an accepted Subsonic password is remembered.
+const SUBSONIC_LOGIN_TTL_MS: i64 = 10 * 60 * 1000;
+/// Most remembered Subsonic passwords; older ones are dropped first.
+const SUBSONIC_LOGINS_MAX: usize = 256;
 
 impl AuthService {
     pub fn new(db: Db) -> Self {
@@ -123,7 +133,81 @@ impl AuthService {
             sessions: SessionsRepo::new(db.clone()),
             db,
             stream_secret: Arc::new(secret),
+            subsonic_logins: Arc::default(),
         }
+    }
+
+    /// Signs in a Subsonic client, which sends the user name and password with every request.
+    /// Accounts with two-step sign-in (TOTP or email codes) are refused, since Subsonic has no
+    /// field for a code, and so are admins away from home (`is_wan`), who need TOTP. The actor
+    /// is the user's own, with library permissions and age limit.
+    ///
+    /// An accepted password is remembered for ten minutes against the stored hash, so the
+    /// next requests skip Argon2 and a changed password stops working at once.
+    /// `before_check` runs before a password is checked for real (the caller's rate limit).
+    pub async fn subsonic_actor(
+        &self,
+        username: &str,
+        password: &str,
+        is_wan: bool,
+        before_check: impl FnOnce() -> Result<()>,
+    ) -> Result<Actor> {
+        use sha2::{Digest, Sha256};
+        let username = username.trim();
+        let key: [u8; 32] = Sha256::new()
+            .chain_update(username)
+            .chain_update([0])
+            .chain_update(password)
+            .finalize()
+            .into();
+        let creds = self.users.get_credentials(username).await?;
+        let now = now_ms();
+        let remembered = {
+            let logins =
+                self.subsonic_logins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            logins.get(&key).cloned()
+        };
+        let user = match (creds, remembered) {
+            (Some((user, hash)), Some((id, seen, until)))
+                if id == user.id && seen == hash && until > now =>
+            {
+                user
+            }
+            (creds, _) => {
+                before_check()?;
+                let hash = creds
+                    .as_ref()
+                    .map_or_else(|| mbl_auth::dummy_hash().to_owned(), |(_, h)| h.clone());
+                let (pass, checked) = (password.to_owned(), hash.clone());
+                let ok = blocking(move || Ok(mbl_auth::verify_password(&pass, &checked))).await?;
+                let Some((user, _)) = creds.filter(|_| ok) else {
+                    return Err(Error::Unauthorized);
+                };
+                let mut logins =
+                    self.subsonic_logins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                logins.retain(|_, (_, _, until)| *until > now);
+                if logins.len() >= SUBSONIC_LOGINS_MAX
+                    && let Some(oldest) =
+                        logins.iter().min_by_key(|(_, (_, _, until))| *until).map(|(k, _)| *k)
+                {
+                    logins.remove(&oldest);
+                }
+                logins.insert(key, (user.id, hash, now + SUBSONIC_LOGIN_TTL_MS));
+                user
+            }
+        };
+        let totp = access::get_user_totp(&self.db, user.id).await?.is_some_and(|(_, on)| on);
+        let email_codes = crate::email::EmailService::new(self.db.clone())
+            .login_code_address(user.id)
+            .await?
+            .is_some();
+        if totp || email_codes {
+            return Err(Error::Unauthorized);
+        }
+        if user.is_admin && is_wan {
+            return Err(Error::Forbidden);
+        }
+        access::actor_for_user(&self.db, user.id).await?.ok_or(Error::Unauthorized)
     }
 
     pub async fn needs_setup(&self) -> Result<bool> {

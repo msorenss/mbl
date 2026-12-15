@@ -3,6 +3,7 @@ import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
+import { Row } from "./ui";
 import { Button } from "./ui/Button";
 
 type DirListing = components["schemas"]["DirListing"];
@@ -202,7 +203,7 @@ export function LibraryFolderPicker(props: Props) {
           </Show>
           <For each={listing()?.entries || []}>
             {(entry) => (
-              <div style={{ display: "flex", "justify-content": "space-between", gap: "8px" }}>
+              <Row gap={2} justify="space-between">
                 <Button
                   type="button"
                   variant="ghost"
@@ -223,7 +224,7 @@ export function LibraryFolderPicker(props: Props) {
                 >
                   + {t("folderAdd")}
                 </Button>
-              </div>
+              </Row>
             )}
           </For>
           <Show when={listing()?.path && !loading() && !error() && listing()?.entries.length === 0}>

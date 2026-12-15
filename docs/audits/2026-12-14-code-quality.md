@@ -359,3 +359,115 @@ The quick wins, all in one commit:
 
 Later the same day: **`repo/m5`–`m10` split into 25 modules by subject** (finding 1),
 paths only, no change in SQL or behaviour.
+
+Steps 4–7 of the suggested order, the same evening, one commit each on
+`claude/audit-refactor`. All are refactors: same SQL, FFmpeg arguments and page output,
+checked against the tests that existed before.
+
+- **`playback.rs`** (finding 2): `start_hls_session` takes one `HlsRequest` instead of
+  14 arguments. The ladder, segment plan, codec announcement and master variants are pure
+  functions with 10 unit tests of their own; the 32 playback and stream tests with real
+  FFmpeg pass unchanged.
+- **One function per MCP tool** (finding 2): each tool file's `execute` only dispatches.
+  `required_str`/`required_i64` name the missing argument. MCP parity unchanged.
+- **`Player.tsx`** (finding 3), 3,954 → 3,468 lines: statistics, Up next, "still
+  watching?", the sleep guard and the TV track list are their own components and hook in
+  `components/player/`. The session, HLS and Cast code stays in `Player.tsx` for now: it
+  shares the video element and session state, and the Cast path needs a real receiver to
+  check after a move.
+- **`mbl-service` in eight folders** (finding 4): `accounts`, `catalog`, `streaming`,
+  `integrations`, `ai`, `tv`, `addons`, `server`. `lib.rs` re-exports every module at its
+  old path, so no caller changed.
+- **Service layer** (finding 5): a `JellyfinService` holds every Jellyfin query and builds
+  the viewer's filter itself. `admin_lan_only`, the admin user list's 2FA/email,
+  "sign out everywhere", backups, the storage node's file for a title and the hardlink
+  check's file list moved into existing services. Left: settings-only admin routes
+  (`tls.rs`, `system.rs`) and the MCP job-queue reads. The rule of thumb is in
+  `AGENTS.md`.
+- **`Stack`, `Row` and `Field`** (finding 8) in `components/ui/Layout.tsx`, on the
+  spacing tokens. 73 inline flex layouts whose gap is a token step were converted by
+  script, and the Invite form uses `Field`. 1,852 inline styles remain; convert them as
+  pages are touched.
+
+None of this changes speed; it makes later work, performance work included, land in one
+place.
+
+Then **blocking file I/O** (finding 6), at the user's choice:
+
+- `transcode/session.rs`: clearing segments on a restart, writing the playlists of a new
+  session, and the disk quota's directory walk and played-segment removal run on a
+  blocking thread, one batch each. `temp_usage_bytes` is async (Live TV's quota check
+  awaits it).
+- `mbl-service`: the fallback copy of a whole film for an optimized version, WebTV's
+  combined segments (up to 24 MiB each), plugin staging cleanup, the NPU models' free-space
+  check, Hailo-Ollama's packaged catalogue and the pruning of automatic backups. Deletion
+  and the cache sweep already ran on blocking threads.
+- `mbl-transcode/clippy.toml` forbids `std::fs` file calls; helpers that run in
+  `spawn_blocking`, start-up and tests carry `#[allow(clippy::disallowed_methods)]`, and so
+  does the upload rename that is done under the job lock on purpose. The lint found one
+  call while this was being written. `mbl-service` has no such rule: most of its file work
+  is already in blocking helpers, so the rule would be mostly exceptions.
+
+Then the rest of **finding 3**, also at the user's choice:
+
+- `LiveTv.tsx` (2,703 lines) is a 350-line shell and one file per tab in `pages/livetv/`
+  (`GuideTab`, `SourcesTab`, `RecordingsTab`, `VirtualTab`, `shared.ts`). The shell keeps
+  the live stream and its lease, the channel list and watching a channel. Each tab loads its
+  data when it opens rather than all at page open.
+- `Player.tsx`, 3,468 → 3,267 lines: watch-together (`useWatchTogether`, which had no
+  player test and now has five), night-mode audio (`useNightAudio`) and the hls.js setup
+  (`createHls`) are their own modules.
+- **Left in `Player.tsx` on purpose:** starting, renegotiating and stopping the session,
+  progress, `onMount` and Cast (`startReceiverPlayback`). About 650 lines share some twenty
+  `let` variables (the confirmed session, the stop promise, the request counter, buffering
+  and autoplay flags); a hook would have to pass all of them in and out, and the Cast path
+  can only be checked against a real receiver. Splitting them is worth it together with the
+  next change to that code, with a Cast test on the TV.
+- Tried in a browser against the test server: resuming through hls.js, a seek, night mode,
+  the statistics and stopping; all Live TV tabs open.
+
+Then the rest of **finding 2**, the three long functions left:
+
+- `scan_folders` (315 lines) reads as its steps: `walk_roots`, `sort_found`, `pair_moves`,
+  `record_moves_and_missing`, `import_files`, `queue_follow_up`. The comparison with the
+  catalogue and the move detection are pure functions with unit tests.
+- `PlaybackService::start`, 246 → 173 lines: the start position, the adaptive-streaming rule,
+  the track lists and the content type are pure functions; `register_session` and
+  `abandon_start` replace two copies of the shutdown cleanup.
+- `subsonic_handler` is one function per action. **Splitting it found a security hole:**
+  token sign-in (`t`/`s`) accepted any 32-character token for a known user name, admins
+  included, and every Subsonic sign-in saw all libraries with no age limit, sign-in limit or
+  two-step check. Fixed in the same commit: the password is checked with Argon2 (a token
+  answers code 41, since MBL keeps only hashes), the account's own permissions apply,
+  accounts with two-step sign-in are refused and admins sign in only at home or over
+  Tailscale. The API turned out to be browsing only (no `stream`), and XML answers carry no
+  content; the handbook said "full compatibility" and now says what is there.
+
+Last, **finding 12** and the **smaller notes**:
+
+- `mbl-books` has `tests/odd_files.rs` (missing EPUB parts, manifest entries leaving the
+  archive, odd percent signs, 200,000-deep XML, entries inflating past the read limit,
+  damaged comics, odd PDFs). They found three faults, fixed: an href like `%aé` panicked
+  (`percent_decode` sliced the string by bytes), a PDF full of `/Type /Pages` without `>>`
+  took quadratic time (86 s for 3 MB, now 0.5 s), and an odd number of hex digits in a PDF
+  string gave a control character.
+- The fuzz targets had not built for some time: `fuzz/` sat under the workspace without
+  being a member, and two targets had drifted. `fuzz/` is now its own workspace (lockfile
+  from the main one), `fuzz_books` is new, and `.github/workflows/fuzz.yml` runs every
+  target for five minutes each night, keeping the corpus. Built and smoke-tested here; the
+  workflow itself has not run yet.
+- Casts on values from outside (an HDHomeRun's tuner count, `sidx` timescales, Live TV
+  columns that could be negative) are checked conversions now. Casts on values MBL computes
+  itself are left alone.
+- `mbl-db`'s `field_locks` module was never called and is gone; the `item_metadata_locks`
+  table stays until a migration drops it.
+- **Not done, on purpose:** moving `plugin_api` into its own crate. It uses `mbl-core`'s
+  error type, so it would need its own and touch 18 files, and the reason given (plugin
+  authors depending on that crate alone) does not hold: the plugins in `plugins/` depend on
+  no MBL crate and follow `docs/plugins/plugin-api.json`. `cargo machete`/`udeps` was not run
+  (not installed here).
+- **Finding 10:** `node scripts/i18n-extract.mjs --orphans` lists translations in
+  `uiPhrases.ts` whose English text appears nowhere in the web sources or the Rust code (as
+  the lookup does, it ignores case and reads "…" as "..."; patterns count when each piece
+  between holes is found); `--remove-orphans` removes them. It found 58, all text that had
+  been reworded later, and they are gone (1,500 lines). The coverage test still passes.

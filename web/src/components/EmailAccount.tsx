@@ -1,6 +1,6 @@
 import { createSignal, onMount, Show } from "solid-js";
 import client from "../api/client";
-import { Badge, Button } from "./ui";
+import { Badge, Button, Row } from "./ui";
 
 interface MyEmail {
   email?: string | null;
@@ -111,7 +111,7 @@ export default function EmailAccount() {
         <p style={{ margin: 0, color: "var(--text-secondary)" }}>
           With a confirmed address you can reset a forgotten password from the sign-in page.
         </p>
-        <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap", "align-items": "end" }}>
+        <Row gap={2} wrap align="end">
           <label>
             Email address
             <input
@@ -127,9 +127,9 @@ export default function EmailAccount() {
           >
             Save
           </Button>
-        </div>
+        </Row>
         <Show when={pending()}>
-          <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap", "align-items": "end" }}>
+          <Row gap={2} wrap align="end">
             <label>
               Confirmation code
               <input
@@ -146,7 +146,7 @@ export default function EmailAccount() {
             <Button variant="secondary" onClick={() => void resend()} disabled={busy()}>
               Send a new code
             </Button>
-          </div>
+          </Row>
         </Show>
         <Show when={info()?.verified}>
           <div style={{ display: "grid", gap: "8px" }}>
@@ -156,7 +156,7 @@ export default function EmailAccount() {
                 ? "On: after your password, sign-in asks for a code sent to this address. An authenticator app, if you have one, is used instead."
                 : "Off. Turn on to be asked for a code sent to this address after your password, if you do not use an authenticator app."}
             </p>
-            <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap", "align-items": "end" }}>
+            <Row gap={2} wrap align="end">
               <label>
                 Your password
                 <input
@@ -172,7 +172,7 @@ export default function EmailAccount() {
               >
                 {info()?.twoFactor ? "Turn off" : "Turn on"}
               </Button>
-            </div>
+            </Row>
           </div>
         </Show>
       </Show>

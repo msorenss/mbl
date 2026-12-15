@@ -116,167 +116,176 @@ pub async fn execute(
     jobs: Option<&JobQueue>,
 ) -> Result<CallToolResult, JsonRpcError> {
     match tool_name {
-        "list_libraries" => {
-            let libs = services
-                .libraries
-                .list(&caller.actor)
-                .await
-                .map_err(|e| JsonRpcError::internal(e.to_string()))?;
-            let sanitized: Vec<Value> = libs
-                .into_iter()
-                .map(|lib| {
-                    json!({
-                        "id": lib.id.0,
-                        "name": untrusted_title(&lib.name),
-                        "kind": lib.kind,
-                        "paths": lib.paths,
-                        "createdAt": lib.created_at,
-                    })
-                })
-                .collect();
-            let count = sanitized.len();
-            Ok(CallToolResult::structured(
-                &json!({ "libraries": sanitized }),
-                format!("{count} library(ies) accessible"),
-            ))
-        }
-        "get_scan_status" => {
-            let lib_filter =
-                args.get("library_id").or_else(|| args.get("libraryId")).and_then(Value::as_i64);
-            let jobs_repo = JobsRepo::new(db.clone());
-            let recent_jobs = jobs_repo
-                .list_recent(50)
-                .await
-                .map_err(|e| JsonRpcError::internal(e.to_string()))?;
-            let scan_jobs: Vec<_> = recent_jobs
-                .into_iter()
-                .filter(|j| j.kind == kinds::LIBRARY_SCAN)
-                .filter(|j| {
-                    if let Some(target_lib) = lib_filter {
-                        if let Ok(parsed) = serde_json::from_str::<Value>(&j.payload)
-                            && let Some(lid) = parsed.get("libraryId").and_then(Value::as_i64)
-                        {
-                            return lid == target_lib;
-                        }
-                        return false;
-                    }
-                    true
-                })
-                .collect();
-
-            let active_scan =
-                scan_jobs.iter().find(|j| j.status == "running" || j.status == "queued");
-            let is_scanning = active_scan.is_some();
-            let summary = if is_scanning {
-                "A library scan is currently active or queued"
-            } else {
-                "No active library scan"
-            };
-
-            Ok(CallToolResult::structured(
-                &json!({
-                    "isScanning": is_scanning,
-                    "activeScanJob": active_scan,
-                    "recentScans": scan_jobs.iter().take(5).collect::<Vec<_>>(),
-                }),
-                summary,
-            ))
-        }
-        "scan_library" => {
-            let lib_id = args
-                .get("library_id")
-                .or_else(|| args.get("libraryId"))
-                .and_then(Value::as_i64)
-                .map(LibraryId)
-                .ok_or_else(|| JsonRpcError::invalid_params("library_id is required"))?;
-            let dry_run = crate::audit::extract_dry_run(args);
-            if dry_run {
-                let lib = services.libraries.get(&caller.actor, lib_id).await.map_err(|e| {
-                    JsonRpcError::forbidden(format!("library not found or inaccessible: {e}"))
-                })?;
-                return Ok(CallToolResult::structured(
-                    &json!({
-                        "dryRun": true,
-                        "libraryId": lib.id.0,
-                        "name": untrusted_title(&lib.name),
-                        "paths": lib.paths,
-                    }),
-                    format!("dry run: would scan library '{}'", lib.name),
-                ));
-            }
-
-            let job_id = services
-                .libraries
-                .scan(&caller.actor, lib_id)
-                .await
-                .map_err(|e| JsonRpcError::internal(e.to_string()))?;
-            Ok(CallToolResult::structured(
-                &json!({ "jobId": job_id.0, "libraryId": lib_id.0 }),
-                format!("scan queued as job {}", job_id.0),
-            ))
-        }
-        "refresh_metadata" => {
-            let lib_id = args
-                .get("library_id")
-                .or_else(|| args.get("libraryId"))
-                .and_then(Value::as_i64)
-                .map(LibraryId);
-            let item_id = args
-                .get("item_id")
-                .or_else(|| args.get("itemId"))
-                .and_then(Value::as_i64)
-                .map(ItemId);
-
-            if lib_id.is_none() && item_id.is_none() {
-                return Err(JsonRpcError::invalid_params(
-                    "either library_id or item_id is required",
-                ));
-            }
-
-            let dry_run = crate::audit::extract_dry_run(args);
-            if dry_run {
-                return Ok(CallToolResult::structured(
-                    &json!({
-                        "dryRun": true,
-                        "libraryId": lib_id.map(|l| l.0),
-                        "itemId": item_id.map(|i| i.0),
-                    }),
-                    "dry run: would refresh metadata",
-                ));
-            }
-
-            let payload = if let Some(item) = item_id {
-                json!({ "itemId": item.0 })
-            } else if let Some(lib) = lib_id {
-                json!({ "libraryId": lib.0 })
-            } else {
-                return Err(JsonRpcError::invalid_params(
-                    "either library_id or item_id is required",
-                ));
-            };
-
-            let job_id = if let Some(queue) = jobs {
-                queue
-                    .enqueue(kinds::METADATA_REFRESH, &payload, Priority::Normal)
-                    .await
-                    .map_err(|e| JsonRpcError::internal(e.to_string()))?
-            } else {
-                let repo = JobsRepo::new(db.clone());
-                repo.insert(
-                    kinds::METADATA_REFRESH,
-                    &payload.to_string(),
-                    Priority::Normal as i64,
-                    mbl_core::time::now_ms(),
-                )
-                .await
-                .map_err(|e| JsonRpcError::internal(e.to_string()))?
-            };
-
-            Ok(CallToolResult::structured(
-                &json!({ "jobId": job_id.0 }),
-                format!("metadata refresh queued as job {}", job_id.0),
-            ))
-        }
+        "list_libraries" => list_libraries(caller, services).await,
+        "get_scan_status" => get_scan_status(args, db).await,
+        "scan_library" => scan_library(args, caller, services).await,
+        "refresh_metadata" => refresh_metadata(args, db, jobs).await,
         _ => Err(JsonRpcError::invalid_params(format!("unknown library tool: {tool_name}"))),
     }
+}
+
+async fn list_libraries(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let libs = services
+        .libraries
+        .list(&caller.actor)
+        .await
+        .map_err(|e| JsonRpcError::internal(e.to_string()))?;
+    let sanitized: Vec<Value> = libs
+        .into_iter()
+        .map(|lib| {
+            json!({
+                "id": lib.id.0,
+                "name": untrusted_title(&lib.name),
+                "kind": lib.kind,
+                "paths": lib.paths,
+                "createdAt": lib.created_at,
+            })
+        })
+        .collect();
+    let count = sanitized.len();
+    Ok(CallToolResult::structured(
+        &json!({ "libraries": sanitized }),
+        format!("{count} library(ies) accessible"),
+    ))
+}
+
+async fn get_scan_status(args: &Value, db: &Db) -> Result<CallToolResult, JsonRpcError> {
+    let lib_filter =
+        args.get("library_id").or_else(|| args.get("libraryId")).and_then(Value::as_i64);
+    let jobs_repo = JobsRepo::new(db.clone());
+    let recent_jobs =
+        jobs_repo.list_recent(50).await.map_err(|e| JsonRpcError::internal(e.to_string()))?;
+    let scan_jobs: Vec<_> = recent_jobs
+        .into_iter()
+        .filter(|j| j.kind == kinds::LIBRARY_SCAN)
+        .filter(|j| {
+            if let Some(target_lib) = lib_filter {
+                if let Ok(parsed) = serde_json::from_str::<Value>(&j.payload)
+                    && let Some(lid) = parsed.get("libraryId").and_then(Value::as_i64)
+                {
+                    return lid == target_lib;
+                }
+                return false;
+            }
+            true
+        })
+        .collect();
+
+    let active_scan = scan_jobs.iter().find(|j| j.status == "running" || j.status == "queued");
+    let is_scanning = active_scan.is_some();
+    let summary = if is_scanning {
+        "A library scan is currently active or queued"
+    } else {
+        "No active library scan"
+    };
+
+    Ok(CallToolResult::structured(
+        &json!({
+            "isScanning": is_scanning,
+            "activeScanJob": active_scan,
+            "recentScans": scan_jobs.iter().take(5).collect::<Vec<_>>(),
+        }),
+        summary,
+    ))
+}
+
+async fn scan_library(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let lib_id = args
+        .get("library_id")
+        .or_else(|| args.get("libraryId"))
+        .and_then(Value::as_i64)
+        .map(LibraryId)
+        .ok_or_else(|| JsonRpcError::invalid_params("library_id is required"))?;
+    let dry_run = crate::audit::extract_dry_run(args);
+    if dry_run {
+        let lib = services.libraries.get(&caller.actor, lib_id).await.map_err(|e| {
+            JsonRpcError::forbidden(format!("library not found or inaccessible: {e}"))
+        })?;
+        return Ok(CallToolResult::structured(
+            &json!({
+                "dryRun": true,
+                "libraryId": lib.id.0,
+                "name": untrusted_title(&lib.name),
+                "paths": lib.paths,
+            }),
+            format!("dry run: would scan library '{}'", lib.name),
+        ));
+    }
+
+    let job_id = services
+        .libraries
+        .scan(&caller.actor, lib_id)
+        .await
+        .map_err(|e| JsonRpcError::internal(e.to_string()))?;
+    Ok(CallToolResult::structured(
+        &json!({ "jobId": job_id.0, "libraryId": lib_id.0 }),
+        format!("scan queued as job {}", job_id.0),
+    ))
+}
+
+async fn refresh_metadata(
+    args: &Value,
+    db: &Db,
+    jobs: Option<&JobQueue>,
+) -> Result<CallToolResult, JsonRpcError> {
+    let lib_id = args
+        .get("library_id")
+        .or_else(|| args.get("libraryId"))
+        .and_then(Value::as_i64)
+        .map(LibraryId);
+    let item_id =
+        args.get("item_id").or_else(|| args.get("itemId")).and_then(Value::as_i64).map(ItemId);
+
+    if lib_id.is_none() && item_id.is_none() {
+        return Err(JsonRpcError::invalid_params("either library_id or item_id is required"));
+    }
+
+    let dry_run = crate::audit::extract_dry_run(args);
+    if dry_run {
+        return Ok(CallToolResult::structured(
+            &json!({
+                "dryRun": true,
+                "libraryId": lib_id.map(|l| l.0),
+                "itemId": item_id.map(|i| i.0),
+            }),
+            "dry run: would refresh metadata",
+        ));
+    }
+
+    let payload = if let Some(item) = item_id {
+        json!({ "itemId": item.0 })
+    } else if let Some(lib) = lib_id {
+        json!({ "libraryId": lib.0 })
+    } else {
+        return Err(JsonRpcError::invalid_params("either library_id or item_id is required"));
+    };
+
+    let job_id = if let Some(queue) = jobs {
+        queue
+            .enqueue(kinds::METADATA_REFRESH, &payload, Priority::Normal)
+            .await
+            .map_err(|e| JsonRpcError::internal(e.to_string()))?
+    } else {
+        let repo = JobsRepo::new(db.clone());
+        repo.insert(
+            kinds::METADATA_REFRESH,
+            &payload.to_string(),
+            Priority::Normal as i64,
+            mbl_core::time::now_ms(),
+        )
+        .await
+        .map_err(|e| JsonRpcError::internal(e.to_string()))?
+    };
+
+    Ok(CallToolResult::structured(
+        &json!({ "jobId": job_id.0 }),
+        format!("metadata refresh queued as job {}", job_id.0),
+    ))
 }

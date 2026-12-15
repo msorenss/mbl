@@ -461,6 +461,20 @@ pub async fn set_favorite(db: &Db, user: i64, item: ItemId, favorite: bool) -> R
 }
 
 /// Genres used by items the viewer may see, with how many items have each.
+/// The names of these genres (tags of kind genre); unknown ids are left out.
+pub async fn genre_names(db: &Db, ids: &[i64]) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    for id in ids {
+        let name: Option<String> =
+            sqlx::query_scalar("SELECT name FROM tags WHERE id = ? AND kind = 'genre'")
+                .bind(id)
+                .fetch_optional(&db.read)
+                .await?;
+        names.extend(name);
+    }
+    Ok(names)
+}
+
 pub async fn genres(
     db: &Db,
     filter: &ItemFilter,

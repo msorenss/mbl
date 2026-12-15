@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-j
 import client from "../../api/client";
 import type { components } from "../../api/schema";
 import CastDiagnostics from "../../components/CastDiagnostics";
-import { Badge, Button } from "../../components/ui";
+import { Badge, Button, Row } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { browserLogs } from "../../utils/browserLogs";
 import { castDiagnostics } from "../../utils/castDiagnostics";
@@ -131,7 +131,7 @@ export default function Logs() {
       <h1>{t("diagnosticLogs")}</h1>
       <p>{t("diagnosticLogsHelp")}</p>
       <section class="mbl-card-section" aria-label={t("diagnosticLogs")}>
-        <div style={{ display: "flex", "flex-wrap": "wrap", gap: "12px", "align-items": "end" }}>
+        <Row gap={3} wrap align="end">
           <label>
             {t("diagnosticSource")}{" "}
             <select
@@ -187,7 +187,7 @@ export default function Logs() {
             />{" "}
             {t("diagnosticAutoRefresh")}
           </label>
-        </div>
+        </Row>
         <Show when={copyStatus()}>
           <p role="status">{copyStatus()}</p>
         </Show>

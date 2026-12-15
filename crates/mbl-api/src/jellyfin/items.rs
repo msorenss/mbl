@@ -7,7 +7,6 @@ use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::{Error, ItemId, LibraryId, MediaKind};
-use mbl_db::repo::items::ItemFilter;
 use mbl_db::repo::jellyfin::{self as repo, JfItem, JfQuery, JfSort, Scope};
 use serde_json::{Value, json};
 
@@ -114,19 +113,14 @@ fn kinds(params: &Params, key: &str) -> Vec<MediaKind> {
 }
 
 async fn genre_names(state: &AppState, ids: &[String]) -> Result<Vec<String>, ApiError> {
-    let mut names = Vec::new();
-    for id in ids {
-        if let Some((IdKind::Genre, g)) = decode(id) {
-            let name: Option<String> =
-                sqlx::query_scalar("SELECT name FROM tags WHERE id = ? AND kind = 'genre'")
-                    .bind(g)
-                    .fetch_optional(&state.db.read)
-                    .await
-                    .map_err(Error::internal)?;
-            names.extend(name);
-        }
-    }
-    Ok(names)
+    let ids: Vec<i64> = ids
+        .iter()
+        .filter_map(|id| match decode(id) {
+            Some((IdKind::Genre, g)) => Some(g),
+            _ => None,
+        })
+        .collect();
+    Ok(state.services.jellyfin.genre_names(&ids).await?)
 }
 
 /// Jellyfin's `GET /Items` query as MBL's.
@@ -244,13 +238,12 @@ async fn items(
     {
         return views(State(state), auth).await;
     }
-    let filter = ItemFilter::for_user(&auth.actor);
     if let Some(Scope::Library(l)) = q.scope
-        && !filter.allows(l)
+        && !state.services.jellyfin.may_see_library(&auth.actor, l)
     {
         return Err(Error::NotFound.into());
     }
-    let (rows, total) = repo::query(&state.db, &filter, &q).await?;
+    let (rows, total) = state.services.jellyfin.query(&auth.actor, &q).await?;
     let items = rows.iter().map(|r| dto::item(server_id(&state), r)).collect();
     Ok(Json(dto::result(items, total, q.start)))
 }
@@ -278,8 +271,10 @@ fn person_type(role: &str) -> &'static str {
 }
 
 async fn one(state: &AppState, auth: &JfUser, id: i64) -> Result<JfItem, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
-    repo::by_ids(&state.db, &filter, &[ItemId(id)])
+    state
+        .services
+        .jellyfin
+        .by_ids(&auth.actor, &[ItemId(id)])
         .await?
         .into_iter()
         .next()
@@ -356,7 +351,6 @@ async fn similar(
     let id = expect(&id, IdKind::Item)?;
     let row = one(&state, &auth, id).await?;
     let detail = state.services.items.get(&auth.actor, ItemId(id)).await?;
-    let filter = ItemFilter::for_user(&auth.actor);
     let limit = params.int("limit").and_then(|l| u32::try_from(l).ok()).unwrap_or(12).min(50);
     let mut found = Vec::new();
     for genre in detail.genres.iter().take(3) {
@@ -369,7 +363,7 @@ async fn similar(
             limit: Some(limit),
             ..JfQuery::default()
         };
-        let (rows, _) = repo::query(&state.db, &filter, &q).await?;
+        let (rows, _) = state.services.jellyfin.query(&auth.actor, &q).await?;
         for r in rows {
             if r.id != id && !found.iter().any(|f: &JfItem| f.id == r.id) {
                 found.push(r);
@@ -416,7 +410,6 @@ async fn resume(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
     let mut want = kinds(&params, "includeitemtypes");
     if want.is_empty() {
         match params.get("mediatypes").map(str::to_ascii_lowercase).as_deref() {
@@ -424,8 +417,11 @@ async fn resume(
             _ => want.extend([MediaKind::Movie, MediaKind::Episode]),
         }
     }
-    let rows =
-        repo::resume(&state.db, &filter, library_param(&params), &want, limit(&params, 20)).await?;
+    let rows = state
+        .services
+        .jellyfin
+        .resume(&auth.actor, library_param(&params), &want, limit(&params, 20))
+        .await?;
     let total = i64::try_from(rows.len()).unwrap_or(0);
     let items = rows.iter().map(|r| dto::item(server_id(&state), r)).collect();
     Ok(Json(dto::result(items, total, 0)))
@@ -445,19 +441,20 @@ async fn latest(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
     let want = kinds(&params, "includeitemtypes");
     let limit = limit(&params, 20);
     let group = params.bool("groupitems").unwrap_or(true);
-    let rows = repo::latest(
-        &state.db,
-        &filter,
-        library_param(&params),
-        &want,
-        params.bool("isplayed"),
-        if group { limit * 4 } else { limit },
-    )
-    .await?;
+    let rows = state
+        .services
+        .jellyfin
+        .latest(
+            &auth.actor,
+            library_param(&params),
+            &want,
+            params.bool("isplayed"),
+            if group { limit * 4 } else { limit },
+        )
+        .await?;
     let rows = if group {
         // Episodes stand for their show and tracks for their album, once each.
         let mut ids = Vec::new();
@@ -475,7 +472,7 @@ async fn latest(
                 break;
             }
         }
-        repo::by_ids(&state.db, &filter, &ids).await?
+        state.services.jellyfin.by_ids(&auth.actor, &ids).await?
     } else {
         rows
     };
@@ -496,12 +493,11 @@ async fn next_up(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
     let show = match params.get("seriesid").and_then(decode) {
         Some((IdKind::Item, i)) => Some(ItemId(i)),
         _ => None,
     };
-    let rows = repo::next_up(&state.db, &filter, show, limit(&params, 20)).await?;
+    let rows = state.services.jellyfin.next_up(&auth.actor, show, limit(&params, 20)).await?;
     let rows: Vec<&JfItem> = match library_param(&params) {
         Some(l) => rows.iter().filter(|r| r.library_id == l.0).collect(),
         None => rows.iter().collect(),
@@ -517,14 +513,13 @@ async fn seasons(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let show = expect(&id, IdKind::Item)?;
-    let filter = ItemFilter::for_user(&auth.actor);
     let q = JfQuery {
         scope: Some(Scope::Item(ItemId(show))),
         kinds: vec![MediaKind::Season],
         sort: vec![(JfSort::Index, false)],
         ..JfQuery::default()
     };
-    let (rows, total) = repo::query(&state.db, &filter, &q).await?;
+    let (rows, total) = state.services.jellyfin.query(&auth.actor, &q).await?;
     let items = rows.iter().map(|r| dto::item(server_id(&state), r)).collect();
     Ok(Json(dto::result(items, total, 0)))
 }
@@ -536,7 +531,6 @@ async fn episodes(
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
     let show = expect(&id, IdKind::Item)?;
-    let filter = ItemFilter::for_user(&auth.actor);
     let season = match params.get("seasonid").and_then(decode) {
         Some((IdKind::Item, s)) => Some(s),
         _ => None,
@@ -555,7 +549,7 @@ async fn episodes(
     {
         q.played = Some(false);
     }
-    let (mut rows, mut total) = repo::query(&state.db, &filter, &q).await?;
+    let (mut rows, mut total) = state.services.jellyfin.query(&auth.actor, &q).await?;
     if season.is_none()
         && let Some(number) = params.int("season")
     {
@@ -577,7 +571,6 @@ async fn search_hints(
     if term.trim().is_empty() {
         return Ok(Json(json!({ "SearchHints": [], "TotalRecordCount": 0 })));
     }
-    let filter = ItemFilter::for_user(&auth.actor);
     let mut want = kinds(&params, "includeitemtypes");
     if want.is_empty() {
         want = vec![
@@ -599,7 +592,7 @@ async fn search_hints(
         limit: Some(limit(&params, 50)),
         ..JfQuery::default()
     };
-    let (rows, total) = repo::query(&state.db, &filter, &q).await?;
+    let (rows, total) = state.services.jellyfin.query(&auth.actor, &q).await?;
     let hints: Vec<Value> = rows
         .iter()
         .map(|r| {
@@ -640,14 +633,11 @@ async fn genres(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
-    let rows = repo::genres(
-        &state.db,
-        &filter,
-        library_param(&params),
-        &kinds(&params, "includeitemtypes"),
-    )
-    .await?;
+    let rows = state
+        .services
+        .jellyfin
+        .genres(&auth.actor, library_param(&params), &kinds(&params, "includeitemtypes"))
+        .await?;
     let items: Vec<Value> = rows
         .iter()
         .map(|(id, name, count)| {
@@ -690,9 +680,11 @@ async fn persons(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
-    let rows =
-        repo::people(&state.db, &filter, params.get("searchterm"), limit(&params, 100)).await?;
+    let rows = state
+        .services
+        .jellyfin
+        .people(&auth.actor, params.get("searchterm"), limit(&params, 100))
+        .await?;
     let items: Vec<Value> =
         rows.iter().map(|(id, name, photo)| person_dto(&state, *id, name, *photo)).collect();
     let total = i64::try_from(items.len()).unwrap_or(0);
@@ -704,9 +696,8 @@ async fn person_by_name(
     auth: JfUser,
     Path(name): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
     // Paths are lowercased; names match without regard to case.
-    let found = repo::people(&state.db, &filter, Some(&name), 20).await?;
+    let found = state.services.jellyfin.people(&auth.actor, Some(&name), 20).await?;
     let (id, name, photo) =
         found.into_iter().find(|(_, n, _)| n.eq_ignore_ascii_case(&name)).ok_or(Error::NotFound)?;
     Ok(Json(person_dto(&state, id, &name, photo)))
@@ -726,7 +717,7 @@ async fn set_favorite(
 ) -> Result<Json<Value>, ApiError> {
     let id = expect(id, IdKind::Item)?;
     one(state, auth, id).await?;
-    repo::set_favorite(&state.db, auth.actor.user_id.0, ItemId(id), on).await?;
+    state.services.jellyfin.set_favorite(&auth.actor, ItemId(id), on).await?;
     user_data_of(state, auth, id).await
 }
 
@@ -816,14 +807,11 @@ async fn filters(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
-    let genres = repo::genres(
-        &state.db,
-        &filter,
-        library_param(&params),
-        &kinds(&params, "includeitemtypes"),
-    )
-    .await?;
+    let genres = state
+        .services
+        .jellyfin
+        .genres(&auth.actor, library_param(&params), &kinds(&params, "includeitemtypes"))
+        .await?;
     Ok(Json(json!({
         "Genres": genres.iter().map(|(_, n, _)| n).collect::<Vec<_>>(),
         "Tags": [],
@@ -837,14 +825,11 @@ async fn filters2(
     auth: JfUser,
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
-    let genres = repo::genres(
-        &state.db,
-        &filter,
-        library_param(&params),
-        &kinds(&params, "includeitemtypes"),
-    )
-    .await?;
+    let genres = state
+        .services
+        .jellyfin
+        .genres(&auth.actor, library_param(&params), &kinds(&params, "includeitemtypes"))
+        .await?;
     Ok(Json(json!({
         "Genres": genres
             .iter()

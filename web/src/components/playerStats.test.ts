@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { sourceFileStats } from "./Player";
+import { sourceFileStats } from "./player/PlayerStats";
 
 it("describes the file being played for the statistics", () => {
   const stats = sourceFileStats(

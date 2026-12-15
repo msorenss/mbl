@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, Row } from "./ui";
 
 type Plan = components["schemas"]["DeletionPlan"];
 type Result = components["schemas"]["DeletionResult"];
@@ -156,7 +156,7 @@ export default function DeleteMedia(props: {
               {error()}
             </div>
           </Show>
-          <div style={{ display: "flex", gap: "8px", "justify-content": "flex-end" }}>
+          <Row gap={2} justify="flex-end">
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
@@ -168,7 +168,7 @@ export default function DeleteMedia(props: {
             >
               Delete
             </Button>
-          </div>
+          </Row>
         </div>
       </Dialog>
     </>

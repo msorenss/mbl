@@ -3,7 +3,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import { useTheme } from "../context/ThemeContext";
 import { LANGUAGES, reason } from "./SubtitleSearch";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, Row, Stack } from "./ui";
 
 type Generation = components["schemas"]["SubtitleGeneration"];
 
@@ -85,8 +85,8 @@ export default function SubtitleGenerate(props: {
       title="Make subtitles with Whisper"
       description={`Whisper listens to ${props.title} on the server and writes what is said as a subtitle track. It can take a while; you can close this and come back.`}
     >
-      <div style={{ display: "flex", "flex-direction": "column", gap: "12px" }}>
-        <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
+      <Stack gap={3}>
+        <Row gap={2} wrap align="center">
           <label>
             Spoken language{" "}
             <select
@@ -115,7 +115,7 @@ export default function SubtitleGenerate(props: {
               Stop
             </Button>
           </Show>
-        </div>
+        </Row>
         <Show when={error()}>
           <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
             {error()}
@@ -149,7 +149,7 @@ export default function SubtitleGenerate(props: {
             </div>
           )}
         </Show>
-      </div>
+      </Stack>
     </Dialog>
   );
 }

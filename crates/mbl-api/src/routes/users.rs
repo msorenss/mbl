@@ -54,13 +54,11 @@ async fn list(
     for user in users {
         let id = user.id;
         let mut dto: UserDto = user.into();
-        dto.two_factor = Some(
-            mbl_db::repo::access::get_user_totp(&state.db, id).await?.is_some_and(|(_, on)| on),
-        );
+        let details = state.services.users.sign_in_details(&auth.actor, id).await?;
+        dto.two_factor = Some(details.two_factor);
         dto.must_change_password = state.services.passwords.must_change(id).await?;
-        let email = mbl_db::repo::email::get(&state.db, id).await?;
-        dto.email_verified = email.email.as_ref().map(|_| email.verified);
-        dto.email = email.email;
+        dto.email_verified = details.email.as_ref().map(|_| details.email_verified);
+        dto.email = details.email;
         out.push(dto);
     }
     Ok(Json(out))

@@ -108,6 +108,21 @@ impl StreamService {
 
     /// Resolve `part_id` for `actor`, enforcing library ACLs and verifying that the resolved
     /// file path resides inside one of the owning library's configured roots.
+    /// The title's file stored on this storage node, checked like any playback.
+    pub async fn node_part(
+        &self,
+        actor: &Actor,
+        item: mbl_core::ItemId,
+        node: mbl_core::NodeId,
+    ) -> Result<ResolvedPart> {
+        for part in media::parts_for_item(&self.db, item).await? {
+            if mbl_core::parse_node_path(&part.path).is_some_and(|(n, _, _)| n == node) {
+                return self.resolve_part(actor, part.id).await;
+            }
+        }
+        Err(Error::NotFound)
+    }
+
     pub async fn resolve_part(&self, actor: &Actor, part_id: PartId) -> Result<ResolvedPart> {
         let part = media::part_for_stream(&self.db, part_id).await?.ok_or(Error::NotFound)?;
         if !actor.can_access_library(part.library_id) {

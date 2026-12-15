@@ -86,15 +86,16 @@ async fn serve(
             // A playlist shows the picture of its first title that has one.
             let ids =
                 state.services.playlists.get_items(&auth.actor, mbl_core::PlaylistId(p)).await?;
-            let filter = mbl_db::repo::items::ItemFilter::for_user(&auth.actor);
             let first: Vec<_> = ids.into_iter().take(20).collect();
-            let rows = mbl_db::repo::jellyfin::by_ids(&state.db, &filter, &first).await?;
+            let rows = state.services.jellyfin.by_ids(&auth.actor, &first).await?;
             let art = rows.iter().find_map(|r| r.primary_id).ok_or(Error::NotFound)?;
             state.services.images.get(&auth.actor, ArtworkId(art), width, quality).await?
         }
         Some((IdKind::Item, item)) => {
-            let filter = mbl_db::repo::items::ItemFilter::for_user(&auth.actor);
-            let row = mbl_db::repo::jellyfin::by_ids(&state.db, &filter, &[mbl_core::ItemId(item)])
+            let row = state
+                .services
+                .jellyfin
+                .by_ids(&auth.actor, &[mbl_core::ItemId(item)])
                 .await?
                 .into_iter()
                 .next()

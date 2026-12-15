@@ -94,7 +94,7 @@ pub async fn execute_tool(
         | "update_user_permissions"
         | "create_invite"
         | "revoke_sessions"
-        | "delete_user" => users::execute(tool_name, args, caller, db, services).await,
+        | "delete_user" => users::execute(tool_name, args, caller, services).await,
         "get_remote_access_status"
         | "run_reachability_test"
         | "get_bandwidth_usage"
@@ -104,7 +104,7 @@ pub async fn execute_tool(
         }
         "get_settings" | "update_settings" | "create_backup" | "list_backups"
         | "run_maintenance" | "restart_server" => {
-            settings::execute(tool_name, args, caller, db, services).await
+            settings::execute(tool_name, args, caller, services).await
         }
         "list_collections"
         | "create_collection"
@@ -143,5 +143,39 @@ pub async fn execute_tool(
             import::execute(tool_name, args, caller, services).await
         }
         _ => Err(JsonRpcError::invalid_params(format!("unknown tool: {tool_name}"))),
+    }
+}
+
+/// A required string argument; missing or not a string gives `missing <key>`.
+pub(crate) fn required_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, JsonRpcError> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params(format!("missing {key}")))
+}
+
+/// A required integer argument; missing or not an integer gives `missing <key>`.
+pub(crate) fn required_i64(args: &Value, key: &str) -> Result<i64, JsonRpcError> {
+    args.get(key)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| JsonRpcError::invalid_params(format!("missing {key}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn required_arguments_name_what_is_missing() {
+        let args = json!({ "player_id": "tv", "item_id": 7, "text": 3 });
+        assert_eq!(required_str(&args, "player_id").unwrap(), "tv");
+        assert_eq!(required_i64(&args, "item_id").unwrap(), 7);
+        for error in [
+            required_str(&args, "session_id").unwrap_err(),
+            required_str(&args, "text").unwrap_err(),
+            required_i64(&args, "player_id").unwrap_err(),
+        ] {
+            assert!(error.message.starts_with("missing "), "{}", error.message);
+        }
     }
 }

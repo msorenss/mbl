@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Button } from "./ui";
+import { Button, Row } from "./ui";
 
 export default function HistoryImport() {
   const [provider, setProvider] = createSignal<"plex" | "jellyfin">("plex");
@@ -84,7 +84,7 @@ export default function HistoryImport() {
         Import into your current account. Existing library items are matched by external ID or
         title/year. Matching watch state may be updated.
       </p>
-      <div style={{ display: "flex", "flex-wrap": "wrap", gap: "12px", "align-items": "flex-end" }}>
+      <Row gap={3} wrap align="flex-end">
         <div style={{ display: "flex", "flex-direction": "column", gap: "6px" }}>
           <label
             for="history-provider"
@@ -132,7 +132,7 @@ export default function HistoryImport() {
             onChange={(event) => void readFile(event.currentTarget.files?.[0])}
           />
         </div>
-      </div>
+      </Row>
       <p style={{ margin: 0, "font-size": "var(--font-size-xs)", color: "var(--text-muted)" }}>
         Expected JSON:{" "}
         <code>

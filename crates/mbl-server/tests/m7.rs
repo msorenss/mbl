@@ -150,6 +150,91 @@ async fn m7_subsonic_api_compatibility() {
     assert_eq!(res.body["subsonic-response"]["status"], "ok");
 }
 
+/// Subsonic clients sign in with the real password, and see what the account may see.
+#[tokio::test]
+async fn subsonic_sign_in_checks_the_password_and_the_accounts_libraries() {
+    let (app, _db, _services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let mut libraries = Vec::new();
+    for name in ["Rock", "Jazz"] {
+        let dir = app.media_dir(name);
+        let res = app
+            .call(
+                Method::POST,
+                "/api/v1/libraries",
+                Some(&admin),
+                Some(json!({ "name": name, "kind": "music", "paths": [dir] })),
+            )
+            .await;
+        libraries.push(res.body["id"].as_i64().unwrap());
+    }
+    let guest = app.create_user(&admin, "guest").await;
+    let guest_id = app.call(Method::GET, "/api/v1/auth/me", Some(&guest), None).await.body["id"]
+        .as_i64()
+        .unwrap();
+    let res = app
+        .call(
+            Method::PUT,
+            &format!("/api/v1/users/{guest_id}/permissions"),
+            Some(&admin),
+            Some(json!({ "libraryIds": [libraries[1]] })),
+        )
+        .await;
+    assert!(res.status.is_success(), "{:?}", res.body);
+    let error = |res: &common::Res| res.body["subsonic-response"]["error"]["code"].clone();
+
+    // A token cannot be checked against an Argon2 hash: it no longer signs anyone in.
+    let res = app
+        .call(
+            Method::GET,
+            "/rest/getMusicFolders?f=json&u=admin&t=0123456789abcdef0123456789abcdef&s=salt",
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(res.body["subsonic-response"]["status"], "failed");
+    assert_eq!(error(&res), 41);
+
+    let res =
+        app.call(Method::GET, "/rest/getMusicFolders?f=json&u=guest&p=wrong", None, None).await;
+    assert_eq!(error(&res), 40);
+    let res =
+        app.call(Method::GET, "/rest/getMusicFolders?f=json&u=nobody&p=wrong", None, None).await;
+    assert_eq!(error(&res), 40);
+
+    // The guest sees only the library they were given; `enc:` is the password in hex.
+    let hex: String = "guest-password".bytes().map(|b| format!("{b:02x}")).collect();
+    for password in ["guest-password".to_owned(), format!("enc:{hex}")] {
+        let res = app
+            .call(
+                Method::GET,
+                &format!("/rest/getMusicFolders?f=json&u=guest&p={password}"),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(res.body["subsonic-response"]["status"], "ok", "{:?}", res.body);
+        let folders = &res.body["subsonic-response"]["musicFolders"]["musicFolder"];
+        assert_eq!(folders.as_array().unwrap().len(), 1, "{folders:?}");
+        assert_eq!(folders[0]["id"], libraries[1]);
+    }
+
+    // A changed password stops working at once, also for a remembered sign-in.
+    let res = app
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/users/{guest_id}"),
+            Some(&admin),
+            Some(json!({ "password": "a-new-password-123" })),
+        )
+        .await;
+    assert!(res.status.is_success(), "{:?}", res.body);
+    let res = app
+        .call(Method::GET, "/rest/getMusicFolders?f=json&u=guest&p=guest-password", None, None)
+        .await;
+    assert_eq!(error(&res), 40);
+}
+
 #[tokio::test]
 async fn m7_photos_timeline_endpoint() {
     let (app, db, _) = TestApp::new_with_services().await;

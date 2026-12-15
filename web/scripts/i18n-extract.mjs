@@ -1,6 +1,9 @@
 // Extracts user-visible English strings from the web sources (JSX text, UI attributes,
 // messages passed to setters/errors/toasts, and label-like object fields).
 // Usage: node scripts/i18n-extract.mjs (prints JSON); imported by src/i18n/coverage.test.ts.
+//   --orphans         lists translations in uiPhrases.ts whose English text appears nowhere
+//                     in the web sources or the server's Rust code any more;
+//   --remove-orphans  removes them from uiPhrases.ts.
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -105,6 +108,99 @@ export function extractUiStrings(root = ROOT) {
   return { strings: [...out].sort(), templates: [...templates].sort() };
 }
 
+const PHRASES = path.join(ROOT, "i18n/uiPhrases.ts");
+const CRATES = path.resolve(ROOT, "../../crates");
+
+/** Every source text a translation can come from, in lower case with whitespace collapsed,
+ * quotes unescaped and HTML entities decoded:
+ * the web sources (not the dictionaries, generated code or tests) and the server's Rust code,
+ * whose messages the web shows. */
+function sourceText() {
+  const parts = [];
+  const read = (dir, keep) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!["i18n", "api", "target", "node_modules"].includes(e.name)) read(p, keep);
+      } else if (keep(e.name)) parts.push(fs.readFileSync(p, "utf8"));
+    }
+  };
+  read(ROOT, (n) => /\.tsx?$/.test(n) && !/\.(test|d)\.tsx?$/.test(n));
+  if (fs.existsSync(CRATES)) read(CRATES, (n) => n.endsWith(".rs"));
+  const entities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return parts
+    .join("\n")
+    .replace(/\\(["'`])/g, "$1")
+    .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, e) => entities[e])
+    .replace(/\s+/g, " ")
+    .replaceAll("…", "...")
+    .toLowerCase();
+}
+
+/** The entries of `UI_PHRASES_22` and `UI_PATTERNS_22`: English key and its text range. */
+function phraseEntries() {
+  const src = fs.readFileSync(PHRASES, "utf8");
+  const sf = ts.createSourceFile(PHRASES, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const entries = [];
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      const table = decl.name.getText(sf);
+      if (!["UI_PHRASES_22", "UI_PATTERNS_22"].includes(table)) continue;
+      let init = decl.initializer;
+      while (init && (ts.isAsExpression(init) || ts.isSatisfiesExpression(init))) init = init.expression;
+      if (!init || !ts.isObjectLiteralExpression(init)) continue;
+      for (const prop of init.properties) {
+        if (!ts.isPropertyAssignment(prop) || !ts.isStringLiteral(prop.name)) continue;
+        entries.push({ table, key: prop.name.text, start: prop.getFullStart(), end: prop.getEnd() });
+      }
+    }
+  }
+  return { src, entries };
+}
+
+/** A key is in use when it appears in the sources; a pattern when each of its literal pieces
+ * between `{0}`-style holes (3+ characters) does. */
+function inUse(key, text, table) {
+  // Phrase lookup ignores case and reads "…" as "...", so "Save Failed" still serves
+  // "Save failed" and "Loading..." serves "Loading…".
+  const norm = key.replace(/\s+/g, " ").trim().replaceAll("…", "...").toLowerCase();
+  if (table === "UI_PATTERNS_22") {
+    const pieces = norm.split(/\{\d+\}/).map((p) => p.trim()).filter((p) => p.length >= 3);
+    return pieces.every((p) => text.includes(p));
+  }
+  return text.includes(norm);
+}
+
+/** Translations whose English text is no longer in the sources. */
+export function findOrphans() {
+  const text = sourceText();
+  const { entries } = phraseEntries();
+  return entries.filter((e) => !inUse(e.key, text, e.table)).map(({ table, key }) => ({ table, key }));
+}
+
+function removeOrphans() {
+  const text = sourceText();
+  const { src, entries } = phraseEntries();
+  const orphans = entries.filter((e) => !inUse(e.key, text, e.table));
+  let out = src;
+  // From the end, so earlier ranges stay valid; each range takes the comma after it too.
+  for (const e of [...orphans].sort((a, b) => b.start - a.start)) {
+    const end = out[e.end] === "," ? e.end + 1 : e.end;
+    out = out.slice(0, e.start) + out.slice(end);
+  }
+  fs.writeFileSync(PHRASES, out);
+  return orphans.length;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
-  process.stdout.write(`${JSON.stringify(extractUiStrings(), null, 1)}\n`);
+  if (process.argv.includes("--orphans")) {
+    const orphans = findOrphans();
+    for (const o of orphans) process.stdout.write(`${o.table}\t${o.key}\n`);
+    process.stderr.write(`${orphans.length} orphaned translations\n`);
+  } else if (process.argv.includes("--remove-orphans")) {
+    process.stderr.write(`removed ${removeOrphans()} orphaned translations\n`);
+  } else {
+    process.stdout.write(`${JSON.stringify(extractUiStrings(), null, 1)}\n`);
+  }
 }

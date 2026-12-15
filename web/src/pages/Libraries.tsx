@@ -6,6 +6,7 @@ import type { components } from "../api/schema";
 import { LibraryFolderPicker } from "../components/LibraryFolderPicker";
 import { LibraryScanControl } from "../components/LibraryScanControl";
 import { PosterCard } from "../components/PosterCard";
+import { Row } from "../components/ui";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { useAuth } from "../context/AuthContext";
@@ -309,12 +310,12 @@ export function Libraries() {
             color: "var(--text-secondary)",
           }}
         >
-          <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
+          <Row gap={2} align="center">
             <span>
               <strong>Metadata Provider:</strong> TMDB API key is not configured. Media will match
               local NFO files and embedded tags only.
             </span>
-          </div>
+          </Row>
           <A
             href="/admin/settings"
             style={{

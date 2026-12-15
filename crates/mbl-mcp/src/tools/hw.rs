@@ -152,154 +152,187 @@ pub async fn execute(
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
     match tool_name {
-        "get_hw_report" => match services.hw.get_report(&caller.actor).await {
-            Ok(report) => {
-                let summary = format!(
-                    "Hardware report: profile={:?}, npu={:?}, preferred={}, sessions={}/{}",
-                    report.fingerprint.profile,
-                    report.fingerprint.npu_profile,
-                    report.capacity.preferred_backend,
-                    report.capacity.active_video_sessions,
-                    report.capacity.max_video_sessions
-                );
-                Ok(CallToolResult::structured(&report, summary))
-            }
-            Err(err) => Ok(service_error_to_tool_result(err)),
-        },
-        "get_transcode_capacity" => match services.hw.get_capacity(&caller.actor).await {
-            Ok(capacity) => {
-                let summary = format!(
-                    "Transcode capacity: backend={}, sessions={}/{}, tonemap={}, abr_ladder={}",
-                    capacity.preferred_backend,
-                    capacity.active_video_sessions,
-                    capacity.max_video_sessions,
-                    capacity.can_tonemap,
-                    capacity.supports_abr_ladder
-                );
-                Ok(CallToolResult::structured(&capacity, summary))
-            }
-            Err(err) => Ok(service_error_to_tool_result(err)),
-        },
-        "run_hw_selftest" => {
-            let dry_run = crate::audit::extract_dry_run(args);
-            if dry_run {
-                let fp = services.hw.fingerprint();
-                let candidates = services
-                    .hw
-                    .get_capacity(&caller.actor)
-                    .await
-                    .map(|c| c.fallback_backends)
-                    .unwrap_or_else(|_| vec!["software".to_owned()]);
-                return Ok(CallToolResult::structured(
-                    &json!({
-                        "dryRun": true,
-                        "profile": fp.profile,
-                        "npuProfile": fp.npu_profile,
-                        "candidateBackends": candidates,
-                    }),
-                    format!(
-                        "dry run: would test {} candidate backend(s) on {:?}",
-                        candidates.len(),
-                        fp.profile
-                    ),
-                ));
-            }
-
-            match services.hw.run_selftest(&caller.actor).await {
-                Ok(res) => {
-                    let ok_count = res.capabilities.iter().filter(|c| c.ok).count();
-                    let summary = format!(
-                        "Self-test complete: {}/{} capability probes succeeded, preferred backend={}, max sessions={}",
-                        ok_count,
-                        res.capabilities.len(),
-                        res.capacity.preferred_backend,
-                        res.capacity.max_video_sessions
-                    );
-                    Ok(CallToolResult::structured(&res, summary))
-                }
-                Err(err) => Ok(service_error_to_tool_result(err)),
-            }
-        }
-        "create_optimized_versions" => {
-            let item_id = args.get("item_id").and_then(Value::as_i64).map(mbl_core::ItemId);
-            let library_id =
-                args.get("library_id").and_then(Value::as_i64).map(mbl_core::LibraryId);
-            let profile =
-                args.get("profile").and_then(Value::as_str).unwrap_or("universal_1080p").to_owned();
-            let night_window_only =
-                args.get("night_window_only").and_then(Value::as_bool).unwrap_or(false);
-            let dry_run = crate::audit::extract_dry_run(args);
-
-            match services
-                .intelligence
-                .create_optimized(
-                    &caller.actor,
-                    mbl_service::CreateOptimizedRequest {
-                        item_id,
-                        library_id,
-                        profile,
-                        night_window_only,
-                        dry_run,
-                    },
-                )
-                .await
-            {
-                Ok(res) => {
-                    let summary = if res.dry_run {
-                        format!(
-                            "dry run: {:?} estimated at {} bytes (~{}s)",
-                            res.estimate.profile,
-                            res.estimate.estimated_size_bytes,
-                            res.estimate.estimated_duration_secs
-                        )
-                    } else {
-                        format!(
-                            "Optimized version created: version_id={:?}, part_id={:?}",
-                            res.version_id, res.part_id
-                        )
-                    };
-                    Ok(CallToolResult::structured(&res, summary))
-                }
-                Err(err) => Ok(service_error_to_tool_result(err)),
-            }
-        }
-        "search_scenes" => {
-            let query = args.get("query").and_then(Value::as_str).ok_or_else(|| {
-                JsonRpcError::invalid_params("missing required string parameter 'query'")
-            })?;
-            let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
-            match services.intelligence.search_scenes(&caller.actor, query, limit).await {
-                Ok(hits) => {
-                    let count = hits.len();
-                    Ok(CallToolResult::structured(
-                        &json!({ "hits": hits, "count": count }),
-                        format!("{count} matching scene(s) for '{query}'"),
-                    ))
-                }
-                Err(err) => Ok(service_error_to_tool_result(err)),
-            }
-        }
-        "get_spoiler_free_recap" => {
-            let item_id = args.get("item_id").and_then(Value::as_i64).ok_or_else(|| {
-                JsonRpcError::invalid_params("missing required integer parameter 'item_id'")
-            })?;
-            match services
-                .intelligence
-                .spoiler_free_recap(&caller.actor, mbl_core::ItemId(item_id))
-                .await
-            {
-                Ok(recap) => {
-                    let summary = format!(
-                        "Spoiler-free recap for '{}' ({} watched, {} unwatched excluded)",
-                        recap.show_title,
-                        recap.episodes_included,
-                        recap.spoiler_protected_unwatched_excluded
-                    );
-                    Ok(CallToolResult::structured(&recap, summary))
-                }
-                Err(err) => Ok(service_error_to_tool_result(err)),
-            }
-        }
+        "get_hw_report" => get_hw_report(caller, services).await,
+        "get_transcode_capacity" => get_transcode_capacity(caller, services).await,
+        "run_hw_selftest" => run_hw_selftest(args, caller, services).await,
+        "create_optimized_versions" => create_optimized_versions(args, caller, services).await,
+        "search_scenes" => search_scenes(args, caller, services).await,
+        "get_spoiler_free_recap" => get_spoiler_free_recap(args, caller, services).await,
         _ => Err(JsonRpcError::invalid_params(format!("unknown hw tool: {tool_name}"))),
+    }
+}
+
+async fn get_hw_report(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    match services.hw.get_report(&caller.actor).await {
+        Ok(report) => {
+            let summary = format!(
+                "Hardware report: profile={:?}, npu={:?}, preferred={}, sessions={}/{}",
+                report.fingerprint.profile,
+                report.fingerprint.npu_profile,
+                report.capacity.preferred_backend,
+                report.capacity.active_video_sessions,
+                report.capacity.max_video_sessions
+            );
+            Ok(CallToolResult::structured(&report, summary))
+        }
+        Err(err) => Ok(service_error_to_tool_result(err)),
+    }
+}
+
+async fn get_transcode_capacity(
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    match services.hw.get_capacity(&caller.actor).await {
+        Ok(capacity) => {
+            let summary = format!(
+                "Transcode capacity: backend={}, sessions={}/{}, tonemap={}, abr_ladder={}",
+                capacity.preferred_backend,
+                capacity.active_video_sessions,
+                capacity.max_video_sessions,
+                capacity.can_tonemap,
+                capacity.supports_abr_ladder
+            );
+            Ok(CallToolResult::structured(&capacity, summary))
+        }
+        Err(err) => Ok(service_error_to_tool_result(err)),
+    }
+}
+
+async fn run_hw_selftest(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let dry_run = crate::audit::extract_dry_run(args);
+    if dry_run {
+        let fp = services.hw.fingerprint();
+        let candidates = services
+            .hw
+            .get_capacity(&caller.actor)
+            .await
+            .map(|c| c.fallback_backends)
+            .unwrap_or_else(|_| vec!["software".to_owned()]);
+        return Ok(CallToolResult::structured(
+            &json!({
+                "dryRun": true,
+                "profile": fp.profile,
+                "npuProfile": fp.npu_profile,
+                "candidateBackends": candidates,
+            }),
+            format!(
+                "dry run: would test {} candidate backend(s) on {:?}",
+                candidates.len(),
+                fp.profile
+            ),
+        ));
+    }
+
+    match services.hw.run_selftest(&caller.actor).await {
+        Ok(res) => {
+            let ok_count = res.capabilities.iter().filter(|c| c.ok).count();
+            let summary = format!(
+                "Self-test complete: {}/{} capability probes succeeded, preferred backend={}, max sessions={}",
+                ok_count,
+                res.capabilities.len(),
+                res.capacity.preferred_backend,
+                res.capacity.max_video_sessions
+            );
+            Ok(CallToolResult::structured(&res, summary))
+        }
+        Err(err) => Ok(service_error_to_tool_result(err)),
+    }
+}
+
+async fn create_optimized_versions(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let item_id = args.get("item_id").and_then(Value::as_i64).map(mbl_core::ItemId);
+    let library_id = args.get("library_id").and_then(Value::as_i64).map(mbl_core::LibraryId);
+    let profile =
+        args.get("profile").and_then(Value::as_str).unwrap_or("universal_1080p").to_owned();
+    let night_window_only = args.get("night_window_only").and_then(Value::as_bool).unwrap_or(false);
+    let dry_run = crate::audit::extract_dry_run(args);
+
+    match services
+        .intelligence
+        .create_optimized(
+            &caller.actor,
+            mbl_service::CreateOptimizedRequest {
+                item_id,
+                library_id,
+                profile,
+                night_window_only,
+                dry_run,
+            },
+        )
+        .await
+    {
+        Ok(res) => {
+            let summary = if res.dry_run {
+                format!(
+                    "dry run: {:?} estimated at {} bytes (~{}s)",
+                    res.estimate.profile,
+                    res.estimate.estimated_size_bytes,
+                    res.estimate.estimated_duration_secs
+                )
+            } else {
+                format!(
+                    "Optimized version created: version_id={:?}, part_id={:?}",
+                    res.version_id, res.part_id
+                )
+            };
+            Ok(CallToolResult::structured(&res, summary))
+        }
+        Err(err) => Ok(service_error_to_tool_result(err)),
+    }
+}
+
+async fn search_scenes(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let query = args
+        .get("query")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JsonRpcError::invalid_params("missing required string parameter 'query'"))?;
+    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
+    match services.intelligence.search_scenes(&caller.actor, query, limit).await {
+        Ok(hits) => {
+            let count = hits.len();
+            Ok(CallToolResult::structured(
+                &json!({ "hits": hits, "count": count }),
+                format!("{count} matching scene(s) for '{query}'"),
+            ))
+        }
+        Err(err) => Ok(service_error_to_tool_result(err)),
+    }
+}
+
+async fn get_spoiler_free_recap(
+    args: &Value,
+    caller: &Caller,
+    services: &Services,
+) -> Result<CallToolResult, JsonRpcError> {
+    let item_id = args.get("item_id").and_then(Value::as_i64).ok_or_else(|| {
+        JsonRpcError::invalid_params("missing required integer parameter 'item_id'")
+    })?;
+    match services.intelligence.spoiler_free_recap(&caller.actor, mbl_core::ItemId(item_id)).await {
+        Ok(recap) => {
+            let summary = format!(
+                "Spoiler-free recap for '{}' ({} watched, {} unwatched excluded)",
+                recap.show_title,
+                recap.episodes_included,
+                recap.spoiler_protected_unwatched_excluded
+            );
+            Ok(CallToolResult::structured(&recap, summary))
+        }
+        Err(err) => Ok(service_error_to_tool_result(err)),
     }
 }

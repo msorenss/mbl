@@ -2,7 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { forgetArrServices } from "./ArrLinkButton";
-import { Badge, Button } from "./ui";
+import { Badge, Button, Row } from "./ui";
 
 type Kind = "radarr" | "sonarr" | "lidarr";
 type Report = components["schemas"]["ArrConnectionReport"];
@@ -133,10 +133,10 @@ function ArrService(props: { kind: Kind }) {
         "border-radius": "var(--radius-md)",
       }}
     >
-      <div style={{ display: "flex", gap: "8px", "align-items": "center" }}>
+      <Row gap={2} align="center">
         <h3 style={{ margin: 0, "font-size": "16px" }}>{info.name}</h3>
         <Badge variant={enabled() ? "success" : "default"}>{enabled() ? "Active" : "Off"}</Badge>
-      </div>
+      </Row>
       <Show when={error()}>
         <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
           {error()}

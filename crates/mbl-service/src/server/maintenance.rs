@@ -176,7 +176,68 @@ fn local_hour(now: i64, offset_minutes: i32) -> u32 {
     u32::try_from(minutes.div_euclid(60).rem_euclid(24)).unwrap_or(0)
 }
 
+/// A database copy in the backups folder.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupFile {
+    pub filename: String,
+    pub path: PathBuf,
+    pub size_bytes: u64,
+    /// When it was made (a new backup) or last changed (a listed one), in ms.
+    pub at_ms: i64,
+}
+
 impl MaintenanceService {
+    /// Where a backup made now would go (admin); nothing is written.
+    pub async fn plan_backup(&self, actor: &Actor) -> Result<BackupFile> {
+        actor.require_admin()?;
+        let at_ms = now_ms();
+        let filename = format!("mbl-backup-{at_ms}.db");
+        // Next to the database (the server's working folder may not be writable).
+        let dir = backup_dir(&self.db).await.unwrap_or_else(|_| PathBuf::from("backups"));
+        Ok(BackupFile { path: dir.join(&filename), filename, size_bytes: 0, at_ms })
+    }
+
+    /// Copies the database into the backups folder (admin). The copy holds the same secrets
+    /// as the live database, so only the server's user may read it.
+    pub async fn create_backup(&self, actor: &Actor) -> Result<BackupFile> {
+        let mut plan = self.plan_backup(actor).await?;
+        if let Some(dir) = plan.path.parent() {
+            let _ = tokio::fs::create_dir_all(dir).await;
+        }
+        let target =
+            plan.path.to_str().ok_or_else(|| Error::Validation("Bad backup path".into()))?;
+        repo::backup_into(&self.db, target).await?;
+        plan.size_bytes = tokio::fs::metadata(&plan.path).await.map(|m| m.len()).unwrap_or(0);
+        Ok(plan)
+    }
+
+    /// Every `.db` file in the backups folder (admin).
+    pub async fn list_backups(&self, actor: &Actor) -> Result<Vec<BackupFile>> {
+        actor.require_admin()?;
+        let dir = backup_dir(&self.db).await.unwrap_or_else(|_| PathBuf::from("backups"));
+        let mut list = Vec::new();
+        let Ok(mut entries) = tokio::fs::read_dir(&dir).await else { return Ok(list) };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("db") {
+                continue;
+            }
+            let meta = entry.metadata().await.ok();
+            list.push(BackupFile {
+                filename: path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_owned(),
+                size_bytes: meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                at_ms: meta
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0),
+                path,
+            });
+        }
+        Ok(list)
+    }
+
     pub fn new(db: Db) -> Self {
         Self { db, running: Arc::default(), cache_dir: None }
     }
@@ -369,7 +430,11 @@ impl MaintenanceService {
                 let target =
                     target.to_str().ok_or_else(|| Error::Validation("Bad backup path".into()))?;
                 repo::backup_into(&self.db, target).await?;
-                for old in auto_backups(&dir).into_iter().skip(settings.keep_backups as usize) {
+                let listed = dir.clone();
+                let backups = tokio::task::spawn_blocking(move || auto_backups(&listed))
+                    .await
+                    .unwrap_or_default();
+                for old in backups.into_iter().skip(settings.keep_backups as usize) {
                     if tokio::fs::remove_file(&old).await.is_ok() {
                         report.backups_removed += 1;
                     }

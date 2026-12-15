@@ -17,7 +17,7 @@ use async_trait::async_trait;
 use mbl_core::events::{Event, EventBus};
 use mbl_core::{Error, ItemId, LibraryId, PartId, Result, time::now_ms};
 use mbl_db::Db;
-use mbl_db::repo::libraries::LibrariesRepo;
+use mbl_db::repo::libraries::{LibrariesRepo, Library};
 use mbl_db::repo::media::{self, PartFile};
 use mbl_jobs::{JobCtx, JobHandler, JobQueue, Priority};
 use mbl_probe::{DEFAULT_PROBE_TIMEOUT, FfTools, MediaInfo};
@@ -142,12 +142,76 @@ impl Scanner {
             .map(|p| (p.path.clone(), p))
             .collect();
 
-        let sep = std::path::MAIN_SEPARATOR;
-        let in_scope = |path: &str| {
-            folders.is_empty() || folders.iter().any(|f| path.starts_with(&format!("{f}{sep}")))
-        };
+        let (found, unavailable) = self.walk_roots(&library, folders, &known, &mut stats).await?;
+        if stats.available_roots == 0 && !stats.unavailable_roots.is_empty() {
+            return Ok(stats);
+        }
+        stats.files_seen = found.len();
 
-        // Walk available roots (blocking I/O off the executor).
+        let sorted = sort_found(found, &known, folders, &unavailable, &mut stats);
+        // Hash new files; a match with a vanished part of the same size is a move.
+        let hashes = self.hash_all(&sorted.new_files).await;
+        let moves = pair_moves(sorted.new_files, hashes, &sorted.vanished);
+
+        let now = now_ms();
+        self.record_moves_and_missing(
+            &sorted.reappeared,
+            &moves,
+            &sorted.vanished,
+            now,
+            &mut stats,
+        )
+        .await?;
+        stats.moved = moves.moved.len();
+
+        // Probe changed + new files; extras last, so the movie they belong to is written first.
+        let mut work: Vec<(FoundFile, Option<PartId>, Option<Vec<u8>>)> =
+            sorted.changed.into_iter().map(|(f, id)| (f, Some(id), None)).collect();
+        work.extend(moves.new_files.into_iter().map(|(f, h)| (f, None, h)));
+        work.sort_by_key(|(f, _, _)| mbl_parser::classify_extra(f.relative()).is_some());
+        let total = work.len();
+        let new_top_items = self
+            .import_files(&library, &tools, work, now, cancel, &on_progress, &mut stats)
+            .await?;
+
+        stats.new_items = new_top_items.len();
+        self.queue_follow_up(&library, new_top_items, total).await?;
+        media::touch_library_paths(&self.db, library_id, now).await?;
+        // One show per series, also across folders and after metadata renamed one.
+        match media::merge_duplicate_shows(&self.db, library_id).await {
+            Ok(0) => {}
+            Ok(n) => {
+                tracing::info!(library_id = library_id.0, merged = n, "merged duplicate shows")
+            }
+            Err(error) => tracing::warn!(%error, "could not merge duplicate shows"),
+        }
+        self.events.publish(Event::ScanProgress {
+            library_id,
+            scanned: total as u64,
+            total: Some(total as u64),
+            done: true,
+        });
+        self.events.publish(Event::LibraryUpdated { library_id });
+        self.events.publish(Event::ScanCompleted {
+            library_id,
+            added: stats.new_items as u64,
+            missing: stats.missing as u64,
+        });
+        tracing::info!(library_id = library_id.0, elapsed = ?started.elapsed(), ?stats, "scan finished");
+        Ok(stats)
+    }
+
+    /// Walks the library's roots (or the `folders` inside them), off the executor. A root
+    /// that cannot be read is reported and its prefix returned, so its files are not marked
+    /// missing.
+    async fn walk_roots(
+        &self,
+        library: &Library,
+        folders: &[String],
+        known: &HashMap<String, PartFile>,
+        stats: &mut ScanStats,
+    ) -> Result<(Vec<FoundFile>, Vec<String>)> {
+        let sep = std::path::MAIN_SEPARATOR;
         let mut found = Vec::new();
         let mut unavailable = Vec::new();
         for root in &library.paths {
@@ -179,97 +243,64 @@ impl Scanner {
                 }
                 None => {
                     tracing::warn!(
-                        library_id = library_id.0,
+                        library_id = library.id.0,
                         root,
                         "library root unavailable; not marking files missing"
                     );
-                    self.events
-                        .publish(Event::LibraryUnavailable { library_id, path: root.clone() });
+                    self.events.publish(Event::LibraryUnavailable {
+                        library_id: library.id,
+                        path: root.clone(),
+                    });
                     unavailable.push(prefix);
                     stats.unavailable_roots.push(root.clone());
                 }
             }
         }
-        if stats.available_roots == 0 && !stats.unavailable_roots.is_empty() {
-            return Ok(stats);
-        }
-        stats.files_seen = found.len();
+        Ok((found, unavailable))
+    }
 
-        // Classify against known parts.
-        let mut seen: HashSet<&str> = HashSet::new();
-        let mut to_probe: Vec<(FoundFile, Option<PartId>)> = Vec::new();
-        let mut new_files = Vec::new();
-        let mut reappeared = Vec::new();
-        for file in found {
-            match known.get(&file.path) {
-                Some(part) if part.size == file.size && part.mtime == file.mtime => {
-                    seen.insert(part.path.as_str());
-                    stats.unchanged += 1;
-                    if part.missing_since.is_some() {
-                        reappeared.push(part.id);
-                    }
-                }
-                Some(part) => {
-                    seen.insert(part.path.as_str());
-                    to_probe.push((file, Some(part.id)));
-                }
-                None => new_files.push(file),
-            }
+    /// Writes the outcome of comparing with the catalogue: files back again, moved files at
+    /// their new path, and files that went missing (once, keeping the first time).
+    async fn record_moves_and_missing(
+        &self,
+        reappeared: &[PartId],
+        moves: &Moves,
+        vanished: &[&PartFile],
+        now: i64,
+        stats: &mut ScanStats,
+    ) -> Result<()> {
+        let mut tx = self.db.write.begin().await?;
+        for id in reappeared {
+            media::clear_missing(&mut tx, *id).await?;
         }
-        let vanished: Vec<&PartFile> = known
-            .values()
-            .filter(|p| !seen.contains(p.path.as_str()) && in_scope(&p.path))
-            .filter(|p| !unavailable.iter().any(|root| p.path.starts_with(root)))
-            .collect();
-
-        // Hash new files; a match with a vanished part of the same size is a move.
-        let hashes = self.hash_all(&new_files).await;
-        let mut moves: Vec<(PartId, FoundFile)> = Vec::new();
-        let mut moved_ids: HashSet<PartId> = HashSet::new();
-        let mut new_with_hash = Vec::new();
-        for (file, hash) in new_files.into_iter().zip(hashes) {
-            let target = hash.as_ref().and_then(|h| {
-                vanished.iter().find(|p| {
-                    !moved_ids.contains(&p.id)
-                        && p.size == file.size
-                        && p.quick_hash.as_deref() == Some(h.as_slice())
-                })
-            });
-            match target {
-                Some(p) => {
-                    moved_ids.insert(p.id);
-                    moves.push((p.id, file));
-                }
-                None => new_with_hash.push((file, hash)),
-            }
+        for (id, file) in &moves.moved {
+            tracing::info!(part_id = %id, to = %file.path, "file moved");
+            media::move_part(&mut tx, *id, &file.path, file.mtime).await?;
         }
-
-        let now = now_ms();
+        let moved: HashSet<PartId> = moves.moved.iter().map(|(id, _)| *id).collect();
+        for part in vanished.iter().filter(|p| !moved.contains(&p.id) && p.missing_since.is_none())
         {
-            let mut tx = self.db.write.begin().await?;
-            for id in &reappeared {
-                media::clear_missing(&mut tx, *id).await?;
-            }
-            for (id, file) in &moves {
-                tracing::info!(part_id = %id, to = %file.path, "file moved");
-                media::move_part(&mut tx, *id, &file.path, file.mtime).await?;
-            }
-            for part in
-                vanished.iter().filter(|p| !moved_ids.contains(&p.id) && p.missing_since.is_none())
-            {
-                media::set_missing(&mut tx, part.id, now).await?;
-                stats.missing += 1;
-            }
-            tx.commit().await?;
+            media::set_missing(&mut tx, part.id, now).await?;
+            stats.missing += 1;
         }
-        stats.moved = moves.len();
+        tx.commit().await?;
+        Ok(())
+    }
 
-        // Probe changed + new files in chunks; write each chunk in one transaction.
-        let mut work: Vec<(FoundFile, Option<PartId>, Option<Vec<u8>>)> =
-            to_probe.into_iter().map(|(f, id)| (f, id, None)).collect();
-        work.extend(new_with_hash.into_iter().map(|(f, h)| (f, None, h)));
-        // Extras last, so the movie they belong to is already written.
-        work.sort_by_key(|(f, _, _)| mbl_parser::classify_extra(f.relative()).is_some());
+    /// Probes `work` in chunks of [`BATCH`] and writes each chunk in one transaction, with
+    /// progress after each. Returns the new top-level items (films, shows, albums …).
+    #[allow(clippy::too_many_arguments)]
+    async fn import_files(
+        &self,
+        library: &Library,
+        tools: &FfTools,
+        work: Vec<(FoundFile, Option<PartId>, Option<Vec<u8>>)>,
+        now: i64,
+        cancel: &CancellationToken,
+        on_progress: &(impl Fn(f32) + Send + Sync),
+        stats: &mut ScanStats,
+    ) -> Result<Vec<ItemId>> {
+        let library_id = library.id;
         let total = work.len();
         let mut new_top_items: Vec<ItemId> = Vec::new();
         let mut done = 0usize;
@@ -282,7 +313,7 @@ impl Scanner {
                 break;
             }
             let chunk: Vec<_> = iter.by_ref().take(BATCH).collect();
-            let probed = self.probe_all(&tools, chunk).await;
+            let probed = self.probe_all(tools, chunk).await;
             stats.probed += probed.len();
             let mut tx = self.db.write.begin().await?;
             for p in probed {
@@ -308,13 +339,23 @@ impl Scanner {
                 done: false,
             });
         }
+        Ok(new_top_items)
+    }
 
-        stats.new_items = new_top_items.len();
+    /// Jobs after a scan: covers for books, metadata matching for new titles (and older ones
+    /// without metadata, or whose NFO changed), and, when files were probed, trickplay,
+    /// subtitles, intro markers and music analysis.
+    async fn queue_follow_up(
+        &self,
+        library: &Library,
+        new_top_items: Vec<ItemId>,
+        total: usize,
+    ) -> Result<()> {
+        let Some(jobs) = &self.jobs else { return Ok(()) };
+        let library_id = library.id;
         let books =
             matches!(library.kind, mbl_core::LibraryKind::Audiobook | mbl_core::LibraryKind::Book);
-        if let Some(jobs) = &self.jobs
-            && books
-        {
+        if books {
             // Books and audiobooks are not looked up on TMDB: their covers come from the files.
             for id in new_top_items {
                 jobs.enqueue(
@@ -324,7 +365,7 @@ impl Scanner {
                 )
                 .await?;
             }
-        } else if let Some(jobs) = &self.jobs {
+        } else {
             let mut to_match: HashSet<ItemId> = new_top_items.into_iter().collect();
             // Automatically look for metadata on any existing items in this library that lack metadata if enabled
             let auto_fetch = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
@@ -355,73 +396,30 @@ impl Scanner {
                 jobs.enqueue(MATCH_JOB, &json!({ "itemId": id }), Priority::Normal).await?;
             }
         }
-        if total > 0
-            && matches!(
-                library.kind,
-                mbl_core::LibraryKind::Movie
-                    | mbl_core::LibraryKind::Show
-                    | mbl_core::LibraryKind::HomeVideo
-            )
-            && let Some(jobs) = &self.jobs
-        {
-            jobs.enqueue(
-                mbl_jobs::kinds::MEDIA_TRICKPLAY,
-                &json!({"libraryId": library_id}),
-                Priority::Idle,
-            )
-            .await?;
+        if total == 0 {
+            return Ok(());
+        }
+        let library_job = json!({"libraryId": library_id});
+        if matches!(
+            library.kind,
+            mbl_core::LibraryKind::Movie
+                | mbl_core::LibraryKind::Show
+                | mbl_core::LibraryKind::HomeVideo
+        ) {
+            jobs.enqueue(mbl_jobs::kinds::MEDIA_TRICKPLAY, &library_job, Priority::Idle).await?;
             // Subtitles inside the files, ready before anyone presses play.
-            jobs.enqueue(
-                mbl_jobs::kinds::MEDIA_SUBTITLES,
-                &json!({"libraryId": library_id}),
-                Priority::Idle,
-            )
-            .await?;
+            jobs.enqueue(mbl_jobs::kinds::MEDIA_SUBTITLES, &library_job, Priority::Idle).await?;
             // Intro and credits markers for "Skip intro" / "Skip credits".
             if !matches!(library.kind, mbl_core::LibraryKind::HomeVideo) {
-                jobs.enqueue(
-                    mbl_jobs::kinds::MEDIA_INTRO_DETECT,
-                    &json!({"libraryId": library_id}),
-                    Priority::Idle,
-                )
-                .await?;
+                jobs.enqueue(mbl_jobs::kinds::MEDIA_INTRO_DETECT, &library_job, Priority::Idle)
+                    .await?;
             }
         }
         // Sonic analysis for radio and mixes.
-        if total > 0
-            && library.kind == mbl_core::LibraryKind::Music
-            && let Some(jobs) = &self.jobs
-        {
-            jobs.enqueue(
-                mbl_jobs::kinds::MUSIC_ANALYSIS,
-                &json!({"libraryId": library_id}),
-                Priority::Idle,
-            )
-            .await?;
+        if library.kind == mbl_core::LibraryKind::Music {
+            jobs.enqueue(mbl_jobs::kinds::MUSIC_ANALYSIS, &library_job, Priority::Idle).await?;
         }
-        media::touch_library_paths(&self.db, library_id, now).await?;
-        // One show per series, also across folders and after metadata renamed one.
-        match media::merge_duplicate_shows(&self.db, library_id).await {
-            Ok(0) => {}
-            Ok(n) => {
-                tracing::info!(library_id = library_id.0, merged = n, "merged duplicate shows")
-            }
-            Err(error) => tracing::warn!(%error, "could not merge duplicate shows"),
-        }
-        self.events.publish(Event::ScanProgress {
-            library_id,
-            scanned: total as u64,
-            total: Some(total as u64),
-            done: true,
-        });
-        self.events.publish(Event::LibraryUpdated { library_id });
-        self.events.publish(Event::ScanCompleted {
-            library_id,
-            added: stats.new_items as u64,
-            missing: stats.missing as u64,
-        });
-        tracing::info!(library_id = library_id.0, elapsed = ?started.elapsed(), ?stats, "scan finished");
-        Ok(stats)
+        Ok(())
     }
 
     /// Compare a storage node's listing for `root` with the known parts: unchanged files are kept,
@@ -717,6 +715,181 @@ fn changed_nfo_items(files: &[(ItemId, Option<i64>, String)]) -> Vec<ItemId> {
         }
     }
     changed
+}
+
+/// Found files compared with the catalogue.
+struct Sorted<'a> {
+    /// Known files whose size or mtime changed.
+    changed: Vec<(FoundFile, PartId)>,
+    /// Files the catalogue does not have.
+    new_files: Vec<FoundFile>,
+    /// Known files marked missing that are back unchanged.
+    reappeared: Vec<PartId>,
+    /// Known files in scope that were not found (on roots that could be read).
+    vanished: Vec<&'a PartFile>,
+}
+
+/// Compares the walk with the known parts. `folders` limits which known files can vanish
+/// (empty: the whole library); files under an `unavailable` root prefix never do.
+fn sort_found<'a>(
+    found: Vec<FoundFile>,
+    known: &'a HashMap<String, PartFile>,
+    folders: &[String],
+    unavailable: &[String],
+    stats: &mut ScanStats,
+) -> Sorted<'a> {
+    let sep = std::path::MAIN_SEPARATOR;
+    let in_scope = |path: &str| {
+        folders.is_empty() || folders.iter().any(|f| path.starts_with(&format!("{f}{sep}")))
+    };
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut changed = Vec::new();
+    let mut new_files = Vec::new();
+    let mut reappeared = Vec::new();
+    for file in found {
+        match known.get(&file.path) {
+            Some(part) if part.size == file.size && part.mtime == file.mtime => {
+                seen.insert(part.path.as_str());
+                stats.unchanged += 1;
+                if part.missing_since.is_some() {
+                    reappeared.push(part.id);
+                }
+            }
+            Some(part) => {
+                seen.insert(part.path.as_str());
+                changed.push((file, part.id));
+            }
+            None => new_files.push(file),
+        }
+    }
+    let vanished = known
+        .values()
+        .filter(|p| !seen.contains(p.path.as_str()) && in_scope(&p.path))
+        .filter(|p| !unavailable.iter().any(|root| p.path.starts_with(root)))
+        .collect();
+    Sorted { changed, new_files, reappeared, vanished }
+}
+
+/// New files split into moves of vanished parts and truly new files (with their hash).
+struct Moves {
+    moved: Vec<(PartId, FoundFile)>,
+    new_files: Vec<(FoundFile, Option<Vec<u8>>)>,
+}
+
+/// A new file is a vanished part that moved when it has the same size and quick hash; each
+/// vanished part is matched at most once.
+fn pair_moves(
+    new_files: Vec<FoundFile>,
+    hashes: Vec<Option<Vec<u8>>>,
+    vanished: &[&PartFile],
+) -> Moves {
+    let mut moved: Vec<(PartId, FoundFile)> = Vec::new();
+    let mut moved_ids: HashSet<PartId> = HashSet::new();
+    let mut fresh = Vec::new();
+    for (file, hash) in new_files.into_iter().zip(hashes) {
+        let target = hash.as_ref().and_then(|h| {
+            vanished.iter().find(|p| {
+                !moved_ids.contains(&p.id)
+                    && p.size == file.size
+                    && p.quick_hash.as_deref() == Some(h.as_slice())
+            })
+        });
+        match target {
+            Some(p) => {
+                moved_ids.insert(p.id);
+                moved.push((p.id, file));
+            }
+            None => fresh.push((file, hash)),
+        }
+    }
+    Moves { moved, new_files: fresh }
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::*;
+
+    fn found(path: &str, size: i64, mtime: i64) -> FoundFile {
+        FoundFile { path: path.into(), root: "/lib".into(), size, mtime }
+    }
+    fn part(id: i64, path: &str, size: i64, mtime: i64, hash: &[u8], missing: bool) -> PartFile {
+        PartFile {
+            id: PartId(id),
+            path: path.into(),
+            size,
+            mtime,
+            quick_hash: Some(hash.to_vec()),
+            missing_since: missing.then_some(1),
+        }
+    }
+    fn known(parts: Vec<PartFile>) -> HashMap<String, PartFile> {
+        parts.into_iter().map(|p| (p.path.clone(), p)).collect()
+    }
+    fn p(s: &str) -> String {
+        s.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
+    #[test]
+    fn sorts_unchanged_changed_new_back_and_vanished() {
+        let known = known(vec![
+            part(1, &p("/lib/a.mkv"), 10, 1, b"a", false),
+            part(2, &p("/lib/b.mkv"), 10, 1, b"b", false),
+            part(3, &p("/lib/c.mkv"), 10, 1, b"c", true),
+            part(4, &p("/lib/gone.mkv"), 10, 1, b"g", false),
+        ]);
+        let mut stats = ScanStats::default();
+        let sorted = sort_found(
+            vec![
+                found(&p("/lib/a.mkv"), 10, 1),
+                found(&p("/lib/b.mkv"), 11, 2),
+                found(&p("/lib/c.mkv"), 10, 1),
+                found(&p("/lib/new.mkv"), 5, 1),
+            ],
+            &known,
+            &[],
+            &[],
+            &mut stats,
+        );
+        assert_eq!(stats.unchanged, 2);
+        assert_eq!(sorted.changed.iter().map(|(_, id)| *id).collect::<Vec<_>>(), [PartId(2)]);
+        assert_eq!(sorted.reappeared, [PartId(3)]);
+        assert_eq!(sorted.new_files.len(), 1);
+        assert_eq!(sorted.vanished.iter().map(|v| v.id).collect::<Vec<_>>(), [PartId(4)]);
+    }
+
+    #[test]
+    fn files_outside_the_scanned_folder_or_on_an_unreadable_root_do_not_vanish() {
+        let known = known(vec![
+            part(1, &p("/lib/show/e1.mkv"), 10, 1, b"1", false),
+            part(2, &p("/lib/film.mkv"), 10, 1, b"2", false),
+            part(3, &p("/nas/x.mkv"), 10, 1, b"3", false),
+        ]);
+        let mut stats = ScanStats::default();
+        let folder = p("/lib/show");
+        let nas = p("/nas/");
+        let sorted = sort_found(Vec::new(), &known, &[folder], &[nas], &mut stats);
+        assert_eq!(sorted.vanished.iter().map(|v| v.id).collect::<Vec<_>>(), [PartId(1)]);
+    }
+
+    #[test]
+    fn a_new_file_with_a_vanished_files_size_and_hash_is_a_move_once() {
+        let a = part(1, "/lib/old.mkv", 10, 1, b"h", false);
+        let vanished = vec![&a];
+        let moves = pair_moves(
+            vec![
+                found("/lib/new1.mkv", 10, 2),
+                found("/lib/new2.mkv", 10, 2),
+                found("/lib/x.mkv", 9, 2),
+            ],
+            vec![Some(b"h".to_vec()), Some(b"h".to_vec()), Some(b"h".to_vec())],
+            &vanished,
+        );
+        assert_eq!(moves.moved.len(), 1);
+        assert_eq!(moves.moved[0].0, PartId(1));
+        assert_eq!(moves.moved[0].1.path, "/lib/new1.mkv");
+        // The same hash again, or another size, is a new file.
+        assert_eq!(moves.new_files.len(), 2);
+    }
 }
 
 #[cfg(test)]

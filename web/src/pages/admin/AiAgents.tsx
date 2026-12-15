@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
 import type { components } from "../../api/schema";
+import { Row, Stack } from "../../components/ui";
 import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useToast } from "../../context/ToastContext";
@@ -290,7 +291,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
           </div>
         </Show>
 
-        <div style={{ display: "flex", gap: "12px", "align-items": "center" }}>
+        <Row gap={3} align="center">
           {/* Global Kill Switch */}
           <Show when={mcpStatus()}>
             {(status) => (
@@ -348,7 +349,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
           >
             <span>+</span> Connect New Agent
           </button>
-        </div>
+        </Row>
       </div>
 
       {/* New Plaintext Token Modal */}
@@ -559,7 +560,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
             >
               Permission preset
             </div>
-            <div style={{ display: "flex", "flex-direction": "column", gap: "8px" }}>
+            <Stack gap={2}>
               <For each={presets()}>
                 {(p) => (
                   <label
@@ -621,7 +622,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                   </div>
                 </div>
               </label>
-            </div>
+            </Stack>
           </div>
 
           <Show when={isCustomScopes()}>
@@ -802,7 +803,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                     <tr>
                       <td class="mbl-table-title">{tok.name}</td>
                       <td data-label={t("Scopes")}>
-                        <div style={{ display: "flex", gap: "4px", "flex-wrap": "wrap" }}>
+                        <Row gap={1} wrap>
                           <For each={tok.scopes}>
                             {(sc) => (
                               <span
@@ -818,7 +819,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                               </span>
                             )}
                           </For>
-                        </div>
+                        </Row>
                       </td>
                       <td data-label={t("Created")} style={{ color: "var(--text-muted)" }}>
                         {new Date(tok.createdAt).toLocaleDateString()}

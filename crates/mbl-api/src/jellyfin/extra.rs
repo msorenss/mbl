@@ -8,9 +8,8 @@ use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use mbl_core::{Error, ItemId, MediaKind, PartId};
-use mbl_db::repo::items::ItemFilter;
-use mbl_db::repo::jellyfin::{self as repo, JfQuery, JfSort};
+use mbl_core::{Error, ItemId, MediaKind};
+use mbl_db::repo::jellyfin::{JfQuery, JfSort};
 use serde_json::{Value, json};
 
 use super::auth::JfUser;
@@ -212,10 +211,7 @@ async fn media_segments(
     let item = expect(&id, IdKind::Item)?;
     let detail = state.services.items.get(&auth.actor, ItemId(item)).await?;
     let mut found: Vec<(&'static str, i64, i64)> = Vec::new();
-    let markers = mbl_db::repo::markers::MarkersRepo::new(state.db.clone())
-        .list_for_item(ItemId(item))
-        .await
-        .unwrap_or_default();
+    let (markers, chapters) = state.services.jellyfin.segment_sources(&detail).await;
     for m in markers {
         let kind = match m.kind.as_str() {
             "intro" => "Intro",
@@ -225,11 +221,7 @@ async fn media_segments(
         };
         found.push((kind, m.start_ms, m.end_ms));
     }
-    let part: Option<PartId> =
-        detail.versions.iter().flat_map(|v| v.parts.iter()).find(|p| !p.missing).map(|p| p.id);
-    if let Some(part) = part
-        && let Ok(Some(raw)) = mbl_db::repo::media::part_chapters(&state.db, part).await
-    {
+    if let Some(raw) = chapters {
         let chapters: Vec<Value> = serde_json::from_str(&raw).unwrap_or_default();
         for c in chapters {
             let title = c["title"].as_str().unwrap_or("").to_ascii_lowercase();
@@ -286,8 +278,7 @@ async fn suggestions(
         limit: Some(limit),
         ..JfQuery::default()
     };
-    let filter = ItemFilter::for_user(&auth.actor);
-    let (rows, _) = repo::query(&state.db, &filter, &q).await?;
+    let (rows, _) = state.services.jellyfin.query(&auth.actor, &q).await?;
     let total = i64::try_from(rows.len()).unwrap_or(0);
     let items = rows.iter().map(|r| dto::item(&state.info.server_id, r)).collect();
     Ok(Json(dto::result(items, total, 0)))
@@ -303,8 +294,10 @@ async fn suggestions_for(
 }
 
 async fn user_data(state: &AppState, auth: &JfUser, item: i64) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
-    let row = repo::by_ids(&state.db, &filter, &[ItemId(item)])
+    let row = state
+        .services
+        .jellyfin
+        .by_ids(&auth.actor, &[ItemId(item)])
         .await?
         .into_iter()
         .next()
@@ -346,7 +339,7 @@ async fn set_user_data(
         }
     }
     if let Some(favorite) = field(&body, "IsFavorite").and_then(Value::as_bool) {
-        repo::set_favorite(&state.db, auth.actor.user_id.0, ItemId(item), favorite).await?;
+        state.services.jellyfin.set_favorite(&auth.actor, ItemId(item), favorite).await?;
     }
     if let Some(position) = field(&body, "PlaybackPositionTicks")
         .and_then(Value::as_i64)

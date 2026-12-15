@@ -239,12 +239,7 @@ async fn smart_handover(
     State(state): State<AppState>,
     AxumPath((id, item_id)): AxumPath<(NodeId, ItemId)>,
 ) -> Result<Json<NodeHandoverResponse>, ApiError> {
-    for part in mbl_db::repo::media::parts_for_item(&state.db, item_id).await? {
-        if mbl_core::parse_node_path(&part.path).is_some_and(|(node, _, _)| node == id) {
-            let resolved = state.services.stream.resolve_part(&auth.actor, part.id).await?;
-            let path = resolved.path.to_string_lossy().into_owned();
-            return Ok(Json(state.services.nodes.handover(&path, net.is_lan()).await?));
-        }
-    }
-    Err(Error::NotFound.into())
+    let resolved = state.services.stream.node_part(&auth.actor, item_id, id).await?;
+    let path = resolved.path.to_string_lossy().into_owned();
+    Ok(Json(state.services.nodes.handover(&path, net.is_lan()).await?))
 }

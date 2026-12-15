@@ -254,7 +254,7 @@ impl LiveTvService {
                     },
                     url: r.url,
                     status,
-                    tuner_count: r.tuner_count as u32,
+                    tuner_count: u32::try_from(r.tuner_count).unwrap_or(0),
                     created_at: r.created_at,
                     updated_at: r.updated_at,
                 }
@@ -295,7 +295,7 @@ impl LiveTvService {
                 "scanning" => TunerStatus::Scanning,
                 _ => TunerStatus::Offline,
             },
-            tuner_count: row.tuner_count as u32,
+            tuner_count: u32::try_from(row.tuner_count).unwrap_or(0),
             created_at: row.created_at,
             updated_at: row.updated_at,
         })
@@ -366,7 +366,7 @@ impl LiveTvService {
         let val: serde_json::Value = res.json().await.map_err(Error::internal)?;
 
         let name = val["FriendlyName"].as_str().unwrap_or("HDHomeRun Tuner").to_string();
-        let tuner_count = val["TunerCount"].as_u64().map(|c| c as u32);
+        let tuner_count = val["TunerCount"].as_u64().and_then(|c| u32::try_from(c).ok());
 
         Ok(CreateTunerRequest {
             name,
@@ -889,7 +889,7 @@ impl LiveTvService {
                 .collect();
             live.sort();
             for (_, id) in live {
-                if manager.temp_usage_bytes() <= manager.config().temp_quota_bytes {
+                if manager.temp_usage_bytes().await <= manager.config().temp_quota_bytes {
                     break;
                 }
                 tracing::warn!(session_id = %id, "stopping live HLS to enforce transcode quota");
@@ -1556,8 +1556,8 @@ fn row_to_epg_program(r: livetv::EpgProgramRow) -> EpgProgram {
         epg_channel_id: r.epg_channel_id,
         title: r.title,
         description: r.description,
-        season_number: r.season_number.map(|s| s as u32),
-        episode_number: r.episode_number.map(|e| e as u32),
+        season_number: r.season_number.and_then(|s| u32::try_from(s).ok()),
+        episode_number: r.episode_number.and_then(|e| u32::try_from(e).ok()),
         start_time: r.start_time,
         end_time: r.end_time,
         icon_url: r.icon_url,
@@ -1590,8 +1590,8 @@ fn row_to_recording(r: recordings::RecordingRow) -> Recording {
         end_time: r.end_time,
         status,
         output_path: None,
-        size_bytes: r.size_bytes.map(|s| s as u64),
-        duration_ms: r.duration_ms.map(|d| d as u64),
+        size_bytes: r.size_bytes.and_then(|s| u64::try_from(s).ok()),
+        duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
         error_message: r.error_message,
         created_at: r.created_at,
     }
@@ -1604,11 +1604,11 @@ fn row_to_recording_rule(r: recordings::RecordingRuleRow) -> RecordingRule {
         title: r.title,
         channel_id: r.channel_id.map(ChannelId),
         series_only: r.series_only != 0,
-        season_number: r.season_number.map(|s| s as u32),
+        season_number: r.season_number.and_then(|s| u32::try_from(s).ok()),
         new_only: r.new_only != 0,
-        start_padding_secs: r.start_padding_secs as u32,
-        end_padding_secs: r.end_padding_secs as u32,
-        keep_max: r.keep_max.map(|k| k as u32),
+        start_padding_secs: u32::try_from(r.start_padding_secs).unwrap_or(0),
+        end_padding_secs: u32::try_from(r.end_padding_secs).unwrap_or(0),
+        keep_max: r.keep_max.and_then(|k| u32::try_from(k).ok()),
         auto_delete_watched: r.auto_delete_watched != 0,
         created_at: r.created_at,
     }

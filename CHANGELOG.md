@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-15
+
+### Changed
+- **Code-quality audit, behind the scenes.** No new features: the server's database and service code is grouped by subject, long functions (library scans, starting playback, the MCP tools) are split into small tested pieces, file work in transcoding no longer blocks the server's async threads, and the web player and Live TV page are split into smaller parts. 58 translations left behind by reworded text are removed. The fuzz tests build again and run every night.
+
+### Security
+- **Subsonic apps (`/rest/*`) could sign in as anyone.** Token sign-in accepted any 32-character token for a known user name, administrators included, and every Subsonic sign-in saw all libraries regardless of the account's permissions and age limit. Subsonic apps now sign in with the account's password (plain or `enc:`); token sign-in answers "not supported" (code 41), since MBL keeps only a hash of the password. Attempts count against the sign-in limit, the account's libraries and age limit apply, accounts with two-step sign-in are refused, and administrators sign in only at home or over Tailscale. The Subsonic API offers browsing only (no playback); the handbook no longer calls it complete.
+
+### Fixed
+- **Odd book files.** An EPUB whose links held a `%` followed by a letter and an accented character made reading it fail, and a PDF full of page-tree markers without their end could keep a library scan busy for minutes. PDF titles written with an odd number of hex digits now read as the PDF standard says.
+
 ## [2.6.0] - 2026-12-13
 
 ### Added

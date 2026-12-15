@@ -1,7 +1,7 @@
 import { createSignal, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Button, Switch } from "./ui";
+import { Button, Row, Switch } from "./ui";
 
 type Settings = components["schemas"]["MaintenanceSettings"];
 type Report = components["schemas"]["MaintenanceReport"];
@@ -174,7 +174,7 @@ export default function MaintenanceSettings() {
                 </div>
               )}
             </Show>
-            <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+            <Row gap={2} wrap>
               <Button onClick={() => void save()} disabled={busy()}>
                 Save
               </Button>
@@ -193,7 +193,7 @@ export default function MaintenanceSettings() {
                   Remove gone titles
                 </Button>
               </Show>
-            </div>
+            </Row>
           </div>
         )}
       </Show>

@@ -76,6 +76,16 @@ pub struct RemoteService {
 }
 
 impl RemoteService {
+    /// Whether admin pages are refused from the internet (on unless turned off).
+    pub async fn admin_lan_only(&self) -> bool {
+        get_remote_setting(&self.db, "admin_lan_only")
+            .await
+            .ok()
+            .flatten()
+            .map(|s| s == "true" || s == "1")
+            .unwrap_or(true)
+    }
+
     pub fn new(db: Db, tailscale: Arc<TailscaleClient>, bandwidth: Arc<BandwidthManager>) -> Self {
         Self { db, tailscale, bandwidth, public_url: String::new(), probes: true }
     }

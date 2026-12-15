@@ -6,6 +6,7 @@ import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import { castManager } from "../utils/cast";
 import { canCast } from "../utils/hostApp";
+import { Row } from "./ui";
 import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
@@ -261,7 +262,7 @@ export function OnlinePlayer(props: {
           <div style={{ color: "var(--text-secondary)", "font-size": "13px" }}>
             {props.source.title}
           </div>
-          <div style={{ display: "flex", gap: "8px" }}>
+          <Row gap={2}>
             <Button
               size="sm"
               variant="secondary"
@@ -278,7 +279,7 @@ export function OnlinePlayer(props: {
             <Button size="sm" variant="secondary" onClick={() => castManager.stopCasting()}>
               Disconnect Cast
             </Button>
-          </div>
+          </Row>
         </div>
       </Show>
       <video

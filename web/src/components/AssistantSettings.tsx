@@ -1,7 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Badge, Button } from "./ui";
+import { Badge, Button, Row } from "./ui";
 
 type ProviderKind = components["schemas"]["ProviderKind"];
 type Report = components["schemas"]["ConnectionReport"];
@@ -562,14 +562,14 @@ export default function AssistantSettings() {
             )}
           </Show>
 
-          <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+          <Row gap={2} wrap>
             <Button type="button" variant="secondary" disabled={busy()} onClick={test}>
               Test connection
             </Button>
             <Button type="submit" disabled={busy()}>
               Save
             </Button>
-          </div>
+          </Row>
         </form>
       </Show>
     </div>

@@ -5,8 +5,7 @@ use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use mbl_core::{Error, ItemId, MediaKind};
-use mbl_db::repo::items::ItemFilter;
-use mbl_db::repo::jellyfin::{self as repo, JfQuery, JfSort, Scope};
+use mbl_db::repo::jellyfin::{JfQuery, JfSort, Scope};
 use serde_json::{Value, json};
 
 use super::Params;
@@ -37,8 +36,7 @@ async fn artists(
     q.kinds = vec![MediaKind::Artist];
     q.exclude_kinds.clear();
     q.recursive = true;
-    let filter = ItemFilter::for_user(&auth.actor);
-    let (rows, total) = repo::query(&state.db, &filter, &q).await?;
+    let (rows, total) = state.services.jellyfin.query(&auth.actor, &q).await?;
     let items = rows.iter().map(|r| dto::item(&state.info.server_id, r)).collect();
     Ok(Json(dto::result(items, total, q.start)))
 }
@@ -48,7 +46,6 @@ async fn artist_by_name(
     auth: JfUser,
     Path(name): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
     let q = JfQuery {
         recursive: true,
         kinds: vec![MediaKind::Artist],
@@ -56,7 +53,7 @@ async fn artist_by_name(
         limit: Some(50),
         ..JfQuery::default()
     };
-    let (rows, _) = repo::query(&state.db, &filter, &q).await?;
+    let (rows, _) = state.services.jellyfin.query(&auth.actor, &q).await?;
     // Paths are lowercased; names match without regard to case.
     let row = rows.iter().find(|r| r.title.eq_ignore_ascii_case(&name)).ok_or(Error::NotFound)?;
     Ok(Json(dto::item(&state.info.server_id, row)))
@@ -92,8 +89,10 @@ async fn instant_mix(
     params: Params,
 ) -> Result<Json<Value>, ApiError> {
     let id = expect(&id, IdKind::Item)?;
-    let filter = ItemFilter::for_user(&auth.actor);
-    let row = repo::by_ids(&state.db, &filter, &[ItemId(id)])
+    let row = state
+        .services
+        .jellyfin
+        .by_ids(&auth.actor, &[ItemId(id)])
         .await?
         .into_iter()
         .next()
@@ -111,7 +110,7 @@ async fn instant_mix(
         && !radio.items.is_empty()
     {
         let ids: Vec<ItemId> = radio.items.iter().map(|s| s.id).collect();
-        let mut rows = repo::by_ids(&state.db, &filter, &ids).await?;
+        let mut rows = state.services.jellyfin.by_ids(&auth.actor, &ids).await?;
         rows.sort_by_key(|r| ids.iter().position(|i| i.0 == r.id).unwrap_or(usize::MAX));
         let total = rows.len() as i64;
         let items = rows.iter().map(|r| dto::item(&state.info.server_id, r)).collect();
@@ -125,7 +124,7 @@ async fn instant_mix(
         limit: Some(limit),
         ..JfQuery::default()
     };
-    let (rows, total) = repo::query(&state.db, &filter, &q).await?;
+    let (rows, total) = state.services.jellyfin.query(&auth.actor, &q).await?;
     let items = rows.iter().map(|r| dto::item(&state.info.server_id, r)).collect();
     Ok(Json(dto::result(items, total.min(i64::from(limit)), 0)))
 }

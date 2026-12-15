@@ -152,7 +152,30 @@ pub struct UserService {
     sessions: SessionsRepo,
 }
 
+/// How a user signs in, for the admin's user list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInDetails {
+    pub two_factor: bool,
+    pub email: Option<String>,
+    pub email_verified: bool,
+}
+
 impl UserService {
+    /// Two-factor and email state of a user (admin).
+    pub async fn sign_in_details(&self, actor: &Actor, id: UserId) -> Result<SignInDetails> {
+        actor.require_admin()?;
+        let two_factor =
+            mbl_db::repo::access::get_user_totp(&self.db, id).await?.is_some_and(|(_, on)| on);
+        let email = mbl_db::repo::email::get(&self.db, id).await?;
+        Ok(SignInDetails { two_factor, email: email.email, email_verified: email.verified })
+    }
+
+    /// Signs a user out everywhere (admin); returns how many sessions ended.
+    pub async fn revoke_all_sessions(&self, actor: &Actor, id: UserId) -> Result<u64> {
+        actor.require_admin()?;
+        self.sessions.delete_all_for_user(id).await
+    }
+
     pub fn new(db: Db) -> Self {
         Self { users: UsersRepo::new(db.clone()), sessions: SessionsRepo::new(db.clone()), db }
     }

@@ -8,6 +8,7 @@ export * from "./EmptyState";
 export * from "./Hero";
 export * from "./HubRow";
 export * from "./LandscapeCard";
+export * from "./Layout";
 export * from "./PageHeader";
 export * from "./PinPad";
 export * from "./ProgressRing";

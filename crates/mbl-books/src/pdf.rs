@@ -10,6 +10,8 @@ use crate::{BookError, BookInfo, Result};
 const MAX_PDF: u64 = 512 * 1024 * 1024;
 /// At most this much inflated stream data is searched.
 const MAX_INFLATED: usize = 64 * 1024 * 1024;
+/// How far before and after `/Type /Pages` its dictionary is looked for.
+const DICT_WINDOW: usize = 4096;
 
 pub(crate) fn inspect(path: &Path) -> Result<BookInfo> {
     let size = std::fs::metadata(path)?.len();
@@ -50,9 +52,14 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// The largest `/Count n` that follows a `/Type /Pages` in the same dictionary.
+///
+/// Each dictionary is looked for within [`DICT_WINDOW`] and never in bytes an earlier one
+/// already covered, and the search goes on after it: the file is read in linear time, also
+/// when it is full of `/Type /Pages` without `>>`.
 fn page_count(bytes: &[u8]) -> Option<u32> {
     let mut best: Option<u32> = None;
     let mut at = 0;
+    let mut covered = 0;
     while let Some(pos) = find(&bytes[at..], b"/Pages") {
         let start = at + pos;
         at = start + 6;
@@ -61,9 +68,14 @@ fn page_count(bytes: &[u8]) -> Option<u32> {
         if !before.windows(5).any(|w| w == b"/Type") {
             continue;
         }
-        let dict_start = bytes[..start].iter().rposition(|b| *b == b'<').unwrap_or(0);
-        let dict_end = find(&bytes[start..], b">>").map_or(bytes.len(), |e| start + e);
+        let from = start.saturating_sub(DICT_WINDOW).max(covered);
+        let dict_start =
+            bytes[from..start].iter().rposition(|b| *b == b'<').map_or(from, |p| from + p);
+        let to = (start + DICT_WINDOW).min(bytes.len());
+        let dict_end = find(&bytes[start..to], b">>").map_or(to, |e| start + e);
         let dict = &bytes[dict_start..dict_end];
+        covered = dict_end;
+        at = at.max(dict_end);
         if let Some(c) = find(dict, b"/Count") {
             let digits: String = dict[c + 6..]
                 .iter()
@@ -152,7 +164,12 @@ fn string_after(bytes: &[u8], key: &[u8]) -> Option<String> {
         }
         b'<' => {
             let end = rest.iter().position(|b| *b == b'>')?;
-            let hex: Vec<u8> = rest[1..end].iter().copied().filter(u8::is_ascii_hexdigit).collect();
+            let mut hex: Vec<u8> =
+                rest[1..end].iter().copied().filter(u8::is_ascii_hexdigit).collect();
+            // An odd last digit counts as followed by 0 (PDF 32000, 7.3.4.3).
+            if hex.len() % 2 == 1 {
+                hex.push(b'0');
+            }
             hex.chunks(2)
                 .filter_map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok())
                 .collect()

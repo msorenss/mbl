@@ -2,7 +2,7 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import { Button } from "../components/ui";
+import { Button, Row } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { formatPlannedTime } from "../utils/plannedTime";
 import { seededShuffle } from "../utils/seededShuffle";
@@ -406,14 +406,14 @@ function GuestInvite(props: { id: string }) {
         }
       >
         <input readonly value={link()} aria-label="Guest link" style={{ width: "100%" }} />
-        <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+        <Row gap={2} wrap>
           <Button variant="secondary" onClick={copy}>
             {copied() ? "Copied" : "Copy guest link"}
           </Button>
           <Button variant="secondary" disabled={busy()} onClick={() => change(false)}>
             Turn off guest link
           </Button>
-        </div>
+        </Row>
       </Show>
       <Show when={error()}>
         <p role="alert">{error()}</p>

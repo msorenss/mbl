@@ -335,16 +335,7 @@ async fn analyze_hardlinks(
     State(state): State<AppState>,
 ) -> Result<Json<StorageHardlinkReport>, ApiError> {
     auth.actor.require_admin()?;
-    let libraries = state.services.libraries.list(&auth.actor).await?;
-    let mut file_paths = Vec::new();
-
-    for lib in libraries {
-        if let Ok(parts) = mbl_db::repo::media::parts_for_library(&state.db, lib.id).await {
-            for p in parts {
-                file_paths.push(p.path);
-            }
-        }
-    }
+    let mut file_paths = state.services.libraries.file_paths(&auth.actor).await?;
 
     // Node media is not on this disk; reading metadata of many files blocks, so do it off the runtime.
     file_paths.retain(|p| !p.starts_with("mblnode://"));

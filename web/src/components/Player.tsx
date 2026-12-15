@@ -33,8 +33,7 @@ import {
   stopTail,
   takeFadeIn,
 } from "../utils/crossfade";
-import { frameUrl } from "../utils/frameUrl";
-import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
+import type { createHlsRecovery } from "../utils/hlsRecovery";
 import { startLocalRemote } from "../utils/localRemote";
 import {
   connectMediaSession,
@@ -42,38 +41,27 @@ import {
   setMediaSessionInfo,
   setMediaSessionPosition,
 } from "../utils/mediaSession";
-import {
-  createHlsErrorThrottle,
-  hlsErrorDetails,
-  mediaErrorDetails,
-} from "../utils/playbackErrors";
-import {
-  countAutoplay,
-  resetAutoplay,
-  SLEEP_CHOICES,
-  type SleepChoice,
-  shouldAsk,
-  sleepDeadline,
-} from "../utils/sleepGuard";
+import { mediaErrorDetails } from "../utils/playbackErrors";
+import { resetAutoplay, SLEEP_CHOICES, type SleepChoice } from "../utils/sleepGuard";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 import { subtitleUrl } from "../utils/subtitleUrl";
-import {
-  driftAction,
-  groupNotice,
-  groupPositionMs,
-  type WatchGroup,
-  type WatchGroupRef,
-  WatchTogether,
-} from "../utils/syncPlay";
+import type { WatchGroupRef } from "../utils/syncPlay";
 import { createTimedSignal } from "../utils/timedSignal";
-import CastDiagnostics from "./CastDiagnostics";
 import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
 import LyricsPanel from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
+import { createHls } from "./player/createHls";
+import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
+import { StillWatching } from "./player/StillWatching";
+import { type TvTrackRow, TvTracks } from "./player/TvTracks";
+import { UpNext } from "./player/UpNext";
+import { useNightAudio } from "./player/useNightAudio";
+import { useSleepGuard } from "./player/useSleepGuard";
+import { useWatchTogether } from "./player/useWatchTogether";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
-import { AppIcon, Button } from "./ui";
+import { AppIcon, Button, Row } from "./ui";
 import WatchTogetherBar from "./WatchTogetherBar";
 
 const SubtitleSearch = lazy(() => import("./SubtitleSearch"));
@@ -123,72 +111,6 @@ export interface PlayerProps {
   watchGroup?: WatchGroupRef;
 }
 
-type TvTrackRow = { kind: "audio" | "subtitle"; index: number; label: string; selected: boolean };
-
-interface StreamLevelStats {
-  resolution?: string;
-  bitrate?: string;
-  frameRate?: string;
-  codecs?: string;
-  bandwidth?: string;
-  download?: string;
-}
-
-interface SourceFileStats {
-  partId: number;
-  video: string;
-  audio: string;
-  file: string;
-}
-
-const formatKbps = (kbps: number): string =>
-  kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbit/s` : `${Math.round(kbps)} kbit/s`;
-
-/** The quality level hls.js is playing, with its bitrate, frame rate and codecs. */
-function hlsLevelStats(hls: Hls | null, fragKbps: number | null): StreamLevelStats | null {
-  if (!hls) return null;
-  const levels = hls.levels ?? [];
-  const level = levels[hls.currentLevel] ?? levels[hls.loadLevel];
-  const frameRate = level?.frameRate || Number(level?.attrs?.["FRAME-RATE"]) || 0;
-  const bandwidth = hls.bandwidthEstimate;
-  return {
-    resolution: level?.width && level.height ? `${level.width}×${level.height}` : undefined,
-    bitrate: level?.bitrate ? formatKbps(level.bitrate / 1000) : undefined,
-    frameRate: frameRate ? `${frameRate.toFixed(frameRate % 1 ? 3 : 0)} fps` : undefined,
-    codecs: [level?.videoCodec, level?.audioCodec].filter(Boolean).join(", ") || undefined,
-    bandwidth:
-      Number.isFinite(bandwidth) && bandwidth > 0 ? formatKbps(bandwidth / 1000) : undefined,
-    download: fragKbps ? formatKbps(fragKbps) : undefined,
-  };
-}
-
-type ItemVersion = components["schemas"]["Version"];
-
-/** The file being played: codecs, size, HDR, overall bitrate. */
-export function sourceFileStats(versions: ItemVersion[], partId: number): SourceFileStats | null {
-  const version = versions.find((v) => v.parts.some((p) => p.id === partId));
-  if (!version) return null;
-  const part = version.parts.find((p) => p.id === partId);
-  const video = [
-    version.videoCodec,
-    version.width && version.height ? `${version.width}×${version.height}` : "",
-    version.hdr ?? "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const audio = [version.audioCodec, version.audioChannels ? `${version.audioChannels} ch` : ""]
-    .filter(Boolean)
-    .join(" · ");
-  const file = [
-    version.container,
-    version.bitrate ? formatKbps(version.bitrate / 1000) : "",
-    part?.size ? `${(part.size / 1_000_000_000).toFixed(2)} GB` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return { partId, video, audio, file };
-}
-
 export function Player(props: PlayerProps) {
   let videoRef: HTMLVideoElement | undefined;
   let playerContainerRef: HTMLDivElement | undefined;
@@ -214,13 +136,16 @@ export function Player(props: PlayerProps) {
   let hideControlsTimer: number | null = null;
 
   // WebAudio nodes for Night Mode / Smart Dialogue Boost
-  let audioCtx: AudioContext | null = null;
-  let audioSource: MediaElementAudioSourceNode | null = null;
-  let dialogueBoostFilter: BiquadFilterNode | null = null;
-  let compressorNode: DynamicsCompressorNode | null = null;
 
   const theme = useTheme();
   const { subtitleStyle, nightMode, setNightMode, audioOffsetMs, setAudioOffsetMs } = theme;
+  const nightAudio = useNightAudio({
+    video: () => videoRef,
+    nightMode,
+    setNightMode,
+    isCasting: () => isCasting(),
+  });
+  const toggleNightMode = nightAudio.toggle;
   const updateSubtitleStyle = (patch: Partial<ReturnType<typeof subtitleStyle>>) =>
     theme.setSubtitleStyle?.({ ...subtitleStyle(), ...patch });
   const [audioSyncMs, setAudioSyncMs] = createSignal(
@@ -347,54 +272,14 @@ export function Player(props: PlayerProps) {
   // X-Ray, clips and the sleep guard.
   const [showXRay, setShowXRay] = createSignal(false);
   const [showClip, setShowClip] = createSignal(false);
-  const [sleepChoice, setSleepChoice] = createSignal<SleepChoice>(0);
-  const [sleepAt, setSleepAt] = createSignal<number | null>(null);
-  const [askStill, setAskStill] = createSignal<"autoplay" | "timer" | null>(null);
+  const { sleepChoice, chooseSleep, askStill, autoAdvance, keepWatching, stopWatching } =
+    useSleepGuard({
+      pause: () => videoRef?.pause(),
+      stop: () => void stopPlayback(),
+      play: () => void videoRef?.play().catch(() => {}),
+    });
   let clipEnded = false;
-  const sleepTimer = window.setInterval(() => {
-    const at = sleepAt();
-    if (at !== null && Date.now() >= at) {
-      setSleepAt(null);
-      setSleepChoice(0);
-      videoRef?.pause();
-      setAskStill("timer");
-    }
-  }, 5000);
-  onCleanup(() => window.clearInterval(sleepTimer));
-  const chooseSleep = (choice: SleepChoice) => {
-    setSleepChoice(choice);
-    setSleepAt(sleepDeadline(choice, Date.now()));
-  };
-  /** Starts the next title on its own, unless the sleep guard says to ask first. */
-  const autoAdvance = (start: () => void) => {
-    if (sleepChoice() === -1) {
-      setSleepChoice(0);
-      void stopPlayback();
-      return;
-    }
-    if (shouldAsk()) {
-      setAskStill("autoplay");
-      pendingAdvance = start;
-      return;
-    }
-    countAutoplay();
-    start();
-  };
-  let pendingAdvance: (() => void) | null = null;
-  const [droppedFrames, setDroppedFrames] = createSignal<number | null>(null);
-  const [bufferAheadSecs, setBufferAheadSecs] = createSignal<number | null>(null);
-  const [videoSize, setVideoSize] = createSignal("Not measured");
-  // Measured once a second while the statistics are open.
-  const [renderedFps, setRenderedFps] = createSignal<number | null>(null);
-  const [decodedFrames, setDecodedFrames] = createSignal<number | null>(null);
-  const [streamLevel, setStreamLevel] = createSignal<StreamLevelStats | null>(null);
-  const [sourceFile, setSourceFile] = createSignal<SourceFileStats | null>(null);
-  let lastFrameSample: { frames: number; at: number } | null = null;
   let lastFragKbps: number | null = null;
-  const [diagnostics, setDiagnostics] = createSignal<
-    components["schemas"]["PlaybackDiagnostics"] | null
-  >(null);
-  const [diagnosticsError, setDiagnosticsError] = createTimedSignal<string>("", 12000);
 
   // Chromecast & Remote Playback state (M12)
   const [isCasting, setIsCasting] = createSignal(false);
@@ -434,100 +319,16 @@ export function Player(props: PlayerProps) {
     }
   });
 
-  const collectLocalStats = () => {
-    if (!videoRef || disposed || isCasting()) return;
-    const quality = videoRef.getVideoPlaybackQuality?.();
-    setDroppedFrames(quality?.droppedVideoFrames ?? null);
-    const frames = quality?.totalVideoFrames ?? null;
-    setDecodedFrames(frames);
-    const now = performance.now();
-    if (frames !== null && lastFrameSample && now > lastFrameSample.at && !videoRef.paused) {
-      setRenderedFps(((frames - lastFrameSample.frames) * 1000) / (now - lastFrameSample.at));
-    } else if (videoRef.paused) {
-      setRenderedFps(null);
-    }
-    lastFrameSample = frames === null ? null : { frames, at: now };
-    setStreamLevel(hlsLevelStats(hlsInstance, lastFragKbps));
-    setVideoSize(
-      videoRef.videoWidth && videoRef.videoHeight
-        ? `${videoRef.videoWidth}x${videoRef.videoHeight}`
-        : "Not measured",
-    );
-    let end = videoRef.currentTime;
-    for (let index = 0; index < videoRef.buffered.length; index++) {
-      if (
-        videoRef.buffered.start(index) <= videoRef.currentTime &&
-        videoRef.buffered.end(index) >= videoRef.currentTime
-      )
-        end = videoRef.buffered.end(index);
-    }
-    setBufferAheadSecs(Math.max(0, Math.round(end - videoRef.currentTime)));
-  };
-  createEffect(() => {
-    const id = playbackData()?.sessionId;
-    const enabled = showStats();
-    if (enabled && !isCasting()) collectLocalStats();
-    setDiagnostics(null);
-    setDiagnosticsError("");
-    if (!enabled || !id) return;
-    const abort = new AbortController();
-    let closed = false,
-      busy = false;
-    const refresh = async () => {
-      if (busy || closed) return;
-      busy = true;
-      try {
-        const result = await client.GET("/api/v1/playback/{session}/diagnostics", {
-          params: { path: { session: id } },
-          signal: abort.signal,
-        });
-        if (closed) return;
-        if (result.error || !result.data)
-          throw new Error("Server diagnostics unavailable. Retrying while statistics are open.");
-        setDiagnostics(result.data);
-        setDiagnosticsError("");
-      } catch (reason) {
-        if (!closed) {
-          setDiagnostics(null);
-          setDiagnosticsError(
-            reason instanceof Error ? reason.message : "Server diagnostics unavailable.",
-          );
-        }
-      } finally {
-        busy = false;
-      }
-    };
-    void refresh();
-    let ticks = 0;
-    const timer = window.setInterval(() => {
-      collectLocalStats();
-      ticks += 1;
-      if (ticks % 5 === 0) void refresh();
-    }, 1000);
-    onCleanup(() => {
-      closed = true;
-      abort.abort();
-      window.clearInterval(timer);
-      lastFrameSample = null;
-    });
+  const stats = usePlayerStats({
+    video: () => videoRef,
+    hls: () => hlsInstance,
+    fragKbps: () => lastFragKbps,
+    disposed: () => disposed,
+    isCasting,
+    playbackData,
+    open: showStats,
   });
-
-  createEffect(() => {
-    const data = playbackData();
-    if (!showStats() || !data) return;
-    if (sourceFile()?.partId === data.partId) return;
-    let cancelled = false;
-    onCleanup(() => {
-      cancelled = true;
-    });
-    void client
-      .GET("/api/v1/items/{id}", { params: { path: { id: data.itemId } } })
-      .then((res) => {
-        if (cancelled || !res.data) return;
-        setSourceFile(sourceFileStats(res.data.versions, data.partId));
-      })
-      .catch(() => {});
-  });
+  const collectLocalStats = stats.collect;
 
   const formatTime = (secs: number) => {
     if (!Number.isFinite(secs) || secs < 0) return "00:00";
@@ -553,68 +354,6 @@ export function Player(props: PlayerProps) {
   };
 
   // WebAudio setup for Night Mode
-  const initWebAudio = () => {
-    if (!videoRef || audioCtx) return;
-    try {
-      const AudioCtxClass =
-        window.AudioContext ||
-        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtxClass) return;
-      audioCtx = new AudioCtxClass();
-
-      // Center vocal boost peaking filter (~2 kHz, +6 dB)
-      dialogueBoostFilter = audioCtx.createBiquadFilter();
-      dialogueBoostFilter.type = "peaking";
-      dialogueBoostFilter.frequency.value = 2000;
-      dialogueBoostFilter.Q.value = 1.4;
-      dialogueBoostFilter.gain.value = 6;
-
-      // Dynamics compressor to tame sudden explosions and lift whisper dialogue
-      compressorNode = audioCtx.createDynamicsCompressor();
-      compressorNode.threshold.value = -24;
-      compressorNode.knee.value = 30;
-      compressorNode.ratio.value = 12;
-      compressorNode.attack.value = 0.003;
-      compressorNode.release.value = 0.25;
-
-      audioSource = audioCtx.createMediaElementSource(videoRef);
-      connectAudioNodes();
-    } catch {
-      if (!audioSource) {
-        void audioCtx?.close().catch(() => {});
-        audioCtx = null;
-      }
-      // Browser WebAudio policy or already connected
-    }
-  };
-
-  const connectAudioNodes = () => {
-    if (!audioCtx || !audioSource) return;
-    audioSource.disconnect();
-    if (dialogueBoostFilter) dialogueBoostFilter.disconnect();
-    if (compressorNode) compressorNode.disconnect();
-    const output = audioCtx.destination;
-
-    if (nightMode() && dialogueBoostFilter && compressorNode) {
-      audioSource.connect(dialogueBoostFilter);
-      dialogueBoostFilter.connect(compressorNode);
-      compressorNode.connect(output);
-    } else {
-      audioSource.connect(output);
-    }
-  };
-
-  const toggleNightMode = () => {
-    if (isCasting()) return;
-    initWebAudio();
-    if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume();
-    }
-    const next = !nightMode();
-    setNightMode(next);
-    connectAudioNodes();
-  };
-
   const negotiatePlayback = async (body: components["schemas"]["PlaybackRequest"]) => {
     if (body.startMs != null && !Number.isFinite(body.startMs)) {
       throw new Error("Invalid playback start position.");
@@ -1037,41 +776,19 @@ export function Player(props: PlayerProps) {
     setAdaptiveLevels(0);
 
     if (isHls && Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        capLevelToPlayerSize: true,
-        capLevelOnFPSDrop: true,
-        startFragPrefetch: true,
-        progressive: true,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
-        backBufferLength: 30,
-        startPosition: startMs > 0 ? startMs / 1000 : -1,
-        manifestLoadPolicy: hlsLoadPolicy(),
-        playlistLoadPolicy: hlsLoadPolicy(),
-        fragLoadPolicy: hlsLoadPolicy(),
-      });
-      const active = () =>
-        !disposed &&
-        hlsInstance === hls &&
-        playbackData()?.sessionId === data.sessionId &&
-        !isCasting();
-      const recovery = createHlsRecovery({
-        active,
-        stop: () => hls.stopLoad(),
+      lastHlsError = null;
+      const { hls, recovery, start } = createHls({
+        video: vid,
+        url: streamUrl,
+        startMs,
+        isActive: (hls) =>
+          !disposed &&
+          hlsInstance === hls &&
+          playbackData()?.sessionId === data.sessionId &&
+          !isCasting(),
+        hasFailed: () => !!error(),
+        position: () => (vid.readyState > 0 ? vid.currentTime : currentTime() || startMs / 1000),
         notice: setRecoveryNotice,
-        retry: (reloadManifest) => {
-          const position = Math.max(
-            0,
-            vid.readyState > 0 ? vid.currentTime : currentTime() || startMs / 1000,
-          );
-          // PlaylistLoader.startLoad is a no-op: a failed master needs loadSource again.
-          if (reloadManifest) {
-            hls.config.startPosition = position;
-            hls.loadSource(streamUrl);
-          }
-          if (active() && !error()) hls.startLoad(position);
-        },
         fail: (reason) => {
           if (reason === "expired") return expirePlayback();
           const message =
@@ -1084,42 +801,27 @@ export function Player(props: PlayerProps) {
                   : "The stream could not be loaded. Check the connection and retry playback.";
           failLocalPlayback(message);
         },
-      });
-      hlsInstance = hls;
-      hlsRecovery = recovery;
-      // Register before loading: loaders and attach validation may emit errors synchronously.
-      hls.on(Hls.Events.MANIFEST_PARSED, (_event, manifest) => {
-        if (!active() || error()) return;
-        setAdaptiveLevels(manifest?.levels.length ?? 0);
-        setLoading(false);
-        if (localAutoplay && !castConnecting()) vid.play().catch(() => {});
-      });
-      lastHlsError = null;
-      const logHlsError = createHlsErrorThrottle();
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (active()) {
-          const details = hlsErrorDetails(data);
+        onManifest: (levels) => {
+          setAdaptiveLevels(levels);
+          setLoading(false);
+          if (localAutoplay && !castConnecting()) vid.play().catch(() => {});
+        },
+        onError: (details, fatal, kind, log) => {
           lastHlsError = details;
-          if (logHlsError(data)) {
-            browserLogs.record(data.fatal ? "error" : "warn", "hls", String(data.details), {
+          if (log)
+            browserLogs.record(fatal ? "error" : "warn", "hls", kind, {
               itemId: mediaItemId(),
               ...details,
               ...mediaErrorDetails(vid),
             });
-          }
-        }
-        recovery.error(data);
+        },
+        onFragmentKbps: (kbps) => {
+          lastFragKbps = kbps;
+        },
       });
-      hls.on(Hls.Events.FRAG_BUFFERED, () => {
-        if (active()) recovery.progress();
-      });
-      hls.on(Hls.Events.FRAG_LOADED, (_event, loaded) => {
-        const stats = loaded.frag.stats;
-        const ms = stats.loading.end - stats.loading.start;
-        if (ms > 0 && stats.loaded > 0) lastFragKbps = (stats.loaded * 8) / ms;
-      });
-      hls.loadSource(streamUrl);
-      if (!error()) hls.attachMedia(vid);
+      hlsInstance = hls;
+      hlsRecovery = recovery;
+      start();
     } else {
       vid.src = streamUrl;
       if (startMs > 0) {
@@ -1385,9 +1087,7 @@ export function Player(props: PlayerProps) {
         hlsInstance.destroy();
         hlsInstance = null;
       }
-      if (audioCtx) {
-        audioCtx.close().catch(() => {});
-      }
+      nightAudio.close();
     });
   });
 
@@ -1693,117 +1393,25 @@ export function Player(props: PlayerProps) {
   }, 1000);
   onCleanup(() => window.clearInterval(stallTimer));
 
-  // Watching together: the group decides play, pause and position; this player follows.
-  const [watchGroup, setWatchGroup] = createSignal<WatchGroup | null>(null);
-  const [watchNotice, setWatchNotice] = createTimedSignal<string>("", 6000);
-  let together: WatchTogether | null = null;
-  let readyKey = "";
-  let startKey = "";
-  let startTimer: number | undefined;
-  let ownSeekAt = 0;
-  const inGroup = () => together !== null && !isCasting();
-  const groupKey = (g: WatchGroup) => `${g.itemId}:${g.state}:${g.positionMs}:${g.at}`;
-  /** Brings the local player in line with the group. Safe to call at any time. */
-  const followGroup = () => {
-    const g = watchGroup();
-    const vid = videoRef;
-    if (!together || !g || !vid || isCasting() || g.itemId !== mediaItemId()) return;
-    const now = together.clock.serverNow();
-    const target = groupPositionMs(g, now) / 1000;
-    const canSeek = vid.readyState >= 1 && !vid.seeking;
-    const align = (tolerance: number, to = target) => {
-      if (canSeek && Math.abs(vid.currentTime - to) > tolerance) {
-        ownSeekAt = Date.now();
-        vid.currentTime = to;
-      }
-    };
-    if (g.state !== "playing" || g.at > now) {
-      if (vid.playbackRate !== 1) vid.playbackRate = 1;
-      if (!vid.paused) vid.pause();
-    }
-    if (g.state === "waiting") {
-      align(0.3);
-      const key = groupKey(g);
-      if (
-        readyKey !== key &&
-        vid.readyState >= 3 &&
-        !vid.seeking &&
-        Math.abs(vid.currentTime - target) <= 0.5
-      ) {
-        readyKey = key;
-        together.send({ type: "ready", itemId: g.itemId, positionMs: Math.round(target * 1000) });
-      }
-    } else if (g.state === "paused") {
-      align(1);
-    } else if (g.at > now) {
-      align(0.2, g.positionMs / 1000);
-      const key = groupKey(g);
-      if (startKey !== key) {
-        startKey = key;
-        window.clearTimeout(startTimer);
-        startTimer = window.setTimeout(() => {
-          if (watchGroup() && groupKey(watchGroup() as WatchGroup) === key)
-            void vid.play().catch(() => {});
-        }, g.at - now);
-      }
-    } else if (vid.paused) {
-      align(0.3);
-      if (vid.readyState >= 3) void vid.play().catch(() => {});
-    } else if (!vid.seeking) {
-      const action = driftAction(vid.currentTime * 1000, target * 1000, vid.playbackRate);
-      if (action.kind === "seek") align(0, action.toMs / 1000);
-      else if (action.kind === "rate") vid.playbackRate = action.rate;
-    }
-  };
-  if (props.watchGroup) {
-    const ref = props.watchGroup;
-    together = new WatchTogether(ref, {
-      onState: (g) => {
-        const previous = watchGroup();
-        setWatchGroup(g);
-        const notice = groupNotice(g);
-        if (notice && (!previous || previous.reason !== g.reason || previous.by !== g.by))
-          setWatchNotice(notice);
-        if (g.itemId !== mediaItemId()) {
-          // The group moved on: this player is replaced by one for the new title.
-          props.onPlayNext?.({
-            itemId: g.itemId,
-            title: g.itemTitle,
-            initialStartMs: groupPositionMs(g, together?.clock.serverNow() ?? Date.now()),
-            watchGroup: ref,
-          });
-          return;
-        }
-        followGroup();
-      },
-      onLeft: (reason) => {
-        together = null;
-        setWatchGroup(null);
-        setWatchNotice(reason);
-      },
-      onError: (message) => setWatchNotice(message),
-    });
-    const followTimer = window.setInterval(followGroup, 500);
-    onCleanup(() => {
-      window.clearInterval(followTimer);
-      window.clearTimeout(startTimer);
-      // Closing the player leaves the group (handleClose); a new title keeps the membership.
-      together?.close(false);
-    });
-  }
-  const leaveGroup = () => {
-    together?.close(true);
-    together = null;
-    setWatchGroup(null);
-  };
+  const group = useWatchTogether({
+    ref: props.watchGroup,
+    video: () => videoRef,
+    isCasting: () => isCasting(),
+    mediaItemId,
+    onPlayNext: (next) => props.onPlayNext?.(next),
+  });
+  const inGroup = group.inGroup;
+  const watchGroup = group.group;
+  const followGroup = group.follow;
+  const leaveGroup = group.leave;
 
   const togglePlay = () => {
     if (castConnecting()) return;
-    if (inGroup() && together) {
+    if (inGroup()) {
       const g = watchGroup();
       const position = Math.round(currentTime() * 1000);
       const running = g?.state === "playing" || (g?.state === "waiting" && isPlaying());
-      together.send(running ? { type: "pause", positionMs: position } : { type: "play" });
+      group.send(running ? { type: "pause", positionMs: position } : { type: "play" });
       return;
     }
     if (isCasting()) {
@@ -1869,8 +1477,8 @@ export function Player(props: PlayerProps) {
     }
     setCurrentTime(targetTime);
     stallWatch.reset();
-    if (inGroup() && together) {
-      together.send({ type: "seek", positionMs: Math.round(targetTime * 1000) });
+    if (inGroup()) {
+      group.send({ type: "seek", positionMs: Math.round(targetTime * 1000) });
       return;
     }
     if (isCasting()) {
@@ -2252,7 +1860,7 @@ export function Player(props: PlayerProps) {
             You previously stopped watching at{" "}
             <strong>{formatTime((props.initialStartMs ?? 0) / 1000)}</strong>.
           </p>
-          <div style={{ display: "flex", gap: "12px", "justify-content": "center" }}>
+          <Row gap={3} justify="center">
             <Button
               variant="primary"
               size="md"
@@ -2273,7 +1881,7 @@ export function Player(props: PlayerProps) {
             >
               Start over
             </Button>
-          </div>
+          </Row>
         </div>
       </Show>
 
@@ -2468,21 +2076,21 @@ export function Player(props: PlayerProps) {
         }
       />
       <Show when={watchGroup()}>
-        {(group) => (
+        {(current) => (
           <WatchTogetherBar
-            group={group()}
+            group={current()}
             memberId={props.watchGroup?.memberId ?? ""}
-            notice={watchNotice()}
+            notice={group.notice()}
             onLeave={() => {
               leaveGroup();
-              setWatchNotice("You left the group; playback goes on here.");
+              group.setNotice("You left the group; playback goes on here.");
             }}
           />
         )}
       </Show>
-      <Show when={!watchGroup() && watchNotice()}>
+      <Show when={!watchGroup() && group.notice()}>
         <p class="mbl-watch-notice" role="status">
-          {watchNotice()}
+          {group.notice()}
         </p>
       </Show>
       <Show when={controlNotice()}>
@@ -2538,10 +2146,7 @@ export function Player(props: PlayerProps) {
           if (!isCasting() && !error()) {
             localAutoplay = true;
             setIsPlaying(true);
-            if (nightMode()) {
-              initWebAudio();
-              if (audioCtx?.state === "suspended") void audioCtx.resume().catch(() => {});
-            }
+            if (nightMode()) nightAudio.resume();
           }
         }}
         onCanPlay={followGroup}
@@ -2596,9 +2201,9 @@ export function Player(props: PlayerProps) {
           setIsPlaying(false);
           setEnded(true);
           setShowControls(true);
-          if (inGroup() && together) {
+          if (inGroup()) {
             // The group moves everyone to the next title together.
-            together.send({ type: "ended", itemId: mediaItemId() });
+            group.send({ type: "ended", itemId: mediaItemId() });
             return;
           }
           if (props.queueNext?.()) autoAdvance(() => void stepQueue(1));
@@ -2618,8 +2223,8 @@ export function Player(props: PlayerProps) {
             if (!videoRef?.seeking) stallWatch.stalled();
             const g = watchGroup();
             // Our own small catch-up seeks do not hold the whole group.
-            if (together && g?.state === "playing" && Date.now() - ownSeekAt > 2000)
-              together.send({
+            if (group.active() && g?.state === "playing" && !group.recentOwnSeek())
+              group.send({
                 type: "buffering",
                 itemId: g.itemId,
                 positionMs: Math.round((videoRef?.currentTime ?? 0) * 1000),
@@ -2787,30 +2392,7 @@ export function Player(props: PlayerProps) {
 
       {/* Stats for Nerds Overlay (M3.8) */}
       <Show when={tvTracks() && !minimized()}>
-        <div class="mbl-tv-tracks" role="listbox" aria-label="Audio and subtitles">
-          <For each={tvTrackRows()}>
-            {(row, i) => (
-              <>
-                <Show when={i() === 0 || tvTrackRows()[i() - 1].kind !== row.kind}>
-                  <div class="mbl-tv-tracks-heading">
-                    {row.kind === "audio" ? "Audio track" : "Subtitles"}
-                  </div>
-                </Show>
-                <div
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={row.selected}
-                  class="mbl-tv-track"
-                  classList={{ focused: i() === tvTrackIndex(), chosen: row.selected }}
-                >
-                  {row.selected ? "✓ " : ""}
-                  {row.label}
-                </div>
-              </>
-            )}
-          </For>
-          <div class="mbl-tv-tracks-hint">OK chooses · Back closes</div>
-        </div>
+        <TvTracks rows={tvTrackRows()} focused={tvTrackIndex()} />
       </Show>
       <Show when={showXRay()}>
         <PlayerXRay
@@ -2829,241 +2411,29 @@ export function Player(props: PlayerProps) {
       </Show>
       <Show when={askStill()}>
         {(why) => (
-          <div class="mbl-player-still" role="alertdialog" aria-label="Are you still watching?">
-            <p>
-              <strong>Are you still watching?</strong>
-            </p>
-            <p>
-              <small>
-                {why() === "timer"
-                  ? "The sleep timer paused playback."
-                  : "Several titles have started on their own."}
-              </small>
-            </p>
-            <div style={{ display: "flex", gap: "8px", "justify-content": "center" }}>
-              <button
-                type="button"
-                onClick={() => {
-                  resetAutoplay();
-                  setAskStill(null);
-                  const next = pendingAdvance;
-                  pendingAdvance = null;
-                  if (next) next();
-                  else void videoRef?.play().catch(() => {});
-                }}
-              >
-                Keep watching
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAskStill(null);
-                  pendingAdvance = null;
-                  void stopPlayback();
-                }}
-              >
-                Stop
-              </button>
-            </div>
-          </div>
+          <StillWatching reason={why()} onKeepWatching={keepWatching} onStop={stopWatching} />
         )}
       </Show>
       <Show when={showStats()}>
-        <div
-          class="mbl-player-stats"
-          style={{
-            position: "absolute",
-            background: "rgba(10, 12, 16, 0.88)",
-            "backdrop-filter": "blur(8px)",
-            border: "1px solid var(--border)",
-            "border-radius": "var(--radius-md)",
-            padding: "16px 20px",
-            color: "#fff",
-            "font-family": "var(--font-mono)",
-            "font-size": "12px",
-            "z-index": 10005,
-            "overflow-y": "auto",
-            "box-shadow": "var(--shadow-xl)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              "justify-content": "space-between",
-              "margin-bottom": "8px",
-              "border-bottom": "1px solid var(--border)",
-              "padding-bottom": "6px",
-            }}
-          >
-            <span style={{ "font-weight": "bold", color: "var(--accent)" }}>STATS FOR NERDS</span>
-            <button
-              type="button"
-              onClick={() => setShowStats(false)}
-              style={{ background: "none", border: "none", color: "#aaa", cursor: "pointer" }}
-            >
-              ✕
-            </button>
-          </div>
-          <CastDiagnostics />
-          <div style={{ display: "flex", "flex-direction": "column", gap: "4px" }}>
-            <div>
-              Method:{" "}
-              <strong style={{ color: "var(--accent)" }}>
-                {playbackData()?.method || "Unknown"}
-              </strong>
-            </div>
-            <div>
-              Reasons:{" "}
-              <span>{playbackData()?.reasons?.join("; ") || "No server reason reported"}</span>
-            </div>
-            <Show
-              when={!isCasting()}
-              fallback={
-                <p>
-                  Receiver video dimensions, decoded frames and buffer are not reported by this
-                  integration.
-                </p>
-              }
-            >
-              <div>Local resolution: {isAudioOnly() ? "Audio only" : videoSize()}</div>
-              <Show when={!isAudioOnly()}>
-                <div>
-                  Frame rate shown:{" "}
-                  {renderedFps() === null ? "Measuring…" : `${renderedFps()?.toFixed(1)} fps`}
-                  {decodedFrames() !== null ? ` · ${decodedFrames()} frames decoded` : ""}
-                </div>
-              </Show>
-              <Show when={streamLevel()}>
-                {(level) => (
-                  <>
-                    <div>
-                      Stream:{" "}
-                      {[level().resolution, level().bitrate, level().frameRate, level().codecs]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                    <Show when={level().bandwidth || level().download}>
-                      <div>
-                        Network:{" "}
-                        {[
-                          level().bandwidth && `estimate ${level().bandwidth}`,
-                          level().download && `last segment ${level().download}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </div>
-                    </Show>
-                  </>
-                )}
-              </Show>
-              <Show when={adaptiveLevels() > 1}>
-                <div>Adaptive streaming: {adaptiveLevels()} quality levels</div>
-              </Show>
-              <div>
-                Local buffer:{" "}
-                {bufferAheadSecs() === null ? "Not measured" : `${bufferAheadSecs()}s`}
-              </div>
-              <div>
-                Local dropped frames: {droppedFrames() ?? "Not reported"}
-                {droppedFrames() !== null && decodedFrames()
-                  ? ` (${(((droppedFrames() ?? 0) / (decodedFrames() || 1)) * 100).toFixed(1)} %)`
-                  : ""}
-              </div>
-              <div>
-                Night Mode EQ:{" "}
-                {nightMode() && audioCtx
-                  ? "Active"
-                  : nightMode()
-                    ? "Requested; processing unavailable"
-                    : "Off"}
-              </div>
-              <div>Local speed: {playbackRate()}x</div>
-            </Show>
-            <Show when={sourceFile()}>
-              {(file) => (
-                <>
-                  <div>Source video: {file().video || "None"}</div>
-                  <div>Source audio: {file().audio || "None"}</div>
-                  <div>Source file: {file().file}</div>
-                </>
-              )}
-            </Show>
-            <div>Selected audio stream: {selectedAudioIndex() ?? "None"}</div>
-            <div>Server audio sync: {playbackData()?.audioOffsetMs ?? 0} ms</div>
-            <div>
-              Requested quality limit: {quality() ? `${quality() / 1000000} Mbps` : "Automatic"}
-            </div>
-            <Show when={isCasting() && castProfile()}>
-              <div>
-                Receiver limit: {castProfile()?.maxHeight}p ({castProfile()?.source}); bitrate
-                limit: {quality() ? `${quality() / 1000000} Mbps` : "Automatic"}. Network and server
-                limits are reported separately below.
-              </div>
-            </Show>
-            <Show when={diagnosticsError()}>
-              <p role="alert">{diagnosticsError()}</p>
-            </Show>
-            <Show when={diagnostics()}>
-              {(server) => (
-                <>
-                  <div>
-                    Session request network:{" "}
-                    {server().network === "tailnetDirect"
-                      ? "Tailscale (route not measured)"
-                      : server().network}
-                  </div>
-                  <div>Server profile: {server().profileName}</div>
-                  <Show
-                    when={server().isHls}
-                    fallback={<div>Original quality; server transcoding not used</div>}
-                  >
-                    <Show
-                      when={server().transcode}
-                      fallback={<div>Transcode runtime: unavailable</div>}
-                    >
-                      {(runtime) => (
-                        <>
-                          <div>
-                            {runtime().processRunning ? "Active backend" : "Last backend"}:{" "}
-                            {runtime().backend}
-                          </div>
-                          <Show when={runtime().videoOutput}>
-                            <div>Server sends video: {runtime().videoOutput}</div>
-                          </Show>
-                          <Show when={runtime().audioOutput}>
-                            <div>Server sends audio: {runtime().audioOutput}</div>
-                          </Show>
-                          <div>
-                            FFmpeg:{" "}
-                            {runtime().processRunning
-                              ? runtime().throttled
-                                ? "Paused ahead of playback"
-                                : "Running"
-                              : runtime().lastExitFailed
-                                ? "Exited with an error"
-                                : "Not running; buffered segments may remain"}
-                          </div>
-                          <div>
-                            {runtime().renditionCount > 1
-                              ? `Adaptive streaming: ${runtime().renditionCount} quality levels; player selects quality`
-                              : "One quality level; automatic switching unavailable"}
-                          </div>
-                          <Show when={isCasting() && runtime().renditionCount === 1}>
-                            <p>
-                              If playback keeps buffering, select a lower quality limit in the
-                              player.
-                            </p>
-                          </Show>
-                          <div>Transcode restarts: {runtime().restarts}</div>
-                        </>
-                      )}
-                    </Show>
-                  </Show>
-                </>
-              )}
-            </Show>
-          </div>
-        </div>
+        <PlayerStatsPanel
+          stats={stats}
+          playbackData={playbackData}
+          isCasting={isCasting}
+          isAudioOnly={isAudioOnly}
+          adaptiveLevels={adaptiveLevels}
+          nightEq={() =>
+            nightMode() && nightAudio.ready()
+              ? "Active"
+              : nightMode()
+                ? "Requested; processing unavailable"
+                : "Off"
+          }
+          playbackRate={playbackRate}
+          selectedAudioIndex={selectedAudioIndex}
+          quality={quality}
+          castProfile={castProfile}
+          onClose={() => setShowStats(false)}
+        />
       </Show>
 
       <Show
@@ -3073,78 +2443,21 @@ export function Player(props: PlayerProps) {
           (ended() || (duration() > 0 && duration() - currentTime() <= 30))
         }
       >
-        <aside
-          aria-label="Up next"
-          style={{
-            position: "absolute",
-            right: "24px",
-            bottom: "160px",
-            padding: "16px",
-            background: "#17191f",
-            color: "white",
-            "z-index": 10006,
-            "max-width": "min(360px, 90vw)",
-          }}
-        >
-          <Show when={nextError()}>
-            <p role="alert">{nextError()}</p>
-            <Button onClick={() => loadNext(mediaItemId())}>Retry next episode</Button>
-          </Show>
-          <Show when={nextEpisode()}>
-            {(episode) => (
-              <>
-                <h2>Up next</h2>
-                <Show
-                  when={
-                    episode().posterId
-                      ? `/api/v1/images/${episode().posterId}?w=480`
-                      : frameUrl({ ...episode(), kind: episode().kind ?? "episode" }, false)
-                  }
-                >
-                  {(src) => (
-                    <img
-                      src={src()}
-                      alt=""
-                      style={{
-                        width: "100%",
-                        "aspect-ratio": "16 / 9",
-                        "object-fit": "cover",
-                        "border-radius": "var(--radius-sm)",
-                        background: "#000",
-                      }}
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  )}
-                </Show>
-                <p>{episode().title}</p>
-                <Button
-                  disabled={
-                    startingNext() ||
-                    castConnecting() ||
-                    changingQuality() ||
-                    (isCasting() && !receiverAutoplaySupported())
-                  }
-                  onClick={playNextEpisode}
-                >
-                  Play next episode
-                </Button>
-                <label style={{ display: "block" }}>
-                  <input
-                    type="checkbox"
-                    disabled={isCasting() && !receiverAutoplaySupported()}
-                    checked={autoplayNext()}
-                    onChange={(event) => {
-                      setAutoplayNext(event.currentTarget.checked);
-                    }}
-                  />
-                  Automatically play next episode
-                </label>
-              </>
-            )}
-          </Show>
-        </aside>
+        <UpNext
+          episode={nextEpisode()}
+          error={nextError()}
+          onRetry={() => loadNext(mediaItemId())}
+          onPlay={playNextEpisode}
+          playDisabled={
+            startingNext() ||
+            castConnecting() ||
+            changingQuality() ||
+            (isCasting() && !receiverAutoplaySupported())
+          }
+          autoplay={autoplayNext()}
+          autoplayDisabled={isCasting() && !receiverAutoplaySupported()}
+          onAutoplay={setAutoplayNext}
+        />
       </Show>
 
       {/* Player Header Overlay */}

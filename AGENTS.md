@@ -3,7 +3,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 
 ---
 ## 1. Current status (quick overview)
-- Latest release: `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
+- Latest release: `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
 - Open work: [docs/backlog.md](docs/backlog.md) is the one list (sections 1–7, then *Planned for 3.0*). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
@@ -111,6 +111,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - A new route needs a unique `operation_id`: the generated TypeScript types merge equal names (OIDC's `start` broke the player's types).
 - Test files with helper functions need `#![allow(clippy::unwrap_used)]`; clippy only allows `unwrap` inside `#[test]` functions.
 
+**Code structure**
+- Routes (`mbl-api`) and MCP tools (`mbl-mcp`) call `Services` only, never `mbl_db` repositories or SQL: access rules (libraries, age limits, admin) live in the service, so a new route cannot forget them. Taking `mbl_db` types as DTOs is fine. What is left: settings-only admin routes (`routes/tls.rs`, `routes/system.rs`) and the job queue reads in MCP.
+- `mbl-service` is grouped in folders (`accounts`, `catalog`, `streaming`, `integrations`, `ai`, `tv`, `addons`, `server`); `lib.rs` re-exports every module at its flat path (`mbl_service::trakt`), so new code may use either.
+- MCP tools: one function per tool; `execute` only dispatches. Read required arguments with `tools::required_str`/`required_i64`.
+
 **Hailo NPU**
 - HailoRT 5.x has no multi-process service; every process is a client of `hailort_server` on the board and each connection takes DMA channels. MBL releases sessions when idle so Frigate keeps working; never hold them.
 - A locked-up board (`HAILO_TIMEOUT` even for `fw-control identify`) needs a reboot; the hardware tests fail until then.
@@ -121,6 +126,19 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-15 — Release v2.6.1
+- `release: v2.6.1` on `claude/audit-refactor` at the user's request (no new feature, so a patch release): the code-quality audit (all findings worked through; see the report's Done section), the Subsonic sign-in fix and the book-file fixes. After CI is green and the PR is merged, the tag `v2.6.1` is pushed on the merge commit; then check the release workflow (16 packages + SHA256SUMS) and the APT repository on Pages. The nightly fuzz workflow first runs after the merge.
+
+### 2026-12-14 — Audit steps 4–7 (branch `claude/audit-refactor`, released in 2.6.1)
+- The user asked to follow the audit's suggested order through step 7, one commit per part, and no release until the audit is done. Details and what is left: the *Done* section of `docs/audits/2026-12-14-code-quality.md`.
+- `playback.rs`: `HlsRequest` and pure HLS-plan helpers (`hls_plan_tests`). MCP: one function per tool. `Player.tsx`: statistics, Up next, still-watching, sleep guard, TV tracks in `components/player/`. `mbl-service` in folders with re-exports at the old paths. `JellyfinService` and other reads moved behind services (rule under *Code structure*). Web `Stack`/`Row`/`Field` in `components/ui/Layout.tsx`.
+- `just web-check` needs `pnpm`, which is not installed here; run the four package scripts with `npx` from `web/` instead.
+- Blocking file I/O (finding 6), the user's next choice: `session.rs` and six `mbl-service` paths moved to `spawn_blocking`/`tokio::fs`; `crates/mbl-transcode/clippy.toml` forbids `std::fs` there (it repeats the root file's settings, since clippy reads only the nearest file).
+- Finding 3 next: `LiveTv.tsx` is a shell plus `pages/livetv/` (one file per tab); `Player.tsx` lost watch-together, night audio and the hls.js setup to `components/player/`. Session, `onMount` and Cast stay in `Player.tsx` until that code next changes (needs a Cast test on the TV).
+- Long functions (2), the user's next choice: `scan_folders` in step functions (`sort_found`, `pair_moves` pure and tested), `PlaybackService::start` 246 → 173 lines, `subsonic_handler` one function per action. That split found a Subsonic sign-in hole (any 32-character token signed in as any user, all libraries for everyone); fixed with `AuthService::subsonic_actor` (Argon2, the account's actor, no 2FA accounts, admins only at home, 10-minute memory of an accepted password against the stored hash), CHANGELOG Security entry. Subsonic is browsing only: no `stream`, and XML answers have no content.
+- Finding 12 and the smaller notes: `mbl-books/tests/odd_files.rs` (found and fixed a panic on `%aé` hrefs, a quadratic PDF page-tree search, odd PDF hex strings); `fuzz/` is its own workspace again (it had not built), new `fuzz_books`, nightly `.github/workflows/fuzz.yml` (not run yet); checked casts on outside values in `livetv.rs`/`dash.rs`; `repo::field_locks` removed (table kept). Not done on purpose: a `mbl-plugin-api` crate (plugins use the JSON schema, not a crate).
+- Finding 10: `node web/scripts/i18n-extract.mjs --orphans` / `--remove-orphans` (case-insensitive, "…" = "...", like the lookup); 58 orphaned translations removed. The audit is done; next the release (2.6.1).
 
 ### 2026-12-14 — `mbl-db` repositories by subject instead of milestone
 - From the code-quality audit (finding 1). `repo/m5`–`m10` are gone; their 207 items moved unchanged into 25 modules named after what they store: `access`, `invites`, `oauth`, `remote_policy` (was m6); `collections`, `playlists`, `field_locks`, `tracks`, `photos`, `webhooks`, `media_requests`, `matchmaker`, `subsonic` (m7); `markers`, `trickplay`, `optimization`, `quick_connect`, `scene_embeddings` (m5); `workers`, `nodes` (m8); `livetv`, `recordings`, `virtual_channels`, `plugin_configs` (m9); `history_import` (m10). Each has a one-line `//!` saying which tables it owns.

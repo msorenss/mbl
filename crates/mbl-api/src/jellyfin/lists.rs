@@ -7,8 +7,6 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::{CollectionId, Error, ItemId, MediaKind, PlaylistId};
 use mbl_db::repo::collections::CollectionRow;
-use mbl_db::repo::items::ItemFilter;
-use mbl_db::repo::jellyfin as repo;
 use mbl_db::repo::playlists::PlaylistRow;
 use mbl_service::collections::{CreateCollectionRequest, CreatePlaylistRequest};
 use serde_json::{Value, json};
@@ -153,9 +151,8 @@ fn playlist_dto(server_id: &str, p: &PlaylistRow, media_type: &str, count: usize
 
 /// The playlist's media type from its first title: `Audio` for music, else `Video`.
 async fn playlist_media_type(state: &AppState, auth: &JfUser, ids: &[ItemId]) -> &'static str {
-    let filter = ItemFilter::for_user(&auth.actor);
     match ids.first() {
-        Some(first) => match repo::by_ids(&state.db, &filter, &[*first]).await {
+        Some(first) => match state.services.jellyfin.by_ids(&auth.actor, &[*first]).await {
             Ok(rows) if rows.first().is_some_and(|r| r.kind == MediaKind::Track) => "Audio",
             _ => "Video",
         },
@@ -256,8 +253,7 @@ async fn titles(
     ids: &[ItemId],
     playlist: Option<i64>,
 ) -> Result<Vec<Value>, ApiError> {
-    let filter = ItemFilter::for_user(&auth.actor);
-    let rows = repo::by_ids(&state.db, &filter, ids).await?;
+    let rows = state.services.jellyfin.by_ids(&auth.actor, ids).await?;
     Ok(rows
         .iter()
         .map(|r| {

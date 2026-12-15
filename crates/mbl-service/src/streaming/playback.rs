@@ -546,17 +546,10 @@ impl PlaybackService {
         };
 
         let start_ms = match req.start_ms {
-            Some(ms) => {
-                if ms < 2_000 {
-                    0
-                } else {
-                    ms
-                }
-            }
+            Some(ms) => start_position(ms),
             None => {
                 let ws = watch::get(&self.db, actor.user_id, part.item_id).await?;
-                let offset = u64::try_from(ws.view_offset_ms.max(0)).unwrap_or(0);
-                if offset < 2_000 { 0 } else { offset }
+                start_position(u64::try_from(ws.view_offset_ms.max(0)).unwrap_or(0))
             }
         };
 
@@ -570,12 +563,7 @@ impl PlaybackService {
         let (session_id, url, is_hls) = match decision.method {
             PlayMethod::DirectPlay => {
                 if req.wait_for_ready && !crate::stream::is_node_path(&part.path) {
-                    let mut file = tokio::fs::File::open(&verified_path).await.map_err(|_| {
-                        Error::Unavailable("media source could not be opened".into())
-                    })?;
-                    if file.read(&mut [0u8; 1]).await.map_err(Error::internal)? == 0 {
-                        return Err(Error::Unavailable("media source is empty".into()));
-                    }
+                    check_readable(&verified_path).await?;
                 }
                 let sid = generate_session_id()?;
                 let url = format!("/api/v1/stream/direct/{}?token={stream_token}", part.id.0);
@@ -583,25 +571,22 @@ impl PlaybackService {
             }
             PlayMethod::DirectStream | PlayMethod::Transcode => {
                 let sid = self
-                    .start_hls_session(
-                        actor.user_id,
-                        part.id,
-                        &verified_path,
-                        &media_info,
-                        &decision,
-                        &ctx,
-                        &profile,
+                    .start_hls_session(HlsRequest {
+                        user_id: actor.user_id,
+                        part_id: part.id,
+                        verified_path: &verified_path,
+                        media_info: &media_info,
+                        decision: &decision,
+                        ctx: &ctx,
+                        profile: &profile,
                         generated_playlist,
-                        req.wait_for_ready
-                            && (profile.is_cast()
-                                || (matches!(&req.profile, Some(PlaybackProfileInput::Overlay(p)) if p.browser_codecs.is_some())
-                                    && matches!(profile.name.as_str(), "chrome" | "edge" | "firefox" | "safari" | "generic-hls"))),
+                        allow_adaptive: allow_adaptive(&req, &profile),
                         start_ms,
                         duration_ms,
                         audio_offset_ms,
-                        &lib.paths,
-                        req.wait_for_ready,
-                    )
+                        library_roots: &lib.paths,
+                        wait_for_ready: req.wait_for_ready,
+                    })
                     .await?;
                 let url = format!("/api/v1/stream/hls/{sid}/master.m3u8");
                 (sid, url, true)
@@ -609,48 +594,17 @@ impl PlaybackService {
         };
 
         if self.closing.load(Ordering::Acquire) {
-            if is_hls && let Some(manager) = self.stream.hls_manager() {
-                manager.stop_session(&session_id).await;
-            }
-            return Err(Error::Unavailable("playback server is shutting down".into()));
+            return Err(self.abandon_start(&session_id, is_hls).await);
         }
 
         let mut reasons: Vec<String> = decision.reasons.iter().map(Reason::message).collect();
         if audio_offset_ms != 0 {
             reasons.push(format!("Audio synchronization: {} ms (audio encoded)", audio_offset_ms));
         }
-        let audio_stream_index = req.audio_stream_index.or_else(|| {
-            media_info
-                .streams_of(StreamKind::Audio)
-                .find(|s| s.default)
-                .or_else(|| media_info.streams_of(StreamKind::Audio).next())
-                .map(|s| s.index)
-        });
+        let audio_stream_index =
+            req.audio_stream_index.or_else(|| default_audio_index(&media_info));
         let burned_subtitle_stream_index =
             if decision.subtitle == SubtitleDelivery::BurnIn { ctx.subtitle_index } else { None };
-        let audio_tracks = media_info
-            .streams_of(StreamKind::Audio)
-            .map(|s| PlaybackAudioTrack {
-                index: s.index,
-                codec: s.codec.clone(),
-                language: s.language.clone(),
-                title: s.title.clone(),
-                channels: s.channels,
-                is_default: s.default,
-            })
-            .collect();
-        let subtitle_options = media_info
-            .streams_of(StreamKind::Subtitle)
-            .map(|s| PlaybackSubtitleOption {
-                index: s.index,
-                codec: s.codec.clone(),
-                language: s.language.clone(),
-                title: s.title.clone(),
-                is_default: s.default,
-                is_forced: s.forced,
-                requires_transcode: subtitle_requires_transcode(&s.codec, &profile),
-            })
-            .collect();
         let now = now_ms();
         let active = ActivePlaybackSession {
             record_history: !req.wait_for_ready,
@@ -683,24 +637,8 @@ impl PlaybackService {
             played_ms: 0,
         };
 
-        let accepted = if let Ok(mut map) = self.sessions.write() {
-            if self.closing.load(Ordering::Acquire) {
-                false
-            } else {
-                if ctx.network == Network::Wan {
-                    self.bandwidth.register_session(&session_id);
-                }
-                map.insert(session_id.clone(), active);
-                true
-            }
-        } else {
-            false
-        };
-        if !accepted {
-            if is_hls && let Some(manager) = self.stream.hls_manager() {
-                manager.stop_session(&session_id).await;
-            }
-            return Err(Error::Unavailable("playback server is shutting down".into()));
+        if !self.register_session(active) {
+            return Err(self.abandon_start(&session_id, is_hls).await);
         }
         let receiver_url = |path: String| -> String {
             if profile.is_cast()
@@ -710,17 +648,6 @@ impl PlaybackService {
             } else {
                 path
             }
-        };
-        let content_type = if is_hls {
-            "application/vnd.apple.mpegurl"
-        } else if media_info.primary_video().is_some() {
-            "video/mp4"
-        } else if media_info.container.split(',').any(|n| n == "mp3") {
-            "audio/mpeg"
-        } else if media_info.container == "aac" {
-            "audio/aac"
-        } else {
-            "audio/mp4"
         };
         let subtitles = subtitles
             .into_iter()
@@ -732,14 +659,14 @@ impl PlaybackService {
         Ok(PlaybackResponse {
             hls_generated_timeline: (is_hls && generated_playlist).then_some(true),
             has_video: media_info.primary_video().is_some(),
-            audio_tracks,
+            audio_tracks: audio_tracks(&media_info),
             audio_stream_index,
-            subtitle_options,
+            subtitle_options: subtitle_options(&media_info, &profile),
             burned_subtitle_stream_index,
             audio_offset_ms,
             item_id: part.item_id,
             part_id: part.id,
-            content_type: content_type.into(),
+            content_type: content_type(is_hls, &media_info).into(),
             session_id,
             method: decision.method,
             reasons,
@@ -753,6 +680,29 @@ impl PlaybackService {
                 _ => media_info.bitrate,
             },
         })
+    }
+
+    /// Records a started session, unless the server began shutting down meanwhile. Internet
+    /// sessions get their share of the upload bandwidth.
+    fn register_session(&self, active: ActivePlaybackSession) -> bool {
+        let Ok(mut map) = self.sessions.write() else { return false };
+        if self.closing.load(Ordering::Acquire) {
+            return false;
+        }
+        if active.network == Network::Wan {
+            self.bandwidth.register_session(&active.session_id);
+        }
+        map.insert(active.session_id.clone(), active);
+        true
+    }
+
+    /// Undoes a start that cannot be kept because the server is shutting down: stops its HLS
+    /// session and returns the error for the caller.
+    async fn abandon_start(&self, session_id: &str, is_hls: bool) -> Error {
+        if is_hls && let Some(manager) = self.stream.hls_manager() {
+            manager.stop_session(session_id).await;
+        }
+        Error::Unavailable("playback server is shutting down".into())
     }
 
     /// Report playback progress (`POST /api/v1/playback/{session}/progress`).
@@ -1251,46 +1201,36 @@ impl PlaybackService {
         out
     }
 
-    #[allow(clippy::too_many_arguments)]
-    async fn start_hls_session(
-        &self,
-        user_id: UserId,
-        part_id: PartId,
-        verified_path: &std::path::Path,
-        media_info: &MediaInfo,
-        decision: &Decision,
-        ctx: &DecisionContext,
-        profile: &DeviceProfile,
-        generated_playlist: bool,
-        allow_adaptive: bool,
-        start_ms: u64,
-        duration_ms: u64,
-        audio_offset_ms: i64,
-        library_roots: &[String],
-        wait_for_ready: bool,
-    ) -> Result<String> {
+    async fn start_hls_session(&self, req: HlsRequest<'_>) -> Result<String> {
         let Some(hls_mgr) = self.stream.hls_manager() else {
             return Err(Error::Unavailable("HLS session manager is unavailable".into()));
         };
+        let HlsRequest {
+            user_id,
+            part_id,
+            verified_path,
+            media_info,
+            ctx,
+            profile,
+            allow_adaptive,
+            start_ms,
+            duration_ms,
+            audio_offset_ms,
+            library_roots,
+            wait_for_ready,
+            ..
+        } = req;
 
         // Remux preserves source keyframes, so a guessed segment grid cannot be
         // used. Video encodes retain the existing independent seek path; indexing
         // their entire prefix would require encoding minutes before resume.
-        let generated_playlist = generated_playlist && matches!(decision.video, StreamAction::Copy);
+        let generated_playlist =
+            req.generated_playlist && matches!(req.decision.video, StreamAction::Copy);
         let video_stream = media_info.primary_video();
-        let audio_stream = ctx
-            .audio_index
-            .and_then(|idx| {
-                media_info.streams.iter().find(|s| s.kind == StreamKind::Audio && s.index == idx)
-            })
-            .or_else(|| {
-                media_info
-                    .streams_of(StreamKind::Audio)
-                    .find(|s| s.default)
-                    .or_else(|| media_info.streams_of(StreamKind::Audio).next())
-            });
+        let audio_stream = selected_audio_stream(media_info, ctx.audio_index);
+        let named_cast = !mbl_playback::cast_profiles::modes(&profile.name).is_empty();
 
-        if !mbl_playback::cast_profiles::modes(&profile.name).is_empty()
+        if named_cast
             && video_stream
                 .is_some_and(|v| v.width.is_none_or(|w| w == 0) || v.height.is_none_or(|h| h == 0))
         {
@@ -1304,130 +1244,18 @@ impl PlaybackService {
             .and_then(|h| h.backend.parse::<Backend>().ok())
             .unwrap_or(Backend::Software);
         let can_tonemap = ctx.hw.as_ref().is_some_and(|h| h.can_tonemap);
-        let needs_tonemap = decision.reasons.contains(&Reason::HdrUnsupported) && can_tonemap;
+        let needs_tonemap = req.decision.reasons.contains(&Reason::HdrUnsupported) && can_tonemap;
         // Without a GPU encoder (a Raspberry Pi) a full-width encode cannot produce its first
         // segment in time, for example when a WAN viewer needs a lower bitrate: at most 1280 px.
         let decision =
-            &slow_encoder_width(decision, selected_backend, video_stream.and_then(|v| v.width));
+            &slow_encoder_width(req.decision, selected_backend, video_stream.and_then(|v| v.width));
 
-        let video_op = match &decision.video {
-            StreamAction::Copy
-                if video_stream.is_some_and(|v| v.codec.eq_ignore_ascii_case("hevc")) =>
-            {
-                VideoOp::CopyHevc
-            }
-            StreamAction::Copy => VideoOp::Copy,
-            StreamAction::Transcode { codec, bitrate, width } => VideoOp::Encode {
-                bounds: if !mbl_playback::cast_profiles::modes(&profile.name).is_empty() {
-                    profile
-                        .codec_limit(codec)
-                        .and_then(|l| {
-                            Some((width.unwrap_or(l.max_width?).min(l.max_width?), l.max_height?))
-                        })
-                        .map(|(w, h)| cast_encode_bounds(selected_backend, w, h))
-                } else {
-                    None
-                },
-                max_frame_rate: video_stream.and_then(|v| {
-                    let w = width.or(v.width)?;
-                    let source_w = v.width?.max(1);
-                    let h =
-                        (u64::from(v.height?) * u64::from(w)).div_ceil(u64::from(source_w)) as u32;
-                    profile.cast_frame_rate(w, h).filter(|max| {
-                        v.square_pixels_unrotated.is_none()
-                            || v.interlaced
-                            || v.frame_rate.is_none_or(|fps| {
-                                !fps.is_finite() || fps <= 0.0 || fps > *max as f32
-                            })
-                    })
-                }),
-                codec: codec.parse::<VideoCodec>().unwrap_or(VideoCodec::H264),
-                width: *width,
-                max_bitrate: *bitrate,
-                deinterlace: video_stream.is_some_and(|v| v.interlaced),
-                tonemap: needs_tonemap,
-            },
-            StreamAction::Drop => VideoOp::None,
-        };
+        let video_op =
+            video_op_for(decision, video_stream, profile, selected_backend, needs_tonemap);
+        let audio_op = audio_op_for(decision, audio_stream, profile, audio_offset_ms);
+        let subtitle_op = subtitle_op_for(decision, ctx.subtitle_index, media_info, library_roots)?;
 
-        let audio_index = audio_stream.map_or(1, |a| a.index);
-        let mut audio_op = match &decision.audio {
-            StreamAction::Copy
-                if audio_stream.is_some_and(|a| a.codec.eq_ignore_ascii_case("aac")) =>
-            {
-                AudioOp::CopyAac { index: audio_index }
-            }
-            StreamAction::Copy => AudioOp::Copy { index: audio_index },
-            StreamAction::Transcode { codec, bitrate, .. } => AudioOp::Encode {
-                index: audio_index,
-                codec: codec.parse::<AudioCodec>().unwrap_or(AudioCodec::Aac),
-                channels: audio_stream
-                    .and_then(|a| a.channels)
-                    .unwrap_or(2)
-                    .min(profile.max_audio_channels)
-                    .clamp(1, 6),
-                bitrate: *bitrate,
-            },
-            StreamAction::Drop => AudioOp::None,
-        };
-
-        if audio_offset_ms != 0
-            && let AudioOp::Encode { index, codec, channels, bitrate } = audio_op
-        {
-            audio_op = AudioOp::EncodeShifted {
-                index,
-                codec,
-                channels,
-                bitrate,
-                offset_ms: audio_offset_ms,
-            };
-        }
-
-        let subtitle_op = match (&decision.subtitle, ctx.subtitle_index) {
-            (SubtitleDelivery::BurnIn, Some(sub_idx)) => {
-                let is_img = media_info
-                    .streams
-                    .iter()
-                    .find(|s| s.index == sub_idx)
-                    .is_some_and(|s| is_image_subtitle(&s.codec));
-                if is_img {
-                    SubtitleOp::BurnImage { index: sub_idx }
-                } else {
-                    let selected = media_info
-                        .streams_of(StreamKind::Subtitle)
-                        .find(|s| s.index == sub_idx)
-                        .ok_or(Error::NotFound)?;
-                    if let Some(path) = &selected.external_path {
-                        let path = verify_under_library_roots(path, library_roots)?;
-                        SubtitleOp::BurnTextFile {
-                            path: Utf8PathBuf::from_path_buf(path).map_err(|_| {
-                                Error::Validation("subtitle path is not UTF-8".into())
-                            })?,
-                        }
-                    } else {
-                        // The subtitles filter counts subtitle streams, unlike FFmpeg's absolute -map indices.
-                        let ordinal = media_info
-                            .streams_of(StreamKind::Subtitle)
-                            .filter(|s| s.external_path.is_none())
-                            .position(|s| s.index == sub_idx)
-                            .ok_or(Error::NotFound)?;
-                        SubtitleOp::BurnText {
-                            index: u32::try_from(ordinal).map_err(Error::internal)?,
-                        }
-                    }
-                }
-            }
-            _ => SubtitleOp::None,
-        };
-
-        let max_bitrate = match &decision.video {
-            StreamAction::Transcode { bitrate, .. } => *bitrate,
-            StreamAction::Drop => match &decision.audio {
-                StreamAction::Transcode { bitrate, .. } => *bitrate,
-                _ => media_info.bitrate.unwrap_or(192_000),
-            },
-            _ => media_info.bitrate.unwrap_or(6_000_000),
-        };
+        let max_bitrate = top_bitrate(decision, media_info);
         let width = match &decision.video {
             StreamAction::Transcode { width: Some(w), .. } => Some(*w),
             _ => video_stream.and_then(|v| v.width),
@@ -1436,7 +1264,6 @@ impl PlaybackService {
         let mut renditions = vec![Rendition { name: "0".to_owned(), width, max_bitrate }];
         // Start with two bounded H.264 encodes. Keep the original path for
         // remux, burn-in, costly filters and larger software encodes.
-        let named_cast = !mbl_playback::cast_profiles::modes(&profile.name).is_empty();
         let cast_capacity = if allow_adaptive && named_cast {
             if let (Some(hw), Some(source)) = (&self.hw, video_stream) {
                 let fps = source.frame_rate.map(f64::from).unwrap_or(0.0);
@@ -1449,59 +1276,30 @@ impl PlaybackService {
         };
         if allow_adaptive
             && cast_capacity
-            && (selected_backend.is_gpu()
-                || (selected_backend == Backend::Software
-                    && cfg!(target_arch = "x86_64")
-                    && std::thread::available_parallelism().is_ok_and(|cores| cores.get() >= 4)))
-            && matches!(
-                video_op,
-                VideoOp::Encode { codec: VideoCodec::H264, deinterlace: false, tonemap: false, .. }
-            )
-            && matches!(subtitle_op, SubtitleOp::None)
-            && max_bitrate >= 1_000_000
-            && let Some(source) = video_stream
-            && source.hdr.is_none()
-            && source.frame_rate.is_none_or(|fps| fps <= 60.0)
-            && let (Some(source_width), Some(source_height), Some(top_width)) =
-                (source.width, source.height, width)
-            && let Some((low_width, low_bitrate)) =
-                lower_rendition(top_width, max_bitrate, selected_backend.is_gpu())
-            && source_width >= top_width
-            && u64::from(source_height) * u64::from(top_width)
-                <= u64::from(if top_width > 1280 { 1080u32 } else { 720 }) * u64::from(source_width)
+            && let Some(lower) = ladder_rendition(LadderInput {
+                backend: selected_backend,
+                software_ladder: software_ladder_allowed(),
+                video_op: &video_op,
+                subtitle_op: &subtitle_op,
+                max_bitrate,
+                source: video_stream,
+                top_width: width,
+            })
         {
-            renditions.push(Rendition {
-                name: "1".to_owned(),
-                width: Some(low_width),
-                max_bitrate: low_bitrate,
-            });
+            renditions.push(lower);
         }
         let adaptive = renditions.len() > 1;
         let cast_adaptive = adaptive && profile.is_cast();
 
         let is_video_copy = matches!(decision.video, StreamAction::Copy);
-        let target_duration =
-            if is_video_copy { 10.max(DEFAULT_SEGMENT_SECS) } else { DEFAULT_SEGMENT_SECS };
-        let fast_start_segments =
-            !generated_playlist && !is_video_copy && !adaptive && !profile.is_cast();
-
-        // Cast can probe the head of the VOD playlist before seeking to its resume point.
-        // Other remux clients can prepare the requested fragment directly.
-        let starts_at_head =
-            generated_playlist || (is_video_copy && profile.is_cast()) || cast_adaptive;
-        let seek_ms = if is_video_copy || cast_adaptive {
-            start_ms.min(duration_ms.saturating_sub(1))
-        } else {
-            start_ms
-        };
-        let resume_segment =
-            segment_index_for_ms(seek_ms, DEFAULT_SEGMENT_SECS, fast_start_segments);
-        let initial_seg = if starts_at_head { 0 } else { resume_segment };
-        let initial_start_ms = mbl_stream::hls::segment_start_ms_full(
-            initial_seg,
-            DEFAULT_SEGMENT_SECS,
-            fast_start_segments,
-        );
+        let plan = segment_plan(SegmentInput {
+            generated_playlist,
+            is_video_copy,
+            adaptive,
+            cast: profile.is_cast(),
+            start_ms,
+            duration_ms,
+        });
         let input_utf8 = Utf8PathBuf::from_path_buf(self.stream.media_input(verified_path).await?)
             .map_err(|_| Error::Validation("media path is not valid UTF-8".into()))?;
 
@@ -1509,74 +1307,43 @@ impl PlaybackService {
             pipeline_backend(selected_backend, &video_op, video_stream.map(|v| v.codec.as_str()));
         let pipeline = Pipeline {
             input: input_utf8,
-            start_ms: initial_start_ms,
+            start_ms: plan.initial_start_ms,
             video: video_op,
             audio: audio_op,
             subtitle: subtitle_op,
             output: HlsOutput {
                 dir: Utf8PathBuf::from("/tmp/mbl-hls"),
                 segment_secs: DEFAULT_SEGMENT_SECS,
-                start_number: initial_seg,
+                start_number: plan.initial_segment,
                 renditions,
             },
             backend,
         };
 
         let eff_duration = if duration_ms == 0 { 6_000 } else { duration_ms };
-        let video_codec_str = match &decision.video {
-            StreamAction::Transcode { codec, .. } => Some(codec.clone()),
-            StreamAction::Copy => video_stream.map(|s| s.codec.clone()),
-            StreamAction::Drop => None,
-        };
-        let audio_bitrate = match &decision.audio {
-            StreamAction::Transcode { bitrate, .. } => *bitrate,
-            StreamAction::Copy => audio_stream.map_or(0, |_| 384_000),
-            StreamAction::Drop => 0,
-        };
-        let audio_codec = audio_stream.map(|_| match &decision.audio {
-            StreamAction::Transcode { codec, .. } => codec.clone(),
-            _ => audio_stream.map_or("aac", |s| s.codec.as_str()).to_owned(),
-        });
-        let mut variants = pipeline
-            .output
-            .renditions
-            .iter()
-            // Advertise the lower level first for players without a startup estimate.
-            .rev()
-            .map(|r| {
-                let height = if !is_video_copy {
-                    video_stream.and_then(|v| {
-                        let source_width = u64::from(v.width?);
-                        let scaled = u64::from(v.height?) * u64::from(r.width?);
-                        if source_width == 0 {
-                            return None;
-                        }
-                        u32::try_from(2 * ((scaled + source_width) / (2 * source_width))).ok()
-                    })
-                } else {
-                    height
-                };
-                HlsRendition {
-                    name: r.name.clone(),
-                    width: r.width,
-                    height,
-                    bandwidth: r.max_bitrate.saturating_add(if adaptive {
-                        audio_bitrate
-                    } else {
-                        0
-                    }),
-                    video_codec: video_codec_str.clone(),
-                    audio_codec: audio_codec.clone(),
-                }
-            })
-            .collect::<Vec<_>>();
+        let audio_bitrate = announced_audio_bitrate(decision, audio_stream);
+        let mut variants = master_variants(
+            &pipeline.output.renditions,
+            MasterInput {
+                source: video_stream,
+                is_video_copy,
+                copied_height: height,
+                adaptive,
+                audio_bitrate,
+                video_codec: announced_video_codec(decision, video_stream),
+                audio_codec: announced_audio_codec(decision, audio_stream),
+            },
+        );
         let master = render_master_playlist(&variants);
         let media_m3u8 = render_media_playlist_with_target(
             eff_duration,
             DEFAULT_SEGMENT_SECS,
-            target_duration,
-            fast_start_segments,
+            plan.target_duration,
+            plan.fast_start_segments,
         );
+
+        // A failed adaptive start is retried once with one rendition.
+        let single = HlsRequest { decision, generated_playlist, allow_adaptive: false, ..req };
 
         // Admission failure must leave existing playback untouched. The client
         // releases its prior session only after a new session has been accepted.
@@ -1592,7 +1359,7 @@ impl PlaybackService {
                     .cloned()
                     .map(|r| (r.name, media_m3u8.clone()))
                     .collect(),
-                fast_start_segments,
+                fast_start_segments: plan.fast_start_segments,
                 generated_playlist_start_ms: generated_playlist.then_some(start_ms),
             })
             .await;
@@ -1600,33 +1367,14 @@ impl PlaybackService {
             Ok(session) => session,
             Err(error) if adaptive => {
                 tracing::warn!(%error, "adaptive admission failed; retrying with one rendition");
-                return Box::pin(self.start_hls_session(
-                    user_id,
-                    part_id,
-                    verified_path,
-                    media_info,
-                    decision,
-                    ctx,
-                    profile,
-                    generated_playlist,
-                    false,
-                    start_ms,
-                    duration_ms,
-                    audio_offset_ms,
-                    library_roots,
-                    wait_for_ready,
-                ))
-                .await;
+                return Box::pin(self.start_hls_session(single)).await;
             }
             Err(error) => return Err(error),
         };
         let mut candidate = HlsStartup { session: Some((hls_mgr.clone(), session.clone())) };
         let prepared = if cast_adaptive {
-            session.prepare_cast_resume(resume_segment).await
-        } else if wait_for_ready
-            || generated_playlist
-            || !mbl_playback::cast_profiles::modes(&profile.name).is_empty()
-        {
+            session.prepare_cast_resume(plan.resume_segment).await
+        } else if wait_for_ready || generated_playlist || named_cast {
             session.prepare().await
         } else {
             Ok(())
@@ -1635,27 +1383,11 @@ impl PlaybackService {
             candidate.abort().await;
             if adaptive {
                 tracing::warn!(%error, "adaptive playback startup failed; retrying with one rendition");
-                return Box::pin(self.start_hls_session(
-                    user_id,
-                    part_id,
-                    verified_path,
-                    media_info,
-                    decision,
-                    ctx,
-                    profile,
-                    generated_playlist,
-                    false,
-                    start_ms,
-                    duration_ms,
-                    audio_offset_ms,
-                    library_roots,
-                    wait_for_ready,
-                ))
-                .await;
+                return Box::pin(self.start_hls_session(single)).await;
             }
             return Err(error);
         }
-        if !mbl_playback::cast_profiles::modes(&profile.name).is_empty() && video_stream.is_some() {
+        if named_cast && video_stream.is_some() {
             let metadata_result: Result<()> = async {
                 for variant in &mut variants {
                     let init = tokio::fs::read(session.dir.join(&variant.name).join("init.mp4"))
@@ -1694,6 +1426,341 @@ impl PlaybackService {
         candidate.session = None;
         Ok(session.id.clone())
     }
+}
+
+/// Everything [`PlaybackService::start_hls_session`] needs to start one HLS session.
+#[derive(Clone, Copy)]
+struct HlsRequest<'a> {
+    user_id: UserId,
+    part_id: PartId,
+    verified_path: &'a std::path::Path,
+    media_info: &'a MediaInfo,
+    decision: &'a Decision,
+    ctx: &'a DecisionContext,
+    profile: &'a DeviceProfile,
+    /// Serve FFmpeg's real EVENT timeline (Cast with copied video).
+    generated_playlist: bool,
+    /// Allow a second, lower rendition.
+    allow_adaptive: bool,
+    start_ms: u64,
+    duration_ms: u64,
+    audio_offset_ms: i64,
+    library_roots: &'a [String],
+    wait_for_ready: bool,
+}
+
+/// The audio stream chosen by the request, else the default, else the first.
+fn selected_audio_stream(media_info: &MediaInfo, audio_index: Option<u32>) -> Option<&StreamInfo> {
+    audio_index
+        .and_then(|idx| {
+            media_info.streams.iter().find(|s| s.kind == StreamKind::Audio && s.index == idx)
+        })
+        .or_else(|| {
+            media_info
+                .streams_of(StreamKind::Audio)
+                .find(|s| s.default)
+                .or_else(|| media_info.streams_of(StreamKind::Audio).next())
+        })
+}
+
+fn video_op_for(
+    decision: &Decision,
+    video_stream: Option<&StreamInfo>,
+    profile: &DeviceProfile,
+    backend: Backend,
+    tonemap: bool,
+) -> VideoOp {
+    match &decision.video {
+        StreamAction::Copy
+            if video_stream.is_some_and(|v| v.codec.eq_ignore_ascii_case("hevc")) =>
+        {
+            VideoOp::CopyHevc
+        }
+        StreamAction::Copy => VideoOp::Copy,
+        StreamAction::Transcode { codec, bitrate, width } => VideoOp::Encode {
+            bounds: if !mbl_playback::cast_profiles::modes(&profile.name).is_empty() {
+                profile
+                    .codec_limit(codec)
+                    .and_then(|l| {
+                        Some((width.unwrap_or(l.max_width?).min(l.max_width?), l.max_height?))
+                    })
+                    .map(|(w, h)| cast_encode_bounds(backend, w, h))
+            } else {
+                None
+            },
+            max_frame_rate: video_stream.and_then(|v| {
+                let w = width.or(v.width)?;
+                let source_w = v.width?.max(1);
+                let h = (u64::from(v.height?) * u64::from(w)).div_ceil(u64::from(source_w)) as u32;
+                profile.cast_frame_rate(w, h).filter(|max| {
+                    v.square_pixels_unrotated.is_none()
+                        || v.interlaced
+                        || v.frame_rate
+                            .is_none_or(|fps| !fps.is_finite() || fps <= 0.0 || fps > *max as f32)
+                })
+            }),
+            codec: codec.parse::<VideoCodec>().unwrap_or(VideoCodec::H264),
+            width: *width,
+            max_bitrate: *bitrate,
+            deinterlace: video_stream.is_some_and(|v| v.interlaced),
+            tonemap,
+        },
+        StreamAction::Drop => VideoOp::None,
+    }
+}
+
+fn audio_op_for(
+    decision: &Decision,
+    audio_stream: Option<&StreamInfo>,
+    profile: &DeviceProfile,
+    audio_offset_ms: i64,
+) -> AudioOp {
+    let index = audio_stream.map_or(1, |a| a.index);
+    let op = match &decision.audio {
+        StreamAction::Copy if audio_stream.is_some_and(|a| a.codec.eq_ignore_ascii_case("aac")) => {
+            AudioOp::CopyAac { index }
+        }
+        StreamAction::Copy => AudioOp::Copy { index },
+        StreamAction::Transcode { codec, bitrate, .. } => AudioOp::Encode {
+            index,
+            codec: codec.parse::<AudioCodec>().unwrap_or(AudioCodec::Aac),
+            channels: audio_stream
+                .and_then(|a| a.channels)
+                .unwrap_or(2)
+                .min(profile.max_audio_channels)
+                .clamp(1, 6),
+            bitrate: *bitrate,
+        },
+        StreamAction::Drop => AudioOp::None,
+    };
+    match op {
+        AudioOp::Encode { index, codec, channels, bitrate } if audio_offset_ms != 0 => {
+            AudioOp::EncodeShifted { index, codec, channels, bitrate, offset_ms: audio_offset_ms }
+        }
+        op => op,
+    }
+}
+
+fn subtitle_op_for(
+    decision: &Decision,
+    subtitle_index: Option<u32>,
+    media_info: &MediaInfo,
+    library_roots: &[String],
+) -> Result<SubtitleOp> {
+    let (SubtitleDelivery::BurnIn, Some(sub_idx)) = (&decision.subtitle, subtitle_index) else {
+        return Ok(SubtitleOp::None);
+    };
+    let is_img = media_info
+        .streams
+        .iter()
+        .find(|s| s.index == sub_idx)
+        .is_some_and(|s| is_image_subtitle(&s.codec));
+    if is_img {
+        return Ok(SubtitleOp::BurnImage { index: sub_idx });
+    }
+    let selected = media_info
+        .streams_of(StreamKind::Subtitle)
+        .find(|s| s.index == sub_idx)
+        .ok_or(Error::NotFound)?;
+    if let Some(path) = &selected.external_path {
+        let path = verify_under_library_roots(path, library_roots)?;
+        return Ok(SubtitleOp::BurnTextFile {
+            path: Utf8PathBuf::from_path_buf(path)
+                .map_err(|_| Error::Validation("subtitle path is not UTF-8".into()))?,
+        });
+    }
+    // The subtitles filter counts subtitle streams, unlike FFmpeg's absolute -map indices.
+    let ordinal = media_info
+        .streams_of(StreamKind::Subtitle)
+        .filter(|s| s.external_path.is_none())
+        .position(|s| s.index == sub_idx)
+        .ok_or(Error::NotFound)?;
+    Ok(SubtitleOp::BurnText { index: u32::try_from(ordinal).map_err(Error::internal)? })
+}
+
+/// The bitrate of the top (or only) rendition.
+fn top_bitrate(decision: &Decision, media_info: &MediaInfo) -> u64 {
+    match &decision.video {
+        StreamAction::Transcode { bitrate, .. } => *bitrate,
+        StreamAction::Drop => match &decision.audio {
+            StreamAction::Transcode { bitrate, .. } => *bitrate,
+            _ => media_info.bitrate.unwrap_or(192_000),
+        },
+        _ => media_info.bitrate.unwrap_or(6_000_000),
+    }
+}
+
+/// Software encoders may run two levels only on x86_64 with at least four cores.
+fn software_ladder_allowed() -> bool {
+    cfg!(target_arch = "x86_64")
+        && std::thread::available_parallelism().is_ok_and(|cores| cores.get() >= 4)
+}
+
+struct LadderInput<'a> {
+    backend: Backend,
+    /// [`software_ladder_allowed`] on this machine.
+    software_ladder: bool,
+    video_op: &'a VideoOp,
+    subtitle_op: &'a SubtitleOp,
+    max_bitrate: u64,
+    source: Option<&'a StreamInfo>,
+    top_width: Option<u32>,
+}
+
+/// The lower rendition of a two-level ladder, when this encode qualifies for one.
+fn ladder_rendition(input: LadderInput<'_>) -> Option<Rendition> {
+    let LadderInput {
+        backend,
+        software_ladder,
+        video_op,
+        subtitle_op,
+        max_bitrate,
+        source,
+        top_width,
+    } = input;
+    if !(backend.is_gpu() || (backend == Backend::Software && software_ladder))
+        || !matches!(
+            video_op,
+            VideoOp::Encode { codec: VideoCodec::H264, deinterlace: false, tonemap: false, .. }
+        )
+        || !matches!(subtitle_op, SubtitleOp::None)
+        || max_bitrate < 1_000_000
+    {
+        return None;
+    }
+    let source = source?;
+    if source.hdr.is_some() || !source.frame_rate.is_none_or(|fps| fps <= 60.0) {
+        return None;
+    }
+    let (source_width, source_height, top_width) = (source.width?, source.height?, top_width?);
+    let (low_width, low_bitrate) = lower_rendition(top_width, max_bitrate, backend.is_gpu())?;
+    let fits = source_width >= top_width
+        && u64::from(source_height) * u64::from(top_width)
+            <= u64::from(if top_width > 1280 { 1080u32 } else { 720 }) * u64::from(source_width);
+    fits.then(|| Rendition {
+        name: "1".to_owned(),
+        width: Some(low_width),
+        max_bitrate: low_bitrate,
+    })
+}
+
+struct SegmentInput {
+    generated_playlist: bool,
+    is_video_copy: bool,
+    adaptive: bool,
+    cast: bool,
+    start_ms: u64,
+    duration_ms: u64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct SegmentPlan {
+    target_duration: u32,
+    fast_start_segments: bool,
+    /// The segment holding the resume position.
+    resume_segment: u32,
+    /// The segment FFmpeg starts at (0 when the client probes the head first).
+    initial_segment: u32,
+    initial_start_ms: u64,
+}
+
+fn segment_plan(input: SegmentInput) -> SegmentPlan {
+    let SegmentInput { generated_playlist, is_video_copy, adaptive, cast, start_ms, duration_ms } =
+        input;
+    let cast_adaptive = adaptive && cast;
+    let target_duration =
+        if is_video_copy { 10.max(DEFAULT_SEGMENT_SECS) } else { DEFAULT_SEGMENT_SECS };
+    let fast_start_segments = !generated_playlist && !is_video_copy && !adaptive && !cast;
+    // Cast can probe the head of the VOD playlist before seeking to its resume point.
+    // Other remux clients can prepare the requested fragment directly.
+    let starts_at_head = generated_playlist || (is_video_copy && cast) || cast_adaptive;
+    let seek_ms = if is_video_copy || cast_adaptive {
+        start_ms.min(duration_ms.saturating_sub(1))
+    } else {
+        start_ms
+    };
+    let resume_segment = segment_index_for_ms(seek_ms, DEFAULT_SEGMENT_SECS, fast_start_segments);
+    let initial_segment = if starts_at_head { 0 } else { resume_segment };
+    let initial_start_ms = mbl_stream::hls::segment_start_ms_full(
+        initial_segment,
+        DEFAULT_SEGMENT_SECS,
+        fast_start_segments,
+    );
+    SegmentPlan {
+        target_duration,
+        fast_start_segments,
+        resume_segment,
+        initial_segment,
+        initial_start_ms,
+    }
+}
+
+fn announced_video_codec(decision: &Decision, video_stream: Option<&StreamInfo>) -> Option<String> {
+    match &decision.video {
+        StreamAction::Transcode { codec, .. } => Some(codec.clone()),
+        StreamAction::Copy => video_stream.map(|s| s.codec.clone()),
+        StreamAction::Drop => None,
+    }
+}
+
+fn announced_audio_bitrate(decision: &Decision, audio_stream: Option<&StreamInfo>) -> u64 {
+    match &decision.audio {
+        StreamAction::Transcode { bitrate, .. } => *bitrate,
+        StreamAction::Copy => audio_stream.map_or(0, |_| 384_000),
+        StreamAction::Drop => 0,
+    }
+}
+
+fn announced_audio_codec(decision: &Decision, audio_stream: Option<&StreamInfo>) -> Option<String> {
+    audio_stream.map(|stream| match &decision.audio {
+        StreamAction::Transcode { codec, .. } => codec.clone(),
+        _ => stream.codec.clone(),
+    })
+}
+
+struct MasterInput<'a> {
+    source: Option<&'a StreamInfo>,
+    is_video_copy: bool,
+    /// The source height, announced as is for copied video.
+    copied_height: Option<u32>,
+    adaptive: bool,
+    audio_bitrate: u64,
+    video_codec: Option<String>,
+    audio_codec: Option<String>,
+}
+
+/// The master playlist's variants, lower level first for players without a startup estimate.
+fn master_variants(renditions: &[Rendition], input: MasterInput<'_>) -> Vec<HlsRendition> {
+    renditions
+        .iter()
+        .rev()
+        .map(|r| {
+            let height = if !input.is_video_copy {
+                input.source.and_then(|v| {
+                    let source_width = u64::from(v.width?);
+                    let scaled = u64::from(v.height?) * u64::from(r.width?);
+                    if source_width == 0 {
+                        return None;
+                    }
+                    u32::try_from(2 * ((scaled + source_width) / (2 * source_width))).ok()
+                })
+            } else {
+                input.copied_height
+            };
+            HlsRendition {
+                name: r.name.clone(),
+                width: r.width,
+                height,
+                bandwidth: r.max_bitrate.saturating_add(if input.adaptive {
+                    input.audio_bitrate
+                } else {
+                    0
+                }),
+                video_codec: input.video_codec.clone(),
+                audio_codec: input.audio_codec.clone(),
+            }
+        })
+        .collect()
 }
 
 /// Counts in-flight starts so idle analysis yields while FFmpeg prepares its first fragment.
@@ -1735,6 +1802,90 @@ impl Drop for HlsStartup {
                 }
             });
         }
+    }
+}
+
+/// Where playback starts: the first two seconds count as the beginning.
+fn start_position(ms: u64) -> u64 {
+    if ms < 2_000 { 0 } else { ms }
+}
+
+/// Two quality levels are offered to clients that wait for the stream to be ready: Cast
+/// receivers, and browsers that said which codecs they play.
+fn allow_adaptive(req: &PlaybackRequest, profile: &DeviceProfile) -> bool {
+    let browser = matches!(&req.profile, Some(PlaybackProfileInput::Overlay(p)) if p.browser_codecs.is_some())
+        && matches!(
+            profile.name.as_str(),
+            "chrome" | "edge" | "firefox" | "safari" | "generic-hls"
+        );
+    req.wait_for_ready && (profile.is_cast() || browser)
+}
+
+/// A direct-play source that a client waits for must open and have at least one byte.
+async fn check_readable(path: &std::path::Path) -> Result<()> {
+    let mut file = tokio::fs::File::open(path)
+        .await
+        .map_err(|_| Error::Unavailable("media source could not be opened".into()))?;
+    if file.read(&mut [0u8; 1]).await.map_err(Error::internal)? == 0 {
+        return Err(Error::Unavailable("media source is empty".into()));
+    }
+    Ok(())
+}
+
+/// The file's default audio track, else its first.
+fn default_audio_index(media_info: &MediaInfo) -> Option<u32> {
+    media_info
+        .streams_of(StreamKind::Audio)
+        .find(|s| s.default)
+        .or_else(|| media_info.streams_of(StreamKind::Audio).next())
+        .map(|s| s.index)
+}
+
+fn audio_tracks(media_info: &MediaInfo) -> Vec<PlaybackAudioTrack> {
+    media_info
+        .streams_of(StreamKind::Audio)
+        .map(|s| PlaybackAudioTrack {
+            index: s.index,
+            codec: s.codec.clone(),
+            language: s.language.clone(),
+            title: s.title.clone(),
+            channels: s.channels,
+            is_default: s.default,
+        })
+        .collect()
+}
+
+fn subtitle_options(
+    media_info: &MediaInfo,
+    profile: &DeviceProfile,
+) -> Vec<PlaybackSubtitleOption> {
+    media_info
+        .streams_of(StreamKind::Subtitle)
+        .map(|s| PlaybackSubtitleOption {
+            index: s.index,
+            codec: s.codec.clone(),
+            language: s.language.clone(),
+            title: s.title.clone(),
+            is_default: s.default,
+            is_forced: s.forced,
+            requires_transcode: subtitle_requires_transcode(&s.codec, profile),
+        })
+        .collect()
+}
+
+/// The MIME type of what the client gets: an HLS playlist, an MP4 with video, or the audio
+/// file's own type.
+fn content_type(is_hls: bool, media_info: &MediaInfo) -> &'static str {
+    if is_hls {
+        "application/vnd.apple.mpegurl"
+    } else if media_info.primary_video().is_some() {
+        "video/mp4"
+    } else if media_info.container.split(',').any(|n| n == "mp3") {
+        "audio/mpeg"
+    } else if media_info.container == "aac" {
+        "audio/aac"
+    } else {
+        "audio/mp4"
     }
 }
 
@@ -1968,5 +2119,389 @@ mod cast_profile_tests {
         assert!(PlaybackProfileInput::Full(Box::new(profile.clone())).resolve().is_ok());
         profile.codec_limits[0].max_width = Some(3840);
         assert!(PlaybackProfileInput::Full(Box::new(profile)).resolve().is_err());
+    }
+}
+
+#[cfg(test)]
+mod hls_plan_tests {
+    use super::*;
+
+    fn stream(index: u32, kind: StreamKind, codec: &str) -> StreamInfo {
+        StreamInfo {
+            index,
+            kind,
+            codec: codec.into(),
+            profile: None,
+            level: None,
+            language: None,
+            title: None,
+            default: false,
+            forced: false,
+            external_path: None,
+            width: None,
+            height: None,
+            bit_depth: None,
+            frame_rate: None,
+            square_pixels_unrotated: Some(true),
+            interlaced: false,
+            hdr: None,
+            channels: None,
+            channel_layout: None,
+            sample_rate: None,
+        }
+    }
+
+    fn video(width: u32, height: u32) -> StreamInfo {
+        StreamInfo {
+            width: Some(width),
+            height: Some(height),
+            frame_rate: Some(24.0),
+            ..stream(0, StreamKind::Video, "h264")
+        }
+    }
+
+    fn decision(video: StreamAction, audio: StreamAction) -> Decision {
+        Decision {
+            method: PlayMethod::Transcode,
+            container: "mp4".into(),
+            video,
+            audio,
+            subtitle: SubtitleDelivery::None,
+            reasons: Vec::new(),
+        }
+    }
+
+    fn encode(bitrate: u64, width: Option<u32>) -> StreamAction {
+        StreamAction::Transcode { codec: "h264".into(), bitrate, width }
+    }
+
+    fn info(streams: Vec<StreamInfo>) -> MediaInfo {
+        MediaInfo {
+            container: "matroska,webm".into(),
+            duration_ms: 3_600_000,
+            bitrate: Some(8_000_000),
+            size: 1,
+            streams,
+            chapters: Vec::new(),
+            tags: Default::default(),
+        }
+    }
+
+    #[test]
+    fn the_chosen_audio_stream_wins_then_the_default_then_the_first() {
+        let mut second = stream(2, StreamKind::Audio, "ac3");
+        second.default = true;
+        let media = info(vec![video(1920, 1080), stream(1, StreamKind::Audio, "aac"), second]);
+        assert_eq!(selected_audio_stream(&media, Some(1)).map(|s| s.index), Some(1));
+        assert_eq!(selected_audio_stream(&media, None).map(|s| s.index), Some(2));
+        assert_eq!(selected_audio_stream(&media, Some(9)).map(|s| s.index), Some(2));
+        let plain =
+            info(vec![stream(1, StreamKind::Audio, "aac"), stream(2, StreamKind::Audio, "ac3")]);
+        assert_eq!(selected_audio_stream(&plain, None).map(|s| s.index), Some(1));
+    }
+
+    #[test]
+    fn copied_hevc_and_aac_keep_their_bitstream_conversions() {
+        let profile = DeviceProfile::builtin("chrome").unwrap();
+        let hevc = stream(0, StreamKind::Video, "HEVC");
+        let copy = decision(StreamAction::Copy, StreamAction::Copy);
+        assert_eq!(
+            video_op_for(&copy, Some(&hevc), &profile, Backend::Software, false),
+            VideoOp::CopyHevc
+        );
+        assert_eq!(
+            video_op_for(&copy, Some(&video(1, 1)), &profile, Backend::Software, false),
+            VideoOp::Copy
+        );
+        let aac = stream(1, StreamKind::Audio, "aac");
+        assert_eq!(audio_op_for(&copy, Some(&aac), &profile, 0), AudioOp::CopyAac { index: 1 });
+        let ac3 = stream(3, StreamKind::Audio, "ac3");
+        assert_eq!(audio_op_for(&copy, Some(&ac3), &profile, 0), AudioOp::Copy { index: 3 });
+        let none = decision(StreamAction::Drop, StreamAction::Drop);
+        assert_eq!(video_op_for(&none, None, &profile, Backend::Software, false), VideoOp::None);
+        assert_eq!(audio_op_for(&none, None, &profile, 0), AudioOp::None);
+    }
+
+    #[test]
+    fn encoded_audio_follows_the_channel_limit_and_the_sync_offset() {
+        let profile = DeviceProfile::builtin("chromecast").unwrap();
+        let mut surround = stream(1, StreamKind::Audio, "eac3");
+        surround.channels = Some(6);
+        let aac = StreamAction::Transcode { codec: "aac".into(), bitrate: 192_000, width: None };
+        let d = decision(StreamAction::Copy, aac);
+        let channels = profile.max_audio_channels.clamp(1, 6);
+        assert_eq!(
+            audio_op_for(&d, Some(&surround), &profile, 0),
+            AudioOp::Encode { index: 1, codec: AudioCodec::Aac, channels, bitrate: 192_000 }
+        );
+        assert_eq!(
+            audio_op_for(&d, Some(&surround), &profile, -250),
+            AudioOp::EncodeShifted {
+                index: 1,
+                codec: AudioCodec::Aac,
+                channels,
+                bitrate: 192_000,
+                offset_ms: -250
+            }
+        );
+        // A sync offset never changes copied audio here; the caller decided to encode it.
+        let copy = decision(StreamAction::Copy, StreamAction::Copy);
+        assert_eq!(audio_op_for(&copy, Some(&surround), &profile, 500), AudioOp::Copy { index: 1 });
+    }
+
+    #[test]
+    fn interlaced_and_tone_mapped_encodes_say_so() {
+        let profile = DeviceProfile::builtin("chrome").unwrap();
+        let mut source = video(1920, 1080);
+        source.interlaced = true;
+        let d = decision(encode(4_000_000, Some(1280)), StreamAction::Copy);
+        let VideoOp::Encode { deinterlace, tonemap, width, max_bitrate, bounds, .. } =
+            video_op_for(&d, Some(&source), &profile, Backend::Software, true)
+        else {
+            panic!("expected an encode")
+        };
+        assert!(deinterlace && tonemap);
+        assert_eq!((width, max_bitrate, bounds), (Some(1280), 4_000_000, None));
+    }
+
+    #[test]
+    fn burned_subtitles_count_embedded_text_streams_and_keep_image_indices() {
+        let mut d = decision(encode(4_000_000, None), StreamAction::Copy);
+        d.subtitle = SubtitleDelivery::BurnIn;
+        let mut external = stream(5, StreamKind::Subtitle, "subrip");
+        external.external_path = Some("/elsewhere/film.srt".into());
+        let media = info(vec![
+            video(1920, 1080),
+            stream(2, StreamKind::Subtitle, "subrip"),
+            stream(3, StreamKind::Subtitle, "hdmv_pgs_subtitle"),
+            stream(4, StreamKind::Subtitle, "ass"),
+            external,
+        ]);
+        assert_eq!(
+            subtitle_op_for(&d, Some(3), &media, &[]).unwrap(),
+            SubtitleOp::BurnImage { index: 3 }
+        );
+        assert_eq!(
+            subtitle_op_for(&d, Some(4), &media, &[]).unwrap(),
+            SubtitleOp::BurnText { index: 2 }
+        );
+        assert!(matches!(subtitle_op_for(&d, Some(9), &media, &[]), Err(Error::NotFound)));
+        // A sidecar outside the library roots is refused.
+        assert!(subtitle_op_for(&d, Some(5), &media, &["/library".into()]).is_err());
+        assert_eq!(subtitle_op_for(&d, None, &media, &[]).unwrap(), SubtitleOp::None);
+        d.subtitle = SubtitleDelivery::None;
+        assert_eq!(subtitle_op_for(&d, Some(4), &media, &[]).unwrap(), SubtitleOp::None);
+    }
+
+    #[test]
+    fn the_top_bitrate_falls_back_to_the_file_or_a_default() {
+        let media = info(Vec::new());
+        assert_eq!(
+            top_bitrate(&decision(encode(3_000_000, None), StreamAction::Copy), &media),
+            3_000_000
+        );
+        assert_eq!(
+            top_bitrate(&decision(StreamAction::Copy, StreamAction::Copy), &media),
+            8_000_000
+        );
+        let audio_only = decision(
+            StreamAction::Drop,
+            StreamAction::Transcode { codec: "aac".into(), bitrate: 160_000, width: None },
+        );
+        assert_eq!(top_bitrate(&audio_only, &media), 160_000);
+        let unknown = MediaInfo { bitrate: None, ..info(Vec::new()) };
+        assert_eq!(
+            top_bitrate(&decision(StreamAction::Drop, StreamAction::Copy), &unknown),
+            192_000
+        );
+        assert_eq!(
+            top_bitrate(&decision(StreamAction::Copy, StreamAction::Copy), &unknown),
+            6_000_000
+        );
+    }
+
+    fn h264(width: u32) -> VideoOp {
+        VideoOp::Encode {
+            codec: VideoCodec::H264,
+            width: Some(width),
+            max_bitrate: 4_000_000,
+            max_frame_rate: None,
+            bounds: None,
+            deinterlace: false,
+            tonemap: false,
+        }
+    }
+
+    #[test]
+    fn a_second_level_only_for_plain_h264_encodes_that_fit_the_source() {
+        let source = video(1920, 1080);
+        let op = h264(1280);
+        let base = || LadderInput {
+            backend: Backend::Nvenc,
+            software_ladder: false,
+            video_op: &op,
+            subtitle_op: &SubtitleOp::None,
+            max_bitrate: 4_500_000,
+            source: Some(&source),
+            top_width: Some(1280),
+        };
+        assert_eq!(
+            ladder_rendition(base()),
+            Some(Rendition { name: "1".into(), width: Some(640), max_bitrate: 1_500_000 })
+        );
+        // Software encoders only where the machine allows two.
+        assert_eq!(ladder_rendition(LadderInput { backend: Backend::Software, ..base() }), None);
+        assert!(
+            ladder_rendition(LadderInput {
+                backend: Backend::Software,
+                software_ladder: true,
+                ..base()
+            })
+            .is_some()
+        );
+        assert_eq!(
+            ladder_rendition(LadderInput {
+                subtitle_op: &SubtitleOp::BurnText { index: 0 },
+                ..base()
+            }),
+            None
+        );
+        assert_eq!(ladder_rendition(LadderInput { max_bitrate: 900_000, ..base() }), None);
+        assert_eq!(ladder_rendition(LadderInput { video_op: &VideoOp::Copy, ..base() }), None);
+        let mut hdr = video(1920, 1080);
+        hdr.hdr = Some(mbl_probe::HdrKind::Hdr10);
+        assert_eq!(ladder_rendition(LadderInput { source: Some(&hdr), ..base() }), None);
+        let mut fast = video(1920, 1080);
+        fast.frame_rate = Some(120.0);
+        assert_eq!(ladder_rendition(LadderInput { source: Some(&fast), ..base() }), None);
+        // Wider than the source, or too tall for its level.
+        let narrow = video(1024, 576);
+        assert_eq!(ladder_rendition(LadderInput { source: Some(&narrow), ..base() }), None);
+        let tall = video(1280, 1024);
+        assert_eq!(ladder_rendition(LadderInput { source: Some(&tall), ..base() }), None);
+    }
+
+    #[test]
+    fn cast_and_copied_video_start_at_the_head_and_others_at_the_resume_segment() {
+        let base = SegmentInput {
+            generated_playlist: false,
+            is_video_copy: false,
+            adaptive: false,
+            cast: false,
+            start_ms: 600_000,
+            duration_ms: 3_600_000,
+        };
+        let web = segment_plan(SegmentInput { ..base });
+        assert!(web.fast_start_segments);
+        assert_eq!(web.target_duration, DEFAULT_SEGMENT_SECS);
+        assert_eq!(web.initial_segment, web.resume_segment);
+        assert_eq!(
+            web.initial_start_ms,
+            mbl_stream::hls::segment_start_ms_full(web.resume_segment, DEFAULT_SEGMENT_SECS, true)
+        );
+
+        let cast_copy = segment_plan(SegmentInput { is_video_copy: true, cast: true, ..base });
+        assert!(!cast_copy.fast_start_segments);
+        assert_eq!(cast_copy.target_duration, 10);
+        assert_eq!((cast_copy.initial_segment, cast_copy.initial_start_ms), (0, 0));
+        assert_eq!(cast_copy.resume_segment, 100);
+
+        let generated = segment_plan(SegmentInput {
+            generated_playlist: true,
+            is_video_copy: true,
+            cast: true,
+            ..base
+        });
+        assert_eq!(generated.initial_segment, 0);
+
+        let cast_ladder = segment_plan(SegmentInput { adaptive: true, cast: true, ..base });
+        assert_eq!(cast_ladder.initial_segment, 0);
+        assert_eq!(cast_ladder.resume_segment, 100);
+
+        // A resume point past the end is held to the last millisecond for copied video.
+        let past = segment_plan(SegmentInput { is_video_copy: true, start_ms: 9_000_000, ..base });
+        assert_eq!(past.resume_segment, (3_599_999 / 6_000) as u32);
+        assert_eq!(past.initial_segment, past.resume_segment);
+    }
+
+    #[test]
+    fn the_master_lists_the_lower_level_first_with_scaled_heights() {
+        let source = video(1920, 1080);
+        let renditions = vec![
+            Rendition { name: "0".into(), width: Some(1280), max_bitrate: 4_000_000 },
+            Rendition { name: "1".into(), width: Some(640), max_bitrate: 1_500_000 },
+        ];
+        let input = || MasterInput {
+            source: Some(&source),
+            is_video_copy: false,
+            copied_height: Some(1080),
+            adaptive: true,
+            audio_bitrate: 192_000,
+            video_codec: Some("h264".into()),
+            audio_codec: Some("aac".into()),
+        };
+        let variants = master_variants(&renditions, input());
+        assert_eq!(variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["1", "0"]);
+        assert_eq!(variants[0].height, Some(360));
+        assert_eq!(variants[1].height, Some(720));
+        assert_eq!(variants[1].bandwidth, 4_192_000);
+
+        let single = master_variants(&renditions[..1], MasterInput { adaptive: false, ..input() });
+        assert_eq!(single[0].bandwidth, 4_000_000);
+        let copied =
+            master_variants(&renditions[..1], MasterInput { is_video_copy: true, ..input() });
+        assert_eq!(copied[0].height, Some(1080));
+    }
+
+    #[test]
+    fn announced_codecs_follow_the_decision() {
+        let src = video(1920, 1080);
+        let ac3 = stream(1, StreamKind::Audio, "ac3");
+        let copy = decision(StreamAction::Copy, StreamAction::Copy);
+        assert_eq!(announced_video_codec(&copy, Some(&src)).as_deref(), Some("h264"));
+        assert_eq!(announced_audio_codec(&copy, Some(&ac3)).as_deref(), Some("ac3"));
+        assert_eq!(announced_audio_bitrate(&copy, Some(&ac3)), 384_000);
+        assert_eq!(announced_audio_codec(&copy, None), None);
+        let aac = StreamAction::Transcode { codec: "aac".into(), bitrate: 128_000, width: None };
+        let enc = decision(encode(2_000_000, None), aac);
+        assert_eq!(announced_video_codec(&enc, Some(&src)).as_deref(), Some("h264"));
+        assert_eq!(announced_audio_codec(&enc, Some(&ac3)).as_deref(), Some("aac"));
+        assert_eq!(announced_audio_bitrate(&enc, Some(&ac3)), 128_000);
+        assert_eq!(
+            announced_video_codec(&decision(StreamAction::Drop, StreamAction::Copy), None),
+            None
+        );
+    }
+}
+
+#[cfg(test)]
+mod start_helper_tests {
+    use super::*;
+
+    fn info(container: &str) -> MediaInfo {
+        serde_json::from_value(serde_json::json!({
+            "container": container,
+            "durationMs": 0,
+            "bitrate": null,
+            "size": 0,
+            "streams": [],
+            "chapters": [],
+        }))
+        .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn the_first_two_seconds_start_from_the_beginning() {
+        assert_eq!(start_position(0), 0);
+        assert_eq!(start_position(1_999), 0);
+        assert_eq!(start_position(2_000), 2_000);
+    }
+
+    #[test]
+    fn content_types_follow_the_delivery_and_the_audio_container() {
+        assert_eq!(content_type(true, &info("mp3")), "application/vnd.apple.mpegurl");
+        assert_eq!(content_type(false, &info("mp3")), "audio/mpeg");
+        assert_eq!(content_type(false, &info("aac")), "audio/aac");
+        assert_eq!(content_type(false, &info("mov,mp4,m4a")), "audio/mp4");
     }
 }

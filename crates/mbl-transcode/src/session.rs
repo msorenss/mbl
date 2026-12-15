@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use mbl_core::{Error, PartId, Result, UserId};
 use mbl_platform::PlatformProfile;
 use tokio::process::{Child, Command};
@@ -834,29 +834,9 @@ impl HlsSession {
         self.stop_executor(st).await;
 
         let rendition_count = self.base_pipeline.output.renditions.len().max(1);
-        for idx in 0..rendition_count {
-            let rendition_dir = self.base_pipeline.output.rendition_dir(idx);
-            std::fs::create_dir_all(rendition_dir.as_std_path())
-                .map_err(|e| Error::Internal(Box::new(e)))?;
-
-            // Invalidate the old playlist before the new writer can reuse segment URLs.
-            remove_if_exists(rendition_dir.join("ffmpeg.m3u8").as_std_path())?;
-            for entry in
-                std::fs::read_dir(rendition_dir.as_std_path()).map_err(Error::internal)?.flatten()
-            {
-                let name = entry.file_name();
-                if let Some(index) = name
-                    .to_str()
-                    .and_then(|name| {
-                        name.strip_suffix(".m4s").or_else(|| name.strip_suffix(".m4s.tmp"))
-                    })
-                    .and_then(|index| index.parse::<u32>().ok())
-                    && index >= segment_num
-                {
-                    let _ = std::fs::remove_file(entry.path());
-                }
-            }
-        }
+        let dirs: Vec<Utf8PathBuf> =
+            (0..rendition_count).map(|idx| self.base_pipeline.output.rendition_dir(idx)).collect();
+        blocking(move || clear_renditions_from(&dirs, segment_num)).await?;
 
         let mut p = self.base_pipeline.clone();
         p.backend = st.active_backend;
@@ -936,6 +916,7 @@ pub struct SessionManager {
 }
 
 impl SessionManager {
+    #[allow(clippy::disallowed_methods)] // once, at start-up
     pub fn new(config: SessionManagerConfig) -> Result<Self> {
         std::fs::create_dir_all(config.transcode_dir.as_std_path())
             .map_err(|e| Error::Internal(Box::new(e)))?;
@@ -970,9 +951,11 @@ impl SessionManager {
         &self.config
     }
 
-    /// Current temporary usage, including live HLS children sharing this root.
-    pub fn temp_usage_bytes(&self) -> u64 {
-        dir_size_bytes(self.config.transcode_dir.as_std_path())
+    /// Current temporary usage, including live HLS children sharing this root. Walks the
+    /// directory on a blocking thread.
+    pub async fn temp_usage_bytes(&self) -> u64 {
+        let dir = self.config.transcode_dir.clone();
+        tokio::task::spawn_blocking(move || dir_size_bytes(dir.as_std_path())).await.unwrap_or(0)
     }
 
     /// Check whether `(backend, codec)` is currently marked bad in the TTL tracker (M4.9).
@@ -1092,20 +1075,15 @@ impl SessionManager {
 
         let session_id = new_session_id()?;
         let session_dir = self.config.transcode_dir.join(&session_id);
-        std::fs::create_dir_all(session_dir.as_std_path())
-            .map_err(|e| Error::Internal(Box::new(e)))?;
-
-        // Write master.m3u8 and <rendition>/index.m3u8 up front before FFmpeg spawns.
-        std::fs::write(session_dir.join("master.m3u8").as_std_path(), &req.master_playlist)
-            .map_err(|e| Error::Internal(Box::new(e)))?;
-
-        for (rendition, media_playlist) in &req.media_playlists {
+        for (rendition, _) in &req.media_playlists {
             validate_rendition_name(rendition)?;
-            let r_dir = session_dir.join(rendition);
-            std::fs::create_dir_all(r_dir.as_std_path())
-                .map_err(|e| Error::Internal(Box::new(e)))?;
-            std::fs::write(r_dir.join("index.m3u8").as_std_path(), media_playlist)
-                .map_err(|e| Error::Internal(Box::new(e)))?;
+        }
+        // Write master.m3u8 and <rendition>/index.m3u8 up front before FFmpeg spawns.
+        {
+            let dir = session_dir.clone();
+            let master = req.master_playlist.clone();
+            let media = req.media_playlists.clone();
+            blocking(move || write_playlists(&dir, &master, &media)).await?;
         }
 
         let mut base_pipeline = req.pipeline;
@@ -1176,7 +1154,7 @@ impl SessionManager {
         {
             let mut st = session.state.lock().await;
             if let Err(e) = session.spawn_at_segment_locked(&mut st, initial_segment).await {
-                let _ = std::fs::remove_dir_all(session.dir.as_std_path());
+                let _ = tokio::fs::remove_dir_all(session.dir.as_std_path()).await;
                 return Err(e);
             }
         }
@@ -1251,8 +1229,7 @@ impl SessionManager {
     /// Enforce `config.temp_quota_bytes` across the transcode directory by first pruning old
     /// already-played `.m4s` segments and then evicting the oldest inactive sessions if needed.
     pub async fn enforce_disk_quota(&self) {
-        let total = dir_size_bytes(self.config.transcode_dir.as_std_path());
-        if total <= self.config.temp_quota_bytes {
+        if self.temp_usage_bytes().await <= self.config.temp_quota_bytes {
             return;
         }
 
@@ -1269,29 +1246,28 @@ impl SessionManager {
         // Pass 1: delete segments that were already played. Generated EVENT playlists (Cast)
         // keep advertising every published segment, so they keep a minute behind the viewer;
         // seeking further back starts a new stream at the target anyway.
+        let mut played: Vec<(Utf8PathBuf, u32)> = Vec::new();
         for (_, last_req, session) in &sessions {
             let keep_behind = if session.generated_playlist_start_ms.is_some() { 10 } else { 1 };
             if *last_req > keep_behind && *last_req != u32::MAX {
                 for idx in 0..session.base_pipeline.output.renditions.len() {
-                    let r_dir = session.base_pipeline.output.rendition_dir(idx);
-                    for seg in 0..(last_req - keep_behind) {
-                        let _ =
-                            std::fs::remove_file(r_dir.join(format!("{seg}.m4s")).as_std_path());
-                    }
+                    played.push((
+                        session.base_pipeline.output.rendition_dir(idx),
+                        last_req - keep_behind,
+                    ));
                 }
             }
         }
+        let _ = tokio::task::spawn_blocking(move || remove_played(&played)).await;
 
-        if dir_size_bytes(self.config.transcode_dir.as_std_path()) <= self.config.temp_quota_bytes {
+        if self.temp_usage_bytes().await <= self.config.temp_quota_bytes {
             return;
         }
 
         // Pass 2: evict least-recently-used sessions until under quota. A session someone is
         // watching right now is never stopped to make room: that cut playback mid-film.
         for (last_access, _, session) in &sessions {
-            if dir_size_bytes(self.config.transcode_dir.as_std_path())
-                <= self.config.temp_quota_bytes
-            {
+            if self.temp_usage_bytes().await <= self.config.temp_quota_bytes {
                 break;
             }
             if last_access.elapsed() < self.config.quota_active_grace {
@@ -1367,6 +1343,63 @@ async fn file_has_data(path: &Path) -> bool {
     tokio::fs::metadata(path).await.is_ok_and(|meta| meta.is_file() && meta.len() > 0)
 }
 
+/// Runs file work on a blocking thread so a slow disk does not stall a Tokio worker.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tokio::task::spawn_blocking(work).await.map_err(Error::internal)?
+}
+
+/// Makes each rendition folder and removes its playlist and the segments from `segment_num`
+/// on, so a restarted FFmpeg cannot leave stale files behind reused URLs.
+#[allow(clippy::disallowed_methods)] // runs on a blocking thread
+fn clear_renditions_from(dirs: &[Utf8PathBuf], segment_num: u32) -> Result<()> {
+    for dir in dirs {
+        std::fs::create_dir_all(dir.as_std_path()).map_err(|e| Error::Internal(Box::new(e)))?;
+        // Invalidate the old playlist before the new writer can reuse segment URLs.
+        remove_if_exists(dir.join("ffmpeg.m3u8").as_std_path())?;
+        for entry in std::fs::read_dir(dir.as_std_path()).map_err(Error::internal)?.flatten() {
+            let name = entry.file_name();
+            if let Some(index) = name
+                .to_str()
+                .and_then(|name| {
+                    name.strip_suffix(".m4s").or_else(|| name.strip_suffix(".m4s.tmp"))
+                })
+                .and_then(|index| index.parse::<u32>().ok())
+                && index >= segment_num
+            {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Deletes segments `0..below` of each rendition folder (already played).
+#[allow(clippy::disallowed_methods)] // runs on a blocking thread
+fn remove_played(played: &[(Utf8PathBuf, u32)]) {
+    for (dir, below) in played {
+        for seg in 0..*below {
+            let _ = std::fs::remove_file(dir.join(format!("{seg}.m4s")).as_std_path());
+        }
+    }
+}
+
+/// The session folder with `master.m3u8` and one `<rendition>/index.m3u8` each.
+#[allow(clippy::disallowed_methods)] // runs on a blocking thread
+fn write_playlists(dir: &Utf8Path, master: &str, media: &[(String, String)]) -> Result<()> {
+    let internal = |e: std::io::Error| Error::Internal(Box::new(e));
+    std::fs::create_dir_all(dir.as_std_path()).map_err(internal)?;
+    std::fs::write(dir.join("master.m3u8").as_std_path(), master).map_err(internal)?;
+    for (rendition, playlist) in media {
+        let r_dir = dir.join(rendition);
+        std::fs::create_dir_all(r_dir.as_std_path()).map_err(internal)?;
+        std::fs::write(r_dir.join("index.m3u8").as_std_path(), playlist).map_err(internal)?;
+    }
+    Ok(())
+}
+
+#[allow(clippy::disallowed_methods)] // runs on a blocking thread
 fn remove_if_exists(path: &Path) -> Result<()> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -1375,6 +1408,7 @@ fn remove_if_exists(path: &Path) -> Result<()> {
     }
 }
 
+#[allow(clippy::disallowed_methods)] // runs on a blocking thread
 fn dir_size_bytes(path: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(path) else {
         return 0;
@@ -1438,6 +1472,7 @@ fn generated_segment_at(playlist: &str, goal_ms: u64) -> Option<u32> {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
     #[cfg(unix)]
