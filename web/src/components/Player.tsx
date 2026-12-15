@@ -49,14 +49,7 @@ import {
 import { resetAutoplay, SLEEP_CHOICES, type SleepChoice } from "../utils/sleepGuard";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 import { subtitleUrl } from "../utils/subtitleUrl";
-import {
-  driftAction,
-  groupNotice,
-  groupPositionMs,
-  type WatchGroup,
-  type WatchGroupRef,
-  WatchTogether,
-} from "../utils/syncPlay";
+import type { WatchGroupRef } from "../utils/syncPlay";
 import { createTimedSignal } from "../utils/timedSignal";
 import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
@@ -66,7 +59,9 @@ import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerSta
 import { StillWatching } from "./player/StillWatching";
 import { type TvTrackRow, TvTracks } from "./player/TvTracks";
 import { UpNext } from "./player/UpNext";
+import { useNightAudio } from "./player/useNightAudio";
 import { useSleepGuard } from "./player/useSleepGuard";
+import { useWatchTogether } from "./player/useWatchTogether";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
 import { AppIcon, Button, Row } from "./ui";
@@ -144,13 +139,16 @@ export function Player(props: PlayerProps) {
   let hideControlsTimer: number | null = null;
 
   // WebAudio nodes for Night Mode / Smart Dialogue Boost
-  let audioCtx: AudioContext | null = null;
-  let audioSource: MediaElementAudioSourceNode | null = null;
-  let dialogueBoostFilter: BiquadFilterNode | null = null;
-  let compressorNode: DynamicsCompressorNode | null = null;
 
   const theme = useTheme();
   const { subtitleStyle, nightMode, setNightMode, audioOffsetMs, setAudioOffsetMs } = theme;
+  const nightAudio = useNightAudio({
+    video: () => videoRef,
+    nightMode,
+    setNightMode,
+    isCasting: () => isCasting(),
+  });
+  const toggleNightMode = nightAudio.toggle;
   const updateSubtitleStyle = (patch: Partial<ReturnType<typeof subtitleStyle>>) =>
     theme.setSubtitleStyle?.({ ...subtitleStyle(), ...patch });
   const [audioSyncMs, setAudioSyncMs] = createSignal(
@@ -359,68 +357,6 @@ export function Player(props: PlayerProps) {
   };
 
   // WebAudio setup for Night Mode
-  const initWebAudio = () => {
-    if (!videoRef || audioCtx) return;
-    try {
-      const AudioCtxClass =
-        window.AudioContext ||
-        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtxClass) return;
-      audioCtx = new AudioCtxClass();
-
-      // Center vocal boost peaking filter (~2 kHz, +6 dB)
-      dialogueBoostFilter = audioCtx.createBiquadFilter();
-      dialogueBoostFilter.type = "peaking";
-      dialogueBoostFilter.frequency.value = 2000;
-      dialogueBoostFilter.Q.value = 1.4;
-      dialogueBoostFilter.gain.value = 6;
-
-      // Dynamics compressor to tame sudden explosions and lift whisper dialogue
-      compressorNode = audioCtx.createDynamicsCompressor();
-      compressorNode.threshold.value = -24;
-      compressorNode.knee.value = 30;
-      compressorNode.ratio.value = 12;
-      compressorNode.attack.value = 0.003;
-      compressorNode.release.value = 0.25;
-
-      audioSource = audioCtx.createMediaElementSource(videoRef);
-      connectAudioNodes();
-    } catch {
-      if (!audioSource) {
-        void audioCtx?.close().catch(() => {});
-        audioCtx = null;
-      }
-      // Browser WebAudio policy or already connected
-    }
-  };
-
-  const connectAudioNodes = () => {
-    if (!audioCtx || !audioSource) return;
-    audioSource.disconnect();
-    if (dialogueBoostFilter) dialogueBoostFilter.disconnect();
-    if (compressorNode) compressorNode.disconnect();
-    const output = audioCtx.destination;
-
-    if (nightMode() && dialogueBoostFilter && compressorNode) {
-      audioSource.connect(dialogueBoostFilter);
-      dialogueBoostFilter.connect(compressorNode);
-      compressorNode.connect(output);
-    } else {
-      audioSource.connect(output);
-    }
-  };
-
-  const toggleNightMode = () => {
-    if (isCasting()) return;
-    initWebAudio();
-    if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume();
-    }
-    const next = !nightMode();
-    setNightMode(next);
-    connectAudioNodes();
-  };
-
   const negotiatePlayback = async (body: components["schemas"]["PlaybackRequest"]) => {
     if (body.startMs != null && !Number.isFinite(body.startMs)) {
       throw new Error("Invalid playback start position.");
@@ -1191,9 +1127,7 @@ export function Player(props: PlayerProps) {
         hlsInstance.destroy();
         hlsInstance = null;
       }
-      if (audioCtx) {
-        audioCtx.close().catch(() => {});
-      }
+      nightAudio.close();
     });
   });
 
@@ -1499,117 +1433,25 @@ export function Player(props: PlayerProps) {
   }, 1000);
   onCleanup(() => window.clearInterval(stallTimer));
 
-  // Watching together: the group decides play, pause and position; this player follows.
-  const [watchGroup, setWatchGroup] = createSignal<WatchGroup | null>(null);
-  const [watchNotice, setWatchNotice] = createTimedSignal<string>("", 6000);
-  let together: WatchTogether | null = null;
-  let readyKey = "";
-  let startKey = "";
-  let startTimer: number | undefined;
-  let ownSeekAt = 0;
-  const inGroup = () => together !== null && !isCasting();
-  const groupKey = (g: WatchGroup) => `${g.itemId}:${g.state}:${g.positionMs}:${g.at}`;
-  /** Brings the local player in line with the group. Safe to call at any time. */
-  const followGroup = () => {
-    const g = watchGroup();
-    const vid = videoRef;
-    if (!together || !g || !vid || isCasting() || g.itemId !== mediaItemId()) return;
-    const now = together.clock.serverNow();
-    const target = groupPositionMs(g, now) / 1000;
-    const canSeek = vid.readyState >= 1 && !vid.seeking;
-    const align = (tolerance: number, to = target) => {
-      if (canSeek && Math.abs(vid.currentTime - to) > tolerance) {
-        ownSeekAt = Date.now();
-        vid.currentTime = to;
-      }
-    };
-    if (g.state !== "playing" || g.at > now) {
-      if (vid.playbackRate !== 1) vid.playbackRate = 1;
-      if (!vid.paused) vid.pause();
-    }
-    if (g.state === "waiting") {
-      align(0.3);
-      const key = groupKey(g);
-      if (
-        readyKey !== key &&
-        vid.readyState >= 3 &&
-        !vid.seeking &&
-        Math.abs(vid.currentTime - target) <= 0.5
-      ) {
-        readyKey = key;
-        together.send({ type: "ready", itemId: g.itemId, positionMs: Math.round(target * 1000) });
-      }
-    } else if (g.state === "paused") {
-      align(1);
-    } else if (g.at > now) {
-      align(0.2, g.positionMs / 1000);
-      const key = groupKey(g);
-      if (startKey !== key) {
-        startKey = key;
-        window.clearTimeout(startTimer);
-        startTimer = window.setTimeout(() => {
-          if (watchGroup() && groupKey(watchGroup() as WatchGroup) === key)
-            void vid.play().catch(() => {});
-        }, g.at - now);
-      }
-    } else if (vid.paused) {
-      align(0.3);
-      if (vid.readyState >= 3) void vid.play().catch(() => {});
-    } else if (!vid.seeking) {
-      const action = driftAction(vid.currentTime * 1000, target * 1000, vid.playbackRate);
-      if (action.kind === "seek") align(0, action.toMs / 1000);
-      else if (action.kind === "rate") vid.playbackRate = action.rate;
-    }
-  };
-  if (props.watchGroup) {
-    const ref = props.watchGroup;
-    together = new WatchTogether(ref, {
-      onState: (g) => {
-        const previous = watchGroup();
-        setWatchGroup(g);
-        const notice = groupNotice(g);
-        if (notice && (!previous || previous.reason !== g.reason || previous.by !== g.by))
-          setWatchNotice(notice);
-        if (g.itemId !== mediaItemId()) {
-          // The group moved on: this player is replaced by one for the new title.
-          props.onPlayNext?.({
-            itemId: g.itemId,
-            title: g.itemTitle,
-            initialStartMs: groupPositionMs(g, together?.clock.serverNow() ?? Date.now()),
-            watchGroup: ref,
-          });
-          return;
-        }
-        followGroup();
-      },
-      onLeft: (reason) => {
-        together = null;
-        setWatchGroup(null);
-        setWatchNotice(reason);
-      },
-      onError: (message) => setWatchNotice(message),
-    });
-    const followTimer = window.setInterval(followGroup, 500);
-    onCleanup(() => {
-      window.clearInterval(followTimer);
-      window.clearTimeout(startTimer);
-      // Closing the player leaves the group (handleClose); a new title keeps the membership.
-      together?.close(false);
-    });
-  }
-  const leaveGroup = () => {
-    together?.close(true);
-    together = null;
-    setWatchGroup(null);
-  };
+  const group = useWatchTogether({
+    ref: props.watchGroup,
+    video: () => videoRef,
+    isCasting: () => isCasting(),
+    mediaItemId,
+    onPlayNext: (next) => props.onPlayNext?.(next),
+  });
+  const inGroup = group.inGroup;
+  const watchGroup = group.group;
+  const followGroup = group.follow;
+  const leaveGroup = group.leave;
 
   const togglePlay = () => {
     if (castConnecting()) return;
-    if (inGroup() && together) {
+    if (inGroup()) {
       const g = watchGroup();
       const position = Math.round(currentTime() * 1000);
       const running = g?.state === "playing" || (g?.state === "waiting" && isPlaying());
-      together.send(running ? { type: "pause", positionMs: position } : { type: "play" });
+      group.send(running ? { type: "pause", positionMs: position } : { type: "play" });
       return;
     }
     if (isCasting()) {
@@ -1675,8 +1517,8 @@ export function Player(props: PlayerProps) {
     }
     setCurrentTime(targetTime);
     stallWatch.reset();
-    if (inGroup() && together) {
-      together.send({ type: "seek", positionMs: Math.round(targetTime * 1000) });
+    if (inGroup()) {
+      group.send({ type: "seek", positionMs: Math.round(targetTime * 1000) });
       return;
     }
     if (isCasting()) {
@@ -2274,21 +2116,21 @@ export function Player(props: PlayerProps) {
         }
       />
       <Show when={watchGroup()}>
-        {(group) => (
+        {(current) => (
           <WatchTogetherBar
-            group={group()}
+            group={current()}
             memberId={props.watchGroup?.memberId ?? ""}
-            notice={watchNotice()}
+            notice={group.notice()}
             onLeave={() => {
               leaveGroup();
-              setWatchNotice("You left the group; playback goes on here.");
+              group.setNotice("You left the group; playback goes on here.");
             }}
           />
         )}
       </Show>
-      <Show when={!watchGroup() && watchNotice()}>
+      <Show when={!watchGroup() && group.notice()}>
         <p class="mbl-watch-notice" role="status">
-          {watchNotice()}
+          {group.notice()}
         </p>
       </Show>
       <Show when={controlNotice()}>
@@ -2344,10 +2186,7 @@ export function Player(props: PlayerProps) {
           if (!isCasting() && !error()) {
             localAutoplay = true;
             setIsPlaying(true);
-            if (nightMode()) {
-              initWebAudio();
-              if (audioCtx?.state === "suspended") void audioCtx.resume().catch(() => {});
-            }
+            if (nightMode()) nightAudio.resume();
           }
         }}
         onCanPlay={followGroup}
@@ -2402,9 +2241,9 @@ export function Player(props: PlayerProps) {
           setIsPlaying(false);
           setEnded(true);
           setShowControls(true);
-          if (inGroup() && together) {
+          if (inGroup()) {
             // The group moves everyone to the next title together.
-            together.send({ type: "ended", itemId: mediaItemId() });
+            group.send({ type: "ended", itemId: mediaItemId() });
             return;
           }
           if (props.queueNext?.()) autoAdvance(() => void stepQueue(1));
@@ -2424,8 +2263,8 @@ export function Player(props: PlayerProps) {
             if (!videoRef?.seeking) stallWatch.stalled();
             const g = watchGroup();
             // Our own small catch-up seeks do not hold the whole group.
-            if (together && g?.state === "playing" && Date.now() - ownSeekAt > 2000)
-              together.send({
+            if (group.active() && g?.state === "playing" && !group.recentOwnSeek())
+              group.send({
                 type: "buffering",
                 itemId: g.itemId,
                 positionMs: Math.round((videoRef?.currentTime ?? 0) * 1000),
@@ -2623,7 +2462,7 @@ export function Player(props: PlayerProps) {
           isAudioOnly={isAudioOnly}
           adaptiveLevels={adaptiveLevels}
           nightEq={() =>
-            nightMode() && audioCtx
+            nightMode() && nightAudio.ready()
               ? "Active"
               : nightMode()
                 ? "Requested; processing unavailable"
