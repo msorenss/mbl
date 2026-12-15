@@ -3,7 +3,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 
 ---
 ## 1. Current status (quick overview)
-- Latest release: `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
+- Latest release: `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
 - Open work: [docs/backlog.md](docs/backlog.md) is the one list (sections 1–7, then *Planned for 3.0*). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
@@ -127,7 +127,10 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
-### 2026-12-14 — Audit steps 4–7 (branch `claude/audit-refactor`, not pushed)
+### 2026-12-15 — Release v2.6.1
+- `release: v2.6.1` on `claude/audit-refactor` at the user's request (no new feature, so a patch release): the code-quality audit (all findings worked through; see the report's Done section), the Subsonic sign-in fix and the book-file fixes. After CI is green and the PR is merged, the tag `v2.6.1` is pushed on the merge commit; then check the release workflow (16 packages + SHA256SUMS) and the APT repository on Pages. The nightly fuzz workflow first runs after the merge.
+
+### 2026-12-14 — Audit steps 4–7 (branch `claude/audit-refactor`, released in 2.6.1)
 - The user asked to follow the audit's suggested order through step 7, one commit per part, and no release until the audit is done. Details and what is left: the *Done* section of `docs/audits/2026-12-14-code-quality.md`.
 - `playback.rs`: `HlsRequest` and pure HLS-plan helpers (`hls_plan_tests`). MCP: one function per tool. `Player.tsx`: statistics, Up next, still-watching, sleep guard, TV tracks in `components/player/`. `mbl-service` in folders with re-exports at the old paths. `JellyfinService` and other reads moved behind services (rule under *Code structure*). Web `Stack`/`Row`/`Field` in `components/ui/Layout.tsx`.
 - `just web-check` needs `pnpm`, which is not installed here; run the four package scripts with `npx` from `web/` instead.
