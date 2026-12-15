@@ -425,3 +425,20 @@ Then the rest of **finding 3**, also at the user's choice:
   next change to that code, with a Cast test on the TV.
 - Tried in a browser against the test server: resuming through hls.js, a seek, night mode,
   the statistics and stopping; all Live TV tabs open.
+
+Then the rest of **finding 2**, the three long functions left:
+
+- `scan_folders` (315 lines) reads as its steps: `walk_roots`, `sort_found`, `pair_moves`,
+  `record_moves_and_missing`, `import_files`, `queue_follow_up`. The comparison with the
+  catalogue and the move detection are pure functions with unit tests.
+- `PlaybackService::start`, 246 → 173 lines: the start position, the adaptive-streaming rule,
+  the track lists and the content type are pure functions; `register_session` and
+  `abandon_start` replace two copies of the shutdown cleanup.
+- `subsonic_handler` is one function per action. **Splitting it found a security hole:**
+  token sign-in (`t`/`s`) accepted any 32-character token for a known user name, admins
+  included, and every Subsonic sign-in saw all libraries with no age limit, sign-in limit or
+  two-step check. Fixed in the same commit: the password is checked with Argon2 (a token
+  answers code 41, since MBL keeps only hashes), the account's own permissions apply,
+  accounts with two-step sign-in are refused and admins sign in only at home or over
+  Tailscale. The API turned out to be browsing only (no `stream`), and XML answers carry no
+  content; the handbook said "full compatibility" and now says what is there.
