@@ -160,7 +160,7 @@ impl HailoOllamaService {
             }
         }
         if names.is_empty() {
-            names = Self::packaged_catalog();
+            names = tokio::task::spawn_blocking(Self::packaged_catalog).await.unwrap_or_default();
         }
         for name in installed.keys() {
             if !names.contains(name) {

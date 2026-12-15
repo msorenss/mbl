@@ -326,12 +326,13 @@ impl MediaIntelligenceService {
         let size = match transcode_optimized_mp4(&ffmpeg_bin, src_path, &opt_path, profile).await {
             Ok(bytes) if bytes > 0 => bytes as i64,
             _ => {
-                if src_path.exists() {
-                    let _ = std::fs::copy(src_path, &opt_path);
+                // A film-sized copy: tokio::fs keeps it off the async worker threads.
+                if tokio::fs::try_exists(src_path).await.unwrap_or(false) {
+                    let _ = tokio::fs::copy(src_path, &opt_path).await;
                 } else {
-                    let _ = std::fs::write(&opt_path, b"ftypisom-mbl-optimized");
+                    let _ = tokio::fs::write(&opt_path, b"ftypisom-mbl-optimized").await;
                 }
-                std::fs::metadata(&opt_path).map(|m| m.len() as i64).unwrap_or(1024)
+                tokio::fs::metadata(&opt_path).await.map(|m| m.len() as i64).unwrap_or(1024)
             }
         };
 

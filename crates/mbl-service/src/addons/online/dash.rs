@@ -303,18 +303,19 @@ pub(super) async fn segment(
         range(http, &combined.audio.url, audio_range),
     )?;
     let dir = tempfile::tempdir()?;
-    let write = |name: &str, init: &[u8], body: &[u8]| -> Result<std::ffi::OsString> {
+    // Up to 24 MiB each, so written through tokio::fs rather than on the worker thread.
+    let write = async |name: &str, init: &[u8], body: &[u8]| -> Result<std::ffi::OsString> {
         let path = dir.path().join(name);
         let mut bytes = Vec::with_capacity(init.len() + body.len());
         bytes.extend_from_slice(init);
         bytes.extend_from_slice(body);
-        std::fs::write(&path, bytes)?;
+        tokio::fs::write(&path, bytes).await?;
         let mut arg = std::ffi::OsString::from("file:");
         arg.push(&path);
         Ok(arg)
     };
-    let video_file = write("v.mp4", &combined.video.init, &video)?;
-    let audio_file = write("a.mp4", &combined.audio.init, &audio)?;
+    let video_file = write("v.mp4", &combined.video.init, &video).await?;
+    let audio_file = write("a.mp4", &combined.audio.init, &audio).await?;
     drop((video, audio));
     let mut trimmed_audio = std::ffi::OsString::from("file:");
     trimmed_audio.push(dir.path().join("a.ts"));

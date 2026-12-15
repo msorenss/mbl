@@ -102,6 +102,7 @@ fn thread_ids(pid: u32) -> io::Result<Vec<u32>> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::SuspendedThreads;
     use std::time::Duration;

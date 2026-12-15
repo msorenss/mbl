@@ -430,7 +430,11 @@ impl MaintenanceService {
                 let target =
                     target.to_str().ok_or_else(|| Error::Validation("Bad backup path".into()))?;
                 repo::backup_into(&self.db, target).await?;
-                for old in auto_backups(&dir).into_iter().skip(settings.keep_backups as usize) {
+                let listed = dir.clone();
+                let backups = tokio::task::spawn_blocking(move || auto_backups(&listed))
+                    .await
+                    .unwrap_or_default();
+                for old in backups.into_iter().skip(settings.keep_backups as usize) {
                     if tokio::fs::remove_file(&old).await.is_ok() {
                         report.backups_removed += 1;
                     }

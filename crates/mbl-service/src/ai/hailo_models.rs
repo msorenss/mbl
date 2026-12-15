@@ -294,9 +294,14 @@ impl HailoModelService {
                 }
             })
             .collect();
-        let free_bytes = std::fs::create_dir_all(&dir)
-            .ok()
-            .and_then(|()| mbl_platform::disk::available_bytes(&dir).ok());
+        let checked = dir.clone();
+        let free_bytes = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&checked).ok()?;
+            mbl_platform::disk::available_bytes(&checked).ok()
+        })
+        .await
+        .ok()
+        .flatten();
         Ok(HailoModelsStatus {
             npu,
             supported: reason.is_none(),

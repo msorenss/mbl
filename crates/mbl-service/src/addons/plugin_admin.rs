@@ -450,12 +450,12 @@ impl PluginAdminService {
                 .map_err(Error::internal)?
                 .map_err(Error::Validation)?;
         if manifest.kind != PluginKind::Wasm {
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = tokio::fs::remove_dir_all(&dir).await;
             return Err(Error::Validation("External plugins are added with a URL".into()));
         }
         // Compile and link the staged copy before anything else changes.
         if let Err(why) = self.host.check_package(&dir) {
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = tokio::fs::remove_dir_all(&dir).await;
             return Err(Error::Validation(why));
         }
         let (enabled, mut stored) =

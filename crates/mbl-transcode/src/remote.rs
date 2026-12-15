@@ -424,6 +424,9 @@ impl RemoteDispatcher {
         ));
         tokio::fs::write(tmp.as_std_path(), data).await?;
         let target = dir.join(filename);
+        // Renamed under the job lock so a revoked job cannot publish; a rename inside one
+        // folder does not wait on the disk the way a write does.
+        #[allow(clippy::disallowed_methods)]
         let result = {
             let inner = self.lock();
             let still_current = inner.jobs.get(job_id).is_some_and(|job| {
@@ -480,6 +483,7 @@ fn new_job_id() -> Result<String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
     use crate::pipeline::{AudioOp, HlsOutput, Rendition};

@@ -889,7 +889,7 @@ impl LiveTvService {
                 .collect();
             live.sort();
             for (_, id) in live {
-                if manager.temp_usage_bytes() <= manager.config().temp_quota_bytes {
+                if manager.temp_usage_bytes().await <= manager.config().temp_quota_bytes {
                     break;
                 }
                 tracing::warn!(session_id = %id, "stopping live HLS to enforce transcode quota");

@@ -1,0 +1,20 @@
+# The root clippy.toml's settings, repeated: clippy reads only the nearest file.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-print-in-tests = true
+
+# This crate runs on Tokio worker threads. File work there blocks the thread on a slow disk
+# (an SD card under load, a Windows disk), so use tokio::fs, or put the work in a helper that
+# runs in spawn_blocking and mark it #[allow(clippy::disallowed_methods)].
+disallowed-methods = [
+  { path = "std::fs::read", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::read_to_string", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::read_dir", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::write", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::create_dir_all", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::remove_file", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::remove_dir_all", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::rename", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::metadata", reason = "use tokio::fs or spawn_blocking" },
+  { path = "std::fs::copy", reason = "use tokio::fs or spawn_blocking" },
+]
