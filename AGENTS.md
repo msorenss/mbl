@@ -111,6 +111,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - A new route needs a unique `operation_id`: the generated TypeScript types merge equal names (OIDC's `start` broke the player's types).
 - Test files with helper functions need `#![allow(clippy::unwrap_used)]`; clippy only allows `unwrap` inside `#[test]` functions.
 
+**Code structure**
+- Routes (`mbl-api`) and MCP tools (`mbl-mcp`) call `Services` only, never `mbl_db` repositories or SQL: access rules (libraries, age limits, admin) live in the service, so a new route cannot forget them. Taking `mbl_db` types as DTOs is fine. What is left: settings-only admin routes (`routes/tls.rs`, `routes/system.rs`) and the job queue reads in MCP.
+- `mbl-service` is grouped in folders (`accounts`, `catalog`, `streaming`, `integrations`, `ai`, `tv`, `addons`, `server`); `lib.rs` re-exports every module at its flat path (`mbl_service::trakt`), so new code may use either.
+- MCP tools: one function per tool; `execute` only dispatches. Read required arguments with `tools::required_str`/`required_i64`.
+
 **Hailo NPU**
 - HailoRT 5.x has no multi-process service; every process is a client of `hailort_server` on the board and each connection takes DMA channels. MBL releases sessions when idle so Frigate keeps working; never hold them.
 - A locked-up board (`HAILO_TIMEOUT` even for `fw-control identify`) needs a reboot; the hardware tests fail until then.
@@ -121,6 +126,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-14 — Audit steps 4–7 (branch `claude/audit-refactor`, not pushed)
+- The user asked to follow the audit's suggested order through step 7, one commit per part, and no release until the audit is done. Details and what is left: the *Done* section of `docs/audits/2026-12-14-code-quality.md`.
+- `playback.rs`: `HlsRequest` and pure HLS-plan helpers (`hls_plan_tests`). MCP: one function per tool. `Player.tsx`: statistics, Up next, still-watching, sleep guard, TV tracks in `components/player/`. `mbl-service` in folders with re-exports at the old paths. `JellyfinService` and other reads moved behind services (rule under *Code structure*). Web `Stack`/`Row`/`Field` in `components/ui/Layout.tsx`.
+- `just web-check` needs `pnpm`, which is not installed here; run the four package scripts with `npx` from `web/` instead.
+- Blocking file I/O (finding 6), the user's next choice: `session.rs` and six `mbl-service` paths moved to `spawn_blocking`/`tokio::fs`; `crates/mbl-transcode/clippy.toml` forbids `std::fs` there (it repeats the root file's settings, since clippy reads only the nearest file).
+- Left in the audit after this: the long functions `scan_folders`, `subsonic_handler` and `PlaybackService::start` (2); the session/HLS/Cast hooks in `Player.tsx` and one file per tab in `LiveTv.tsx` (3); tests for `mbl-books` parsers and a nightly fuzz job (12); the smaller notes (casts, `mbl-plugin-api` crate, dead code). Optional: orphaned translations in `i18n-extract` (10). Then the release.
 
 ### 2026-12-14 — `mbl-db` repositories by subject instead of milestone
 - From the code-quality audit (finding 1). `repo/m5`–`m10` are gone; their 207 items moved unchanged into 25 modules named after what they store: `access`, `invites`, `oauth`, `remote_policy` (was m6); `collections`, `playlists`, `field_locks`, `tracks`, `photos`, `webhooks`, `media_requests`, `matchmaker`, `subsonic` (m7); `markers`, `trickplay`, `optimization`, `quick_connect`, `scene_embeddings` (m5); `workers`, `nodes` (m8); `livetv`, `recordings`, `virtual_channels`, `plugin_configs` (m9); `history_import` (m10). Each has a one-line `//!` saying which tables it owns.

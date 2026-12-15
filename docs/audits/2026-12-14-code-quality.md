@@ -359,3 +359,51 @@ The quick wins, all in one commit:
 
 Later the same day: **`repo/m5`–`m10` split into 25 modules by subject** (finding 1),
 paths only, no change in SQL or behaviour.
+
+Steps 4–7 of the suggested order, the same evening, one commit each on
+`claude/audit-refactor`. All are refactors: same SQL, FFmpeg arguments and page output,
+checked against the tests that existed before.
+
+- **`playback.rs`** (finding 2): `start_hls_session` takes one `HlsRequest` instead of
+  14 arguments. The ladder, segment plan, codec announcement and master variants are pure
+  functions with 10 unit tests of their own; the 32 playback and stream tests with real
+  FFmpeg pass unchanged.
+- **One function per MCP tool** (finding 2): each tool file's `execute` only dispatches.
+  `required_str`/`required_i64` name the missing argument. MCP parity unchanged.
+- **`Player.tsx`** (finding 3), 3,954 → 3,468 lines: statistics, Up next, "still
+  watching?", the sleep guard and the TV track list are their own components and hook in
+  `components/player/`. The session, HLS and Cast code stays in `Player.tsx` for now: it
+  shares the video element and session state, and the Cast path needs a real receiver to
+  check after a move.
+- **`mbl-service` in eight folders** (finding 4): `accounts`, `catalog`, `streaming`,
+  `integrations`, `ai`, `tv`, `addons`, `server`. `lib.rs` re-exports every module at its
+  old path, so no caller changed.
+- **Service layer** (finding 5): a `JellyfinService` holds every Jellyfin query and builds
+  the viewer's filter itself. `admin_lan_only`, the admin user list's 2FA/email,
+  "sign out everywhere", backups, the storage node's file for a title and the hardlink
+  check's file list moved into existing services. Left: settings-only admin routes
+  (`tls.rs`, `system.rs`) and the MCP job-queue reads. The rule of thumb is in
+  `AGENTS.md`.
+- **`Stack`, `Row` and `Field`** (finding 8) in `components/ui/Layout.tsx`, on the
+  spacing tokens. 73 inline flex layouts whose gap is a token step were converted by
+  script, and the Invite form uses `Field`. 1,852 inline styles remain; convert them as
+  pages are touched.
+
+None of this changes speed; it makes later work, performance work included, land in one
+place.
+
+Then **blocking file I/O** (finding 6), at the user's choice:
+
+- `transcode/session.rs`: clearing segments on a restart, writing the playlists of a new
+  session, and the disk quota's directory walk and played-segment removal run on a
+  blocking thread, one batch each. `temp_usage_bytes` is async (Live TV's quota check
+  awaits it).
+- `mbl-service`: the fallback copy of a whole film for an optimized version, WebTV's
+  combined segments (up to 24 MiB each), plugin staging cleanup, the NPU models' free-space
+  check, Hailo-Ollama's packaged catalogue and the pruning of automatic backups. Deletion
+  and the cache sweep already ran on blocking threads.
+- `mbl-transcode/clippy.toml` forbids `std::fs` file calls; helpers that run in
+  `spawn_blocking`, start-up and tests carry `#[allow(clippy::disallowed_methods)]`, and so
+  does the upload rename that is done under the job lock on purpose. The lint found one
+  call while this was being written. `mbl-service` has no such rule: most of its file work
+  is already in blocking helpers, so the rule would be mostly exceptions.
