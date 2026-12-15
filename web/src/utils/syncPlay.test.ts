@@ -39,6 +39,12 @@ describe("watching together", () => {
 
   it("seeks for big gaps and nudges the speed for small ones", () => {
     expect(driftAction(10_000, 12_000)).toEqual({ kind: "seek", toMs: 12_000 });
+    // A seek that stands still while the server encodes aims that far ahead, at most 10 s.
+    expect(driftAction(10_000, 12_000, 1, 1_900)).toEqual({ kind: "seek", toMs: 13_900 });
+    expect(driftAction(10_000, 12_000, 1, 60_000)).toEqual({ kind: "seek", toMs: 22_000 });
+    expect(driftAction(10_000, 12_000, 1, -5)).toEqual({ kind: "seek", toMs: 12_000 });
+    // Small gaps are still closed by speed, without a lead.
+    expect(driftAction(10_000, 10_500, 1, 1_900)).toEqual({ kind: "rate", rate: 1.05 });
     expect(driftAction(10_000, 10_500)).toEqual({ kind: "rate", rate: 1.05 });
     expect(driftAction(10_500, 10_000)).toEqual({ kind: "rate", rate: 0.95 });
     expect(driftAction(10_000, 10_030, 1.05)).toEqual({ kind: "rate", rate: 1 });

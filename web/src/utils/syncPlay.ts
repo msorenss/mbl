@@ -48,14 +48,28 @@ export type DriftAction =
   | { kind: "rate"; rate: number }
   | { kind: "seek"; toMs: number };
 
+/** The longest lead a catch-up seek takes, whatever the server reports. */
+export const MAX_SEEK_LEAD_MS = 10_000;
+
 /**
  * How to follow the group while playing: a big gap is closed by seeking, a small one by
- * playing a little faster or slower until it is gone.
+ * playing a little faster or slower until it is gone. `seekLeadMs` is how long a seek is
+ * expected to stand still before playing (the server's `seekRestartMs` when the target is not
+ * buffered): the seek aims that far ahead, so the group has reached that point when playback
+ * starts again.
  */
-export function driftAction(localMs: number, expectedMs: number, currentRate = 1): DriftAction {
+export function driftAction(
+  localMs: number,
+  expectedMs: number,
+  currentRate = 1,
+  seekLeadMs = 0,
+): DriftAction {
   const drift = expectedMs - localMs;
   const gap = Math.abs(drift);
-  if (gap > 1000) return { kind: "seek", toMs: expectedMs };
+  if (gap > 1000) {
+    const lead = Math.min(Math.max(0, seekLeadMs), MAX_SEEK_LEAD_MS);
+    return { kind: "seek", toMs: expectedMs + lead };
+  }
   if (gap > 120) return { kind: "rate", rate: drift > 0 ? 1.05 : 0.95 };
   if (gap < 50 && currentRate !== 1) return { kind: "rate", rate: 1 };
   if (currentRate !== 1 && Math.sign(drift) !== Math.sign(currentRate - 1))

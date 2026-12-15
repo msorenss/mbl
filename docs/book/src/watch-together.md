@@ -21,7 +21,10 @@ buffering, or catching up.
   are ready again. Someone who is still not ready after 15 seconds is marked *catching up*
   and the others go on.
 - **Drift:** players that fall behind or run ahead by a little play 5 % faster or slower
-  until they are in step; more than a second off and they jump.
+  until they are in step; more than a second off and they jump. When the place they jump
+  to is not loaded yet and the video is being converted, they jump as far ahead as such a
+  jump usually takes on the server (`seekRestartMs`, at most 10 s), so they land in step
+  instead of that far behind.
 - **Next title:** when a title ends the group moves on to the next one in its queue.
 - **Speed** stays at 1× in a group.
 
