@@ -546,17 +546,10 @@ impl PlaybackService {
         };
 
         let start_ms = match req.start_ms {
-            Some(ms) => {
-                if ms < 2_000 {
-                    0
-                } else {
-                    ms
-                }
-            }
+            Some(ms) => start_position(ms),
             None => {
                 let ws = watch::get(&self.db, actor.user_id, part.item_id).await?;
-                let offset = u64::try_from(ws.view_offset_ms.max(0)).unwrap_or(0);
-                if offset < 2_000 { 0 } else { offset }
+                start_position(u64::try_from(ws.view_offset_ms.max(0)).unwrap_or(0))
             }
         };
 
@@ -570,12 +563,7 @@ impl PlaybackService {
         let (session_id, url, is_hls) = match decision.method {
             PlayMethod::DirectPlay => {
                 if req.wait_for_ready && !crate::stream::is_node_path(&part.path) {
-                    let mut file = tokio::fs::File::open(&verified_path).await.map_err(|_| {
-                        Error::Unavailable("media source could not be opened".into())
-                    })?;
-                    if file.read(&mut [0u8; 1]).await.map_err(Error::internal)? == 0 {
-                        return Err(Error::Unavailable("media source is empty".into()));
-                    }
+                    check_readable(&verified_path).await?;
                 }
                 let sid = generate_session_id()?;
                 let url = format!("/api/v1/stream/direct/{}?token={stream_token}", part.id.0);
@@ -592,10 +580,7 @@ impl PlaybackService {
                         ctx: &ctx,
                         profile: &profile,
                         generated_playlist,
-                        allow_adaptive: req.wait_for_ready
-                            && (profile.is_cast()
-                                || (matches!(&req.profile, Some(PlaybackProfileInput::Overlay(p)) if p.browser_codecs.is_some())
-                                    && matches!(profile.name.as_str(), "chrome" | "edge" | "firefox" | "safari" | "generic-hls"))),
+                        allow_adaptive: allow_adaptive(&req, &profile),
                         start_ms,
                         duration_ms,
                         audio_offset_ms,
@@ -609,48 +594,17 @@ impl PlaybackService {
         };
 
         if self.closing.load(Ordering::Acquire) {
-            if is_hls && let Some(manager) = self.stream.hls_manager() {
-                manager.stop_session(&session_id).await;
-            }
-            return Err(Error::Unavailable("playback server is shutting down".into()));
+            return Err(self.abandon_start(&session_id, is_hls).await);
         }
 
         let mut reasons: Vec<String> = decision.reasons.iter().map(Reason::message).collect();
         if audio_offset_ms != 0 {
             reasons.push(format!("Audio synchronization: {} ms (audio encoded)", audio_offset_ms));
         }
-        let audio_stream_index = req.audio_stream_index.or_else(|| {
-            media_info
-                .streams_of(StreamKind::Audio)
-                .find(|s| s.default)
-                .or_else(|| media_info.streams_of(StreamKind::Audio).next())
-                .map(|s| s.index)
-        });
+        let audio_stream_index =
+            req.audio_stream_index.or_else(|| default_audio_index(&media_info));
         let burned_subtitle_stream_index =
             if decision.subtitle == SubtitleDelivery::BurnIn { ctx.subtitle_index } else { None };
-        let audio_tracks = media_info
-            .streams_of(StreamKind::Audio)
-            .map(|s| PlaybackAudioTrack {
-                index: s.index,
-                codec: s.codec.clone(),
-                language: s.language.clone(),
-                title: s.title.clone(),
-                channels: s.channels,
-                is_default: s.default,
-            })
-            .collect();
-        let subtitle_options = media_info
-            .streams_of(StreamKind::Subtitle)
-            .map(|s| PlaybackSubtitleOption {
-                index: s.index,
-                codec: s.codec.clone(),
-                language: s.language.clone(),
-                title: s.title.clone(),
-                is_default: s.default,
-                is_forced: s.forced,
-                requires_transcode: subtitle_requires_transcode(&s.codec, &profile),
-            })
-            .collect();
         let now = now_ms();
         let active = ActivePlaybackSession {
             record_history: !req.wait_for_ready,
@@ -683,24 +637,8 @@ impl PlaybackService {
             played_ms: 0,
         };
 
-        let accepted = if let Ok(mut map) = self.sessions.write() {
-            if self.closing.load(Ordering::Acquire) {
-                false
-            } else {
-                if ctx.network == Network::Wan {
-                    self.bandwidth.register_session(&session_id);
-                }
-                map.insert(session_id.clone(), active);
-                true
-            }
-        } else {
-            false
-        };
-        if !accepted {
-            if is_hls && let Some(manager) = self.stream.hls_manager() {
-                manager.stop_session(&session_id).await;
-            }
-            return Err(Error::Unavailable("playback server is shutting down".into()));
+        if !self.register_session(active) {
+            return Err(self.abandon_start(&session_id, is_hls).await);
         }
         let receiver_url = |path: String| -> String {
             if profile.is_cast()
@@ -710,17 +648,6 @@ impl PlaybackService {
             } else {
                 path
             }
-        };
-        let content_type = if is_hls {
-            "application/vnd.apple.mpegurl"
-        } else if media_info.primary_video().is_some() {
-            "video/mp4"
-        } else if media_info.container.split(',').any(|n| n == "mp3") {
-            "audio/mpeg"
-        } else if media_info.container == "aac" {
-            "audio/aac"
-        } else {
-            "audio/mp4"
         };
         let subtitles = subtitles
             .into_iter()
@@ -732,14 +659,14 @@ impl PlaybackService {
         Ok(PlaybackResponse {
             hls_generated_timeline: (is_hls && generated_playlist).then_some(true),
             has_video: media_info.primary_video().is_some(),
-            audio_tracks,
+            audio_tracks: audio_tracks(&media_info),
             audio_stream_index,
-            subtitle_options,
+            subtitle_options: subtitle_options(&media_info, &profile),
             burned_subtitle_stream_index,
             audio_offset_ms,
             item_id: part.item_id,
             part_id: part.id,
-            content_type: content_type.into(),
+            content_type: content_type(is_hls, &media_info).into(),
             session_id,
             method: decision.method,
             reasons,
@@ -753,6 +680,29 @@ impl PlaybackService {
                 _ => media_info.bitrate,
             },
         })
+    }
+
+    /// Records a started session, unless the server began shutting down meanwhile. Internet
+    /// sessions get their share of the upload bandwidth.
+    fn register_session(&self, active: ActivePlaybackSession) -> bool {
+        let Ok(mut map) = self.sessions.write() else { return false };
+        if self.closing.load(Ordering::Acquire) {
+            return false;
+        }
+        if active.network == Network::Wan {
+            self.bandwidth.register_session(&active.session_id);
+        }
+        map.insert(active.session_id.clone(), active);
+        true
+    }
+
+    /// Undoes a start that cannot be kept because the server is shutting down: stops its HLS
+    /// session and returns the error for the caller.
+    async fn abandon_start(&self, session_id: &str, is_hls: bool) -> Error {
+        if is_hls && let Some(manager) = self.stream.hls_manager() {
+            manager.stop_session(session_id).await;
+        }
+        Error::Unavailable("playback server is shutting down".into())
     }
 
     /// Report playback progress (`POST /api/v1/playback/{session}/progress`).
@@ -1855,6 +1805,90 @@ impl Drop for HlsStartup {
     }
 }
 
+/// Where playback starts: the first two seconds count as the beginning.
+fn start_position(ms: u64) -> u64 {
+    if ms < 2_000 { 0 } else { ms }
+}
+
+/// Two quality levels are offered to clients that wait for the stream to be ready: Cast
+/// receivers, and browsers that said which codecs they play.
+fn allow_adaptive(req: &PlaybackRequest, profile: &DeviceProfile) -> bool {
+    let browser = matches!(&req.profile, Some(PlaybackProfileInput::Overlay(p)) if p.browser_codecs.is_some())
+        && matches!(
+            profile.name.as_str(),
+            "chrome" | "edge" | "firefox" | "safari" | "generic-hls"
+        );
+    req.wait_for_ready && (profile.is_cast() || browser)
+}
+
+/// A direct-play source that a client waits for must open and have at least one byte.
+async fn check_readable(path: &std::path::Path) -> Result<()> {
+    let mut file = tokio::fs::File::open(path)
+        .await
+        .map_err(|_| Error::Unavailable("media source could not be opened".into()))?;
+    if file.read(&mut [0u8; 1]).await.map_err(Error::internal)? == 0 {
+        return Err(Error::Unavailable("media source is empty".into()));
+    }
+    Ok(())
+}
+
+/// The file's default audio track, else its first.
+fn default_audio_index(media_info: &MediaInfo) -> Option<u32> {
+    media_info
+        .streams_of(StreamKind::Audio)
+        .find(|s| s.default)
+        .or_else(|| media_info.streams_of(StreamKind::Audio).next())
+        .map(|s| s.index)
+}
+
+fn audio_tracks(media_info: &MediaInfo) -> Vec<PlaybackAudioTrack> {
+    media_info
+        .streams_of(StreamKind::Audio)
+        .map(|s| PlaybackAudioTrack {
+            index: s.index,
+            codec: s.codec.clone(),
+            language: s.language.clone(),
+            title: s.title.clone(),
+            channels: s.channels,
+            is_default: s.default,
+        })
+        .collect()
+}
+
+fn subtitle_options(
+    media_info: &MediaInfo,
+    profile: &DeviceProfile,
+) -> Vec<PlaybackSubtitleOption> {
+    media_info
+        .streams_of(StreamKind::Subtitle)
+        .map(|s| PlaybackSubtitleOption {
+            index: s.index,
+            codec: s.codec.clone(),
+            language: s.language.clone(),
+            title: s.title.clone(),
+            is_default: s.default,
+            is_forced: s.forced,
+            requires_transcode: subtitle_requires_transcode(&s.codec, profile),
+        })
+        .collect()
+}
+
+/// The MIME type of what the client gets: an HLS playlist, an MP4 with video, or the audio
+/// file's own type.
+fn content_type(is_hls: bool, media_info: &MediaInfo) -> &'static str {
+    if is_hls {
+        "application/vnd.apple.mpegurl"
+    } else if media_info.primary_video().is_some() {
+        "video/mp4"
+    } else if media_info.container.split(',').any(|n| n == "mp3") {
+        "audio/mpeg"
+    } else if media_info.container == "aac" {
+        "audio/aac"
+    } else {
+        "audio/mp4"
+    }
+}
+
 fn validate_stream_selection(req: &PlaybackRequest, info: &MediaInfo) -> Result<()> {
     for (index, kind, label) in [
         (req.audio_stream_index, StreamKind::Audio, "audioStreamIndex"),
@@ -2437,5 +2471,37 @@ mod hls_plan_tests {
             announced_video_codec(&decision(StreamAction::Drop, StreamAction::Copy), None),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod start_helper_tests {
+    use super::*;
+
+    fn info(container: &str) -> MediaInfo {
+        serde_json::from_value(serde_json::json!({
+            "container": container,
+            "durationMs": 0,
+            "bitrate": null,
+            "size": 0,
+            "streams": [],
+            "chapters": [],
+        }))
+        .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn the_first_two_seconds_start_from_the_beginning() {
+        assert_eq!(start_position(0), 0);
+        assert_eq!(start_position(1_999), 0);
+        assert_eq!(start_position(2_000), 2_000);
+    }
+
+    #[test]
+    fn content_types_follow_the_delivery_and_the_audio_container() {
+        assert_eq!(content_type(true, &info("mp3")), "application/vnd.apple.mpegurl");
+        assert_eq!(content_type(false, &info("mp3")), "audio/mpeg");
+        assert_eq!(content_type(false, &info("aac")), "audio/aac");
+        assert_eq!(content_type(false, &info("mov,mp4,m4a")), "audio/mp4");
     }
 }
