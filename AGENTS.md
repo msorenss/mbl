@@ -129,6 +129,7 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ### 2026-12-16 — Backlog refreshed (branch `claude/backlog-refresh`)
 - The user: a visualiser for every player (YouTube/WebTV too), a karaoke mode, and a study of what should become plugins updated apart from MBL; and a fresh backlog ("mycket gammalt där nu"). `docs/backlog.md` rewritten: no longer "the plan to 2.0"; sections *1. Next to build* (music and sound, plugins, library/sign-in/packaging), *2. Built, not yet tried* (by area), *3. Waiting for the user*; new label **[study]**. Stale lines fixed (SSO released in 2.6.0, Wear OS controls are on MBL-Android main, 3D to try). Finished lists and the 2026-12-10 "tried by the user" list moved to `docs/archive/backlog-done-2026.md`.
+- Then (the user): karaoke with phones as microphones for several singers at a TV; added to the karaoke item (QR join, WebRTC audio mixed in the TV's audio graph, HTTPS needed for the mic, echo, the Android app as a mic, LAN only at first).
 
 ### 2026-12-16 — Release v2.9.0
 - `release: v2.9.0` on `claude/release-2.9.0` at the user's request: PR #32 (music visualiser in the web player and TV mode). The native apps' plan is MBL-Android PR #20 (`docs/plans/music-visualizer.md`). After CI is green and the PR is merged, push the tag `v2.9.0` on the merge commit; then check the release (16 packages + SHA256SUMS) and the APT repository on Pages.

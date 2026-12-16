@@ -45,7 +45,27 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
     slider;
   - lyrics for tracks without any: an online lyrics source (for example LRCLIB, free and
     synced) — a candidate for a plugin, see the study below;
-  - later: a microphone through the browser with echo cancellation, a score, duets.
+  - **phones as microphones** (the user, 2026-12-16): karaoke runs on the TV (TV mode, the
+    Pi's `cage` kiosk or a Cast receiver) and each singer uses their own phone as the mic,
+    like a party game. A phone joins the TV's karaoke room by scanning a QR code on the TV
+    (the Quick Connect / Watch together pattern: room code, signed-in or guest join like
+    movie night), opens a page with a big **Sing** button, the lyrics and a volume, and sends
+    its microphone to the TV:
+    - transport: WebRTC audio (Opus, about 100–200 ms on a home network), with MBL's server
+      only passing the offers/answers over the existing WebSocket; the TV's browser mixes
+      every phone into the shared audio graph next to the music, with a gain and a light
+      reverb per singer. A plain WebSocket PCM stream is the fallback, with more delay;
+    - several singers at once (duets), each with a name and a colour on the TV;
+    - phones need a secure page for the microphone (`getUserMedia` only works over HTTPS or
+      on localhost), so the room link uses the server's HTTPS address (local CA, Let's
+      Encrypt or Tailscale) and the page says so when it cannot;
+    - echo: the TV's speakers reach the phone's mic; use the browser's echo cancellation and
+      noise suppression on the phone, keep the mic close, and mute a phone that is not
+      singing (push to sing);
+    - the MBL-Android app can join as a mic too (native audio, lower delay), and the TV app;
+    - not over the internet in the first version (the delay is too long to sing in time);
+  - later: a score per singer (pitch from the mic against the vocal stem), recordings to
+    keep or share.
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.
 
