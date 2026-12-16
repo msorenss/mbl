@@ -16,6 +16,7 @@ only list of open work.
 | [plugins-and-webdrama.md](plugins-and-webdrama.md) | The plugin system P0–P5 and WebTV |
 | [multi-server.md](multi-server.md) | Linked servers M1–M4 |
 | [android-client.md](android-client.md) | The Android plan (the app now lives in the MBL-Android repository) |
+| [backlog-done-2026.md](backlog-done-2026.md) | Finished backlog items up to 2.5.0 and what the user tried 2026-12-10 (archived 2026-12-16) |
 | [agents-log-2026.md](agents-log-2026.md) | The AGENTS.md handoff log up to release 2.0.0 (archived 2026-12-14) |
 
 Still active plans: [Windows AI parity](../plans/windows-ai-parity.md),
