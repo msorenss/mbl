@@ -62,7 +62,17 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
     - echo: the TV's speakers reach the phone's mic; use the browser's echo cancellation and
       noise suppression on the phone, keep the mic close, and mute a phone that is not
       singing (push to sing);
-    - the MBL-Android app can join as a mic too (native audio, lower delay), and the TV app;
+    - **any device in the session can be a mic** (the user, 2026-12-16): a phone, a tablet,
+      a laptop, the MBL-Android app (native audio, lower delay) or MBL Quest (the headset's
+      own mic is close to the mouth, so little echo; in the headset the singer sees the
+      lyrics on a stage or, in passthrough, the real room and TV);
+    - **karaoke battle:** singers or teams take turns or sing the same song, the TV shows
+      each singer's pitch line and a live score, and a winner at the end. Scoring needs the
+      song's melody: from UltraStar `.txt` files (notes and syllables, a common karaoke
+      format; a library could hold them next to the audio) or from the vocal stem's pitch.
+      To be fair, each device's delay is measured when it joins (a click played on the TV
+      and heard by its mic) and taken off before scoring, and levels are normalised so a
+      loud phone does not win;
     - not over the internet in the first version (the delay is too long to sing in time);
   - later: a score per singer (pitch from the mic against the vocal stem), recordings to
     keep or share.
