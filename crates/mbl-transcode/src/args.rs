@@ -7,7 +7,11 @@ use std::ffi::OsString;
 use mbl_core::{Error, Result};
 
 use crate::escape::{escape_filter_path, validate_filter_graph};
-use crate::pipeline::{AudioOp, Backend, FfmpegCaps, Pipeline, SubtitleOp, VideoCodec, VideoOp};
+use mbl_core::video_layout::Packing;
+
+use crate::pipeline::{
+    AudioOp, Backend, Eyes, FfmpegCaps, Pipeline, SubtitleOp, VideoCodec, VideoOp,
+};
 
 /// Build the exact `ffmpeg` argv vector for `p` without invoking a shell.
 pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
@@ -70,18 +74,22 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
             max_bitrate,
             max_frame_rate,
             bounds,
+            height,
+            eyes,
             deinterlace,
             tonemap,
         } => {
+            let size = Size { width: *width, height: *height };
             match &p.subtitle {
                 SubtitleOp::BurnImage { index } => {
                     let graph = build_burn_image_graph(
                         p.backend,
                         *deinterlace,
                         *tonemap,
-                        *width,
+                        size,
                         *bounds,
                         *index,
+                        *eyes,
                     )?;
                     push_pair(&mut args, "-filter_complex", &graph);
                     push_pair(&mut args, "-map", "[vout]");
@@ -91,9 +99,9 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
                         p.backend,
                         *deinterlace,
                         *tonemap,
-                        *width,
+                        size,
                         *bounds,
-                        Some((p.input.as_str(), *index)),
+                        Some(BurnText { path: p.input.as_str(), index: *index, eyes: *eyes }),
                         caps,
                     )?;
                     push_pair(&mut args, "-map", "0:v:0");
@@ -104,9 +112,9 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
                         p.backend,
                         *deinterlace,
                         *tonemap,
-                        *width,
+                        size,
                         *bounds,
-                        Some((path.as_str(), 0)),
+                        Some(BurnText { path: path.as_str(), index: 0, eyes: *eyes }),
                         caps,
                     )?;
                     push_pair(&mut args, "-map", "0:v:0");
@@ -117,7 +125,7 @@ pub fn build_args(p: &Pipeline, caps: &FfmpegCaps) -> Result<Vec<OsString>> {
                         p.backend,
                         *deinterlace,
                         *tonemap,
-                        *width,
+                        size,
                         *bounds,
                         None,
                         caps,
@@ -271,7 +279,7 @@ fn build_abr_ladder_args(
                 pre_filters.push("yadif_cuda=mode=send_frame:parity=auto:deint=all".to_owned());
             }
             if tonemap {
-                pre_filters.extend(nvenc_tonemap(caps.cuda_tonemap, None));
+                pre_filters.extend(nvenc_tonemap(caps.cuda_tonemap, Size::default()));
             }
         }
         _ => {
@@ -308,7 +316,7 @@ fn build_abr_ladder_args(
                 p.backend,
                 false,
                 false,
-                None,
+                Size::default(),
                 Some((branch_width, branch_height)),
                 None,
                 caps,
@@ -397,6 +405,16 @@ fn validate_pipeline(p: &Pipeline, caps: &FfmpegCaps) -> Result<()> {
     {
         return Err(Error::Validation("subtitle file path is invalid".into()));
     }
+    if let VideoOp::Encode { height: Some(h), width, bounds, .. } = &p.video
+        && (!(2..=8192).contains(h) || h % 2 != 0 || width.is_none() || bounds.is_some())
+    {
+        return Err(Error::Validation(
+            "video height must be even, between 2 and 8192, and come with a width".into(),
+        ));
+    }
+    if p.output.renditions.len() > 1 && matches!(p.video, VideoOp::Encode { height: Some(_), .. }) {
+        return Err(Error::Validation("a set video height requires a single rendition".into()));
+    }
     if p.output.renditions.len() > 1 && !matches!(p.subtitle, SubtitleOp::None) {
         return Err(Error::Validation("subtitle burn-in requires a single rendition".into()));
     }
@@ -480,6 +498,80 @@ fn bounded_scale(w: u32, h: u32) -> String {
     )
 }
 
+/// The output size of a video encode: a width, and a height when it is not the width's own
+/// (a squeezed 3D picture), in which case the pixels are made square again.
+#[derive(Clone, Copy, Default)]
+struct Size {
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+impl Size {
+    fn height_expr(self) -> String {
+        self.height.map_or_else(|| "-2".to_owned(), |h| h.to_string())
+    }
+
+    /// FFmpeg's scalers keep the shown shape by changing the pixel shape; a squeezed 3D
+    /// picture must keep square pixels instead.
+    fn square(self) -> &'static str {
+        if self.height.is_some() { ",setsar=1" } else { "" }
+    }
+}
+
+/// A text subtitle track to burn in, into each eye when the picture is 3D.
+#[derive(Clone, Copy)]
+struct BurnText<'a> {
+    path: &'a str,
+    index: u32,
+    eyes: Option<Eyes>,
+}
+
+impl BurnText<'_> {
+    /// `subtitles=…`, or for 3D: split the picture into its eyes, draw the subtitles on each
+    /// (stretched back to its real shape first when the eye is squeezed), and join them again.
+    fn filter(&self) -> Result<String> {
+        let subtitles =
+            format!("subtitles=filename={}:si={}", escape_filter_path(self.path)?, self.index);
+        let Some(eyes) = self.eyes else {
+            return Ok(subtitles);
+        };
+        let (a, b) = crops(eyes.packing);
+        let draw = if eyes.half {
+            let (stretch, back) = match eyes.packing {
+                Packing::SideBySide => ("scale=iw*2:ih", "scale=iw/2:ih"),
+                Packing::TopBottom => ("scale=iw:ih*2", "scale=iw:ih/2"),
+            };
+            format!("{stretch},{subtitles},{back},setsar=1")
+        } else {
+            subtitles
+        };
+        Ok(format!(
+            "split[mbl_eye_a][mbl_eye_b];[mbl_eye_a]{a},{draw}[mbl_eye_l];\
+             [mbl_eye_b]{b},{draw}[mbl_eye_r];[mbl_eye_l][mbl_eye_r]{}",
+            stack(eyes.packing)
+        ))
+    }
+}
+
+/// Crops for the first (left or top) and second eye, at even sizes.
+fn crops(packing: Packing) -> (&'static str, &'static str) {
+    match packing {
+        Packing::SideBySide => {
+            ("crop=trunc(iw/4)*2:ih:0:0", "crop=trunc(iw/4)*2:ih:iw-trunc(iw/4)*2:0")
+        }
+        Packing::TopBottom => {
+            ("crop=iw:trunc(ih/4)*2:0:0", "crop=iw:trunc(ih/4)*2:0:ih-trunc(ih/4)*2")
+        }
+    }
+}
+
+fn stack(packing: Packing) -> &'static str {
+    match packing {
+        Packing::SideBySide => "hstack",
+        Packing::TopBottom => "vstack",
+    }
+}
+
 /// Frames from the Pi's HEVC decoder (`PiDrmHevc`), downloaded as 8-bit NV12.
 const PI_HEVC_DOWNLOAD: &str = "hwdownload,format=nv12";
 
@@ -487,17 +579,18 @@ const PI_HEVC_DOWNLOAD: &str = "hwdownload,format=nv12";
 /// such as Gyan's essentials build that MBL ships on Windows) download the frames, tone map
 /// with zscale on the processor and upload them again. Scaling first on the card (`width`)
 /// keeps the processor's share small. Ends in CUDA `nv12` frames either way.
-fn nvenc_tonemap(cuda: bool, width: Option<u32>) -> Vec<String> {
+fn nvenc_tonemap(cuda: bool, size: Size) -> Vec<String> {
+    let (h, sq) = (size.height_expr(), size.square());
     if cuda {
         let mut out = vec!["tonemap_cuda=tonemap=hable:desat=0:format=nv12".to_owned()];
-        if let Some(w) = width {
-            out.push(format!("scale_cuda=w={w}:h=-2:format=nv12"));
+        if let Some(w) = size.width {
+            out.push(format!("scale_cuda=w={w}:h={h}:format=nv12{sq}"));
         }
         return out;
     }
     let mut out = Vec::new();
-    if let Some(w) = width {
-        out.push(format!("scale_cuda=w={w}:h=-2"));
+    if let Some(w) = size.width {
+        out.push(format!("scale_cuda=w={w}:h={h}{sq}"));
     }
     out.push("hwdownload,format=p010le".to_owned());
     out.push(software_tonemap_chain());
@@ -515,17 +608,20 @@ fn build_video_filter_chain_for_backend(
     backend: Backend,
     deinterlace: bool,
     tonemap: bool,
-    width: Option<u32>,
+    size: Size,
     bounds: Option<(u32, u32)>,
-    burn_text: Option<(&str, u32)>,
+    burn_text: Option<BurnText<'_>>,
     caps: &FfmpegCaps,
 ) -> Result<String> {
+    let width = size.width;
+    let h = size.height_expr();
+    let sq = size.square();
     if let Some((w, h)) = bounds {
         let mut chain = build_video_filter_chain_for_backend(
             backend,
             deinterlace,
             tonemap,
-            None,
+            Size::default(),
             None,
             None,
             caps,
@@ -542,9 +638,9 @@ fn build_video_filter_chain_for_backend(
         chain.push_str(download);
         chain.push(',');
         chain.push_str(&bounded_scale(w, h));
-        if let Some((path, index)) = burn_text {
-            chain
-                .push_str(&format!(",subtitles=filename={}:si={index}", escape_filter_path(path)?));
+        if let Some(burn) = burn_text {
+            chain.push(',');
+            chain.push_str(&burn.filter()?);
         }
         chain.push_str(upload);
         validate_filter_graph(&chain)?;
@@ -563,15 +659,12 @@ fn build_video_filter_chain_for_backend(
                 );
             }
             if let Some(w) = width {
-                filters.push(format!("scale_vaapi=w={w}:h=-2:format=nv12"));
+                filters.push(format!("scale_vaapi=w={w}:h={h}:format=nv12{sq}"));
             } else if !tonemap {
                 filters.push("scale_vaapi=format=nv12".to_owned());
             }
-            if let Some((input_path, sub_index)) = burn_text {
-                let escaped = escape_filter_path(input_path)?;
-                filters.push(format!(
-                    "hwdownload,format=nv12,subtitles=filename={escaped}:si={sub_index},hwupload"
-                ));
+            if let Some(burn) = burn_text {
+                filters.push(format!("hwdownload,format=nv12,{},hwupload", burn.filter()?));
             }
         }
         Backend::Qsv => {
@@ -583,15 +676,15 @@ fn build_video_filter_chain_for_backend(
                 opts.push("tonemap=1".to_owned());
             }
             if let Some(w) = width {
-                opts.push(format!("w={w}:h=-2"));
+                opts.push(format!("w={w}:h={h}"));
             }
             opts.push("format=nv12".to_owned());
-            filters.push(format!("vpp_qsv={}", opts.join(":")));
+            filters.push(format!("vpp_qsv={}{sq}", opts.join(":")));
 
-            if let Some((input_path, sub_index)) = burn_text {
-                let escaped = escape_filter_path(input_path)?;
+            if let Some(burn) = burn_text {
                 filters.push(format!(
-                    "hwdownload,format=nv12,subtitles=filename={escaped}:si={sub_index},hwupload=extra_hw_frames=64,format=qsv"
+                    "hwdownload,format=nv12,{},hwupload=extra_hw_frames=64,format=qsv",
+                    burn.filter()?
                 ));
             }
         }
@@ -600,18 +693,15 @@ fn build_video_filter_chain_for_backend(
                 filters.push("yadif_cuda=mode=send_frame:parity=auto:deint=all".to_owned());
             }
             if tonemap {
-                filters.extend(nvenc_tonemap(caps.cuda_tonemap, width));
+                filters.extend(nvenc_tonemap(caps.cuda_tonemap, size));
             } else if let Some(w) = width {
-                filters.push(format!("scale_cuda=w={w}:h=-2:format=yuv420p"));
+                filters.push(format!("scale_cuda=w={w}:h={h}:format=yuv420p{sq}"));
             } else if !tonemap {
                 filters.push("scale_cuda=format=yuv420p".to_owned());
             }
-            if let Some((input_path, sub_index)) = burn_text {
-                let escaped = escape_filter_path(input_path)?;
+            if let Some(burn) = burn_text {
                 let fmt = if tonemap { "nv12" } else { "yuv420p" };
-                filters.push(format!(
-                    "hwdownload,format={fmt},subtitles=filename={escaped}:si={sub_index},hwupload_cuda"
-                ));
+                filters.push(format!("hwdownload,format={fmt},{},hwupload_cuda", burn.filter()?));
             }
         }
         Backend::Software
@@ -631,14 +721,13 @@ fn build_video_filter_chain_for_backend(
             if let Some(w) = width {
                 // Bilinear is enough when shrinking 4K for the Pi and saves a quarter of the time.
                 if backend == Backend::PiDrmHevc {
-                    filters.push(format!("scale=w={w}:h=-2:flags=bilinear"));
+                    filters.push(format!("scale=w={w}:h={h}:flags=bilinear{sq}"));
                 } else {
-                    filters.push(format!("scale=w={w}:h=-2"));
+                    filters.push(format!("scale=w={w}:h={h}{sq}"));
                 }
             }
-            if let Some((input_path, sub_index)) = burn_text {
-                let escaped = escape_filter_path(input_path)?;
-                filters.push(format!("subtitles=filename={escaped}:si={sub_index}"));
+            if let Some(burn) = burn_text {
+                filters.push(burn.filter()?);
             }
             filters.push("format=yuv420p".to_owned());
         }
@@ -653,17 +742,45 @@ fn build_burn_image_graph(
     backend: Backend,
     deinterlace: bool,
     tonemap: bool,
-    width: Option<u32>,
+    size: Size,
     bounds: Option<(u32, u32)>,
     subtitle_stream_index: u32,
+    eyes: Option<Eyes>,
 ) -> Result<String> {
-    let mut tail = String::from("overlay=eof_action=pass");
+    // One eye's size in the source picture: the subtitle picture is fitted to it and laid
+    // over each eye, so a 3D viewer sees the subtitles in both.
+    let eye = eyes.and_then(|e| {
+        let (w, h) = e.source?;
+        Some(match e.packing {
+            Packing::SideBySide => (e.packing, w / 2 / 2 * 2, h),
+            Packing::TopBottom => (e.packing, w, h / 2 / 2 * 2),
+        })
+    });
+    let mut tail = match eye {
+        Some((packing, _, _)) => format!("[mbl_eye_ol][mbl_eye_or]{}", stack(packing)),
+        None => String::from("overlay=eof_action=pass"),
+    };
     if let Some((w, h)) = bounds {
         tail.push(',');
         tail.push_str(&bounded_scale(w, h));
-    } else if let Some(w) = width {
-        tail.push_str(&format!(",scale=w={w}:h=-2"));
+    } else if let Some(w) = size.width {
+        tail.push_str(&format!(",scale=w={w}:h={}{}", size.height_expr(), size.square()));
     }
+    // The picture (after `pre`) and the subtitle stream, ready for the tail.
+    let inputs = |video: &str| -> String {
+        match eye {
+            Some((packing, w, h)) => {
+                let (a, b) = crops(packing);
+                format!(
+                    "{video}split[mbl_eye_a][mbl_eye_b];[mbl_eye_a]{a}[mbl_eye_l];[mbl_eye_b]{b}[mbl_eye_r];\
+                     [0:{subtitle_stream_index}]scale={w}:{h},split[mbl_eye_sa][mbl_eye_sb];\
+                     [mbl_eye_l][mbl_eye_sa]overlay=eof_action=pass[mbl_eye_ol];\
+                     [mbl_eye_r][mbl_eye_sb]overlay=eof_action=pass[mbl_eye_or];"
+                )
+            }
+            None => format!("{video}[0:{subtitle_stream_index}]"),
+        }
+    };
     match backend {
         Backend::Vaapi => {
             tail.push_str(",format=nv12,hwupload[vout]");
@@ -675,8 +792,7 @@ fn build_burn_image_graph(
                 pre.push("tonemap_vaapi=format=nv12:matrix=bt709:primaries=bt709:transfer=bt709");
             }
             pre.push("hwdownload,format=nv12");
-            let graph =
-                format!("[0:v:0]{}[v0];[v0][0:{subtitle_stream_index}]{tail}", pre.join(","));
+            let graph = format!("{}{tail}", inputs(&format!("[0:v:0]{}[v0];[v0]", pre.join(","))));
             validate_filter_graph(&graph)?;
             Ok(graph)
         }
@@ -693,9 +809,9 @@ fn build_burn_image_graph(
                 pre.push(software_tonemap_chain());
             }
             let graph = if pre.is_empty() {
-                format!("[0:v:0][0:{subtitle_stream_index}]{tail}")
+                format!("{}{tail}", inputs("[0:v:0]"))
             } else {
-                format!("[0:v:0]{}[v0];[v0][0:{subtitle_stream_index}]{tail}", pre.join(","))
+                format!("{}{tail}", inputs(&format!("[0:v:0]{}[v0];[v0]", pre.join(","))))
             };
             validate_filter_graph(&graph)?;
             Ok(graph)

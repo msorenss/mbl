@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **3D and 180°/360° video for headsets.** MBL reads how a 3D video is packed (side by side or over-under, half or full) and whether it is 180° or 360°, from the file's metadata or from tags in its name such as `.3D.HSBS.`, `.OU.` or `_180_LR`, and tells players in the playback answer (`stereoMode`, `projection`) so MBL Quest can show each eye its half. The title page shows a **3D** or **180°/360°** badge. Files already in the library count too, without being probed again. Converted 3D video keeps each eye in its half; a full picture that must be made smaller anyway is sent as half (a 3840 × 1080 full side-by-side film becomes 1280 × 720 half side by side on a Raspberry Pi, 720 lines per eye instead of 360), and burned-in subtitles are drawn into each eye.
+
 ## [2.7.0] - 2026-12-15
 
 ### Changed

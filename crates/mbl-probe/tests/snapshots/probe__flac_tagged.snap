@@ -28,6 +28,9 @@ MediaInfo {
             square_pixels_unrotated: Some(
                 true,
             ),
+            stereo: None,
+            projection: None,
+            display_aspect: None,
             interlaced: false,
             hdr: None,
             channels: Some(

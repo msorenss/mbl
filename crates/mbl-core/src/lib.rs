@@ -13,6 +13,7 @@ pub mod plugin_api;
 pub mod plugins;
 pub mod smart;
 pub mod time;
+pub mod video_layout;
 pub mod worker;
 
 pub use actor::{Actor, LibraryAccess};

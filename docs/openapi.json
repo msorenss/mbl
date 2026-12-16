@@ -25621,6 +25621,17 @@
           "partId": {
             "$ref": "#/components/schemas/PartId"
           },
+          "projection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Projection",
+                "description": "`flat`, or `equirect_180`/`equirect_360` for 180°/360° video. Absent without video."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reasons": {
             "type": "array",
             "items": {
@@ -25643,6 +25654,17 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "stereoMode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StereoMode",
+                "description": "How a 3D picture is packed in the stream, from the file's metadata or else tags in its\nname (`mono`, `sbs`, `half_sbs`, `ou`, `half_ou`). A conversion keeps the packing, except\nthat a full picture shrunk on the way is encoded as half (`sbs` → `half_sbs`, `ou` →\n`half_ou`) so each eye keeps more of its picture. Absent without video."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "streamBitrate": {
             "type": [
@@ -26490,6 +26512,15 @@
             "$ref": "#/components/schemas/ProgressSyncOutcome"
           }
         }
+      },
+      "Projection": {
+        "type": "string",
+        "description": "How the picture is mapped around the viewer.",
+        "enum": [
+          "flat",
+          "equirect_180",
+          "equirect_360"
+        ]
       },
       "ProviderKind": {
         "type": "string",
@@ -28948,6 +28979,17 @@
             "$ref": "#/components/schemas/UserId"
           }
         }
+      },
+      "StereoMode": {
+        "type": "string",
+        "description": "How the two eyes' pictures are packed into one frame.",
+        "enum": [
+          "mono",
+          "sbs",
+          "half_sbs",
+          "ou",
+          "half_ou"
+        ]
       },
       "StorageHardlinkReport": {
         "type": "object",
@@ -32071,6 +32113,28 @@
             "items": {
               "$ref": "#/components/schemas/Part"
             }
+          },
+          "projection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Projection",
+                "description": "Flat, or 180°/360° equirectangular; absent without video."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stereoMode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StereoMode",
+                "description": "How a 3D picture is packed (from the file's metadata or name); absent without video."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "videoCodec": {
             "type": [

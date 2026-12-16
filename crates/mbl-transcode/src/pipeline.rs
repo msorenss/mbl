@@ -3,6 +3,7 @@
 use std::str::FromStr;
 
 use camino::Utf8PathBuf;
+use mbl_core::video_layout::Packing;
 use mbl_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
@@ -35,10 +36,29 @@ pub enum VideoOp {
         /// Fit display geometry into this box and normalize to square pixels.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounds: Option<(u32, u32)>,
+        /// Output height (with square pixels) when it is not the width's own height: a full
+        /// side-by-side or over-under 3D picture encoded as half to keep each eye's height.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<u32>,
+        /// Where the eyes of a 3D picture are, so burned-in subtitles go into each eye.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        eyes: Option<Eyes>,
         deinterlace: bool,
         tonemap: bool,
     },
     None,
+}
+
+/// The eyes of a stereo 3D picture, for burning subtitles into each of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Eyes {
+    pub packing: Packing,
+    /// Each eye is squeezed to half in the encoded picture: text is drawn stretched back.
+    pub half: bool,
+    /// The source picture's size, to fit image subtitles to one eye before overlaying them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<(u32, u32)>,
 }
 
 impl VideoOp {
@@ -347,6 +367,8 @@ mod describe_tests {
             max_bitrate: 4_000_000,
             max_frame_rate: Some(30),
             bounds: None,
+            height: None,
+            eyes: None,
             deinterlace: false,
             tonemap: true,
         };

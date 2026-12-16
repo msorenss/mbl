@@ -197,6 +197,40 @@ opt-in for the current chain of episodes. Series and season pages have **Play**
   offers **Play clip**, and playback pauses at the clip's end. Only people signed
   in to your server who may see the title can play it.
 
+## 3D and 180°/360° video
+
+MBL tells players how a 3D or 180°/360° video is laid out, so a headset (MBL Quest) can show
+each eye its own half or wrap the picture around you. The title page shows it as a badge
+(**3D Half-SBS**, **3D OU**, **180°**, **360°**).
+
+MBL reads the layout from the file's own metadata (Matroska's stereo mode and MP4's stereo and
+spherical boxes, as FFmpeg reports them). Most files have none, so tags in the file name count
+too, as whole words between dots, dashes, underscores or spaces:
+
+| Tag | Layout |
+|---|---|
+| `HSBS`, `Half-SBS` | side by side, each eye squeezed to half the width |
+| `FSBS`, `Full-SBS` | side by side, each eye at full width |
+| `SBS`, `LR` | side by side; half or full from the picture's shape |
+| `HOU`, `Half-OU`, `HTAB` | over-under, each eye squeezed to half the height |
+| `FOU`, `Full-OU` | over-under, each eye at full height |
+| `OU`, `TAB`, `TB` | over-under; half or full from the picture's shape |
+| `180`, `VR180` | 180° equirectangular |
+| `360`, `VR360` | 360° equirectangular |
+
+For example `Avatar.2009.3D.HSBS.1080p.mkv` or `Reef_dive_180_LR.mp4`. The short tags (`OU`,
+`TAB`, `TB`, `LR`, `180`, `360`) do not count as the first word of the name, so a film called
+*360* stays a flat film. Metadata wins over the name. A renamed file counts as soon as MBL
+has noticed the new name (the library watcher or the next scan).
+
+When MBL converts a 3D video, each eye stays in its half. A full side-by-side or over-under
+picture that has to be made smaller anyway (a lower bit rate, or the 1280 px limit on a
+Raspberry Pi) is sent as half instead: a 3840 × 1080 full side-by-side film becomes
+1280 × 720 half side by side, so each eye keeps 720 lines instead of 360. The playback answer
+then says `half_sbs` (or `half_ou`). Subtitles that MBL burns into a 3D picture are drawn into
+each eye. Frame-sequential 3D (Blu-ray MVC) and cube-map or fish-eye video are not recognised
+and play as ordinary video.
+
 ## Remote control
 
 A browser that plays registers as a player for the account. **Remote control**

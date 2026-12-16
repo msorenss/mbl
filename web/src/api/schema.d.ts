@@ -8986,6 +8986,7 @@ export interface components {
             markers: components["schemas"]["PlaybackMarker"][];
             method: components["schemas"]["PlayMethod"];
             partId: components["schemas"]["PartId"];
+            projection?: components["schemas"]["Projection"] | null;
             reasons: string[];
             /**
              * Format: int64
@@ -8998,6 +8999,7 @@ export interface components {
             sessionId: string;
             /** Format: int64 */
             startMs: number;
+            stereoMode?: components["schemas"]["StereoMode"] | null;
             /**
              * Format: int64
              * @description The stream's highest bit rate (the top level when converted, else the file's own), so a
@@ -9238,6 +9240,11 @@ export interface components {
             itemId: components["schemas"]["ItemId"];
             outcome: components["schemas"]["ProgressSyncOutcome"];
         };
+        /**
+         * @description How the picture is mapped around the viewer.
+         * @enum {string}
+         */
+        Projection: "flat" | "equirect_180" | "equirect_360";
         /**
          * @description Wire protocol of a provider.
          * @enum {string}
@@ -10015,6 +10022,11 @@ export interface components {
             plays: number;
             userId: components["schemas"]["UserId"];
         };
+        /**
+         * @description How the two eyes' pictures are packed into one frame.
+         * @enum {string}
+         */
+        StereoMode: "mono" | "sbs" | "half_sbs" | "ou" | "half_ou";
         StorageHardlinkReport: {
             /** Format: int64 */
             estimatedNetFreedBytesIfDeleted: number;
@@ -10946,6 +10958,8 @@ export interface components {
             height?: number | null;
             id: components["schemas"]["VersionId"];
             parts: components["schemas"]["Part"][];
+            projection?: components["schemas"]["Projection"] | null;
+            stereoMode?: components["schemas"]["StereoMode"] | null;
             videoCodec?: string | null;
             /** Format: int64 */
             width?: number | null;

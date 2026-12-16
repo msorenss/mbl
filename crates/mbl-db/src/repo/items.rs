@@ -3,6 +3,7 @@
 //! Every query takes an [`ItemFilter`] so library ACLs are applied in one place. List queries
 //! with user-chosen sorting and filters are built at runtime; fixed-shape lookups use macros.
 
+use mbl_core::video_layout::{Projection, StereoMode};
 use mbl_core::{
     Actor, ArtworkId, Cursor, ItemId, LibraryAccess, LibraryId, MediaKind, Paginated, PartId,
     Result, StreamKind, UserId, VersionId,
@@ -751,6 +752,12 @@ pub struct Version {
     pub hdr: Option<String>,
     pub audio_codec: Option<String>,
     pub audio_channels: Option<i64>,
+    /// How a 3D picture is packed (from the file's metadata or name); absent without video.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stereo_mode: Option<StereoMode>,
+    /// Flat, or 180°/360° equirectangular; absent without video.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projection: Option<Projection>,
     pub parts: Vec<Part>,
 }
 
@@ -936,9 +943,29 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         hdr: v.hdr,
         audio_codec: v.audio_codec,
         audio_channels: v.audio_channels,
+        stereo_mode: None,
+        projection: None,
         parts: Vec::new(),
     })
     .collect();
+
+    for version in &mut versions {
+        let first: Option<(String, String)> = sqlx::query_as(
+            "SELECT path, probe FROM media_parts WHERE version_id = ?
+             ORDER BY part_index, id LIMIT 1",
+        )
+        .bind(version.id)
+        .fetch_optional(&db.read)
+        .await?;
+        let layout = first.and_then(|(path, probe)| {
+            let info: mbl_probe::MediaInfo = serde_json::from_str(&probe).ok()?;
+            Some(info.primary_video()?.layout(&path))
+        });
+        if let Some((stereo, projection)) = layout {
+            version.stereo_mode = Some(stereo);
+            version.projection = Some(projection);
+        }
+    }
 
     for version in &mut versions {
         let parts = sqlx::query!(
