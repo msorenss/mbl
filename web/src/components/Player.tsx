@@ -18,6 +18,7 @@ import { findNextEpisode, type Episode as NextEpisode } from "../api/nextEpisode
 import type { components } from "../api/schema";
 import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
+import { audioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { lowerCap, StallWatch } from "../utils/autoQuality";
 import { type BrowserLogDetails, browserLogs } from "../utils/browserLogs";
 import { castManager } from "../utils/cast";
@@ -47,11 +48,20 @@ import { subtitleSearchAvailable } from "../utils/subtitleSearch";
 import { subtitleUrl } from "../utils/subtitleUrl";
 import type { WatchGroupRef } from "../utils/syncPlay";
 import { createTimedSignal } from "../utils/timedSignal";
+import {
+  nextVisualizerStyle,
+  setVisualizerStyle,
+  VISUALIZER_LABELS,
+  VISUALIZER_STYLES,
+  type VisualizerStyle,
+  visualizerStyle,
+} from "../utils/visualizer";
 import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
 import LyricsPanel from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
 import { createHls } from "./player/createHls";
+import { MusicVisualizer } from "./player/MusicVisualizer";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
 import { StillWatching } from "./player/StillWatching";
 import { type TvTrackRow, TvTracks } from "./player/TvTracks";
@@ -234,6 +244,21 @@ export function Player(props: PlayerProps) {
   let fadingIn = false;
   let stopFadeIn: (() => void) | null = null;
   onCleanup(() => stopFadeIn?.());
+  // The music visualiser behind the audio view; it reads the shared audio graph, which is
+  // made the first time a style is chosen (a click) or a track plays with one chosen.
+  const [visualizer, setVisualizer] = createSignal<VisualizerStyle>(visualizerStyle());
+  const [analyser, setAnalyser] = createSignal<AnalyserNode | null>(null);
+  const attachVisualizer = () => {
+    if (!videoRef || isCasting() || visualizer() === "off" || !isAudioOnly()) return;
+    const graph = audioGraph(videoRef);
+    wakeAudioGraph(graph);
+    setAnalyser(graph?.analyser ?? null);
+  };
+  const chooseVisualizer = (style: VisualizerStyle) => {
+    setVisualizerStyle(style);
+    setVisualizer(style);
+    attachVisualizer();
+  };
   const maybeCrossfade = (video: HTMLMediaElement) => {
     if (crossfading || isCasting() || inGroup() || !isAudioOnly() || video.paused) return;
     const seconds = crossfade();
@@ -920,6 +945,11 @@ export function Player(props: PlayerProps) {
           e.preventDefault();
           toggleNightMode();
           break;
+        case "v":
+          if (!isAudioOnly()) break;
+          e.preventDefault();
+          chooseVisualizer(nextVisualizerStyle(visualizer()));
+          break;
         case "Escape":
           e.preventDefault();
           handleClose();
@@ -1087,6 +1117,7 @@ export function Player(props: PlayerProps) {
         hlsInstance.destroy();
         hlsInstance = null;
       }
+      setAnalyser(null);
       nightAudio.close();
     });
   });
@@ -1613,7 +1644,14 @@ export function Player(props: PlayerProps) {
             selected: track.index === selectedAudioIndex(),
           }))
         : [];
-    rows.push({ kind: "subtitle", index: -1, label: "Off", selected: selectedSubtitleIndex() < 0 });
+    // Music seldom has subtitles; then the list shows only the visualiser.
+    if (!isAudioOnly() || subtitleChoices().length > 0)
+      rows.push({
+        kind: "subtitle",
+        index: -1,
+        label: "Off",
+        selected: selectedSubtitleIndex() < 0,
+      });
     for (const sub of subtitleChoices())
       rows.push({
         kind: "subtitle",
@@ -1621,11 +1659,20 @@ export function Player(props: PlayerProps) {
         label: `${sub.title || sub.language || `Track ${sub.index}`}${sub.isForced ? " (Forced)" : ""}`,
         selected: sub.index === selectedSubtitleIndex(),
       });
+    if (isAudioOnly())
+      for (const [index, style] of VISUALIZER_STYLES.entries())
+        rows.push({
+          kind: "visualizer",
+          index,
+          label: VISUALIZER_LABELS[style],
+          selected: style === visualizer(),
+        });
     return rows;
   };
   const openTvTracks = () => {
     const rows = tvTrackRows();
-    const current = rows.findIndex((r) => r.kind === "subtitle" && r.selected);
+    const kind = isAudioOnly() ? "visualizer" : "subtitle";
+    const current = rows.findIndex((r) => r.kind === kind && r.selected);
     setTvTrackIndex(Math.max(0, current));
     setTvTracks(true);
   };
@@ -1633,7 +1680,8 @@ export function Player(props: PlayerProps) {
     const row = tvTrackRows()[tvTrackIndex()];
     setTvTracks(false);
     if (!row || row.selected) return;
-    void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
+    if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
+    else void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
   };
   /** Keys while the TV track list is open, or that open it. True when the key was used. */
   const tvTrackKey = (e: KeyboardEvent): boolean => {
@@ -2148,6 +2196,7 @@ export function Player(props: PlayerProps) {
             localAutoplay = true;
             setIsPlaying(true);
             if (nightMode()) nightAudio.resume();
+            attachVisualizer();
           }
         }}
         onCanPlay={followGroup}
@@ -2254,6 +2303,7 @@ export function Player(props: PlayerProps) {
       </video>
 
       <Show when={isAudioOnly() && !loading() && !error() && !isCasting()}>
+        <MusicVisualizer style={visualizer} analyser={analyser} />
         <section
           aria-label="Audio playback"
           style={{
@@ -2266,13 +2316,27 @@ export function Player(props: PlayerProps) {
             gap: "16px",
             "pointer-events": "none",
             color: "#fff",
+            // Keeps the title readable over the visualiser.
+            "text-shadow": "0 1px 10px rgba(0, 0, 0, 0.85)",
           }}
         >
-          <span aria-hidden="true" style={{ "font-size": "64px" }}>
-            ♫
-          </span>
+          <Show when={visualizer() === "off" || !analyser()}>
+            <span aria-hidden="true" style={{ "font-size": "64px" }}>
+              ♫
+            </span>
+          </Show>
           <strong>{mediaTitle() || "Audio playback"}</strong>
           <span>Audio only</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            style={{ "pointer-events": "auto" }}
+            title="Visualiser (V)"
+            aria-label={`Visualiser: ${VISUALIZER_LABELS[visualizer()]}`}
+            onClick={() => chooseVisualizer(nextVisualizerStyle(visualizer()))}
+          >
+            {visualizer() === "off" ? "Show visualiser" : VISUALIZER_LABELS[visualizer()]}
+          </Button>
           <Show when={props.queuePosition?.()}>
             {(position) => (
               <div
@@ -2892,6 +2956,20 @@ export function Player(props: PlayerProps) {
                           {track.channels ? ` · ${track.channels}ch` : ""}
                         </option>
                       )}
+                    </For>
+                  </select>
+                </Show>
+                <Show when={isAudioOnly()}>
+                  <label for="player-visualizer">Visualiser</label>
+                  <select
+                    id="player-visualizer"
+                    value={visualizer()}
+                    onChange={(event) =>
+                      chooseVisualizer(event.currentTarget.value as VisualizerStyle)
+                    }
+                  >
+                    <For each={VISUALIZER_STYLES}>
+                      {(style) => <option value={style}>{VISUALIZER_LABELS[style]}</option>}
                     </For>
                   </select>
                 </Show>

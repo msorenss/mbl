@@ -15,7 +15,7 @@ app.
 
 | Key | In the menus | While playing |
 |---|---|---|
-| Arrows | Move to the next item in that direction | Left/right: 10 s back/forward; up/down: audio and subtitle tracks |
+| Arrows | Move to the next item in that direction | Left/right: 10 s back/forward; up/down: audio and subtitle tracks, and for music the visualiser |
 | OK / Enter | Open or press the highlighted item | Pause / play |
 | Back (Esc, Backspace, the remote's Back) | Previous screen | Close the player |
 | Play/Pause, ⏩, ⏪ media keys | | Pause/play, forward, back |

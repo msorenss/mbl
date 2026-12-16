@@ -1,0 +1,61 @@
+/**
+ * One Web Audio graph per media element. A browser lets an element feed only one
+ * `MediaElementAudioSourceNode`, so night mode and the music visualiser share it:
+ *
+ *   source → [night mode's filters] → analyser → speakers
+ *
+ * The graph is made on first use only (from a click, so the context may start): once made,
+ * the element's sound always goes through it, until the player closes.
+ */
+export interface AudioGraph {
+  ctx: AudioContext;
+  source: MediaElementAudioSourceNode;
+  /** Where processing ends; it passes the sound on to the speakers. */
+  analyser: AnalyserNode;
+}
+
+const graphs = new WeakMap<HTMLMediaElement, AudioGraph>();
+
+/** The element's graph, made now if needed; null when Web Audio is missing or refused. */
+export function audioGraph(el: HTMLMediaElement): AudioGraph | null {
+  const known = graphs.get(el);
+  if (known) return known;
+  const Ctx =
+    window.AudioContext ||
+    (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  let ctx: AudioContext | null = null;
+  try {
+    ctx = new Ctx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.75;
+    analyser.connect(ctx.destination);
+    const source = ctx.createMediaElementSource(el);
+    source.connect(analyser);
+    const graph = { ctx, source, analyser };
+    graphs.set(el, graph);
+    return graph;
+  } catch {
+    void ctx?.close().catch(() => {});
+    return null;
+  }
+}
+
+/** The element's graph if one was made, without making it. */
+export function existingAudioGraph(el: HTMLMediaElement | undefined): AudioGraph | null {
+  return el ? (graphs.get(el) ?? null) : null;
+}
+
+/** Wakes a context the browser started suspended (call from a click or `play`). */
+export function wakeAudioGraph(graph: AudioGraph | null) {
+  if (graph?.ctx.state === "suspended") void graph.ctx.resume().catch(() => {});
+}
+
+/** Closes the element's graph when the player goes away. */
+export function closeAudioGraph(el: HTMLMediaElement | undefined) {
+  const graph = existingAudioGraph(el);
+  if (!el || !graph) return;
+  graphs.delete(el);
+  void graph.ctx.close().catch(() => {});
+}

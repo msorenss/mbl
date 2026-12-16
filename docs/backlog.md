@@ -54,6 +54,12 @@ lacks next to the Pi:
 
 ## 5. Player, subtitles and live TV
 
+- **[build]** Music visualiser in the native apps (MBL-Android): Android phone and TV (spectrum
+  from an ExoPlayer audio processor, no microphone permission), and in MBL Quest a music room
+  in the Spatial SDK living room that moves with the music. The web visualiser
+  (`components/player/MusicVisualizer.tsx`, `utils/visualizer.ts`) shows the styles and maths.
+- **[try]** The web visualiser with real music on a phone (Safari locks, battery) and a TV.
+
 - **[try]** Generated subtitles (Whisper) with the real Hailo Whisper model and whisper.cpp
   on a real film (tested with a stand-in recognizer).
 - **[try]** Virtual channels on a TV and a Chromecast: tuning in mid-title and the move to
