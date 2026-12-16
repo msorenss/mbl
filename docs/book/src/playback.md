@@ -223,10 +223,13 @@ For example `Avatar.2009.3D.HSBS.1080p.mkv` or `Reef_dive_180_LR.mp4`. The short
 *360* stays a flat film. Metadata wins over the name. A renamed file counts as soon as MBL
 has noticed the new name (the library watcher or the next scan).
 
-When MBL converts a 3D video, the picture keeps its shape, so each eye stays in its half.
-Frame-sequential 3D (Blu-ray MVC) and cube-map or fish-eye video are not recognised and play
-as ordinary video. Subtitles burned into a 3D picture are drawn once across both halves; a
-headset should show text subtitles itself.
+When MBL converts a 3D video, each eye stays in its half. A full side-by-side or over-under
+picture that has to be made smaller anyway (a lower bit rate, or the 1280 px limit on a
+Raspberry Pi) is sent as half instead: a 3840 × 1080 full side-by-side film becomes
+1280 × 720 half side by side, so each eye keeps 720 lines instead of 360. The playback answer
+then says `half_sbs` (or `half_ou`). Subtitles that MBL burns into a 3D picture are drawn into
+each eye. Frame-sequential 3D (Blu-ray MVC) and cube-map or fish-eye video are not recognised
+and play as ordinary video.
 
 ## Remote control
 

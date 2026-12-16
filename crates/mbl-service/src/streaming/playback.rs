@@ -7,7 +7,7 @@ use tokio::io::AsyncReadExt;
 
 use camino::Utf8PathBuf;
 use mbl_core::time::now_ms;
-use mbl_core::video_layout::{Projection, StereoMode};
+use mbl_core::video_layout::{Packing, Projection, StereoMode};
 use mbl_core::{Actor, Error, ItemId, PartId, Result, StreamKind, UserId};
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
@@ -22,8 +22,8 @@ use mbl_probe::{Chapter, MediaInfo, StreamInfo};
 use mbl_stream::hls::{HlsRendition, render_master_playlist, render_media_playlist_with_target};
 use mbl_stream::subtitles::is_image_subtitle;
 use mbl_transcode::{
-    AudioCodec, AudioOp, Backend, CreateSessionReq, HlsOutput, Pipeline, Rendition, SubtitleOp,
-    VideoCodec, VideoOp,
+    AudioCodec, AudioOp, Backend, CreateSessionReq, Eyes, HlsOutput, Pipeline, Rendition,
+    SubtitleOp, VideoCodec, VideoOp,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -185,9 +185,10 @@ pub struct PlaybackResponse {
     /// for copied video and before the server has measured a seek.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seek_restart_ms: Option<u64>,
-    /// How a 3D picture is packed, from the file's metadata or else tags in its name
-    /// (`mono`, `sbs`, `half_sbs`, `ou`, `half_ou`). The same for direct play and conversions:
-    /// scaling keeps the picture's shape, so the packing is unchanged. Absent without video.
+    /// How a 3D picture is packed in the stream, from the file's metadata or else tags in its
+    /// name (`mono`, `sbs`, `half_sbs`, `ou`, `half_ou`). A conversion keeps the packing, except
+    /// that a full picture shrunk on the way is encoded as half (`sbs` → `half_sbs`, `ou` →
+    /// `half_ou`) so each eye keeps more of its picture. Absent without video.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stereo_mode: Option<StereoMode>,
     /// `flat`, or `equirect_180`/`equirect_360` for 180°/360° video. Absent without video.
@@ -580,17 +581,17 @@ impl PlaybackService {
         let _starting = PlaybackStarting::new(self.starting.clone());
         let generated_playlist =
             req.wait_for_ready && profile.is_cast() && matches!(decision.video, StreamAction::Copy);
-        let (session_id, url, is_hls) = match decision.method {
+        let (session_id, url, is_hls, encoded_stereo) = match decision.method {
             PlayMethod::DirectPlay => {
                 if req.wait_for_ready && !crate::stream::is_node_path(&part.path) {
                     check_readable(&verified_path).await?;
                 }
                 let sid = generate_session_id()?;
                 let url = format!("/api/v1/stream/direct/{}?token={stream_token}", part.id.0);
-                (sid, url, false)
+                (sid, url, false, None)
             }
             PlayMethod::DirectStream | PlayMethod::Transcode => {
-                let sid = self
+                let (sid, stereo) = self
                     .start_hls_session(HlsRequest {
                         user_id: actor.user_id,
                         part_id: part.id,
@@ -609,7 +610,7 @@ impl PlaybackService {
                     })
                     .await?;
                 let url = format!("/api/v1/stream/hls/{sid}/master.m3u8");
-                (sid, url, true)
+                (sid, url, true, stereo)
             }
         };
 
@@ -706,7 +707,7 @@ impl PlaybackService {
                 }
                 _ => None,
             },
-            stereo_mode: layout.map(|(stereo, _)| stereo),
+            stereo_mode: encoded_stereo.or(layout.map(|(stereo, _)| stereo)),
             projection: layout.map(|(_, projection)| projection),
         })
     }
@@ -1242,7 +1243,9 @@ impl PlaybackService {
         out
     }
 
-    async fn start_hls_session(&self, req: HlsRequest<'_>) -> Result<String> {
+    /// Start an HLS session; returns its id and, for a 3D picture, the packing the stream
+    /// ends up with (a full picture may be encoded as half).
+    async fn start_hls_session(&self, req: HlsRequest<'_>) -> Result<(String, Option<StereoMode>)> {
         let Some(hls_mgr) = self.stream.hls_manager() else {
             return Err(Error::Unavailable("HLS session manager is unavailable".into()));
         };
@@ -1293,12 +1296,16 @@ impl PlaybackService {
 
         let video_op =
             video_op_for(decision, video_stream, profile, selected_backend, needs_tonemap);
+        let source_stereo = video_stream.map(|v| v.layout(&verified_path.to_string_lossy()).0);
+        let (video_op, output_stereo) = fit_stereo(video_op, source_stereo, video_stream, profile);
         let audio_op = audio_op_for(decision, audio_stream, profile, audio_offset_ms);
         let subtitle_op = subtitle_op_for(decision, ctx.subtitle_index, media_info, library_roots)?;
 
         let max_bitrate = top_bitrate(decision, media_info);
-        let width = match &decision.video {
-            StreamAction::Transcode { width: Some(w), .. } => Some(*w),
+        let width = match (&video_op, &decision.video) {
+            // `fit_stereo` may have narrowed a squeezed 3D picture.
+            (VideoOp::Encode { width: Some(w), .. }, _) => Some(*w),
+            (_, StreamAction::Transcode { width: Some(w), .. }) => Some(*w),
             _ => video_stream.and_then(|v| v.width),
         };
         let height = video_stream.and_then(|v| v.height);
@@ -1370,6 +1377,10 @@ impl PlaybackService {
                 source: video_stream,
                 is_video_copy,
                 copied_height: height,
+                encoded_height: match &pipeline.video {
+                    VideoOp::Encode { height, .. } => *height,
+                    _ => None,
+                },
                 adaptive,
                 audio_bitrate,
                 video_codec: announced_video_codec(decision, video_stream),
@@ -1466,8 +1477,88 @@ impl PlaybackService {
             }
         }
         candidate.session = None;
-        Ok(session.id.clone())
+        Ok((session.id.clone(), output_stereo))
     }
+}
+
+/// For a 3D picture: a full side-by-side or over-under picture that is being shrunk anyway is
+/// encoded as half instead, so each eye keeps its height (side by side) or width (over-under)
+/// rather than losing both; and burned-in subtitles are told where the eyes are. Returns the
+/// operation and the packing the stream ends up with (None without video).
+fn fit_stereo(
+    op: VideoOp,
+    stereo: Option<StereoMode>,
+    source: Option<&StreamInfo>,
+    profile: &DeviceProfile,
+) -> (VideoOp, Option<StereoMode>) {
+    let packing = match stereo {
+        Some(StereoMode::Sbs | StereoMode::HalfSbs) => Packing::SideBySide,
+        Some(StereoMode::Ou | StereoMode::HalfOu) => Packing::TopBottom,
+        _ => return (op, stereo),
+    };
+    let (Some(source), VideoOp::Encode { codec, width, bounds, height, .. }) = (source, &op) else {
+        return (op, stereo);
+    };
+    let (Some(sw), Some(sh)) = (source.width.filter(|w| *w > 0), source.height.filter(|h| *h > 0))
+    else {
+        return (op, stereo);
+    };
+    let mut width = *width;
+    let mut height = *height;
+    let mut out = stereo;
+    let square = source.square_pixels_unrotated == Some(true);
+    if let (Some(StereoMode::Sbs | StereoMode::Ou), None, Some(w), true) =
+        (stereo, bounds, width, square)
+        && w < sw
+    {
+        let even = |n: u64| u32::try_from(n / 2 * 2).unwrap_or(u32::MAX).max(2);
+        let (w64, sw64, sh64) = (u64::from(w), u64::from(sw), u64::from(sh));
+        let mut h = match packing {
+            Packing::SideBySide => even(w64 * sh64 * 2 / sw64),
+            Packing::TopBottom => even(w64 * sh64 / (2 * sw64)),
+        };
+        let limit = profile
+            .codec_limit(codec.as_str())
+            .and_then(|l| l.max_height)
+            .unwrap_or(u32::MAX)
+            .min(sh);
+        let mut w = w;
+        if h > limit {
+            w = even(u64::from(w) * u64::from(limit) / u64::from(h));
+            h = even(u64::from(limit));
+        }
+        width = Some(w);
+        height = Some(h);
+        out = Some(match packing {
+            Packing::SideBySide => StereoMode::HalfSbs,
+            Packing::TopBottom => StereoMode::HalfOu,
+        });
+    }
+    let half = matches!(out, Some(StereoMode::HalfSbs | StereoMode::HalfOu));
+    let eyes = Some(Eyes { packing, half, source: Some((sw, sh)) });
+    let op = match op {
+        VideoOp::Encode {
+            codec,
+            max_bitrate,
+            max_frame_rate,
+            bounds,
+            deinterlace,
+            tonemap,
+            ..
+        } => VideoOp::Encode {
+            codec,
+            width,
+            max_bitrate,
+            max_frame_rate,
+            bounds,
+            height,
+            eyes,
+            deinterlace,
+            tonemap,
+        },
+        other => other,
+    };
+    (op, out)
 }
 
 /// Everything [`PlaybackService::start_hls_session`] needs to start one HLS session.
@@ -1530,6 +1621,8 @@ fn video_op_for(
             } else {
                 None
             },
+            height: None,
+            eyes: None,
             max_frame_rate: video_stream.and_then(|v| {
                 let w = width.or(v.width)?;
                 let source_w = v.width?.max(1);
@@ -1663,7 +1756,13 @@ fn ladder_rendition(input: LadderInput<'_>) -> Option<Rendition> {
     if !(backend.is_gpu() || (backend == Backend::Software && software_ladder))
         || !matches!(
             video_op,
-            VideoOp::Encode { codec: VideoCodec::H264, deinterlace: false, tonemap: false, .. }
+            VideoOp::Encode {
+                codec: VideoCodec::H264,
+                deinterlace: false,
+                tonemap: false,
+                height: None,
+                ..
+            }
         )
         || !matches!(subtitle_op, SubtitleOp::None)
         || max_bitrate < 1_000_000
@@ -1780,6 +1879,8 @@ struct MasterInput<'a> {
     is_video_copy: bool,
     /// The source height, announced as is for copied video.
     copied_height: Option<u32>,
+    /// The encoded height when the pipeline sets one (a squeezed 3D picture).
+    encoded_height: Option<u32>,
     adaptive: bool,
     audio_bitrate: u64,
     video_codec: Option<String>,
@@ -1792,7 +1893,9 @@ fn master_variants(renditions: &[Rendition], input: MasterInput<'_>) -> Vec<HlsR
         .iter()
         .rev()
         .map(|r| {
-            let height = if !input.is_video_copy {
+            let height = if let Some(h) = input.encoded_height.filter(|_| !input.is_video_copy) {
+                Some(h)
+            } else if !input.is_video_copy {
                 input.source.and_then(|v| {
                     let source_width = u64::from(v.width?);
                     let scaled = u64::from(v.height?) * u64::from(r.width?);
@@ -2131,6 +2234,78 @@ mod cast_profile_tests {
     }
 
     #[test]
+    fn full_3d_pictures_shrunk_anyway_are_encoded_as_half() {
+        let source = |w, h| StreamInfo {
+            index: 0,
+            kind: StreamKind::Video,
+            codec: "h264".into(),
+            profile: None,
+            level: None,
+            language: None,
+            title: None,
+            default: true,
+            forced: false,
+            external_path: None,
+            width: Some(w),
+            height: Some(h),
+            bit_depth: Some(8),
+            frame_rate: Some(24.0),
+            square_pixels_unrotated: Some(true),
+            stereo: None,
+            projection: None,
+            display_aspect: None,
+            interlaced: false,
+            hdr: None,
+            channels: None,
+            channel_layout: None,
+            sample_rate: None,
+        };
+        let op = |width| VideoOp::Encode {
+            codec: VideoCodec::H264,
+            width,
+            max_bitrate: 4_000_000,
+            max_frame_rate: None,
+            bounds: None,
+            height: None,
+            eyes: None,
+            deinterlace: false,
+            tonemap: false,
+        };
+        let size = |op: &VideoOp| match op {
+            VideoOp::Encode { width, height, eyes, .. } => (*width, *height, eyes.map(|e| e.half)),
+            _ => unreachable!(),
+        };
+        let chrome = DeviceProfile::builtin("chrome").unwrap();
+        // Full SBS 3840×1080 to 1280 px: 1280×720 half SBS, not 1280×360.
+        let src = source(3840, 1080);
+        let (out, mode) = fit_stereo(op(Some(1280)), Some(StereoMode::Sbs), Some(&src), &chrome);
+        assert_eq!(
+            (size(&out), mode),
+            ((Some(1280), Some(720), Some(true)), Some(StereoMode::HalfSbs))
+        );
+        // Full OU 1920×2160 to 1280 px: 1280×720 half OU, not 1280×1440.
+        let src = source(1920, 2160);
+        let (out, mode) = fit_stereo(op(Some(1280)), Some(StereoMode::Ou), Some(&src), &chrome);
+        assert_eq!(
+            (size(&out), mode),
+            ((Some(1280), Some(720), Some(true)), Some(StereoMode::HalfOu))
+        );
+        // Never taller than the source: full SBS 7680×1080 to 3840 px stays 1080 high.
+        let src = source(7680, 1080);
+        let (out, _) = fit_stereo(op(Some(3840)), Some(StereoMode::Sbs), Some(&src), &chrome);
+        assert_eq!(size(&out), (Some(3840), Some(1080), Some(true)));
+        // Not shrunk, already half, or plain video: only the eyes are set.
+        let src = source(3840, 1080);
+        let (out, mode) = fit_stereo(op(None), Some(StereoMode::Sbs), Some(&src), &chrome);
+        assert_eq!((size(&out), mode), ((None, None, Some(false)), Some(StereoMode::Sbs)));
+        let (out, mode) =
+            fit_stereo(op(Some(1280)), Some(StereoMode::HalfSbs), Some(&src), &chrome);
+        assert_eq!((size(&out), mode), ((Some(1280), None, Some(true)), Some(StereoMode::HalfSbs)));
+        let (out, mode) = fit_stereo(op(Some(1280)), Some(StereoMode::Mono), Some(&src), &chrome);
+        assert_eq!((size(&out), mode), ((Some(1280), None, None), Some(StereoMode::Mono)));
+    }
+
+    #[test]
     fn video_encodes_are_at_most_1280_wide_without_a_gpu_encoder() {
         let decision = Decision {
             method: mbl_playback::PlayMethod::Transcode,
@@ -2160,6 +2335,8 @@ mod cast_profile_tests {
             max_bitrate: 4_000_000,
             max_frame_rate: None,
             bounds: None,
+            height: None,
+            eyes: None,
             deinterlace: false,
             tonemap: false,
         };
@@ -2387,6 +2564,8 @@ mod hls_plan_tests {
             max_bitrate: 4_000_000,
             max_frame_rate: None,
             bounds: None,
+            height: None,
+            eyes: None,
             deinterlace: false,
             tonemap: false,
         }
@@ -2520,6 +2699,7 @@ mod hls_plan_tests {
             source: Some(&source),
             is_video_copy: false,
             copied_height: Some(1080),
+            encoded_height: None,
             adaptive: true,
             audio_bitrate: 192_000,
             video_codec: Some("h264".into()),

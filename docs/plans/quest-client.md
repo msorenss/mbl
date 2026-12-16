@@ -124,9 +124,11 @@ tags without a new probe (metadata needs the file to be probed again). Half or f
 name, else from the shown shape (flat side by side ≥ 2.5:1 is full, over-under < 1.25:1 is full; 180°
 and 360° use 1:1 and 2:1 per eye). Conversions keep the picture's shape, so the layout is unchanged
 (test `mbl-server/tests/stereo_layout.rs` checks each eye's colour after an MPEG-2 → H.264
-conversion). Not done: squeezing a full side-by-side picture to half before a small encode (the Pi
-encodes at most 1280 px, so a 3840 px full-SBS film gets 640 × 360 per eye), and moving burned-in
-subtitles into each eye.
+conversion). A full picture that is shrunk anyway is encoded as half (`VideoOp::Encode.height`,
+square pixels, never taller than the source; `fit_stereo` in `PlaybackService`), and burned-in
+subtitles go into each eye (`VideoOp::Encode.eyes`: text drawn on each eye stretched back to its
+real shape, image subtitles fitted to one eye and laid over both; `mbl-transcode/tests/stereo.rs`).
+What the Quest client must do is in MBL-Android `docs/plans/quest-server-work.md`.
 | Q-S5 | Synced group playback ("watch party"): a room with a shared position, play/pause/seek broadcast over WebSocket, drift correction | M11.4 | Q5 |
 
 Each new endpoint or field follows AGENTS §3.5–3.6 (OpenAPI, TS types, MCP tool

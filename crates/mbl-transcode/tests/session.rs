@@ -93,6 +93,8 @@ async fn cast_resume_prepares_head_and_target_for_both_variants() {
         2,
         VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(320),
@@ -190,6 +192,8 @@ async fn ahead_throttling_pauses_and_resumes_ffmpeg() {
                 1,
                 VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(320),
@@ -372,6 +376,8 @@ async fn concurrency_cap_and_disk_quota_enforcement() {
                 2,
                 VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(320),
@@ -401,6 +407,8 @@ async fn concurrency_cap_and_disk_quota_enforcement() {
                 2,
                 VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(320),
@@ -482,6 +490,8 @@ exit 0
         2,
         VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(1280),
@@ -547,6 +557,8 @@ async fn concurrent_admission_and_failed_start_preserve_existing_session() {
             2,
             VideoOp::Encode {
                 bounds: None,
+                height: None,
+                eyes: None,
                 max_frame_rate: None,
                 codec: VideoCodec::H264,
                 width: Some(320),
@@ -894,6 +906,8 @@ async fn a_seek_restart_is_measured_for_the_playback_answer() {
                 2,
                 VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(320),

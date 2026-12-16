@@ -499,6 +499,8 @@ mod tests {
                 max_bitrate: 4_000_000,
                 max_frame_rate: None,
                 bounds: None,
+                height: None,
+                eyes: None,
                 deinterlace: false,
                 tonemap: false,
             },

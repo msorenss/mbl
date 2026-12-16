@@ -49,14 +49,11 @@ async fn use_file(db: &mbl_db::Db, tools: &FfTools, path: &Path, part: i64) {
 }
 
 async fn play(app: &TestApp, admin: &str, item: i64) -> Value {
-    let response = app
-        .call(
-            Method::POST,
-            "/api/v1/playback",
-            Some(admin),
-            Some(json!({ "itemId": item, "profile": "chrome", "startMs": 0 })),
-        )
-        .await;
+    play_with(app, admin, json!({ "itemId": item, "profile": "chrome", "startMs": 0 })).await
+}
+
+async fn play_with(app: &TestApp, admin: &str, request: Value) -> Value {
+    let response = app.call(Method::POST, "/api/v1/playback", Some(admin), Some(request)).await;
     assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     response.body
 }
@@ -143,6 +140,31 @@ async fn stereo_and_spherical_layouts_are_reported_and_kept_when_converting() {
         "right eye {:?}",
         pixel(&frame, w * 3 / 4, h / 2)
     );
+    stop(&app, &admin, &response).await;
+
+    // Full side by side (two 640×360 eyes) at a bit rate that needs it shrunk to 854 px: sent
+    // as half SBS, no taller than the source, so 640×360 (each eye 320×360, shown at 640×360)
+    // instead of 854×240 (each eye 427×240).
+    let full = movies.join("Heat.1995.3D.FSBS.mkv");
+    make_file(&tools, &full, "hstack", (640, 360), "mpeg2video", None).await;
+    use_file(&db, &tools, &full, seeded.movie_part_id).await;
+    assert_eq!(version_layout(&app, &admin, seeded.movie_id).await.0, json!("sbs"));
+    let response = play_with(
+        &app,
+        &admin,
+        json!({ "itemId": seeded.movie_id, "profile": "chrome", "startMs": 0, "maxBitrate": 800_000 }),
+    )
+    .await;
+    assert_eq!(response["method"], "transcode", "{response}");
+    assert_eq!(response["stereoMode"], "half_sbs");
+    let session = services.stream.hls_session(response["sessionId"].as_str().unwrap()).unwrap();
+    let init = session.request_init("0").await.unwrap();
+    let fragment = session.request_segment("0", 0).await.unwrap();
+    let frame = first_frame(&tools, init, fragment).await;
+    assert_eq!((frame.0, frame.1), (640, 360));
+    assert!(is_red(pixel(&frame, 160, 180)) && is_blue(pixel(&frame, 480, 180)));
+    let master = tokio::fs::read_to_string(session.dir.join("master.m3u8")).await.unwrap();
+    assert!(master.contains("RESOLUTION=640x360"), "{master}");
     stop(&app, &admin, &response).await;
 
     // Full over-under from the file name alone (no metadata), played directly: each eye keeps

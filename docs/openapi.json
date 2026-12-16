@@ -25659,7 +25659,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/StereoMode",
-                "description": "How a 3D picture is packed, from the file's metadata or else tags in its name\n(`mono`, `sbs`, `half_sbs`, `ou`, `half_ou`). The same for direct play and conversions:\nscaling keeps the picture's shape, so the packing is unchanged. Absent without video."
+                "description": "How a 3D picture is packed in the stream, from the file's metadata or else tags in its\nname (`mono`, `sbs`, `half_sbs`, `ou`, `half_ou`). A conversion keeps the packing, except\nthat a full picture shrunk on the way is encoded as half (`sbs` → `half_sbs`, `ou` →\n`half_ou`) so each eye keeps more of its picture. Absent without video."
               },
               {
                 "type": "null"

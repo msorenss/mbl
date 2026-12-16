@@ -11,7 +11,7 @@ pub mod windows_throttle;
 pub use args::build_args;
 pub use escape::{escape_filter_path, unescape_filter_value, validate_filter_graph};
 pub use pipeline::{
-    AudioCodec, AudioOp, Backend, FfmpegCaps, HlsOutput, Pipeline, Rendition, SubtitleOp,
+    AudioCodec, AudioOp, Backend, Eyes, FfmpegCaps, HlsOutput, Pipeline, Rendition, SubtitleOp,
     VideoCodec, VideoOp,
 };
 pub use remote::{

@@ -109,6 +109,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: None,
@@ -130,6 +132,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1280),
@@ -156,6 +160,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(854),
@@ -182,6 +188,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: None,
@@ -203,6 +211,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1280),
@@ -229,6 +239,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: None,
@@ -252,6 +264,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1920),
@@ -273,6 +287,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1920),
@@ -299,6 +315,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: None,
@@ -320,6 +338,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1280),
@@ -346,6 +366,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 120_000,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1920),
@@ -399,6 +421,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1280),
@@ -439,6 +463,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::Hevc,
                     width: Some(1920),
@@ -465,6 +491,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 0,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::Av1,
                     width: Some(1280),
@@ -511,6 +539,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 18_000,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1280),
@@ -542,6 +572,8 @@ fn twenty_two_pipeline_cases() -> Vec<PipelineCase> {
                 start_ms: 6_000,
                 video: VideoOp::Encode {
                     bounds: None,
+                    height: None,
+                    eyes: None,
                     max_frame_rate: None,
                     codec: VideoCodec::H264,
                     width: Some(1280),
@@ -601,6 +633,8 @@ fn rejects_invalid_pipeline_combinations() {
     let mut abr_burn = bad_burn.clone();
     abr_burn.video = VideoOp::Encode {
         bounds: None,
+        height: None,
+        eyes: None,
         max_frame_rate: None,
         codec: VideoCodec::H264,
         width: Some(320),
@@ -622,6 +656,8 @@ fn rejects_invalid_pipeline_combinations() {
         start_ms: 0,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: None,
@@ -642,6 +678,8 @@ fn rejects_invalid_pipeline_combinations() {
         start_ms: 0,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(1920),
@@ -681,6 +719,8 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
         start_ms: 0,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::Hevc,
             width: Some(1920),
@@ -703,6 +743,8 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
         backend: Backend::Qsv,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(1280),
@@ -727,6 +769,8 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
         backend: Backend::Nvenc,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::Av1,
             width: Some(1920),
@@ -779,6 +823,8 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
         backend: Backend::V4l2m2m,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(1280),
@@ -806,6 +852,8 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
     let hevc_tonemap = Pipeline {
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(1280),
@@ -829,6 +877,8 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
         start_ms: 0,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(1920),
@@ -908,6 +958,8 @@ async fn transcodes_10s_test_media_to_fmp4_hls_and_verifies_with_ffprobe() {
         start_ms: 0,
         video: VideoOp::Encode {
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: None,
             codec: VideoCodec::H264,
             width: Some(320),
@@ -1170,6 +1222,8 @@ async fn cast_frame_rate_limit_is_present_in_real_encoded_output() {
             width: Some(64),
             max_bitrate: 200_000,
             bounds: None,
+            height: None,
+            eyes: None,
             max_frame_rate: Some(30),
             deinterlace: false,
             tonemap: false,
@@ -1265,6 +1319,8 @@ async fn cast_bounds_normalize_anamorphic_and_rotated_video() {
                 max_bitrate: 200_000,
                 max_frame_rate: Some(30),
                 bounds: Some((64, 48)),
+                height: None,
+                eyes: None,
                 deinterlace: false,
                 tonemap: false,
             },
