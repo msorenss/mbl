@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-16
+
 ### Added
 - **A music visualiser in the web app** (and so the Windows app and TV mode): rings, bars or a sound wave drawn from the music behind the title, in the accent colour, pulsing with the bass. Turn it on with the button under the title, in the player's settings, with **V**, or in TV mode with Up/Down. Night mode and the visualiser share one audio chain.
 
