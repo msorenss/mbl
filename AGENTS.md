@@ -4,7 +4,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ---
 ## 1. Current status (quick overview)
 - Latest release: `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
-- Open work: [docs/backlog.md](docs/backlog.md) is the one list (sections 1–7, then *Planned for 3.0*). Older plans are in [docs/archive/](docs/archive/README.md).
+- Open work: [docs/backlog.md](docs/backlog.md) is the one list (refreshed 2026-12-16: 1 next to build, 2 built but not tried, 3 waiting for the user). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
 - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 ([plan](docs/plans/cast-device-profiles.md)); see the Cast pitfalls in §5 before changing anything there.
@@ -31,7 +31,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 | [`IMPLEMENTATION.md`](IMPLEMENTATION.md) | Milestone checklist (`M0`–`M11+`) with `[x]`/`[ ]` tracking, acceptance criteria, and the detailed progress log (§9). |
 | [`PLAN.md`](PLAN.md) | Full architecture and product plan. |
 | [`CHANGELOG.md`](CHANGELOG.md) | User-visible changes per release (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, ...). |
-| [`docs/backlog.md`](docs/backlog.md) | The plan to 2.0: the one list of open features and checks. Remove items when done. |
+| [`docs/backlog.md`](docs/backlog.md) | The one list of open work (to build, to study, to try, waiting for the user). Remove items when done. |
 | [`docs/archive/`](docs/archive/README.md) | Finished plans and old feature lists, kept as history. |
 | [`docs/adr/`](docs/adr/) | Architecture Decision Records (for example `0005-tv-ui-stack.md`, `0006-hailo-npu-resource-sharing.md`). |
 | [`docs/openapi.json`](docs/openapi.json) | Generated OpenAPI 3.1 schema (verified with `cargo xtask openapi-check`). |
@@ -126,6 +126,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-16 — Backlog refreshed (branch `claude/backlog-refresh`)
+- The user: a visualiser for every player (YouTube/WebTV too), a karaoke mode, and a study of what should become plugins updated apart from MBL; and a fresh backlog ("mycket gammalt där nu"). `docs/backlog.md` rewritten: no longer "the plan to 2.0"; sections *1. Next to build* (music and sound, plugins, library/sign-in/packaging), *2. Built, not yet tried* (by area), *3. Waiting for the user*; new label **[study]**. Stale lines fixed (SSO released in 2.6.0, Wear OS controls are on MBL-Android main, 3D to try). Finished lists and the 2026-12-10 "tried by the user" list moved to `docs/archive/backlog-done-2026.md`.
+- Then (the user): karaoke with phones as microphones for several singers at a TV; added to the karaoke item (QR join, WebRTC audio mixed in the TV's audio graph, HTTPS needed for the mic, echo, the Android app as a mic, LAN only at first).
+- Then: any device in the session as a mic (phone, tablet, laptop, the Android app, MBL Quest) and a karaoke battle with scores (melody from UltraStar `.txt` or the vocal stem; each device's delay measured and taken off, levels normalised).
 
 ### 2026-12-16 — Release v2.9.0
 - `release: v2.9.0` on `claude/release-2.9.0` at the user's request: PR #32 (music visualiser in the web player and TV mode). The native apps' plan is MBL-Android PR #20 (`docs/plans/music-visualizer.md`). After CI is green and the PR is merged, push the tag `v2.9.0` on the merge commit; then check the release (16 packages + SHA256SUMS) and the APT repository on Pages.
