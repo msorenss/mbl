@@ -3,7 +3,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 
 ---
 ## 1. Current status (quick overview)
-- Latest release: `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
+- Latest release: `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
 - Open work: [docs/backlog.md](docs/backlog.md) is the one list (sections 1–7, then *Planned for 3.0*). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
@@ -126,6 +126,9 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-16 — Release v2.9.0
+- `release: v2.9.0` on `claude/release-2.9.0` at the user's request: PR #32 (music visualiser in the web player and TV mode). The native apps' plan is MBL-Android PR #20 (`docs/plans/music-visualizer.md`). After CI is green and the PR is merged, push the tag `v2.9.0` on the merge commit; then check the release (16 packages + SHA256SUMS) and the APT repository on Pages.
 
 ### 2026-12-16 — Music visualiser in the web app (branch `claude/music-visualizer`)
 - The user asked how music visualisers would look in all apps ("speciellt oculus"), then to start with the web, and to include TV mode. `utils/audioGraph.ts`: one Web Audio graph per media element (`source → [night filters] → analyser → speakers`), shared by night mode (`useNightAudio` now uses it) and the visualiser, made on first use only; `closeAudioGraph` on player close. `utils/visualizer.ts`: styles off/rings/bars/wave (`mbl.visualizer` in localStorage, off by default), `bandLevels` (octave-spaced bands), `easeLevels`, `BeatDetector`. `components/player/MusicVisualizer.tsx`: canvas behind the audio view, accent colour, ≤ 2× DPR, 4 fps with reduced motion. Player: button under the title, a **Visualiser** select in settings, key **V**, TV list rows (kind `visualizer`; music without subtitles shows no subtitle row). 7 phrases + 1 pattern × 22 languages.
