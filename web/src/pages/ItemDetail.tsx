@@ -43,6 +43,7 @@ import { frameUrl } from "../utils/frameUrl";
 import { canCast } from "../utils/hostApp";
 import { personPhotoUrl } from "../utils/personPhoto";
 import { subtitleSearchAvailable } from "../utils/subtitleSearch";
+import { layoutBadges } from "../utils/videoLayout";
 
 const SubtitleSearch = lazy(() => import("../components/SubtitleSearch"));
 const SubtitleGenerate = lazy(() => import("../components/SubtitleGenerate"));
@@ -952,6 +953,9 @@ export function ItemDetail() {
                   <Badge variant="accent">4K Ultra HD</Badge>
                 )}
                 {primaryVersion()?.hdr && <Badge variant="accent">{primaryVersion()?.hdr}</Badge>}
+                <For each={layoutBadges(primaryVersion())}>
+                  {(label) => <Badge variant="accent">{label}</Badge>}
+                </For>
                 {primaryVersion()?.videoCodec && (
                   <Badge variant="default">{primaryVersion()?.videoCodec?.toUpperCase()}</Badge>
                 )}

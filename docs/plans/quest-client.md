@@ -110,9 +110,23 @@ native renderer) rather than Unity, so the Android modules stay reused.
 | # | Change | Why | Phase |
 |---|---|---|---|
 | Q-S1 | A built-in fallback profile `quest` (TOML), like `android-exoplayer`: H.264 and HEVC, AAC/AC-3 stereo and 5.1, no AV1 | A safe start if the dynamic profile is missing | Q1 (**done** 2026-12-15: `crates/mbl-playback/profiles/quest.toml`, name `quest` or `meta-quest`; the app sends it as `profile` or as the `name`/`base` of its overlay) |
-| Q-S2 | Stereo 3D in the media metadata: read ffprobe's `stereo3d` side data and file-name tags (`.3D.`, `.SBS.`, `.HSBS.`, `.OU.`, `.TAB.`), stored per part (migration) and returned in the playback answer (`stereoMode`: `mono`, `sbs`, `half_sbs`, `ou`, `half_ou`) | The headset must know how to split the picture | Q3 |
-| Q-S3 | Spherical video: ffprobe's `spherical` side data and tags (`180`, `360`, `_LR`, `_TB`) → `projection` (`flat`, `equirect_180`, `equirect_360`) | 180°/360° rendering | Q3 |
-| Q-S4 | Keep stereo when transcoding: the HLS pipeline must not scale a side-by-side picture as if it were mono, and must keep the side data or pass `stereoMode` through | Transcoded 3D must still be 3D | Q3 |
+| Q-S2 | Stereo 3D in the media metadata: read ffprobe's `stereo3d` side data and file-name tags (`.3D.`, `.SBS.`, `.HSBS.`, `.OU.`, `.TAB.`), returned in the playback answer (`stereoMode`: `mono`, `sbs`, `half_sbs`, `ou`, `half_ou`) | The headset must know how to split the picture | Q3 (**done** 2026-12-16, see below) |
+| Q-S3 | Spherical video: ffprobe's `spherical` side data and tags (`180`, `360`, `_LR`, `_TB`) → `projection` (`flat`, `equirect_180`, `equirect_360`) | 180°/360° rendering | Q3 (**done** 2026-12-16, see below) |
+| Q-S4 | Keep stereo when transcoding: the HLS pipeline must not scale a side-by-side picture as if it were mono, and must keep the side data or pass `stereoMode` through | Transcoded 3D must still be 3D | Q3 (**done** 2026-12-16, see below) |
+
+Q-S2–Q-S4 were built on 2026-12-16, ahead of Q3. `mbl_core::video_layout` holds the types and the
+file-name tags; `mbl-probe` reads `Stereo 3D` (side by side, top and bottom) and `Spherical Mapping`
+(equirectangular, half equirectangular, tiled equirectangular with VR180 bounds) side data and
+Matroska's `stereo_mode` tag, plus the display aspect. No migration: the layout is worked out from
+the stored probe and the file path when a title is read (`Version.stereoMode`/`projection`) and when
+playback starts (`PlaybackResponse.stereoMode`/`projection`), so files scanned earlier get their name
+tags without a new probe (metadata needs the file to be probed again). Half or full comes from the
+name, else from the shown shape (flat side by side ≥ 2.5:1 is full, over-under < 1.25:1 is full; 180°
+and 360° use 1:1 and 2:1 per eye). Conversions keep the picture's shape, so the layout is unchanged
+(test `mbl-server/tests/stereo_layout.rs` checks each eye's colour after an MPEG-2 → H.264
+conversion). Not done: squeezing a full side-by-side picture to half before a small encode (the Pi
+encodes at most 1280 px, so a 3840 px full-SBS film gets 640 × 360 per eye), and moving burned-in
+subtitles into each eye.
 | Q-S5 | Synced group playback ("watch party"): a room with a shared position, play/pause/seek broadcast over WebSocket, drift correction | M11.4 | Q5 |
 
 Each new endpoint or field follows AGENTS §3.5–3.6 (OpenAPI, TS types, MCP tool

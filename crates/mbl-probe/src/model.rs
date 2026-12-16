@@ -1,4 +1,5 @@
 use mbl_core::StreamKind;
+use mbl_core::video_layout::{self, Packing, Projection, StereoMode};
 use serde::{Deserialize, Serialize};
 
 /// Normalized result of probing one media file. Stored as JSON in `media_parts.probe`.
@@ -38,6 +39,16 @@ pub struct StreamInfo {
     /// None for cached probes predating geometry verification.
     #[serde(default)]
     pub square_pixels_unrotated: Option<bool>,
+    /// Stereo 3D packing from the file's metadata (`Stereo 3D` side data, Matroska
+    /// `stereo_mode`); None when it says nothing (or the probe is older than this field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stereo: Option<Packing>,
+    /// 180°/360° mapping from the file's `Spherical Mapping` side data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projection: Option<Projection>,
+    /// Shown width over height, counting the sample aspect ratio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_aspect: Option<f32>,
     pub interlaced: bool,
     pub hdr: Option<HdrKind>,
     // audio
@@ -61,6 +72,18 @@ pub struct Chapter {
     pub start_ms: u64,
     pub end_ms: u64,
     pub title: Option<String>,
+}
+
+impl StreamInfo {
+    /// The stereo and 180°/360° layout to report for this video stream in the file at `path`:
+    /// the stream's own metadata first, then tags in the file name.
+    pub fn layout(&self, path: &str) -> (StereoMode, Projection) {
+        let aspect = self.display_aspect.map(f64::from).or_else(|| {
+            let (w, h) = (self.width?, self.height.filter(|h| *h > 0)?);
+            Some(f64::from(w) / f64::from(h))
+        });
+        video_layout::resolve(self.stereo, self.projection, path, aspect)
+    }
 }
 
 impl MediaInfo {

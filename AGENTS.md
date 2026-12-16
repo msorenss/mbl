@@ -127,6 +127,12 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-16 — Quest Q-S2–Q-S4: 3D and 180°/360° layout
+- The user asked to build the 3D/360 server work while MBL-Android builds Q4 (the plan had it with Q3, after Q4). Branch `claude/quest-stereo-360`.
+- `mbl_core::video_layout`: `StereoMode` (mono/sbs/half_sbs/ou/half_ou), `Projection` (flat/equirect_180/equirect_360), `Packing`, `name_hint` (file-name tags; short tags `OU`/`TAB`/`TB`/`LR`/`180`/`360` never as the first word), `resolve` (metadata first, then the name; half/full from the name, else the display aspect). `mbl-probe` `StreamInfo.stereo`/`projection`/`display_aspect` (serde default, so old probes load) from `Stereo 3D`/`Spherical Mapping` side data and Matroska `stereo_mode`; `StreamInfo::layout(path)`.
+- No migration (the plan said one): `Version.stereoMode`/`projection` are computed in `items::get` from the first part's probe and path (`mbl-db` now depends on `mbl-probe`), `PlaybackResponse.stereoMode`/`projection` in `PlaybackService::start`. Web: `utils/videoLayout.ts` badges on the title page.
+- Tests: `video_layout::tests`, `parse::tests::stereo_and_spherical_side_data` (ffprobe JSON samples; FFmpeg 7.1 cannot write spherical metadata), probe snapshots (new fields only), `mbl-server/tests/stereo_layout.rs` (real MKVs: half SBS from `stereo_mode` converted from MPEG-2 with each eye's colour checked, full OU from the name, 360 from the name, plain mono), `videoLayout.test.ts`. Workspace nextest 921/921 (1 skipped), web 498, OpenAPI, MCP parity. Not tried: real 3D/VR files, the Quest app.
+
 ### 2026-12-15 — Release v2.7.0
 - `release: v2.7.0` on `claude/release-2.7.0` at the user's request: PR #27 (Quest Q-S1 `quest` profile, 2 s segments when encoding, `seekRestartMs`) and PR #28 (web watch-together catch-up lead). Minor, not patch, because of the new profile. Also: `.github/scripts/release.py` waits 45 min (was 20) for CI on the release commit and the `prepare` job may run 50 min (was 25); v2.6.1's first release run timed out 2 s before CI finished. After CI is green and the PR is merged, push the tag `v2.7.0` on the merge commit; then check the release (16 packages + SHA256SUMS) and the APT repository on Pages.
 

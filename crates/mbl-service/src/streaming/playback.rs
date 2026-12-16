@@ -7,6 +7,7 @@ use tokio::io::AsyncReadExt;
 
 use camino::Utf8PathBuf;
 use mbl_core::time::now_ms;
+use mbl_core::video_layout::{Projection, StereoMode};
 use mbl_core::{Actor, Error, ItemId, PartId, Result, StreamKind, UserId};
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
@@ -184,6 +185,14 @@ pub struct PlaybackResponse {
     /// for copied video and before the server has measured a seek.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seek_restart_ms: Option<u64>,
+    /// How a 3D picture is packed, from the file's metadata or else tags in its name
+    /// (`mono`, `sbs`, `half_sbs`, `ou`, `half_ou`). The same for direct play and conversions:
+    /// scaling keeps the picture's shape, so the packing is unchanged. Absent without video.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stereo_mode: Option<StereoMode>,
+    /// `flat`, or `equirect_180`/`equirect_360` for 180°/360° video. Absent without video.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projection: Option<Projection>,
 }
 
 /// A lower level for adaptive streaming under a top level `top_width` wide: 640 px at a third
@@ -667,6 +676,7 @@ impl PlaybackService {
                 subtitle
             })
             .collect();
+        let layout = media_info.primary_video().map(|v| v.layout(&part.path));
         Ok(PlaybackResponse {
             hls_generated_timeline: (is_hls && generated_playlist).then_some(true),
             has_video: media_info.primary_video().is_some(),
@@ -696,6 +706,8 @@ impl PlaybackService {
                 }
                 _ => None,
             },
+            stereo_mode: layout.map(|(stereo, _)| stereo),
+            projection: layout.map(|(_, projection)| projection),
         })
     }
 
@@ -1070,6 +1082,9 @@ impl PlaybackService {
                         height: None,
                         bit_depth: None,
                         square_pixels_unrotated: Some(true),
+                        stereo: None,
+                        projection: None,
+                        display_aspect: None,
                         frame_rate: None,
                         interlaced: false,
                         hdr: None,
@@ -1100,6 +1115,9 @@ impl PlaybackService {
                     height: Some(1080),
                     bit_depth: Some(8),
                     square_pixels_unrotated: Some(true),
+                    stereo: None,
+                    projection: None,
+                    display_aspect: None,
                     frame_rate: Some(24.0),
                     interlaced: false,
                     hdr: None,
@@ -1122,6 +1140,9 @@ impl PlaybackService {
                     height: None,
                     bit_depth: None,
                     square_pixels_unrotated: Some(true),
+                    stereo: None,
+                    projection: None,
+                    display_aspect: None,
                     frame_rate: None,
                     interlaced: false,
                     hdr: None,
@@ -1148,6 +1169,9 @@ impl PlaybackService {
                     height: (ds.kind == StreamKind::Video).then_some(1080),
                     bit_depth: (ds.kind == StreamKind::Video).then_some(8),
                     square_pixels_unrotated: None,
+                    stereo: None,
+                    projection: None,
+                    display_aspect: None,
                     frame_rate: (ds.kind == StreamKind::Video).then_some(24.0),
                     interlaced: false,
                     hdr: None,
@@ -2176,6 +2200,9 @@ mod hls_plan_tests {
             bit_depth: None,
             frame_rate: None,
             square_pixels_unrotated: Some(true),
+            stereo: None,
+            projection: None,
+            display_aspect: None,
             interlaced: false,
             hdr: None,
             channels: None,

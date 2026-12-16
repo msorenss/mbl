@@ -40,6 +40,11 @@ MediaInfo {
             square_pixels_unrotated: Some(
                 true,
             ),
+            stereo: None,
+            projection: None,
+            display_aspect: Some(
+                1.778,
+            ),
             interlaced: false,
             hdr: Some(
                 Hdr10,
@@ -68,6 +73,9 @@ MediaInfo {
             square_pixels_unrotated: Some(
                 true,
             ),
+            stereo: None,
+            projection: None,
+            display_aspect: None,
             interlaced: false,
             hdr: None,
             channels: Some(
