@@ -127,6 +127,10 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-16 — Music visualiser in the web app (branch `claude/music-visualizer`)
+- The user asked how music visualisers would look in all apps ("speciellt oculus"), then to start with the web, and to include TV mode. `utils/audioGraph.ts`: one Web Audio graph per media element (`source → [night filters] → analyser → speakers`), shared by night mode (`useNightAudio` now uses it) and the visualiser, made on first use only; `closeAudioGraph` on player close. `utils/visualizer.ts`: styles off/rings/bars/wave (`mbl.visualizer` in localStorage, off by default), `bandLevels` (octave-spaced bands), `easeLevels`, `BeatDetector`. `components/player/MusicVisualizer.tsx`: canvas behind the audio view, accent colour, ≤ 2× DPR, 4 fps with reduced motion. Player: button under the title, a **Visualiser** select in settings, key **V**, TV list rows (kind `visualizer`; music without subtitles shows no subtitle row). 7 phrases + 1 pattern × 22 languages.
+- Tried in the browser pane against a throwaway server (scratchpad `seek`, port 18450, vite on 18460) with a generated 90 s FLAC, silenced (every path to the speakers through a zero gain): all three styles draw and move, V and the select switch, TV mode's list opens with Up and OK chooses, night mode keeps the picture moving. Not tried: real music, Safari/iPhone, a real TV, the Windows app. Next: Android/Quest (backlog §5).
+
 ### 2026-12-16 — Release v2.8.0
 - `release: v2.8.0` on `claude/release-2.8.0` at the user's request: PR #30 (Quest Q-S2–Q-S4, 3D and 180°/360° layout, half-squeeze when shrinking, subtitles per eye). Minor: new API fields. After CI is green and the PR is merged, push the tag `v2.8.0` on the merge commit; then check the release (16 packages + SHA256SUMS) and the APT repository on Pages.
 

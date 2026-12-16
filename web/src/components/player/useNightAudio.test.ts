@@ -27,6 +27,9 @@ class FakeContext {
   createMediaElementSource() {
     return node();
   }
+  createAnalyser() {
+    return { ...node(), fftSize: 0, smoothingTimeConstant: 0 };
+  }
   resume() {
     return Promise.resolve();
   }
@@ -48,8 +51,9 @@ const hook = (casting = false) => {
   let dispose = () => {};
   const h = createRoot((d) => {
     dispose = d;
+    const video = document.createElement("video");
     return useNightAudio({
-      video: () => document.createElement("video"),
+      video: () => video,
       nightMode: night,
       setNightMode: setNight,
       isCasting: () => casting,
