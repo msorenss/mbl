@@ -22067,6 +22067,31 @@
           },
           "text": {
             "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricWord"
+            },
+            "description": "Enhanced LRC word timings (`<mm:ss.xx>`); absent when the line has no word stamps."
+          }
+        }
+      },
+      "LyricWord": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "text"
+        ],
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Start time in milliseconds (with `[offset:±ms]` applied).",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
           }
         }
       },

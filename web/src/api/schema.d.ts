@@ -7900,6 +7900,16 @@ export interface components {
              */
             startMs?: number | null;
             text: string;
+            /** @description Enhanced LRC word timings (`<mm:ss.xx>`); absent when the line has no word stamps. */
+            words?: components["schemas"]["LyricWord"][];
+        };
+        LyricWord: {
+            /**
+             * Format: int64
+             * @description Start time in milliseconds (with `[offset:±ms]` applied).
+             */
+            startMs: number;
+            text: string;
         };
         LyricsResponse: {
             itemId: components["schemas"]["ItemId"];

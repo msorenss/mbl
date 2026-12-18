@@ -58,7 +58,7 @@ import {
 } from "../utils/visualizer";
 import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
-import LyricsPanel from "./LyricsPanel";
+import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
 import { createHls } from "./player/createHls";
 import { MusicVisualizer } from "./player/MusicVisualizer";
@@ -259,6 +259,13 @@ export function Player(props: PlayerProps) {
     setVisualizer(style);
     attachVisualizer();
   };
+  const [hasLyrics, setHasLyrics] = createSignal(false);
+  const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(lyricsViewMode());
+  const chooseLyricsMode = (mode: LyricsViewMode) => {
+    setLyricsViewMode(mode);
+    setLyricsMode(mode);
+  };
+  const inKaraoke = () => isAudioOnly() && hasLyrics() && lyricsMode() === "karaoke";
   const maybeCrossfade = (video: HTMLMediaElement) => {
     if (crossfading || isCasting() || inGroup() || !isAudioOnly() || video.paused) return;
     const seconds = crossfade();
@@ -949,6 +956,11 @@ export function Player(props: PlayerProps) {
           if (!isAudioOnly()) break;
           e.preventDefault();
           chooseVisualizer(nextVisualizerStyle(visualizer()));
+          break;
+        case "y":
+          if (!isAudioOnly() || !hasLyrics()) break;
+          e.preventDefault();
+          chooseLyricsMode(lyricsMode() === "karaoke" ? "inline" : "karaoke");
           break;
         case "Escape":
           e.preventDefault();
@@ -1667,6 +1679,14 @@ export function Player(props: PlayerProps) {
           label: VISUALIZER_LABELS[style],
           selected: style === visualizer(),
         });
+    if (isAudioOnly() && hasLyrics())
+      for (const [index, mode] of (["inline", "karaoke"] as const).entries())
+        rows.push({
+          kind: "lyrics",
+          index,
+          label: mode === "karaoke" ? "Karaoke" : "Inline",
+          selected: mode === lyricsMode(),
+        });
     return rows;
   };
   const openTvTracks = () => {
@@ -1681,6 +1701,7 @@ export function Player(props: PlayerProps) {
     setTvTracks(false);
     if (!row || row.selected) return;
     if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
+    else if (row.kind === "lyrics") chooseLyricsMode(row.index === 1 ? "karaoke" : "inline");
     else void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
   };
   /** Keys while the TV track list is open, or that open it. True when the key was used. */
@@ -2320,57 +2341,98 @@ export function Player(props: PlayerProps) {
             "text-shadow": "0 1px 10px rgba(0, 0, 0, 0.85)",
           }}
         >
-          <Show when={visualizer() === "off" || !analyser()}>
-            <span aria-hidden="true" style={{ "font-size": "64px" }}>
-              ♫
-            </span>
-          </Show>
-          <strong>{mediaTitle() || "Audio playback"}</strong>
-          <span>Audio only</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            style={{ "pointer-events": "auto" }}
-            title="Visualiser (V)"
-            aria-label={`Visualiser: ${VISUALIZER_LABELS[visualizer()]}`}
-            onClick={() => chooseVisualizer(nextVisualizerStyle(visualizer()))}
-          >
-            {visualizer() === "off" ? "Show visualiser" : VISUALIZER_LABELS[visualizer()]}
-          </Button>
-          <Show when={props.queuePosition?.()}>
-            {(position) => (
-              <div
-                style={{
-                  display: "flex",
-                  gap: "12px",
-                  "align-items": "center",
-                  "pointer-events": "auto",
-                }}
+          <Show when={!inKaraoke()}>
+            <Show when={visualizer() === "off" || !analyser()}>
+              <span aria-hidden="true" style={{ "font-size": "64px" }}>
+                ♫
+              </span>
+            </Show>
+            <strong>{mediaTitle() || "Audio playback"}</strong>
+            <span>Audio only</span>
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                "align-items": "center",
+                "pointer-events": "auto",
+              }}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Visualiser (V)"
+                aria-label={`Visualiser: ${VISUALIZER_LABELS[visualizer()]}`}
+                onClick={() => chooseVisualizer(nextVisualizerStyle(visualizer()))}
               >
+                {visualizer() === "off" ? "Show visualiser" : VISUALIZER_LABELS[visualizer()]}
+              </Button>
+              <Show when={hasLyrics()}>
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
-                  disabled={!props.queuePrevious?.() || startingNext()}
-                  onClick={() => void stepQueue(-1)}
+                  title="Karaoke (Y)"
+                  onClick={() => chooseLyricsMode("karaoke")}
                 >
-                  Previous
+                  Karaoke
                 </Button>
-                <span>{`Track ${position()}`}</span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!props.queueNext?.() || startingNext()}
-                  onClick={() => void stepQueue(1)}
+              </Show>
+            </div>
+            <Show when={props.queuePosition?.()}>
+              {(position) => (
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "12px",
+                    "align-items": "center",
+                    "pointer-events": "auto",
+                  }}
                 >
-                  Next
-                </Button>
-              </div>
-            )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!props.queuePrevious?.() || startingNext()}
+                    onClick={() => void stepQueue(-1)}
+                  >
+                    Previous
+                  </Button>
+                  <span>{`Track ${position()}`}</span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!props.queueNext?.() || startingNext()}
+                    onClick={() => void stepQueue(1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
+            </Show>
+            <Show when={props.queueNext?.()}>
+              {(next) => <small>{`Up next: ${next().title ?? "Next track"}`}</small>}
+            </Show>
           </Show>
-          <Show when={props.queueNext?.()}>
-            {(next) => <small>{`Up next: ${next().title ?? "Next track"}`}</small>}
+          <Show when={inKaraoke()}>
+            <strong
+              style={{
+                opacity: 0.78,
+                "font-size": "15px",
+                "max-width": "80vw",
+                overflow: "hidden",
+                "text-overflow": "ellipsis",
+                "white-space": "nowrap",
+              }}
+            >
+              {mediaTitle() || "Audio playback"}
+            </strong>
           </Show>
-          <LyricsPanel itemId={mediaItemId()} timeMs={currentTime() * 1000} />
+          <LyricsPanel
+            itemId={mediaItemId()}
+            timeMs={currentTime() * 1000}
+            mode={lyricsMode()}
+            onSeek={(seconds) => seekTo(seconds)}
+            onAvailability={setHasLyrics}
+            onExitKaraoke={() => chooseLyricsMode("inline")}
+          />
         </section>
       </Show>
 
@@ -2971,6 +3033,19 @@ export function Player(props: PlayerProps) {
                     <For each={VISUALIZER_STYLES}>
                       {(style) => <option value={style}>{VISUALIZER_LABELS[style]}</option>}
                     </For>
+                  </select>
+                </Show>
+                <Show when={isAudioOnly() && hasLyrics()}>
+                  <label for="player-lyrics-mode">Lyrics</label>
+                  <select
+                    id="player-lyrics-mode"
+                    value={lyricsMode()}
+                    onChange={(event) =>
+                      chooseLyricsMode(event.currentTarget.value as LyricsViewMode)
+                    }
+                  >
+                    <option value="inline">Inline</option>
+                    <option value="karaoke">Karaoke</option>
                   </select>
                 </Show>
                 <Show when={isAudioOnly() && !props.speedKey}>

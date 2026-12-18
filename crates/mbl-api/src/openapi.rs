@@ -159,6 +159,7 @@ use crate::routes::{
         mbl_service::DeleteOwnAccountRequest,
         mbl_service::LyricsResponse,
         mbl_service::LyricLine,
+        mbl_service::LyricWord,
         mbl_service::LyricsSource,
         mbl_service::ProgressSyncEntry,
         mbl_service::ProgressSyncRequest,
