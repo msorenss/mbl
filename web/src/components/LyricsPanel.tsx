@@ -6,7 +6,7 @@ import { Button } from "./ui";
 type Lyrics = components["schemas"]["LyricsResponse"];
 type Line = Lyrics["lines"][number];
 export type LyricWord = components["schemas"]["LyricWord"];
-export type LyricsViewMode = "inline" | "karaoke";
+export type LyricsViewMode = "inline" | "karaoke" | "off";
 
 const VIEW_KEY = "mbl.lyricsView";
 const DEFAULT_WORD_MS = 2500;
@@ -14,7 +14,8 @@ const DEFAULT_WORD_MS = 2500;
 /** The viewer's last lyrics layout on this device ("inline" until one is chosen). */
 export function lyricsViewMode(): LyricsViewMode {
   try {
-    return localStorage.getItem(VIEW_KEY) === "karaoke" ? "karaoke" : "inline";
+    const stored = localStorage.getItem(VIEW_KEY);
+    return stored === "karaoke" || stored === "off" ? stored : "inline";
   } catch {
     return "inline";
   }
@@ -75,6 +76,64 @@ export function wordProgress(
   return Math.max(0, Math.min(1, (ms - word.startMs) / span));
 }
 
+/** About how long a line without word times is sung: by its length, never past the next line. */
+export function sungLengthMs(text: string, startMs: number, nextStartMs?: number | null): number {
+  const guess = Math.max(1500, text.trim().length * 180);
+  const gap =
+    nextStartMs !== undefined && nextStartMs !== null && nextStartMs > startMs
+      ? nextStartMs - startMs
+      : guess;
+  return Math.min(gap, guess);
+}
+
+/** Progress (0–1) through a line without word times, over its estimated sung length. */
+export function lineProgress(
+  text: string,
+  startMs: number,
+  ms: number,
+  nextStartMs?: number | null,
+): number {
+  if (ms <= startMs) return 0;
+  return Math.min(1, (ms - startMs) / sungLengthMs(text, startMs, nextStartMs));
+}
+
+/** When the line at `index` is likely sung to the end. */
+function lineEndMs(line: Line, nextStartMs?: number | null): number | null {
+  const start = line.startMs;
+  if (start === undefined || start === null) return null;
+  const words = lineWords(line);
+  if (words.length > 0) return words[words.length - 1].startMs + 800;
+  return start + sungLengthMs(line.text, start, nextStartMs);
+}
+
+const COUNTDOWN_MS = 3000;
+const PAUSE_MS = 4000;
+
+/**
+ * Dots left (3, 2, 1) before the next line when it follows the intro or a pause of 4 s or
+ * more, so the singer knows when to come in; 0 otherwise.
+ */
+export function countdown(lines: Lyrics["lines"], current: number, ms: number): number {
+  const next = lines[current + 1];
+  const nextStart = next?.startMs;
+  if (nextStart === undefined || nextStart === null) return 0;
+  const left = nextStart - ms;
+  if (left <= 0 || left > COUNTDOWN_MS) return 0;
+  const end = current < 0 ? 0 : lineEndMs(lines[current], nextStart);
+  if (end === null || nextStart - end < PAUSE_MS) return 0;
+  return Math.ceil(left / 1000);
+}
+
+function fill(pct: number) {
+  return {
+    background: `linear-gradient(90deg, var(--accent, #f5a524) ${pct}%, rgba(255, 255, 255, 0.58) ${pct}%)`,
+    "-webkit-background-clip": "text",
+    "background-clip": "text",
+    color: "transparent",
+    "white-space": "pre-wrap",
+  } as const;
+}
+
 function WordText(props: {
   line: Line;
   active: boolean;
@@ -85,8 +144,25 @@ function WordText(props: {
   const hasWords = () => props.active && words().length > 0;
   const currentWord = () => activeWord(words(), props.timeMs);
 
+  // Without word times the whole line fills over its estimated sung length.
+  const linePct = () => {
+    const start = props.line.startMs;
+    if (start === undefined || start === null) return 0;
+    return Math.round(
+      lineProgress(props.line.text, start, props.timeMs, props.nextLineStartMs) * 100,
+    );
+  };
   return (
-    <Show when={hasWords()} fallback={props.line.text}>
+    <Show
+      when={hasWords()}
+      fallback={
+        <Show when={props.active && props.line.startMs != null} fallback={props.line.text}>
+          <span data-line-fill={linePct()} style={fill(linePct())}>
+            {props.line.text}
+          </span>
+        </Show>
+      }
+    >
       <For each={words()}>
         {(word, i) => {
           const pct = () => {
@@ -98,16 +174,7 @@ function WordText(props: {
             );
           };
           return (
-            <span
-              data-word-active={i() === currentWord() ? "true" : undefined}
-              style={{
-                background: `linear-gradient(90deg, var(--accent, #f5a524) ${pct()}%, rgba(255, 255, 255, 0.58) ${pct()}%)`,
-                "-webkit-background-clip": "text",
-                "background-clip": "text",
-                color: "transparent",
-                "white-space": "pre-wrap",
-              }}
-            >
+            <span data-word-active={i() === currentWord() ? "true" : undefined} style={fill(pct())}>
               {word.text}
             </span>
           );
@@ -144,6 +211,10 @@ export default function LyricsPanel(props: {
   const current = createMemo(() => {
     const data = lyrics();
     return data?.synced ? activeLine(data.lines, props.timeMs) : -1;
+  });
+  const dots = createMemo(() => {
+    const data = lyrics();
+    return data?.synced ? countdown(data.lines, current(), props.timeMs) : 0;
   });
   const calm =
     typeof window.matchMedia === "function" &&
@@ -197,7 +268,7 @@ export default function LyricsPanel(props: {
   };
 
   return (
-    <Show when={lyrics()}>
+    <Show when={mode() !== "off" && lyrics()}>
       {(data) => (
         <Show
           when={mode() === "karaoke" && data().synced}
@@ -207,7 +278,7 @@ export default function LyricsPanel(props: {
               data-lyrics-mode={mode()}
               style={{
                 "pointer-events": "auto",
-                "max-height": mode() === "karaoke" ? "65vh" : "45vh",
+                "max-height": mode() === "karaoke" ? "65vh" : "var(--lyrics-height, 45vh)",
                 width: mode() === "karaoke" ? "min(860px, 92vw)" : "min(560px, 90vw)",
                 "overflow-y": "auto",
                 "text-align": "center",
@@ -276,8 +347,9 @@ export default function LyricsPanel(props: {
               when={current() >= 0}
               fallback={
                 <div
-                  role="status"
-                  aria-label="Intro"
+                  class="mbl-karaoke-intro"
+                  aria-hidden="true"
+                  data-countdown={dots()}
                   style={{
                     "font-size": "clamp(32px, 5vw, 56px)",
                     "letter-spacing": "0.35em",
@@ -285,7 +357,7 @@ export default function LyricsPanel(props: {
                     color: "var(--accent, #f5a524)",
                   }}
                 >
-                  • • •
+                  {dots() > 0 ? "● ".repeat(dots()).trim() : "• • •"}
                 </div>
               }
             >
@@ -303,6 +375,20 @@ export default function LyricsPanel(props: {
               </div>
             </Show>
 
+            <Show when={current() >= 0 && dots() > 0}>
+              <div
+                class="mbl-karaoke-countdown"
+                aria-hidden="true"
+                data-countdown={dots()}
+                style={{
+                  "font-size": "clamp(22px, 3vw, 36px)",
+                  "letter-spacing": "0.3em",
+                  color: "var(--accent, #f5a524)",
+                }}
+              >
+                {"● ".repeat(dots()).trim()}
+              </div>
+            </Show>
             <Show when={current() + 1 < data().lines.length}>
               <div
                 style={{

@@ -24,6 +24,9 @@ class FakeContext {
       release: param(),
     };
   }
+  createGain() {
+    return { ...node(), gain: { value: 1 } };
+  }
   createMediaElementSource() {
     return node();
   }

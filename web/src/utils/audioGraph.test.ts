@@ -11,6 +11,9 @@ class FakeContext {
   createAnalyser() {
     return { connect: vi.fn(), fftSize: 0, smoothingTimeConstant: 0 };
   }
+  createGain() {
+    return { connect: vi.fn(), disconnect: vi.fn(), gain: { value: 1 } };
+  }
   createMediaElementSource() {
     made.sources += 1;
     return { connect: vi.fn(), disconnect: vi.fn() };
@@ -34,8 +37,9 @@ it("makes one graph per element, shared by every caller, and closes it once", ()
   expect(first).not.toBeNull();
   expect(audioGraph(el)).toBe(first);
   expect(made.sources).toBe(1);
-  // Source → analyser → speakers.
-  expect(first?.source.connect).toHaveBeenCalledWith(first?.analyser);
+  // Source → input → analyser → speakers.
+  expect(first?.source.connect).toHaveBeenCalledWith(first?.input);
+  expect(first?.input.connect).toHaveBeenCalledWith(first?.analyser);
   expect(first?.analyser.connect).toHaveBeenCalledWith(first?.ctx.destination);
   closeAudioGraph(el);
   closeAudioGraph(el);

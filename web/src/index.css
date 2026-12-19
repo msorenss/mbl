@@ -2943,3 +2943,35 @@ input[type="checkbox"].mbl-switch:disabled {
 .mbl-xray-round {
   border-radius: 50%;
 }
+
+/* The audio view: cover and title, with the lyrics beside them on wide screens and under a
+   smaller cover on phones. */
+.mbl-audio-view {
+  flex-direction: column;
+}
+.mbl-audio-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 92vw;
+}
+.mbl-audio-view.with-lyrics {
+  --lyrics-height: 30vh;
+}
+.mbl-audio-view.with-lyrics .mbl-now-cover {
+  width: min(160px, 22vh, 40vw);
+}
+@media (min-width: 900px) and (min-height: 520px) {
+  .mbl-audio-view.with-lyrics {
+    flex-direction: row;
+    gap: clamp(32px, 6vw, 96px);
+    --lyrics-height: 62vh;
+  }
+  .mbl-audio-view.with-lyrics .mbl-now-cover {
+    width: min(280px, 30vh, 30vw);
+  }
+  .mbl-audio-view.with-lyrics .mbl-audio-info {
+    max-width: 40vw;
+  }
+}

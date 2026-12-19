@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 
 export type TvTrackRow = {
-  kind: "audio" | "subtitle" | "visualizer" | "lyrics";
+  kind: "audio" | "subtitle" | "visualizer" | "lyrics" | "vocals";
   index: number;
   label: string;
   selected: boolean;

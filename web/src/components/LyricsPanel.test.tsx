@@ -5,6 +5,8 @@ import client from "../api/client";
 import LyricsPanel, {
   activeLine,
   activeWord,
+  countdown,
+  lineProgress,
   lyricsViewMode,
   setLyricsViewMode,
   wordProgress,
@@ -59,8 +61,49 @@ it("persists the lyrics view mode", () => {
   expect(lyricsViewMode()).toBe("inline");
   setLyricsViewMode("karaoke");
   expect(lyricsViewMode()).toBe("karaoke");
+  setLyricsViewMode("off");
+  expect(lyricsViewMode()).toBe("off");
   setLyricsViewMode("inline");
   expect(lyricsViewMode()).toBe("inline");
+});
+
+it("fills a line without word times over its sung length and counts in after a pause", () => {
+  // "First" is 5 letters: sung for at least 1.5 s, never past the next line.
+  expect(lineProgress("First", 1000, 1000, 5000)).toBe(0);
+  expect(lineProgress("First", 1000, 1750, 5000)).toBeCloseTo(0.5);
+  expect(lineProgress("First", 1000, 4000, 5000)).toBe(1);
+  expect(lineProgress("A very long line that takes a while", 0, 1000, 2000)).toBe(0.5);
+
+  const song = [
+    { startMs: 6000, text: "In after the intro" },
+    { startMs: 9000, text: "Right after" },
+    { startMs: 20000, text: "After a break" },
+  ];
+  // Intro: 3, 2, 1 before the first line.
+  expect(countdown(song, -1, 2000)).toBe(0);
+  expect(countdown(song, -1, 3100)).toBe(3);
+  expect(countdown(song, -1, 5500)).toBe(1);
+  // No countdown when the next line follows straight on.
+  expect(countdown(song, 0, 8000)).toBe(0);
+  // "Right after" ends near 11 s; nine quiet seconds, then a count-in.
+  expect(countdown(song, 1, 16000)).toBe(0);
+  expect(countdown(song, 1, 18200)).toBe(2);
+  expect(countdown(song, 2, 25000)).toBe(0);
+});
+
+it("shows nothing when lyrics are hidden but still reports that there are some", async () => {
+  vi.spyOn(client, "GET").mockResolvedValue({
+    data: { itemId: 9, synced: true, source: "sidecar", lines },
+    response: new Response(),
+  } as never);
+  const onAvailability = vi.fn();
+  dispose = render(
+    () => createComponent(LyricsPanel, { itemId: 9, mode: "off", timeMs: 1200, onAvailability }),
+    document.body,
+  );
+  await tick();
+  expect(document.querySelector('[aria-label="Lyrics"]')).toBeNull();
+  expect(onAvailability).toHaveBeenLastCalledWith(true);
 });
 
 it("highlights synced lyrics, seeks on click, and hides when there are none", async () => {
@@ -128,7 +171,9 @@ it("renders karaoke stage with waiting dots, word highlighting, and exit", async
   );
   await tick();
   expect(document.querySelector('[data-lyrics-mode="karaoke"]')).not.toBeNull();
-  expect(document.querySelector('[aria-label="Intro"]')).not.toBeNull();
+  expect(document.querySelector(".mbl-karaoke-intro")).not.toBeNull();
+  // A one-second intro is too short to count in: plain waiting dots.
+  expect(document.querySelector(".mbl-karaoke-intro")?.getAttribute("data-countdown")).toBe("0");
   expect(document.body.textContent).toContain("Hello world");
 
   setTime(1500);
@@ -139,6 +184,14 @@ it("renders karaoke stage with waiting dots, word highlighting, and exit", async
 
   setTime(2500);
   expect(document.querySelector('[data-word-active="true"]')?.textContent).toBe("world");
+
+  // "Next line" has no word times: the whole line fills as it is sung.
+  setTime(4500);
+  expect(
+    document
+      .querySelector('[aria-current="true"] [data-line-fill]')
+      ?.getAttribute("data-line-fill"),
+  ).toBe("31");
 
   const exit = Array.from(document.querySelectorAll("button")).find((b) =>
     b.textContent?.includes("Exit karaoke"),
