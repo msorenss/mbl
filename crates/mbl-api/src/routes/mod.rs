@@ -53,6 +53,7 @@ pub mod syncplay;
 pub mod system;
 pub mod tls;
 pub mod trakt;
+pub mod usdb;
 pub mod users;
 pub mod webhooks;
 pub mod workers;

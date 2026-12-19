@@ -237,6 +237,17 @@ pub fn parse_ffprobe_json(bytes: &[u8]) -> Result<MediaInfo> {
     let format = raw
         .format
         .ok_or_else(|| Error::Validation("ffprobe output has no format section".into()))?;
+    let mut tags = clean_tags(&format.tags);
+    // Ogg keeps Vorbis/Opus comments (title, artist, ...) on the audio stream, not the
+    // container: fill what the container lacks from the first audio stream.
+    let container = format.format_name.as_deref().unwrap_or_default();
+    if container.split(',').any(|f| f == "ogg")
+        && let Some(audio) = raw.streams.iter().find(|st| st.codec_type.as_deref() == Some("audio"))
+    {
+        for (key, value) in clean_tags(&audio.tags) {
+            tags.entry(key).or_insert(value);
+        }
+    }
     let chapters = raw
         .chapters
         .into_iter()
@@ -255,18 +266,44 @@ pub fn parse_ffprobe_json(bytes: &[u8]) -> Result<MediaInfo> {
         size: format.size.as_deref().and_then(|s| s.parse().ok()).unwrap_or(0),
         streams: raw.streams.into_iter().filter_map(stream).collect(),
         chapters,
-        tags: format
-            .tags
-            .iter()
-            .filter_map(|(k, v)| Some((k.to_lowercase(), v.as_str()?.trim().to_owned())))
-            .filter(|(_, v)| !v.is_empty())
-            .collect(),
+        tags,
     })
+}
+
+/// Tags with lowercase keys and trimmed, non-empty values.
+fn clean_tags(tags: &HashMap<String, Value>) -> std::collections::BTreeMap<String, String> {
+    tags.iter()
+        .filter_map(|(k, v)| Some((k.to_lowercase(), v.as_str()?.trim().to_owned())))
+        .filter(|(_, v)| !v.is_empty())
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ogg_comments_on_the_audio_stream_are_the_files_tags() {
+        let json = br#"{"format": {"format_name": "ogg", "duration": "194.9", "size": "100",
+              "tags": {"comment": "from the container"}},
+            "streams": [
+              {"index": 0, "codec_type": "audio", "codec_name": "vorbis",
+               "tags": {"ARTIST": "Silver Note", "TITLE": "Chasing Marks", "DATE": "2015",
+                        "COMMENT": "from the stream"}},
+              {"index": 1, "codec_type": "video", "codec_name": "png", "tags": {"comment": "Cover (front)"}}]}"#;
+        let info = parse_ffprobe_json(json).unwrap();
+        assert_eq!(info.tags.get("title").map(String::as_str), Some("Chasing Marks"));
+        assert_eq!(info.tags.get("artist").map(String::as_str), Some("Silver Note"));
+        assert_eq!(info.tags.get("date").map(String::as_str), Some("2015"));
+        // The container's own tag wins.
+        assert_eq!(info.tags.get("comment").map(String::as_str), Some("from the container"));
+
+        // Not for other containers: a film's audio track title is not the film's title.
+        let mkv = br#"{"format": {"format_name": "matroska,webm", "duration": "10", "size": "1"},
+            "streams": [{"index": 0, "codec_type": "audio", "codec_name": "aac",
+                         "tags": {"title": "English 5.1"}}]}"#;
+        assert!(parse_ffprobe_json(mkv).unwrap().tags.is_empty());
+    }
 
     #[test]
     fn rates_and_times() {

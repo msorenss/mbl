@@ -62,6 +62,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::players::router())
         .merge(routes::syncplay::router())
         .merge(routes::karaoke::router())
+        .merge(routes::usdb::router())
         .merge(routes::books::router())
         .merge(routes::music::router())
         .merge(routes::friends::router())
