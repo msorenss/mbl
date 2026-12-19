@@ -62,6 +62,7 @@ import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } f
 import PlayerXRay from "./PlayerXRay";
 import { createHls } from "./player/createHls";
 import { MusicVisualizer } from "./player/MusicVisualizer";
+import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
 import { StillWatching } from "./player/StillWatching";
 import { type TvTrackRow, TvTracks } from "./player/TvTracks";
@@ -218,6 +219,8 @@ export function Player(props: PlayerProps) {
   });
   const [playbackData, setPlaybackData] = createSignal<PlaybackResponse | null>(null);
   const isAudioOnly = () => playbackData()?.hasVideo === false;
+  // Cover, album and artist of a playing track (music only).
+  const nowPlaying = useNowPlaying(() => (isAudioOnly() ? mediaItemId() : null));
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
   const [isPlaying, setIsPlaying] = createSignal(false);
@@ -2324,6 +2327,7 @@ export function Player(props: PlayerProps) {
       </video>
 
       <Show when={isAudioOnly() && !loading() && !error() && !isCasting()}>
+        <CoverBackdrop src={nowPlaying()?.cover ?? null} />
         <MusicVisualizer style={visualizer} analyser={analyser} />
         <section
           aria-label="Audio playback"
@@ -2334,7 +2338,9 @@ export function Player(props: PlayerProps) {
             "flex-direction": "column",
             "align-items": "center",
             "justify-content": "center",
-            gap: "16px",
+            gap: "12px",
+            // Room for the controls at the bottom.
+            "padding-bottom": "120px",
             "pointer-events": "none",
             color: "#fff",
             // Keeps the title readable over the visualiser.
@@ -2342,13 +2348,27 @@ export function Player(props: PlayerProps) {
           }}
         >
           <Show when={!inKaraoke()}>
-            <Show when={visualizer() === "off" || !analyser()}>
-              <span aria-hidden="true" style={{ "font-size": "64px" }}>
-                ♫
+            <Show
+              when={nowPlaying()?.cover}
+              fallback={
+                <Show when={visualizer() === "off" || !analyser()}>
+                  <span aria-hidden="true" style={{ "font-size": "64px" }}>
+                    ♫
+                  </span>
+                </Show>
+              }
+            >
+              {(cover) => <img class="mbl-now-cover" src={cover()} alt="" />}
+            </Show>
+            <strong style={{ "font-size": "22px" }}>{mediaTitle() || "Audio playback"}</strong>
+            <Show
+              when={nowPlaying()?.artist || nowPlaying()?.album}
+              fallback={<span>Audio only</span>}
+            >
+              <span style={{ opacity: 0.85 }}>
+                {[nowPlaying()?.artist, nowPlaying()?.album].filter(Boolean).join(" · ")}
               </span>
             </Show>
-            <strong>{mediaTitle() || "Audio playback"}</strong>
-            <span>Audio only</span>
             <div
               style={{
                 display: "flex",

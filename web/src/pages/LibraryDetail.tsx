@@ -13,10 +13,13 @@ import {
 } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import { collectTracks } from "../api/tracks";
 import { LibraryScanControl } from "../components/LibraryScanControl";
+import { MusicCard } from "../components/MusicDetail";
 import { PosterCard } from "../components/PosterCard";
-import { Row } from "../components/ui";
+import { Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { usePlayer } from "../context/PlayerContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
 import { formatRelativeTime } from "../utils/time";
@@ -48,6 +51,35 @@ export function LibraryDetail() {
   const [sortField, setSortField] = createSignal<SortField>("title");
   const [sortOrder, setSortOrder] = createSignal<SortOrder>("asc");
   const [unwatchedOnly, setUnwatchedOnly] = createSignal(false);
+  // Music libraries list albums (default) or artists; the choice is kept in the browser.
+  const MUSIC_VIEW_KEY = "mbl.music.view";
+  const [musicView, setMusicViewSignal] = createSignal<"album" | "artist">(
+    (() => {
+      try {
+        return localStorage.getItem(MUSIC_VIEW_KEY) === "artist" ? "artist" : "album";
+      } catch {
+        return "album";
+      }
+    })(),
+  );
+  const setMusicView = (view: "album" | "artist") => {
+    setMusicViewSignal(view);
+    try {
+      localStorage.setItem(MUSIC_VIEW_KEY, view);
+    } catch {
+      /* The choice still applies here. */
+    }
+  };
+  const isMusic = () => library()?.kind === "music";
+  const { playQueue } = usePlayer();
+  const playMusic = async (item: ItemSummary) => {
+    try {
+      const queue = await collectTracks(item.id, item.kind);
+      if (queue.length > 0) playQueue(queue);
+    } catch {
+      showToast({ title: "Error", message: "Could not load the tracks.", type: "danger" });
+    }
+  };
   const [containerWidth, setContainerWidth] = createSignal(1000);
 
   // Column calculation based on available width: min 160px per poster + 16px gap
@@ -108,6 +140,7 @@ export function LibraryDetail() {
             sort,
             order,
             unwatched: unwatched || undefined,
+            kind: isMusic() ? musicView() : undefined,
             limit: 200,
             cursor: cursor ?? undefined,
           },
@@ -181,6 +214,9 @@ export function LibraryDetail() {
     sortField();
     sortOrder();
     unwatchedOnly();
+    // Music lists albums or artists, so wait for the library.
+    if (!library()) return;
+    musicView();
     void loadItems();
   });
 
@@ -380,6 +416,17 @@ export function LibraryDetail() {
           </button>
         </Row>
 
+        <Show when={isMusic()}>
+          <SegmentedControl
+            ariaLabel="Show"
+            value={musicView()}
+            onChange={(v) => setMusicView(v as "album" | "artist")}
+            options={[
+              { value: "album", label: "Albums" },
+              { value: "artist", label: "Artists" },
+            ]}
+          />
+        </Show>
         {/* Unwatched Filter Toggle */}
         <label
           style={{
@@ -460,7 +507,15 @@ export function LibraryDetail() {
                         padding: "0 4px",
                       }}
                     >
-                      <For each={rowItems}>{(item) => <PosterCard item={item} />}</For>
+                      <For each={rowItems}>
+                        {(item) =>
+                          isMusic() ? (
+                            <MusicCard item={item} onPlay={() => void playMusic(item)} />
+                          ) : (
+                            <PosterCard item={item} />
+                          )
+                        }
+                      </For>
                     </div>
                   );
                 }}

@@ -55,16 +55,38 @@ för det också. Så kör klart musik och karaoke innan vi börjar något annat.
   tracks; play/shuffle buttons in reach.
 - TV mode and the Jellyfin/Subsonic APIs get the same pictures.
 
-### M4 — Start music with fewer taps
+### M4 — Start music with fewer taps (done in the web, 2026-12-19)
 
-- Find which steps the user means (album → track → player → play?), then: one tap on a track
-  plays it (and the album after it), play buttons on album and artist cards, no extra
-  confirm, and the player opens playing.
+- Was: library → artist → album (a TV-style page with "Episodes") → a track's own page → Play.
+  Now: the music library shows album (or artist) covers with a ▶ on each, so one tap plays an
+  album; on an album page one tap on a track plays it and the rest of the album after it.
+- The player shows the cover large and blurred behind everything (also behind the
+  visualiser), with artist · album under the title; the music pages have the cover as a
+  blurred background.
 
 ### M5 — Karaoke, tried
 
 - Karaoke view with the visualiser and online lyrics in the browser pane (muted) against a
   throwaway server with a real word-synced song, and in TV mode.
+
+### M6 — Cast music and books from the phone (the user, 2026-12-19)
+
+- From a phone, music and audiobooks (and the reader's page?) go to a Cast device or a TV
+  running MBL, like films do today: check what the web and the Android app lack (Cast of
+  audio-only items, the queue sent along, cover and title in the receiver's media info).
+
+### M7 — Lyrics and progress on every device in the session (the user, 2026-12-19)
+
+- Someone who cannot see the TV follows the song on their own phone or headset: title,
+  cover, progress and the lyrics line (word by word in karaoke), from the playing device's
+  position. Builds on watch together's clock sync (`utils/syncPlay.ts`) or the player
+  registry: a "follow" view that shows without playing sound.
+
+## Next round: karaoke with device microphones (study first)
+
+- How to keep a phone's microphone in step with the TV: each device's delay (mic → network →
+  TV mix) measured and taken off, clocks synced like watch together, and levels normalised;
+  see the backlog's karaoke item. To be thought through after M1–M7.
 
 ## Not in this round
 
