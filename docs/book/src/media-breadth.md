@@ -5,7 +5,7 @@ MBL is a complete personal media platform spanning video, music, and photography
 ## Music & Hi-Res Audio
 
 - **Tag Extraction:** Integrated with `lofty` for deep inspection of FLAC, ALAC, MP3, AAC, OGG, and Opus files.
-- **MusicBrainz Integration:** Rate-limited Cover Art Archive integration fetches verified album art, release groups, and artist bios.
+- **Covers and artist pictures from your files:** an album's cover is a picture in its folder (`cover`, `folder`, `front`, `album`, `albumart`; `.jpg`, `.jpeg`, `.png` or `.webp`, any case), else the picture inside its tracks (MP3, FLAC, M4A, Ogg …). An artist's picture is `artist.*` in an album folder, or `artist.*`/`folder.*` in the artist's folder when albums sit in `Artist/Album/` folders. Tracks show their album's cover. Genres come from the tracks' `genre` tags (lists split on `;`, `/` and `,`) and are collected on the album and artist. A library scanned with an older MBL gets them on its next scan. Online covers, artist pictures and biographies are not fetched yet.
 - **EBU R128 Loudness Normalization:** Analyzes integrated LUFS, loudness range (LRA), and True Peak values to provide gapless, uniform-volume playback without clipping.
 - **Progressive Audio Transcode:** Streams on-the-fly transcoded audio to Opus, AAC, or MP3 with direct HTTP stdout streaming.
 - **Play queue:** **Play all** and **Shuffle** on album and artist pages queue every track; **Add to queue** on a track appends it. Playing a track from an album continues through the album. The audio view shows the position in the queue with Previous and Next. The queue belongs to the browser tab and is cleared when the player is closed.

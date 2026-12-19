@@ -71,6 +71,7 @@ governor = "0.10.4"
 hmac = "0.13.0"
 http-body-util = "0.1"
 ignore = "0.4.33"
+lofty = { version = "0.26", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 insta = "1.49.0"
 notify = "8.2.0"

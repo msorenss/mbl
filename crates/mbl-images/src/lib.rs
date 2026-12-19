@@ -56,8 +56,9 @@ impl ImageStore {
         self.root.join("orig").join(hash)
     }
 
-    /// Download (`http(s):`) or read (`file:`, or `zip:` for a picture inside an EPUB or comic
-    /// archive, see [`zip_source`]) an image, validate it and store the original.
+    /// Download (`http(s):`) or read (`file:`, `zip:` for a picture inside an EPUB or comic
+    /// archive, see [`zip_source`], or `embedded:` for the cover inside an audio file, see
+    /// [`embedded_source`]) an image, validate it and store the original.
     pub async fn ingest(&self, source_url: &str) -> Result<Ingested> {
         let bytes = if let Some((archive, entry)) = parse_zip_source(source_url) {
             let (archive, entry) = (PathBuf::from(archive), entry.to_owned());
@@ -67,6 +68,11 @@ impl ImageStore {
             })
             .await
             .map_err(Error::internal)??
+        } else if let Some(path) = source_url.strip_prefix(EMBEDDED_PREFIX) {
+            let path = PathBuf::from(path);
+            tokio::task::spawn_blocking(move || embedded_picture(&path))
+                .await
+                .map_err(Error::internal)??
         } else if let Some(path) = source_url.strip_prefix("file:") {
             let path = PathBuf::from(path);
             tokio::task::spawn_blocking(move || read_capped(&path))
@@ -198,6 +204,43 @@ pub fn zip_source(archive: &str, entry: &str) -> Option<String> {
 
 fn parse_zip_source(source: &str) -> Option<(&str, &str)> {
     source.strip_prefix("zip:")?.split_once('\t')
+}
+
+const EMBEDDED_PREFIX: &str = "embedded:";
+
+/// The artwork source for the picture embedded in the audio file at `path` (ID3 `APIC`, FLAC
+/// `PICTURE`, MP4 `covr`, Vorbis comments …).
+pub fn embedded_source(path: &str) -> String {
+    format!("{EMBEDDED_PREFIX}{path}")
+}
+
+/// The front cover embedded in an audio file, else its first picture. Only tags are read.
+fn embedded_picture(path: &Path) -> Result<Vec<u8>> {
+    use lofty::config::ParseOptions;
+    use lofty::picture::PictureType;
+    use lofty::prelude::TaggedFileExt;
+
+    let meta = std::fs::metadata(path).map_err(|_| Error::NotFound)?;
+    if !meta.is_file() {
+        return Err(Error::NotFound);
+    }
+    let file = lofty::probe::Probe::open(path)
+        .map_err(|e| Error::Validation(format!("cannot open audio file: {e}")))?
+        .options(ParseOptions::new().read_properties(false))
+        .read()
+        .map_err(|e| Error::Validation(format!("cannot read audio tags: {e}")))?;
+    let pictures: Vec<&lofty::picture::Picture> =
+        file.tags().iter().flat_map(|tag| tag.pictures()).collect();
+    let picture = pictures
+        .iter()
+        .find(|p| p.pic_type() == PictureType::CoverFront)
+        .or_else(|| pictures.first())
+        .ok_or(Error::NotFound)?;
+    let data = picture.data();
+    if data.is_empty() || data.len() as u64 > MAX_DOWNLOAD {
+        return Err(Error::Validation("embedded picture is empty or too large".into()));
+    }
+    Ok(data.to_vec())
 }
 
 fn read_capped(path: &Path) -> Result<Vec<u8>> {

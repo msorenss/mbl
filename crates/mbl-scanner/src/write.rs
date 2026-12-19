@@ -457,6 +457,18 @@ async fn write_track(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<W
     let version_id = media::insert_version(conn, track_id, &summary.as_version(None)).await?;
     ctx.add_part(conn, version_id, 0).await?;
 
+    // Pictures: a folder picture or the one inside the file for the album, a picture in the
+    // artist's folder for the artist (each only when it has none yet).
+    let embedded = ctx.info.streams.iter().any(|st| st.kind == StreamKind::Attachment);
+    set_cover(conn, album_id, album_cover(ctx.file, embedded)).await?;
+    set_cover(conn, artist_id, artist_picture(ctx.file)).await?;
+    let genres = music_genres(tag("genre").as_deref());
+    if !genres.is_empty() {
+        mbl_db::repo::metadata::replace_tags(conn, track_id, "genre", &genres).await?;
+        add_tags(conn, album_id, "genre", &genres).await?;
+        add_tags(conn, artist_id, "genre", &genres).await?;
+    }
+
     let parse_rg = |k: &str| {
         tag(k).and_then(|v| v.split_whitespace().next().and_then(|s| s.parse::<f64>().ok()))
     };
@@ -568,6 +580,184 @@ fn folder_cover(file: &str) -> Option<String> {
             .find(|have| have.eq_ignore_ascii_case(want))
             .and_then(|have| dir.join(have).to_str().map(|p| format!("file:{p}")))
     })
+}
+
+const PICTURE_EXTS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+
+/// The first of `bases` (any picture extension, any case) in `dir`, as a `file:` source.
+fn picture_in(dir: &std::path::Path, bases: &[&str]) -> Option<String> {
+    let entries: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+        .collect();
+    bases.iter().find_map(|base| {
+        PICTURE_EXTS.iter().find_map(|ext| {
+            let want = format!("{base}.{ext}");
+            entries
+                .iter()
+                .find(|have| have.eq_ignore_ascii_case(&want))
+                .and_then(|have| dir.join(have).to_str().map(|p| format!("file:{p}")))
+        })
+    })
+}
+
+/// An album's cover: a picture in its folder, else the picture inside the track (`embedded`).
+fn album_cover(file: &FoundFile, embedded: bool) -> Option<String> {
+    let dir = std::path::Path::new(&file.path).parent()?;
+    picture_in(dir, &["cover", "folder", "front", "album", "albumart", "albumartlarge"])
+        .or_else(|| embedded.then(|| mbl_images::embedded_source(&file.path)))
+}
+
+/// An artist's picture: `artist.*` in the album folder, or `artist.*`/`folder.*` in the artist
+/// folder. The album folder's parent counts as the artist folder only when the track sits at
+/// least two folders below the library root (`Artist/Album/track`), so a flat `Album/track`
+/// library never takes a picture from the library root.
+fn artist_picture(file: &FoundFile) -> Option<String> {
+    let path = std::path::Path::new(&file.path);
+    let album_dir = path.parent()?;
+    if let Some(found) = picture_in(album_dir, &["artist"]) {
+        return Some(found);
+    }
+    let depth = file.relative().split(['/', '\\']).filter(|c| !c.is_empty()).count();
+    if depth < 3 {
+        return None;
+    }
+    picture_in(album_dir.parent()?, &["artist", "folder"])
+}
+
+/// Genres from a `genre` tag: split on `;`, `/`, `,` and NUL (ID3v2.4 lists), trimmed,
+/// without duplicates or bare numbers (FFmpeg already names ID3v1 genre numbers), at most 8.
+fn music_genres(raw: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for part in raw.unwrap_or_default().split([';', '/', ',', '\0']) {
+        let name = part.trim().trim_matches(|c| c == '(' || c == ')').trim();
+        if name.is_empty() || name.chars().count() > 60 || name.chars().all(|c| c.is_ascii_digit())
+        {
+            continue;
+        }
+        if !out.iter().any(|have| have.eq_ignore_ascii_case(name)) {
+            out.push(name.to_owned());
+        }
+        if out.len() == 8 {
+            break;
+        }
+    }
+    out
+}
+
+/// Pictures and genres for music written before the scanner read them: albums and artists
+/// without a picture get one from their files' folders (or the picture inside the first
+/// track), tracks without genres get them from the tags stored with their probe. Returns how
+/// many items changed.
+pub async fn fill_music_details(
+    db: &mbl_db::Db,
+    library: &mbl_db::repo::libraries::Library,
+) -> Result<usize> {
+    let rows: Vec<(i64, i64, Option<i64>, String, String)> = sqlx::query_as(
+        "SELECT t.id, al.id, al.parent_id, mp.path, mp.probe \
+         FROM media_items t \
+         JOIN media_items al ON al.id = t.parent_id AND al.kind = 'album' \
+         JOIN media_versions mv ON mv.item_id = t.id \
+         JOIN media_parts mp ON mp.version_id = mv.id \
+         WHERE t.library_id = ? AND t.kind = 'track' \
+         AND (NOT EXISTS (SELECT 1 FROM artwork a WHERE a.item_id = al.id AND a.kind = 'poster') \
+              OR NOT EXISTS (SELECT 1 FROM artwork a WHERE a.item_id = al.parent_id AND a.kind = 'poster') \
+              OR NOT EXISTS (SELECT 1 FROM item_tags it JOIN tags g ON g.id = it.tag_id \
+                             WHERE it.item_id = t.id AND g.kind = 'genre')) \
+         ORDER BY al.id, COALESCE(t.parent_idx, 0), COALESCE(t.idx, 0), mp.id",
+    )
+    .bind(library.id.0)
+    .fetch_all(&db.read)
+    .await?;
+    let mut changed = 0;
+    let mut albums_done = std::collections::HashSet::new();
+    for (track, album, artist, path, probe) in rows {
+        // One write connection per track, so other writers are not held up by folder reads.
+        let mut conn = db.write.acquire().await?;
+        let Some(root) =
+            library.paths.iter().filter(|r| path.starts_with(r.as_str())).max_by_key(|r| r.len())
+        else {
+            continue;
+        };
+        let file = FoundFile { path: path.clone(), root: root.clone(), size: 0, mtime: 0 };
+        let info: Option<MediaInfo> = serde_json::from_str(&probe).ok();
+        let embedded = info
+            .as_ref()
+            .is_some_and(|i| i.streams.iter().any(|st| st.kind == StreamKind::Attachment));
+        // Pictures once per album (its first track), genres per track.
+        if albums_done.insert(album) {
+            let before = poster_count(&mut conn, album).await?
+                + match artist {
+                    Some(a) => poster_count(&mut conn, a).await?,
+                    None => 0,
+                };
+            set_cover(&mut conn, ItemId(album), album_cover(&file, embedded)).await?;
+            if let Some(artist) = artist {
+                set_cover(&mut conn, ItemId(artist), artist_picture(&file)).await?;
+            }
+            let after = poster_count(&mut conn, album).await?
+                + match artist {
+                    Some(a) => poster_count(&mut conn, a).await?,
+                    None => 0,
+                };
+            changed += usize::try_from(after - before).unwrap_or(0);
+        }
+        let genres =
+            music_genres(info.as_ref().and_then(|i| i.tags.get("genre")).map(String::as_str));
+        let has_genres: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM item_tags it JOIN tags g ON g.id = it.tag_id \
+             WHERE it.item_id = ? AND g.kind = 'genre'",
+        )
+        .bind(track)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !genres.is_empty() && has_genres == 0 {
+            mbl_db::repo::metadata::replace_tags(&mut conn, ItemId(track), "genre", &genres)
+                .await?;
+            add_tags(&mut conn, ItemId(album), "genre", &genres).await?;
+            if let Some(artist) = artist {
+                add_tags(&mut conn, ItemId(artist), "genre", &genres).await?;
+            }
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+async fn poster_count(conn: &mut SqliteConnection, item: i64) -> Result<i64> {
+    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM artwork WHERE item_id = ? AND kind = 'poster'")
+        .bind(item)
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
+/// Adds tags of `kind` to an item without removing the ones it has (albums and artists
+/// collect their tracks' genres).
+async fn add_tags(
+    conn: &mut SqliteConnection,
+    item: ItemId,
+    kind: &str,
+    names: &[String],
+) -> Result<()> {
+    for name in names {
+        sqlx::query("INSERT OR IGNORE INTO tags (kind, name) VALUES (?, ?)")
+            .bind(kind)
+            .bind(name)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query(
+            "INSERT OR IGNORE INTO item_tags (item_id, tag_id) \
+             SELECT ?, id FROM tags WHERE kind = ? AND name = ?",
+        )
+        .bind(item.0)
+        .bind(kind)
+        .bind(name)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 /// Sets the item's poster to `source` unless it already has artwork.
@@ -818,5 +1008,20 @@ mod tests {
         assert_eq!(sort_title("An Education"), "education");
         assert_eq!(sort_title("The"), "the");
         assert_eq!(sort_title("Theory"), "theory");
+    }
+}
+
+#[cfg(test)]
+mod music_tests {
+    use super::music_genres;
+
+    #[test]
+    fn genre_tags_become_a_short_clean_list() {
+        assert_eq!(music_genres(Some("Electronic; Synthwave")), ["Electronic", "Synthwave"]);
+        assert_eq!(music_genres(Some("Rock/Pop,rock\0(Jazz)")), ["Rock", "Pop", "Jazz"]);
+        assert!(music_genres(Some("17")).is_empty());
+        assert!(music_genres(Some("  ;  ")).is_empty());
+        assert!(music_genres(None).is_empty());
+        assert_eq!(music_genres(Some("a;b;c;d;e;f;g;h;i;j")).len(), 8);
     }
 }
