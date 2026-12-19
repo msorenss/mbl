@@ -127,6 +127,12 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-20 — M7: follow the song on another device (branch `feat/music-follow`, on top of `feat/cast-music`)
+- Built on karaoke rooms. Server: `GET /api/v1/karaoke/guest/info` (`KaraokeTitleInfo`: title, artist, album, durationMs, read as the host) and `…/guest/cover` (JPEG); `routes::images::title_cover` (own poster else inherited, CORS `*`) now also serves the Cast cover link. 2 MCP exclusions. Test: `karaoke_room.rs` guest part (artist/album/length, cover 404, bad token 401).
+- Web: **Follow on another device** in the music view (`KaraokeHost follow`, link `?mode=follow`, kept through `/sing/` → `/karaoke/`); `KaraokeJoin`: cover, artist · album, `<progress>`, Follow/Sing (`initialJoinMode`/`saveJoinMode`, `mbl.karaoke.joinMode`), Follow = `LyricsPanel` inline with no mic and no singing controls; `utils/followInfo.ts`. Found in the browser: a queue step closed the room (the player is made anew per title); `carryRoomToNextTitle`/`carriedRoom` hand it over (old panel only disconnects, the next rejoins as the same host member within 30 s). 7 phrases × 22 languages.
+- Tried in the browser pane (muted, vite against the installed 2.9.0 server, signed in): room from the music view, a mobile-sized tab followed within ~40 ms, Follow ↔ Sing, Next kept the room and the phone showed the next song. Not tried: the guest routes (server not installed), a real phone, Android/Quest.
+- Windows PC now has FFmpeg 9.1 (gyan.dev essentials, sha256 checked) at `H:\tools\ffmpeg\ffmpeg-9.1-essentials_build\bin`; put it first in `$env:PATH` for test runs (not in the system PATH). With it the playback, music and track tests pass there.
+
 ### 2026-12-19 — M6: cast music and audiobooks (branch `feat/cast-music`, web and server)
 - Found: web and Android refused speakers without a screen even for music, sent only a title (no artist/album/cover; a cover link would need a sign-in the receiver cannot send), the web's queue stopped on the TV after one song, and the Android music screen has no Cast button.
 - Server: `PlaybackResponse.coverUrl` (only without video) → `GET /api/v1/stream/cover/{partId}?token=` (`get_stream_cover`, MCP exclusion): stream token like segments, own poster else the album's/show's (`inherited_artwork`), 600 px JPEG via `images::image_response`, CORS `*`.

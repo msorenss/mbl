@@ -415,29 +415,14 @@ pub async fn cover(
 ) -> Result<Response, ApiError> {
     let actor = authenticate_stream(&state, &headers, query.token.as_deref(), part_id).await?;
     let part = state.services.stream.resolve_part(&actor, part_id).await?;
-    let item = state.services.items.get(&actor, part.item_id).await?;
-    let poster = |list: &[mbl_db::repo::items::ArtworkInfo]| {
-        list.iter()
-            .filter(|a| a.kind == "poster")
-            .max_by_key(|a| (a.selected, a.hash.is_some()))
-            .map(|a| a.id)
-    };
-    let id = poster(&item.artwork)
-        .or_else(|| poster(&item.inherited_artwork))
-        .ok_or(mbl_core::Error::NotFound)?;
-    let q = crate::routes::images::ImageQuery {
-        w: Some(query.w.unwrap_or(600)),
-        q: None,
-        v: None,
-        blur: None,
-    };
-    let mut response =
-        crate::routes::images::image_response(&state, &actor, id, &q, &headers).await?;
-    // The receiver's page is on Google's origin.
-    response
-        .headers_mut()
-        .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
-    Ok(response)
+    crate::routes::images::title_cover(
+        &state,
+        &actor,
+        part.item_id,
+        query.w.unwrap_or(600),
+        &headers,
+    )
+    .await
 }
 
 async fn authenticate_stream(

@@ -79,14 +79,46 @@ export function Leaderboard(props: {
  * for phones, sends the song's position every second and on play, pause and seek, and shows
  * the singers' live scores.
  */
+/**
+ * A room handed from one player to the next: the player is made anew for each title in a queue
+ * (an album, a playlist, a book's parts), and the room would close with the old one. The old
+ * panel only disconnects; the next one takes the room over as the same host member.
+ */
+type CarriedRoom = { code: string; memberId: string; follow: boolean; at: number };
+let carryNext = false;
+let carried: CarriedRoom | null = null;
+
+/** Called before the player moves on to the next title of its queue. */
+export function carryRoomToNextTitle() {
+  carryNext = true;
+  // Nothing took it (the queue ended): forget the wish.
+  window.setTimeout(() => {
+    carryNext = false;
+  }, 2000);
+}
+
+/** A room the previous player handed over, if it was within the last half minute. */
+export function carriedRoom(): CarriedRoom | null {
+  return carried && Date.now() - carried.at < 30_000 ? carried : null;
+}
+
+function takeCarriedRoom(): CarriedRoom | null {
+  const room = carriedRoom();
+  carried = null;
+  return room;
+}
+
 export default function KaraokeHost(props: {
   itemId: number;
   clock: () => number;
   playing: boolean;
   /** The player's media element: singers' voices are mixed into its audio graph. */
   media?: () => HTMLMediaElement | undefined;
+  /** Opened to let other devices follow the song (lyrics and progress), not to sing. */
+  follow?: boolean;
   onClose: () => void;
 }) {
+  const mode = () => (props.follow ? "follow" : undefined);
   const [room, setRoom] = createSignal<KaraokeRoom | null>(null);
   const [qr, setQr] = createSignal<string | null>(null);
   const [problem, setProblem] = createSignal<string | null>(null);
@@ -143,18 +175,33 @@ export default function KaraokeHost(props: {
       playing: props.playing,
     });
 
-  onMount(async () => {
+  let membership: { room: KaraokeRoom; memberId: string } | null = null;
+  /** The handed-over room while its host is still this account's member; else a new room. */
+  const openRoom = async () => {
+    const handed = takeCarriedRoom();
+    if (handed) {
+      const res = await client.GET("/api/v1/karaoke/rooms/{code}", {
+        params: { path: { code: handed.code } },
+      });
+      const host = res.data?.members.find((m) => m.isHost);
+      if (res.data && host?.id === handed.memberId) return { room: res.data, memberId: host.id };
+    }
     const res = await client.POST("/api/v1/karaoke/rooms", {
       body: { itemId: props.itemId, positionMs: Math.round(props.clock()) },
     });
-    if (!res.data) {
+    return res.data ?? null;
+  };
+
+  onMount(async () => {
+    const opened = await openRoom();
+    if (!opened) {
       setProblem("The karaoke room could not be opened.");
       return;
     }
-    const membership = res.data;
+    membership = opened;
     setRoom(membership.room);
     link = new KaraokeRoomClient(
-      { code: membership.room.code, memberId: membership.memberId },
+      { code: opened.room.code, memberId: opened.memberId },
       { onRoom, onSignal, onLeft: () => props.onClose() },
     );
     report();
@@ -164,7 +211,10 @@ export default function KaraokeHost(props: {
     el?.addEventListener("ended", finished);
     onCleanup(() => el?.removeEventListener("ended", finished));
     const code = await client
-      .POST("/api/v1/qr", { body: { text: joinLink(membership.room.code) }, parseAs: "blob" })
+      .POST("/api/v1/qr", {
+        body: { text: joinLink(opened.room.code, undefined, mode()) },
+        parseAs: "blob",
+      })
       .catch(() => null);
     if (code?.data instanceof Blob) setQr(URL.createObjectURL(code.data));
   });
@@ -177,13 +227,28 @@ export default function KaraokeHost(props: {
     const url = qr();
     if (url) URL.revokeObjectURL(url);
     mixer?.close();
+    if (carryNext && membership) {
+      // The next title takes the room over; phones stay in it.
+      carryNext = false;
+      carried = {
+        code: membership.room.code,
+        memberId: membership.memberId,
+        follow: !!props.follow,
+        at: Date.now(),
+      };
+      link?.close();
+      return;
+    }
     void link?.leave();
   });
 
   return (
-    <aside class="mbl-karaoke-host" aria-label="Karaoke room">
+    <aside
+      class="mbl-karaoke-host"
+      aria-label={props.follow ? "Follow on another device" : "Karaoke room"}
+    >
       <header>
-        <strong>Karaoke room</strong>
+        <strong>{props.follow ? "Follow on another device" : "Karaoke room"}</strong>
         <Button variant="ghost" size="sm" onClick={() => props.onClose()}>
           Close room
         </Button>
@@ -199,7 +264,7 @@ export default function KaraokeHost(props: {
               <div>
                 <small>Join on your phone</small>
                 <span class="mbl-karaoke-code">{r().code}</span>
-                <small>{joinLink(r().code).replace(/^https?:\/\//, "")}</small>
+                <small>{joinLink(r().code, undefined, mode()).replace(/^https?:\/\//, "")}</small>
               </div>
             </div>
             <Show

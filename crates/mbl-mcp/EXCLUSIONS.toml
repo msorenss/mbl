@@ -1018,3 +1018,11 @@ reason = "Searches USDB with an admin's account for the track page's karaoke dia
 [[exclusions]]
 path = "/api/v1/items/{id}/karaoke/usdb"
 reason = "Writes a karaoke file from USDB into the library folder, chosen by a person on the track page."
+
+[[exclusions]]
+path = "/api/v1/karaoke/guest/info"
+reason = "A karaoke guest's view of the room's song; guests have no account or API token."
+
+[[exclusions]]
+path = "/api/v1/karaoke/guest/cover"
+reason = "Cover JPEG for a karaoke guest's follow view; guests have no account or API token."

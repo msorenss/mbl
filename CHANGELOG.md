@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on 
 - **Plugin engine:** wasmtime 50.0.4 → 50.0.5 for RUSTSEC-2026-0691, -0692 and -0693 (a WebAssembly plugin could crash the server or, with the Winch compiler, corrupt its memory).
 
 ### Added
+- **Follow on another device**: from the music player, a QR code lets a phone or headset follow the song (cover, artist and album, progress and lyrics) without sound, or sing along; the room stays open through an album, playlist or book.
 - **Cast music and audiobooks**: the TV shows the cover with the artist and album (or author and book), speakers without a screen (Nest Audio, Nest Mini, speaker groups) play music and audiobooks, and an album, playlist or book goes on to the next title on the TV.
 - **Karaoke files from USDB**: with an admin's own free USDB account (Server settings → Libraries & metadata, **Test sign-in**), **Karaoke file from USDB** on a track's page searches the UltraStar community's database by artist and title and saves the chosen file next to the track, pointed at the track's audio. Only text files are fetched (at most one request a second); the password is never shown again. New endpoints `GET/PUT /api/v1/system/usdb`, `POST /api/v1/system/usdb/test`, `GET /api/v1/karaoke/usdb/search`, `POST /api/v1/items/{id}/karaoke/usdb`.
 - **Ogg music files keep their names**: titles, artists and dates in Ogg Vorbis/Opus files (which keep them on the audio stream, not the container) are read again; such files used to appear under their file name.

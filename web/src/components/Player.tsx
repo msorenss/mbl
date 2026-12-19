@@ -71,7 +71,7 @@ import CompanionReactions from "./CompanionReactions";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
 import { createHls } from "./player/createHls";
-import KaraokeHost from "./player/KaraokeHost";
+import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/KaraokeHost";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
@@ -299,7 +299,10 @@ export function Player(props: PlayerProps) {
   };
   const inKaraoke = () => isAudioOnly() && hasLyrics() && lyricsMode() === "karaoke";
   // A karaoke room hosted by this player: phones join with its code and sing along.
-  const [hostingRoom, setHostingRoom] = createSignal(false);
+  // A room the previous title of the queue handed over stays open for this one.
+  const [hostingRoom, setHostingRoom] = createSignal(carriedRoom() !== null);
+  /** The room was opened to follow the song on other devices, not for karaoke. */
+  const [followRoom, setFollowRoom] = createSignal(carriedRoom()?.follow ?? false);
   const maybeCrossfade = (video: HTMLMediaElement) => {
     if (crossfading || isCasting() || inGroup() || !isAudioOnly() || video.paused) return;
     const seconds = crossfade();
@@ -1409,6 +1412,7 @@ export function Player(props: PlayerProps) {
     const casting = isCasting() && receiverAutoplaySupported();
     try {
       await stopPlayback();
+      if (!disposed && hostingRoom() && props.queueNext) carryRoomToNextTitle();
       if (!disposed) props.onQueueStep?.(delta, casting);
     } finally {
       if (!disposed) setStartingNext(false);
@@ -2472,6 +2476,19 @@ export function Player(props: PlayerProps) {
                     Karaoke
                   </Button>
                 </Show>
+                <Show when={!hostingRoom()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Show the song, its progress and the lyrics on a phone or headset"
+                    onClick={() => {
+                      setFollowRoom(true);
+                      setHostingRoom(true);
+                    }}
+                  >
+                    Follow on another device
+                  </Button>
+                </Show>
               </div>
               <Show when={props.queuePosition?.()}>
                 {(position) => (
@@ -2524,7 +2541,10 @@ export function Player(props: PlayerProps) {
                   variant="ghost"
                   size="sm"
                   title="Let phones join, follow the lyrics and sing for points"
-                  onClick={() => setHostingRoom(true)}
+                  onClick={() => {
+                    setFollowRoom(false);
+                    setHostingRoom(true);
+                  }}
                 >
                   Open karaoke room
                 </Button>
@@ -2537,6 +2557,7 @@ export function Player(props: PlayerProps) {
               clock={() => (videoRef?.currentTime ?? 0) * 1000}
               playing={isPlaying()}
               media={() => videoRef}
+              follow={followRoom()}
               onClose={() => setHostingRoom(false)}
             />
           </Show>

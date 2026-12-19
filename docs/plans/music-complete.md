@@ -97,6 +97,16 @@ MBL-Android (Cast button in `MusicScreen`, music metadata and `coverUrl` in
   position. Builds on watch together's clock sync (`utils/syncPlay.ts`) or the player
   registry: a "follow" view that shows without playing sound.
 
+Built (2026-12-20, branch `feat/music-follow`): on karaoke rooms, which already carry the clock,
+the title and the lyrics. **Follow on another device** in the music view opens a room
+(`KaraokeHost follow`, QR link `/sing/<code>?mode=follow`); the join page shows cover, artist
+and album, a progress bar and lyrics (`LyricsPanel` inline, no microphone), with a Follow/Sing
+choice kept in `mbl.karaoke.joinMode`. Guests read `GET /api/v1/karaoke/guest/info` and
+`…/guest/cover` (as the host); signed-in people read the item themselves (`followInfo.ts`). A
+queue step hands the room to the next player (`carryRoomToNextTitle`), so phones stay through an
+album or a book; this also keeps karaoke rooms open between songs. Not on Android/Quest yet;
+watch together is not used, since it would play the sound on every device.
+
 ## Next round: karaoke with device microphones (study first)
 
 - How to keep a phone's microphone in step with the TV: each device's delay (mic → network →

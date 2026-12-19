@@ -1,4 +1,4 @@
-import { Navigate, useParams } from "@solidjs/router";
+import { Navigate, useLocation, useParams } from "@solidjs/router";
 import { Show } from "solid-js";
 import { useAuth } from "../context/AuthContext";
 import KaraokeJoin from "./KaraokeJoin";
@@ -9,11 +9,12 @@ import KaraokeJoin from "./KaraokeJoin";
  */
 export default function KaraokeSing() {
   const params = useParams();
+  const location = useLocation();
   const { user, loading } = useAuth();
   return (
     <Show when={!loading()}>
       <Show when={user()} fallback={<KaraokeJoin guest />}>
-        <Navigate href={`/karaoke/${encodeURIComponent(params.code ?? "")}`} />
+        <Navigate href={`/karaoke/${encodeURIComponent(params.code ?? "")}${location.search}`} />
       </Show>
     </Show>
   );

@@ -2144,6 +2144,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/guest/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cover of the song the guest's room is on (its album's or book's), as a JPEG. */
+        get: operations["get_karaoke_guest_cover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/guest/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The song the guest's room is on: title, artist, album and length, seen as the host. */
+        get: operations["get_karaoke_guest_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/guest/leave": {
         parameters: {
             query?: never;
@@ -8185,6 +8219,18 @@ export interface components {
             minPitch: number;
             /** @description One voice, or two for a duet. */
             voices: components["schemas"]["KaraokeVoice"][];
+        };
+        /**
+         * @description What a following device shows under the song: its artist and album (or the authors and
+         *     book) and its length.
+         */
+        KaraokeTitleInfo: {
+            album?: string | null;
+            artist?: string | null;
+            /** Format: int64 */
+            durationMs?: number | null;
+            itemId: components["schemas"]["ItemId"];
+            title: string;
         };
         KaraokeVoice: {
             lines: components["schemas"]["KaraokeLine"][];
@@ -16782,6 +16828,74 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_guest_cover: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Guest token */
+                "x-mbl-karaoke-guest": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_guest_info: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Guest token */
+                "x-mbl-karaoke-guest": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeTitleInfo"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

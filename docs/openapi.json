@@ -5134,6 +5134,68 @@
         }
       }
     },
+    "/api/v1/karaoke/guest/cover": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The cover of the song the guest's room is on (its album's or book's), as a JPEG.",
+        "operationId": "get_karaoke_guest_cover",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/guest/info": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The song the guest's room is on: title, artist, album and length, seen as the host.",
+        "operationId": "get_karaoke_guest_info",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeTitleInfo"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {}
+        }
+      }
+    },
     "/api/v1/karaoke/guest/leave": {
       "post": {
         "tags": [
@@ -22617,6 +22679,41 @@
               "$ref": "#/components/schemas/KaraokeVoice"
             },
             "description": "One voice, or two for a duet."
+          }
+        }
+      },
+      "KaraokeTitleInfo": {
+        "type": "object",
+        "description": "What a following device shows under the song: its artist and album (or the authors and\nbook) and its length.",
+        "required": [
+          "itemId",
+          "title"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
