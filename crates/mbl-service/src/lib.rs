@@ -21,7 +21,7 @@ pub use ai::{
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, libraries,
     lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, subtitle_search,
-    ultrastar,
+    ultrastar, usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
@@ -154,6 +154,8 @@ pub struct Services {
     /// Watching together (groups in memory).
     pub syncplay: syncplay::SyncPlayService,
     pub karaoke: karaoke::KaraokeService,
+    /// UltraStar files from USDB (an admin's own account).
+    pub usdb: usdb::UsdbService,
     pub books: books::BookService,
     pub music: music::MusicService,
     pub friends: friends::FriendService,
@@ -254,6 +256,7 @@ impl Services {
             images: ImageService::new(db.clone(), images),
             items: items.clone(),
             books: books::BookService::new(db.clone(), stream.clone()),
+            usdb: usdb::UsdbService::new(db.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
             karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
                 let items = items.clone();

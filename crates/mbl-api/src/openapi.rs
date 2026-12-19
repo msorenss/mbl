@@ -14,7 +14,7 @@ use crate::routes::{
     linked_servers, livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, music,
     nodes, oauth, oidc, online, photos, playback, players, playlists, plugin_host, plugins, push,
     qr, rating_accounts, ratings, remote, requests, speech, stats, stream, subtitles, syncplay,
-    system, tls, trakt, users, webhooks, workers,
+    system, tls, trakt, usdb, users, webhooks, workers,
 };
 
 #[derive(OpenApi)]
@@ -64,6 +64,7 @@ use crate::routes::{
         matchmaker::create_matchmaker_session,
         matchmaker::join_session, matchmaker::get_matchmaker_session, matchmaker::record_vote, matchmaker::allow_guests, matchmaker::stop_guests, matchmaker::join_as_guest, matchmaker::guest_view, matchmaker::guest_vote, matchmaker::guest_image,
         karaoke::create_room, karaoke::get_room, karaoke::join_room, karaoke::leave_room, karaoke::room_socket, karaoke::join_as_guest, karaoke::guest_room, karaoke::guest_leave, karaoke::guest_lyrics, karaoke::guest_song, karaoke::guest_socket, karaoke::high_scores,
+        usdb::settings, usdb::save_settings, usdb::test, usdb::search, usdb::use_song,
         syncplay::list_groups, syncplay::create_group, syncplay::get_group, syncplay::end_group, syncplay::join_group, syncplay::leave_group, syncplay::set_group_queue, syncplay::set_group_settings, syncplay::group_socket,
         books::continue_reading, books::manifest, books::page, books::file, books::resource, books::get_progress, books::save_progress,
         music::radio, music::mixes, music::mix, music::status, music::analyze,
@@ -226,6 +227,7 @@ use crate::routes::{
         mbl_service::MatchmakerMatchResult,
         mbl_service::PlayerInfo,
         mbl_service::karaoke::KaraokeRoom, mbl_service::karaoke::KaraokeMember, mbl_service::karaoke::KaraokeMembership, mbl_service::karaoke::KaraokeClock, mbl_service::karaoke::KaraokeClientMessage, mbl_service::karaoke::KaraokeServerMessage, mbl_service::karaoke::KaraokeGuestMembership, mbl_service::karaoke::KaraokeResult, mbl_service::karaoke::KaraokeRanked, mbl_service::karaoke::KaraokeHighScore,
+        mbl_service::usdb::UsdbSettings, mbl_service::usdb::UpdateUsdbSettings, mbl_service::usdb::UsdbSignIn, mbl_service::usdb::UsdbSong, mbl_service::usdb::UseUsdbSong, mbl_service::usdb::UsdbSaved,
         crate::routes::karaoke::CreateKaraokeRoomRequest, crate::routes::karaoke::KaraokeMemberRequest, crate::routes::karaoke::KaraokeGuestRequest,
         mbl_service::syncplay::WatchGroup, mbl_service::syncplay::WatchGroupSummary, mbl_service::syncplay::WatchMember, mbl_service::syncplay::WatchMembership, mbl_service::syncplay::GroupState, mbl_service::syncplay::WatchClientMessage, mbl_service::syncplay::WatchServerMessage,
         crate::routes::syncplay::CreateWatchGroupRequest, crate::routes::syncplay::WatchMemberRequest, crate::routes::syncplay::SetWatchQueueRequest, crate::routes::syncplay::WatchGroupSettingsRequest,

@@ -1,0 +1,89 @@
+//! UltraStar files from USDB with an admin's own account (`mbl_service::usdb`).
+
+use axum::extract::{Path, Query, State};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use mbl_core::ItemId;
+use mbl_service::usdb::{
+    UpdateUsdbSettings, UsdbSaved, UsdbSettings, UsdbSignIn, UsdbSong, UseUsdbSong,
+};
+use serde::Deserialize;
+use utoipa::IntoParams;
+
+use crate::extract::AdminUser;
+use crate::{ApiError, AppState};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/system/usdb", get(settings).put(save_settings))
+        .route("/api/v1/system/usdb/test", post(test))
+        .route("/api/v1/karaoke/usdb/search", get(search))
+        .route("/api/v1/items/{id}/karaoke/usdb", post(use_song))
+}
+
+/// The USDB account karaoke files are fetched with (admin only; the password is never sent).
+#[utoipa::path(get, path = "/api/v1/system/usdb", operation_id = "get_usdb_settings", tag = "system",
+    responses((status = 200, body = UsdbSettings), (status = 403)))]
+pub(crate) async fn settings(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<UsdbSettings>, ApiError> {
+    Ok(Json(state.services.usdb.settings(&auth.actor).await?))
+}
+
+/// Stores or removes the USDB account (admin only). `"<set>"` or no password keeps the old one.
+#[utoipa::path(put, path = "/api/v1/system/usdb", operation_id = "save_usdb_settings", tag = "system",
+    request_body = UpdateUsdbSettings,
+    responses((status = 200, body = UsdbSettings), (status = 403), (status = 422)))]
+pub(crate) async fn save_settings(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Json(update): Json<UpdateUsdbSettings>,
+) -> Result<Json<UsdbSettings>, ApiError> {
+    Ok(Json(state.services.usdb.update_settings(&auth.actor, update).await?))
+}
+
+/// Signs in to USDB with the stored account and tells who USDB greets (admin only).
+#[utoipa::path(post, path = "/api/v1/system/usdb/test", operation_id = "test_usdb_sign_in", tag = "system",
+    responses((status = 200, body = UsdbSignIn), (status = 403), (status = 422), (status = 503)))]
+pub(crate) async fn test(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<UsdbSignIn>, ApiError> {
+    Ok(Json(state.services.usdb.test(&auth.actor).await?))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct UsdbSearchQuery {
+    #[serde(default)]
+    pub artist: String,
+    #[serde(default)]
+    pub title: String,
+}
+
+/// Searches USDB by artist and title (admin only; at most 50 songs, newest change first).
+#[utoipa::path(get, path = "/api/v1/karaoke/usdb/search", operation_id = "search_usdb", tag = "browse",
+    params(UsdbSearchQuery),
+    responses((status = 200, body = Vec<UsdbSong>), (status = 403), (status = 422), (status = 503)))]
+pub(crate) async fn search(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Query(query): Query<UsdbSearchQuery>,
+) -> Result<Json<Vec<UsdbSong>>, ApiError> {
+    Ok(Json(state.services.usdb.search(&auth.actor, &query.artist, &query.title).await?))
+}
+
+/// Fetches a USDB song's karaoke file and saves it next to the track's audio (admin only).
+#[utoipa::path(post, path = "/api/v1/items/{id}/karaoke/usdb", operation_id = "use_usdb_karaoke_file", tag = "browse",
+    params(("id" = i64, Path)),
+    request_body = UseUsdbSong,
+    responses((status = 200, body = UsdbSaved), (status = 403), (status = 404), (status = 409), (status = 422), (status = 503)))]
+pub(crate) async fn use_song(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<ItemId>,
+    Json(choice): Json<UseUsdbSong>,
+) -> Result<Json<UsdbSaved>, ApiError> {
+    Ok(Json(state.services.usdb.use_song(&auth.actor, id, choice).await?))
+}

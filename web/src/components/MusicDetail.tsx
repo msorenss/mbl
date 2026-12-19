@@ -10,6 +10,7 @@ import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
 import MetadataEditor from "./MetadataEditor";
 import { CoverBackdrop } from "./player/NowPlaying";
+import UsdbKaraoke from "./UsdbKaraoke";
 import { Button, Chip } from "./ui";
 
 type ItemDetailDto = components["schemas"]["ItemDetail"];
@@ -202,6 +203,11 @@ export default function MusicDetail(props: {
     () => (kind() === "track" ? (parent()?.parentId ?? null) : null),
     async (id) => (await client.GET("/api/v1/items/{id}", { params: { path: { id } } })).data,
   );
+  // Admins with a USDB account may fetch a karaoke file for a track.
+  const [usdbReady] = createResource(
+    () => (kind() === "track" && user()?.isAdmin ? props.item.id : null),
+    async () => (await client.GET("/api/v1/system/usdb")).data?.configured ?? false,
+  );
   const tracks = () => albumOrder(props.children.filter((c) => c.kind === "track"));
   const albums = () =>
     props.children
@@ -373,6 +379,13 @@ export default function MusicDetail(props: {
               >
                 Radio
               </Button>
+              <Show when={usdbReady()}>
+                <UsdbKaraoke
+                  itemId={props.item.id}
+                  artist={grandparent()?.title}
+                  title={props.item.title}
+                />
+              </Show>
             </div>
           </div>
         </section>

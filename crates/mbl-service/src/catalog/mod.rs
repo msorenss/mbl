@@ -18,3 +18,4 @@ pub mod ratings;
 pub mod requests;
 pub mod subtitle_search;
 pub mod ultrastar;
+pub mod usdb;

@@ -13,6 +13,7 @@ import SettingsSections from "../../components/SettingsSections";
 import SsoSettings from "../../components/SsoSettings";
 import StorageCheck from "../../components/StorageCheck";
 import TraktSettings from "../../components/TraktSettings";
+import UsdbSettings from "../../components/UsdbSettings";
 import { Button } from "../../components/ui";
 import { AppIcon, type AppIconName } from "../../components/ui/AppIcon";
 import WebhookSettings from "../../components/WebhookSettings";
@@ -657,6 +658,7 @@ export default function Settings() {
               <RatingsSettings />
               <OpenSubtitlesSettings />
               <LyricsSettings />
+              <UsdbSettings />
             </>
           ),
         },

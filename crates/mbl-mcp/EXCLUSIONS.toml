@@ -998,3 +998,19 @@ reason = "A karaoke guest's live channel; a socket for devices, not a tool."
 [[exclusions]]
 path = "/api/v1/items/{id}/karaoke/scores"
 reason = "A song's karaoke high scores for the karaoke view; a party feature, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/system/usdb"
+reason = "Stores an admin's own USDB account (a password); credentials are entered by a person in the settings, not by agents."
+
+[[exclusions]]
+path = "/api/v1/system/usdb/test"
+reason = "Tests the stored USDB sign-in from the settings page; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/usdb/search"
+reason = "Searches USDB with an admin's account for the track page's karaoke dialog; a person picks the file."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/karaoke/usdb"
+reason = "Writes a karaoke file from USDB into the library folder, chosen by a person on the track page."
