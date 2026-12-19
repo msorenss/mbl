@@ -2515,6 +2515,8 @@ export function Player(props: PlayerProps) {
             onSeek={(seconds) => seekTo(seconds)}
             onAvailability={setHasLyrics}
             onExitKaraoke={() => chooseLyricsMode("inline")}
+            clock={() => (videoRef?.currentTime ?? 0) * 1000}
+            playing={isPlaying()}
           />
         </section>
       </Show>

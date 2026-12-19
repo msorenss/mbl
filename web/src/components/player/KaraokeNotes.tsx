@@ -1,7 +1,14 @@
 import { createMemo, For, Show } from "solid-js";
 import type { components } from "../../api/schema";
+import { shownPitch, ULTRASTAR_C4 } from "../../utils/karaokeScore";
 
 export type KaraokeSong = components["schemas"]["KaraokeSong"];
+/** A pitch the singer sang: song time, MIDI note, and whether it hit the note. */
+export interface SungPitch {
+  ms: number;
+  midi: number;
+  hit: boolean;
+}
 type Line = components["schemas"]["KaraokeLine"];
 type Note = components["schemas"]["KaraokeNote"];
 
@@ -30,6 +37,26 @@ export function pitchWindow(notes: readonly Note[]): [number, number] {
   const span = Math.max(12, high - low + 2);
   const mid = (low + high) / 2;
   return [mid - span / 2, mid + span / 2];
+}
+
+/** Where the singer's pitches during `line` are drawn: x and y fractions like the bars. */
+export function layoutTrail(line: Line, trail: readonly SungPitch[]) {
+  const length = Math.max(1, line.endMs - line.startMs);
+  const [low, high] = pitchWindow(line.notes);
+  const range = Math.max(1, high - low);
+  const middle = (low + high) / 2 + ULTRASTAR_C4;
+  return trail
+    .filter((p) => p.ms >= line.startMs && p.ms <= line.endMs)
+    .map((p) => {
+      const note = line.notes.find((n) => p.ms >= n.startMs && p.ms < n.startMs + n.durationMs);
+      const target = note ? note.pitch + ULTRASTAR_C4 : middle;
+      const shown = shownPitch(p.midi, target) - ULTRASTAR_C4;
+      return {
+        x: (p.ms - line.startMs) / length,
+        y: Math.max(0, Math.min(1, (high - shown) / range)),
+        hit: p.hit,
+      };
+    });
 }
 
 /** Where each note of `line` is drawn at `ms`. */
@@ -65,7 +92,13 @@ const VOICE_COLOURS = ["var(--accent, #f5a524)", "#4cc9f0"];
  * bar its duration, golden notes in gold, freestyle notes as outlines, and a playhead.
  * Sung parts of each bar fill with the singer's colour. Two lanes for a duet.
  */
-export default function KaraokeNotes(props: { song: KaraokeSong; timeMs: number }) {
+export default function KaraokeNotes(props: {
+  song: KaraokeSong;
+  timeMs: number;
+  /** The singer's pitches, drawn over the lane of `voice`. */
+  trail?: readonly SungPitch[];
+  voice?: number;
+}) {
   return (
     <div class="mbl-karaoke-notes" aria-hidden="true">
       <For each={props.song.voices}>
@@ -131,6 +164,24 @@ export default function KaraokeNotes(props: { song: KaraokeSong; timeMs: number 
                           );
                         }}
                       </For>
+                      <Show when={index() === (props.voice ?? 0) && props.trail}>
+                        {(trail) => (
+                          <For each={layoutTrail(current(), trail())}>
+                            {(dot) => (
+                              <rect
+                                class="mbl-karaoke-sung"
+                                data-hit={dot.hit ? "true" : undefined}
+                                x={dot.x * 1000 - 3}
+                                y={dot.y * LANE + BAR / 2 - 2}
+                                width={6}
+                                height={4}
+                                rx={2}
+                                fill={dot.hit ? "#3ddc84" : "rgba(255, 255, 255, 0.75)"}
+                              />
+                            )}
+                          </For>
+                        )}
+                      </Show>
                       <Show when={head() >= 0 && head() <= 1}>
                         <line
                           x1={head() * 1000}

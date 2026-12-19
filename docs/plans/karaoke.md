@@ -48,7 +48,7 @@ have word times), click-to-seek, key **Y**, the visualiser behind it.
 - Karaoke view: note bars per line (pitch as height), the syllables under them; duets in
   two colours. UltraStar lyrics win over LRC for the karaoke view.
 
-### K3 — Score for one singer
+### K3 — Score for one singer (done 2026-12-19; delay set by hand, no click test yet)
 
 - The playing device's own mic (laptop, Quest, phone playing locally): pitch by YIN/
   autocorrelation in an `AudioWorklet`, the singer's line drawn over the note bars.

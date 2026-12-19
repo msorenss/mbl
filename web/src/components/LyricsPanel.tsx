@@ -1,7 +1,8 @@
 import { createEffect, createMemo, createResource, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import KaraokeNotes, { type KaraokeSong } from "./player/KaraokeNotes";
+import type { KaraokeSong } from "./player/KaraokeNotes";
+import KaraokeSinger from "./player/KaraokeSinger";
 import { Button } from "./ui";
 
 type Lyrics = components["schemas"]["LyricsResponse"];
@@ -193,6 +194,9 @@ export default function LyricsPanel(props: {
   onSeek?: (seconds: number) => void;
   onAvailability?: (available: boolean) => void;
   onExitKaraoke?: () => void;
+  /** Exact song position in ms (the media element's clock), for karaoke scoring. */
+  clock?: () => number;
+  playing?: boolean;
 }) {
   const mode = () => props.mode ?? "inline";
   const [lyrics] = createResource(
@@ -342,6 +346,17 @@ export default function LyricsPanel(props: {
               "text-shadow": "0 2px 18px rgba(0, 0, 0, 0.85)",
             }}
           >
+            {/* Outside the per-line parts, so singing and the score survive line changes. */}
+            <Show when={song()}>
+              {(notes) => (
+                <KaraokeSinger
+                  song={notes()}
+                  timeMs={props.timeMs}
+                  clock={props.clock}
+                  playing={props.playing}
+                />
+              )}
+            </Show>
             <Show when={current() > 0}>
               <div
                 style={{
@@ -373,9 +388,6 @@ export default function LyricsPanel(props: {
                 </div>
               }
             >
-              <Show when={song()}>
-                {(notes) => <KaraokeNotes song={notes()} timeMs={props.timeMs} />}
-              </Show>
               <div
                 aria-current="true"
                 style={{
