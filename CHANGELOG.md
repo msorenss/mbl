@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 - **The WebTV player's buttons broke words in a narrow window** ("Lyri cs", "Clo se"): the row now wraps whole controls onto a second line.
+- **Watch together keeps people in step**: joining a group no longer stops at "Resume playback?" (the group decides where to start), and a member the group stopped waiting for clears "catching up" once it plays in step again, so the group waits for it on the next stall.
 
 ## [2.11.0] - 2026-12-21
 
