@@ -292,8 +292,20 @@ path = "/api/v1/users/me/progress/sync"
 reason = "Offline client devices upload their own queued playback progress; not an agent workflow."
 
 [[exclusions]]
+path = "/api/v1/items/{id}/karaoke"
+reason = "UltraStar notes for the karaoke view's pitch bars; drawing data for players, not for agents."
+
+[[exclusions]]
 path = "/api/v1/items/{id}/lyrics"
 reason = "Song lyrics for client players' lyric views; raw song text is not useful to agents."
+
+[[exclusions]]
+path = "/api/v1/system/lyrics"
+reason = "Admin switch and addresses for online lyrics lookup; a settings page for people, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/system/lyrics/cache"
+reason = "Clears cached online lyrics from the settings page; not an agent workflow."
 
 [[exclusions]]
 path = "/api/v1/items/{id}/snapshot"
@@ -938,3 +950,51 @@ reason = "Single sign-on settings hold client secrets and decide who may sign in
 [[exclusions]]
 path = "/api/v1/system/oidc/test"
 reason = "Part of setting up single sign-on in the web app."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms"
+reason = "Opens a karaoke room on the playing device for people in the room to join; a party feature, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}"
+reason = "Reads a karaoke room for its members' devices; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}/join"
+reason = "Joins a karaoke room from a person's own device to sing; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}/leave"
+reason = "Leaves a karaoke room from a member's device; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}/socket"
+reason = "A karaoke member's live channel (song clock and scores); a socket for devices, not a tool."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}/guest"
+reason = "Joins a karaoke room without an account from a guest's phone; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/guest"
+reason = "Reads the room for a karaoke guest's device (guest token); not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/guest/leave"
+reason = "A karaoke guest leaves the room; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/guest/lyrics"
+reason = "Lyrics for a karaoke guest's device, read through the room's host; drawing data, not for agents."
+
+[[exclusions]]
+path = "/api/v1/karaoke/guest/song"
+reason = "Pitch bars for a karaoke guest's device; drawing data, not for agents."
+
+[[exclusions]]
+path = "/api/v1/karaoke/guest/socket"
+reason = "A karaoke guest's live channel; a socket for devices, not a tool."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/karaoke/scores"
+reason = "A song's karaoke high scores for the karaoke view; a party feature, not an agent workflow."

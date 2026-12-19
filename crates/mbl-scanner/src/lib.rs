@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use mbl_core::events::{Event, EventBus};
-use mbl_core::{Error, ItemId, LibraryId, PartId, Result, time::now_ms};
+use mbl_core::{Error, ItemId, LibraryId, LibraryKind, PartId, Result, time::now_ms};
 use mbl_db::Db;
 use mbl_db::repo::libraries::{LibrariesRepo, Library};
 use mbl_db::repo::media::{self, PartFile};
@@ -175,6 +175,20 @@ impl Scanner {
             .await?;
 
         stats.new_items = new_top_items.len();
+        if library.kind == LibraryKind::Music {
+            // Albums and artists scanned before pictures and genres were read get them now.
+            match write::fill_music_details(&self.db, &library).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(
+                    library_id = library_id.0,
+                    items = n,
+                    "music pictures and genres filled in"
+                ),
+                Err(e) => {
+                    tracing::warn!(library_id = library_id.0, error = %e, "could not fill in music pictures")
+                }
+            }
+        }
         self.queue_follow_up(&library, new_top_items, total).await?;
         media::touch_library_paths(&self.db, library_id, now).await?;
         // One show per series, also across folders and after metadata renamed one.

@@ -24,7 +24,7 @@ export function useNightAudio(opts: {
 
   const connect = () => {
     if (!graph) return;
-    const { source, analyser } = graph;
+    const { input: source, analyser } = graph;
     source.disconnect();
     dialogueBoostFilter?.disconnect();
     compressorNode?.disconnect();

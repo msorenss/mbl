@@ -381,12 +381,16 @@ impl Server {
         let movie_nights = tokio::spawn(close_movie_nights(self.services.clone(), stop.clone()));
         let watch_groups = {
             let (syncplay, stop) = (self.services.syncplay.clone(), stop.clone());
+            let karaoke = self.services.karaoke.clone();
             tokio::spawn(async move {
                 let mut tick = tokio::time::interval(Duration::from_millis(500));
                 loop {
                     tokio::select! {
                         () = stop.cancelled() => break,
-                        _ = tick.tick() => syncplay.tick(),
+                        _ = tick.tick() => {
+                            syncplay.tick();
+                            karaoke.tick();
+                        }
                     }
                 }
             })

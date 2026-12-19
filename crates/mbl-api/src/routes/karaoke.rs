@@ -1,0 +1,321 @@
+//! Karaoke rooms: the playing device hosts, others join with a code (see
+//! `mbl_service::karaoke`).
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::Response;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use mbl_core::ItemId;
+use mbl_service::karaoke::{
+    Caller, KaraokeClientMessage, KaraokeConnection, KaraokeGuestMembership, KaraokeHighScore,
+    KaraokeMembership, KaraokeRoom, KaraokeServerMessage, KaraokeService,
+};
+use serde::Deserialize;
+use utoipa::{IntoParams, ToSchema};
+
+use crate::error::ApiError;
+use crate::extract::AuthUser;
+use crate::routes::syncplay::user_name;
+use crate::state::AppState;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/karaoke/rooms", post(create_room))
+        .route("/api/v1/karaoke/rooms/{code}", get(get_room))
+        .route("/api/v1/karaoke/rooms/{code}/join", post(join_room))
+        .route("/api/v1/karaoke/rooms/{code}/leave", post(leave_room))
+        .route("/api/v1/karaoke/rooms/{code}/socket", get(room_socket))
+        .route("/api/v1/karaoke/rooms/{code}/guest", post(join_as_guest))
+        .route("/api/v1/karaoke/guest", get(guest_room))
+        .route("/api/v1/karaoke/guest/leave", post(guest_leave))
+        .route("/api/v1/karaoke/guest/lyrics", get(guest_lyrics))
+        .route("/api/v1/karaoke/guest/song", get(guest_song))
+        .route("/api/v1/karaoke/guest/socket", get(guest_socket))
+        .route("/api/v1/items/{id}/karaoke/scores", get(high_scores))
+}
+
+/// Header that carries a karaoke guest's token.
+const GUEST_HEADER: &str = "x-mbl-karaoke-guest";
+
+fn guest_token(headers: &HeaderMap) -> String {
+    headers.get(GUEST_HEADER).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned()
+}
+
+/// The token from a `guest.<token>` entry in `Sec-WebSocket-Protocol` (pages cannot set
+/// headers on a WebSocket).
+fn websocket_guest(headers: &HeaderMap) -> String {
+    headers
+        .get_all(header::SEC_WEBSOCKET_PROTOCOL)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .find_map(|p| p.trim().strip_prefix("guest."))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct KaraokeGuestRequest {
+    /// The name shown on the leaderboard.
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateKaraokeRoomRequest {
+    /// The song playing on the host.
+    pub item_id: ItemId,
+    #[serde(default)]
+    pub position_ms: i64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KaraokeMemberRequest {
+    pub member_id: String,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(rename_all = "camelCase")]
+pub struct KaraokeSocketQuery {
+    pub member_id: String,
+}
+
+/// Opens a karaoke room for the song playing on this device, which becomes the host.
+#[utoipa::path(post, path = "/api/v1/karaoke/rooms", operation_id = "create_karaoke_room",
+    tag = "karaoke", request_body = CreateKaraokeRoomRequest,
+    responses((status = 201, body = KaraokeMembership), (status = 404), (status = 409)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn create_room(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Json(body): Json<CreateKaraokeRoomRequest>,
+) -> Result<(StatusCode, Json<KaraokeMembership>), ApiError> {
+    let name = user_name(&state, &auth).await;
+    let membership =
+        state.services.karaoke.create(&auth.actor, &name, body.item_id, body.position_ms).await?;
+    Ok((StatusCode::CREATED, Json(membership)))
+}
+
+/// The room behind a code (404 for a wrong code or a song one may not see).
+#[utoipa::path(get, path = "/api/v1/karaoke/rooms/{code}", operation_id = "get_karaoke_room",
+    tag = "karaoke", params(("code" = String, Path)),
+    responses((status = 200, body = KaraokeRoom), (status = 404)), security(("bearer_auth" = [])))]
+pub(crate) async fn get_room(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+) -> Result<Json<KaraokeRoom>, ApiError> {
+    Ok(Json(state.services.karaoke.get(&auth.actor, &code).await?))
+}
+
+/// Joins a room with its code.
+#[utoipa::path(post, path = "/api/v1/karaoke/rooms/{code}/join", operation_id = "join_karaoke_room",
+    tag = "karaoke", params(("code" = String, Path)),
+    responses((status = 200, body = KaraokeMembership), (status = 404), (status = 409)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn join_room(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+) -> Result<Json<KaraokeMembership>, ApiError> {
+    let name = user_name(&state, &auth).await;
+    Ok(Json(state.services.karaoke.join(&auth.actor, &name, &code).await?))
+}
+
+/// Leaves a room; the host leaving closes it.
+#[utoipa::path(post, path = "/api/v1/karaoke/rooms/{code}/leave", operation_id = "leave_karaoke_room",
+    tag = "karaoke", params(("code" = String, Path)), request_body = KaraokeMemberRequest,
+    responses((status = 204), (status = 404)), security(("bearer_auth" = [])))]
+pub(crate) async fn leave_room(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+    Json(body): Json<KaraokeMemberRequest>,
+) -> Result<StatusCode, ApiError> {
+    state.services.karaoke.leave(&Caller::User(auth.actor.clone()), &code, &body.member_id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A member's channel: JSON `KaraokeClientMessage`s in, `KaraokeServerMessage`s out.
+#[utoipa::path(get, path = "/api/v1/karaoke/rooms/{code}/socket", operation_id = "karaoke_room_socket",
+    tag = "karaoke", params(("code" = String, Path), KaraokeSocketQuery),
+    responses((status = 101, description = "Member WebSocket"), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn room_socket(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+    Query(query): Query<KaraokeSocketQuery>,
+    ws: WebSocketUpgrade,
+) -> Result<Response, ApiError> {
+    let service = state.services.karaoke.clone();
+    let caller = Caller::User(auth.actor.clone());
+    let connection = service.connect(&caller, &code, &query.member_id)?;
+    let ws = ws.protocols([crate::extract::WEBSOCKET_PROTOCOL]);
+    let session = Some((auth.session_id.0, auth.actor.user_id.0));
+    Ok(ws.max_message_size(16_384).max_frame_size(16_384).on_upgrade(move |socket| {
+        serve(socket, state, service, connection, caller, code, query.member_id, session)
+    }))
+}
+
+/// Joins a room without an account, when its host lets guests in. Limited like sign-in.
+#[utoipa::path(post, path = "/api/v1/karaoke/rooms/{code}/guest",
+    operation_id = "join_karaoke_room_as_guest", tag = "karaoke",
+    params(("code" = String, Path)), request_body = KaraokeGuestRequest,
+    responses((status = 201, body = KaraokeGuestMembership),
+        (status = 404, description = "Wrong code, or the host does not let guests in"),
+        (status = 409), (status = 422), (status = 429)))]
+pub(crate) async fn join_as_guest(
+    State(state): State<AppState>,
+    extensions: axum::http::Extensions,
+    Path(code): Path<String>,
+    Json(body): Json<KaraokeGuestRequest>,
+) -> Result<(StatusCode, Json<KaraokeGuestMembership>), ApiError> {
+    state.login_limiter.check(&crate::extract::client_ip(&extensions), "\0karaoke")?;
+    Ok((StatusCode::CREATED, Json(state.services.karaoke.join_guest(&code, &body.name)?)))
+}
+
+/// The room a guest is in.
+#[utoipa::path(get, path = "/api/v1/karaoke/guest", operation_id = "get_karaoke_guest_room",
+    tag = "karaoke", params(("x-mbl-karaoke-guest" = String, Header, description = "Guest token")),
+    responses((status = 200, body = KaraokeRoom), (status = 401)))]
+pub(crate) async fn guest_room(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<KaraokeRoom>, ApiError> {
+    Ok(Json(state.services.karaoke.guest_room(&guest_token(&headers))?))
+}
+
+/// A guest leaves the room.
+#[utoipa::path(post, path = "/api/v1/karaoke/guest/leave", operation_id = "leave_karaoke_room_as_guest",
+    tag = "karaoke", params(("x-mbl-karaoke-guest" = String, Header, description = "Guest token")),
+    responses((status = 204), (status = 401)))]
+pub(crate) async fn guest_leave(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<StatusCode, ApiError> {
+    let token = guest_token(&headers);
+    let (code, member) = state.services.karaoke.guest(&token)?;
+    state.services.karaoke.leave(&Caller::Guest(token), &code, &member)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The lyrics of the song the guest's room is on (as its host sees them).
+#[utoipa::path(get, path = "/api/v1/karaoke/guest/lyrics", operation_id = "get_karaoke_guest_lyrics",
+    tag = "karaoke", params(("x-mbl-karaoke-guest" = String, Header, description = "Guest token")),
+    responses((status = 200, body = mbl_service::LyricsResponse), (status = 401), (status = 404)))]
+pub(crate) async fn guest_lyrics(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<mbl_service::LyricsResponse>, ApiError> {
+    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    Ok(Json(state.services.items.lyrics(&host, item).await?))
+}
+
+/// The pitch bars of the song the guest's room is on.
+#[utoipa::path(get, path = "/api/v1/karaoke/guest/song", operation_id = "get_karaoke_guest_song",
+    tag = "karaoke", params(("x-mbl-karaoke-guest" = String, Header, description = "Guest token")),
+    responses((status = 200, body = mbl_service::KaraokeSong), (status = 401), (status = 404)))]
+pub(crate) async fn guest_song(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
+    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    Ok(Json(state.services.items.karaoke(&host, item).await?))
+}
+
+/// A guest's channel, like a member's; the token goes as `guest.<token>` in
+/// `Sec-WebSocket-Protocol`.
+#[utoipa::path(get, path = "/api/v1/karaoke/guest/socket", operation_id = "karaoke_guest_socket",
+    tag = "karaoke", responses((status = 101, description = "Guest WebSocket"), (status = 401)))]
+pub(crate) async fn guest_socket(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Result<Response, ApiError> {
+    let token = websocket_guest(&headers);
+    let service = state.services.karaoke.clone();
+    let (code, member) = service.guest(&token)?;
+    let caller = Caller::Guest(token);
+    let connection = service.connect(&caller, &code, &member)?;
+    let ws = ws.protocols([crate::extract::WEBSOCKET_PROTOCOL]);
+    Ok(ws.max_message_size(16_384).max_frame_size(16_384).on_upgrade(move |socket| {
+        serve(socket, state, service, connection, caller, code, member, None)
+    }))
+}
+
+/// A song's saved karaoke high scores, best first.
+#[utoipa::path(get, path = "/api/v1/items/{id}/karaoke/scores", operation_id = "get_karaoke_high_scores",
+    tag = "karaoke", params(("id" = i64, Path)),
+    responses((status = 200, body = Vec<KaraokeHighScore>), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn high_scores(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<ItemId>,
+) -> Result<Json<Vec<KaraokeHighScore>>, ApiError> {
+    Ok(Json(state.services.karaoke.high_scores(&auth.actor, id).await?))
+}
+
+/// Runs a member's socket until the room ends, the member leaves, or (for an account) the
+/// session is signed out.
+#[allow(clippy::too_many_arguments)]
+async fn serve(
+    mut socket: WebSocket,
+    state: AppState,
+    service: KaraokeService,
+    mut connection: KaraokeConnection,
+    caller: Caller,
+    code: String,
+    member: String,
+    session: Option<(i64, i64)>,
+) {
+    let mut ping = tokio::time::interval(std::time::Duration::from_secs(20));
+    loop {
+        tokio::select! {
+            () = state.stop.cancelled() => break,
+            message = connection.messages.recv() => {
+                let Some(message) = message else { break; };
+                let left = matches!(message, KaraokeServerMessage::Left { .. });
+                let Ok(json) = serde_json::to_string(&message) else { break; };
+                if socket.send(Message::Text(json.into())).await.is_err() || left { break; }
+            },
+            _ = ping.tick() => {
+                let active = match session {
+                    Some((session, user)) => sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND expires_at > ?)")
+                        .bind(session).bind(user).bind(mbl_core::time::now_ms())
+                        .fetch_one(&state.db.read).await.unwrap_or(false),
+                    None => true,
+                };
+                if !active || socket.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
+            },
+            incoming = socket.recv() => match incoming {
+                Some(Ok(Message::Text(text))) => {
+                    let Ok(message) = serde_json::from_str::<KaraokeClientMessage>(&text) else { continue; };
+                    // A refused message (a member moving the song) is ignored, not fatal.
+                    if let Err(mbl_core::Error::NotFound) =
+                        service.handle(&caller, &code, &member, message).await
+                    {
+                        break;
+                    }
+                }
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                _ => {}
+            },
+        }
+    }
+    let close = axum::extract::ws::CloseFrame { code: 1000, reason: "".into() };
+    if socket.send(Message::Close(Some(close))).await.is_ok() {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while let Some(Ok(message)) = socket.recv().await {
+                if matches!(message, Message::Close(_)) {
+                    break;
+                }
+            }
+        })
+        .await;
+    }
+}

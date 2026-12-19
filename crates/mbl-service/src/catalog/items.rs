@@ -93,9 +93,34 @@ impl ItemService {
         Ok(rating)
     }
 
-    /// Synced or plain lyrics for a music track (`.lrc` sidecar or embedded tag).
+    /// Synced or plain lyrics for a music track (`.lrc` sidecar, embedded tag, or optional
+    /// cached online lookup from Karalyr/LRCLIB).
+    pub async fn karaoke(
+        &self,
+        actor: &Actor,
+        id: ItemId,
+    ) -> Result<crate::ultrastar::KaraokeSong> {
+        crate::lyrics::karaoke_for_item(&self.db, actor, id).await
+    }
+
     pub async fn lyrics(&self, actor: &Actor, id: ItemId) -> Result<crate::lyrics::LyricsResponse> {
         crate::lyrics::lyrics_for_item(&self.db, actor, id).await
+    }
+
+    pub async fn lyrics_settings(&self, actor: &Actor) -> Result<crate::lyrics::LyricsSettings> {
+        crate::lyrics::get_settings(&self.db, actor).await
+    }
+
+    pub async fn update_lyrics_settings(
+        &self,
+        actor: &Actor,
+        update: crate::lyrics::UpdateLyricsSettings,
+    ) -> Result<crate::lyrics::LyricsSettings> {
+        crate::lyrics::update_settings(&self.db, actor, update).await
+    }
+
+    pub async fn clear_lyrics_cache(&self, actor: &Actor) -> Result<crate::lyrics::LyricsSettings> {
+        crate::lyrics::clear_cache(&self.db, actor).await
     }
 
     pub async fn children(&self, actor: &Actor, id: ItemId) -> Result<Vec<ItemSummary>> {

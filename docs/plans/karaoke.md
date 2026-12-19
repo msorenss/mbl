@@ -1,0 +1,116 @@
+# Karaoke: lyrics that lead, quieter vocals, scores, every device
+
+The user (2026-12-19): "hur svårt är det med riktig progress med betoning på det ordet som ska
+sjungas … Skulle det kunna gå att få att man tävlar med poäng … Hade varit nice om alla
+enheter kunde vara med från webb, mobile och vr". Then: lyrics should also be visible during
+ordinary music playback, not only in karaoke.
+
+What exists before this plan (branch `feat/karaoke-lyrics`): synced lyrics from `.lrc`
+sidecars, tags and online (Karalyr with word times, LRCLIB), the player's `LyricsPanel` with
+an inline list and a karaoke view (previous/current/next lines, word fill when the lyrics
+have word times), click-to-seek, key **Y**, the visualiser behind it.
+
+## Principles
+
+- **Pitch is measured where the voice is.** Each device that sings works out its singer's
+  pitch itself (Web Audio on the web, native audio in the apps) and sends only
+  `(time, pitch, loudness)` to the server, a few bytes a second. Scores do not need the voice
+  to be streamed, so they work on any device and any network MBL already reaches.
+- **One clock.** The song's position comes from the playing device; the others follow it
+  with the clock sync from Watch together (lowest-RTT ping). Each singing device measures
+  its own delay once when it joins (a click played on the TV, heard by its mic) and takes it
+  off before scoring.
+- **Melody from files first.** UltraStar `.txt` (notes, syllables, golden notes, duets) next
+  to the audio gives the melody exactly. The vocal stem's pitch is the fallback later
+  (needs stem separation: GPU or the Windows server, not the Pi's CPU).
+- **Voices through the TV's speakers are last**, and optional: they need WebRTC, echo
+  handling and 100–200 ms of delay. Playing for points does not need them.
+
+## Steps
+
+### K1 — Karaoke that leads the singer (web)
+
+- Lyrics in ordinary playback too: beside the cover on wide screens, under it on phones,
+  following the song; a **Lyrics** button shows or hides them (remembered per device).
+- The current line fills from left to right: word by word with word times, otherwise over
+  the line's estimated sung length.
+- A countdown (● ● ●) before a line that follows an intro or a pause of 4 s or more.
+- **Quieter vocals**: a "vocal cut" in the shared audio graph that removes the centre of a
+  stereo mix in the voice band (150 Hz–5 kHz), keeping bass, drums' highs and the sides.
+  Levels: normal / quieter (half) / off. Works on many studio mixes, not on mono files or
+  wide-panned vocals. In the settings menu and as a button in the karaoke view.
+
+### K2 — UltraStar files (done 2026-12-19)
+
+- Scanner reads `<track>.txt` (or `.ultrastar.txt`) next to the audio: `#TITLE`, `#ARTIST`,
+  `#BPM`, `#GAP`, notes `: start length pitch syllable`, golden `*`, freestyle `F`, rap `R`,
+  line breaks `-`, duets `P1`/`P2`. Served as an API with times in ms.
+- Karaoke view: note bars per line (pitch as height), the syllables under them; duets in
+  two colours. UltraStar lyrics win over LRC for the karaoke view.
+
+### K3 — Score for one singer (done 2026-12-19; delay set by hand, no click test yet)
+
+- The playing device's own mic (laptop, Quest, phone playing locally): pitch by YIN/
+  autocorrelation in an `AudioWorklet`, the singer's line drawn over the note bars.
+- Score per note: right pitch class (octave ignored, ±1 semitone half), held long enough;
+  golden notes double; a line bonus. 10 000 points per song like UltraStar, so songs compare.
+- Delay test once per device (click → mic).
+
+### K4 — A karaoke room for every device (done 2026-12-19, first version)
+
+Built: rooms in memory (`mbl-service::karaoke`), a five-character code and a QR code on the
+host, `/karaoke/<code>` on any signed-in browser with lyrics, bars and the singer on the
+room's clock (ping/pong offset, the host reports every second and on play/pause/new song),
+scores computed on each device and sent as a number, a live leaderboard on the host and the
+phones; the room closes with the host. Protocol: `KaraokeClientMessage` / `KaraokeServerMessage`
+in `docs/openapi.json`.
+
+Room extras (done 2026-12-19): a colour per member (0–7, the lowest free one; the apps share
+an eight-colour palette), a queue (`queue {join}`; the host's `nextSinger`, and a finished
+song moves it on), a winner screen (the host sends `finished` when the media ends; the room
+gets `result` with the ranking, shown once on every device), high scores per song (migration
+0048 `karaoke_scores`, top 10, `GET /api/v1/items/{id}/karaoke/scores`; scores are measured
+on the singers' own devices, so they are for fun), and guests without an account when the host
+allows them (`guests {allowed}`, off by default): `POST …/rooms/{code}/guest {name}` (limited
+like sign-in) gives a token for that room only, sent as `X-Mbl-Karaoke-Guest` or `guest.<token>`
+in the socket's protocol; guests read the room's song (lyrics, pitch bars) as its host. The QR
+code points at `/sing/<code>`: signed in → `/karaoke/<code>`, else the guest form. Still open:
+MBL-Android/Quest clients.
+
+The plan as written:
+
+- The TV (or any player) opens a room: QR code and code like Watch together; phones, tablets,
+  laptops, MBL-Android and Quest join, signed in or as guests.
+- Every member sees the lyrics, the song's progress and the note bars, following the
+  room's clock, so someone not facing the TV can follow on their phone or headset.
+- Singers pick a name and colour; their device sends pitch samples; the server scores and
+  sends a live leaderboard; a winner screen at the end. Turns, duets (P1/P2) and battles.
+- Server: rooms in memory like `syncplay` (WebSocket), no new tables in the first version;
+  optional saved high scores per song later (migration).
+
+### K5 — Voices in the TV's speakers (done 2026-12-19, first version)
+
+Built: **Sing on the TV** on the join page sends the phone's microphone over WebRTC (Opus,
+`iceServers: []`, so LAN only) with the room's socket as signalling (`signal {to, data}`,
+host ↔ member only, ≤ 12 KiB); the host mixes each voice into the player's audio graph
+(after the vocal cut and night mode, into the analyser so the visualiser moves too) with a
+shared **Voices** volume and a light generated reverb. A toggle rather than push-to-sing.
+Not yet: a volume per singer, push-to-sing, feedback protection beyond the browser's echo
+cancellation, Android/Quest senders.
+
+The plan as written:
+
+- WebRTC audio (Opus) from each singer to the TV, signalling over the room's WebSocket, a
+  gain and light reverb per singer in the TV's audio graph. Echo cancellation on the mic;
+  push to sing. LAN only (HTTPS needed for the mic: local CA, Let's Encrypt or Tailscale).
+
+### K6 — Melody without UltraStar files
+
+- Stem separation (ONNX through `mbl-ai`, cached per track) gives a clean vocal stem: its
+  pitch track becomes the melody, and the instrumental replaces the vocal cut. GPU or the
+  Windows server only.
+
+## Native apps
+
+The Android, Android TV, Quest and Windows clients follow K1's view and K4's room protocol;
+their plan is MBL-Android `docs/plans/karaoke-and-music.md`.

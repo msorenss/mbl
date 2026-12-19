@@ -1,13 +1,13 @@
 import { For, Show } from "solid-js";
 
 export type TvTrackRow = {
-  kind: "audio" | "subtitle" | "visualizer";
+  kind: "audio" | "subtitle" | "visualizer" | "lyrics" | "vocals";
   index: number;
   label: string;
   selected: boolean;
 };
 
-/** The audio, subtitle and (for music) visualiser list in TV mode, moved through with the remote. */
+/** The audio, subtitle and (for music) visualiser/lyrics list in TV mode, moved through with the remote. */
 export function TvTracks(props: { rows: TvTrackRow[]; focused: number }) {
   return (
     <div class="mbl-tv-tracks" role="listbox" aria-label="Audio and subtitles">
@@ -20,7 +20,9 @@ export function TvTracks(props: { rows: TvTrackRow[]; focused: number }) {
                   ? "Audio track"
                   : row.kind === "visualizer"
                     ? "Visualiser"
-                    : "Subtitles"}
+                    : row.kind === "lyrics"
+                      ? "Lyrics"
+                      : "Subtitles"}
               </div>
             </Show>
             <div

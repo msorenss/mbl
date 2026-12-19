@@ -679,6 +679,9 @@ pub struct ItemDetail {
     /// Books and audiobooks: the series it belongs to (its number is `index`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series: Option<String>,
+    /// Artists and albums: what MusicBrainz says (type, country, years, biography source).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<super::music_info::MusicInfo>,
     /// The viewer's own rating, 1–10.
     pub my_rating: Option<i64>,
     pub people: Vec<Credit>,
@@ -861,6 +864,11 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
     let (authors, narrators, series) =
         (tags_of("author").await?, tags_of("narrator").await?, tags_of("series").await?);
     let ratings = super::metadata::ratings(db, id).await?;
+    let music = if matches!(i.kind, MediaKind::Artist | MediaKind::Album) {
+        super::music_info::get(db, id).await?
+    } else {
+        None
+    };
     let trailer_url: Option<String> =
         sqlx::query_scalar("SELECT trailer_url FROM media_items WHERE id = ?")
             .bind(id)
@@ -1043,6 +1051,7 @@ pub async fn detail(db: &Db, filter: &ItemFilter, id: ItemId) -> Result<Option<I
         authors,
         narrators,
         series: series.into_iter().next(),
+        music,
         my_rating,
         people,
         inherited_artwork: inherited_artwork(db, i.parent_id, &artwork).await?,

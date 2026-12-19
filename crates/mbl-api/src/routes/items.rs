@@ -10,7 +10,7 @@ use mbl_service::{Hub, PlaybackPreview, PlaybackProfileInput, PlaybackRequest, S
 use serde::{Deserialize, Serialize};
 use utoipa::IntoParams;
 
-use crate::extract::AuthUser;
+use crate::extract::{AdminUser, AuthUser};
 use crate::{ApiError, AppState};
 
 pub fn router() -> Router<AppState> {
@@ -21,6 +21,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/items/{id}/children", get(children))
         .route("/api/v1/items/{id}/next-episode", get(next_episode))
         .route("/api/v1/items/{id}/lyrics", get(lyrics))
+        .route("/api/v1/items/{id}/karaoke", get(karaoke))
+        .route("/api/v1/system/lyrics", get(lyrics_settings).put(save_lyrics_settings))
+        .route("/api/v1/system/lyrics/cache", axum::routing::delete(clear_lyrics_cache))
         .route("/api/v1/items/{id}/snapshot", get(snapshot))
         .route(
             "/api/v1/items/{id}/playback-preview",
@@ -150,7 +153,8 @@ async fn next_episode(
     })
 }
 
-/// Lyrics for a music track: a sidecar `.lrc` (synced) or the embedded lyrics tag.
+/// Lyrics for a music track: a sidecar `.lrc` (synced), the embedded lyrics tag, or (when an
+/// admin turned it on) lyrics fetched online and cached.
 #[utoipa::path(get, path = "/api/v1/items/{id}/lyrics", tag = "browse",
     params(("id" = i64, Path)),
     responses((status = 200, body = mbl_service::LyricsResponse), (status = 404)))]
@@ -160,6 +164,51 @@ pub(crate) async fn lyrics(
     Path(id): Path<ItemId>,
 ) -> Result<Json<mbl_service::LyricsResponse>, ApiError> {
     Ok(Json(state.services.items.lyrics(&auth.actor, id).await?))
+}
+
+/// UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's
+/// time, length and pitch, line by line, one voice or two for a duet.
+#[utoipa::path(get, path = "/api/v1/items/{id}/karaoke", operation_id = "get_item_karaoke", tag = "browse",
+    params(("id" = i64, Path)),
+    responses((status = 200, body = mbl_service::KaraokeSong), (status = 404)))]
+pub(crate) async fn karaoke(
+    State(state): State<AppState>,
+    AuthUser(auth): AuthUser,
+    Path(id): Path<ItemId>,
+) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
+    Ok(Json(state.services.items.karaoke(&auth.actor, id).await?))
+}
+
+/// Online lyrics lookup (Karalyr, then LRCLIB) and its cache (admin only).
+#[utoipa::path(get, path = "/api/v1/system/lyrics", operation_id = "get_lyrics_settings", tag = "system",
+    responses((status = 200, body = mbl_service::LyricsSettings), (status = 403)))]
+pub(crate) async fn lyrics_settings(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<mbl_service::LyricsSettings>, ApiError> {
+    Ok(Json(state.services.items.lyrics_settings(&auth.actor).await?))
+}
+
+/// Turns online lyrics lookup on or off and sets the providers' addresses (admin only).
+#[utoipa::path(put, path = "/api/v1/system/lyrics", operation_id = "save_lyrics_settings", tag = "system",
+    request_body = mbl_service::UpdateLyricsSettings,
+    responses((status = 200, body = mbl_service::LyricsSettings), (status = 403), (status = 422)))]
+pub(crate) async fn save_lyrics_settings(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Json(update): Json<mbl_service::UpdateLyricsSettings>,
+) -> Result<Json<mbl_service::LyricsSettings>, ApiError> {
+    Ok(Json(state.services.items.update_lyrics_settings(&auth.actor, update).await?))
+}
+
+/// Forgets every lyric fetched online, including tracks remembered as having none (admin only).
+#[utoipa::path(delete, path = "/api/v1/system/lyrics/cache", operation_id = "clear_lyrics_cache", tag = "system",
+    responses((status = 200, body = mbl_service::LyricsSettings), (status = 403)))]
+pub(crate) async fn clear_lyrics_cache(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<mbl_service::LyricsSettings>, ApiError> {
+    Ok(Json(state.services.items.clear_lyrics_cache(&auth.actor).await?))
 }
 
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams)]

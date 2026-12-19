@@ -1,15 +1,31 @@
-//! Song lyrics (M11.1 "synced lyrics"): `.lrc` sidecars and embedded lyric tags.
+//! Song lyrics (M11.1 "synced lyrics"): UltraStar `.txt` and `.lrc` sidecars, embedded lyric tags and optional
+//! online lookup from Karalyr (word-synced enhanced LRC) and LRCLIB with local SQLite caching.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use mbl_core::{Actor, Error, ItemId, MediaKind, Result};
 use mbl_db::Db;
 use mbl_db::repo::items::{self, ItemFilter};
+use mbl_db::repo::lyrics::{self as cache, TrackLookupMeta};
 use mbl_db::repo::media;
+use mbl_db::repo::settings::SettingsRepo;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 const MAX_SIDECAR_BYTES: u64 = 1024 * 1024;
+const MAX_ONLINE_BYTES: usize = 1024 * 1024;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+/// Re-try tracks that had no match on either online provider after seven days.
+const NEGATIVE_CACHE_SECS: i64 = 7 * 24 * 60 * 60;
+
+const KEY_ENABLED: &str = "lyrics_online_enabled";
+const KEY_KARALYR_URL: &str = "lyrics_karalyr_url";
+const KEY_LRCLIB_URL: &str = "lyrics_lrclib_url";
+
+pub const DEFAULT_KARALYR_URL: &str = "https://karalyr.com";
+pub const DEFAULT_LRCLIB_URL: &str = "https://lrclib.net";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +34,20 @@ pub enum LyricsSource {
     Sidecar,
     /// Lyrics tag embedded in the audio file (read during the scan).
     Embedded,
+    /// The syllables of an UltraStar karaoke file next to the audio file.
+    UltraStar,
+    /// Fetched online from Karalyr (supports word-synced enhanced LRC) and cached locally.
+    Karalyr,
+    /// Fetched online from LRCLIB and cached locally.
+    Lrclib,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricWord {
+    /// Start time in milliseconds (with `[offset:±ms]` applied).
+    pub start_ms: u64,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -26,6 +56,9 @@ pub struct LyricLine {
     /// Start time in milliseconds; absent for unsynced lyrics.
     pub start_ms: Option<u64>,
     pub text: String,
+    /// Enhanced LRC word timings (`<mm:ss.xx>`); absent when the line has no word stamps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<LyricWord>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -38,12 +71,152 @@ pub struct LyricsResponse {
     pub lines: Vec<LyricLine>,
 }
 
-/// Lyrics for a track the caller may access; a sidecar `.lrc` wins over embedded tags.
+/// Admin settings for optional online lyrics lookup (Karalyr → LRCLIB).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsSettings {
+    /// Off by default so track metadata is not sent outside the server unless enabled.
+    pub enabled: bool,
+    /// Karalyr-compatible base URL; empty disables Karalyr.
+    pub karalyr_url: String,
+    /// LRCLIB-compatible base URL; empty disables LRCLIB.
+    pub lrclib_url: String,
+    /// Number of tracks with cached lyrics.
+    pub cached_tracks: i64,
+    /// Number of tracks negatively cached as having no online match.
+    pub cache_misses: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateLyricsSettings {
+    pub enabled: bool,
+    /// Leave empty to disable Karalyr.
+    #[serde(default)]
+    pub karalyr_url: String,
+    /// Leave empty to disable LRCLIB.
+    #[serde(default)]
+    pub lrclib_url: String,
+}
+
+#[derive(Debug, Clone)]
+struct OnlineConfig {
+    enabled: bool,
+    karalyr_url: String,
+    lrclib_url: String,
+}
+
+async fn read_config(db: &Db) -> Result<OnlineConfig> {
+    let repo = SettingsRepo::new(db.clone());
+    let enabled = repo.get(KEY_ENABLED).await?.as_deref() == Some("true");
+    let karalyr_url = match repo.get(KEY_KARALYR_URL).await? {
+        Some(v) => v,
+        None => DEFAULT_KARALYR_URL.to_owned(),
+    };
+    let lrclib_url = match repo.get(KEY_LRCLIB_URL).await? {
+        Some(v) => v,
+        None => DEFAULT_LRCLIB_URL.to_owned(),
+    };
+    Ok(OnlineConfig { enabled, karalyr_url, lrclib_url })
+}
+
+/// Validates an optional provider base URL. Empty disables the provider.
+pub(crate) fn validate_provider_url(raw: &str, name: &str) -> Result<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|_| Error::Validation(format!("{name} URL is not valid")))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(Error::Validation(format!("{name} URL must use http:// or https://")));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(Error::Validation(format!("{name} URL must not include credentials")));
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err(Error::Validation(format!("{name} URL must not include a query or fragment")));
+    }
+    Ok(trimmed.to_owned())
+}
+
+pub(crate) async fn get_settings(db: &Db, actor: &Actor) -> Result<LyricsSettings> {
+    actor.require_admin()?;
+    let config = read_config(db).await?;
+    let counts = cache::cache_counts(db).await?;
+    Ok(LyricsSettings {
+        enabled: config.enabled,
+        karalyr_url: config.karalyr_url,
+        lrclib_url: config.lrclib_url,
+        cached_tracks: counts.cached_tracks,
+        cache_misses: counts.cache_misses,
+    })
+}
+
+pub(crate) async fn update_settings(
+    db: &Db,
+    actor: &Actor,
+    update: UpdateLyricsSettings,
+) -> Result<LyricsSettings> {
+    actor.require_admin()?;
+    let karalyr_url = validate_provider_url(&update.karalyr_url, "Karalyr")?;
+    let lrclib_url = validate_provider_url(&update.lrclib_url, "LRCLIB")?;
+    let repo = SettingsRepo::new(db.clone());
+    repo.set_many(&[
+        (KEY_ENABLED, if update.enabled { "true" } else { "false" }),
+        (KEY_KARALYR_URL, &karalyr_url),
+        (KEY_LRCLIB_URL, &lrclib_url),
+    ])
+    .await?;
+    get_settings(db, actor).await
+}
+
+pub(crate) async fn clear_cache(db: &Db, actor: &Actor) -> Result<LyricsSettings> {
+    actor.require_admin()?;
+    cache::clear_cache(db).await?;
+    get_settings(db, actor).await
+}
+
+/// Lyrics for a track the caller may access. Order: sidecar `.lrc`, embedded tag, then
+/// (when enabled by an admin) cached online lookup from Karalyr → LRCLIB.
+/// The track's UltraStar notes (pitch bars for karaoke); not found without a file.
+pub(crate) async fn karaoke_for_item(
+    db: &Db,
+    actor: &Actor,
+    id: ItemId,
+) -> Result<crate::ultrastar::KaraokeSong> {
+    let detail =
+        items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
+    if detail.kind != MediaKind::Track {
+        return Err(Error::NotFound);
+    }
+    for part in media::parts_for_item(db, id).await? {
+        if let Some(song) = crate::ultrastar::find_for(Path::new(&part.path)).await {
+            return Ok(song.song(id));
+        }
+    }
+    Err(Error::NotFound)
+}
+
 pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Result<LyricsResponse> {
     let detail =
         items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
     if detail.kind != MediaKind::Track {
         return Err(Error::NotFound);
+    }
+    // An UltraStar file first: its syllables are timed, and karaoke draws its notes.
+    for part in media::parts_for_item(db, id).await? {
+        if let Some(song) = crate::ultrastar::find_for(Path::new(&part.path)).await {
+            let lines = song.lyric_lines();
+            if !lines.is_empty() {
+                return Ok(LyricsResponse {
+                    item_id: id,
+                    synced: true,
+                    source: LyricsSource::UltraStar,
+                    lines,
+                });
+            }
+        }
     }
     for part in media::parts_for_item(db, id).await? {
         if let Some(text) = read_sidecar(Path::new(&part.path)).await {
@@ -60,10 +233,207 @@ pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Resul
     }
     let embedded = items::embedded_lyrics(db, id).await?;
     let (synced, lines) = embedded.as_deref().map(parse_lrc).unwrap_or_default();
-    if lines.is_empty() {
+    if !lines.is_empty() {
+        return Ok(LyricsResponse { item_id: id, synced, source: LyricsSource::Embedded, lines });
+    }
+
+    let config = read_config(db).await?;
+    if !config.enabled || (config.karalyr_url.is_empty() && config.lrclib_url.is_empty()) {
         return Err(Error::NotFound);
     }
-    Ok(LyricsResponse { item_id: id, synced, source: LyricsSource::Embedded, lines })
+
+    let now = mbl_core::time::now_ms() / 1000;
+    if let Some(row) = cache::get_cached(db, id).await? {
+        match row.provider.as_deref().and_then(source_from_key) {
+            Some(source) => {
+                let (synced, lines) = parse_lrc(&row.lyrics);
+                if !lines.is_empty() {
+                    return Ok(LyricsResponse { item_id: id, synced, source, lines });
+                }
+            }
+            None if now - row.fetched_at < NEGATIVE_CACHE_SECS => {
+                return Err(Error::NotFound);
+            }
+            None => {}
+        }
+    }
+
+    let Some(meta) = cache::track_lookup_meta(db, id).await? else {
+        return Err(Error::NotFound);
+    };
+    if meta.artist.as_deref().is_none_or(|a| a.trim().is_empty()) || meta.title.trim().is_empty() {
+        return Err(Error::NotFound);
+    }
+
+    match fetch_online_lyrics(&config.karalyr_url, &config.lrclib_url, &meta).await {
+        FetchOutcome::Found(hit) => {
+            let (synced, lines) = parse_lrc(&hit.text);
+            if lines.is_empty() {
+                remember(db, id, None, false, "", now).await;
+                return Err(Error::NotFound);
+            }
+            remember(db, id, Some(source_key(hit.source)), synced, &hit.text, now).await;
+            Ok(LyricsResponse { item_id: id, synced, source: hit.source, lines })
+        }
+        FetchOutcome::NotFound => {
+            remember(db, id, None, false, "", now).await;
+            Err(Error::NotFound)
+        }
+        FetchOutcome::TransientError => Err(Error::NotFound),
+    }
+}
+
+/// Stores an online result; a failure is logged and the lyrics are still returned.
+async fn remember(db: &Db, id: ItemId, provider: Option<&str>, synced: bool, text: &str, now: i64) {
+    if let Err(error) = cache::save_cached(db, id, provider, synced, text, now).await {
+        tracing::warn!(item = id.0, %error, "could not cache online lyrics");
+    }
+}
+
+fn source_key(source: LyricsSource) -> &'static str {
+    match source {
+        LyricsSource::Karalyr => "karalyr",
+        LyricsSource::Lrclib => "lrclib",
+        LyricsSource::Sidecar => "sidecar",
+        LyricsSource::Embedded => "embedded",
+        LyricsSource::UltraStar => "ultrastar",
+    }
+}
+
+fn source_from_key(key: &str) -> Option<LyricsSource> {
+    match key {
+        "karalyr" => Some(LyricsSource::Karalyr),
+        "lrclib" => Some(LyricsSource::Lrclib),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OnlineHit {
+    source: LyricsSource,
+    synced: bool,
+    text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum FetchOutcome {
+    Found(OnlineHit),
+    /// Every enabled provider answered cleanly with no lyrics (safe to negative-cache).
+    NotFound,
+    /// At least one provider failed transiently (timeout, 429, 5xx); do not negative-cache.
+    TransientError,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LrcLibPayload {
+    #[serde(default)]
+    synced_lyrics: Option<String>,
+    #[serde(default)]
+    plain_lyrics: Option<String>,
+}
+
+/// Queries Karalyr first (for word-synced enhanced LRC), falling back to LRCLIB.
+/// Prefers synced lyrics from LRCLIB over plain-only lyrics from Karalyr.
+async fn fetch_online_lyrics(
+    karalyr_url: &str,
+    lrclib_url: &str,
+    meta: &TrackLookupMeta,
+) -> FetchOutcome {
+    let Ok(client) = reqwest::Client::builder()
+        .user_agent(format!("MBL/{} (https://github.com/msorenss/mbl)", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .build()
+    else {
+        return FetchOutcome::TransientError;
+    };
+
+    let mut plain_fallback: Option<OnlineHit> = None;
+    let mut saw_transient = false;
+
+    for (source, base) in [(LyricsSource::Karalyr, karalyr_url), (LyricsSource::Lrclib, lrclib_url)]
+    {
+        if base.is_empty() {
+            continue;
+        }
+        match fetch_provider(&client, source, base, meta).await {
+            FetchOutcome::Found(hit) if hit.synced => return FetchOutcome::Found(hit),
+            FetchOutcome::Found(hit) => {
+                if plain_fallback.is_none() {
+                    plain_fallback = Some(hit);
+                }
+            }
+            FetchOutcome::NotFound => {}
+            FetchOutcome::TransientError => saw_transient = true,
+        }
+    }
+
+    if let Some(hit) = plain_fallback {
+        FetchOutcome::Found(hit)
+    } else if saw_transient {
+        FetchOutcome::TransientError
+    } else {
+        FetchOutcome::NotFound
+    }
+}
+
+async fn fetch_provider(
+    client: &reqwest::Client,
+    source: LyricsSource,
+    base_url: &str,
+    meta: &TrackLookupMeta,
+) -> FetchOutcome {
+    let artist = meta.artist.as_deref().unwrap_or_default().trim();
+    let mut url = match reqwest::Url::parse(&format!("{base_url}/api/get")) {
+        Ok(u) => u,
+        Err(_) => return FetchOutcome::TransientError,
+    };
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair("track_name", meta.title.trim());
+        query.append_pair("artist_name", artist);
+        if let Some(album) = meta.album.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            query.append_pair("album_name", album);
+        }
+        if let Some(secs) = meta.duration_secs {
+            query.append_pair("duration", &secs.to_string());
+        }
+    }
+
+    let response = match client.get(url).send().await {
+        Ok(res) => res,
+        Err(error) => {
+            tracing::debug!(provider = source_key(source), %error, "online lyrics request failed");
+            return FetchOutcome::TransientError;
+        }
+    };
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return FetchOutcome::NotFound;
+    }
+    if !status.is_success() {
+        tracing::debug!(provider = source_key(source), %status, "online lyrics unexpected status");
+        return FetchOutcome::TransientError;
+    }
+    if response.content_length().is_some_and(|len| len > MAX_ONLINE_BYTES as u64) {
+        return FetchOutcome::TransientError;
+    }
+    let bytes = match response.bytes().await {
+        Ok(b) if b.len() <= MAX_ONLINE_BYTES => b,
+        _ => return FetchOutcome::TransientError,
+    };
+    let Ok(payload) = serde_json::from_slice::<LrcLibPayload>(&bytes) else {
+        return FetchOutcome::TransientError;
+    };
+    if let Some(synced) = payload.synced_lyrics.filter(|s| !s.trim().is_empty()) {
+        return FetchOutcome::Found(OnlineHit { source, synced: true, text: synced });
+    }
+    if let Some(plain) = payload.plain_lyrics.filter(|s| !s.trim().is_empty()) {
+        return FetchOutcome::Found(OnlineHit { source, synced: false, text: plain });
+    }
+    FetchOutcome::NotFound
 }
 
 fn sidecar_candidates(audio: &Path) -> Vec<PathBuf> {
@@ -83,14 +453,21 @@ async fn read_sidecar(audio: &Path) -> Option<String> {
     None
 }
 
+type RawWord = (i64, String);
+
+struct RawTimedLine {
+    ms: i64,
+    text: String,
+    words: Vec<RawWord>,
+}
+
 /// Parse LRC text. Returns `(synced, lines)`.
 ///
-/// Supports multiple timestamps per line, `[offset:±ms]`, metadata tags and strips
-/// enhanced word timings (`<mm:ss.xx>`). Text without any timestamps is returned as
-/// unsynced lines.
+/// Supports multiple timestamps per line, `[offset:±ms]`, metadata tags and enhanced word
+/// timings (`<mm:ss.xx>`). Text without any timestamps is returned as unsynced lines.
 pub fn parse_lrc(text: &str) -> (bool, Vec<LyricLine>) {
     let mut offset_ms: i64 = 0;
-    let mut timed: Vec<(i64, String)> = Vec::new();
+    let mut timed: Vec<RawTimedLine> = Vec::new();
     let mut plain: Vec<String> = Vec::new();
 
     for raw in text.lines() {
@@ -112,10 +489,17 @@ pub fn parse_lrc(text: &str) -> (bool, Vec<LyricLine>) {
             }
             rest = stripped[end + 1..].trim_start();
         }
-        let line = strip_word_timings(rest).trim().to_owned();
+        let (line, raw_words) = parse_word_timings(rest, stamps.first().copied());
         if !stamps.is_empty() {
+            let base = stamps[0];
             for stamp in stamps {
-                timed.push((stamp, line.clone()));
+                let delta = stamp - base;
+                let words = if raw_words.is_empty() {
+                    Vec::new()
+                } else {
+                    raw_words.iter().map(|(ms, word)| (*ms + delta, word.clone())).collect()
+                };
+                timed.push(RawTimedLine { ms: stamp, text: line.clone(), words });
             }
         } else if !is_tag && !line.is_empty() {
             plain.push(line);
@@ -123,15 +507,29 @@ pub fn parse_lrc(text: &str) -> (bool, Vec<LyricLine>) {
     }
 
     if timed.is_empty() {
-        return (false, plain.into_iter().map(|text| LyricLine { start_ms: None, text }).collect());
+        return (
+            false,
+            plain
+                .into_iter()
+                .map(|text| LyricLine { start_ms: None, text, words: Vec::new() })
+                .collect(),
+        );
     }
-    timed.sort_by_key(|(ms, _)| *ms);
+    timed.sort_by_key(|line| line.ms);
     // LRC defines a positive offset as "lyrics appear earlier".
     let lines = timed
         .into_iter()
-        .map(|(ms, text)| LyricLine {
-            start_ms: Some(u64::try_from((ms - offset_ms).max(0)).unwrap_or(0)),
-            text,
+        .map(|line| LyricLine {
+            start_ms: Some(u64::try_from((line.ms - offset_ms).max(0)).unwrap_or(0)),
+            text: line.text,
+            words: line
+                .words
+                .into_iter()
+                .map(|(word_ms, word)| LyricWord {
+                    start_ms: u64::try_from((word_ms - offset_ms).max(0)).unwrap_or(0),
+                    text: word,
+                })
+                .collect(),
         })
         .collect();
     (true, lines)
@@ -157,28 +555,91 @@ fn parse_timestamp(inner: &str) -> Option<i64> {
     Some(minutes * 60_000 + seconds * 1000 + frac_ms)
 }
 
-fn strip_word_timings(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+/// Splits enhanced LRC word timings (`<mm:ss.xx>`) out of a line while keeping exact text.
+/// Returns `(plain_text, words)` where `words` is empty when no valid word stamps exist.
+fn parse_word_timings(text: &str, line_start_ms: Option<i64>) -> (String, Vec<RawWord>) {
+    let mut chunks: Vec<(Option<i64>, String)> = Vec::new();
+    let mut current_ms: Option<i64> = None;
+    let mut current = String::new();
+    let mut saw_stamp = false;
     let mut rest = text;
+
     while let Some(start) = rest.find('<') {
-        out.push_str(&rest[..start]);
+        current.push_str(&rest[..start]);
         match rest[start..].find('>') {
-            Some(end) if parse_timestamp(&rest[start + 1..start + end]).is_some() => {
-                rest = &rest[start + end + 1..];
+            Some(end) => {
+                if let Some(ms) = parse_timestamp(&rest[start + 1..start + end]) {
+                    saw_stamp = true;
+                    if !current.is_empty() {
+                        chunks.push((current_ms, std::mem::take(&mut current)));
+                    }
+                    current_ms = Some(ms);
+                    rest = &rest[start + end + 1..];
+                } else {
+                    current.push('<');
+                    rest = &rest[start + 1..];
+                }
             }
-            _ => {
-                out.push('<');
+            None => {
+                current.push('<');
                 rest = &rest[start + 1..];
             }
         }
     }
-    out.push_str(rest);
-    out
+    current.push_str(rest);
+    if !current.is_empty() {
+        chunks.push((current_ms, current));
+    }
+
+    if !saw_stamp {
+        let plain = chunks.into_iter().map(|(_, s)| s).collect::<String>().trim().to_owned();
+        return (plain, Vec::new());
+    }
+
+    let plain: String =
+        chunks.iter().map(|(_, s)| s.as_str()).collect::<String>().trim().to_owned();
+    let mut words: Vec<RawWord> = Vec::new();
+    if let Some(fallback_ms) = line_start_ms {
+        for (ms_opt, chunk) in chunks {
+            let ms = ms_opt.unwrap_or(fallback_ms);
+            if chunk.trim().is_empty() {
+                if let Some((_, prev)) = words.last_mut() {
+                    prev.push_str(&chunk);
+                }
+            } else {
+                words.push((ms, chunk));
+            }
+        }
+        if let Some((_, first)) = words.first_mut() {
+            let trimmed = first.trim_start().to_owned();
+            *first = trimmed;
+        }
+        if let Some((_, last)) = words.last_mut() {
+            let trimmed = last.trim_end().to_owned();
+            *last = trimmed;
+        }
+    }
+    (plain, words)
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use axum::Json;
+    use axum::Router;
+    use axum::http::StatusCode;
+    use axum::routing::get;
+    use serde_json::json;
+
+    async fn spawn_mock(router: Router) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+        format!("http://{addr}")
+    }
 
     #[test]
     fn parses_synced_lrc_with_tags_offset_and_repeats() {
@@ -190,6 +651,39 @@ mod tests {
             got,
             vec![(4800, "First line"), (12_000, "Chorus"), (19_500, "Bridge"), (61_500, "Chorus")]
         );
+        assert_eq!(
+            lines[0].words,
+            vec![
+                LyricWord { start_ms: 4800, text: "First ".into() },
+                LyricWord { start_ms: 5500, text: "line".into() },
+            ]
+        );
+        assert!(lines[1].words.is_empty());
+    }
+
+    #[test]
+    fn enhanced_lrc_handles_prefix_trailing_stamp_whitespace_and_repeats() {
+        let text =
+            "[offset:+200]\n[00:10.00][01:10.00]Oh <00:10.50>la <00:11.00> <00:11.50>la<00:12.00>";
+        let (synced, lines) = parse_lrc(text);
+        assert!(synced);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "Oh la  la");
+        assert_eq!(
+            lines[0].words,
+            vec![
+                LyricWord { start_ms: 9800, text: "Oh ".into() },
+                LyricWord { start_ms: 10_300, text: "la  ".into() },
+                LyricWord { start_ms: 11_300, text: "la".into() },
+            ]
+        );
+        // Repeated timestamp shifts word timings by the same delta (+60 s).
+        assert_eq!(lines[1].start_ms, Some(69_800));
+        assert_eq!(lines[1].words[0].start_ms, 69_800);
+        assert_eq!(lines[1].words[1].start_ms, 70_300);
+        assert_eq!(lines[1].words[2].start_ms, 71_300);
+        let joined: String = lines[0].words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(joined, lines[0].text);
     }
 
     #[test]
@@ -198,15 +692,116 @@ mod tests {
         assert!(!synced);
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[1].text, "World <3");
-        assert!(lines.iter().all(|l| l.start_ms.is_none()));
+        assert!(lines.iter().all(|l| l.start_ms.is_none() && l.words.is_empty()));
     }
 
     #[test]
     fn invalid_timestamps_are_text_and_offset_never_goes_negative() {
         let (synced, lines) = parse_lrc("[offset:5000]\n[00:01.00]Early\n[ab:cd]x");
         assert!(synced);
-        assert_eq!(lines, vec![LyricLine { start_ms: Some(0), text: "Early".into() }]);
+        assert_eq!(
+            lines,
+            vec![LyricLine { start_ms: Some(0), text: "Early".into(), words: Vec::new() }]
+        );
         assert_eq!(parse_timestamp("1:75.00"), None);
         assert_eq!(parse_timestamp("03:04.123"), Some(184_123));
+    }
+
+    #[test]
+    fn empty_words_are_omitted_from_json() {
+        let line = LyricLine { start_ms: Some(1500), text: "Hello".into(), words: Vec::new() };
+        let value = serde_json::to_value(line).unwrap();
+        assert_eq!(value, serde_json::json!({ "startMs": 1500, "text": "Hello" }));
+    }
+
+    #[test]
+    fn validates_provider_urls() {
+        assert_eq!(validate_provider_url("  ", "Karalyr").unwrap(), "");
+        assert_eq!(
+            validate_provider_url("https://lrclib.net/", "LRCLIB").unwrap(),
+            "https://lrclib.net"
+        );
+        assert_eq!(
+            validate_provider_url("http://127.0.0.1:8080/", "LRCLIB").unwrap(),
+            "http://127.0.0.1:8080"
+        );
+        assert!(validate_provider_url("ftp://example.com", "LRCLIB").is_err());
+        assert!(validate_provider_url("https://user:pass@example.com", "LRCLIB").is_err());
+        assert!(validate_provider_url("https://example.com?x=1", "LRCLIB").is_err());
+    }
+
+    #[tokio::test]
+    async fn karalyr_synced_wins_and_lrclib_synced_beats_karalyr_plain() {
+        let meta = TrackLookupMeta {
+            title: "Song".into(),
+            artist: Some("Band".into()),
+            album: Some("Album".into()),
+            duration_secs: Some(180),
+        };
+        let karalyr_synced = spawn_mock(Router::new().route(
+            "/api/get",
+            get(|| async {
+                Json(json!({ "syncedLyrics": "[00:01.00]<00:01.00>Hi <00:02.00>all" }))
+            }),
+        ))
+        .await;
+        let lrclib_404 =
+            spawn_mock(Router::new().route("/api/get", get(|| async { StatusCode::NOT_FOUND })))
+                .await;
+        let hit = fetch_online_lyrics(&karalyr_synced, &lrclib_404, &meta).await;
+        assert_eq!(
+            hit,
+            FetchOutcome::Found(OnlineHit {
+                source: LyricsSource::Karalyr,
+                synced: true,
+                text: "[00:01.00]<00:01.00>Hi <00:02.00>all".into(),
+            })
+        );
+
+        let karalyr_plain = spawn_mock(
+            Router::new()
+                .route("/api/get", get(|| async { Json(json!({ "plainLyrics": "Plain only" })) })),
+        )
+        .await;
+        let lrclib_synced = spawn_mock(Router::new().route(
+            "/api/get",
+            get(|| async { Json(json!({ "syncedLyrics": "[00:01.00]Synced fallback" })) }),
+        ))
+        .await;
+        let hit = fetch_online_lyrics(&karalyr_plain, &lrclib_synced, &meta).await;
+        assert_eq!(
+            hit,
+            FetchOutcome::Found(OnlineHit {
+                source: LyricsSource::Lrclib,
+                synced: true,
+                text: "[00:01.00]Synced fallback".into(),
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn distinguishes_clean_miss_from_transient_error() {
+        let meta = TrackLookupMeta {
+            title: "Missing".into(),
+            artist: Some("Band".into()),
+            album: None,
+            duration_secs: None,
+        };
+        let not_found =
+            spawn_mock(Router::new().route("/api/get", get(|| async { StatusCode::NOT_FOUND })))
+                .await;
+        let rate_limited = spawn_mock(
+            Router::new().route("/api/get", get(|| async { StatusCode::TOO_MANY_REQUESTS })),
+        )
+        .await;
+
+        assert_eq!(
+            fetch_online_lyrics(&not_found, &not_found, &meta).await,
+            FetchOutcome::NotFound
+        );
+        assert_eq!(
+            fetch_online_lyrics(&rate_limited, &not_found, &meta).await,
+            FetchOutcome::TransientError
+        );
     }
 }

@@ -1193,6 +1193,38 @@ dialog[open],
   overflow-wrap: anywhere;
 }
 
+/* Wide screens too: the control bar is one row of buttons; audio, quality, sync and
+   subtitle look open from "Settings" as a menu above it (phones get a sheet, below). */
+.mbl-player-settings-toggle {
+  display: inline-block;
+}
+
+.mbl-player-settings {
+  display: none;
+}
+
+.mbl-player-settings.open {
+  display: grid;
+  gap: 10px;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 10003;
+  width: min(340px, 90vw);
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: 14px;
+  background: rgba(20, 20, 20, 0.97);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.mbl-player-settings.open .mbl-player-settings-close {
+  display: block;
+  justify-self: end;
+}
+
 @media (max-width: 760px), (max-height: 480px) {
   .mbl-player-header {
     gap: 8px;
@@ -2698,4 +2730,514 @@ input[type="checkbox"].mbl-switch:disabled {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   margin: var(--space-2) 0;
+}
+
+/* Music pages (MusicDetail). */
+.mbl-link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.mbl-link-button:hover,
+.mbl-link-button:focus-visible {
+  color: var(--text-primary);
+}
+.mbl-tracklist {
+  list-style: none;
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.mbl-track {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-md);
+}
+.mbl-track:hover,
+.mbl-track:focus-within {
+  background: var(--bg-surface);
+}
+.mbl-track-play {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 2.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mbl-track-no,
+.mbl-track-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.mbl-track-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mbl-track-more {
+  width: 44px;
+  height: 44px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 22px;
+  cursor: pointer;
+}
+.mbl-track-more:hover,
+.mbl-track-more:focus-visible {
+  background: var(--bg-elevated, var(--bg-surface));
+  color: var(--text-primary);
+}
+.mbl-album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-5, 20px);
+  margin-top: var(--space-4);
+}
+.mbl-album-card {
+  position: relative;
+}
+.mbl-album-link {
+  display: grid;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.mbl-album-cover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.mbl-album-round {
+  border-radius: 50%;
+}
+.mbl-album-cover-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.mbl-album-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mbl-album-year {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.mbl-album-play-spot {
+  position: absolute;
+  inset: 0 0 auto 0;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+}
+.mbl-album-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-on, #0c0e14);
+  font-size: 16px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+/* The cover, blurred, behind the music page and the audio player. */
+.mbl-cover-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.mbl-cover-backdrop img {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  filter: blur(48px) saturate(1.3);
+  opacity: 0.55;
+  transform: scale(1.05);
+}
+.mbl-cover-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.75) 100%);
+}
+.mbl-music-page .mbl-cover-backdrop::after {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, var(--bg-base, #0c0e14) 88%);
+}
+.mbl-music-page .mbl-cover-backdrop {
+  height: 520px;
+  inset: 0 0 auto 0;
+}
+.mbl-now-cover {
+  width: min(280px, 30vh, 60vw);
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mbl-now-cover {
+    transition: transform 0.3s ease;
+  }
+}
+
+/* X-Ray for music and books: artist, album, book. */
+.mbl-xray-about {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.mbl-xray-about p {
+  margin: 0;
+  line-height: 1.5;
+}
+.mbl-xray-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.mbl-xray-head > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.mbl-xray-thumb {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.mbl-xray-round {
+  border-radius: 50%;
+}
+
+/* The audio view: cover and title, with the lyrics beside them on wide screens and under a
+   smaller cover on phones. */
+.mbl-audio-view {
+  flex-direction: column;
+}
+.mbl-audio-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 92vw;
+}
+.mbl-audio-view.with-lyrics {
+  --lyrics-height: 30vh;
+}
+.mbl-audio-view.with-lyrics .mbl-now-cover {
+  width: min(160px, 22vh, 40vw);
+}
+@media (min-width: 900px) and (min-height: 520px) {
+  .mbl-audio-view.with-lyrics {
+    flex-direction: row;
+    gap: clamp(32px, 6vw, 96px);
+    --lyrics-height: 62vh;
+  }
+  .mbl-audio-view.with-lyrics .mbl-now-cover {
+    width: min(280px, 30vh, 30vw);
+  }
+  .mbl-audio-view.with-lyrics .mbl-audio-info {
+    max-width: 40vw;
+  }
+}
+
+/* UltraStar pitch bars above the line being sung. */
+.mbl-karaoke-notes {
+  display: grid;
+  gap: 10px;
+  width: min(900px, 90vw);
+}
+.mbl-karaoke-lane {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+.mbl-karaoke-lane svg {
+  width: 100%;
+  height: clamp(70px, 14vh, 130px);
+  overflow: visible;
+}
+
+/* Karaoke with a score: the bars, the singer's controls and the result. */
+.mbl-karaoke-singer {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  pointer-events: auto;
+}
+.mbl-karaoke-singer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.mbl-karaoke-singer-bar label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.mbl-karaoke-score {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent, #f5a524);
+  min-width: 5ch;
+  text-align: right;
+}
+.mbl-karaoke-problem {
+  margin: 0;
+  color: var(--warning, #f5a524);
+  font-size: 14px;
+}
+.mbl-karaoke-result {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 16px 28px;
+  border-radius: var(--radius-lg, 16px);
+  background: rgba(0, 0, 0, 0.6);
+}
+.mbl-karaoke-result strong {
+  font-size: clamp(40px, 7vw, 72px);
+  color: var(--accent, #f5a524);
+}
+
+/* Karaoke rooms: the host's panel with code, QR and leaderboard, and the joining page. */
+.mbl-karaoke-host {
+  position: absolute;
+  top: 80px;
+  right: 16px;
+  z-index: 5;
+  display: grid;
+  gap: 10px;
+  width: min(300px, 80vw);
+  padding: 14px;
+  border-radius: var(--radius-lg, 16px);
+  background: rgba(10, 10, 14, 0.82);
+  pointer-events: auto;
+  text-shadow: none;
+}
+.mbl-karaoke-host header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mbl-karaoke-join {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.mbl-karaoke-join img {
+  width: 112px;
+  height: 112px;
+  border-radius: 8px;
+  background: #fff;
+  padding: 4px;
+}
+.mbl-karaoke-join > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mbl-karaoke-code {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--accent, #f5a524);
+}
+.mbl-karaoke-board {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mbl-karaoke-board li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.mbl-karaoke-board li[data-me] {
+  outline: 1px solid var(--accent, #f5a524);
+}
+.mbl-karaoke-board strong {
+  font-variant-numeric: tabular-nums;
+}
+.mbl-karaoke-page {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  padding: 16px;
+  min-height: 100%;
+  background: radial-gradient(circle at top, rgba(255, 255, 255, 0.06), transparent 60%);
+}
+.mbl-karaoke-page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: min(900px, 100%);
+}
+.mbl-karaoke-page-head > div {
+  display: grid;
+}
+.mbl-karaoke-enter {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  margin-top: 10vh;
+  text-align: center;
+}
+.mbl-karaoke-enter input {
+  font-size: 32px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  width: 8ch;
+}
+.mbl-karaoke-voices {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.mbl-karaoke-voices input {
+  flex: 1;
+}
+.mbl-karaoke-voice-note {
+  max-width: 34ch;
+  text-align: center;
+  opacity: 0.75;
+}
+
+/* Karaoke room extras: singer colours, the queue, guests and the winner screen. */
+.mbl-karaoke-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.mbl-karaoke-board li > span:first-child {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.mbl-karaoke-queue {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.mbl-karaoke-queue ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mbl-karaoke-queue li {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.mbl-karaoke-scores {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.mbl-karaoke-scores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mbl-karaoke-winner {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(6, 6, 10, 0.88);
+  text-align: center;
+  pointer-events: auto;
+}
+.mbl-karaoke-winner h2 {
+  margin: 0;
+  font-size: clamp(32px, 7vw, 64px);
+}
+.mbl-karaoke-winner ol {
+  display: grid;
+  gap: 6px;
+  min-width: min(360px, 80vw);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mbl-karaoke-winner li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 18px;
+}
+.mbl-karaoke-winner li strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.mbl-karaoke-winner li[data-me] {
+  outline: 1px solid var(--accent, #f5a524);
+}
+.mbl-karaoke-record {
+  margin: 0;
+  font-weight: 700;
+  color: var(--accent, #f5a524);
 }

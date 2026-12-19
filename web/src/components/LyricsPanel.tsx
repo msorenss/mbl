@@ -1,8 +1,35 @@
 import { createEffect, createMemo, createResource, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import type { KaraokeSong } from "./player/KaraokeNotes";
+import KaraokeSinger from "./player/KaraokeSinger";
+import { Button } from "./ui";
 
 type Lyrics = components["schemas"]["LyricsResponse"];
+type Line = Lyrics["lines"][number];
+export type LyricWord = components["schemas"]["LyricWord"];
+export type LyricsViewMode = "inline" | "karaoke" | "off";
+
+const VIEW_KEY = "mbl.lyricsView";
+const DEFAULT_WORD_MS = 2500;
+
+/** The viewer's last lyrics layout on this device ("inline" until one is chosen). */
+export function lyricsViewMode(): LyricsViewMode {
+  try {
+    const stored = localStorage.getItem(VIEW_KEY);
+    return stored === "karaoke" || stored === "off" ? stored : "inline";
+  } catch {
+    return "inline";
+  }
+}
+
+export function setLyricsViewMode(mode: LyricsViewMode) {
+  try {
+    localStorage.setItem(VIEW_KEY, mode);
+  } catch {
+    // Private mode: the choice lasts for this player only.
+  }
+}
 
 /** Index of the line being sung at `ms`, or -1 before the first timed line. */
 export function activeLine(lines: Lyrics["lines"], ms: number): number {
@@ -16,64 +43,428 @@ export function activeLine(lines: Lyrics["lines"], ms: number): number {
   return active;
 }
 
-/** Lyrics of a music track; synced lyrics follow playback. Renders nothing without lyrics. */
-export default function LyricsPanel(props: { itemId: number; timeMs: number }) {
+/** Enhanced LRC words for a line, if the server returned word timestamps. */
+export function lineWords(line: Line): LyricWord[] {
+  return Array.isArray(line.words) ? line.words : [];
+}
+
+/** Index of the word being sung at `ms`, or -1 before the first word stamp. */
+export function activeWord(words: readonly LyricWord[], ms: number): number {
+  let active = -1;
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].startMs <= ms) active = i;
+    else break;
+  }
+  return active;
+}
+
+/** Progress (0–1) through `words[index]` at `ms`, using the next word or line start as its end. */
+export function wordProgress(
+  words: readonly LyricWord[],
+  index: number,
+  ms: number,
+  nextLineStartMs?: number | null,
+): number {
+  const word = words[index];
+  if (!word) return 0;
+  if (ms < word.startMs) return 0;
+  const nextStart =
+    words[index + 1]?.startMs ??
+    (nextLineStartMs !== undefined && nextLineStartMs !== null && nextLineStartMs > word.startMs
+      ? nextLineStartMs
+      : word.startMs + DEFAULT_WORD_MS);
+  const span = nextStart - word.startMs;
+  if (span <= 0) return 1;
+  return Math.max(0, Math.min(1, (ms - word.startMs) / span));
+}
+
+/** About how long a line without word times is sung: by its length, never past the next line. */
+export function sungLengthMs(text: string, startMs: number, nextStartMs?: number | null): number {
+  const guess = Math.max(1500, text.trim().length * 180);
+  const gap =
+    nextStartMs !== undefined && nextStartMs !== null && nextStartMs > startMs
+      ? nextStartMs - startMs
+      : guess;
+  return Math.min(gap, guess);
+}
+
+/** Progress (0–1) through a line without word times, over its estimated sung length. */
+export function lineProgress(
+  text: string,
+  startMs: number,
+  ms: number,
+  nextStartMs?: number | null,
+): number {
+  if (ms <= startMs) return 0;
+  return Math.min(1, (ms - startMs) / sungLengthMs(text, startMs, nextStartMs));
+}
+
+/** When the line at `index` is likely sung to the end. */
+function lineEndMs(line: Line, nextStartMs?: number | null): number | null {
+  const start = line.startMs;
+  if (start === undefined || start === null) return null;
+  const words = lineWords(line);
+  if (words.length > 0) return words[words.length - 1].startMs + 800;
+  return start + sungLengthMs(line.text, start, nextStartMs);
+}
+
+const COUNTDOWN_MS = 3000;
+const PAUSE_MS = 4000;
+
+/**
+ * Dots left (3, 2, 1) before the next line when it follows the intro or a pause of 4 s or
+ * more, so the singer knows when to come in; 0 otherwise.
+ */
+export function countdown(lines: Lyrics["lines"], current: number, ms: number): number {
+  const next = lines[current + 1];
+  const nextStart = next?.startMs;
+  if (nextStart === undefined || nextStart === null) return 0;
+  const left = nextStart - ms;
+  if (left <= 0 || left > COUNTDOWN_MS) return 0;
+  const end = current < 0 ? 0 : lineEndMs(lines[current], nextStart);
+  if (end === null || nextStart - end < PAUSE_MS) return 0;
+  return Math.ceil(left / 1000);
+}
+
+function fill(pct: number) {
+  return {
+    background: `linear-gradient(90deg, var(--accent, #f5a524) ${pct}%, rgba(255, 255, 255, 0.58) ${pct}%)`,
+    "-webkit-background-clip": "text",
+    "background-clip": "text",
+    color: "transparent",
+    "white-space": "pre-wrap",
+  } as const;
+}
+
+function WordText(props: {
+  line: Line;
+  active: boolean;
+  timeMs: number;
+  nextLineStartMs?: number | null;
+}) {
+  const words = () => lineWords(props.line);
+  const hasWords = () => props.active && words().length > 0;
+  const currentWord = () => activeWord(words(), props.timeMs);
+
+  // Without word times the whole line fills over its estimated sung length.
+  const linePct = () => {
+    const start = props.line.startMs;
+    if (start === undefined || start === null) return 0;
+    return Math.round(
+      lineProgress(props.line.text, start, props.timeMs, props.nextLineStartMs) * 100,
+    );
+  };
+  return (
+    <Show
+      when={hasWords()}
+      fallback={
+        <Show when={props.active && props.line.startMs != null} fallback={props.line.text}>
+          <span data-line-fill={linePct()} style={fill(linePct())}>
+            {props.line.text}
+          </span>
+        </Show>
+      }
+    >
+      <For each={words()}>
+        {(word, i) => {
+          const pct = () => {
+            const cur = currentWord();
+            if (i() < cur) return 100;
+            if (i() > cur) return 0;
+            return Math.round(
+              wordProgress(words(), i(), props.timeMs, props.nextLineStartMs) * 100,
+            );
+          };
+          return (
+            <span data-word-active={i() === currentWord() ? "true" : undefined} style={fill(pct())}>
+              {word.text}
+            </span>
+          );
+        }}
+      </For>
+    </Show>
+  );
+}
+
+/** Lyrics of a music track; synced lyrics follow playback, support word timings and click-to-seek. */
+export default function LyricsPanel(props: {
+  itemId: number;
+  timeMs: number;
+  mode?: LyricsViewMode;
+  onSeek?: (seconds: number) => void;
+  onAvailability?: (available: boolean) => void;
+  onExitKaraoke?: () => void;
+  /** Exact song position in ms (the media element's clock), for karaoke scoring. */
+  clock?: () => number;
+  playing?: boolean;
+  /** For a karaoke room member: the music plays elsewhere; scores go to the room. */
+  remoteSound?: boolean;
+  onSinging?: (singing: boolean, voice: number) => void;
+  onScore?: (score: number) => void;
+  /** For a karaoke guest without an account: read the room's song with this token. */
+  guestToken?: string;
+}) {
+  const mode = () => props.mode ?? "inline";
   const [lyrics] = createResource(
     () => props.itemId,
     async (id) => {
-      const result = await client.GET("/api/v1/items/{id}/lyrics", {
-        params: { path: { id } },
-      });
+      const guest = props.guestToken;
+      const result = guest
+        ? await client.GET("/api/v1/karaoke/guest/lyrics", {
+            params: { header: { "x-mbl-karaoke-guest": guest } },
+          })
+        : await client.GET("/api/v1/items/{id}/lyrics", { params: { path: { id } } });
       const data = result.data;
       return data && Array.isArray(data.lines) && data.lines.length > 0 ? data : null;
+    },
+  );
+  createEffect(() => {
+    const data = lyrics();
+    props.onAvailability?.(Boolean(data && data.lines.length > 0));
+  });
+  // UltraStar notes (pitch bars), only fetched for karaoke and only when the lyrics came from
+  // an UltraStar file, so other tracks cost no extra request.
+  const [song] = createResource(
+    () => (mode() === "karaoke" && lyrics()?.source === "ultraStar" ? props.itemId : null),
+    async (id): Promise<KaraokeSong | null> => {
+      const guest = props.guestToken;
+      const result = guest
+        ? await client.GET("/api/v1/karaoke/guest/song", {
+            params: { header: { "x-mbl-karaoke-guest": guest } },
+          })
+        : await client.GET("/api/v1/items/{id}/karaoke", { params: { path: { id } } });
+      return result.data ?? null;
     },
   );
   const current = createMemo(() => {
     const data = lyrics();
     return data?.synced ? activeLine(data.lines, props.timeMs) : -1;
   });
+  const dots = createMemo(() => {
+    const data = lyrics();
+    return data?.synced ? countdown(data.lines, current(), props.timeMs) : 0;
+  });
+  const calm =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let list: HTMLOListElement | undefined;
   createEffect(() => {
     const index = current();
-    if (index < 0 || !list) return;
+    if (mode() !== "inline" || index < 0 || !list) return;
     const line = list.children[index] as HTMLElement | undefined;
-    line?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    line?.scrollIntoView?.({ block: "center", behavior: calm ? "auto" : "smooth" });
   });
 
+  const seekLine = (line: Line) => {
+    const start = line.startMs;
+    if (start === undefined || start === null || !props.onSeek) return;
+    props.onSeek(start / 1000);
+  };
+
+  const renderLineContent = (line: Line, index: number, big: boolean) => {
+    const isActive = () => index === current();
+    const nextLineStart = () => lyrics()?.lines[index + 1]?.startMs;
+    const canSeek = () =>
+      Boolean(props.onSeek && line.startMs !== undefined && line.startMs !== null);
+    const content = (
+      <WordText
+        line={line}
+        active={isActive()}
+        timeMs={props.timeMs}
+        nextLineStartMs={nextLineStart()}
+      />
+    );
+    if (!canSeek()) return content;
+    return (
+      <button
+        type="button"
+        onClick={() => seekLine(line)}
+        style={{
+          all: "unset",
+          cursor: "pointer",
+          color: "inherit",
+          font: "inherit",
+          display: "inline-block",
+          "max-width": "100%",
+          padding: big ? "4px 12px" : "2px 8px",
+          "border-radius": "6px",
+        }}
+      >
+        {content}
+      </button>
+    );
+  };
+
   return (
-    <Show when={lyrics()}>
+    <Show when={mode() !== "off" && lyrics()}>
       {(data) => (
-        <section
-          aria-label="Lyrics"
-          style={{
-            "pointer-events": "auto",
-            "max-height": "45vh",
-            width: "min(560px, 90vw)",
-            "overflow-y": "auto",
-            "text-align": "center",
-            "line-height": "1.7",
-            "font-size": "18px",
-            padding: "8px 12px",
-          }}
+        <Show
+          when={mode() === "karaoke" && data().synced}
+          fallback={
+            <section
+              aria-label="Lyrics"
+              data-lyrics-mode={mode()}
+              style={{
+                "pointer-events": "auto",
+                "max-height": mode() === "karaoke" ? "65vh" : "var(--lyrics-height, 45vh)",
+                width: mode() === "karaoke" ? "min(860px, 92vw)" : "min(560px, 90vw)",
+                "overflow-y": "auto",
+                "text-align": "center",
+                "line-height": mode() === "karaoke" ? "1.6" : "1.7",
+                "font-size": mode() === "karaoke" ? "clamp(22px, 3vw, 34px)" : "18px",
+                padding: "8px 12px",
+              }}
+            >
+              <Show when={mode() === "karaoke" && props.onExitKaraoke}>
+                <div style={{ "margin-bottom": "16px" }}>
+                  <Button variant="ghost" size="sm" onClick={() => props.onExitKaraoke?.()}>
+                    Exit karaoke
+                  </Button>
+                </div>
+              </Show>
+              <ol ref={list} style={{ "list-style": "none", margin: 0, padding: 0 }}>
+                <For each={data().lines}>
+                  {(line, index) => (
+                    <li
+                      aria-current={index() === current() ? "true" : undefined}
+                      style={{
+                        opacity: !data().synced || index() === current() ? 1 : 0.55,
+                        "font-weight": index() === current() ? 700 : 400,
+                        transition: calm ? undefined : "opacity 0.2s",
+                        "min-height": "1.7em",
+                      }}
+                    >
+                      {renderLineContent(line, index(), mode() === "karaoke")}
+                    </li>
+                  )}
+                </For>
+              </ol>
+            </section>
+          }
         >
-          <ol ref={list} style={{ "list-style": "none", margin: 0, padding: 0 }}>
-            <For each={data().lines}>
-              {(line, index) => (
-                <li
-                  aria-current={index() === current() ? "true" : undefined}
+          <section
+            aria-label="Lyrics"
+            data-lyrics-mode="karaoke"
+            style={{
+              "pointer-events": "auto",
+              width: "min(960px, 92vw)",
+              display: "flex",
+              "flex-direction": "column",
+              "align-items": "center",
+              "justify-content": "center",
+              gap: "20px",
+              "text-align": "center",
+              padding: "24px 16px 64px",
+              "text-shadow": "0 2px 18px rgba(0, 0, 0, 0.85)",
+            }}
+          >
+            {/* Outside the per-line parts, so singing and the score survive line changes. */}
+            <Show when={song()}>
+              {(notes) => (
+                <KaraokeSinger
+                  song={notes()}
+                  timeMs={props.timeMs}
+                  clock={props.clock}
+                  playing={props.playing}
+                  remoteSound={props.remoteSound}
+                  onSinging={props.onSinging}
+                  onScore={props.onScore}
+                />
+              )}
+            </Show>
+            <Show when={current() > 0}>
+              <div
+                style={{
+                  "font-size": "clamp(18px, 2.4vw, 28px)",
+                  opacity: 0.42,
+                  "line-height": 1.35,
+                  "max-width": "100%",
+                }}
+              >
+                {renderLineContent(data().lines[current() - 1], current() - 1, true)}
+              </div>
+            </Show>
+
+            <Show
+              when={current() >= 0}
+              fallback={
+                <div
+                  class="mbl-karaoke-intro"
+                  aria-hidden="true"
+                  data-countdown={dots()}
                   style={{
-                    opacity: !data().synced || index() === current() ? 1 : 0.55,
-                    "font-weight": index() === current() ? 700 : 400,
-                    transition: "opacity 0.2s",
-                    "min-height": "1.7em",
+                    "font-size": "clamp(32px, 5vw, 56px)",
+                    "letter-spacing": "0.35em",
+                    opacity: 0.8,
+                    color: "var(--accent, #f5a524)",
                   }}
                 >
-                  {line.text}
-                </li>
-              )}
-            </For>
-          </ol>
-        </section>
+                  {dots() > 0 ? "● ".repeat(dots()).trim() : "• • •"}
+                </div>
+              }
+            >
+              <div
+                aria-current="true"
+                style={{
+                  "font-size": "clamp(28px, 5vw, 56px)",
+                  "font-weight": 800,
+                  "line-height": 1.25,
+                  "max-width": "100%",
+                  color: "#fff",
+                }}
+              >
+                {renderLineContent(data().lines[current()], current(), true)}
+              </div>
+            </Show>
+
+            <Show when={current() >= 0 && dots() > 0}>
+              <div
+                class="mbl-karaoke-countdown"
+                aria-hidden="true"
+                data-countdown={dots()}
+                style={{
+                  "font-size": "clamp(22px, 3vw, 36px)",
+                  "letter-spacing": "0.3em",
+                  color: "var(--accent, #f5a524)",
+                }}
+              >
+                {"● ".repeat(dots()).trim()}
+              </div>
+            </Show>
+            <Show when={current() + 1 < data().lines.length}>
+              <div
+                style={{
+                  "font-size": "clamp(20px, 2.8vw, 32px)",
+                  opacity: 0.62,
+                  "font-weight": 500,
+                  "line-height": 1.35,
+                  "max-width": "100%",
+                }}
+              >
+                {renderLineContent(data().lines[current() + 1], current() + 1, true)}
+              </div>
+            </Show>
+
+            <Show when={current() + 2 < data().lines.length}>
+              <div
+                style={{
+                  "font-size": "clamp(16px, 2vw, 24px)",
+                  opacity: 0.34,
+                  "line-height": 1.35,
+                  "max-width": "100%",
+                }}
+              >
+                {renderLineContent(data().lines[current() + 2], current() + 2, true)}
+              </div>
+            </Show>
+
+            <Show when={props.onExitKaraoke}>
+              <Button variant="ghost" size="sm" onClick={() => props.onExitKaraoke?.()}>
+                Exit karaoke
+              </Button>
+            </Show>
+          </section>
+        </Show>
       )}
     </Show>
   );

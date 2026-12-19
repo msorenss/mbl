@@ -2,7 +2,7 @@
  * One Web Audio graph per media element. A browser lets an element feed only one
  * `MediaElementAudioSourceNode`, so night mode and the music visualiser share it:
  *
- *   source → [night mode's filters] → analyser → speakers
+ *   source → [vocal cut] → input → [night mode's filters] → analyser → speakers
  *
  * The graph is made on first use only (from a click, so the context may start): once made,
  * the element's sound always goes through it, until the player closes.
@@ -10,6 +10,8 @@
 export interface AudioGraph {
   ctx: AudioContext;
   source: MediaElementAudioSourceNode;
+  /** Where the effects start (after the karaoke vocal cut); night mode connects from here. */
+  input: GainNode;
   /** Where processing ends; it passes the sound on to the speakers. */
   analyser: AnalyserNode;
 }
@@ -31,9 +33,11 @@ export function audioGraph(el: HTMLMediaElement): AudioGraph | null {
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.75;
     analyser.connect(ctx.destination);
+    const input = ctx.createGain();
+    input.connect(analyser);
     const source = ctx.createMediaElementSource(el);
-    source.connect(analyser);
-    const graph = { ctx, source, analyser };
+    source.connect(input);
+    const graph = { ctx, source, input, analyser };
     graphs.set(el, graph);
     return graph;
   } catch {

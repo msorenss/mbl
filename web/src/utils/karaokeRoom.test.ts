@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import {
+  cleanCode,
+  joinLink,
+  type KaraokeMember,
+  type KaraokeRoom,
+  leaderboard,
+  queuedMembers,
+  queuePlace,
+  roomPositionMs,
+  SINGER_COLOURS,
+  singerColour,
+} from "./karaokeRoom";
+
+const member = (name: string, score: number, singing = false): KaraokeMember => ({
+  id: name,
+  name,
+  score,
+  singing,
+  isHost: false,
+  connected: true,
+  voice: 0,
+  colour: 0,
+  guest: false,
+});
+
+describe("karaoke rooms", () => {
+  it("moves the song on from the host's report while it plays", () => {
+    const clock = { itemId: 1, positionMs: 10_000, playing: true, atMs: 1_000 };
+    expect(roomPositionMs(clock, 3_500)).toBe(12_500);
+    expect(roomPositionMs({ ...clock, playing: false }, 3_500)).toBe(10_000);
+    // A clock that is a little behind never moves the song backwards.
+    expect(roomPositionMs(clock, 900)).toBe(10_000);
+  });
+
+  it("puts singers first, highest score first", () => {
+    const order = leaderboard([
+      member("Bo", 0),
+      member("Ann", 3_000, true),
+      member("Cy", 7_500),
+      member("Dee", 0, true),
+    ]).map((m) => m.name);
+    expect(order).toEqual(["Cy", "Ann", "Dee", "Bo"]);
+  });
+
+  it("cleans typed codes and makes the join link", () => {
+    expect(cleanCode(" ab-c2 d ")).toBe("ABC2D");
+    expect(joinLink("AB C", "https://mbl.local")).toBe("https://mbl.local/sing/AB%20C");
+  });
+
+  it("gives each colour number one of eight distinct colours", () => {
+    expect(new Set(SINGER_COLOURS).size).toBe(8);
+    expect(singerColour(0)).toBe(SINGER_COLOURS[0]);
+    expect(singerColour(9)).toBe(SINGER_COLOURS[1]);
+  });
+
+  it("lists the queue in order and finds a member's place", () => {
+    const room = {
+      queue: ["Bo", "Ann", "gone"],
+      members: [member("Ann", 0), member("Bo", 0), member("Cy", 0)],
+    } as unknown as KaraokeRoom;
+    expect(queuedMembers(room).map((m) => m.name)).toEqual(["Bo", "Ann"]);
+    expect(queuePlace(room, "Ann")).toBe(1);
+    expect(queuePlace(room, "Cy")).toBe(-1);
+    expect(queuePlace(room, undefined)).toBe(-1);
+  });
+});

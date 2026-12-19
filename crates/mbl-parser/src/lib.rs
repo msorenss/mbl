@@ -1,6 +1,6 @@
 //! Filename and path parsing for movies, episodes and music.
 //!
-//! Pure functions, no I/O. Paths may use `/` or `\` separators and may be absolute or relative to
+//! Pure functions, no I/O (except `walk` and `ultrastar`). Paths may use `/` or `\` separators and may be absolute or relative to
 //! a library root; only the last few components are looked at.
 
 /// Filesystem walking (the only I/O here), shared by the scanner and storage nodes.
@@ -11,6 +11,8 @@ mod episode;
 mod extra;
 mod movie;
 mod music;
+/// UltraStar karaoke files next to music (reads the track's folder).
+pub mod ultrastar;
 
 pub use episode::parse_episode;
 pub use extra::{ExtraKind, ExtraOwner, classify_extra, extra_owner, is_sample, is_theme_audio};

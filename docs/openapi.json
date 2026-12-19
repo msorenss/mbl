@@ -4168,12 +4168,84 @@
         }
       }
     },
+    "/api/v1/items/{id}/karaoke": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's\ntime, length and pitch, line by line, one voice or two for a duet.",
+        "operationId": "get_item_karaoke",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSong"
+                }
+              }
+            }
+          },
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/items/{id}/karaoke/scores": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A song's saved karaoke high scores, best first.",
+        "operationId": "get_karaoke_high_scores",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeHighScore"
+                  }
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/items/{id}/lyrics": {
       "get": {
         "tags": [
           "browse"
         ],
-        "summary": "Lyrics for a music track: a sidecar `.lrc` (synced) or the embedded lyrics tag.",
+        "summary": "Lyrics for a music track: a sidecar `.lrc` (synced), the embedded lyrics tag, or (when an\nadmin turned it on) lyrics fetched online and cached.",
         "operationId": "lyrics",
         "parameters": [
           {
@@ -4982,6 +5054,375 @@
           },
           "404": {}
         }
+      }
+    },
+    "/api/v1/karaoke/guest": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The room a guest is in.",
+        "operationId": "get_karaoke_guest_room",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRoom"
+                }
+              }
+            }
+          },
+          "401": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/guest/leave": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A guest leaves the room.",
+        "operationId": "leave_karaoke_room_as_guest",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/guest/lyrics": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The lyrics of the song the guest's room is on (as its host sees them).",
+        "operationId": "get_karaoke_guest_lyrics",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsResponse"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/guest/socket": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A guest's channel, like a member's; the token goes as `guest.<token>` in\n`Sec-WebSocket-Protocol`.",
+        "operationId": "karaoke_guest_socket",
+        "responses": {
+          "101": {
+            "description": "Guest WebSocket"
+          },
+          "401": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/guest/song": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The pitch bars of the song the guest's room is on.",
+        "operationId": "get_karaoke_guest_song",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSong"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/rooms": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Opens a karaoke room for the song playing on this device, which becomes the host.",
+        "operationId": "create_karaoke_room",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKaraokeRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMembership"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The room behind a code (404 for a wrong code or a song one may not see).",
+        "operationId": "get_karaoke_room",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRoom"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}/guest": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Joins a room without an account, when its host lets guests in. Limited like sign-in.",
+        "operationId": "join_karaoke_room_as_guest",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeGuestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeGuestMembership"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Wrong code, or the host does not let guests in"
+          },
+          "409": {},
+          "422": {},
+          "429": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}/join": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Joins a room with its code.",
+        "operationId": "join_karaoke_room",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMembership"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}/leave": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Leaves a room; the host leaving closes it.",
+        "operationId": "leave_karaoke_room",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}/socket": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A member's channel: JSON `KaraokeClientMessage`s in, `KaraokeServerMessage`s out.",
+        "operationId": "karaoke_room_socket",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Member WebSocket"
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/libraries": {
@@ -12731,6 +13172,78 @@
         }
       }
     },
+    "/api/v1/system/lyrics": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Online lyrics lookup (Karalyr, then LRCLIB) and its cache (admin only).",
+        "operationId": "get_lyrics_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Turns online lyrics lookup on or off and sets the providers' addresses (admin only).",
+        "operationId": "save_lyrics_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLyricsSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/system/lyrics/cache": {
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Forgets every lyric fetched online, including tracks remembered as having none (admin only).",
+        "operationId": "clear_lyrics_cache",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
     "/api/v1/system/maintenance": {
       "get": {
         "tags": [
@@ -17724,6 +18237,22 @@
           }
         }
       },
+      "CreateKaraokeRoomRequest": {
+        "type": "object",
+        "required": [
+          "itemId"
+        ],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The song playing on the host."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CreateLibraryRequest": {
         "type": "object",
         "required": [
@@ -20599,6 +21128,17 @@
           "libraryId": {
             "$ref": "#/components/schemas/LibraryId"
           },
+          "music": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MusicInfo",
+                "description": "Artists and albums: what MusicBrainz says (type, country, years, biography source)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "myRating": {
             "type": [
               "integer",
@@ -21195,6 +21735,695 @@
         "properties": {
           "botName": {
             "type": "string"
+          }
+        }
+      },
+      "KaraokeClientMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "For the clock offset: answered with `pong`.",
+            "required": [
+              "t",
+              "type"
+            ],
+            "properties": {
+              "t": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ping"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The host's song position (others are ignored). A new `itemId` starts a new song and\nsets every score back to 0.",
+            "required": [
+              "itemId",
+              "positionMs",
+              "playing",
+              "type"
+            ],
+            "properties": {
+              "itemId": {
+                "$ref": "#/components/schemas/ItemId"
+              },
+              "playing": {
+                "type": "boolean"
+              },
+              "positionMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "clock"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The member starts or stops singing, with a name and a part.",
+            "required": [
+              "name",
+              "singing",
+              "voice",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "singing": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "singer"
+                ]
+              },
+              "voice": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The singer's points so far in this song.",
+            "required": [
+              "score",
+              "type"
+            ],
+            "properties": {
+              "score": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "score"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The member queues for a turn (`join`) or leaves the queue.",
+            "required": [
+              "join",
+              "type"
+            ],
+            "properties": {
+              "join": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "queue"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Host only: the next singer in the queue takes over (the first leaves the queue).",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "nextSinger"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Host only: the song played to its end; the ranking is shown and saved.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "finished"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Host only: let guests without an account join (on) or not (off; those in stay).",
+            "required": [
+              "allowed",
+              "type"
+            ],
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "guests"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "WebRTC signalling (offer, answer, ICE candidate) for a singer's voice on the host's\nspeakers. Passed on as is, only between the host and a member.",
+            "required": [
+              "to",
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {},
+              "to": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "signal"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a member's device sends."
+      },
+      "KaraokeClock": {
+        "type": "object",
+        "description": "The song's position as the host last reported it, stamped with server time.",
+        "required": [
+          "itemId",
+          "positionMs",
+          "playing",
+          "atMs"
+        ],
+        "properties": {
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Server time (ms since 1970) when `position_ms` was true."
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "KaraokeGuestMembership": {
+        "type": "object",
+        "description": "A guest's place in a room. The token goes in the `X-Mbl-Karaoke-Guest` header (or as\n`guest.<token>` in the socket's `Sec-WebSocket-Protocol`) and works only in this room.",
+        "required": [
+          "memberId",
+          "token",
+          "room"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "room": {
+            "$ref": "#/components/schemas/KaraokeRoom"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeGuestRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name shown on the leaderboard."
+          }
+        }
+      },
+      "KaraokeHighScore": {
+        "type": "object",
+        "description": "A saved score for a song.",
+        "required": [
+          "name",
+          "score",
+          "sungAt",
+          "mine"
+        ],
+        "properties": {
+          "mine": {
+            "type": "boolean",
+            "description": "Sung by the asking account."
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sungAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was sung (ms since 1970)."
+          }
+        }
+      },
+      "KaraokeLine": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "endMs",
+          "notes"
+        ],
+        "properties": {
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeNote"
+            }
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "KaraokeMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "isHost",
+          "connected",
+          "singing",
+          "voice",
+          "score",
+          "colour",
+          "guest"
+        ],
+        "properties": {
+          "colour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The member's colour, 0–7 (an index into the apps' palette).",
+            "minimum": 0
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "Joined without an account."
+          },
+          "id": {
+            "type": "string"
+          },
+          "isHost": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Points for the current song (0–10 000).",
+            "minimum": 0
+          },
+          "singing": {
+            "type": "boolean"
+          },
+          "voice": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Which part of a duet (0 or 1).",
+            "minimum": 0
+          }
+        }
+      },
+      "KaraokeMemberRequest": {
+        "type": "object",
+        "required": [
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeMembership": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "room"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "room": {
+            "$ref": "#/components/schemas/KaraokeRoom"
+          }
+        }
+      },
+      "KaraokeNote": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "durationMs",
+          "pitch",
+          "text",
+          "kind"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NoteKind"
+          },
+          "pitch": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Semitones; 0 is middle C (C4) in UltraStar files, so MIDI = pitch + 60."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string",
+            "description": "The syllable with its spaces as written (a word ends where a space follows)."
+          }
+        }
+      },
+      "KaraokeRanked": {
+        "type": "object",
+        "description": "A singer's place when a song finished.",
+        "required": [
+          "memberId",
+          "name",
+          "colour",
+          "score"
+        ],
+        "properties": {
+          "colour": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "KaraokeResult": {
+        "type": "object",
+        "description": "The ranking of a finished song, shown as the winner screen.",
+        "required": [
+          "id",
+          "itemId",
+          "title",
+          "ranking",
+          "newRecord"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts up per room, so devices show each result once.",
+            "minimum": 0
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "newRecord": {
+            "type": "boolean",
+            "description": "The winner beat the song's best saved score (or it had none)."
+          },
+          "ranking": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeRanked"
+            },
+            "description": "Highest score first; only members who scored."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeRoom": {
+        "type": "object",
+        "required": [
+          "code",
+          "title",
+          "clock",
+          "members",
+          "queue",
+          "guests"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/KaraokeClock"
+          },
+          "code": {
+            "type": "string"
+          },
+          "guests": {
+            "type": "boolean",
+            "description": "Guests without an account may join with the code."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeMember"
+            }
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Member ids waiting for a turn, the next singer first."
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KaraokeResult",
+                "description": "The last finished song's ranking."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeServerMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "t",
+              "serverMs",
+              "type"
+            ],
+            "properties": {
+              "serverMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "t": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "pong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "room",
+              "type"
+            ],
+            "properties": {
+              "room": {
+                "$ref": "#/components/schemas/KaraokeRoom"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "room"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "clock",
+              "type"
+            ],
+            "properties": {
+              "clock": {
+                "$ref": "#/components/schemas/KaraokeClock"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "clock"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "WebRTC signalling from another member (see the client's `signal`).",
+            "required": [
+              "from",
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {},
+              "from": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "signal"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The room ended or the member left; the socket closes after this.",
+            "required": [
+              "reason",
+              "type"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "left"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What the server sends to members."
+      },
+      "KaraokeSong": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "voices",
+          "minPitch",
+          "maxPitch"
+        ],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "maxPitch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minPitch": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lowest and highest pitch in the song, for drawing."
+          },
+          "voices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeVoice"
+            },
+            "description": "One voice, or two for a duet."
+          }
+        }
+      },
+      "KaraokeVoice": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeLine"
+            }
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The singer's name in a duet (`#P1:`), when the file gives one."
           }
         }
       },
@@ -22067,6 +23296,31 @@
           },
           "text": {
             "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricWord"
+            },
+            "description": "Enhanced LRC word timings (`<mm:ss.xx>`); absent when the line has no word stamps."
+          }
+        }
+      },
+      "LyricWord": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "text"
+        ],
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Start time in milliseconds (with `[offset:±ms]` applied).",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -22097,11 +23351,49 @@
           }
         }
       },
+      "LyricsSettings": {
+        "type": "object",
+        "description": "Admin settings for optional online lyrics lookup (Karalyr → LRCLIB).",
+        "required": [
+          "enabled",
+          "karalyrUrl",
+          "lrclibUrl",
+          "cachedTracks",
+          "cacheMisses"
+        ],
+        "properties": {
+          "cacheMisses": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of tracks negatively cached as having no online match."
+          },
+          "cachedTracks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of tracks with cached lyrics."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Off by default so track metadata is not sent outside the server unless enabled."
+          },
+          "karalyrUrl": {
+            "type": "string",
+            "description": "Karalyr-compatible base URL; empty disables Karalyr."
+          },
+          "lrclibUrl": {
+            "type": "string",
+            "description": "LRCLIB-compatible base URL; empty disables LRCLIB."
+          }
+        }
+      },
       "LyricsSource": {
         "type": "string",
         "enum": [
           "sidecar",
-          "embedded"
+          "embedded",
+          "ultraStar",
+          "karalyr",
+          "lrclib"
         ]
       },
       "MaintenanceReport": {
@@ -23064,6 +24356,61 @@
           }
         }
       },
+      "MusicInfo": {
+        "type": "object",
+        "description": "What MusicBrainz says about an artist or an album.",
+        "properties": {
+          "beginDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: born or formed."
+          },
+          "bioUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Wikipedia article the biography was taken from (CC BY-SA)."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: ISO 3166-1 country code."
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: died or dissolved."
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: `Person`, `Group`, ...; albums: `Album`, `EP`, `Single`, ..."
+          },
+          "musicbrainzId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The MusicBrainz artist or release group id."
+          },
+          "secondaryTypes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Albums: `Compilation`, `Live`, `Soundtrack`, ... (comma-separated)."
+          }
+        }
+      },
       "MusicList": {
         "type": "object",
         "description": "Tracks to play, in order.",
@@ -23581,6 +24928,16 @@
             "format": "int64"
           }
         }
+      },
+      "NoteKind": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "golden",
+          "freestyle",
+          "rap",
+          "rapGolden"
+        ]
       },
       "NpuActivity": {
         "type": "object",
@@ -31195,6 +32552,25 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "UpdateLyricsSettings": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "karalyrUrl": {
+            "type": "string",
+            "description": "Leave empty to disable Karalyr."
+          },
+          "lrclibUrl": {
+            "type": "string",
+            "description": "Leave empty to disable LRCLIB."
           }
         }
       },

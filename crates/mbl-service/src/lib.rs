@@ -21,6 +21,7 @@ pub use ai::{
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, libraries,
     lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, subtitle_search,
+    ultrastar,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
@@ -30,7 +31,7 @@ pub use server::{
     cache_sweep, certificates, events, http_base, hw, maintenance, mcp, nodes, paths, remote,
     remote_probe, server_id, stats, workers,
 };
-pub use streaming::{downloads, playback, players, stream, syncplay, watch};
+pub use streaming::{downloads, karaoke, playback, players, stream, syncplay, watch};
 pub use tv::livetv;
 use tv::{dvr, live_relay};
 
@@ -79,7 +80,9 @@ pub use intelligence::{
 pub use items::{Hub, ItemService, SearchGroup};
 pub use libraries::{CreateLibrary, LibraryService, UpdateLibrary};
 pub use livetv::LiveTvService;
-pub use lyrics::{LyricLine, LyricsResponse, LyricsSource};
+pub use lyrics::{
+    LyricLine, LyricWord, LyricsResponse, LyricsSettings, LyricsSource, UpdateLyricsSettings,
+};
 pub use matchmaker::{
     CreateMatchmakerSessionRequest, JoinMatchmakerAsGuest, MatchmakerGuestJoined,
     MatchmakerGuestLink, MatchmakerGuestTitle, MatchmakerGuestView, MatchmakerGuestVote,
@@ -109,6 +112,7 @@ pub use requests::{
     StorageHardlinkReport,
 };
 pub use stream::{ResolvedPart, StreamService};
+pub use ultrastar::{KaraokeLine, KaraokeNote, KaraokeSong, KaraokeVoice, NoteKind};
 pub use users::{
     CreateUser, DeleteOwnAccountRequest, SetPinRequest, UpdateUser, UpdateUserPermissionsRequest,
     UserService, VerifyPinRequest,
@@ -149,6 +153,7 @@ pub struct Services {
     pub players: PlayerRegistry,
     /// Watching together (groups in memory).
     pub syncplay: syncplay::SyncPlayService,
+    pub karaoke: karaoke::KaraokeService,
     pub books: books::BookService,
     pub music: music::MusicService,
     pub friends: friends::FriendService,
@@ -250,6 +255,13 @@ impl Services {
             items: items.clone(),
             books: books::BookService::new(db.clone(), stream.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
+            karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
+                let items = items.clone();
+                Arc::new(move |actor, item| {
+                    let items = items.clone();
+                    Box::pin(async move { items.get(&actor, item).await.map(|d| d.title) })
+                })
+            }),
             syncplay: syncplay::SyncPlayService::new({
                 let items = items.clone();
                 Arc::new(move |actor, item| {
