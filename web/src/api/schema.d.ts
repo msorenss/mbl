@@ -1854,6 +1854,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/karaoke/usdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetches a USDB song's karaoke file and saves it next to the track's audio (admin only). */
+        post: operations["use_usdb_karaoke_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/lyrics": {
         parameters: {
             query?: never;
@@ -2292,6 +2309,23 @@ export interface paths {
         };
         /** A member's channel: JSON `KaraokeClientMessage`s in, `KaraokeServerMessage`s out. */
         get: operations["karaoke_room_socket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/usdb/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searches USDB by artist and title (admin only; at most 50 songs, newest change first). */
+        get: operations["search_usdb"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5456,6 +5490,41 @@ export interface paths {
         get: operations["check_update"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/usdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The USDB account karaoke files are fetched with (admin only; the password is never sent). */
+        get: operations["get_usdb_settings"];
+        /** Stores or removes the USDB account (admin only). `"<set>"` or no password keeps the old one. */
+        put: operations["save_usdb_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/usdb/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signs in to USDB with the stored account and tells who USDB greets (admin only). */
+        post: operations["test_usdb_sign_in"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11335,6 +11404,12 @@ export interface components {
             /** @description New secret; leave out to keep the stored one. */
             clientSecret?: string | null;
         };
+        UpdateUsdbSettings: {
+            /** @description Leave out, empty or `"<set>"` to keep the stored password. */
+            password?: string | null;
+            /** @description Empty removes the account (user name and password). */
+            user?: string;
+        };
         UpdateUserPermissionsRequest: {
             contentRatingCeiling?: string | null;
             isManaged?: boolean | null;
@@ -11366,6 +11441,49 @@ export interface components {
         };
         UpdateWebhookStateRequest: {
             enabled: boolean;
+        };
+        UsdbSaved: {
+            /** @description File name of the karaoke file, next to the track's audio. */
+            file: string;
+            notes: number;
+            /** @description Singers in the file (2 for a duet). */
+            voices: number;
+        };
+        UsdbSettings: {
+            /** @description A user name and password are stored. */
+            configured: boolean;
+            /** @description `"<set>"` when a password is stored, else empty. The password itself is never sent. */
+            password: string;
+            user: string;
+        };
+        UsdbSignIn: {
+            /** @description The name USDB greets the account with. */
+            user: string;
+        };
+        UsdbSong: {
+            artist: string;
+            edition?: string;
+            /** @description The file has golden notes. */
+            golden: boolean;
+            /**
+             * Format: int64
+             * @description USDB's song id.
+             */
+            id: number;
+            language?: string;
+            title: string;
+            /** Format: int64 */
+            views: number;
+            year?: string;
+        };
+        UseUsdbSong: {
+            /** @description Write over a karaoke file that is already next to the track. */
+            replace?: boolean;
+            /**
+             * Format: int64
+             * @description USDB's song id (from a search).
+             */
+            songId: number;
         };
         UserDto: {
             /** Format: int64 */
@@ -15830,6 +15948,61 @@ export interface operations {
             };
         };
     };
+    use_usdb_karaoke_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UseUsdbSong"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSaved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     lyrics: {
         parameters: {
             query?: never;
@@ -16902,6 +17075,46 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_usdb: {
+        parameters: {
+            query?: {
+                artist?: string;
+                title?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSong"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24757,6 +24970,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UpdateCheckResponse"];
                 };
+            };
+        };
+    };
+    get_usdb_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_usdb_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUsdbSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_usdb_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSignIn"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

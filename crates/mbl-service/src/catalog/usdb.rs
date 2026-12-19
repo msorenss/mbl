@@ -1,0 +1,724 @@
+//! UltraStar files from USDB (usdb.animux.de), the community's database of karaoke text files.
+//!
+//! USDB has no API: it is a PHP site. Searching and downloading need a (free) account, so an
+//! admin enters their own user name and password; MBL signs in with the site's login form and
+//! keeps the session cookie in memory. Only text files are fetched (notes and lyrics); the
+//! audio must already be in the library. See `docs/plans/karaoke.md` (K2b).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use mbl_core::{Actor, Error, ItemId, MediaKind, Result};
+use mbl_db::Db;
+use mbl_db::repo::items::{self, ItemFilter};
+use mbl_db::repo::media;
+use mbl_db::repo::settings::SettingsRepo;
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
+use utoipa::ToSchema;
+
+const KEY_USER: &str = "usdb_user";
+const KEY_PASSWORD: &str = "usdb_password";
+/// Test setting: another address for the site (a fake server in tests).
+const KEY_BASE_URL: &str = "usdb_base_url";
+pub const DEFAULT_BASE_URL: &str = "https://usdb.animux.de";
+/// What the settings answer shows instead of the stored password.
+pub const PASSWORD_MASK: &str = "<set>";
+
+/// USDB is run by volunteers: never more than one request a second.
+const PACE: Duration = Duration::from_secs(1);
+const TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_TXT_BYTES: usize = 512 * 1024;
+const MAX_RESULTS: usize = 50;
+const MAX_QUERY_CHARS: usize = 100;
+
+const NOT_LOGGED_IN: &str = "You are not logged in";
+const LOGIN_INVALID: &str = "Login or Password invalid";
+const NOT_FOUND: &str = "Datensatz nicht gefunden";
+
+/// Tags that name files beside the song; MBL keeps only the audio, which it sets itself.
+const FILE_TAGS: [&str; 7] =
+    ["MP3", "AUDIO", "VIDEO", "COVER", "BACKGROUND", "VOCALS", "INSTRUMENTAL"];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsdbSettings {
+    /// A user name and password are stored.
+    pub configured: bool,
+    pub user: String,
+    /// `"<set>"` when a password is stored, else empty. The password itself is never sent.
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateUsdbSettings {
+    /// Empty removes the account (user name and password).
+    #[serde(default)]
+    pub user: String,
+    /// Leave out, empty or `"<set>"` to keep the stored password.
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsdbSignIn {
+    /// The name USDB greets the account with.
+    pub user: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsdbSong {
+    /// USDB's song id.
+    pub id: i64,
+    pub artist: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub language: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub year: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub edition: String,
+    /// The file has golden notes.
+    pub golden: bool,
+    pub views: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UseUsdbSong {
+    /// USDB's song id (from a search).
+    pub song_id: i64,
+    /// Write over a karaoke file that is already next to the track.
+    #[serde(default)]
+    pub replace: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsdbSaved {
+    /// File name of the karaoke file, next to the track's audio.
+    pub file: String,
+    pub notes: usize,
+    /// Singers in the file (2 for a duet).
+    pub voices: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Account {
+    base: String,
+    user: String,
+    password: String,
+}
+
+#[derive(Debug, Default)]
+struct Session {
+    /// The account this session signed in with; another account starts a new session.
+    account: Option<Account>,
+    cookies: BTreeMap<String, String>,
+    signed_in: Option<String>,
+    last_request: Option<Instant>,
+}
+
+/// USDB searches and downloads; one session for the whole server.
+#[derive(Debug, Clone)]
+pub struct UsdbService {
+    db: Db,
+    session: std::sync::Arc<Mutex<Session>>,
+}
+
+impl UsdbService {
+    pub fn new(db: Db) -> Self {
+        Self { db, session: std::sync::Arc::new(Mutex::new(Session::default())) }
+    }
+
+    pub async fn settings(&self, actor: &Actor) -> Result<UsdbSettings> {
+        actor.require_admin()?;
+        let repo = SettingsRepo::new(self.db.clone());
+        let user = repo.get(KEY_USER).await?.unwrap_or_default();
+        let has_password = repo.get(KEY_PASSWORD).await?.is_some_and(|p| !p.is_empty());
+        Ok(UsdbSettings {
+            configured: !user.is_empty() && has_password,
+            user,
+            password: if has_password { PASSWORD_MASK.to_owned() } else { String::new() },
+        })
+    }
+
+    pub async fn update_settings(
+        &self,
+        actor: &Actor,
+        update: UpdateUsdbSettings,
+    ) -> Result<UsdbSettings> {
+        actor.require_admin()?;
+        let repo = SettingsRepo::new(self.db.clone());
+        let user = update.user.trim();
+        if user.is_empty() {
+            repo.delete(KEY_USER).await?;
+            repo.delete(KEY_PASSWORD).await?;
+        } else {
+            if user.chars().count() > 64 || user.chars().any(char::is_control) {
+                return Err(Error::Validation("The USDB user name is not valid".into()));
+            }
+            repo.set(KEY_USER, user).await?;
+            match update.password.as_deref() {
+                None | Some("" | PASSWORD_MASK) => {}
+                Some(password) => {
+                    if password.len() > 256 {
+                        return Err(Error::Validation("The USDB password is too long".into()));
+                    }
+                    repo.set(KEY_PASSWORD, password).await?;
+                }
+            }
+        }
+        // The next request signs in again with what is stored now.
+        *self.session.lock().await = Session::default();
+        self.settings(actor).await
+    }
+
+    /// Signs in with the stored account and tells who USDB greets.
+    pub async fn test(&self, actor: &Actor) -> Result<UsdbSignIn> {
+        actor.require_admin()?;
+        let account = self.account().await?;
+        let mut session = self.session.lock().await;
+        let client = client()?;
+        let user = sign_in(&client, &mut session, &account).await?;
+        Ok(UsdbSignIn { user })
+    }
+
+    pub async fn search(&self, actor: &Actor, artist: &str, title: &str) -> Result<Vec<UsdbSong>> {
+        actor.require_admin()?;
+        let artist = clean_query(artist);
+        let title = clean_query(title);
+        if artist.is_empty() && title.is_empty() {
+            return Err(Error::Validation("Give an artist or a title".into()));
+        }
+        let form = [
+            ("interpret", artist.as_str()),
+            ("title", title.as_str()),
+            ("details", "1"),
+            ("order", "lastchange"),
+            ("ud", "desc"),
+            ("limit", "50"),
+            ("start", "0"),
+        ];
+        let page = self.page("?link=list", &form).await?;
+        Ok(parse_song_list(&page))
+    }
+
+    /// Fetches USDB song `song_id` and writes it beside the track's audio as `<stem>.txt`.
+    pub async fn use_song(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+        choice: UseUsdbSong,
+    ) -> Result<UsdbSaved> {
+        actor.require_admin()?;
+        let detail = items::detail(&self.db, &ItemFilter::for_user(actor), item)
+            .await?
+            .ok_or(Error::NotFound)?;
+        if detail.kind != MediaKind::Track {
+            return Err(Error::Validation("Karaoke files are for music tracks".into()));
+        }
+        let part = media::parts_for_item(&self.db, item)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or(Error::NotFound)?;
+        let audio = PathBuf::from(&part.path);
+        let target = audio.with_extension("txt");
+        if !choice.replace && tokio::fs::try_exists(&target).await.unwrap_or(false) {
+            return Err(Error::Conflict("A karaoke file is already next to this track".into()));
+        }
+        if choice.song_id <= 0 {
+            return Err(Error::Validation("Not a USDB song id".into()));
+        }
+        let page =
+            self.page(&format!("?link=gettxt&id={}", choice.song_id), &[("wd", "1")]).await?;
+        let raw =
+            textarea(&page).ok_or_else(|| Error::External("USDB sent no karaoke file".into()))?;
+        if raw.len() > MAX_TXT_BYTES {
+            return Err(Error::External("The karaoke file is too large".into()));
+        }
+        let audio_name = audio
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| Error::Validation("The track's file name is not valid text".into()))?;
+        let text = prepare_txt(&raw, audio_name);
+        let song = crate::ultrastar::parse(&text)
+            .ok_or_else(|| Error::External("USDB's file is not an UltraStar file".into()))?;
+        let notes = song.voices.iter().flat_map(|v| &v.lines).map(|l| l.notes.len()).sum();
+        if notes == 0 {
+            return Err(Error::External("USDB's file has no notes".into()));
+        }
+        write_file(&target, &text).await?;
+        tracing::info!(target: "mbl::usdb", item = item.0, song = choice.song_id, notes, "karaoke file saved");
+        Ok(UsdbSaved {
+            file: target.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned(),
+            notes,
+            voices: song.voices.len(),
+        })
+    }
+
+    async fn account(&self) -> Result<Account> {
+        let repo = SettingsRepo::new(self.db.clone());
+        let user = repo.get(KEY_USER).await?.unwrap_or_default();
+        let password = repo.get(KEY_PASSWORD).await?.unwrap_or_default();
+        if user.is_empty() || password.is_empty() {
+            return Err(Error::Validation(
+                "Enter a USDB account in the server settings first".into(),
+            ));
+        }
+        let base = repo
+            .get(KEY_BASE_URL)
+            .await?
+            .filter(|b| !b.is_empty())
+            .unwrap_or_else(|| DEFAULT_BASE_URL.to_owned());
+        Ok(Account { base: base.trim_end_matches('/').to_owned(), user, password })
+    }
+
+    /// A page that needs the account: signs in first, and again once if USDB forgot us.
+    async fn page(&self, path: &str, form: &[(&str, &str)]) -> Result<String> {
+        let account = self.account().await?;
+        let client = client()?;
+        let mut session = self.session.lock().await;
+        if session.account.as_ref() != Some(&account) || session.signed_in.is_none() {
+            sign_in(&client, &mut session, &account).await?;
+        }
+        let url = format!("{}/{path}", account.base);
+        let mut page = request(&client, &mut session, &url, Some(form)).await?;
+        if page.contains(NOT_LOGGED_IN) {
+            sign_in(&client, &mut session, &account).await?;
+            page = request(&client, &mut session, &url, Some(form)).await?;
+            if page.contains(NOT_LOGGED_IN) {
+                session.signed_in = None;
+                return Err(Error::External("USDB did not keep the sign-in".into()));
+            }
+        }
+        if page.contains(NOT_FOUND) {
+            return Err(Error::NotFound);
+        }
+        Ok(page)
+    }
+}
+
+fn client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent(format!("MBL/{} (https://github.com/msorenss/mbl)", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(TIMEOUT)
+        // Cookies come with the redirect answers, which a client without a cookie store
+        // would follow and lose; MBL reads them itself.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(Error::internal)
+}
+
+/// Signs in: the start page (session cookie), the login form, then the profile page to see
+/// who USDB greets. A wrong password is a validation error with USDB's meaning.
+async fn sign_in(
+    client: &reqwest::Client,
+    session: &mut Session,
+    account: &Account,
+) -> Result<String> {
+    session.cookies.clear();
+    session.signed_in = None;
+    session.account = Some(account.clone());
+    let start = format!("{}/", account.base);
+    request(client, session, &start, None).await?;
+    let answer = request(
+        client,
+        session,
+        &start,
+        Some(&[("user", &account.user), ("pass", &account.password), ("login", "Login")]),
+    )
+    .await?;
+    if answer.contains(LOGIN_INVALID) {
+        return Err(Error::Validation("USDB did not accept the user name or password".into()));
+    }
+    let profile = request(client, session, &format!("{}/?link=profil", account.base), None).await?;
+    let user = greeted_user(&profile)
+        .ok_or_else(|| Error::Validation("USDB did not accept the user name or password".into()))?;
+    session.signed_in = Some(user.clone());
+    tracing::debug!(target: "mbl::usdb", "signed in to USDB");
+    Ok(user)
+}
+
+/// One request at USDB's pace; keeps the cookies it sets. `form` makes it a POST.
+async fn request(
+    client: &reqwest::Client,
+    session: &mut Session,
+    url: &str,
+    form: Option<&[(&str, &str)]>,
+) -> Result<String> {
+    if let Some(last) = session.last_request {
+        let next = last + PACE;
+        let now = Instant::now();
+        if next > now {
+            tokio::time::sleep(next - now).await;
+        }
+    }
+    session.last_request = Some(Instant::now());
+    let builder = match form {
+        Some(form) => client
+            .post(url)
+            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(form_body(form)),
+        None => client.get(url),
+    };
+    let builder = match cookie_header(&session.cookies) {
+        Some(cookie) => builder.header(reqwest::header::COOKIE, cookie),
+        None => builder,
+    };
+    let response = builder.send().await.map_err(|error| {
+        tracing::debug!(target: "mbl::usdb", %error, "USDB request failed");
+        Error::External("USDB did not answer".into())
+    })?;
+    for value in response.headers().get_all(reqwest::header::SET_COOKIE) {
+        if let Ok(value) = value.to_str() {
+            keep_cookie(&mut session.cookies, value);
+        }
+    }
+    let status = response.status();
+    if !(status.is_success() || status.is_redirection()) {
+        tracing::debug!(target: "mbl::usdb", %status, "USDB answered with an error");
+        return Err(Error::External(format!("USDB answered {}", status.as_u16())));
+    }
+    if response.content_length().is_some_and(|len| len > MAX_PAGE_BYTES as u64) {
+        return Err(Error::External("USDB's answer is too large".into()));
+    }
+    let bytes =
+        response.bytes().await.map_err(|_| Error::External("USDB did not answer".into()))?;
+    if bytes.len() > MAX_PAGE_BYTES {
+        return Err(Error::External("USDB's answer is too large".into()));
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// `application/x-www-form-urlencoded` (reqwest is built without its `form` feature).
+fn form_body(form: &[(&str, &str)]) -> String {
+    let Ok(mut url) = reqwest::Url::parse("http://form.invalid/") else {
+        return String::new();
+    };
+    url.query_pairs_mut().extend_pairs(form);
+    url.query().unwrap_or_default().to_owned()
+}
+
+fn keep_cookie(cookies: &mut BTreeMap<String, String>, set_cookie: &str) {
+    let pair = set_cookie.split(';').next().unwrap_or_default();
+    let Some((name, value)) = pair.split_once('=') else { return };
+    let (name, value) = (name.trim(), value.trim());
+    if name.is_empty() {
+        return;
+    }
+    if value.is_empty() || value == "deleted" {
+        cookies.remove(name);
+    } else {
+        cookies.insert(name.to_owned(), value.to_owned());
+    }
+}
+
+fn cookie_header(cookies: &BTreeMap<String, String>) -> Option<String> {
+    (!cookies.is_empty())
+        .then(|| cookies.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; "))
+}
+
+fn clean_query(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_QUERY_CHARS)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// The user name on the profile page: `<span class='gen'>Welcome <b>name</b>`.
+fn greeted_user(page: &str) -> Option<String> {
+    let at = page.find("<td class='row3' colspan='2'>")?;
+    let rest = &page[at..];
+    let span = rest.find("<span class='gen'>")?;
+    let rest = &rest[span..];
+    let bold = rest.find("<b>")? + 3;
+    let end = rest[bold..].find("</b>")?;
+    let name = unescape(rest[bold..bold + end].trim());
+    (!name.is_empty() && !name.contains('<')).then_some(name)
+}
+
+/// Rows of USDB's song list: `<tr class="list_trN" data-songid="…">` with twelve cells
+/// (sample, cover, artist, title, genre, year, edition, golden notes, language, creator,
+/// rating, views).
+fn parse_song_list(page: &str) -> Vec<UsdbSong> {
+    let mut songs = Vec::new();
+    let mut rest = page;
+    while let Some(at) = rest.find("data-songid=\"") {
+        rest = &rest[at + "data-songid=\"".len()..];
+        let Some(quote) = rest.find('"') else { break };
+        let id = rest[..quote].parse::<i64>().ok();
+        let row_end = rest.find("</tr>").unwrap_or(rest.len());
+        let row = &rest[..row_end];
+        rest = &rest[row_end..];
+        let (Some(id), cells) = (id, cells(row)) else { continue };
+        if cells.len() < 12 {
+            continue;
+        }
+        let golden = matches!(cells[7].to_lowercase().as_str(), "yes" | "ja" | "oui" | "sí" | "si");
+        songs.push(UsdbSong {
+            id,
+            artist: cells[2].clone(),
+            title: cells[3].clone(),
+            year: cells[5].clone(),
+            edition: cells[6].clone(),
+            golden,
+            language: cells[8].clone(),
+            views: cells[11].replace(['.', ','], "").parse().unwrap_or(0),
+        });
+        if songs.len() == MAX_RESULTS {
+            break;
+        }
+    }
+    songs
+}
+
+/// The text of each `<td>` in a row, tags removed and entities decoded.
+fn cells(row: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = row;
+    while let Some(at) = rest.find("<td") {
+        rest = &rest[at..];
+        let Some(open_end) = rest.find('>') else { break };
+        let inner = &rest[open_end + 1..];
+        let close = inner.find("</td>").unwrap_or(inner.len());
+        out.push(unescape(strip_tags(&inner[..close]).trim()));
+        rest = &inner[close..];
+    }
+    out
+}
+
+fn strip_tags(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The first `<textarea>`'s text (the file on USDB's text page).
+fn textarea(page: &str) -> Option<String> {
+    let at = page.find("<textarea")?;
+    let rest = &page[at..];
+    let open_end = rest.find('>')? + 1;
+    let close = rest[open_end..].find("</textarea>")?;
+    Some(unescape(&rest[open_end..open_end + close]))
+}
+
+/// HTML entities: the five XML ones, `&nbsp;`, numeric ones and the letters common in song
+/// names. Anything else is left as it is.
+fn unescape(text: &str) -> String {
+    if !text.contains('&') {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let entity = rest[1..].find(';').filter(|&end| end <= 10).map(|end| &rest[1..=end]);
+        let decoded = entity.and_then(|e| {
+            if let Some(num) = e.strip_prefix("#x").or_else(|| e.strip_prefix("#X")) {
+                u32::from_str_radix(num, 16).ok().and_then(char::from_u32)
+            } else if let Some(num) = e.strip_prefix('#') {
+                num.parse::<u32>().ok().and_then(char::from_u32)
+            } else {
+                named_entity(e)
+            }
+        });
+        match (entity, decoded) {
+            (Some(e), Some(c)) => {
+                out.push(c);
+                rest = &rest[e.len() + 2..];
+            }
+            _ => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn named_entity(name: &str) -> Option<char> {
+    Some(match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => '\u{a0}',
+        "auml" => 'ä',
+        "ouml" => 'ö',
+        "uuml" => 'ü',
+        "Auml" => 'Ä',
+        "Ouml" => 'Ö',
+        "Uuml" => 'Ü',
+        "szlig" => 'ß',
+        "aring" => 'å',
+        "Aring" => 'Å',
+        "eacute" => 'é',
+        "egrave" => 'è',
+        "Eacute" => 'É',
+        "agrave" => 'à',
+        "ccedil" => 'ç',
+        "ntilde" => 'ñ',
+        _ => return None,
+    })
+}
+
+/// Points the file at `audio` and drops tags for files MBL does not have (video, cover,
+/// background, separate vocal/instrumental files). Line ends become `\n`.
+pub(crate) fn prepare_txt(raw: &str, audio: &str) -> String {
+    let raw = raw.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    let mut out = Vec::new();
+    let mut in_header = true;
+    let mut audio_written = false;
+    let audio_lines = [format!("#AUDIO:{audio}"), format!("#MP3:{audio}")];
+    for line in raw.lines() {
+        if in_header && !line.starts_with('#') && !line.trim().is_empty() {
+            in_header = false;
+            if !audio_written {
+                out.extend(audio_lines.iter().cloned());
+                audio_written = true;
+            }
+        }
+        if in_header && line.starts_with('#') {
+            let tag = line[1..].split(':').next().unwrap_or_default().trim().to_ascii_uppercase();
+            if FILE_TAGS.contains(&tag.as_str()) {
+                if !audio_written {
+                    out.extend(audio_lines.iter().cloned());
+                    audio_written = true;
+                }
+                continue;
+            }
+        }
+        out.push(line.to_owned());
+    }
+    let mut text = out.join("\n");
+    text.push('\n');
+    text
+}
+
+/// Writes through a temporary file in the same folder, so a reader never sees half a file.
+async fn write_file(target: &Path, text: &str) -> Result<()> {
+    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("karaoke.txt");
+    let temp = target.with_file_name(format!(".{name}.mbl-part"));
+    let written = async {
+        tokio::fs::write(&temp, text.as_bytes()).await?;
+        tokio::fs::rename(&temp, target).await
+    }
+    .await;
+    if let Err(error) = written {
+        let _ = tokio::fs::remove_file(&temp).await;
+        tracing::warn!(target: "mbl::usdb", %error, path = %target.display(), "could not save the karaoke file");
+        return Err(match error.kind() {
+            std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => {
+                Error::Conflict("MBL may not write to the track's folder".into())
+            }
+            _ => Error::internal(error),
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIST: &str = r#"<table><tr class="list_tr1"
+data-songid="123" data-lastchange="1700000000" onclick="x">
+<td></td><td onclick="show()"><img src="data/cover/123.jpg" alt=""></td><td>Nob&amp;ody</td>
+<td><a href="?link=detail&id=123">Made Up</td>
+<td>Pop</td>
+<td>1999</td>
+<td>SingStar</td>
+<td>Yes</td>
+<td>English</td>
+<td>someone</td>
+<td><img src="images/star.png"></td>
+<td>1.234</td></tr>
+<tr class="list_tr2" data-songid="7" data-lastchange="1"><td>too few</td></tr>
+<tr class="list_tr1" data-songid="8" data-lastchange="1"><td><source src="s.mp3"></td><td></td><td>Duo</td>
+<td><a href=x>Twice</td><td></td><td></td><td></td><td>Nein</td><td>Deutsch</td><td>a</td><td></td><td>5</td></tr></table>"#;
+
+    #[test]
+    fn reads_the_song_list() {
+        let songs = parse_song_list(LIST);
+        assert_eq!(songs.len(), 2);
+        assert_eq!(songs[0].id, 123);
+        assert_eq!(songs[0].artist, "Nob&ody");
+        assert_eq!(songs[0].title, "Made Up");
+        assert_eq!(songs[0].year, "1999");
+        assert_eq!(songs[0].edition, "SingStar");
+        assert!(songs[0].golden);
+        assert_eq!(songs[0].language, "English");
+        assert_eq!(songs[0].views, 1234);
+        assert_eq!((songs[1].id, songs[1].golden, songs[1].views), (8, false, 5));
+    }
+
+    #[test]
+    fn reads_the_greeting_and_the_textarea() {
+        let profile =
+            "<td class='row3' colspan='2'>\n <span class='gen'>Welcome <b>singer&#39;s</b> !";
+        assert_eq!(greeted_user(profile).as_deref(), Some("singer's"));
+        assert_eq!(greeted_user("<span class='gen'>Welcome, Please login</span>"), None);
+        let page = "<form><textarea name=\"txt\" rows=\"25\">#TITLE:A &amp; B\n: 0 1 2 L&auml;\nE</textarea>";
+        assert_eq!(textarea(page).as_deref(), Some("#TITLE:A & B\n: 0 1 2 Lä\nE"));
+    }
+
+    #[test]
+    fn entities_that_are_not_known_stay() {
+        assert_eq!(unescape("a &unknown; b &#228; &#xE5; & c"), "a &unknown; b ä å & c");
+    }
+
+    #[test]
+    fn forms_are_encoded() {
+        assert_eq!(
+            form_body(&[("user", "a b&c"), ("pass", "ä=1")]),
+            "user=a+b%26c&pass=%C3%A4%3D1"
+        );
+    }
+
+    #[test]
+    fn cookies_are_kept_and_removed() {
+        let mut jar = BTreeMap::new();
+        keep_cookie(&mut jar, "PHPSESSID=abc; path=/; HttpOnly");
+        keep_cookie(&mut jar, "ziplock=1; expires=Thu");
+        assert_eq!(cookie_header(&jar).as_deref(), Some("PHPSESSID=abc; ziplock=1"));
+        keep_cookie(&mut jar, "ziplock=deleted; expires=Thu, 01-Jan-1970");
+        assert_eq!(cookie_header(&jar).as_deref(), Some("PHPSESSID=abc"));
+    }
+
+    #[test]
+    fn the_file_points_at_the_track_and_drops_other_files() {
+        let raw = "\u{feff}#ARTIST:Nobody\r\n#TITLE:Made Up\r\n#MP3:Nobody - Made Up.mp3\r\n\
+#VIDEO:v=abc,co=x.jpg\r\n#COVER:Nobody - Made Up [CO].jpg\r\n#BPM:240\r\n#GAP:1000\r\n: 0 4 5 La\r\nE\r\n";
+        let text = prepare_txt(raw, "01 Made Up.flac");
+        assert_eq!(
+            text,
+            "#ARTIST:Nobody\n#TITLE:Made Up\n#AUDIO:01 Made Up.flac\n#MP3:01 Made Up.flac\n#BPM:240\n#GAP:1000\n: 0 4 5 La\nE\n"
+        );
+        let song = crate::ultrastar::parse(&text).expect("still parses");
+        assert_eq!(song.audio.as_deref(), Some("01 Made Up.flac"));
+        // No file tag at all: the audio goes before the first note.
+        let bare = prepare_txt("#TITLE:X\n#BPM:300\n: 0 1 1 a\nE\n", "x.ogg");
+        assert_eq!(bare, "#TITLE:X\n#BPM:300\n#AUDIO:x.ogg\n#MP3:x.ogg\n: 0 1 1 a\nE\n");
+    }
+}

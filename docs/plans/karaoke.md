@@ -104,6 +104,28 @@ The plan as written:
   gain and light reverb per singer in the TV's audio graph. Echo cancellation on the mic;
   push to sing. LAN only (HTTPS needed for the mic: local CA, Let's Encrypt or Tailscale).
 
+### K2b — UltraStar files from USDB (the user, 2026-12-19)
+
+USDB (usdb.animux.de) is the community's database of UltraStar files: text only (notes and
+lyrics), no audio. Searching and downloading need a free account. MBL brings only the text
+file; the audio must already be in the library.
+
+- An admin enters their own USDB user name and password in Server settings → Libraries &
+  metadata (the password is never returned; `<set>` keeps it). Off while empty.
+- Server (`mbl-service::usdb`): sign-in posts the site's login form and keeps the PHP session
+  cookie in memory, signing in again when a page says "not logged in". Search posts
+  `?link=list` with `interpret`/`title` and reads the result rows (id, artist, title,
+  language, year, golden notes, views). The file comes from `?link=gettxt&id=N`'s
+  `<textarea>`. At most one request a second; 10 s timeouts; 512 KiB per file.
+- On a track's page an admin opens **Karaoke file from USDB**: the search is filled in from
+  the track; **Use this file** checks that the file parses (notes, `#BPM`), points `#MP3` and
+  `#AUDIO` at the track's own file, drops `#VIDEO`/`#COVER`/`#BACKGROUND` (files MBL does not
+  have), and writes `<audio stem>.txt` beside the audio (not over an existing one unless
+  asked). Lyrics and pitch bars use it at once (UltraStar comes first).
+- Not done: syncing many songs at once, comments with timing fixes, uploading changes back.
+  The handbook explains the steps and the manual way (USDB Syncer, or a `.txt` copied by
+  hand next to the audio).
+
 ### K6 — Melody without UltraStar files
 
 - Stem separation (ONNX through `mbl-ai`, cached per track) gives a clean vocal stem: its

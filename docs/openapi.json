@@ -4240,6 +4240,52 @@
         ]
       }
     },
+    "/api/v1/items/{id}/karaoke/usdb": {
+      "post": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Fetches a USDB song's karaoke file and saves it next to the track's audio (admin only).",
+        "operationId": "use_usdb_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseUsdbSong"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSaved"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {},
+          "503": {}
+        }
+      }
+    },
     "/api/v1/items/{id}/lyrics": {
       "get": {
         "tags": [
@@ -5423,6 +5469,50 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/karaoke/usdb/search": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Searches USDB by artist and title (admin only; at most 50 songs, newest change first).",
+        "operationId": "search_usdb",
+        "parameters": [
+          {
+            "name": "artist",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsdbSong"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        }
       }
     },
     "/api/v1/libraries": {
@@ -14232,6 +14322,80 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/system/usdb": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The USDB account karaoke files are fetched with (admin only; the password is never sent).",
+        "operationId": "get_usdb_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Stores or removes the USDB account (admin only). `\"<set>\"` or no password keeps the old one.",
+        "operationId": "save_usdb_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUsdbSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/system/usdb/test": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Signs in to USDB with the stored account and tells who USDB greets (admin only).",
+        "operationId": "test_usdb_sign_in",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSignIn"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
         }
       }
     },
@@ -32996,6 +33160,22 @@
           }
         }
       },
+      "UpdateUsdbSettings": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Leave out, empty or `\"<set>\"` to keep the stored password."
+          },
+          "user": {
+            "type": "string",
+            "description": "Empty removes the account (user name and password)."
+          }
+        }
+      },
       "UpdateUserPermissionsRequest": {
         "type": "object",
         "properties": {
@@ -33164,6 +33344,119 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "UsdbSaved": {
+        "type": "object",
+        "required": [
+          "file",
+          "notes",
+          "voices"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File name of the karaoke file, next to the track's audio."
+          },
+          "notes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "voices": {
+            "type": "integer",
+            "description": "Singers in the file (2 for a duet).",
+            "minimum": 0
+          }
+        }
+      },
+      "UsdbSettings": {
+        "type": "object",
+        "required": [
+          "configured",
+          "user",
+          "password"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "A user name and password are stored."
+          },
+          "password": {
+            "type": "string",
+            "description": "`\"<set>\"` when a password is stored, else empty. The password itself is never sent."
+          },
+          "user": {
+            "type": "string"
+          }
+        }
+      },
+      "UsdbSignIn": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "The name USDB greets the account with."
+          }
+        }
+      },
+      "UsdbSong": {
+        "type": "object",
+        "required": [
+          "id",
+          "artist",
+          "title",
+          "golden",
+          "views"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "golden": {
+            "type": "boolean",
+            "description": "The file has golden notes."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "USDB's song id."
+          },
+          "language": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "views": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "year": {
+            "type": "string"
+          }
+        }
+      },
+      "UseUsdbSong": {
+        "type": "object",
+        "required": [
+          "songId"
+        ],
+        "properties": {
+          "replace": {
+            "type": "boolean",
+            "description": "Write over a karaoke file that is already next to the track."
+          },
+          "songId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "USDB's song id (from a search)."
           }
         }
       },
