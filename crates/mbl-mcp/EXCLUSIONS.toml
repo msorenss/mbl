@@ -969,6 +969,7 @@ reason = "Leaves a karaoke room from a member's device; not an agent workflow."
 
 [[exclusions]]
 path = "/api/v1/karaoke/rooms/{code}/socket"
+reason = "A karaoke member's live channel (song clock and scores); a socket for devices, not a tool."
 
 [[exclusions]]
 path = "/api/v1/karaoke/rooms/{code}/guest"
@@ -997,4 +998,3 @@ reason = "A karaoke guest's live channel; a socket for devices, not a tool."
 [[exclusions]]
 path = "/api/v1/items/{id}/karaoke/scores"
 reason = "A song's karaoke high scores for the karaoke view; a party feature, not an agent workflow."
-reason = "A karaoke member's live channel (song clock and scores); a socket for devices, not a tool."
