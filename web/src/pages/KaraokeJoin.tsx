@@ -32,7 +32,13 @@ import {
   roomPositionMs,
   saveJoinMode,
 } from "../utils/karaokeRoom";
-import { readSignal, VoiceSender } from "../utils/karaokeVoice";
+import {
+  readSignal,
+  savedVoiceMode,
+  saveVoiceMode,
+  type VoiceMode,
+  VoiceSender,
+} from "../utils/karaokeVoice";
 
 /**
  * A karaoke room on a phone, tablet, laptop or headset: the song plays on the host (a TV),
@@ -75,6 +81,21 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
     if (to) link?.send({ type: "signal", to, data });
   });
   onCleanup(() => voice.stop());
+  // Push to sing: in "hold" mode the voice goes out only while the button is held.
+  const [voiceMode, setVoiceMode] = createSignal<VoiceMode>(savedVoiceMode());
+  const [holding, setHolding] = createSignal(false);
+  voice.setLive(voiceMode() === "open");
+  const chooseVoiceMode = (mode: VoiceMode) => {
+    setVoiceMode(mode);
+    saveVoiceMode(mode);
+    setHolding(false);
+    voice.setLive(mode === "open");
+  };
+  const hold = (down: boolean) => {
+    if (voiceMode() !== "hold") return;
+    setHolding(down);
+    voice.setLive(down);
+  };
 
   /** The voice on the TV's speakers, on and off. */
   const toggleVoice = async () => {
@@ -82,6 +103,7 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
     if (onTv()) {
       voice.stop();
       setOnTv(false);
+      setHolding(false);
       return;
     }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
@@ -96,6 +118,23 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
       setVoiceProblem("The microphone could not be used. Check the browser's permission.");
     }
   };
+
+  // The host moved on to another song with a new player: connect the voice to that one.
+  createEffect(
+    on(
+      () => {
+        const clock = room()?.clock;
+        return clock ? `${clock.itemId}:${clock.songKey ?? ""}` : null;
+      },
+      (song, before) => {
+        if (!song || !before || song === before || !onTv()) return;
+        void voice.reconnect().catch(() => {
+          voice.stop(false);
+          setOnTv(false);
+        });
+      },
+    ),
+  );
 
   // The song's position on this device, a few times a second.
   let frame = 0;
@@ -430,6 +469,56 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
                 {onTv() ? "🔊 Voice on the TV — stop" : "🔊 Sing on the TV"}
               </Button>
               <Show when={onTv()}>
+                <fieldset class="mbl-karaoke-voice-mode">
+                  <legend>
+                    <small>Send your voice</small>
+                  </legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="voice-mode"
+                      checked={voiceMode() === "open"}
+                      onChange={() => chooseVoiceMode("open")}
+                    />
+                    <span>Always on</span>
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="voice-mode"
+                      checked={voiceMode() === "hold"}
+                      onChange={() => chooseVoiceMode("hold")}
+                    />
+                    <span>Hold to sing</span>
+                  </label>
+                </fieldset>
+                <Show when={voiceMode() === "hold"}>
+                  <Button
+                    class="mbl-karaoke-hold"
+                    size="lg"
+                    variant={holding() ? "primary" : "secondary"}
+                    aria-pressed={holding()}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture?.(e.pointerId);
+                      hold(true);
+                    }}
+                    onPointerUp={() => hold(false)}
+                    onPointerCancel={() => hold(false)}
+                    onKeyDown={(e) => {
+                      if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+                        e.preventDefault();
+                        hold(true);
+                      }
+                    }}
+                    onKeyUp={(e) => {
+                      if (e.key === " " || e.key === "Enter") hold(false);
+                    }}
+                    onBlur={() => hold(false)}
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    {holding() ? "🎤 Singing…" : "🎤 Hold to sing"}
+                  </Button>
+                </Show>
                 <p class="mbl-karaoke-voice-note">
                   <small>
                     Hold the phone close to your mouth and away from the TV, or it will howl.

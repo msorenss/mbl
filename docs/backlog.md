@@ -22,9 +22,6 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   black bars, driven by the sound (and perhaps the picture's edge colours). The visualiser
   itself is in every web player since 2.10.1 (music, audiobooks, WebTV, Live TV).
 - **[build] Karaoke, what is left** (K1–K6 are released; [the plan](plans/karaoke.md)):
-  - a volume per singer on the TV and an optional hold-to-sing button: built 2026-12-19 on the
-    local branch `feat/karaoke-voice-controls`, not merged (conflicts in the CHANGELOG, the
-    handbook and the translations);
   - each device's delay measured when it joins (today **Mic delay** is set by hand);
   - teams, and recordings to keep or share.
 - **[build] Karaoke on YouTube videos** (the user, 2026-12-20): the karaoke logic (lyrics,

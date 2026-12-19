@@ -19,7 +19,7 @@ import {
   queuedMembers,
   singerColour,
 } from "../../utils/karaokeRoom";
-import { readSignal, VoiceMixer } from "../../utils/karaokeVoice";
+import { readSignal, VoiceMixer, voiceLevel } from "../../utils/karaokeVoice";
 import { Button } from "../ui";
 import KaraokeWinner from "./KaraokeWinner";
 
@@ -75,6 +75,45 @@ export function Leaderboard(props: {
 }
 
 /**
+ * A volume for each singer whose voice plays on the host. The rows follow the member ids, not
+ * the member objects: those are new at every score, and a slider being dragged must stay.
+ */
+export function VoiceLevels(props: {
+  members: readonly KaraokeMember[];
+  voices: readonly string[];
+  levels: Readonly<Record<string, number>>;
+  onLevel: (id: string, level: number) => void;
+}) {
+  return (
+    <For each={props.voices.filter((id) => props.members.some((m) => m.id === id))}>
+      {(id) => {
+        const member = () => props.members.find((m) => m.id === id);
+        return (
+          <label class="mbl-karaoke-voices mbl-karaoke-voice-level">
+            <span>
+              <span
+                class="mbl-karaoke-dot"
+                style={{ background: singerColour(member()?.colour ?? 0) }}
+              />
+              {member()?.name}
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="2"
+              step="0.05"
+              aria-label={`Volume for ${member()?.name ?? ""}`}
+              value={props.levels[id] ?? 1}
+              onInput={(e) => props.onLevel(id, voiceLevel(Number(e.currentTarget.value)))}
+            />
+          </label>
+        );
+      }}
+    </For>
+  );
+}
+
+/**
  * The playing device as a karaoke room's host: opens the room, shows its code and a QR code
  * for phones, sends the song's position every second and on play, pause and seek, and shows
  * the singers' live scores.
@@ -84,7 +123,15 @@ export function Leaderboard(props: {
  * (an album, a playlist, a book's parts), and the room would close with the old one. The old
  * panel only disconnects; the next one takes the room over as the same host member.
  */
-type CarriedRoom = { code: string; memberId: string; follow: boolean; at: number };
+type CarriedRoom = {
+  code: string;
+  memberId: string;
+  follow: boolean;
+  at: number;
+  /** The volumes set for the voices, which stay the same for the next song. */
+  voiceVolume?: number;
+  levels?: Record<string, number>;
+};
 let carryNext = false;
 let carried: CarriedRoom | null = null;
 
@@ -126,6 +173,8 @@ export default function KaraokeHost(props: {
   const [problem, setProblem] = createSignal<string | null>(null);
   const [voices, setVoices] = createSignal<string[]>([]);
   const [voiceVolume, setVoiceVolume] = createSignal(0.9);
+  /** Each singer's level as shown on the sliders; the mixer keeps the same numbers. */
+  const [levels, setLevels] = createSignal<Record<string, number>>({});
   /** The last result shown; a newer one opens the winner screen. */
   const [seenResult, setSeenResult] = createSignal(0);
   let link: KaraokeRoomClient | null = null;
@@ -145,6 +194,7 @@ export default function KaraokeHost(props: {
       setVoices,
     );
     mixer.setVolume(voiceVolume());
+    for (const [id, level] of Object.entries(levels())) mixer.setMemberVolume(id, level);
     return mixer;
   };
   const onSignal = (from: string, data: unknown) => {
@@ -192,7 +242,11 @@ export default function KaraokeHost(props: {
         params: { path: { code: handed.code } },
       });
       const host = res.data?.members.find((m) => m.isHost);
-      if (res.data && host?.id === handed.memberId) return { room: res.data, memberId: host.id };
+      if (res.data && host?.id === handed.memberId) {
+        setVoiceVolume(handed.voiceVolume ?? 0.9);
+        setLevels(handed.levels ?? {});
+        return { room: res.data, memberId: host.id };
+      }
     }
     const res = await client.POST("/api/v1/karaoke/rooms", {
       body: props.songKey
@@ -247,6 +301,8 @@ export default function KaraokeHost(props: {
         memberId: membership.memberId,
         follow: !!props.follow,
         at: Date.now(),
+        voiceVolume: voiceVolume(),
+        levels: levels(),
       };
       link?.close();
       return;
@@ -344,6 +400,15 @@ export default function KaraokeHost(props: {
                   }}
                 />
               </label>
+              <VoiceLevels
+                members={r().members}
+                voices={voices()}
+                levels={levels()}
+                onLevel={(id, level) => {
+                  setLevels((all) => ({ ...all, [id]: level }));
+                  mixer?.setMemberVolume(id, level);
+                }}
+              />
             </Show>
           </>
         )}

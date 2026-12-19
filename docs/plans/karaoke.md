@@ -95,8 +95,12 @@ Built: **Sing on the TV** on the join page sends the phone's microphone over Web
 host ↔ member only, ≤ 12 KiB); the host mixes each voice into the player's audio graph
 (after the vocal cut and night mode, into the analyser so the visualiser moves too) with a
 shared **Voices** volume and a light generated reverb. A toggle rather than push-to-sing.
-Not yet: a volume per singer, push-to-sing, feedback protection beyond the browser's echo
-cancellation, Android/Quest senders.
+Then (2026-12-19): a **volume per singer** on the TV (0–2, under the shared Voices slider,
+kept while the phone reconnects) and **Hold to sing** on the phone as an option (Always on
+is the default; the connection stays up and only the sound is held back; the choice is
+remembered in `mbl.karaoke.voiceMode`). The phone offers its voice again when the host moves
+on to another song (2026-12-22). Not yet: feedback protection beyond the browser's
+echo cancellation, Android/Quest senders.
 
 The plan as written:
 

@@ -4,8 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Karaoke voice controls**: the TV has a volume slider per singer under Voices, and a singer's phone can choose **Hold to sing** instead of **Always on** (the default), sending its voice only while the button is held.
+
 ### Fixed
 - **The WebTV player's buttons broke words in a narrow window** ("Lyri cs", "Clo se"): the row now wraps whole controls onto a second line.
+- **Voices stay on the TV through a queue**: when a karaoke room went on to the next song, a singer's voice fell silent on the TV while the phone still said it was heard. The phone now connects again by itself, and the volumes set on the TV are kept.
 - **Watch together keeps people in step**: joining a group no longer stops at "Resume playback?" (the group decides where to start), and a member the group stopped waiting for clears "catching up" once it plays in step again, so the group waits for it on the next stall.
 
 ## [2.11.0] - 2026-12-21
