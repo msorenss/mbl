@@ -47,6 +47,11 @@ export default function KaraokeSinger(props: {
   timeMs: number;
   clock?: () => number;
   playing?: boolean;
+  /** The music plays on another device (a karaoke room): no speaker delay on this one. */
+  remoteSound?: boolean;
+  /** Told when singing starts or stops (with the part) and as the score grows. */
+  onSinging?: (singing: boolean, voice: number) => void;
+  onScore?: (score: number) => void;
 }) {
   const [voiceIndex, setVoiceIndex] = createSignal(0);
   const voice = () => props.song.voices[voiceIndex()] ?? props.song.voices[0];
@@ -74,6 +79,7 @@ export default function KaraokeSinger(props: {
     stream = null;
     void ctx?.close().catch(() => {});
     ctx = null;
+    if (singing()) props.onSinging?.(false, voiceIndex());
     setSinging(false);
   };
   onCleanup(stop);
@@ -106,14 +112,17 @@ export default function KaraokeSinger(props: {
       | undefined;
     const trackLatency = Number(settings?.latency ?? 0);
     // Out through the speakers, in through the mic, and half the analysed block.
+    const speakers = props.remoteSound ? 0 : (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
     measuredMs =
-      1000 * ((ctx.outputLatency || 0) + (ctx.baseLatency || 0) + (trackLatency || 0)) +
-      (500 * analyser.fftSize) / ctx.sampleRate;
+      1000 * (speakers + (trackLatency || 0)) + (500 * analyser.fftSize) / ctx.sampleRate;
     scorer = new KaraokeScorer(voice());
     setScore(0);
     setTrail([]);
     setSinging(true);
+    props.onSinging?.(true, voiceIndex());
     lastSample = 0;
+    let reported = -1;
+    let reportedAt = 0;
     const tick = () => {
       frame = requestAnimationFrame(tick);
       if (!ctx || !props.playing) return;
@@ -126,13 +135,21 @@ export default function KaraokeSinger(props: {
       const hit = span > 0 && scorer.add(now, midi, span);
       if (midi !== null)
         setTrail((t) => [...t.filter((p) => p.ms > now - TRAIL_MS), { ms: now, midi, hit }]);
-      setScore(scorer.score());
+      const points = scorer.score();
+      setScore(points);
+      // The room hears about it twice a second at most.
+      if (points !== reported && performance.now() - reportedAt > 500) {
+        reported = points;
+        reportedAt = performance.now();
+        props.onScore?.(points);
+      }
     };
     frame = requestAnimationFrame(tick);
   };
 
   const chooseVoice = (index: number) => {
     setVoiceIndex(index);
+    if (singing()) props.onSinging?.(true, index);
     scorer = new KaraokeScorer(voice());
     setScore(0);
     setTrail([]);

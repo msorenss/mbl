@@ -3037,3 +3037,100 @@ input[type="checkbox"].mbl-switch:disabled {
   font-size: clamp(40px, 7vw, 72px);
   color: var(--accent, #f5a524);
 }
+
+/* Karaoke rooms: the host's panel with code, QR and leaderboard, and the joining page. */
+.mbl-karaoke-host {
+  position: absolute;
+  top: 80px;
+  right: 16px;
+  z-index: 5;
+  display: grid;
+  gap: 10px;
+  width: min(300px, 80vw);
+  padding: 14px;
+  border-radius: var(--radius-lg, 16px);
+  background: rgba(10, 10, 14, 0.82);
+  pointer-events: auto;
+  text-shadow: none;
+}
+.mbl-karaoke-host header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mbl-karaoke-join {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.mbl-karaoke-join img {
+  width: 112px;
+  height: 112px;
+  border-radius: 8px;
+  background: #fff;
+  padding: 4px;
+}
+.mbl-karaoke-join > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mbl-karaoke-code {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--accent, #f5a524);
+}
+.mbl-karaoke-board {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mbl-karaoke-board li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.mbl-karaoke-board li[data-me] {
+  outline: 1px solid var(--accent, #f5a524);
+}
+.mbl-karaoke-board strong {
+  font-variant-numeric: tabular-nums;
+}
+.mbl-karaoke-page {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  padding: 16px;
+  min-height: 100%;
+  background: radial-gradient(circle at top, rgba(255, 255, 255, 0.06), transparent 60%);
+}
+.mbl-karaoke-page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: min(900px, 100%);
+}
+.mbl-karaoke-page-head > div {
+  display: grid;
+}
+.mbl-karaoke-enter {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  margin-top: 10vh;
+  text-align: center;
+}
+.mbl-karaoke-enter input {
+  font-size: 32px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  width: 8ch;
+}

@@ -31,7 +31,7 @@ pub use server::{
     cache_sweep, certificates, events, http_base, hw, maintenance, mcp, nodes, paths, remote,
     remote_probe, server_id, stats, workers,
 };
-pub use streaming::{downloads, playback, players, stream, syncplay, watch};
+pub use streaming::{downloads, karaoke, playback, players, stream, syncplay, watch};
 pub use tv::livetv;
 use tv::{dvr, live_relay};
 
@@ -153,6 +153,7 @@ pub struct Services {
     pub players: PlayerRegistry,
     /// Watching together (groups in memory).
     pub syncplay: syncplay::SyncPlayService,
+    pub karaoke: karaoke::KaraokeService,
     pub books: books::BookService,
     pub music: music::MusicService,
     pub friends: friends::FriendService,
@@ -254,6 +255,13 @@ impl Services {
             items: items.clone(),
             books: books::BookService::new(db.clone(), stream.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
+            karaoke: karaoke::KaraokeService::new({
+                let items = items.clone();
+                Arc::new(move |actor, item| {
+                    let items = items.clone();
+                    Box::pin(async move { items.get(&actor, item).await.map(|d| d.title) })
+                })
+            }),
             syncplay: syncplay::SyncPlayService::new({
                 let items = items.clone();
                 Arc::new(move |actor, item| {

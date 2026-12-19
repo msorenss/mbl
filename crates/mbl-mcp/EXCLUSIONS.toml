@@ -950,3 +950,23 @@ reason = "Single sign-on settings hold client secrets and decide who may sign in
 [[exclusions]]
 path = "/api/v1/system/oidc/test"
 reason = "Part of setting up single sign-on in the web app."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms"
+reason = "Opens a karaoke room on the playing device for people in the room to join; a party feature, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}"
+reason = "Reads a karaoke room for its members' devices; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}/join"
+reason = "Joins a karaoke room from a person's own device to sing; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}/leave"
+reason = "Leaves a karaoke room from a member's device; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/rooms/{code}/socket"
+reason = "A karaoke member's live channel (song clock and scores); a socket for devices, not a tool."

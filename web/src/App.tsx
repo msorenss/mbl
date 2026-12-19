@@ -12,6 +12,7 @@ const Home = lazy(() => import("./pages/Home"));
 const Connect = lazy(() => import("./pages/Connect"));
 const Remote = lazy(() => import("./pages/Remote"));
 const Together = lazy(() => import("./pages/Together"));
+const KaraokeJoin = lazy(() => import("./pages/KaraokeJoin"));
 const Reader = lazy(() => import("./pages/Reader"));
 const Matchmaker = lazy(() => import("./pages/Matchmaker"));
 const Discover = lazy(() => import("./pages/Discover"));
@@ -120,6 +121,7 @@ export function App() {
                 <Route path="/connect" component={Connect} />
                 <Route path="/remote" component={Remote} />
                 <Route path="/together" component={Together} />
+                <Route path="/karaoke/:code?" component={KaraokeJoin} />
                 <Route path="/read/:id" component={Reader} />
                 <Route path="/matchmaker" component={Matchmaker} />
                 <Route path="/matchmaker/:id" component={Matchmaker} />

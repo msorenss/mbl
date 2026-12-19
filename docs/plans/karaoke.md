@@ -56,7 +56,17 @@ have word times), click-to-seek, key **Y**, the visualiser behind it.
   golden notes double; a line bonus. 10 000 points per song like UltraStar, so songs compare.
 - Delay test once per device (click → mic).
 
-### K4 — A karaoke room for every device
+### K4 — A karaoke room for every device (done 2026-12-19, first version)
+
+Built: rooms in memory (`mbl-service::karaoke`), a five-character code and a QR code on the
+host, `/karaoke/<code>` on any signed-in browser with lyrics, bars and the singer on the
+room's clock (ping/pong offset, the host reports every second and on play/pause/new song),
+scores computed on each device and sent as a number, a live leaderboard on the host and the
+phones; the room closes with the host. Protocol: `KaraokeClientMessage` / `KaraokeServerMessage`
+in `docs/openapi.json`. Not yet: guests without an account, colours, a winner screen, turns,
+MBL-Android/Quest clients, saved high scores.
+
+The plan as written:
 
 - The TV (or any player) opens a room: QR code and code like Watch together; phones, tablets,
   laptops, MBL-Android and Quest join, signed in or as guests.

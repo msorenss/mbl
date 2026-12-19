@@ -197,6 +197,10 @@ export default function LyricsPanel(props: {
   /** Exact song position in ms (the media element's clock), for karaoke scoring. */
   clock?: () => number;
   playing?: boolean;
+  /** For a karaoke room member: the music plays elsewhere; scores go to the room. */
+  remoteSound?: boolean;
+  onSinging?: (singing: boolean, voice: number) => void;
+  onScore?: (score: number) => void;
 }) {
   const mode = () => props.mode ?? "inline";
   const [lyrics] = createResource(
@@ -354,6 +358,9 @@ export default function LyricsPanel(props: {
                   timeMs={props.timeMs}
                   clock={props.clock}
                   playing={props.playing}
+                  remoteSound={props.remoteSound}
+                  onSinging={props.onSinging}
+                  onScore={props.onScore}
                 />
               )}
             </Show>

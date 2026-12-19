@@ -70,6 +70,7 @@ import CompanionReactions from "./CompanionReactions";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
 import { createHls } from "./player/createHls";
+import KaraokeHost from "./player/KaraokeHost";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
@@ -295,6 +296,8 @@ export function Player(props: PlayerProps) {
     setLyricsMode(mode);
   };
   const inKaraoke = () => isAudioOnly() && hasLyrics() && lyricsMode() === "karaoke";
+  // A karaoke room hosted by this player: phones join with its code and sing along.
+  const [hostingRoom, setHostingRoom] = createSignal(false);
   const maybeCrossfade = (video: HTMLMediaElement) => {
     if (crossfading || isCasting() || inGroup() || !isAudioOnly() || video.paused) return;
     const seconds = crossfade();
@@ -2506,7 +2509,25 @@ export function Player(props: PlayerProps) {
               >
                 {VOCAL_LABELS[vocals()]}
               </Button>
+              <Show when={!hostingRoom()}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Let phones join, follow the lyrics and sing for points"
+                  onClick={() => setHostingRoom(true)}
+                >
+                  Open karaoke room
+                </Button>
+              </Show>
             </span>
+          </Show>
+          <Show when={hostingRoom() && isAudioOnly()}>
+            <KaraokeHost
+              itemId={mediaItemId()}
+              clock={() => (videoRef?.currentTime ?? 0) * 1000}
+              playing={isPlaying()}
+              onClose={() => setHostingRoom(false)}
+            />
           </Show>
           <LyricsPanel
             itemId={mediaItemId()}

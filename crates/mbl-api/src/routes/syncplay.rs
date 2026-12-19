@@ -29,7 +29,7 @@ pub fn router() -> Router<AppState> {
 }
 
 /// The name others see for this account.
-async fn user_name(state: &AppState, auth: &AuthUser) -> String {
+pub(crate) async fn user_name(state: &AppState, auth: &AuthUser) -> String {
     sqlx::query_scalar::<_, String>(
         "SELECT CASE WHEN TRIM(display_name) <> '' THEN display_name ELSE username END
          FROM users WHERE id = ?",

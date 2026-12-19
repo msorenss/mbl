@@ -2093,6 +2093,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opens a karaoke room for the song playing on this device, which becomes the host. */
+        post: operations["create_karaoke_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/rooms/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The room behind a code (404 for a wrong code or a song one may not see). */
+        get: operations["get_karaoke_room"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/rooms/{code}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Joins a room with its code. */
+        post: operations["join_karaoke_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/rooms/{code}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leaves a room; the host leaving closes it. */
+        post: operations["leave_karaoke_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/rooms/{code}/socket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A member's channel: JSON `KaraokeClientMessage`s in, `KaraokeServerMessage`s out. */
+        get: operations["karaoke_room_socket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries": {
         parameters: {
             query?: never;
@@ -6700,6 +6785,12 @@ export interface components {
              */
             ttlHours?: number;
         };
+        CreateKaraokeRoomRequest: {
+            /** @description The song playing on the host. */
+            itemId: components["schemas"]["ItemId"];
+            /** Format: int64 */
+            positionMs?: number;
+        };
         CreateLibraryRequest: {
             kind: components["schemas"]["LibraryKind"];
             name: string;
@@ -7676,12 +7767,74 @@ export interface components {
         JoinSessionRequest: {
             botName: string;
         };
+        /** @description What a member's device sends. */
+        KaraokeClientMessage: {
+            /** Format: double */
+            t: number;
+            /** @enum {string} */
+            type: "ping";
+        } | {
+            itemId: components["schemas"]["ItemId"];
+            playing: boolean;
+            /** Format: int64 */
+            positionMs: number;
+            /** @enum {string} */
+            type: "clock";
+        } | {
+            name: string;
+            singing: boolean;
+            /** @enum {string} */
+            type: "singer";
+            /** Format: int32 */
+            voice: number;
+        } | {
+            /** Format: int32 */
+            score: number;
+            /** @enum {string} */
+            type: "score";
+        };
+        /** @description The song's position as the host last reported it, stamped with server time. */
+        KaraokeClock: {
+            /**
+             * Format: int64
+             * @description Server time (ms since 1970) when `position_ms` was true.
+             */
+            atMs: number;
+            itemId: components["schemas"]["ItemId"];
+            playing: boolean;
+            /** Format: int64 */
+            positionMs: number;
+        };
         KaraokeLine: {
             /** Format: int64 */
             endMs: number;
             notes: components["schemas"]["KaraokeNote"][];
             /** Format: int64 */
             startMs: number;
+        };
+        KaraokeMember: {
+            connected: boolean;
+            id: string;
+            isHost: boolean;
+            name: string;
+            /**
+             * Format: int32
+             * @description Points for the current song (0–10 000).
+             */
+            score: number;
+            singing: boolean;
+            /**
+             * Format: int32
+             * @description Which part of a duet (0 or 1).
+             */
+            voice: number;
+        };
+        KaraokeMemberRequest: {
+            memberId: string;
+        };
+        KaraokeMembership: {
+            memberId: string;
+            room: components["schemas"]["KaraokeRoom"];
         };
         KaraokeNote: {
             /** Format: int64 */
@@ -7696,6 +7849,33 @@ export interface components {
             startMs: number;
             /** @description The syllable with its spaces as written (a word ends where a space follows). */
             text: string;
+        };
+        KaraokeRoom: {
+            clock: components["schemas"]["KaraokeClock"];
+            code: string;
+            members: components["schemas"]["KaraokeMember"][];
+            title: string;
+        };
+        /** @description What the server sends to members. */
+        KaraokeServerMessage: {
+            /** Format: int64 */
+            serverMs: number;
+            /** Format: double */
+            t: number;
+            /** @enum {string} */
+            type: "pong";
+        } | {
+            room: components["schemas"]["KaraokeRoom"];
+            /** @enum {string} */
+            type: "room";
+        } | {
+            clock: components["schemas"]["KaraokeClock"];
+            /** @enum {string} */
+            type: "clock";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            type: "left";
         };
         KaraokeSong: {
             itemId: components["schemas"]["ItemId"];
@@ -16134,6 +16314,158 @@ export interface operations {
         responses: {
             /** @description Marked unwatched */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_karaoke_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKaraokeRoomRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMembership"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRoom"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    join_karaoke_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMembership"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    leave_karaoke_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeMemberRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    karaoke_room_socket: {
+        parameters: {
+            query: {
+                memberId: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member WebSocket */
+            101: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -5016,6 +5016,192 @@
         }
       }
     },
+    "/api/v1/karaoke/rooms": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Opens a karaoke room for the song playing on this device, which becomes the host.",
+        "operationId": "create_karaoke_room",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKaraokeRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMembership"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The room behind a code (404 for a wrong code or a song one may not see).",
+        "operationId": "get_karaoke_room",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRoom"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}/join": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Joins a room with its code.",
+        "operationId": "join_karaoke_room",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMembership"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}/leave": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Leaves a room; the host leaving closes it.",
+        "operationId": "leave_karaoke_room",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/rooms/{code}/socket": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A member's channel: JSON `KaraokeClientMessage`s in, `KaraokeServerMessage`s out.",
+        "operationId": "karaoke_room_socket",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Member WebSocket"
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "tags": [
@@ -17828,6 +18014,22 @@
           }
         }
       },
+      "CreateKaraokeRoomRequest": {
+        "type": "object",
+        "required": [
+          "itemId"
+        ],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The song playing on the host."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CreateLibraryRequest": {
         "type": "object",
         "required": [
@@ -21313,6 +21515,136 @@
           }
         }
       },
+      "KaraokeClientMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "For the clock offset: answered with `pong`.",
+            "required": [
+              "t",
+              "type"
+            ],
+            "properties": {
+              "t": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ping"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The host's song position (others are ignored). A new `itemId` starts a new song and\nsets every score back to 0.",
+            "required": [
+              "itemId",
+              "positionMs",
+              "playing",
+              "type"
+            ],
+            "properties": {
+              "itemId": {
+                "$ref": "#/components/schemas/ItemId"
+              },
+              "playing": {
+                "type": "boolean"
+              },
+              "positionMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "clock"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The member starts or stops singing, with a name and a part.",
+            "required": [
+              "name",
+              "singing",
+              "voice",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "singing": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "singer"
+                ]
+              },
+              "voice": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The singer's points so far in this song.",
+            "required": [
+              "score",
+              "type"
+            ],
+            "properties": {
+              "score": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "score"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a member's device sends."
+      },
+      "KaraokeClock": {
+        "type": "object",
+        "description": "The song's position as the host last reported it, stamped with server time.",
+        "required": [
+          "itemId",
+          "positionMs",
+          "playing",
+          "atMs"
+        ],
+        "properties": {
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Server time (ms since 1970) when `position_ms` was true."
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "KaraokeLine": {
         "type": "object",
         "required": [
@@ -21336,6 +21668,73 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "KaraokeMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "isHost",
+          "connected",
+          "singing",
+          "voice",
+          "score"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isHost": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Points for the current song (0–10 000).",
+            "minimum": 0
+          },
+          "singing": {
+            "type": "boolean"
+          },
+          "voice": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Which part of a duet (0 or 1).",
+            "minimum": 0
+          }
+        }
+      },
+      "KaraokeMemberRequest": {
+        "type": "object",
+        "required": [
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeMembership": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "room"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "room": {
+            "$ref": "#/components/schemas/KaraokeRoom"
           }
         }
       },
@@ -21372,6 +21771,116 @@
             "description": "The syllable with its spaces as written (a word ends where a space follows)."
           }
         }
+      },
+      "KaraokeRoom": {
+        "type": "object",
+        "required": [
+          "code",
+          "title",
+          "clock",
+          "members"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/KaraokeClock"
+          },
+          "code": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeMember"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeServerMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "t",
+              "serverMs",
+              "type"
+            ],
+            "properties": {
+              "serverMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "t": {
+                "type": "number",
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "pong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "room",
+              "type"
+            ],
+            "properties": {
+              "room": {
+                "$ref": "#/components/schemas/KaraokeRoom"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "room"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "clock",
+              "type"
+            ],
+            "properties": {
+              "clock": {
+                "$ref": "#/components/schemas/KaraokeClock"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "clock"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The room ended or the member left; the socket closes after this.",
+            "required": [
+              "reason",
+              "type"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "left"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What the server sends to members."
       },
       "KaraokeSong": {
         "type": "object",
