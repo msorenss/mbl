@@ -24,6 +24,7 @@ pub mod mcp;
 pub mod media;
 pub mod media_requests;
 pub mod metadata;
+pub mod music_info;
 pub mod nodes;
 pub mod oauth;
 pub mod oidc;

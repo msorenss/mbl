@@ -260,12 +260,17 @@ pub async fn top_level_items(db: &Db, library: LibraryId) -> Result<Vec<ItemId>>
     .await?)
 }
 
-/// Top-level items of a library that have no metadata.
+/// Top-level items of a library that have no metadata (or, for artists, an album without).
 pub async fn top_level_items_without_metadata(db: &Db, library: LibraryId) -> Result<Vec<ItemId>> {
     Ok(sqlx::query_scalar(
         r#"SELECT id FROM media_items
            WHERE library_id = ? AND parent_id IS NULL
-             AND (metadata_refreshed_at IS NULL OR (summary IS NULL AND tmdb_id IS NULL AND musicbrainz_id IS NULL))
+             AND (metadata_refreshed_at IS NULL OR (summary IS NULL AND tmdb_id IS NULL AND musicbrainz_id IS NULL)
+                  -- An artist with an album that was never looked up (added later).
+                  OR (kind = 'artist' AND EXISTS (
+                        SELECT 1 FROM media_items a
+                         WHERE a.parent_id = media_items.id AND a.kind = 'album'
+                           AND a.metadata_refreshed_at IS NULL)))
            ORDER BY id"#,
     )
     .bind(library)

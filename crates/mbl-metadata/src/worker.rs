@@ -30,7 +30,7 @@ pub use mbl_core::actor::{CERTIFICATION_COUNTRY_KEY, valid_country};
 pub struct Matcher {
     pub(crate) db: Db,
     tmdb: Arc<RwLock<Option<(String, TmdbClient)>>>,
-    events: EventBus,
+    pub(crate) events: EventBus,
 }
 
 impl Matcher {
@@ -109,7 +109,8 @@ impl Matcher {
         match target.kind {
             MediaKind::Movie => self.match_movie(&target, mode).await,
             MediaKind::Show => self.match_show(&target, mode).await,
-            // Music metadata (MusicBrainz) arrives in M7.1.
+            // An artist and its albums (MusicBrainz, Cover Art Archive, Wikipedia).
+            MediaKind::Artist => self.match_artist(&target, mode).await,
             _ => Ok(()),
         }
     }

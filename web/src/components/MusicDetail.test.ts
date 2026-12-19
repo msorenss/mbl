@@ -36,3 +36,18 @@ describe("music helpers", () => {
     ]);
   });
 });
+
+describe("MusicBrainz facts", () => {
+  it("names the type and the artist's country and years", async () => {
+    const { artistFacts, eyebrow } = await import("./MusicDetail");
+    expect(eyebrow("album", { kind: "EP", secondaryTypes: "Live" })).toBe("EP · Live");
+    expect(eyebrow("artist", { kind: "Group" })).toBe("Group");
+    expect(eyebrow("artist", { kind: "Person" })).toBe("Artist");
+    expect(eyebrow("album", null)).toBe("Album");
+    expect(
+      artistFacts({ kind: "Group", country: "SE", beginDate: "1972", endDate: "1982-12-11" }, "en"),
+    ).toEqual(["Sweden", "1972–1982"]);
+    expect(artistFacts({ kind: "Person", beginDate: "1981-04-02" }, "en")).toEqual(["b. 1981"]);
+    expect(artistFacts({ kind: "Group", beginDate: "2001" }, "en")).toEqual(["2001–"]);
+  });
+});

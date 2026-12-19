@@ -7,6 +7,7 @@ pub mod anilist;
 pub mod episode_order;
 mod matcher;
 pub mod mdblist;
+mod music;
 pub mod musicbrainz;
 mod nfo;
 pub mod opensubtitles;
@@ -16,7 +17,7 @@ mod worker;
 use mbl_db::repo::metadata::PersonCredit;
 
 pub use matcher::{normalize_title, score};
-pub use musicbrainz::{MbArtist, MbRelease, MbReleaseDetails, MbTrack, MusicBrainzClient};
+pub use musicbrainz::{Biography, MbAlbum, MbArtist, MusicBrainz, MusicSources};
 pub use nfo::{
     LocalArtwork, find_episode_thumbs, find_local_artwork, find_season_posters, parse_episode_nfo,
     parse_nfo, parse_nfo_for, trailer_link,

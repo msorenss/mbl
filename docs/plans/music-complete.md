@@ -36,7 +36,7 @@ för det också. Så kör klart musik och karaoke innan vi börjar något annat.
 - Tracks show their album's cover where they have none of their own (web, Jellyfin,
   Subsonic `coverArt`).
 
-### M2 — Online metadata (free sources, no keys; on per music library, default on like TMDB)
+### M2 — Online metadata (done 2026-12-19; offline when the library uses only NFO files)
 
 - **MusicBrainz**: album → release group/release (artist + album + year + track count, or
   the tag's id), with type (album/EP/single/compilation), first release date, label,

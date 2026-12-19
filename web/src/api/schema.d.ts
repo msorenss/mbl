@@ -7487,6 +7487,7 @@ export interface components {
             keywords: string[];
             kind: components["schemas"]["MediaKind"];
             libraryId: components["schemas"]["LibraryId"];
+            music?: components["schemas"]["MusicInfo"] | null;
             /**
              * Format: int64
              * @description The viewer's own rating, 1–10.
@@ -8286,6 +8287,23 @@ export interface components {
              * @description Music tracks the listener may hear.
              */
             total: number;
+        };
+        /** @description What MusicBrainz says about an artist or an album. */
+        MusicInfo: {
+            /** @description Artists: born or formed. */
+            beginDate?: string | null;
+            /** @description The Wikipedia article the biography was taken from (CC BY-SA). */
+            bioUrl?: string | null;
+            /** @description Artists: ISO 3166-1 country code. */
+            country?: string | null;
+            /** @description Artists: died or dissolved. */
+            endDate?: string | null;
+            /** @description Artists: `Person`, `Group`, ...; albums: `Album`, `EP`, `Single`, ... */
+            kind?: string | null;
+            /** @description The MusicBrainz artist or release group id. */
+            musicbrainzId?: string | null;
+            /** @description Albums: `Compilation`, `Live`, `Soundtrack`, ... (comma-separated). */
+            secondaryTypes?: string | null;
         };
         /** @description Tracks to play, in order. */
         MusicList: {

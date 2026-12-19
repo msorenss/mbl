@@ -469,6 +469,27 @@ async fn write_track(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<W
         add_tags(conn, artist_id, "genre", &genres).await?;
     }
 
+    // MusicBrainz ids from Picard-tagged files: exact matches for the online lookup. ID3
+    // keeps them in TXXX frames ("MusicBrainz Release Group Id"), Vorbis comments and MP4
+    // as "MUSICBRAINZ_RELEASEGROUPID"; probe keys are lowercase. Several artists are
+    // separated by "/" or ";": the first one is the album artist.
+    let mb_id = |names: &[&str]| {
+        names.iter().find_map(|k| tag(k)).and_then(|v| {
+            v.split(['/', ';', ',']).map(str::trim).find(|id| is_mbid(id)).map(str::to_lowercase)
+        })
+    };
+    if let Some(id) = mb_id(&["musicbrainz release group id", "musicbrainz_releasegroupid"]) {
+        set_musicbrainz_id(conn, album_id, &id).await?;
+    }
+    if let Some(id) = mb_id(&[
+        "musicbrainz album artist id",
+        "musicbrainz_albumartistid",
+        "musicbrainz artist id",
+        "musicbrainz_artistid",
+    ]) {
+        set_musicbrainz_id(conn, artist_id, &id).await?;
+    }
+
     let parse_rg = |k: &str| {
         tag(k).and_then(|v| v.split_whitespace().next().and_then(|s| s.parse::<f64>().ok()))
     };
@@ -735,6 +756,26 @@ async fn poster_count(conn: &mut SqliteConnection, item: i64) -> Result<i64> {
 
 /// Adds tags of `kind` to an item without removing the ones it has (albums and artists
 /// collect their tracks' genres).
+/// Stores a MusicBrainz id on an album or artist that has none yet.
+async fn set_musicbrainz_id(conn: &mut SqliteConnection, item: ItemId, id: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE media_items SET musicbrainz_id = ? WHERE id = ? AND musicbrainz_id IS NULL",
+    )
+    .bind(id)
+    .bind(item.0)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// A MusicBrainz id: a UUID.
+fn is_mbid(s: &str) -> bool {
+    s.len() == 36
+        && s.char_indices().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_hexdigit() }
+        })
+}
+
 async fn add_tags(
     conn: &mut SqliteConnection,
     item: ItemId,

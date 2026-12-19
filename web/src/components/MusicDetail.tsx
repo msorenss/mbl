@@ -7,6 +7,7 @@ import { collectTracks, shuffled } from "../api/tracks";
 import { useAuth } from "../context/AuthContext";
 import { type PlayRequest, usePlayer } from "../context/PlayerContext";
 import { useToast } from "../context/ToastContext";
+import { useI18n } from "../i18n";
 import MetadataEditor from "./MetadataEditor";
 import { CoverBackdrop } from "./player/NowPlaying";
 import { Button, Chip } from "./ui";
@@ -19,6 +20,38 @@ export function totalLength(ms: number): string {
   const minutes = Math.round(ms / 60_000);
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+type MusicInfo = components["schemas"]["MusicInfo"];
+
+/** "Album", or MusicBrainz's type ("EP · Live", "Group"). */
+export function eyebrow(kind: string, music?: MusicInfo | null): string {
+  const base = kind === "artist" ? "Artist" : kind === "album" ? "Album" : "Track";
+  if (kind === "track" || !music?.kind) return base;
+  if (kind === "artist") return music.kind === "Person" ? base : music.kind;
+  return [music.kind, music.secondaryTypes].filter(Boolean).join(" · ");
+}
+
+/** Country and years of an artist: "Sweden", "1972–1982", "b. 1981". */
+export function artistFacts(music: MusicInfo | null | undefined, locale: string): string[] {
+  if (!music) return [];
+  const out: string[] = [];
+  if (music.country) {
+    try {
+      out.push(
+        new Intl.DisplayNames([locale, "en"], { type: "region" }).of(music.country) ??
+          music.country,
+      );
+    } catch {
+      out.push(music.country);
+    }
+  }
+  const year = (d?: string | null) => d?.slice(0, 4);
+  const begin = year(music.beginDate);
+  const end = year(music.endDate);
+  if (begin && end) out.push(`${begin}–${end}`);
+  else if (begin) out.push(music.kind === "Person" ? `b. ${begin}` : `${begin}–`);
+  return out;
 }
 
 /** Tracks in album order: disc, then number, then title. */
@@ -150,6 +183,7 @@ export default function MusicDetail(props: {
   const { user } = useAuth();
   const { playQueue, addToQueue } = usePlayer();
   const { showToast } = useToast();
+  const { locale } = useI18n();
   const [busy, setBusy] = createSignal(false);
 
   const kind = () => props.item.kind;
@@ -241,6 +275,7 @@ export default function MusicDetail(props: {
       out.push(albums().length === 1 ? "1 album" : `${albums().length} albums`);
     if (kind() === "track" && props.item.durationMs) out.push(trackTime(props.item.durationMs));
     if (props.item.studio) out.push(props.item.studio);
+    if (kind() === "artist") out.push(...artistFacts(props.item.music, locale()));
     return out;
   };
 
@@ -289,7 +324,7 @@ export default function MusicDetail(props: {
                 "font-weight": "600",
               }}
             >
-              {kind() === "artist" ? "Artist" : kind() === "album" ? "Album" : "Track"}
+              {eyebrow(kind(), props.item.music)}
             </small>
             <h1 style={{ margin: 0, "line-height": 1.1 }}>{props.item.title}</h1>
             <Show when={kind() !== "artist" && parent()}>
@@ -354,6 +389,16 @@ export default function MusicDetail(props: {
           >
             {props.item.summary}
           </p>
+          <Show when={props.item.music?.bioUrl}>
+            {(url) => (
+              <small style={{ color: "var(--text-muted)" }}>
+                <a href={url()} target="_blank" rel="noopener noreferrer">
+                  Wikipedia
+                </a>{" "}
+                · CC BY-SA 4.0
+              </small>
+            )}
+          </Show>
         </Show>
 
         <Show when={kind() === "album" && tracks().length > 0}>

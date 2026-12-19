@@ -139,7 +139,7 @@ export function LibraryDetail() {
           query: {
             sort,
             order,
-            unwatched: unwatched || undefined,
+            unwatched: (unwatched && !isMusic()) || undefined,
             kind: isMusic() ? musicView() : undefined,
             limit: 200,
             cursor: cursor ?? undefined,
@@ -167,7 +167,9 @@ export function LibraryDetail() {
       if (data && !error) {
         showToast({
           title: "Refresh started",
-          message: `TMDB metadata refresh queued (Job #${data.jobId})`,
+          message: isMusic()
+            ? `Metadata refresh queued (Job #${data.jobId})`
+            : `TMDB metadata refresh queued (Job #${data.jobId})`,
           type: "success",
         });
       } else {
@@ -329,7 +331,11 @@ export function LibraryDetail() {
               type="button"
               onClick={handleRefreshMetadata}
               disabled={isRefreshing()}
-              title="Refresh TMDB metadata and posters for items in this library"
+              title={
+                isMusic()
+                  ? "Refresh artists and albums from MusicBrainz, covers and biographies"
+                  : "Refresh TMDB metadata and posters for items in this library"
+              }
               style={{
                 display: "flex",
                 "align-items": "center",
@@ -345,7 +351,9 @@ export function LibraryDetail() {
                 opacity: isRefreshing() ? 0.6 : 1,
               }}
             >
-              <span>{isRefreshing() ? "Refreshing..." : "Refresh TMDB"}</span>
+              <span>
+                {isRefreshing() ? "Refreshing..." : isMusic() ? "Refresh metadata" : "Refresh TMDB"}
+              </span>
             </button>
           </Row>
         </Show>
@@ -427,25 +435,27 @@ export function LibraryDetail() {
             ]}
           />
         </Show>
-        {/* Unwatched Filter Toggle */}
-        <label
-          style={{
-            display: "flex",
-            "align-items": "center",
-            gap: "8px",
-            "font-size": "13px",
-            color: "var(--text-secondary)",
-            cursor: "pointer",
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={unwatchedOnly()}
-            onChange={(e) => setUnwatchedOnly(e.currentTarget.checked)}
-            style={{ "accent-color": "var(--accent)" }}
-          />
-          <span>Unwatched only</span>
-        </label>
+        {/* Unwatched Filter Toggle (not for music: songs are played, not watched) */}
+        <Show when={!isMusic()}>
+          <label
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "8px",
+              "font-size": "13px",
+              color: "var(--text-secondary)",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={unwatchedOnly()}
+              onChange={(e) => setUnwatchedOnly(e.currentTarget.checked)}
+              style={{ "accent-color": "var(--accent)" }}
+            />
+            <span>Unwatched only</span>
+          </label>
+        </Show>
       </div>
 
       {/* Virtualized Poster Grid Container */}

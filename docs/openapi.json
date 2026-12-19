@@ -20671,6 +20671,17 @@
           "libraryId": {
             "$ref": "#/components/schemas/LibraryId"
           },
+          "music": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MusicInfo",
+                "description": "Artists and albums: what MusicBrainz says (type, country, years, biography source)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "myRating": {
             "type": [
               "integer",
@@ -23195,6 +23206,61 @@
             "type": "integer",
             "format": "int64",
             "description": "Music tracks the listener may hear."
+          }
+        }
+      },
+      "MusicInfo": {
+        "type": "object",
+        "description": "What MusicBrainz says about an artist or an album.",
+        "properties": {
+          "beginDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: born or formed."
+          },
+          "bioUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Wikipedia article the biography was taken from (CC BY-SA)."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: ISO 3166-1 country code."
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: died or dissolved."
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artists: `Person`, `Group`, ...; albums: `Album`, `EP`, `Single`, ..."
+          },
+          "musicbrainzId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The MusicBrainz artist or release group id."
+          },
+          "secondaryTypes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Albums: `Compilation`, `Live`, `Soundtrack`, ... (comma-separated)."
           }
         }
       },
