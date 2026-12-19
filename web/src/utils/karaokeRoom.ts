@@ -44,6 +44,8 @@ export interface KaraokeRoomHandlers {
   onRoom: (room: KaraokeRoom) => void;
   onClock?: (clock: KaraokeClock) => void;
   onLeft: (reason: string) => void;
+  /** WebRTC signalling from another member (karaoke voices). */
+  onSignal?: (from: string, data: unknown) => void;
 }
 
 /** One member's live link to a room: the song clock, the members and their scores. */
@@ -104,6 +106,9 @@ export class KaraokeRoomClient {
         case "clock":
           if (this.room) this.room = { ...this.room, clock: message.clock };
           this.handlers.onClock?.(message.clock);
+          break;
+        case "signal":
+          this.handlers.onSignal?.(message.from, message.data);
           break;
         case "left":
           this.closed = true;

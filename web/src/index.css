@@ -3134,3 +3134,16 @@ input[type="checkbox"].mbl-switch:disabled {
   text-transform: uppercase;
   width: 8ch;
 }
+.mbl-karaoke-voices {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.mbl-karaoke-voices input {
+  flex: 1;
+}
+.mbl-karaoke-voice-note {
+  max-width: 34ch;
+  text-align: center;
+  opacity: 0.75;
+}

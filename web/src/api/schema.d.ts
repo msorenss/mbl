@@ -7792,6 +7792,11 @@ export interface components {
             score: number;
             /** @enum {string} */
             type: "score";
+        } | {
+            data: unknown;
+            to: string;
+            /** @enum {string} */
+            type: "signal";
         };
         /** @description The song's position as the host last reported it, stamped with server time. */
         KaraokeClock: {
@@ -7872,6 +7877,11 @@ export interface components {
             clock: components["schemas"]["KaraokeClock"];
             /** @enum {string} */
             type: "clock";
+        } | {
+            data: unknown;
+            from: string;
+            /** @enum {string} */
+            type: "signal";
         } | {
             reason: string;
             /** @enum {string} */

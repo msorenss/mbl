@@ -120,7 +120,7 @@ pub(crate) async fn room_socket(
     let service = state.services.karaoke.clone();
     let mut connection = service.connect(&auth.actor, &code, &query.member_id)?;
     let ws = ws.protocols([crate::extract::WEBSOCKET_PROTOCOL]);
-    Ok(ws.max_message_size(4096).max_frame_size(4096).on_upgrade(move |mut socket| async move {
+    Ok(ws.max_message_size(16_384).max_frame_size(16_384).on_upgrade(move |mut socket| async move {
         let mut ping = tokio::time::interval(std::time::Duration::from_secs(20));
         loop {
             tokio::select! {

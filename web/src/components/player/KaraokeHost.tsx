@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import client from "../../api/client";
+import { audioGraph, wakeAudioGraph } from "../../utils/audioGraph";
 import {
   joinLink,
   type KaraokeMember,
@@ -7,17 +8,28 @@ import {
   KaraokeRoomClient,
   leaderboard,
 } from "../../utils/karaokeRoom";
+import { readSignal, VoiceMixer } from "../../utils/karaokeVoice";
 import { Button } from "../ui";
 
 /** Members on the leaderboard, highest first, with who is singing now. */
-export function Leaderboard(props: { members: readonly KaraokeMember[]; me?: string }) {
+export function Leaderboard(props: {
+  members: readonly KaraokeMember[];
+  me?: string;
+  /** Members whose voice plays on the host's speakers. */
+  voices?: readonly string[];
+}) {
   return (
     <ol class="mbl-karaoke-board">
-      <For each={leaderboard(props.members).filter((m) => m.singing || m.score > 0)}>
+      <For
+        each={leaderboard(props.members).filter(
+          (m) => m.singing || m.score > 0 || props.voices?.includes(m.id),
+        )}
+      >
         {(member) => (
           <li data-me={member.id === props.me ? "true" : undefined}>
             <span>
               {member.singing ? "🎤 " : ""}
+              {props.voices?.includes(member.id) ? "🔊 " : ""}
               {member.name}
             </span>
             <strong>{member.score.toLocaleString()}</strong>
@@ -37,12 +49,45 @@ export default function KaraokeHost(props: {
   itemId: number;
   clock: () => number;
   playing: boolean;
+  /** The player's media element: singers' voices are mixed into its audio graph. */
+  media?: () => HTMLMediaElement | undefined;
   onClose: () => void;
 }) {
   const [room, setRoom] = createSignal<KaraokeRoom | null>(null);
   const [qr, setQr] = createSignal<string | null>(null);
   const [problem, setProblem] = createSignal<string | null>(null);
+  const [voices, setVoices] = createSignal<string[]>([]);
+  const [voiceVolume, setVoiceVolume] = createSignal(0.9);
   let link: KaraokeRoomClient | null = null;
+  let mixer: VoiceMixer | null = null;
+
+  /** Made when the first singer offers a voice, so a room without voices changes nothing. */
+  const voiceMixer = (): VoiceMixer | null => {
+    if (mixer) return mixer;
+    const el = props.media?.();
+    const graph = el ? audioGraph(el) : null;
+    if (!graph) return null;
+    wakeAudioGraph(graph);
+    mixer = new VoiceMixer(
+      graph.ctx,
+      graph.analyser,
+      (to, data) => link?.send({ type: "signal", to, data }),
+      setVoices,
+    );
+    mixer.setVolume(voiceVolume());
+    return mixer;
+  };
+  const onSignal = (from: string, data: unknown) => {
+    const signal = readSignal(data);
+    if (!signal) return;
+    void voiceMixer()
+      ?.handle(from, signal)
+      .catch(() => mixer?.drop(from));
+  };
+  const onRoom = (next: KaraokeRoom) => {
+    setRoom(next);
+    mixer?.keepOnly(next.members.map((m) => m.id));
+  };
 
   const report = () =>
     link?.send({
@@ -64,7 +109,7 @@ export default function KaraokeHost(props: {
     setRoom(membership.room);
     link = new KaraokeRoomClient(
       { code: membership.room.code, memberId: membership.memberId },
-      { onRoom: setRoom, onLeft: () => props.onClose() },
+      { onRoom, onSignal, onLeft: () => props.onClose() },
     );
     report();
     const code = await client
@@ -80,6 +125,7 @@ export default function KaraokeHost(props: {
     window.clearInterval(timer);
     const url = qr();
     if (url) URL.revokeObjectURL(url);
+    mixer?.close();
     void link?.leave();
   });
 
@@ -106,14 +152,31 @@ export default function KaraokeHost(props: {
               </div>
             </div>
             <Show
-              when={r().members.some((m) => m.singing || m.score > 0)}
+              when={r().members.some((m) => m.singing || m.score > 0) || voices().length > 0}
               fallback={
                 <p>
                   <small>{`${r().members.length - 1} joined · nobody is singing yet`}</small>
                 </p>
               }
             >
-              <Leaderboard members={r().members} />
+              <Leaderboard members={r().members} voices={voices()} />
+            </Show>
+            <Show when={voices().length > 0}>
+              <label class="mbl-karaoke-voices">
+                <span>Voices</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1.5"
+                  step="0.05"
+                  value={voiceVolume()}
+                  onInput={(e) => {
+                    const volume = Number(e.currentTarget.value);
+                    setVoiceVolume(volume);
+                    mixer?.setVolume(volume);
+                  }}
+                />
+              </label>
             </Show>
           </>
         )}

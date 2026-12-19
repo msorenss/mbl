@@ -2526,6 +2526,7 @@ export function Player(props: PlayerProps) {
               itemId={mediaItemId()}
               clock={() => (videoRef?.currentTime ?? 0) * 1000}
               playing={isPlaying()}
+              media={() => videoRef}
               onClose={() => setHostingRoom(false)}
             />
           </Show>

@@ -21614,6 +21614,27 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "WebRTC signalling (offer, answer, ICE candidate) for a singer's voice on the host's\nspeakers. Passed on as is, only between the host and a member.",
+            "required": [
+              "to",
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {},
+              "to": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "signal"
+                ]
+              }
+            }
           }
         ],
         "description": "What a member's device sends."
@@ -21856,6 +21877,27 @@
                 "type": "string",
                 "enum": [
                   "clock"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "WebRTC signalling from another member (see the client's `signal`).",
+            "required": [
+              "from",
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {},
+              "from": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "signal"
                 ]
               }
             }

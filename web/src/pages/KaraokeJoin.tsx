@@ -10,6 +10,7 @@ import {
   KaraokeRoomClient,
   roomPositionMs,
 } from "../utils/karaokeRoom";
+import { readSignal, VoiceSender } from "../utils/karaokeVoice";
 
 /**
  * A karaoke room on a phone, tablet, laptop or headset: the song plays on the host (a TV),
@@ -26,6 +27,35 @@ export default function KaraokeJoin() {
   const [left, setLeft] = createSignal<string | null>(null);
   const [now, setNow] = createSignal(0);
   let link: KaraokeRoomClient | null = null;
+  const [onTv, setOnTv] = createSignal(false);
+  const [voiceProblem, setVoiceProblem] = createSignal<string | null>(null);
+  const hostId = () => room()?.members.find((m) => m.isHost)?.id;
+  const voice = new VoiceSender((data) => {
+    const to = hostId();
+    if (to) link?.send({ type: "signal", to, data });
+  });
+  onCleanup(() => voice.stop());
+
+  /** The voice on the TV's speakers, on and off. */
+  const toggleVoice = async () => {
+    setVoiceProblem(null);
+    if (onTv()) {
+      voice.stop();
+      setOnTv(false);
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setVoiceProblem("The microphone needs an HTTPS address for MBL.");
+      return;
+    }
+    try {
+      await voice.start();
+      setOnTv(true);
+    } catch {
+      voice.stop(false);
+      setVoiceProblem("The microphone could not be used. Check the browser's permission.");
+    }
+  };
 
   // The song's position on this device, a few times a second.
   let frame = 0;
@@ -74,7 +104,16 @@ export default function KaraokeJoin() {
         onRoom: setRoom,
         // Play, pause and seeks come as clock messages: keep the page's copy current.
         onClock: (clock) => setRoom((r) => (r ? { ...r, clock } : r)),
-        onLeft: (reason) => setLeft(reason),
+        onSignal: (_from, data) => {
+          const signal = readSignal(data);
+          if (signal) void voice.handle(signal).catch(() => undefined);
+          if (signal?.kind === "bye") setOnTv(false);
+        },
+        onLeft: (reason) => {
+          voice.stop(false);
+          setOnTv(false);
+          setLeft(reason);
+        },
       },
     );
     link.room = res.data.room;
@@ -82,6 +121,8 @@ export default function KaraokeJoin() {
   if (code()) void join();
 
   const leave = async () => {
+    voice.stop();
+    setOnTv(false);
     if (link) sessionStorage.removeItem(`mbl.karaoke.${link.ref.code}`);
     await link?.leave();
     link = null;
@@ -148,6 +189,24 @@ export default function KaraokeJoin() {
                 }
                 onScore={(score) => link?.send({ type: "score", score })}
               />
+            </Show>
+            <Show when={!left()}>
+              <Button
+                variant={onTv() ? "primary" : "ghost"}
+                size="sm"
+                aria-pressed={onTv()}
+                onClick={() => void toggleVoice()}
+              >
+                {onTv() ? "🔊 Voice on the TV — stop" : "🔊 Sing on the TV"}
+              </Button>
+              <Show when={onTv()}>
+                <p class="mbl-karaoke-voice-note">
+                  <small>
+                    Hold the phone close to your mouth and away from the TV, or it will howl.
+                  </small>
+                </p>
+              </Show>
+              <Show when={voiceProblem()}>{(text) => <p role="alert">{text()}</p>}</Show>
             </Show>
             <Leaderboard members={r().members} me={memberId() ?? undefined} />
           </>

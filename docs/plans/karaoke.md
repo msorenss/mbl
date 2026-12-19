@@ -77,7 +77,17 @@ The plan as written:
 - Server: rooms in memory like `syncplay` (WebSocket), no new tables in the first version;
   optional saved high scores per song later (migration).
 
-### K5 — Voices in the TV's speakers
+### K5 — Voices in the TV's speakers (done 2026-12-19, first version)
+
+Built: **Sing on the TV** on the join page sends the phone's microphone over WebRTC (Opus,
+`iceServers: []`, so LAN only) with the room's socket as signalling (`signal {to, data}`,
+host ↔ member only, ≤ 12 KiB); the host mixes each voice into the player's audio graph
+(after the vocal cut and night mode, into the analyser so the visualiser moves too) with a
+shared **Voices** volume and a light generated reverb. A toggle rather than push-to-sing.
+Not yet: a volume per singer, push-to-sing, feedback protection beyond the browser's echo
+cancellation, Android/Quest senders.
+
+The plan as written:
 
 - WebRTC audio (Opus) from each singer to the TV, signalling over the room's WebSocket, a
   gain and light reverb per singer in the TV's audio graph. Echo cancellation on the mic;

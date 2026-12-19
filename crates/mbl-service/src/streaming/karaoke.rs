@@ -20,6 +20,8 @@ use crate::syncplay::TitleCheck;
 
 pub const MAX_ROOMS: usize = 32;
 pub const MAX_MEMBERS: usize = 20;
+/// The largest signalling message passed on (an audio-only SDP is 1–3 KiB).
+pub const MAX_SIGNAL_BYTES: usize = 12 * 1024;
 /// The highest score a song can give (as in UltraStar).
 pub const MAX_SCORE: u32 = 10_000;
 /// Codes avoid letters and digits that look alike (0/O, 1/I/L).
@@ -88,6 +90,14 @@ pub enum KaraokeClientMessage {
     /// The singer's points so far in this song.
     #[serde(rename_all = "camelCase")]
     Score { score: u32 },
+    /// WebRTC signalling (offer, answer, ICE candidate) for a singer's voice on the host's
+    /// speakers. Passed on as is, only between the host and a member.
+    #[serde(rename_all = "camelCase")]
+    Signal {
+        to: String,
+        #[schema(value_type = Value)]
+        data: serde_json::Value,
+    },
 }
 
 /// What the server sends to members.
@@ -100,6 +110,13 @@ pub enum KaraokeServerMessage {
     Room { room: Box<KaraokeRoom> },
     #[serde(rename_all = "camelCase")]
     Clock { clock: KaraokeClock },
+    /// WebRTC signalling from another member (see the client's `signal`).
+    #[serde(rename_all = "camelCase")]
+    Signal {
+        from: String,
+        #[schema(value_type = Value)]
+        data: serde_json::Value,
+    },
     /// The room ended or the member left; the socket closes after this.
     #[serde(rename_all = "camelCase")]
     Left { reason: String },
@@ -439,6 +456,20 @@ impl KaraokeService {
             KaraokeClientMessage::Score { score } => {
                 me.score = score.min(MAX_SCORE);
             }
+            KaraokeClientMessage::Signal { to, data } => {
+                let from = me.id.clone();
+                if !(is_host || to == room.host) {
+                    return Err(Error::Forbidden);
+                }
+                if serde_json::to_string(&data).map_or(true, |json| json.len() > MAX_SIGNAL_BYTES) {
+                    return Err(Error::Validation("signal too large".into()));
+                }
+                let target = room.members.iter().find(|m| m.id == to).ok_or(Error::NotFound)?;
+                if let Some((_, tx)) = &target.connection {
+                    let _ = tx.try_send(KaraokeServerMessage::Signal { from, data });
+                }
+                return Ok(());
+            }
             KaraokeClientMessage::Clock { item_id, position_ms, playing } => {
                 if !is_host {
                     return Err(Error::Forbidden);
@@ -640,5 +671,53 @@ mod tests {
         assert!(matches!(drain(&mut phone_socket).as_slice(), [KaraokeServerMessage::Left { .. }]));
         assert!(karaoke.get(&actor(1), &code).await.is_err());
         assert_eq!(normalise_code(" ab-c2 d"), "ABC2D");
+    }
+
+    #[tokio::test]
+    async fn voice_signalling_goes_between_host_and_member_only() {
+        let karaoke = service();
+        let host = karaoke.create(&actor(1), "TV", ItemId(5), 0).await.unwrap();
+        let code = host.room.code.clone();
+        let ann = karaoke.join(&actor(2), "Ann", &code).await.unwrap();
+        let bo = karaoke.join(&actor(3), "Bo", &code).await.unwrap();
+        let mut tv = karaoke.connect(&actor(1), &code, &host.member_id).unwrap();
+        let mut bo_socket = karaoke.connect(&actor(3), &code, &bo.member_id).unwrap();
+        drain(&mut tv);
+        drain(&mut bo_socket);
+        let offer = serde_json::json!({"sdp": {"type": "offer", "sdp": "v=0"}});
+        karaoke
+            .handle(
+                &actor(2),
+                &code,
+                &ann.member_id,
+                KaraokeClientMessage::Signal { to: host.member_id.clone(), data: offer.clone() },
+            )
+            .await
+            .unwrap();
+        let got = drain(&mut tv);
+        assert!(
+            matches!(got.as_slice(), [KaraokeServerMessage::Signal { from, data }] if *from == ann.member_id && *data == offer)
+        );
+        // Members cannot signal each other, and huge messages are refused.
+        let sideways = karaoke
+            .handle(
+                &actor(2),
+                &code,
+                &ann.member_id,
+                KaraokeClientMessage::Signal { to: bo.member_id.clone(), data: offer },
+            )
+            .await;
+        assert!(matches!(sideways, Err(Error::Forbidden)));
+        assert!(drain(&mut bo_socket).is_empty());
+        let huge = serde_json::json!({"sdp": "x".repeat(MAX_SIGNAL_BYTES)});
+        let refused = karaoke
+            .handle(
+                &actor(2),
+                &code,
+                &ann.member_id,
+                KaraokeClientMessage::Signal { to: host.member_id.clone(), data: huge },
+            )
+            .await;
+        assert!(refused.is_err());
     }
 }
