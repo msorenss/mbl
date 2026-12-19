@@ -16,6 +16,7 @@ pub mod jellyfin;
 pub mod jobs;
 pub mod libraries;
 pub mod livetv;
+pub mod lyrics;
 pub mod maintenance;
 pub mod markers;
 pub mod matchmaker;

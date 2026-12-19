@@ -4173,7 +4173,7 @@
         "tags": [
           "browse"
         ],
-        "summary": "Lyrics for a music track: a sidecar `.lrc` (synced) or the embedded lyrics tag.",
+        "summary": "Lyrics for a music track: a sidecar `.lrc` (synced), the embedded lyrics tag, or (when an\nadmin turned it on) lyrics fetched online and cached.",
         "operationId": "lyrics",
         "parameters": [
           {
@@ -12727,6 +12727,78 @@
             }
           },
           "401": {},
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/system/lyrics": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Online lyrics lookup (Karalyr, then LRCLIB) and its cache (admin only).",
+        "operationId": "get_lyrics_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Turns online lyrics lookup on or off and sets the providers' addresses (admin only).",
+        "operationId": "save_lyrics_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLyricsSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/system/lyrics/cache": {
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Forgets every lyric fetched online, including tracks remembered as having none (admin only).",
+        "operationId": "clear_lyrics_cache",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsSettings"
+                }
+              }
+            }
+          },
           "403": {}
         }
       }
@@ -22122,11 +22194,48 @@
           }
         }
       },
+      "LyricsSettings": {
+        "type": "object",
+        "description": "Admin settings for optional online lyrics lookup (Karalyr → LRCLIB).",
+        "required": [
+          "enabled",
+          "karalyrUrl",
+          "lrclibUrl",
+          "cachedTracks",
+          "cacheMisses"
+        ],
+        "properties": {
+          "cacheMisses": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of tracks negatively cached as having no online match."
+          },
+          "cachedTracks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of tracks with cached lyrics."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Off by default so track metadata is not sent outside the server unless enabled."
+          },
+          "karalyrUrl": {
+            "type": "string",
+            "description": "Karalyr-compatible base URL; empty disables Karalyr."
+          },
+          "lrclibUrl": {
+            "type": "string",
+            "description": "LRCLIB-compatible base URL; empty disables LRCLIB."
+          }
+        }
+      },
       "LyricsSource": {
         "type": "string",
         "enum": [
           "sidecar",
-          "embedded"
+          "embedded",
+          "karalyr",
+          "lrclib"
         ]
       },
       "MaintenanceReport": {
@@ -31220,6 +31329,25 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "UpdateLyricsSettings": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "karalyrUrl": {
+            "type": "string",
+            "description": "Leave empty to disable Karalyr."
+          },
+          "lrclibUrl": {
+            "type": "string",
+            "description": "Leave empty to disable LRCLIB."
           }
         }
       },

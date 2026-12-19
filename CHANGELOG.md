@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Karaoke view for music.** Synced lyrics light up word by word when the `.lrc` file has word times (enhanced LRC), a click on a line jumps there, and **Karaoke** (button, player settings, **Y**, or TV mode) shows the lyrics full screen with the line before and after.
+- **Lyrics online** (off by default): tracks without lyrics of their own get them from Karalyr (word by word) or LRCLIB, looked up by artist, title, album and length and saved per track. Turned on, pointed elsewhere or cleared under *Server settings → Libraries & metadata*; `GET/PUT /api/v1/system/lyrics`, `DELETE /api/v1/system/lyrics/cache`.
+
 ## [2.9.0] - 2026-12-16
 
 ### Added

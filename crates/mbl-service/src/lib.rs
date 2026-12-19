@@ -79,7 +79,9 @@ pub use intelligence::{
 pub use items::{Hub, ItemService, SearchGroup};
 pub use libraries::{CreateLibrary, LibraryService, UpdateLibrary};
 pub use livetv::LiveTvService;
-pub use lyrics::{LyricLine, LyricWord, LyricsResponse, LyricsSource};
+pub use lyrics::{
+    LyricLine, LyricWord, LyricsResponse, LyricsSettings, LyricsSource, UpdateLyricsSettings,
+};
 pub use matchmaker::{
     CreateMatchmakerSessionRequest, JoinMatchmakerAsGuest, MatchmakerGuestJoined,
     MatchmakerGuestLink, MatchmakerGuestTitle, MatchmakerGuestView, MatchmakerGuestVote,

@@ -4,6 +4,7 @@ import client from "../../api/client";
 import ArrSettings from "../../components/ArrSettings";
 import EmailSettings from "../../components/EmailSettings";
 import JellyfinSettings from "../../components/JellyfinSettings";
+import LyricsSettings from "../../components/LyricsSettings";
 import MaintenanceSettings from "../../components/MaintenanceSettings";
 import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
 import RatingsSettings from "../../components/RatingsSettings";
@@ -655,6 +656,7 @@ export default function Settings() {
               {scanningCard()}
               <RatingsSettings />
               <OpenSubtitlesSettings />
+              <LyricsSettings />
             </>
           ),
         },

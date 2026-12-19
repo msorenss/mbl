@@ -1824,7 +1824,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lyrics for a music track: a sidecar `.lrc` (synced) or the embedded lyrics tag. */
+        /**
+         * Lyrics for a music track: a sidecar `.lrc` (synced), the embedded lyrics tag, or (when an
+         *     admin turned it on) lyrics fetched online and cached.
+         */
         get: operations["lyrics"];
         put?: never;
         post?: never;
@@ -4790,6 +4793,41 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Online lyrics lookup (Karalyr, then LRCLIB) and its cache (admin only). */
+        get: operations["get_lyrics_settings"];
+        /** Turns online lyrics lookup on or off and sets the providers' addresses (admin only). */
+        put: operations["save_lyrics_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/lyrics/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forgets every lyric fetched online, including tracks remembered as having none (admin only). */
+        delete: operations["clear_lyrics_cache"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7918,8 +7956,27 @@ export interface components {
             /** @description True when every line has a `startMs` (LRC timestamps were present). */
             synced: boolean;
         };
+        /** @description Admin settings for optional online lyrics lookup (Karalyr → LRCLIB). */
+        LyricsSettings: {
+            /**
+             * Format: int64
+             * @description Number of tracks negatively cached as having no online match.
+             */
+            cacheMisses: number;
+            /**
+             * Format: int64
+             * @description Number of tracks with cached lyrics.
+             */
+            cachedTracks: number;
+            /** @description Off by default so track metadata is not sent outside the server unless enabled. */
+            enabled: boolean;
+            /** @description Karalyr-compatible base URL; empty disables Karalyr. */
+            karalyrUrl: string;
+            /** @description LRCLIB-compatible base URL; empty disables LRCLIB. */
+            lrclibUrl: string;
+        };
         /** @enum {string} */
-        LyricsSource: "sidecar" | "embedded";
+        LyricsSource: "sidecar" | "embedded" | "karalyr" | "lrclib";
         /** @description What a run did, or would do in a preview. */
         MaintenanceReport: {
             /** @description File name of the backup made (or that would be made). */
@@ -10691,6 +10748,13 @@ export interface components {
             name?: string | null;
             nfoMode?: components["schemas"]["NfoMode"] | null;
             paths?: string[] | null;
+        };
+        UpdateLyricsSettings: {
+            enabled: boolean;
+            /** @description Leave empty to disable Karalyr. */
+            karalyrUrl?: string;
+            /** @description Leave empty to disable LRCLIB. */
+            lrclibUrl?: string;
         };
         UpdateMaintenanceSettings: {
             /** Format: int32 */
@@ -22727,6 +22791,91 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_lyrics_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_lyrics_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLyricsSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    clear_lyrics_cache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsSettings"];
+                };
             };
             403: {
                 headers: {
