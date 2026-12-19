@@ -165,3 +165,136 @@ async fn phones_follow_the_song_and_their_scores_reach_the_tv() {
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
     server.abort();
 }
+
+async fn open_guest(address: std::net::SocketAddr, token: &str) -> Socket {
+    let mut request =
+        format!("ws://{address}/api/v1/karaoke/guest/socket").into_client_request().unwrap();
+    request
+        .headers_mut()
+        .insert("Sec-WebSocket-Protocol", format!("mbl.v1, guest.{token}").parse().unwrap());
+    tokio_tungstenite::connect_async(request).await.unwrap().0
+}
+
+async fn as_guest(app: &TestApp, method: Method, uri: &str, token: &str) -> (StatusCode, Value) {
+    let request = axum::http::Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("x-mbl-karaoke-guest", token)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let res = app.send(request).await;
+    (res.status, res.body)
+}
+
+#[tokio::test]
+async fn guests_sing_and_a_finished_song_keeps_its_high_scores() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    let music = app.media_dir("Music");
+    let library = app
+        .call(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({"name": "Music", "kind": "music", "paths": [music]})),
+        )
+        .await;
+    let library = library.body["id"].as_i64().unwrap();
+    let song: i64 = sqlx::query_scalar(
+        "INSERT INTO media_items (library_id, kind, title, sort_title, added_at, updated_at)
+         VALUES (?, 'track', 'Made-up song', 'made-up song', 100, 100) RETURNING id",
+    )
+    .bind(library)
+    .fetch_one(&db.write)
+    .await
+    .unwrap();
+    let created = app
+        .call(Method::POST, "/api/v1/karaoke/rooms", Some(&admin), Some(json!({"itemId": song})))
+        .await;
+    let code = created.body["room"]["code"].as_str().unwrap().to_owned();
+    let host_member = created.body["memberId"].as_str().unwrap().to_owned();
+    let joined = app
+        .call(Method::POST, &format!("/api/v1/karaoke/rooms/{code}/join"), Some(&anna), None)
+        .await;
+    let anna_member = joined.body["memberId"].as_str().unwrap().to_owned();
+
+    // Guests are off until the host lets them in.
+    let guest_join = format!("/api/v1/karaoke/rooms/{code}/guest");
+    let refused = app.call(Method::POST, &guest_join, None, Some(json!({"name": "Dee"}))).await;
+    assert_eq!(refused.status, StatusCode::NOT_FOUND);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let router = app.router.clone().into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut tv = open(address, &admin, &code, &host_member).await;
+    let mut phone = open(address, &anna, &code, &anna_member).await;
+    send(&mut tv, json!({"type": "guests", "allowed": true})).await;
+    wait_for(&mut tv, |m| m["type"] == "room" && m["room"]["guests"] == true).await;
+
+    let guest = app.call(Method::POST, &guest_join, None, Some(json!({"name": "Dee"}))).await;
+    assert_eq!(guest.status, StatusCode::CREATED, "{}", guest.body);
+    let token = guest.body["token"].as_str().unwrap().to_owned();
+    let (status, room) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest", &token).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(room["title"], "Made-up song");
+    let (status, _) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest", "made-up").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The token reads the room's song as the host (this one has no lyrics): not refused.
+    let (status, _) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest/lyrics", &token).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // A guest token is no account.
+    let (status, _) = as_guest(&app, Method::GET, "/api/v1/libraries", &token).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let mut dee = open_guest(address, &token).await;
+    send(&mut dee, json!({"type": "queue", "join": true})).await;
+    send(&mut dee, json!({"type": "score", "score": 3_000})).await;
+    send(&mut phone, json!({"type": "score", "score": 5_000})).await;
+    wait_for(&mut tv, |m| {
+        m["type"] == "room"
+            && m["room"]["queue"].as_array().unwrap().len() == 1
+            && m["room"]["members"].as_array().unwrap().iter().filter(|p| p["score"] != 0).count()
+                == 2
+    })
+    .await;
+
+    // The song ends: everyone sees the ranking, the queue moves on, the scores are kept.
+    send(&mut tv, json!({"type": "finished"})).await;
+    let done = wait_for(&mut dee, |m| m["type"] == "room" && !m["room"]["result"].is_null()).await;
+    let result = &done["room"]["result"];
+    assert_eq!(result["newRecord"], true);
+    let ranking: Vec<(&str, i64)> = result["ranking"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["name"].as_str().unwrap(), r["score"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(ranking, [("anna", 5_000), ("Dee", 3_000)]);
+    assert!(done["room"]["queue"].as_array().unwrap().is_empty());
+    let scores = app
+        .call(Method::GET, &format!("/api/v1/items/{song}/karaoke/scores"), Some(&anna), None)
+        .await;
+    assert_eq!(scores.status, StatusCode::OK);
+    assert_eq!(scores.body[0]["name"], "anna");
+    assert_eq!(scores.body[0]["mine"], true);
+    assert_eq!(scores.body[1]["mine"], false);
+
+    // A lower score next time is no record.
+    send(&mut phone, json!({"type": "score", "score": 1_000})).await;
+    wait_for(&mut tv, |m| {
+        m["type"] == "room"
+            && m["room"]["members"].as_array().unwrap().iter().any(|p| p["score"] == 1_000)
+    })
+    .await;
+    send(&mut tv, json!({"type": "finished"})).await;
+    let again = wait_for(&mut tv, |m| m["type"] == "room" && m["room"]["result"]["id"] == 2).await;
+    assert_eq!(again["room"]["result"]["newRecord"], false);
+
+    let (status, _) = as_guest(&app, Method::POST, "/api/v1/karaoke/guest/leave", &token).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest", &token).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    server.abort();
+}

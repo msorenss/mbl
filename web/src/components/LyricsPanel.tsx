@@ -201,14 +201,19 @@ export default function LyricsPanel(props: {
   remoteSound?: boolean;
   onSinging?: (singing: boolean, voice: number) => void;
   onScore?: (score: number) => void;
+  /** For a karaoke guest without an account: read the room's song with this token. */
+  guestToken?: string;
 }) {
   const mode = () => props.mode ?? "inline";
   const [lyrics] = createResource(
     () => props.itemId,
     async (id) => {
-      const result = await client.GET("/api/v1/items/{id}/lyrics", {
-        params: { path: { id } },
-      });
+      const guest = props.guestToken;
+      const result = guest
+        ? await client.GET("/api/v1/karaoke/guest/lyrics", {
+            params: { header: { "x-mbl-karaoke-guest": guest } },
+          })
+        : await client.GET("/api/v1/items/{id}/lyrics", { params: { path: { id } } });
       const data = result.data;
       return data && Array.isArray(data.lines) && data.lines.length > 0 ? data : null;
     },
@@ -222,9 +227,12 @@ export default function LyricsPanel(props: {
   const [song] = createResource(
     () => (mode() === "karaoke" && lyrics()?.source === "ultraStar" ? props.itemId : null),
     async (id): Promise<KaraokeSong | null> => {
-      const result = await client.GET("/api/v1/items/{id}/karaoke", {
-        params: { path: { id } },
-      });
+      const guest = props.guestToken;
+      const result = guest
+        ? await client.GET("/api/v1/karaoke/guest/song", {
+            params: { header: { "x-mbl-karaoke-guest": guest } },
+          })
+        : await client.GET("/api/v1/items/{id}/karaoke", { params: { path: { id } } });
       return result.data ?? null;
     },
   );

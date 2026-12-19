@@ -63,8 +63,19 @@ host, `/karaoke/<code>` on any signed-in browser with lyrics, bars and the singe
 room's clock (ping/pong offset, the host reports every second and on play/pause/new song),
 scores computed on each device and sent as a number, a live leaderboard on the host and the
 phones; the room closes with the host. Protocol: `KaraokeClientMessage` / `KaraokeServerMessage`
-in `docs/openapi.json`. Not yet: guests without an account, colours, a winner screen, turns,
-MBL-Android/Quest clients, saved high scores.
+in `docs/openapi.json`.
+
+Room extras (done 2026-12-19): a colour per member (0–7, the lowest free one; the apps share
+an eight-colour palette), a queue (`queue {join}`; the host's `nextSinger`, and a finished
+song moves it on), a winner screen (the host sends `finished` when the media ends; the room
+gets `result` with the ranking, shown once on every device), high scores per song (migration
+0048 `karaoke_scores`, top 10, `GET /api/v1/items/{id}/karaoke/scores`; scores are measured
+on the singers' own devices, so they are for fun), and guests without an account when the host
+allows them (`guests {allowed}`, off by default): `POST …/rooms/{code}/guest {name}` (limited
+like sign-in) gives a token for that room only, sent as `X-Mbl-Karaoke-Guest` or `guest.<token>`
+in the socket's protocol; guests read the room's song (lyrics, pitch bars) as its host. The QR
+code points at `/sing/<code>`: signed in → `/karaoke/<code>`, else the guest form. Still open:
+MBL-Android/Quest clients.
 
 The plan as written:
 
@@ -101,5 +112,5 @@ The plan as written:
 
 ## Native apps
 
-The Android, Android TV and Quest clients follow K1's view and K4's room protocol; their
-plan goes into MBL-Android when K4's protocol is written down.
+The Android, Android TV, Quest and Windows clients follow K1's view and K4's room protocol;
+their plan is MBL-Android `docs/plans/karaoke-and-music.md`.

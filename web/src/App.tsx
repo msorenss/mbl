@@ -30,6 +30,7 @@ const Invite = lazy(() => import("./pages/Invite"));
 const PasswordReset = lazy(() => import("./pages/PasswordReset"));
 const MustChangePassword = lazy(() => import("./pages/MustChangePassword"));
 const MovieNightGuest = lazy(() => import("./pages/MovieNightGuest"));
+const KaraokeSing = lazy(() => import("./pages/KaraokeSing"));
 const FriendJoin = lazy(() =>
   import("./pages/FriendPages").then((m) => ({ default: m.FriendJoin })),
 );
@@ -77,6 +78,7 @@ export function App() {
               <Route path="/invite/:code" component={Invite} />
               <Route path="/reset/:code" component={PasswordReset} />
               <Route path="/movie-night/:code" component={MovieNightGuest} />
+              <Route path="/sing/:code?" component={KaraokeSing} />
               <Route path="/friends/join" component={FriendJoin} />
               <Route path="/friend-sign-in" component={FriendSignIn} />
               <Route path="/sso" component={SsoDone} />

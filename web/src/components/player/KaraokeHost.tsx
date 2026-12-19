@@ -1,4 +1,13 @@
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 import client from "../../api/client";
 import { audioGraph, wakeAudioGraph } from "../../utils/audioGraph";
 import {
@@ -7,9 +16,33 @@ import {
   type KaraokeRoom,
   KaraokeRoomClient,
   leaderboard,
+  queuedMembers,
+  singerColour,
 } from "../../utils/karaokeRoom";
 import { readSignal, VoiceMixer } from "../../utils/karaokeVoice";
 import { Button } from "../ui";
+import KaraokeWinner from "./KaraokeWinner";
+
+/** Who waits for a turn, the next singer first. */
+export function SingerQueue(props: { room: KaraokeRoom; me?: string }) {
+  return (
+    <Show when={props.room.queue.length > 0}>
+      <div class="mbl-karaoke-queue">
+        <small>Up next</small>
+        <ol>
+          <For each={queuedMembers(props.room)}>
+            {(member) => (
+              <li data-me={member.id === props.me ? "true" : undefined}>
+                <span class="mbl-karaoke-dot" style={{ background: singerColour(member.colour) }} />
+                {member.name}
+              </li>
+            )}
+          </For>
+        </ol>
+      </div>
+    </Show>
+  );
+}
 
 /** Members on the leaderboard, highest first, with who is singing now. */
 export function Leaderboard(props: {
@@ -28,6 +61,7 @@ export function Leaderboard(props: {
         {(member) => (
           <li data-me={member.id === props.me ? "true" : undefined}>
             <span>
+              <span class="mbl-karaoke-dot" style={{ background: singerColour(member.colour) }} />
               {member.singing ? "🎤 " : ""}
               {props.voices?.includes(member.id) ? "🔊 " : ""}
               {member.name}
@@ -58,6 +92,8 @@ export default function KaraokeHost(props: {
   const [problem, setProblem] = createSignal<string | null>(null);
   const [voices, setVoices] = createSignal<string[]>([]);
   const [voiceVolume, setVoiceVolume] = createSignal(0.9);
+  /** The last result shown; a newer one opens the winner screen. */
+  const [seenResult, setSeenResult] = createSignal(0);
   let link: KaraokeRoomClient | null = null;
   let mixer: VoiceMixer | null = null;
 
@@ -84,7 +120,17 @@ export default function KaraokeHost(props: {
       ?.handle(from, signal)
       .catch(() => mixer?.drop(from));
   };
+  const [highScores, { refetch: refetchScores }] = createResource(
+    () => props.itemId,
+    async (id) => {
+      const res = await client.GET("/api/v1/items/{id}/karaoke/scores", {
+        params: { path: { id } },
+      });
+      return res.data ?? [];
+    },
+  );
   const onRoom = (next: KaraokeRoom) => {
+    if (next.result && next.result.id !== room()?.result?.id) void refetchScores();
     setRoom(next);
     mixer?.keepOnly(next.members.map((m) => m.id));
   };
@@ -112,6 +158,11 @@ export default function KaraokeHost(props: {
       { onRoom, onSignal, onLeft: () => props.onClose() },
     );
     report();
+    // The song played to its end: show and keep the scores.
+    const el = props.media?.();
+    const finished = () => link?.send({ type: "finished" });
+    el?.addEventListener("ended", finished);
+    onCleanup(() => el?.removeEventListener("ended", finished));
     const code = await client
       .POST("/api/v1/qr", { body: { text: joinLink(membership.room.code) }, parseAs: "blob" })
       .catch(() => null);
@@ -160,6 +211,45 @@ export default function KaraokeHost(props: {
               }
             >
               <Leaderboard members={r().members} voices={voices()} />
+            </Show>
+            <SingerQueue room={r()} />
+            <Show when={r().queue.length > 0}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => link?.send({ type: "nextSinger" })}
+              >
+                Next singer
+              </Button>
+            </Show>
+            <label class="mbl-karaoke-voices">
+              <input
+                type="checkbox"
+                class="mbl-switch"
+                checked={r().guests}
+                onChange={(e) => link?.send({ type: "guests", allowed: e.currentTarget.checked })}
+              />
+              <span>Guests without an account may join</span>
+            </label>
+            <Show when={(highScores() ?? []).length > 0}>
+              <div class="mbl-karaoke-queue">
+                <small>Best on this song</small>
+                <ol class="mbl-karaoke-scores">
+                  <For each={(highScores() ?? []).slice(0, 3)}>
+                    {(entry) => (
+                      <li>
+                        <span>{entry.name}</span>
+                        <strong>{entry.score.toLocaleString()}</strong>
+                      </li>
+                    )}
+                  </For>
+                </ol>
+              </div>
+            </Show>
+            <Show when={r().result && r().result?.id !== seenResult() ? r().result : null}>
+              {(result) => (
+                <KaraokeWinner result={result()} onClose={() => setSeenResult(result().id)} />
+              )}
             </Show>
             <Show when={voices().length > 0}>
               <label class="mbl-karaoke-voices">

@@ -5,6 +5,8 @@ import { ClockSync } from "./syncPlay";
 export type KaraokeRoom = components["schemas"]["KaraokeRoom"];
 export type KaraokeClock = components["schemas"]["KaraokeClock"];
 export type KaraokeMember = components["schemas"]["KaraokeMember"];
+export type KaraokeResult = components["schemas"]["KaraokeResult"];
+export type KaraokeHighScore = components["schemas"]["KaraokeHighScore"];
 type ClientMessage = components["schemas"]["KaraokeClientMessage"];
 type ServerMessage = components["schemas"]["KaraokeServerMessage"];
 
@@ -12,6 +14,40 @@ type ServerMessage = components["schemas"]["KaraokeServerMessage"];
 export interface KaraokeRoomRef {
   code: string;
   memberId: string;
+  /** For a guest without an account: the room-only token. */
+  guestToken?: string;
+}
+
+/** The header that carries a guest's token. */
+export const GUEST_HEADER = "x-mbl-karaoke-guest";
+
+/**
+ * The singers' colours (the server hands out 0–7). Bright enough on the dark karaoke screen
+ * and apart from each other; a member also has a name, so colour is never the only cue.
+ */
+export const SINGER_COLOURS = [
+  "#ff6b6b",
+  "#4dabf7",
+  "#69db7c",
+  "#ffd43b",
+  "#da77f2",
+  "#ff922b",
+  "#3bc9db",
+  "#f783ac",
+] as const;
+
+export function singerColour(colour: number): string {
+  return SINGER_COLOURS[Math.abs(Math.trunc(colour)) % SINGER_COLOURS.length];
+}
+
+/** A member's place in the queue: 0 = next, -1 = not queued. */
+export function queuePlace(room: KaraokeRoom, memberId: string | undefined): number {
+  return memberId ? room.queue.indexOf(memberId) : -1;
+}
+
+/** The queued members in order, by name. */
+export function queuedMembers(room: KaraokeRoom): KaraokeMember[] {
+  return room.queue.flatMap((id) => room.members.filter((m) => m.id === id));
 }
 
 /** Where the song is at server time `serverNow`, in ms. */
@@ -32,7 +68,8 @@ export function leaderboard(members: readonly KaraokeMember[]): KaraokeMember[] 
 
 /** The link a phone opens to join (the QR code holds it). */
 export function joinLink(code: string, origin = window.location.origin): string {
-  return `${origin}/karaoke/${encodeURIComponent(code)}`;
+  // /sing/ sends people with an account on to /karaoke/ and lets guests in where allowed.
+  return `${origin}/sing/${encodeURIComponent(code)}`;
 }
 
 /** Room codes as people type them: letters and digits, upper case. */
@@ -69,13 +106,16 @@ export class KaraokeRoomClient {
 
   private connect() {
     if (this.closed || typeof WebSocket === "undefined") return;
+    const guest = this.ref.guestToken;
     const url = new URL(
-      `/api/v1/karaoke/rooms/${encodeURIComponent(this.ref.code)}/socket`,
+      guest
+        ? "/api/v1/karaoke/guest/socket"
+        : `/api/v1/karaoke/rooms/${encodeURIComponent(this.ref.code)}/socket`,
       window.location.origin,
     );
-    url.searchParams.set("memberId", this.ref.memberId);
+    if (!guest) url.searchParams.set("memberId", this.ref.memberId);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(url, websocketProtocols());
+    const ws = new WebSocket(url, guest ? ["mbl.v1", `guest.${guest}`] : websocketProtocols());
     this.socket = ws;
     let pings = 0;
     ws.onopen = () => {
@@ -141,6 +181,13 @@ export class KaraokeRoomClient {
   /** Leaves the room (the host closes it) and stops the socket. */
   async leave() {
     this.close();
+    const guest = this.ref.guestToken;
+    if (guest) {
+      await client
+        .POST("/api/v1/karaoke/guest/leave", { params: { header: { [GUEST_HEADER]: guest } } })
+        .catch(() => undefined);
+      return;
+    }
     await client
       .POST("/api/v1/karaoke/rooms/{code}/leave", {
         params: { path: { code: this.ref.code } },

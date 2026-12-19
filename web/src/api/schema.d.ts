@@ -1837,6 +1837,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/karaoke/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A song's saved karaoke high scores, best first. */
+        get: operations["get_karaoke_high_scores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/lyrics": {
         parameters: {
             query?: never;
@@ -2093,6 +2110,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The room a guest is in. */
+        get: operations["get_karaoke_guest_room"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/guest/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A guest leaves the room. */
+        post: operations["leave_karaoke_room_as_guest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/guest/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lyrics of the song the guest's room is on (as its host sees them). */
+        get: operations["get_karaoke_guest_lyrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/guest/socket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A guest's channel, like a member's; the token goes as `guest.<token>` in
+         *     `Sec-WebSocket-Protocol`.
+         */
+        get: operations["karaoke_guest_socket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/guest/song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pitch bars of the song the guest's room is on. */
+        get: operations["get_karaoke_guest_song"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/rooms": {
         parameters: {
             query?: never;
@@ -2121,6 +2226,23 @@ export interface paths {
         get: operations["get_karaoke_room"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/rooms/{code}/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Joins a room without an account, when its host lets guests in. Limited like sign-in. */
+        post: operations["join_karaoke_room_as_guest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7793,6 +7915,20 @@ export interface components {
             /** @enum {string} */
             type: "score";
         } | {
+            join: boolean;
+            /** @enum {string} */
+            type: "queue";
+        } | {
+            /** @enum {string} */
+            type: "nextSinger";
+        } | {
+            /** @enum {string} */
+            type: "finished";
+        } | {
+            allowed: boolean;
+            /** @enum {string} */
+            type: "guests";
+        } | {
             data: unknown;
             to: string;
             /** @enum {string} */
@@ -7810,6 +7946,32 @@ export interface components {
             /** Format: int64 */
             positionMs: number;
         };
+        /**
+         * @description A guest's place in a room. The token goes in the `X-Mbl-Karaoke-Guest` header (or as
+         *     `guest.<token>` in the socket's `Sec-WebSocket-Protocol`) and works only in this room.
+         */
+        KaraokeGuestMembership: {
+            memberId: string;
+            room: components["schemas"]["KaraokeRoom"];
+            token: string;
+        };
+        KaraokeGuestRequest: {
+            /** @description The name shown on the leaderboard. */
+            name: string;
+        };
+        /** @description A saved score for a song. */
+        KaraokeHighScore: {
+            /** @description Sung by the asking account. */
+            mine: boolean;
+            name: string;
+            /** Format: int32 */
+            score: number;
+            /**
+             * Format: int64
+             * @description When it was sung (ms since 1970).
+             */
+            sungAt: number;
+        };
         KaraokeLine: {
             /** Format: int64 */
             endMs: number;
@@ -7818,7 +7980,14 @@ export interface components {
             startMs: number;
         };
         KaraokeMember: {
+            /**
+             * Format: int32
+             * @description The member's colour, 0–7 (an index into the apps' palette).
+             */
+            colour: number;
             connected: boolean;
+            /** @description Joined without an account. */
+            guest: boolean;
             id: string;
             isHost: boolean;
             name: string;
@@ -7855,10 +8024,38 @@ export interface components {
             /** @description The syllable with its spaces as written (a word ends where a space follows). */
             text: string;
         };
+        /** @description A singer's place when a song finished. */
+        KaraokeRanked: {
+            /** Format: int32 */
+            colour: number;
+            memberId: string;
+            name: string;
+            /** Format: int32 */
+            score: number;
+        };
+        /** @description The ranking of a finished song, shown as the winner screen. */
+        KaraokeResult: {
+            /**
+             * Format: int32
+             * @description Counts up per room, so devices show each result once.
+             */
+            id: number;
+            itemId: components["schemas"]["ItemId"];
+            /** @description The winner beat the song's best saved score (or it had none). */
+            newRecord: boolean;
+            /** @description Highest score first; only members who scored. */
+            ranking: components["schemas"]["KaraokeRanked"][];
+            title: string;
+        };
         KaraokeRoom: {
             clock: components["schemas"]["KaraokeClock"];
             code: string;
+            /** @description Guests without an account may join with the code. */
+            guests: boolean;
             members: components["schemas"]["KaraokeMember"][];
+            /** @description Member ids waiting for a turn, the next singer first. */
+            queue: string[];
+            result?: components["schemas"]["KaraokeResult"] | null;
             title: string;
         };
         /** @description What the server sends to members. */
@@ -15606,6 +15803,33 @@ export interface operations {
             };
         };
     };
+    get_karaoke_high_scores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeHighScore"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     lyrics: {
         parameters: {
             query?: never;
@@ -16337,6 +16561,152 @@ export interface operations {
             };
         };
     };
+    get_karaoke_guest_room: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Guest token */
+                "x-mbl-karaoke-guest": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRoom"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    leave_karaoke_room_as_guest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Guest token */
+                "x-mbl-karaoke-guest": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_guest_lyrics: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Guest token */
+                "x-mbl-karaoke-guest": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    karaoke_guest_socket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guest WebSocket */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_guest_song: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Guest token */
+                "x-mbl-karaoke-guest": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeSong"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     create_karaoke_room: {
         parameters: {
             query?: never;
@@ -16392,6 +16762,56 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    join_karaoke_room_as_guest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeGuestRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeGuestMembership"];
+                };
+            };
+            /** @description Wrong code, or the host does not let guests in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

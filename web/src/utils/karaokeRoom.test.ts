@@ -3,8 +3,13 @@ import {
   cleanCode,
   joinLink,
   type KaraokeMember,
+  type KaraokeRoom,
   leaderboard,
+  queuedMembers,
+  queuePlace,
   roomPositionMs,
+  SINGER_COLOURS,
+  singerColour,
 } from "./karaokeRoom";
 
 const member = (name: string, score: number, singing = false): KaraokeMember => ({
@@ -15,6 +20,8 @@ const member = (name: string, score: number, singing = false): KaraokeMember => 
   isHost: false,
   connected: true,
   voice: 0,
+  colour: 0,
+  guest: false,
 });
 
 describe("karaoke rooms", () => {
@@ -38,6 +45,23 @@ describe("karaoke rooms", () => {
 
   it("cleans typed codes and makes the join link", () => {
     expect(cleanCode(" ab-c2 d ")).toBe("ABC2D");
-    expect(joinLink("AB C", "https://mbl.local")).toBe("https://mbl.local/karaoke/AB%20C");
+    expect(joinLink("AB C", "https://mbl.local")).toBe("https://mbl.local/sing/AB%20C");
+  });
+
+  it("gives each colour number one of eight distinct colours", () => {
+    expect(new Set(SINGER_COLOURS).size).toBe(8);
+    expect(singerColour(0)).toBe(SINGER_COLOURS[0]);
+    expect(singerColour(9)).toBe(SINGER_COLOURS[1]);
+  });
+
+  it("lists the queue in order and finds a member's place", () => {
+    const room = {
+      queue: ["Bo", "Ann", "gone"],
+      members: [member("Ann", 0), member("Bo", 0), member("Cy", 0)],
+    } as unknown as KaraokeRoom;
+    expect(queuedMembers(room).map((m) => m.name)).toEqual(["Bo", "Ann"]);
+    expect(queuePlace(room, "Ann")).toBe(1);
+    expect(queuePlace(room, "Cy")).toBe(-1);
+    expect(queuePlace(room, undefined)).toBe(-1);
   });
 });

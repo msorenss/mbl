@@ -255,7 +255,7 @@ impl Services {
             items: items.clone(),
             books: books::BookService::new(db.clone(), stream.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
-            karaoke: karaoke::KaraokeService::new({
+            karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
                 let items = items.clone();
                 Arc::new(move |actor, item| {
                     let items = items.clone();

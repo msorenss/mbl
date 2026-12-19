@@ -3147,3 +3147,97 @@ input[type="checkbox"].mbl-switch:disabled {
   text-align: center;
   opacity: 0.75;
 }
+
+/* Karaoke room extras: singer colours, the queue, guests and the winner screen. */
+.mbl-karaoke-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.mbl-karaoke-board li > span:first-child {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.mbl-karaoke-queue {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.mbl-karaoke-queue ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mbl-karaoke-queue li {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.mbl-karaoke-scores {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.mbl-karaoke-scores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mbl-karaoke-winner {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(6, 6, 10, 0.88);
+  text-align: center;
+  pointer-events: auto;
+}
+.mbl-karaoke-winner h2 {
+  margin: 0;
+  font-size: clamp(32px, 7vw, 64px);
+}
+.mbl-karaoke-winner ol {
+  display: grid;
+  gap: 6px;
+  min-width: min(360px, 80vw);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mbl-karaoke-winner li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 18px;
+}
+.mbl-karaoke-winner li strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.mbl-karaoke-winner li[data-me] {
+  outline: 1px solid var(--accent, #f5a524);
+}
+.mbl-karaoke-record {
+  margin: 0;
+  font-weight: 700;
+  color: var(--accent, #f5a524);
+}
