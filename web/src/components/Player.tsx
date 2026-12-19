@@ -2488,18 +2488,7 @@ export function Player(props: PlayerProps) {
             </div>
           </Show>
           <Show when={inKaraoke()}>
-            <strong
-              style={{
-                opacity: 0.78,
-                "font-size": "15px",
-                "max-width": "80vw",
-                overflow: "hidden",
-                "text-overflow": "ellipsis",
-                "white-space": "nowrap",
-              }}
-            >
-              {mediaTitle() || "Audio playback"}
-            </strong>
+            {/* The title is in the player's top bar; a second copy here ran under its buttons. */}
             <span style={{ "pointer-events": "auto" }}>
               <Button
                 variant="ghost"

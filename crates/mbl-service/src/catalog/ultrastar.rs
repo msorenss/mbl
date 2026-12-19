@@ -7,14 +7,13 @@
 //! `:` normal, `*` golden, `F` freestyle, `R` rap, `G` golden rap; `- <beat> [<next>]` ends a line;
 //! `P1`/`P2` switch singer in duets; `E` ends the song. A beat lasts `60 / (BPM × 4)` seconds.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::lyrics::{LyricLine, LyricWord};
 
-const MAX_FILE_BYTES: u64 = 512 * 1024;
 const MAX_NOTES: usize = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -124,23 +123,7 @@ impl UltraStar {
     }
 }
 
-/// Text from bytes: UTF-8 (with or without a BOM), otherwise Windows-1252, which older
-/// UltraStar files use.
-pub fn decode(bytes: &[u8]) -> String {
-    match std::str::from_utf8(bytes) {
-        Ok(text) => text.trim_start_matches('\u{feff}').to_owned(),
-        Err(_) => bytes.iter().map(|&b| cp1252(b)).collect(),
-    }
-}
-
-fn cp1252(b: u8) -> char {
-    const HIGH: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
-        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
-        'ž', 'Ÿ',
-    ];
-    if (0x80..0xa0).contains(&b) { HIGH[usize::from(b - 0x80)] } else { char::from(b) }
-}
+pub use mbl_parser::ultrastar::decode;
 
 fn number(text: &str) -> Option<f64> {
     let value: f64 = text.trim().replace(',', ".").parse().ok()?;
@@ -274,41 +257,11 @@ pub fn parse(text: &str) -> Option<UltraStar> {
 /// UltraStar files that may belong to `audio`: same name with `.txt`, or any `.txt` in the
 /// folder whose `#MP3`/`#AUDIO` names this file.
 pub async fn find_for(audio: &Path) -> Option<UltraStar> {
-    let own = audio.with_extension("txt");
-    if let Some(song) = read(&own).await {
-        return Some(song);
-    }
-    let name = audio.file_name()?.to_str()?;
-    let dir = audio.parent()?;
-    let mut entries = tokio::fs::read_dir(dir).await.ok()?;
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        if path != own && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")) {
-            candidates.push(path);
-        }
-        if candidates.len() > 32 {
-            break;
-        }
-    }
-    candidates.sort();
-    for path in candidates {
-        if let Some(song) = read(&path).await
-            && song.audio.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(name))
-        {
-            return Some(song);
-        }
-    }
-    None
-}
-
-async fn read(path: &Path) -> Option<UltraStar> {
-    let meta = tokio::fs::metadata(path).await.ok()?;
-    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
-        return None;
-    }
-    let bytes = tokio::fs::read(path).await.ok()?;
-    parse(&decode(&bytes))
+    let audio = audio.to_owned();
+    let (_, text) = tokio::task::spawn_blocking(move || mbl_parser::ultrastar::find_file(&audio))
+        .await
+        .ok()??;
+    parse(&text)
 }
 
 #[cfg(test)]

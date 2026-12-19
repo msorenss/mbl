@@ -182,3 +182,97 @@ async fn music_gets_covers_artist_pictures_and_genres_from_its_files() {
         ["Electronic", "Synthwave"]
     );
 }
+
+/// The artist a title was filed under.
+async fn parent_title(db: &Db, item: i64) -> String {
+    sqlx::query_scalar(
+        "SELECT p.title FROM media_items c JOIN media_items p ON p.id = c.parent_id WHERE c.id = ?",
+    )
+    .bind(item)
+    .fetch_one(&db.read)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn untagged_song_pack_audio_is_named_from_its_ultrastar_file() {
+    let Ok(tools) = FfTools::locate("", "").await else {
+        eprintln!("skipping: FFmpeg is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = Utf8PathBuf::from_path_buf(dir.path().join("mbl.db")).unwrap();
+    let db = Db::connect(&db_path, &DbOptions::default()).await.unwrap();
+    let scanner = Scanner::new(db.clone(), Some(tools.clone()), EventBus::default(), None, 2);
+    let cancel = CancellationToken::new();
+    let root = dir.path().join("Karaoke");
+
+    // A song pack the way UltraStar packs are laid out: generic file names, no tags.
+    let song = root.join("Nobody - Made Up");
+    track(&tools, &song.join("audio.mp3"), &[], false).await;
+    track(&tools, &song.join("instrumental.ogg"), &[], false).await;
+    // The same song in a second format, with no `.txt` of its own.
+    track(&tools, &song.join("audio.ogg"), &[], false).await;
+    std::fs::write(song.join("license.txt"), "Licensed under CC BY-SA").unwrap();
+    let txt = "#TITLE:Made Up\n#ARTIST:Nobody\n#GENRE:Pop\n#YEAR:2009\n#MP3:audio.mp3\n#BPM:240\n#GAP:0\n: 0 4 60 La\nE\n";
+    std::fs::write(song.join("song.txt"), txt).unwrap();
+    std::fs::write(
+        song.join("instrumental.txt"),
+        txt.replace("audio.mp3", "instrumental.ogg")
+            .replace("#TITLE:Made Up", "#TITLE:Made Up (Kar)"),
+    )
+    .unwrap();
+    // Tags still win over the UltraStar file.
+    let tagged = root.join("Tagged - Song");
+    track(
+        &tools,
+        &tagged.join("audio.mp3"),
+        &[("title", "From Tags"), ("artist", "Tagger")],
+        false,
+    )
+    .await;
+    std::fs::write(tagged.join("song.txt"), txt).unwrap();
+
+    let root_str = std::fs::canonicalize(&root).unwrap().to_str().unwrap().to_owned();
+    let library = LibrariesRepo::new(db.clone())
+        .insert("Karaoke", LibraryKind::Music, std::slice::from_ref(&root_str), now_ms())
+        .await
+        .unwrap();
+    let stats = scanner.scan(library, &cancel, |_| {}).await.unwrap();
+    assert_eq!(stats.failed, 0, "{stats:?}");
+
+    let made_up = item(&db, "track", "Made Up").await;
+    let album = item(&db, "album", "Made Up").await;
+    assert_eq!(parent_title(&db, made_up).await, "Made Up");
+    assert_eq!(parent_title(&db, album).await, "Nobody");
+    assert_eq!(genres(&db, made_up).await, ["Pop"]);
+    let versions: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM media_versions v JOIN media_items i ON i.id = v.item_id
+         WHERE i.kind = 'track' AND i.title = 'Made Up'",
+    )
+    .fetch_one(&db.read)
+    .await
+    .unwrap();
+    assert_eq!(versions, 2, "the mp3 and the ogg are versions of one track");
+    let instrumental = item(&db, "track", "Made Up (Kar)").await;
+    assert_eq!(parent_title(&db, instrumental).await, "Made Up");
+    let from_tags = item(&db, "track", "From Tags").await;
+    assert_eq!(parent_title(&db, parent_item(&db, from_tags).await).await, "Tagger");
+    // Tags without an album: the folder "Tagged - Song" is not the artist's, so it stays.
+    assert_eq!(parent_title(&db, from_tags).await, "Tagged - Song");
+    let generic: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM media_items WHERE title IN ('audio', 'instrumental', 'Unknown Artist')",
+    )
+    .fetch_one(&db.read)
+    .await
+    .unwrap();
+    assert_eq!(generic, 0);
+}
+
+async fn parent_item(db: &Db, item: i64) -> i64 {
+    sqlx::query_scalar("SELECT parent_id FROM media_items WHERE id = ?")
+        .bind(item)
+        .fetch_one(&db.read)
+        .await
+        .unwrap()
+}

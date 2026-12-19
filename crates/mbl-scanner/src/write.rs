@@ -411,20 +411,48 @@ async fn write_track(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<W
     let leading_number =
         |v: String| v.split(['/', ' ']).next().and_then(|n| n.trim().parse::<u32>().ok());
 
+    // A file without tags may have an UltraStar karaoke file beside it that names the song
+    // (song packs keep `Artist - Title/audio.mp3` with an untagged `audio.mp3`).
+    let untagged =
+        tag("title").is_none() || (tag("artist").is_none() && tag("album_artist").is_none());
+    let karaoke = if untagged {
+        let path = std::path::PathBuf::from(&ctx.file.path);
+        tokio::task::spawn_blocking(move || mbl_parser::ultrastar::header_for(&path))
+            .await
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    let sung = karaoke.clone().unwrap_or_default();
+
     let artist = tag("album_artist")
         .or_else(|| tag("artist"))
+        .or(sung.artist)
         .or(g.artist)
         .unwrap_or_else(|| "Unknown Artist".into());
-    let album = tag("album").or(g.album).unwrap_or_else(|| "Unknown Album".into());
+    // A folder named "Artist - Album" (or "Artist - Title" in song packs) is the album's name
+    // without the artist.
+    let folder_album = g.album.map(|a| {
+        let prefix = format!("{artist} - ");
+        match a.get(..prefix.len()) {
+            Some(head) if head.eq_ignore_ascii_case(&prefix) => a[prefix.len()..].to_owned(),
+            _ => a,
+        }
+    });
+    let album =
+        tag("album").or(sung.album).or(folder_album).unwrap_or_else(|| "Unknown Album".into());
     let stem = std::path::Path::new(&ctx.file.path)
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("Track");
-    let title = tag("title").or(g.title).unwrap_or_else(|| stem.to_owned());
+    let title = tag("title").or(sung.title).or(g.title).unwrap_or_else(|| stem.to_owned());
     let track = tag("track").and_then(leading_number).or(g.track);
     let disc = tag("disc").and_then(leading_number).or(g.disc);
-    let year =
-        tag("date").and_then(|d| d.get(..4).and_then(|y| y.parse::<i32>().ok())).or(g.album_year);
+    let year = tag("date")
+        .and_then(|d| d.get(..4).and_then(|y| y.parse::<i32>().ok()))
+        .or(sung.year)
+        .or(g.album_year);
 
     let mut written = Written::default();
     let artist_sort = sort_title(&artist);
@@ -462,7 +490,7 @@ async fn write_track(conn: &mut SqliteConnection, ctx: &FileCtx<'_>) -> Result<W
     let embedded = ctx.info.streams.iter().any(|st| st.kind == StreamKind::Attachment);
     set_cover(conn, album_id, album_cover(ctx.file, embedded)).await?;
     set_cover(conn, artist_id, artist_picture(ctx.file)).await?;
-    let genres = music_genres(tag("genre").as_deref());
+    let genres = music_genres(tag("genre").or(sung.genre).as_deref());
     if !genres.is_empty() {
         mbl_db::repo::metadata::replace_tags(conn, track_id, "genre", &genres).await?;
         add_tags(conn, album_id, "genre", &genres).await?;
