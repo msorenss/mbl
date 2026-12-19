@@ -21,6 +21,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/items/{id}/children", get(children))
         .route("/api/v1/items/{id}/next-episode", get(next_episode))
         .route("/api/v1/items/{id}/lyrics", get(lyrics))
+        .route("/api/v1/items/{id}/karaoke", get(karaoke))
         .route("/api/v1/system/lyrics", get(lyrics_settings).put(save_lyrics_settings))
         .route("/api/v1/system/lyrics/cache", axum::routing::delete(clear_lyrics_cache))
         .route("/api/v1/items/{id}/snapshot", get(snapshot))
@@ -163,6 +164,19 @@ pub(crate) async fn lyrics(
     Path(id): Path<ItemId>,
 ) -> Result<Json<mbl_service::LyricsResponse>, ApiError> {
     Ok(Json(state.services.items.lyrics(&auth.actor, id).await?))
+}
+
+/// UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's
+/// time, length and pitch, line by line, one voice or two for a duet.
+#[utoipa::path(get, path = "/api/v1/items/{id}/karaoke", operation_id = "get_item_karaoke", tag = "browse",
+    params(("id" = i64, Path)),
+    responses((status = 200, body = mbl_service::KaraokeSong), (status = 404)))]
+pub(crate) async fn karaoke(
+    State(state): State<AppState>,
+    AuthUser(auth): AuthUser,
+    Path(id): Path<ItemId>,
+) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
+    Ok(Json(state.services.items.karaoke(&auth.actor, id).await?))
 }
 
 /// Online lyrics lookup (Karalyr, then LRCLIB) and its cache (admin only).

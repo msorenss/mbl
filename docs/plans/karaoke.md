@@ -40,7 +40,7 @@ have word times), click-to-seek, key **Y**, the visualiser behind it.
   Levels: normal / quieter (half) / off. Works on many studio mixes, not on mono files or
   wide-panned vocals. In the settings menu and as a button in the karaoke view.
 
-### K2 — UltraStar files
+### K2 — UltraStar files (done 2026-12-19)
 
 - Scanner reads `<track>.txt` (or `.ultrastar.txt`) next to the audio: `#TITLE`, `#ARTIST`,
   `#BPM`, `#GAP`, notes `: start length pitch syllable`, golden `*`, freestyle `F`, rap `R`,

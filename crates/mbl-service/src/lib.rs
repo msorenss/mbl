@@ -21,6 +21,7 @@ pub use ai::{
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, libraries,
     lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, subtitle_search,
+    ultrastar,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
@@ -111,6 +112,7 @@ pub use requests::{
     StorageHardlinkReport,
 };
 pub use stream::{ResolvedPart, StreamService};
+pub use ultrastar::{KaraokeLine, KaraokeNote, KaraokeSong, KaraokeVoice, NoteKind};
 pub use users::{
     CreateUser, DeleteOwnAccountRequest, SetPinRequest, UpdateUser, UpdateUserPermissionsRequest,
     UserService, VerifyPinRequest,

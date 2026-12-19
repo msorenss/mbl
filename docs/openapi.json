@@ -4168,6 +4168,38 @@
         }
       }
     },
+    "/api/v1/items/{id}/karaoke": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's\ntime, length and pitch, line by line, one voice or two for a duet.",
+        "operationId": "get_item_karaoke",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSong"
+                }
+              }
+            }
+          },
+          "404": {}
+        }
+      }
+    },
     "/api/v1/items/{id}/lyrics": {
       "get": {
         "tags": [
@@ -21281,6 +21313,117 @@
           }
         }
       },
+      "KaraokeLine": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "endMs",
+          "notes"
+        ],
+        "properties": {
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeNote"
+            }
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "KaraokeNote": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "durationMs",
+          "pitch",
+          "text",
+          "kind"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NoteKind"
+          },
+          "pitch": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Semitones; 0 is middle C (C4) in UltraStar files, so MIDI = pitch + 60."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string",
+            "description": "The syllable with its spaces as written (a word ends where a space follows)."
+          }
+        }
+      },
+      "KaraokeSong": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "voices",
+          "minPitch",
+          "maxPitch"
+        ],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "maxPitch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minPitch": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lowest and highest pitch in the song, for drawing."
+          },
+          "voices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeVoice"
+            },
+            "description": "One voice, or two for a duet."
+          }
+        }
+      },
+      "KaraokeVoice": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeLine"
+            }
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The singer's name in a duet (`#P1:`), when the file gives one."
+          }
+        }
+      },
       "LibraryDto": {
         "type": "object",
         "required": [
@@ -22245,6 +22388,7 @@
         "enum": [
           "sidecar",
           "embedded",
+          "ultraStar",
           "karalyr",
           "lrclib"
         ]
@@ -23781,6 +23925,16 @@
             "format": "int64"
           }
         }
+      },
+      "NoteKind": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "golden",
+          "freestyle",
+          "rap",
+          "rapGolden"
+        ]
       },
       "NpuActivity": {
         "type": "object",

@@ -95,6 +95,14 @@ impl ItemService {
 
     /// Synced or plain lyrics for a music track (`.lrc` sidecar, embedded tag, or optional
     /// cached online lookup from Karalyr/LRCLIB).
+    pub async fn karaoke(
+        &self,
+        actor: &Actor,
+        id: ItemId,
+    ) -> Result<crate::ultrastar::KaraokeSong> {
+        crate::lyrics::karaoke_for_item(&self.db, actor, id).await
+    }
+
     pub async fn lyrics(&self, actor: &Actor, id: ItemId) -> Result<crate::lyrics::LyricsResponse> {
         crate::lyrics::lyrics_for_item(&self.db, actor, id).await
     }

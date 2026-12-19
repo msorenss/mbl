@@ -1,4 +1,4 @@
-//! Song lyrics (M11.1 "synced lyrics"): `.lrc` sidecars, embedded lyric tags and optional
+//! Song lyrics (M11.1 "synced lyrics"): UltraStar `.txt` and `.lrc` sidecars, embedded lyric tags and optional
 //! online lookup from Karalyr (word-synced enhanced LRC) and LRCLIB with local SQLite caching.
 
 use std::path::{Path, PathBuf};
@@ -34,6 +34,8 @@ pub enum LyricsSource {
     Sidecar,
     /// Lyrics tag embedded in the audio file (read during the scan).
     Embedded,
+    /// The syllables of an UltraStar karaoke file next to the audio file.
+    UltraStar,
     /// Fetched online from Karalyr (supports word-synced enhanced LRC) and cached locally.
     Karalyr,
     /// Fetched online from LRCLIB and cached locally.
@@ -177,11 +179,44 @@ pub(crate) async fn clear_cache(db: &Db, actor: &Actor) -> Result<LyricsSettings
 
 /// Lyrics for a track the caller may access. Order: sidecar `.lrc`, embedded tag, then
 /// (when enabled by an admin) cached online lookup from Karalyr → LRCLIB.
+/// The track's UltraStar notes (pitch bars for karaoke); not found without a file.
+pub(crate) async fn karaoke_for_item(
+    db: &Db,
+    actor: &Actor,
+    id: ItemId,
+) -> Result<crate::ultrastar::KaraokeSong> {
+    let detail =
+        items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
+    if detail.kind != MediaKind::Track {
+        return Err(Error::NotFound);
+    }
+    for part in media::parts_for_item(db, id).await? {
+        if let Some(song) = crate::ultrastar::find_for(Path::new(&part.path)).await {
+            return Ok(song.song(id));
+        }
+    }
+    Err(Error::NotFound)
+}
+
 pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Result<LyricsResponse> {
     let detail =
         items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
     if detail.kind != MediaKind::Track {
         return Err(Error::NotFound);
+    }
+    // An UltraStar file first: its syllables are timed, and karaoke draws its notes.
+    for part in media::parts_for_item(db, id).await? {
+        if let Some(song) = crate::ultrastar::find_for(Path::new(&part.path)).await {
+            let lines = song.lyric_lines();
+            if !lines.is_empty() {
+                return Ok(LyricsResponse {
+                    item_id: id,
+                    synced: true,
+                    source: LyricsSource::UltraStar,
+                    lines,
+                });
+            }
+        }
     }
     for part in media::parts_for_item(db, id).await? {
         if let Some(text) = read_sidecar(Path::new(&part.path)).await {
@@ -261,6 +296,7 @@ fn source_key(source: LyricsSource) -> &'static str {
         LyricsSource::Lrclib => "lrclib",
         LyricsSource::Sidecar => "sidecar",
         LyricsSource::Embedded => "embedded",
+        LyricsSource::UltraStar => "ultrastar",
     }
 }
 

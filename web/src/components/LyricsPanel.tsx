@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createResource, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import KaraokeNotes, { type KaraokeSong } from "./player/KaraokeNotes";
 import { Button } from "./ui";
 
 type Lyrics = components["schemas"]["LyricsResponse"];
@@ -208,6 +209,17 @@ export default function LyricsPanel(props: {
     const data = lyrics();
     props.onAvailability?.(Boolean(data && data.lines.length > 0));
   });
+  // UltraStar notes (pitch bars), only fetched for karaoke and only when the lyrics came from
+  // an UltraStar file, so other tracks cost no extra request.
+  const [song] = createResource(
+    () => (mode() === "karaoke" && lyrics()?.source === "ultraStar" ? props.itemId : null),
+    async (id): Promise<KaraokeSong | null> => {
+      const result = await client.GET("/api/v1/items/{id}/karaoke", {
+        params: { path: { id } },
+      });
+      return result.data ?? null;
+    },
+  );
   const current = createMemo(() => {
     const data = lyrics();
     return data?.synced ? activeLine(data.lines, props.timeMs) : -1;
@@ -361,6 +373,9 @@ export default function LyricsPanel(props: {
                 </div>
               }
             >
+              <Show when={song()}>
+                {(notes) => <KaraokeNotes song={notes()} timeMs={props.timeMs} />}
+              </Show>
               <div
                 aria-current="true"
                 style={{

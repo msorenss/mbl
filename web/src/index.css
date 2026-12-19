@@ -2975,3 +2975,20 @@ input[type="checkbox"].mbl-switch:disabled {
     max-width: 40vw;
   }
 }
+
+/* UltraStar pitch bars above the line being sung. */
+.mbl-karaoke-notes {
+  display: grid;
+  gap: 10px;
+  width: min(900px, 90vw);
+}
+.mbl-karaoke-lane {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+.mbl-karaoke-lane svg {
+  width: 100%;
+  height: clamp(70px, 14vh, 130px);
+  overflow: visible;
+}

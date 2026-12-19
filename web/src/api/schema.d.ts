@@ -1817,6 +1817,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/karaoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's
+         *     time, length and pitch, line by line, one voice or two for a duet.
+         */
+        get: operations["get_item_karaoke"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/lyrics": {
         parameters: {
             query?: never;
@@ -7656,6 +7676,44 @@ export interface components {
         JoinSessionRequest: {
             botName: string;
         };
+        KaraokeLine: {
+            /** Format: int64 */
+            endMs: number;
+            notes: components["schemas"]["KaraokeNote"][];
+            /** Format: int64 */
+            startMs: number;
+        };
+        KaraokeNote: {
+            /** Format: int64 */
+            durationMs: number;
+            kind: components["schemas"]["NoteKind"];
+            /**
+             * Format: int32
+             * @description Semitones; 0 is middle C (C4) in UltraStar files, so MIDI = pitch + 60.
+             */
+            pitch: number;
+            /** Format: int64 */
+            startMs: number;
+            /** @description The syllable with its spaces as written (a word ends where a space follows). */
+            text: string;
+        };
+        KaraokeSong: {
+            itemId: components["schemas"]["ItemId"];
+            /** Format: int32 */
+            maxPitch: number;
+            /**
+             * Format: int32
+             * @description Lowest and highest pitch in the song, for drawing.
+             */
+            minPitch: number;
+            /** @description One voice, or two for a duet. */
+            voices: components["schemas"]["KaraokeVoice"][];
+        };
+        KaraokeVoice: {
+            lines: components["schemas"]["KaraokeLine"][];
+            /** @description The singer's name in a duet (`#P1:`), when the file gives one. */
+            name?: string | null;
+        };
         LibraryDto: {
             /** @description Anime titles: AniList fills what TMDB leaves empty and adds its score. */
             animeMetadata: boolean;
@@ -7977,7 +8035,7 @@ export interface components {
             lrclibUrl: string;
         };
         /** @enum {string} */
-        LyricsSource: "sidecar" | "embedded" | "karalyr" | "lrclib";
+        LyricsSource: "sidecar" | "embedded" | "ultraStar" | "karalyr" | "lrclib";
         /** @description What a run did, or would do in a preview. */
         MaintenanceReport: {
             /** @description File name of the backup made (or that would be made). */
@@ -8482,6 +8540,8 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        /** @enum {string} */
+        NoteKind: "normal" | "golden" | "freestyle" | "rap" | "rapGolden";
         /**
          * @description What MBL does with the NPU, for the Hardware page: whether it may use it, what is loaded,
          *     how often each model ran in this run of the server and the last problem.
@@ -15320,6 +15380,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_item_karaoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeSong"];
+                };
             };
             404: {
                 headers: {
