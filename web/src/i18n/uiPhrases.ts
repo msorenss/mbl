@@ -40554,7 +40554,7 @@ export const UI_PHRASES_22: Record<string, Row22> = {
     "Walay kwarto nga adunay maong code, o dili mosugot ang host sa mga bisita.",
     "Waray kwarto nga may-ada hito nga code, o diri gintutugot han host an mga bisita.",
   ],
-  "Results": [
+  Results: [
     "Resultat",
     "Ergebnisse",
     "Résultats",

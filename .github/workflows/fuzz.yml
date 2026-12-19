@@ -43,8 +43,10 @@ jobs:
           restore-keys: fuzz-corpus-${{ matrix.target }}-
       - name: Fuzz
         working-directory: fuzz
+        # `+nightly`: the repository's rust-toolchain.toml pins stable, which wins over the
+        # toolchain installed above, and cargo-fuzz needs nightly (-Zsanitizer).
         run: >
-          cargo fuzz run ${{ matrix.target }} --
+          cargo +nightly fuzz run ${{ matrix.target }} --
           -max_total_time=${{ inputs.seconds || '300' }}
           -rss_limit_mb=2048
           -timeout=10
