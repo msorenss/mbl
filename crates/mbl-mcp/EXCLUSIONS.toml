@@ -20,6 +20,10 @@ path = "/api/v1/stream/subtitles/{partId}/{target}"
 reason = "WebVTT / ASS subtitle stream consumed by video players."
 
 [[exclusions]]
+path = "/api/v1/stream/cover/{partId}"
+reason = "Cover JPEG for Cast receivers and speakers, opened with a playback session's stream token."
+
+[[exclusions]]
 path = "/api/v1/stream/trickplay/{partId}/index.json"
 reason = "Player scrubber sprite-sheet index and idle-generation pending status; binary presentation cache, not an agent workflow."
 

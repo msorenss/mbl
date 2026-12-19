@@ -194,6 +194,11 @@ pub struct PlaybackResponse {
     /// `flat`, or `equirect_180`/`equirect_360` for 180°/360° video. Absent without video.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub projection: Option<Projection>,
+    /// Without video: the title's cover (its own, or its album's or book's) as a JPEG a Cast
+    /// receiver or speaker can open, with the same stream token as `url`
+    /// (`/api/v1/stream/cover/{partId}?token=…`, 404 when there is none). Absent with video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
 }
 
 /// A lower level for adaptive streaming under a top level `top_width` wide: 640 px at a third
@@ -678,6 +683,9 @@ impl PlaybackService {
             })
             .collect();
         let layout = media_info.primary_video().map(|v| v.layout(&part.path));
+        let cover_url = media_info.primary_video().is_none().then(|| {
+            receiver_url(format!("/api/v1/stream/cover/{}?token={stream_token}", part.id.0))
+        });
         Ok(PlaybackResponse {
             hls_generated_timeline: (is_hls && generated_playlist).then_some(true),
             has_video: media_info.primary_video().is_some(),
@@ -709,6 +717,7 @@ impl PlaybackService {
             },
             stereo_mode: encoded_stereo.or(layout.map(|(stereo, _)| stereo)),
             projection: layout.map(|(_, projection)| projection),
+            cover_url,
         })
     }
 

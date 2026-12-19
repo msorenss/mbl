@@ -203,3 +203,120 @@ async fn cast_photos_are_served_by_mbl_to_people_who_can_see_the_title() {
     let res = app.call(Method::GET, &format!("/api/v1/people/{al}/photo"), Some(&kid), None).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 }
+
+/// A song played for a Cast receiver or speaker gets a link to its album's cover that works
+/// without a sign-in (the stream token), and only for that file.
+#[tokio::test]
+async fn a_song_for_cast_carries_its_albums_cover_with_the_stream_token() {
+    let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let root = app.media_dir("Music");
+    let lib = app
+        .call(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({ "name": "Music", "kind": "music", "paths": [root] })),
+        )
+        .await
+        .body["id"]
+        .as_i64()
+        .unwrap();
+    let dir = app.dir.path().join("media/Music/ABBA/Arrival");
+    std::fs::create_dir_all(&dir).unwrap();
+    let cover = dir.join("cover.png");
+    write_png(&cover);
+    let song = dir.join("01 - Song.mp3");
+    std::fs::write(&song, vec![0xff_u8; 4096]).unwrap();
+
+    let db_path = app.dir.path().join("data/mbl.db");
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", db_path.display())).await.unwrap();
+    let insert = |kind: &'static str, parent: Option<i64>, title: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO media_items (library_id, kind, parent_id, title, sort_title, duration_ms, added_at, updated_at)
+                 VALUES (?, ?, ?, ?, lower(?), 15000, 0, 0) RETURNING id",
+            )
+            .bind(lib)
+            .bind(kind)
+            .bind(parent)
+            .bind(title)
+            .bind(title)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let artist = insert("artist", None, "ABBA").await;
+    let album = insert("album", Some(artist), "Arrival").await;
+    let track = insert("track", Some(album), "Song").await;
+    sqlx::query(
+        "INSERT INTO artwork (item_id, kind, source_url, selected) VALUES (?, 'poster', ?, 1)",
+    )
+    .bind(album)
+    .bind(format!("file:{}", cover.display()))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let version: i64 = sqlx::query_scalar(
+        "INSERT INTO media_versions (item_id, container, audio_codec) VALUES (?, 'mp3', 'mp3') RETURNING id",
+    )
+    .bind(track)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let probe = json!({
+        "container": "mp3", "durationMs": 15_000, "size": 4096,
+        "streams": [{ "index": 0, "kind": "audio", "codec": "mp3", "default": true,
+                      "forced": false, "channels": 2, "interlaced": false }],
+        "chapters": []
+    });
+    sqlx::query(
+        "INSERT INTO media_parts (version_id, path, size, mtime, duration_ms, probe, part_index)
+         VALUES (?, ?, 4096, 1, 15000, ?, 0)",
+    )
+    .bind(version)
+    .bind(song.to_str().unwrap())
+    .bind(probe.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let start = app
+        .call(
+            Method::POST,
+            "/api/v1/playback",
+            Some(&admin),
+            Some(json!({ "itemId": track, "profile": "cast-safe-720" })),
+        )
+        .await;
+    assert_eq!(start.status, StatusCode::OK, "{}", start.body);
+    assert_eq!(start.body["hasVideo"], false);
+    let cover_url = start.body["coverUrl"].as_str().unwrap().to_owned();
+    assert!(cover_url.contains("/api/v1/stream/cover/"), "{cover_url}");
+    assert!(cover_url.contains("token="), "{cover_url}");
+    let path = cover_url.find("/api/").map(|i| &cover_url[i..]).unwrap().to_owned();
+
+    // No sign-in: the stream token is enough, as for the receiver's segments.
+    let res = app.send(Request::get(&path).body(Body::empty()).unwrap()).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.headers[header::CONTENT_TYPE], "image/jpeg");
+    assert_eq!(res.headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+
+    // A wrong token, or the token for another file, opens nothing.
+    let (base, _) = path.split_once("?token=").unwrap();
+    let res =
+        app.send(Request::get(format!("{base}?token=nonsense")).body(Body::empty()).unwrap()).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    let token = path.split_once("?token=").unwrap().1;
+    let res = app
+        .send(
+            Request::get(format!("/api/v1/stream/cover/999999?token={token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_ne!(res.status, StatusCode::OK);
+}

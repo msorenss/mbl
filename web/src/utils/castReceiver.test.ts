@@ -47,9 +47,8 @@ describe("CAF receiver", () => {
     expect(capabilityReport(unknown, nonce).modes).toEqual([]);
     expect(resolveCastProfile(capabilityReport(unknown, nonce), nonce)).toBeNull();
     unknown.getDeviceCapabilities = () => ({ display_supported: false });
-    expect(() => resolveCastProfile(capabilityReport(unknown, nonce), nonce)).toThrow(
-      "does not support video",
-    );
+    // A speaker: sound only (films are refused by the sender).
+    expect(resolveCastProfile(capabilityReport(unknown, nonce), nonce)?.audioOnly).toBe(true);
   });
   it("requires all H264 profiles and audio support; failed probes stay conservative", () => {
     const ctx = context();

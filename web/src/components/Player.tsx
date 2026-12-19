@@ -21,9 +21,10 @@ import { useTheme } from "../context/ThemeContext";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { lowerCap, StallWatch } from "../utils/autoQuality";
 import { type BrowserLogDetails, browserLogs } from "../utils/browserLogs";
-import { castManager } from "../utils/cast";
+import { type CastMediaOptions, castManager } from "../utils/cast";
 import { castDiagnostics } from "../utils/castDiagnostics";
-import { type CastProfileSelection, SAFE_CAST_PROFILE } from "../utils/castProfile";
+import { castMetadataFor } from "../utils/castMetadata";
+import { type CastProfileSelection, requireVideo, SAFE_CAST_PROFILE } from "../utils/castProfile";
 import {
   CROSSFADE_CHOICES,
   crossfadeSeconds,
@@ -123,7 +124,8 @@ export interface PlayerProps {
   queuePrevious?: () => PlayRequest | null;
   queuePosition?: () => string | null;
   /** Moves the queue by `delta`; the player is replaced by the new title. */
-  onQueueStep?: (delta: number) => boolean;
+  /** `castFirst`: the next title plays on the connected TV, as the current one did. */
+  onQueueStep?: (delta: number, castFirst?: boolean) => boolean;
   /** Quality limit in bit/s chosen before playback; 0 or undefined is automatic. */
   maxBitrate?: number;
   /** Go straight to the Cast chooser instead of starting a local stream first. */
@@ -373,6 +375,13 @@ export function Player(props: PlayerProps) {
     if (lastFinishedLoad !== finish.loadId) {
       lastFinishedLoad = finish.loadId;
       void stopPlayback();
+    }
+    // A queue (an album, a playlist, a book's parts) goes on on the TV after each title.
+    if (!next && props.queueNext?.() && !busy && lastAutoplayLoad !== finish.loadId) {
+      lastAutoplayLoad = finish.loadId;
+      queueMicrotask(() => {
+        if (!disposed && isCasting() && mediaItemId() === finish.itemId) void stepQueue(1);
+      });
     }
     if (enabled && next && !busy && lastAutoplayLoad !== finish.loadId) {
       lastAutoplayLoad = finish.loadId;
@@ -1263,12 +1272,19 @@ export function Player(props: PlayerProps) {
                 "Could not negotiate playback for the Cast receiver.",
               ),
             );
+          if (selection.audioOnly && result.data.hasVideo) {
+            // A speaker cannot show the picture: end the session made for it.
+            await stopSession(result.data.sessionId, 0);
+            requireVideo(selection, true);
+          }
           negotiated = result.data;
+          let castMeta: Pick<CastMediaOptions, "kind" | "artist" | "album"> = {};
           try {
             const detail = await client.GET("/api/v1/items/{id}", {
               params: { path: { id: itemId } },
             });
             negotiatedTitle = detail.data?.title || negotiatedTitle;
+            castMeta = await castMetadataFor(detail.data);
           } catch {
             /* Optional title lookup must not reject valid receiver playback. */
           }
@@ -1305,6 +1321,9 @@ export function Player(props: PlayerProps) {
             })),
             subtitleIndex: result.data.burnedSubtitleStreamIndex != null ? null : subtitleIndex,
             textStyle: subtitleStyle(),
+            // Music and audiobooks: the cover, artist and album on the receiver or speaker.
+            imageUrl: result.data.coverUrl ?? undefined,
+            ...castMeta,
           };
         },
       );
@@ -1386,9 +1405,11 @@ export function Player(props: PlayerProps) {
   const stepQueue = async (delta: number) => {
     if (startingNext() || castConnecting()) return;
     setStartingNext(true);
+    // On the TV the next title goes to the TV too.
+    const casting = isCasting() && receiverAutoplaySupported();
     try {
       await stopPlayback();
-      if (!disposed) props.onQueueStep?.(delta);
+      if (!disposed) props.onQueueStep?.(delta, casting);
     } finally {
       if (!disposed) setStartingNext(false);
     }

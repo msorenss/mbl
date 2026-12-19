@@ -4540,6 +4540,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stream/cover/{partId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cover of a part's title (its own poster, else its album's or show's) as a JPEG, for a
+         *     Cast receiver or speaker that cannot send a sign-in: the playback answer's `coverUrl` carries
+         *     the stream token. 404 when the title has no cover.
+         */
+        get: operations["get_stream_cover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream/direct/{partId}": {
         parameters: {
             query?: never;
@@ -9574,6 +9595,12 @@ export interface components {
             /** Format: int32 */
             burnedSubtitleStreamIndex?: number | null;
             contentType: string;
+            /**
+             * @description Without video: the title's cover (its own, or its album's or book's) as a JPEG a Cast
+             *     receiver or speaker can open, with the same stream token as `url`
+             *     (`/api/v1/stream/cover/{partId}?token=…`, 404 when there is none). Absent with video.
+             */
+            coverUrl?: string | null;
             /** Format: int64 */
             durationMs: number;
             /** @description Whether the negotiated source has a real video stream (cover art does not count). */
@@ -22674,6 +22701,50 @@ export interface operations {
                 content: {
                     "audio/ogg": unknown;
                 };
+            };
+        };
+    };
+    get_stream_cover: {
+        parameters: {
+            query?: {
+                /** @description The stream token from the playback answer's `coverUrl`. */
+                token?: string;
+                /** @description Width; snaps to fixed widths like other images (default 600). */
+                w?: number;
+            };
+            header?: never;
+            path: {
+                partId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

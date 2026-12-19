@@ -23,6 +23,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/stream/live/{session}/{file}", get(live_file).options(media_preflight))
         .route("/api/v1/stream/subtitles/{partId}/{target}", get(subtitle).options(media_preflight))
+        .route("/api/v1/stream/cover/{partId}", get(cover).options(media_preflight))
         .layer(axum::middleware::map_response(media_cors))
 }
 
@@ -389,6 +390,54 @@ pub async fn subtitle(
         .resolve_subtitle(&actor, part_id, stream_index, format, query.sync)
         .await?;
     Ok(serve_subtitle_file(&path, format).await?)
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CoverQuery {
+    /// The stream token from the playback answer's `coverUrl`.
+    pub token: Option<String>,
+    /// Width; snaps to fixed widths like other images (default 600).
+    pub w: Option<u32>,
+}
+
+/// The cover of a part's title (its own poster, else its album's or show's) as a JPEG, for a
+/// Cast receiver or speaker that cannot send a sign-in: the playback answer's `coverUrl` carries
+/// the stream token. 404 when the title has no cover.
+#[utoipa::path(get, path = "/api/v1/stream/cover/{partId}", tag = "stream", operation_id = "get_stream_cover",
+    params(("partId" = i64, Path), CoverQuery),
+    responses((status = 200, content_type = "image/jpeg"), (status = 304), (status = 401), (status = 404)))]
+pub async fn cover(
+    State(state): State<AppState>,
+    Path(part_id): Path<PartId>,
+    Query(query): Query<CoverQuery>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let actor = authenticate_stream(&state, &headers, query.token.as_deref(), part_id).await?;
+    let part = state.services.stream.resolve_part(&actor, part_id).await?;
+    let item = state.services.items.get(&actor, part.item_id).await?;
+    let poster = |list: &[mbl_db::repo::items::ArtworkInfo]| {
+        list.iter()
+            .filter(|a| a.kind == "poster")
+            .max_by_key(|a| (a.selected, a.hash.is_some()))
+            .map(|a| a.id)
+    };
+    let id = poster(&item.artwork)
+        .or_else(|| poster(&item.inherited_artwork))
+        .ok_or(mbl_core::Error::NotFound)?;
+    let q = crate::routes::images::ImageQuery {
+        w: Some(query.w.unwrap_or(600)),
+        q: None,
+        v: None,
+        blur: None,
+    };
+    let mut response =
+        crate::routes::images::image_response(&state, &actor, id, &q, &headers).await?;
+    // The receiver's page is on Google's origin.
+    response
+        .headers_mut()
+        .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    Ok(response)
 }
 
 async fn authenticate_stream(

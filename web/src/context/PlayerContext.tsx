@@ -72,12 +72,12 @@ export function PlayerProvider(props: { children: JSX.Element }) {
     setQueue((list) => [...list, req]);
   };
 
-  const step = (delta: number) => {
+  const step = (delta: number, castFirst = false) => {
     const index = queueIndex() + delta;
     const next = queue()[index];
     if (!next) return false;
     setQueueIndex(index);
-    setActiveItem({ ...next });
+    setActiveItem({ ...next, castFirst });
     return true;
   };
 

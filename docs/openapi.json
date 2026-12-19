@@ -12020,6 +12020,56 @@
         ]
       }
     },
+    "/api/v1/stream/cover/{partId}": {
+      "get": {
+        "tags": [
+          "stream"
+        ],
+        "summary": "The cover of a part's title (its own poster, else its album's or show's) as a JPEG, for a\nCast receiver or speaker that cannot send a sign-in: the playback answer's `coverUrl` carries\nthe stream token. 404 when the title has no cover.",
+        "operationId": "get_stream_cover",
+        "parameters": [
+          {
+            "name": "partId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The stream token from the playback answer's `coverUrl`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "Width; snaps to fixed widths like other images (default 600).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "304": {},
+          "401": {},
+          "404": {}
+        }
+      }
+    },
     "/api/v1/stream/direct/{partId}": {
       "get": {
         "tags": [
@@ -27110,6 +27160,13 @@
           },
           "contentType": {
             "type": "string"
+          },
+          "coverUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Without video: the title's cover (its own, or its album's or book's) as a JPEG a Cast\nreceiver or speaker can open, with the same stream token as `url`\n(`/api/v1/stream/cover/{partId}?token=…`, 404 when there is none). Absent with video."
           },
           "durationMs": {
             "type": "integer",

@@ -43,7 +43,7 @@ use crate::routes::{
         items::playback_preview_get, items::playback_preview_post,
         playback::start, playback::diagnostics, playback::progress, playback::stop,
         images::image, images::person_photo, events::events, stream::direct, stream::hls_master,
-        stream::hls_rendition_file, stream::live_file, stream::subtitle,
+        stream::hls_rendition_file, stream::live_file, stream::subtitle, stream::cover,
         mcp::list_audit, mcp::get_status, mcp::update_status, mcp::create_snippets, mcp::list_presets,
         hw::get_report, hw::get_capacity, hw::run_test,
         intelligence::optimize_item, intelligence::get_markers, intelligence::detect_season_intros,
