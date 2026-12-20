@@ -7,13 +7,16 @@ import KaraokeWinner from "../components/player/KaraokeWinner";
 import { Button } from "../components/ui";
 import { type FollowInfo, loadFollowInfo } from "../utils/followInfo";
 import {
+  androidAppLink,
   cleanCode,
   clockText,
   GUEST_HEADER,
   initialJoinMode,
   type JoinMode,
+  joinLink,
   type KaraokeRoom,
   KaraokeRoomClient,
+  onAndroid,
   queuePlace,
   roomPositionMs,
   saveJoinMode,
@@ -253,6 +256,16 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
           >
             <h1>Karaoke</h1>
             <p>Enter the code shown on the TV.</p>
+            <Show when={props.guest && onAndroid() && code().length >= 4}>
+              <p>
+                <a
+                  class="mbl-karaoke-app-link"
+                  href={androidAppLink(joinLink(code(), window.location.origin, mode()))}
+                >
+                  Open in the MBL app
+                </a>
+              </p>
+            </Show>
             <Show when={props.guest}>
               <input
                 aria-label="Your name"

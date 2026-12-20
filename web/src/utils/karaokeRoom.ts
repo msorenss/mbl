@@ -72,6 +72,25 @@ export function joinLink(code: string, origin = window.location.origin, mode?: J
   return `${origin}/sing/${encodeURIComponent(code)}${mode === "follow" ? "?mode=follow" : ""}`;
 }
 
+/** The Android app's package; it takes `/sing/` links handed to it. */
+export const ANDROID_APP = "se.mbl.android";
+
+/**
+ * A join link as an Android intent for the MBL app. A scanned QR code opens the browser, since
+ * the app cannot claim every server's own address, so the page offers the app instead; Chrome
+ * sends people without the app to its store page.
+ */
+export function androidAppLink(link: string): string {
+  const url = new URL(link);
+  const scheme = url.protocol.replace(/:$/, "");
+  return `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=${scheme};package=${ANDROID_APP};end`;
+}
+
+/** A phone or tablet with Android; not the Quest's browser, whose app is another. */
+export function onAndroid(userAgent: string = navigator.userAgent): boolean {
+  return /Android/i.test(userAgent) && !/OculusBrowser|Quest/i.test(userAgent);
+}
+
 /** How a device takes part in a room: follows the song (no microphone) or sings for points. */
 export type JoinMode = "follow" | "sing";
 const JOIN_MODE_KEY = "mbl.karaoke.joinMode";
