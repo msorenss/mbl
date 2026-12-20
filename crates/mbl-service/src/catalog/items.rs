@@ -107,6 +107,16 @@ impl ItemService {
         crate::lyrics::lyrics_for_item(&self.db, actor, id).await
     }
 
+    /// Shifts the track's lyrics and karaoke notes by `offset_ms` (admins; 0 removes it).
+    pub async fn set_lyrics_offset(
+        &self,
+        actor: &Actor,
+        id: ItemId,
+        offset_ms: i64,
+    ) -> Result<i64> {
+        crate::lyrics::set_offset(&self.db, actor, id, offset_ms).await
+    }
+
     pub async fn lyrics_settings(&self, actor: &Actor) -> Result<crate::lyrics::LyricsSettings> {
         crate::lyrics::get_settings(&self.db, actor).await
     }

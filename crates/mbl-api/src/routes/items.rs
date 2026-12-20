@@ -21,6 +21,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/items/{id}/children", get(children))
         .route("/api/v1/items/{id}/next-episode", get(next_episode))
         .route("/api/v1/items/{id}/lyrics", get(lyrics))
+        .route("/api/v1/items/{id}/lyrics/offset", put(set_lyrics_offset))
         .route("/api/v1/items/{id}/karaoke", get(karaoke))
         .route("/api/v1/system/lyrics", get(lyrics_settings).put(save_lyrics_settings))
         .route("/api/v1/system/lyrics/cache", axum::routing::delete(clear_lyrics_cache))
@@ -190,6 +191,29 @@ pub(crate) async fn karaoke_song(
         Err(mbl_core::Error::NotFound) => state.services.stems.song(actor, id).await,
         other => other,
     }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsOffset {
+    /// Milliseconds the lyrics and karaoke notes move (positive: later; 0 removes the shift).
+    pub offset_ms: i64,
+}
+
+/// Shifts a track's lyrics and karaoke notes for everyone, for files timed to another
+/// recording (admin only; within ±30 s).
+#[utoipa::path(put, path = "/api/v1/items/{id}/lyrics/offset", operation_id = "set_lyrics_offset", tag = "browse",
+    params(("id" = i64, Path)),
+    request_body = LyricsOffset,
+    responses((status = 200, body = LyricsOffset), (status = 403), (status = 404), (status = 422)))]
+pub(crate) async fn set_lyrics_offset(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<ItemId>,
+    Json(body): Json<LyricsOffset>,
+) -> Result<Json<LyricsOffset>, ApiError> {
+    let offset_ms = state.services.items.set_lyrics_offset(&auth.actor, id, body.offset_ms).await?;
+    Ok(Json(LyricsOffset { offset_ms }))
 }
 
 /// Online lyrics lookup (Karalyr, then LRCLIB) and its cache (admin only).

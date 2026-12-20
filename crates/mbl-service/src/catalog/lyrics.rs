@@ -69,6 +69,60 @@ pub struct LyricsResponse {
     pub synced: bool,
     pub source: LyricsSource,
     pub lines: Vec<LyricLine>,
+    /// The track's lyrics shift in milliseconds, already applied to every time above
+    /// (positive: the words come later).
+    #[serde(default)]
+    pub offset_ms: i64,
+}
+
+/// The largest lyrics shift an admin may set, either way.
+pub const MAX_LYRICS_OFFSET_MS: i64 = 30_000;
+
+/// Sets the track's lyrics shift (admins; the track must be one they can see).
+pub(crate) async fn set_offset(db: &Db, actor: &Actor, id: ItemId, offset_ms: i64) -> Result<i64> {
+    actor.require_admin()?;
+    if offset_ms.abs() > MAX_LYRICS_OFFSET_MS {
+        return Err(Error::Validation(format!(
+            "The shift must be within ±{} s",
+            MAX_LYRICS_OFFSET_MS / 1000
+        )));
+    }
+    let detail =
+        items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
+    if detail.kind != MediaKind::Track {
+        return Err(Error::Validation("Lyrics timing is for music tracks".into()));
+    }
+    cache::set_timing_offset(db, id, offset_ms).await?;
+    tracing::info!(target: "mbl::lyrics", item = id.0, offset_ms, "lyrics timing changed");
+    Ok(offset_ms)
+}
+
+fn shifted(ms: u64, by: i64) -> u64 {
+    ms.saturating_add_signed(by)
+}
+
+fn shift_lines(lines: &mut [LyricLine], by: i64) {
+    for line in lines {
+        line.start_ms = line.start_ms.map(|ms| shifted(ms, by));
+        for word in &mut line.words {
+            word.start_ms = shifted(word.start_ms, by);
+        }
+    }
+}
+
+/// Moves a song's notes by the track's shift. A melody taken from the recording's own voice
+/// already matches it and is left alone.
+fn shift_song(song: &mut crate::ultrastar::KaraokeSong, by: i64) {
+    if by == 0 || song.from_vocals {
+        return;
+    }
+    for line in song.voices.iter_mut().flat_map(|v| &mut v.lines) {
+        line.start_ms = shifted(line.start_ms, by);
+        line.end_ms = shifted(line.end_ms, by);
+        for note in &mut line.notes {
+            note.start_ms = shifted(note.start_ms, by);
+        }
+    }
 }
 
 /// Admin settings for optional online lyrics lookup (Karalyr → LRCLIB).
@@ -185,6 +239,16 @@ pub(crate) async fn karaoke_for_item(
     actor: &Actor,
     id: ItemId,
 ) -> Result<crate::ultrastar::KaraokeSong> {
+    let mut song = karaoke_from_file(db, actor, id).await?;
+    shift_song(&mut song, cache::timing_offset(db, id).await?);
+    Ok(song)
+}
+
+async fn karaoke_from_file(
+    db: &Db,
+    actor: &Actor,
+    id: ItemId,
+) -> Result<crate::ultrastar::KaraokeSong> {
     let detail =
         items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
     if detail.kind != MediaKind::Track {
@@ -199,6 +263,16 @@ pub(crate) async fn karaoke_for_item(
 }
 
 pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Result<LyricsResponse> {
+    let mut lyrics = lyrics_from_sources(db, actor, id).await?;
+    let offset = cache::timing_offset(db, id).await?;
+    if offset != 0 && lyrics.synced {
+        shift_lines(&mut lyrics.lines, offset);
+        lyrics.offset_ms = offset;
+    }
+    Ok(lyrics)
+}
+
+async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<LyricsResponse> {
     let detail =
         items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
     if detail.kind != MediaKind::Track {
@@ -214,6 +288,7 @@ pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Resul
                     synced: true,
                     source: LyricsSource::UltraStar,
                     lines,
+                    offset_ms: 0,
                 });
             }
         }
@@ -227,6 +302,7 @@ pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Resul
                     synced,
                     source: LyricsSource::Sidecar,
                     lines,
+                    offset_ms: 0,
                 });
             }
         }
@@ -234,7 +310,13 @@ pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Resul
     let embedded = items::embedded_lyrics(db, id).await?;
     let (synced, lines) = embedded.as_deref().map(parse_lrc).unwrap_or_default();
     if !lines.is_empty() {
-        return Ok(LyricsResponse { item_id: id, synced, source: LyricsSource::Embedded, lines });
+        return Ok(LyricsResponse {
+            item_id: id,
+            synced,
+            source: LyricsSource::Embedded,
+            lines,
+            offset_ms: 0,
+        });
     }
 
     let config = read_config(db).await?;
@@ -248,7 +330,7 @@ pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Resul
             Some(source) => {
                 let (synced, lines) = parse_lrc(&row.lyrics);
                 if !lines.is_empty() {
-                    return Ok(LyricsResponse { item_id: id, synced, source, lines });
+                    return Ok(LyricsResponse { item_id: id, synced, source, lines, offset_ms: 0 });
                 }
             }
             None if now - row.fetched_at < NEGATIVE_CACHE_SECS => {
@@ -273,7 +355,7 @@ pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Resul
                 return Err(Error::NotFound);
             }
             remember(db, id, Some(source_key(hit.source)), synced, &hit.text, now).await;
-            Ok(LyricsResponse { item_id: id, synced, source: hit.source, lines })
+            Ok(LyricsResponse { item_id: id, synced, source: hit.source, lines, offset_ms: 0 })
         }
         FetchOutcome::NotFound => {
             remember(db, id, None, false, "", now).await;

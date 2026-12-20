@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Upload a karaoke file:** **Upload karaoke file** on a track's page (admins) saves an UltraStar `.txt` from your own computer next to the track, pointed at its audio and checked first; it asks before replacing a file that is there. New endpoint `POST /api/v1/items/{id}/karaoke/file`.
+- **Lyrics timing per track:** **Lyrics timing** in the player's settings (admins) moves a track's lyrics and karaoke notes earlier or later for everyone, for files made for another recording. Kept on the server; new endpoint `PUT /api/v1/items/{id}/lyrics/offset`, and lyrics answers carry `offsetMs`.
+
 ### Fixed
 - **Karaoke view:** **Vocals** and **Open karaoke room** under the title could not be clicked, because the player's top bar lay over them (in narrow windows they even sat behind its buttons). The bar now lets clicks through where it has no buttons, and the music view keeps room for it.
 

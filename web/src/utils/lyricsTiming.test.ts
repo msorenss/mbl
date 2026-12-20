@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { lyricsOffsetChoices, lyricsOffsetLabel } from "./lyricsTiming";
+
+describe("lyrics timing", () => {
+  it("offers the steps in order and keeps an odd current value", () => {
+    const choices = lyricsOffsetChoices(1750);
+    expect(choices).toContain(1750);
+    expect(choices).toEqual([...choices].sort((a, b) => a - b));
+    expect(lyricsOffsetChoices(0).filter((ms) => ms === 0)).toHaveLength(1);
+  });
+
+  it("says which way the words move", () => {
+    expect(lyricsOffsetLabel(0)).toBe("On time");
+    expect(lyricsOffsetLabel(500)).toBe("Words 0.5 s later");
+    expect(lyricsOffsetLabel(-250)).toBe("Words 0.25 s earlier");
+    expect(lyricsOffsetLabel(-2000)).toBe("Words 2 s earlier");
+    expect(lyricsOffsetLabel(1750)).toBe("Words 1.75 s later");
+  });
+});

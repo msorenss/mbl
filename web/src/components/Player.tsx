@@ -14,8 +14,10 @@ import {
 } from "solid-js";
 import client from "../api/client";
 import { getDeviceProfileInput } from "../api/deviceProfile";
+import { apiErrorMessage } from "../api/errors";
 import { findNextEpisode, type Episode as NextEpisode } from "../api/nextEpisode";
 import type { components } from "../api/schema";
+import { useOptionalAuth } from "../context/AuthContext";
 import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
@@ -38,6 +40,7 @@ import {
 } from "../utils/crossfade";
 import type { createHlsRecovery } from "../utils/hlsRecovery";
 import { startLocalRemote } from "../utils/localRemote";
+import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
 import {
   connectMediaSession,
   hasMediaSession,
@@ -307,6 +310,25 @@ export function Player(props: PlayerProps) {
     attachVisualizer();
   };
   const [hasLyrics, setHasLyrics] = createSignal(false);
+  // The track's lyrics shift on the server, and a counter that makes the lyrics load again.
+  const auth = useOptionalAuth();
+  const isAdmin = () => auth?.user()?.isAdmin ?? false;
+  const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  const [lyricsRevision, setLyricsRevision] = createSignal(0);
+  const [lyricsOffsetError, setLyricsOffsetError] = createSignal("");
+  const changeLyricsOffset = async (offsetMs: number) => {
+    setLyricsOffsetError("");
+    const result = await client.PUT("/api/v1/items/{id}/lyrics/offset", {
+      params: { path: { id: mediaItemId() } },
+      body: { offsetMs },
+    });
+    if (!result.data) {
+      setLyricsOffsetError(apiErrorMessage(result.error, "Could not move the lyrics."));
+      return;
+    }
+    setLyricsOffset(result.data.offsetMs);
+    setLyricsRevision((n) => n + 1);
+  };
   const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(lyricsViewMode());
   const chooseLyricsMode = (mode: LyricsViewMode) => {
     setLyricsViewMode(mode);
@@ -2603,6 +2625,8 @@ export function Player(props: PlayerProps) {
             mode={lyricsMode()}
             onSeek={(seconds) => seekTo(seconds)}
             onAvailability={setHasLyrics}
+            onOffset={setLyricsOffset}
+            revision={lyricsRevision()}
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
             playing={isPlaying()}
@@ -3236,6 +3260,36 @@ export function Player(props: PlayerProps) {
                       <option value="backing">Backing track (AI)</option>
                     </Show>
                   </select>
+                  <Show when={isAdmin()}>
+                    <label
+                      for="player-lyrics-offset"
+                      title="Moves this track's lyrics and notes for everyone, when they come early or late"
+                    >
+                      Lyrics timing
+                    </label>
+                    <select
+                      id="player-lyrics-offset"
+                      value={lyricsOffset()}
+                      onChange={(event) => {
+                        const select = event.currentTarget;
+                        void changeLyricsOffset(Number(select.value)).finally(() => {
+                          select.value = String(lyricsOffset());
+                        });
+                      }}
+                    >
+                      <For each={lyricsOffsetChoices(lyricsOffset())}>
+                        {(ms) => <option value={ms}>{lyricsOffsetLabel(ms)}</option>}
+                      </For>
+                    </select>
+                    <Show when={lyricsOffsetError()}>
+                      <small
+                        role="alert"
+                        style={{ "grid-column": "1 / -1", color: "var(--danger)" }}
+                      >
+                        {lyricsOffsetError()}
+                      </small>
+                    </Show>
+                  </Show>
                 </Show>
                 <Show when={isAudioOnly() && !props.speedKey}>
                   <label for="player-crossfade">Crossfade</label>

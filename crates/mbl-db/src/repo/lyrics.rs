@@ -129,3 +129,33 @@ pub async fn track_lookup_meta(db: &Db, item_id: ItemId) -> Result<Option<TrackL
         duration_secs: duration_ms.and_then(|ms| u64::try_from(ms / 1000).ok()).filter(|&s| s > 0),
     }))
 }
+
+/// The track's lyrics shift in milliseconds (0 when none is set).
+pub async fn timing_offset(db: &Db, item_id: ItemId) -> Result<i64> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT offset_ms FROM lyrics_timing WHERE item_id = ?")
+            .bind(item_id.0)
+            .fetch_optional(&db.read)
+            .await?;
+    Ok(row.map_or(0, |(ms,)| ms))
+}
+
+/// Stores the track's lyrics shift; 0 removes it.
+pub async fn set_timing_offset(db: &Db, item_id: ItemId, offset_ms: i64) -> Result<()> {
+    if offset_ms == 0 {
+        sqlx::query("DELETE FROM lyrics_timing WHERE item_id = ?")
+            .bind(item_id.0)
+            .execute(&db.write)
+            .await?;
+    } else {
+        sqlx::query(
+            "INSERT INTO lyrics_timing (item_id, offset_ms) VALUES (?, ?) \
+             ON CONFLICT(item_id) DO UPDATE SET offset_ms = excluded.offset_ms",
+        )
+        .bind(item_id.0)
+        .bind(offset_ms)
+        .execute(&db.write)
+        .await?;
+    }
+    Ok(())
+}

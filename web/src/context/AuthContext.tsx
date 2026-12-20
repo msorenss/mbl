@@ -139,6 +139,11 @@ export function AuthProvider(props: { children: JSX.Element }) {
   );
 }
 
+/** The sign-in state when there is one (components that also render outside the app's shell). */
+export function useOptionalAuth() {
+  return useContext(AuthContext) ?? null;
+}
+
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) {

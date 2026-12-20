@@ -217,6 +217,54 @@ impl UsdbService {
         choice: UseUsdbSong,
     ) -> Result<UsdbSaved> {
         actor.require_admin()?;
+        let (audio, target) = self.target(actor, item, choice.replace).await?;
+        if choice.song_id <= 0 {
+            return Err(Error::Validation("Not a USDB song id".into()));
+        }
+        let page =
+            self.page(&format!("?link=gettxt&id={}", choice.song_id), &[("wd", "1")]).await?;
+        let raw =
+            textarea(&page).ok_or_else(|| Error::External("USDB sent no karaoke file".into()))?;
+        if raw.len() > MAX_TXT_BYTES {
+            return Err(Error::External("The karaoke file is too large".into()));
+        }
+        let saved = save_txt(&raw, &audio, &target).await.map_err(|e| match e {
+            Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
+            other => other,
+        })?;
+        tracing::info!(target: "mbl::usdb", item = item.0, song = choice.song_id, notes = saved.notes, "karaoke file saved");
+        Ok(saved)
+    }
+
+    /// Writes an UltraStar file someone uploaded beside the track's audio as `<stem>.txt`
+    /// (UTF-8 or Windows-1252; pointed at the track like a file from USDB).
+    pub async fn upload(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+        bytes: &[u8],
+        replace: bool,
+    ) -> Result<UsdbSaved> {
+        actor.require_admin()?;
+        if bytes.len() > MAX_TXT_BYTES {
+            return Err(Error::Validation(
+                "The karaoke file is too large (512 KiB at most)".into(),
+            ));
+        }
+        let (audio, target) = self.target(actor, item, replace).await?;
+        let saved = save_txt(&crate::ultrastar::decode(bytes), &audio, &target).await?;
+        tracing::info!(target: "mbl::usdb", item = item.0, notes = saved.notes, "uploaded karaoke file saved");
+        Ok(saved)
+    }
+
+    /// The track's audio file and the `.txt` beside it; a conflict when one is there and
+    /// `replace` is not set.
+    async fn target(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+        replace: bool,
+    ) -> Result<(PathBuf, PathBuf)> {
         let detail = items::detail(&self.db, &ItemFilter::for_user(actor), item)
             .await?
             .ok_or(Error::NotFound)?;
@@ -230,37 +278,10 @@ impl UsdbService {
             .ok_or(Error::NotFound)?;
         let audio = PathBuf::from(&part.path);
         let target = audio.with_extension("txt");
-        if !choice.replace && tokio::fs::try_exists(&target).await.unwrap_or(false) {
+        if !replace && tokio::fs::try_exists(&target).await.unwrap_or(false) {
             return Err(Error::Conflict("A karaoke file is already next to this track".into()));
         }
-        if choice.song_id <= 0 {
-            return Err(Error::Validation("Not a USDB song id".into()));
-        }
-        let page =
-            self.page(&format!("?link=gettxt&id={}", choice.song_id), &[("wd", "1")]).await?;
-        let raw =
-            textarea(&page).ok_or_else(|| Error::External("USDB sent no karaoke file".into()))?;
-        if raw.len() > MAX_TXT_BYTES {
-            return Err(Error::External("The karaoke file is too large".into()));
-        }
-        let audio_name = audio
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or_else(|| Error::Validation("The track's file name is not valid text".into()))?;
-        let text = prepare_txt(&raw, audio_name);
-        let song = crate::ultrastar::parse(&text)
-            .ok_or_else(|| Error::External("USDB's file is not an UltraStar file".into()))?;
-        let notes = song.voices.iter().flat_map(|v| &v.lines).map(|l| l.notes.len()).sum();
-        if notes == 0 {
-            return Err(Error::External("USDB's file has no notes".into()));
-        }
-        write_file(&target, &text).await?;
-        tracing::info!(target: "mbl::usdb", item = item.0, song = choice.song_id, notes, "karaoke file saved");
-        Ok(UsdbSaved {
-            file: target.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned(),
-            notes,
-            voices: song.voices.len(),
-        })
+        Ok((audio, target))
     }
 
     async fn account(&self) -> Result<Account> {
@@ -614,6 +635,27 @@ pub(crate) fn prepare_txt(raw: &str, audio: &str) -> String {
     let mut text = out.join("\n");
     text.push('\n');
     text
+}
+
+/// Points `raw` at `audio`, checks it is an UltraStar file with notes and writes it to `target`.
+async fn save_txt(raw: &str, audio: &Path, target: &Path) -> Result<UsdbSaved> {
+    let audio_name = audio
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| Error::Validation("The track's file name is not valid text".into()))?;
+    let text = prepare_txt(raw, audio_name);
+    let song = crate::ultrastar::parse(&text)
+        .ok_or_else(|| Error::Validation("This is not an UltraStar file (#BPM missing)".into()))?;
+    let notes = song.voices.iter().flat_map(|v| &v.lines).map(|l| l.notes.len()).sum();
+    if notes == 0 {
+        return Err(Error::Validation("The karaoke file has no notes".into()));
+    }
+    write_file(target, &text).await?;
+    Ok(UsdbSaved {
+        file: target.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned(),
+        notes,
+        voices: song.voices.len(),
+    })
 }
 
 /// Writes through a temporary file in the same folder, so a reader never sees half a file.

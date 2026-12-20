@@ -19,6 +19,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/system/usdb/test", post(test))
         .route("/api/v1/karaoke/usdb/search", get(search))
         .route("/api/v1/items/{id}/karaoke/usdb", post(use_song))
+        .route(
+            "/api/v1/items/{id}/karaoke/file",
+            post(upload).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)),
+        )
 }
 
 /// The USDB account karaoke files are fetched with (admin only; the password is never sent).
@@ -86,4 +90,29 @@ pub(crate) async fn use_song(
     Json(choice): Json<UseUsdbSong>,
 ) -> Result<Json<UsdbSaved>, ApiError> {
     Ok(Json(state.services.usdb.use_song(&auth.actor, id, choice).await?))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub(crate) struct UploadQuery {
+    /// Write over a karaoke file that is already next to the track.
+    #[serde(default)]
+    pub replace: bool,
+}
+
+/// Saves an uploaded UltraStar `.txt` next to the track's audio (admin only). The body is the
+/// file itself (UTF-8 or Windows-1252, at most 512 KiB); it is pointed at the track's audio.
+#[utoipa::path(post, path = "/api/v1/items/{id}/karaoke/file", operation_id = "upload_karaoke_file", tag = "browse",
+    params(("id" = i64, Path), UploadQuery),
+    request_body(content = String, content_type = "text/plain"),
+    responses((status = 200, body = UsdbSaved), (status = 403), (status = 404), (status = 409), (status = 413), (status = 422)))]
+pub(crate) async fn upload(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<ItemId>,
+    Query(query): Query<UploadQuery>,
+    body: axum::body::Bytes,
+) -> Result<Json<UsdbSaved>, ApiError> {
+    Ok(Json(state.services.usdb.upload(&auth.actor, id, &body, query.replace).await?))
 }
