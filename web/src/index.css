@@ -3159,6 +3159,9 @@ input[type="checkbox"].mbl-switch:disabled {
   margin-top: 10vh;
   text-align: center;
 }
+.mbl-karaoke-app-link {
+  font-weight: 600;
+}
 .mbl-karaoke-enter input {
   font-size: 32px;
   letter-spacing: 0.2em;
