@@ -151,31 +151,52 @@ impl std::fmt::Debug for HtDemucsOnnx {
 }
 
 impl HtDemucsOnnx {
-    /// Open `model` with the ONNX Runtime in `library`; `directml` as for [`YoloOnnx::open`].
+    /// Open `model` with the ONNX Runtime in `library`. With `directml` the graphics card is
+    /// tried first (Windows); when DirectML cannot run the network, the processor does.
     pub fn open(library: &Path, model: &Path, directml: bool) -> std::result::Result<Self, String> {
         let env = environment(library)?;
         let file = model.file_name().and_then(|n| n.to_str()).unwrap_or("htdemucs.onnx").to_owned();
-        let mut builder = Session::builder(env).map_err(|e| e.to_string())?;
-        let mut gpu = false;
+        let label = |provider: &str| format!("onnx-{provider}({file})");
         if directml {
-            match builder.with_execution_providers([ort::ep::DirectML::default().build()]) {
-                Ok(b) => {
-                    builder = b;
-                    gpu = true;
+            match Self::session(env, model, true) {
+                Ok(session) => {
+                    return Ok(Self {
+                        session: Mutex::new(session),
+                        label: label("directml"),
+                        gpu: true,
+                    });
                 }
                 Err(e) => {
-                    tracing::warn!(target: "mbl::ai", error = %e, "DirectML is not available; voice separation runs on the processor");
-                    builder = e.recover();
+                    tracing::warn!(target: "mbl::ai", error = %e, "HTDemucs does not start with DirectML; voice separation runs on the processor");
                 }
             }
+        }
+        let session = Self::session(env, model, false)?;
+        Ok(Self { session: Mutex::new(session), label: label("cpu"), gpu: false })
+    }
+
+    fn session(
+        env: &'static Environment,
+        model: &Path,
+        directml: bool,
+    ) -> std::result::Result<Session, String> {
+        let mut builder = Session::builder(env).map_err(|e| e.to_string())?;
+        if directml {
+            // DirectML runs neither with memory patterns nor with parallel execution.
+            builder = builder
+                .with_memory_pattern(false)
+                .map_err(|e| e.to_string())?
+                .with_parallel_execution(false)
+                .map_err(|e| e.to_string())?
+                .with_execution_providers([ort::ep::DirectML::default().build()])
+                .map_err(|e| e.to_string())?;
         }
         let session = builder.commit_from_file(model).map_err(|e| e.to_string())?;
         let names: Vec<String> = session.inputs().iter().map(|i| i.name().to_owned()).collect();
         if !(names.iter().any(|n| n == "x") && names.iter().any(|n| n == "xt")) {
-            return Err(format!("{file} is not HTDemucs' network (inputs {names:?})"));
+            return Err(format!("the model is not HTDemucs' network (inputs {names:?})"));
         }
-        let provider = if gpu { "directml" } else { "cpu" };
-        Ok(Self { session: Mutex::new(session), label: format!("onnx-{provider}({file})"), gpu })
+        Ok(session)
     }
 }
 

@@ -330,7 +330,8 @@ impl StemService {
                 let text = e.to_string();
                 let text = text
                     .trim_start_matches("validation: ")
-                    .trim_start_matches("external: ")
+                    .trim_start_matches("external service: ")
+                    .trim_end()
                     .to_owned();
                 self.set_work(item, Some(Work::Failed(text)));
             }

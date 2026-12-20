@@ -929,7 +929,7 @@ impl AiEngineService {
                 d.error = outcome.err().map(|e| {
                     e.to_string()
                         .trim_start_matches("validation: ")
-                        .trim_start_matches("external: ")
+                        .trim_start_matches("external service: ")
                         .to_owned()
                 });
             }
