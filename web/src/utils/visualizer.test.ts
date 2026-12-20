@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BeatDetector,
   bandLevels,
+  canVisualize,
   easeLevels,
   nextVisualizerStyle,
   setVisualizerStyle,
+  VIDEO_KEY,
   visualizerStyle,
 } from "./visualizer";
 
@@ -69,4 +71,21 @@ it("finds a beat in a bass hit, but not in a steady note or twice within the gap
   expect(feed(0.9)).toBe(true);
   expect(feed(0.95)).toBe(false); // too soon
   expect(feed(0.1, 300)).toBe(false); // quiet
+});
+
+describe("visualiser for video players", () => {
+  it("keeps its own choice apart from the music player's", () => {
+    setVisualizerStyle("wave", VIDEO_KEY);
+    expect(visualizerStyle(VIDEO_KEY)).toBe("wave");
+    expect(visualizerStyle()).toBe("off");
+  });
+
+  it("is only offered for MBL's own streams", () => {
+    const origin = "https://mbl.example";
+    expect(canVisualize("/api/v1/online/playback/1/master.m3u8", origin)).toBe(true);
+    expect(canVisualize("https://mbl.example/api/v1/livetv/stream/2.m3u8", origin)).toBe(true);
+    expect(canVisualize("https://cdn.example/video.mp4", origin)).toBe(false);
+    expect(canVisualize("", origin)).toBe(false);
+    expect(canVisualize(undefined, origin)).toBe(false);
+  });
 });

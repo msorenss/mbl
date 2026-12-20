@@ -1,7 +1,9 @@
 import Hls from "hls.js";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
-import { Button } from "./ui";
+import { canVisualize } from "../utils/visualizer";
+import { useVideoVisualizer } from "./player/VideoVisualizer";
+import { Button, Row } from "./ui";
 
 /** The authenticated lease resolves to a same-origin server HLS relay. */
 export default function LiveStreamPlayer(props: {
@@ -19,6 +21,11 @@ export default function LiveStreamPlayer(props: {
   let lastTime = 0;
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
+  // The music visualiser over the picture (radio channels), for MBL's own relay only.
+  const visual = useVideoVisualizer(
+    () => video,
+    () => canVisualize(props.url),
+  );
   const fail = (message: string) => {
     if (disposed || error()) return;
     setError(message);
@@ -95,29 +102,36 @@ export default function LiveStreamPlayer(props: {
       <Show when={notice()}>
         <p role="status">{notice()}</p>
       </Show>
-      {/* biome-ignore lint/a11y/useMediaCaption: live source may provide captions in-band */}
-      <video
-        ref={video}
-        controls
-        playsinline
-        style={{ width: "100%", "max-height": "60vh" }}
-        onPlay={() => {
-          wantsPlay = true;
-        }}
-        onPause={() => {
-          wantsPlay = false;
-        }}
-        onTimeUpdate={(event) => {
-          const v = event.currentTarget;
-          if (!v.paused && !v.seeking && v.currentTime > lastTime + 0.25) recovery?.progress();
-          lastTime = v.currentTime;
-        }}
-        onError={() => fail("This live stream is unavailable or unsupported by your browser.")}
-        onEnded={() => {
-          if (!disposed && !error()) props.onEnded?.();
-        }}
-      />
-      <Button onClick={props.onClose}>Close live player</Button>
+      <div style={{ position: "relative" }}>
+        {/* biome-ignore lint/a11y/useMediaCaption: live source may provide captions in-band */}
+        <video
+          ref={video}
+          controls
+          playsinline
+          style={{ width: "100%", "max-height": "60vh" }}
+          onPlay={() => {
+            wantsPlay = true;
+          }}
+          onPlaying={() => visual.attach()}
+          onPause={() => {
+            wantsPlay = false;
+          }}
+          onTimeUpdate={(event) => {
+            const v = event.currentTarget;
+            if (!v.paused && !v.seeking && v.currentTime > lastTime + 0.25) recovery?.progress();
+            lastTime = v.currentTime;
+          }}
+          onError={() => fail("This live stream is unavailable or unsupported by your browser.")}
+          onEnded={() => {
+            if (!disposed && !error()) props.onEnded?.();
+          }}
+        />
+        <visual.Overlay />
+      </div>
+      <Row gap={2}>
+        <Button onClick={props.onClose}>Close live player</Button>
+        <visual.Picker id="live-visualizer" />
+      </Row>
     </section>
   );
 }

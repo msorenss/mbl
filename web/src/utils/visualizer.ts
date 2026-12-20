@@ -13,11 +13,13 @@ export const VISUALIZER_LABELS: Record<VisualizerStyle, string> = {
 };
 
 const KEY = "mbl.visualizer";
+/** Video players (WebTV, Live TV) keep their own choice: a picture over a film is a choice of its own. */
+export const VIDEO_KEY = "mbl.visualizer.video";
 
 /** The viewer's last choice on this device ("off" until one is made). */
-export function visualizerStyle(): VisualizerStyle {
+export function visualizerStyle(key = KEY): VisualizerStyle {
   try {
-    const saved = localStorage.getItem(KEY);
+    const saved = localStorage.getItem(key);
     return VISUALIZER_STYLES.includes(saved as VisualizerStyle)
       ? (saved as VisualizerStyle)
       : "off";
@@ -26,9 +28,9 @@ export function visualizerStyle(): VisualizerStyle {
   }
 }
 
-export function setVisualizerStyle(style: VisualizerStyle) {
+export function setVisualizerStyle(style: VisualizerStyle, key = KEY) {
   try {
-    localStorage.setItem(KEY, style);
+    localStorage.setItem(key, style);
   } catch {
     // Private mode: the choice lasts for this player only.
   }
@@ -98,5 +100,18 @@ export class BeatDetector {
     this.average = this.average * 0.95 + bass * 0.05;
     if (beat) this.lastBeat = nowMs;
     return beat;
+  }
+}
+
+/**
+ * Whether Web Audio may read a stream: only MBL's own (same origin). A media element from
+ * another site without CORS would play silence once its sound goes through Web Audio.
+ */
+export function canVisualize(src: string | undefined, origin = location.origin): boolean {
+  if (!src) return false;
+  try {
+    return new URL(src, origin).origin === origin;
+  } catch {
+    return false;
   }
 }
