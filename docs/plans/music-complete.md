@@ -75,12 +75,37 @@ för det också. Så kör klart musik och karaoke innan vi börjar något annat.
   running MBL, like films do today: check what the web and the Android app lack (Cast of
   audio-only items, the queue sent along, cover and title in the receiver's media info).
 
+What was missing (checked 2026-12-19): the web and the Android app both refused speakers
+without a screen ("cannot show video") even for music; Cast got film metadata (title only,
+no artist, album or cover, and a cover URL would need a sign-in the receiver cannot send); the
+web's queue stopped on the TV after one song; the Android app's music screen has no Cast
+button at all. The reader's page is not cast (a TV running MBL opens the book itself).
+
+Built on the web and server (2026-12-19): `PlaybackResponse.coverUrl` (without video) →
+`GET /api/v1/stream/cover/{partId}?token=` (stream token, the album's or book's poster,
+CORS `*`); speakers give `audioOnly` and play only titles without video (`requireVideo`);
+`MusicTrackMediaMetadata` / `AudiobookChapterMediaMetadata` with artist/album or authors/book
+(`castMetadataFor`); a queue steps on to the next title on the TV (`onQueueStep(delta,
+castFirst)`). Not tried on a real Chromecast, Nest Hub or speaker. Android: still to do in
+MBL-Android (Cast button in `MusicScreen`, music metadata and `coverUrl` in
+`CastPlayback.start`, speakers for audio, the next part or song on `IDLE_REASON_FINISHED`).
+
 ### M7 — Lyrics and progress on every device in the session (the user, 2026-12-19)
 
 - Someone who cannot see the TV follows the song on their own phone or headset: title,
   cover, progress and the lyrics line (word by word in karaoke), from the playing device's
   position. Builds on watch together's clock sync (`utils/syncPlay.ts`) or the player
   registry: a "follow" view that shows without playing sound.
+
+Built (2026-12-20, branch `feat/music-follow`): on karaoke rooms, which already carry the clock,
+the title and the lyrics. **Follow on another device** in the music view opens a room
+(`KaraokeHost follow`, QR link `/sing/<code>?mode=follow`); the join page shows cover, artist
+and album, a progress bar and lyrics (`LyricsPanel` inline, no microphone), with a Follow/Sing
+choice kept in `mbl.karaoke.joinMode`. Guests read `GET /api/v1/karaoke/guest/info` and
+`…/guest/cover` (as the host); signed-in people read the item themselves (`followInfo.ts`). A
+queue step hands the room to the next player (`carryRoomToNextTitle`), so phones stay through an
+album or a book; this also keeps karaoke rooms open between songs. Not on Android/Quest yet;
+watch together is not used, since it would play the sound on every device.
 
 ## Next round: karaoke with device microphones (study first)
 

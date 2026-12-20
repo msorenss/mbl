@@ -67,9 +67,33 @@ export function leaderboard(members: readonly KaraokeMember[]): KaraokeMember[] 
 }
 
 /** The link a phone opens to join (the QR code holds it). */
-export function joinLink(code: string, origin = window.location.origin): string {
+export function joinLink(code: string, origin = window.location.origin, mode?: JoinMode): string {
   // /sing/ sends people with an account on to /karaoke/ and lets guests in where allowed.
-  return `${origin}/sing/${encodeURIComponent(code)}`;
+  return `${origin}/sing/${encodeURIComponent(code)}${mode === "follow" ? "?mode=follow" : ""}`;
+}
+
+/** How a device takes part in a room: follows the song (no microphone) or sings for points. */
+export type JoinMode = "follow" | "sing";
+const JOIN_MODE_KEY = "mbl.karaoke.joinMode";
+
+/** The link's `?mode=` first, else this device's last choice, else singing. */
+export function initialJoinMode(
+  search: string,
+  storage: Pick<Storage, "getItem"> = localStorage,
+): JoinMode {
+  const asked = new URLSearchParams(search).get("mode");
+  if (asked === "follow" || asked === "sing") return asked;
+  return storage.getItem(JOIN_MODE_KEY) === "follow" ? "follow" : "sing";
+}
+
+export function saveJoinMode(mode: JoinMode, storage: Pick<Storage, "setItem"> = localStorage) {
+  storage.setItem(JOIN_MODE_KEY, mode);
+}
+
+/** "1:05" for a position or length in ms. */
+export function clockText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /** Room codes as people type them: letters and digits, upper case. */

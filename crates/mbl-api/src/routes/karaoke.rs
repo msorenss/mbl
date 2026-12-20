@@ -31,6 +31,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/karaoke/guest/leave", post(guest_leave))
         .route("/api/v1/karaoke/guest/lyrics", get(guest_lyrics))
         .route("/api/v1/karaoke/guest/song", get(guest_song))
+        .route("/api/v1/karaoke/guest/info", get(guest_info))
+        .route("/api/v1/karaoke/guest/cover", get(guest_cover))
         .route("/api/v1/karaoke/guest/socket", get(guest_socket))
         .route("/api/v1/items/{id}/karaoke/scores", get(high_scores))
 }
@@ -224,7 +226,64 @@ pub(crate) async fn guest_song(
     headers: HeaderMap,
 ) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
     let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
-    Ok(Json(state.services.items.karaoke(&host, item).await?))
+    Ok(Json(super::items::karaoke_song(&state, &host, item).await?))
+}
+
+/// What a following device shows under the song: its artist and album (or the authors and
+/// book) and its length.
+#[derive(Debug, Clone, serde::Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KaraokeTitleInfo {
+    pub item_id: ItemId,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<i64>,
+}
+
+/// The song the guest's room is on: title, artist, album and length, seen as the host.
+#[utoipa::path(get, path = "/api/v1/karaoke/guest/info", operation_id = "get_karaoke_guest_info",
+    tag = "karaoke", params(("x-mbl-karaoke-guest" = String, Header, description = "Guest token")),
+    responses((status = 200, body = KaraokeTitleInfo), (status = 401), (status = 404)))]
+pub(crate) async fn guest_info(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<KaraokeTitleInfo>, ApiError> {
+    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    let detail = state.services.items.get(&host, item).await?;
+    let parent = match detail.parent_id {
+        Some(id) => state.services.items.get(&host, id).await.ok(),
+        None => None,
+    };
+    let (artist, album) = if detail.kind == mbl_core::MediaKind::Track {
+        let artist = match parent.as_ref().and_then(|p| p.parent_id) {
+            Some(id) => state.services.items.get(&host, id).await.ok().map(|a| a.title),
+            None => None,
+        };
+        (artist, parent.map(|p| p.title))
+    } else {
+        let authors = (!detail.authors.is_empty()).then(|| detail.authors.join(", "));
+        (authors, parent.map(|p| p.title))
+    };
+    Ok(Json(KaraokeTitleInfo {
+        item_id: item,
+        title: detail.title,
+        artist,
+        album,
+        duration_ms: detail.duration_ms,
+    }))
+}
+
+/// The cover of the song the guest's room is on (its album's or book's), as a JPEG.
+#[utoipa::path(get, path = "/api/v1/karaoke/guest/cover", operation_id = "get_karaoke_guest_cover",
+    tag = "karaoke", params(("x-mbl-karaoke-guest" = String, Header, description = "Guest token")),
+    responses((status = 200, content_type = "image/jpeg"), (status = 401), (status = 404)))]
+pub(crate) async fn guest_cover(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    crate::routes::images::title_cover(&state, &host, item, 320, &headers).await
 }
 
 /// A guest's channel, like a member's; the token goes as `guest.<token>` in

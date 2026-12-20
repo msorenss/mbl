@@ -65,3 +65,30 @@ describe("karaoke rooms", () => {
     expect(queuePlace(room, undefined)).toBe(-1);
   });
 });
+
+describe("following a room", () => {
+  it("links to the follow view and keeps a device's choice", async () => {
+    const {
+      joinLink: link,
+      initialJoinMode,
+      saveJoinMode,
+      clockText,
+    } = await import("./karaokeRoom");
+    expect(link("ABCDE", "https://mbl.local", "follow")).toBe(
+      "https://mbl.local/sing/ABCDE?mode=follow",
+    );
+    expect(link("ABCDE", "https://mbl.local", "sing")).toBe("https://mbl.local/sing/ABCDE");
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    expect(initialJoinMode("", storage)).toBe("sing");
+    saveJoinMode("follow", storage);
+    expect(initialJoinMode("", storage)).toBe("follow");
+    expect(initialJoinMode("?mode=sing", storage)).toBe("sing");
+    expect(initialJoinMode("?mode=follow", { getItem: () => null })).toBe("follow");
+    expect(clockText(65_400)).toBe("1:05");
+    expect(clockText(-3)).toBe("0:00");
+  });
+});

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CAPABILITY_NAMESPACE,
+  type CastProfileSelection,
   queryCastProfile,
+  requireVideo,
   resolveCastProfile,
   SAFE_CAST_PROFILE,
 } from "./castProfile";
@@ -54,10 +56,17 @@ describe("receiver capability selection", () => {
     ])
       expect(resolveCastProfile(value, "test")).toBeNull();
   });
-  it("rejects audio-only receivers but ignores stale negative reports", () => {
-    expect(() => resolveCastProfile({ ...report(), video: false }, "test")).toThrow(
+  it("lets a speaker play sound only, and ignores stale negative reports", () => {
+    const speaker = resolveCastProfile({ ...report(), video: false }, "test");
+    expect(speaker).toMatchObject({ profile: "cast-safe-720", audioOnly: true });
+    expect(() => requireVideo(speaker as CastProfileSelection, true)).toThrow(
       "does not support video",
     );
+    expect(() => requireVideo(speaker as CastProfileSelection, false)).not.toThrow();
+    expect(() => requireVideo(SAFE_CAST_PROFILE, true)).not.toThrow();
+    expect(() =>
+      resolveCastProfile({ ...report(), video: false, aacStereo: false, mp3Stereo: false }, "test"),
+    ).toThrow("does not support video");
     expect(resolveCastProfile({ ...report(), video: false }, "new")).toBeNull();
   });
   it("uses safe fallback when no channel exists", async () => {

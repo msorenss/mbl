@@ -21,6 +21,10 @@ export interface CastMediaOptions {
   title?: string;
   subtitle?: string;
   imageUrl?: string;
+  /** Music and audiobooks show as such on the receiver (artist, album, cover). */
+  kind?: "music" | "audiobook";
+  artist?: string;
+  album?: string;
   currentTime?: number;
   duration?: number;
   itemId?: number;
@@ -168,7 +172,13 @@ declare global {
           HlsSegmentFormat?: { FMP4: string };
           HlsVideoSegmentFormat?: { FMP4: string };
           StreamType?: { BUFFERED: string; LIVE: string; OTHER: string };
-          MetadataType?: { GENERIC: number; MOVIE: number; TV_SHOW: number; MUSIC_TRACK: number };
+          MetadataType?: {
+            GENERIC: number;
+            MOVIE: number;
+            TV_SHOW: number;
+            MUSIC_TRACK: number;
+            AUDIOBOOK_CHAPTER?: number;
+          };
           MediaInfo: new (
             contentId: string,
             contentType: string,
@@ -182,6 +192,9 @@ declare global {
               metadataType?: number;
               title?: string;
               subtitle?: string;
+              artist?: string;
+              albumName?: string;
+              bookTitle?: string;
               images?: Array<{ url: string }>;
             };
           };
@@ -931,9 +944,17 @@ class CastManager {
           // explicit hints invoke legacy Cast MPL 'Unable to derive timescale' errors on Chromecast.
           mediaInfo.metadata = new chromeCastMedia.GenericMediaMetadata();
           if (mediaInfo.metadata) {
-            mediaInfo.metadata.metadataType = chromeCastMedia.MetadataType?.GENERIC ?? 0;
+            mediaInfo.metadata.metadataType = castMetadataType(
+              media.kind,
+              chromeCastMedia.MetadataType,
+            );
             mediaInfo.metadata.title = media.title || "MBL Video";
             mediaInfo.metadata.subtitle = media.subtitle || "";
+            // The receiver shows the artist and album (or book) under the title of a song.
+            if (media.artist) mediaInfo.metadata.artist = media.artist;
+            if (media.album && media.kind === "music") mediaInfo.metadata.albumName = media.album;
+            if (media.album && media.kind === "audiobook")
+              mediaInfo.metadata.bookTitle = media.album;
             if (media.imageUrl) {
               mediaInfo.metadata.images = [
                 new window.chrome!.cast!.Image(this.toAbsoluteUrl(media.imageUrl)),
@@ -1336,3 +1357,13 @@ class CastManager {
 }
 
 export const castManager = new CastManager();
+
+/** Cast's metadata type for a title: a song, an audiobook part, or generic (films). */
+export function castMetadataType(
+  kind: CastMediaOptions["kind"],
+  types?: { GENERIC: number; MUSIC_TRACK: number; AUDIOBOOK_CHAPTER?: number },
+): number {
+  if (kind === "music") return types?.MUSIC_TRACK ?? 3;
+  if (kind === "audiobook") return types?.AUDIOBOOK_CHAPTER ?? 5;
+  return types?.GENERIC ?? 0;
+}

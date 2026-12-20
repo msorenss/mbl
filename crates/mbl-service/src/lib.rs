@@ -20,7 +20,7 @@ pub use ai::{
 };
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, libraries,
-    lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, subtitle_search,
+    lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, stems, subtitle_search,
     ultrastar, usdb,
 };
 pub use integrations::{
@@ -158,6 +158,8 @@ pub struct Services {
     pub usdb: usdb::UsdbService,
     pub books: books::BookService,
     pub music: music::MusicService,
+    /// Karaoke: the singer apart from the backing (HTDemucs).
+    pub stems: stems::StemService,
     pub friends: friends::FriendService,
     pub oidc: oidc::OidcService,
     pub companion: CompanionService,
@@ -230,7 +232,8 @@ impl Services {
         let db_assistant = db.clone();
         let db_missing = db.clone();
         let db_hailo = db.clone();
-        let ai_gpu = ai_engines::gpu_memory(hw.fingerprint());
+        let ai_engines =
+            ai_engines::AiEngineService::new(db.clone(), ai_engines::gpu_memory(hw.fingerprint()));
         let db_plugins = db.clone();
         let plugin_admin = {
             let http: Arc<dyn mbl_plugins::PluginHttp> = Arc::new(plugin_http::PublicPluginHttp);
@@ -258,6 +261,12 @@ impl Services {
             books: books::BookService::new(db.clone(), stream.clone()),
             usdb: usdb::UsdbService::new(db.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
+            stems: stems::StemService::new(
+                db.clone(),
+                stream.clone(),
+                ai_engines.clone(),
+                Some(jobs.clone()),
+            ),
             karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
                 let items = items.clone();
                 Arc::new(move |actor, item| {
@@ -314,7 +323,7 @@ impl Services {
             voices: voices::VoiceService::new(db_hailo.clone()),
             hailo_ollama: hailo_ollama::HailoOllamaService::new(db_hailo.clone()),
             linked_servers: linked_servers::LinkedServerService::new(db_hailo.clone()),
-            ai_engines: ai_engines::AiEngineService::new(db_hailo.clone(), ai_gpu),
+            ai_engines,
             hailo_models: hailo_models::HailoModelService::new(db_hailo),
             metadata,
             plugin_admin: plugin_admin.clone(),

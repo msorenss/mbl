@@ -3120,6 +3120,38 @@ input[type="checkbox"].mbl-switch:disabled {
 .mbl-karaoke-page-head > div {
   display: grid;
 }
+.mbl-follow-now {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: min(900px, 100%);
+}
+.mbl-follow-now img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: var(--radius-md, 8px);
+  flex: none;
+}
+.mbl-follow-now > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.mbl-follow-now progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.mbl-follow-mode {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  border: none;
+  padding: 0;
+  margin: 0;
+  width: min(900px, 100%);
+}
 .mbl-karaoke-enter {
   display: grid;
   gap: 12px;

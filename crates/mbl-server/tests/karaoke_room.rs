@@ -209,6 +209,30 @@ async fn guests_sing_and_a_finished_song_keeps_its_high_scores() {
     .fetch_one(&db.write)
     .await
     .unwrap();
+    // The song sits on an album by an artist, for a following device's info line.
+    let artist: i64 = sqlx::query_scalar(
+        "INSERT INTO media_items (library_id, kind, title, sort_title, added_at, updated_at)
+         VALUES (?, 'artist', 'Made-up band', 'made-up band', 100, 100) RETURNING id",
+    )
+    .bind(library)
+    .fetch_one(&db.write)
+    .await
+    .unwrap();
+    let album: i64 = sqlx::query_scalar(
+        "INSERT INTO media_items (library_id, kind, parent_id, title, sort_title, added_at, updated_at)
+         VALUES (?, 'album', ?, 'Made-up album', 'made-up album', 100, 100) RETURNING id",
+    )
+    .bind(library)
+    .bind(artist)
+    .fetch_one(&db.write)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE media_items SET parent_id = ?, duration_ms = 180000 WHERE id = ?")
+        .bind(album)
+        .bind(song)
+        .execute(&db.write)
+        .await
+        .unwrap();
     let created = app
         .call(Method::POST, "/api/v1/karaoke/rooms", Some(&admin), Some(json!({"itemId": song})))
         .await;
@@ -244,6 +268,17 @@ async fn guests_sing_and_a_finished_song_keeps_its_high_scores() {
     // The token reads the room's song as the host (this one has no lyrics): not refused.
     let (status, _) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest/lyrics", &token).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // A following guest sees the song's artist, album and length, and its cover (none here).
+    let (status, info) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest/info", &token).await;
+    assert_eq!(status, StatusCode::OK, "{info}");
+    assert_eq!(info["title"], "Made-up song");
+    assert_eq!(info["artist"], "Made-up band");
+    assert_eq!(info["album"], "Made-up album");
+    assert_eq!(info["durationMs"], 180_000);
+    let (status, _) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest/cover", &token).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = as_guest(&app, Method::GET, "/api/v1/karaoke/guest/info", "made-up").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     // A guest token is no account.
     let (status, _) = as_guest(&app, Method::GET, "/api/v1/libraries", &token).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);

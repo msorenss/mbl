@@ -16,6 +16,7 @@ pub mod missing;
 pub mod music;
 pub mod ratings;
 pub mod requests;
+pub mod stems;
 pub mod subtitle_search;
 pub mod ultrastar;
 pub mod usdb;

@@ -66,6 +66,10 @@ pub struct KaraokeSong {
     /// Lowest and highest pitch in the song, for drawing.
     pub min_pitch: i32,
     pub max_pitch: i32,
+    /// The notes were found in the vocals separated by HTDemucs, not read from a file: they
+    /// have no syllables.
+    #[serde(default)]
+    pub from_vocals: bool,
 }
 
 /// The parsed file, before it is tied to an item.
@@ -119,6 +123,7 @@ impl UltraStar {
             voices: self.voices.clone(),
             min_pitch: pitches().min().unwrap_or(0),
             max_pitch: pitches().max().unwrap_or(0),
+            from_vocals: false,
         }
     }
 }

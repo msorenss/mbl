@@ -136,3 +136,69 @@ pub fn library_in(dir: &Path) -> Option<PathBuf> {
     let path = dir.join(library_name());
     path.is_file().then_some(path)
 }
+
+/// HTDemucs' network (`htdemucs_fwd.onnx` with its `.onnx.data` beside it) in ONNX Runtime.
+pub struct HtDemucsOnnx {
+    session: Mutex<Session>,
+    label: String,
+    gpu: bool,
+}
+
+impl std::fmt::Debug for HtDemucsOnnx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HtDemucsOnnx").field("label", &self.label).finish_non_exhaustive()
+    }
+}
+
+impl HtDemucsOnnx {
+    /// Open `model` with the ONNX Runtime in `library`; `directml` as for [`YoloOnnx::open`].
+    pub fn open(library: &Path, model: &Path, directml: bool) -> std::result::Result<Self, String> {
+        let env = environment(library)?;
+        let file = model.file_name().and_then(|n| n.to_str()).unwrap_or("htdemucs.onnx").to_owned();
+        let mut builder = Session::builder(env).map_err(|e| e.to_string())?;
+        let mut gpu = false;
+        if directml {
+            match builder.with_execution_providers([ort::ep::DirectML::default().build()]) {
+                Ok(b) => {
+                    builder = b;
+                    gpu = true;
+                }
+                Err(e) => {
+                    tracing::warn!(target: "mbl::ai", error = %e, "DirectML is not available; voice separation runs on the processor");
+                    builder = e.recover();
+                }
+            }
+        }
+        let session = builder.commit_from_file(model).map_err(|e| e.to_string())?;
+        let names: Vec<String> = session.inputs().iter().map(|i| i.name().to_owned()).collect();
+        if !(names.iter().any(|n| n == "x") && names.iter().any(|n| n == "xt")) {
+            return Err(format!("{file} is not HTDemucs' network (inputs {names:?})"));
+        }
+        let provider = if gpu { "directml" } else { "cpu" };
+        Ok(Self { session: Mutex::new(session), label: format!("onnx-{provider}({file})"), gpu })
+    }
+}
+
+impl crate::stems::StemModel for HtDemucsOnnx {
+    fn name(&self) -> String {
+        self.label.clone()
+    }
+
+    fn uses_gpu(&self) -> bool {
+        self.gpu
+    }
+
+    fn run(&self, x: Vec<f32>, xt: Vec<f32>) -> std::result::Result<(Vec<f32>, Vec<f32>), String> {
+        use crate::stems::{X_SHAPE, XT_SHAPE};
+        let x = Tensor::from_array((X_SHAPE, x)).map_err(|e| e.to_string())?;
+        let xt = Tensor::from_array((XT_SHAPE, xt)).map_err(|e| e.to_string())?;
+        let mut session = self.session.lock().map_err(|_| "the model is poisoned".to_owned())?;
+        let outputs = session.run(ort::inputs!["x" => x, "xt" => xt]).map_err(|e| e.to_string())?;
+        let take = |name: &str, index: usize| -> std::result::Result<Vec<f32>, String> {
+            let value = outputs.get(name).unwrap_or(&outputs[index]);
+            let (_, data) = value.try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+            Ok(data.to_vec())
+        };
+        Ok((take("x_out", 0)?, take("xt_out", 1)?))
+    }
+}

@@ -166,8 +166,9 @@ pub(crate) async fn lyrics(
     Ok(Json(state.services.items.lyrics(&auth.actor, id).await?))
 }
 
-/// UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's
-/// time, length and pitch, line by line, one voice or two for a duet.
+/// Karaoke notes for a music track: an UltraStar file (a `.txt` next to the audio) with each
+/// syllable's time, length and pitch, line by line, one voice or two for a duet; otherwise the
+/// melody found in the vocals HTDemucs separated (`fromVocals`, no syllables).
 #[utoipa::path(get, path = "/api/v1/items/{id}/karaoke", operation_id = "get_item_karaoke", tag = "browse",
     params(("id" = i64, Path)),
     responses((status = 200, body = mbl_service::KaraokeSong), (status = 404)))]
@@ -176,7 +177,19 @@ pub(crate) async fn karaoke(
     AuthUser(auth): AuthUser,
     Path(id): Path<ItemId>,
 ) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
-    Ok(Json(state.services.items.karaoke(&auth.actor, id).await?))
+    Ok(Json(karaoke_song(&state, &auth.actor, id).await?))
+}
+
+/// The UltraStar file's notes, else the melody from the separated vocals.
+pub(crate) async fn karaoke_song(
+    state: &AppState,
+    actor: &mbl_core::Actor,
+    id: ItemId,
+) -> Result<mbl_service::KaraokeSong, mbl_core::Error> {
+    match state.services.items.karaoke(actor, id).await {
+        Err(mbl_core::Error::NotFound) => state.services.stems.song(actor, id).await,
+        other => other,
+    }
 }
 
 /// Online lyrics lookup (Karalyr, then LRCLIB) and its cache (admin only).

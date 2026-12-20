@@ -60,6 +60,19 @@ A long Cast session no longer fills the transcode quota: segments already
 played (more than a minute behind) are removed, and a stream someone is
 watching is never stopped to make room.
 
+## Music and audiobooks
+
+Songs and audiobook parts cast like films, from the player's Cast button:
+
+- The TV (or a Nest Hub) shows the cover, the title, and the artist and album (or the author
+  and the book). The receiver fetches the cover with the stream's own token
+  (`/api/v1/stream/cover/{partId}`), since it cannot sign in.
+- **Speakers without a screen** (Nest Audio, Nest Mini, Google Home, speaker groups) play
+  music and audiobooks too. A film refuses them with "This Cast receiver does not support
+  video".
+- A queue goes on on the TV: when a song ends, the next one in the album, playlist, mix or
+  book starts there, without the phone or browser having to keep the player open in front.
+
 ## Companion comments on the TV
 
 With MBL's receiver, the AI companion's comments appear on the TV (at most

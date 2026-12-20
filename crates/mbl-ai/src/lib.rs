@@ -27,6 +27,7 @@ pub use scene::{
 pub mod ollama;
 #[cfg(feature = "onnx")]
 pub mod onnx;
+pub mod stems;
 pub mod whisper_cpp;
 pub mod yolo;
 
@@ -47,6 +48,8 @@ pub enum AiJob {
     Objects,
     /// Speech to text.
     Speech,
+    /// The singer apart from the backing (karaoke).
+    VoiceSeparation,
 }
 
 /// Turns a frame into a sentence.

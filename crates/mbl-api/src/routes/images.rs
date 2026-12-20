@@ -112,3 +112,31 @@ async fn jpeg_response(
     }
     Ok(response)
 }
+
+/// A title's cover as a JPEG `width` wide: its own poster, else its album's, book's or show's.
+/// For receivers and guests that cannot sign in (the caller checked who asks); CORS `*` since
+/// a Cast receiver's page is on Google's origin. 404 when there is none.
+pub(crate) async fn title_cover(
+    state: &AppState,
+    actor: &mbl_core::Actor,
+    item: mbl_core::ItemId,
+    width: u32,
+    headers: &HeaderMap,
+) -> Result<Response, ApiError> {
+    let detail = state.services.items.get(actor, item).await?;
+    let poster = |list: &[mbl_db::repo::items::ArtworkInfo]| {
+        list.iter()
+            .filter(|a| a.kind == "poster")
+            .max_by_key(|a| (a.selected, a.hash.is_some()))
+            .map(|a| a.id)
+    };
+    let id = poster(&detail.artwork)
+        .or_else(|| poster(&detail.inherited_artwork))
+        .ok_or(mbl_core::Error::NotFound)?;
+    let query = ImageQuery { w: Some(width), q: None, v: None, blur: None };
+    let mut response = image_response(state, actor, id, &query, headers).await?;
+    response
+        .headers_mut()
+        .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    Ok(response)
+}

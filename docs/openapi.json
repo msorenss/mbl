@@ -4173,7 +4173,7 @@
         "tags": [
           "browse"
         ],
-        "summary": "UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's\ntime, length and pitch, line by line, one voice or two for a duet.",
+        "summary": "Karaoke notes for a music track: an UltraStar file (a `.txt` next to the audio) with each\nsyllable's time, length and pitch, line by line, one voice or two for a duet; otherwise the\nmelody found in the vocals HTDemucs separated (`fromVocals`, no syllables).",
         "operationId": "get_item_karaoke",
         "parameters": [
           {
@@ -4195,6 +4195,35 @@
                 }
               }
             }
+          },
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/items/{id}/karaoke/backing": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The backing track (the song without its singer, AAC in MP4) with `Range` support.",
+        "operationId": "get_karaoke_backing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AAC audio in MP4"
+          },
+          "206": {
+            "description": "Part of it"
           },
           "404": {}
         }
@@ -4238,6 +4267,70 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/items/{id}/karaoke/stems": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Whether the track's vocals have been separated, are on their way, or can be.",
+        "operationId": "get_karaoke_stems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemStatus"
+                }
+              }
+            }
+          },
+          "404": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Separate the singer from the backing in the background (admin only; HTDemucs and ONNX\nRuntime must be installed on the AI page).",
+        "operationId": "separate_karaoke_stems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
       }
     },
     "/api/v1/items/{id}/karaoke/usdb": {
@@ -5131,6 +5224,68 @@
             }
           },
           "401": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/guest/cover": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The cover of the song the guest's room is on (its album's or book's), as a JPEG.",
+        "operationId": "get_karaoke_guest_cover",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/guest/info": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The song the guest's room is on: title, artist, album and length, seen as the host.",
+        "operationId": "get_karaoke_guest_info",
+        "parameters": [
+          {
+            "name": "x-mbl-karaoke-guest",
+            "in": "header",
+            "description": "Guest token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeTitleInfo"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {}
         }
       }
     },
@@ -12020,6 +12175,56 @@
         ]
       }
     },
+    "/api/v1/stream/cover/{partId}": {
+      "get": {
+        "tags": [
+          "stream"
+        ],
+        "summary": "The cover of a part's title (its own poster, else its album's or show's) as a JPEG, for a\nCast receiver or speaker that cannot send a sign-in: the playback answer's `coverUrl` carries\nthe stream token. 404 when the title has no cover.",
+        "operationId": "get_stream_cover",
+        "parameters": [
+          {
+            "name": "partId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The stream token from the playback answer's `coverUrl`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "Width; snaps to fixed widths like other images (default 600).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "304": {},
+          "401": {},
+          "404": {}
+        }
+      }
+    },
     "/api/v1/stream/direct/{partId}": {
       "get": {
         "tags": [
@@ -16652,7 +16857,8 @@
           "yolo",
           "whisper-cpp",
           "whisper-base",
-          "whisper-small"
+          "whisper-small",
+          "htdemucs"
         ]
       },
       "AiDownload": {
@@ -16756,7 +16962,8 @@
         "enum": [
           "sceneDescription",
           "objects",
-          "speech"
+          "speech",
+          "voiceSeparation"
         ]
       },
       "AiSettings": {
@@ -22549,6 +22756,10 @@
           "maxPitch"
         ],
         "properties": {
+          "fromVocals": {
+            "type": "boolean",
+            "description": "The notes were found in the vocals separated by HTDemucs, not read from a file: they\nhave no syllables."
+          },
           "itemId": {
             "$ref": "#/components/schemas/ItemId"
           },
@@ -22567,6 +22778,41 @@
               "$ref": "#/components/schemas/KaraokeVoice"
             },
             "description": "One voice, or two for a duet."
+          }
+        }
+      },
+      "KaraokeTitleInfo": {
+        "type": "object",
+        "description": "What a following device shows under the song: its artist and album (or the authors and\nbook) and its length.",
+        "required": [
+          "itemId",
+          "title"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -27111,6 +27357,13 @@
           "contentType": {
             "type": "string"
           },
+          "coverUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Without video: the title's cover (its own, or its album's or book's) as a JPEG a Cast\nreceiver or speaker can open, with the same stream token as `url`\n(`/api/v1/stream/cover/{partId}?token=…`, 404 when there is none). Absent with video."
+          },
           "durationMs": {
             "type": "integer",
             "format": "int64",
@@ -30498,6 +30751,64 @@
           },
           "userId": {
             "$ref": "#/components/schemas/UserId"
+          }
+        }
+      },
+      "StemState": {
+        "type": "string",
+        "enum": [
+          "none",
+          "queued",
+          "running",
+          "ready",
+          "failed"
+        ]
+      },
+      "StemStatus": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "state",
+          "engineInstalled",
+          "canSeparate"
+        ],
+        "properties": {
+          "canSeparate": {
+            "type": "boolean",
+            "description": "The caller may ask for a separation (an admin, with the engine installed)."
+          },
+          "engineInstalled": {
+            "type": "boolean",
+            "description": "HTDemucs and ONNX Runtime are installed on the server."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "notes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Notes found in the vocals, when ready.",
+            "minimum": 0
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Share done while running (0–1)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/StemState"
           }
         }
       },

@@ -20,10 +20,12 @@ import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { lowerCap, StallWatch } from "../utils/autoQuality";
+import { setBackingTrack } from "../utils/backingTrack";
 import { type BrowserLogDetails, browserLogs } from "../utils/browserLogs";
-import { castManager } from "../utils/cast";
+import { type CastMediaOptions, castManager } from "../utils/cast";
 import { castDiagnostics } from "../utils/castDiagnostics";
-import { type CastProfileSelection, SAFE_CAST_PROFILE } from "../utils/castProfile";
+import { castMetadataFor } from "../utils/castMetadata";
+import { type CastProfileSelection, requireVideo, SAFE_CAST_PROFILE } from "../utils/castProfile";
 import {
   CROSSFADE_CHOICES,
   crossfadeSeconds,
@@ -57,20 +59,21 @@ import {
   visualizerStyle,
 } from "../utils/visualizer";
 import {
+  effectiveVocalLevel,
   nextVocalLevel,
   setVocalCut,
   storedVocalLevel,
   storeVocalLevel,
   VOCAL_LABELS,
-  VOCAL_LEVELS,
   type VocalLevel,
+  vocalLevels,
 } from "../utils/vocalCut";
 import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
 import { createHls } from "./player/createHls";
-import KaraokeHost from "./player/KaraokeHost";
+import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/KaraokeHost";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
@@ -79,6 +82,7 @@ import { type TvTrackRow, TvTracks } from "./player/TvTracks";
 import { UpNext } from "./player/UpNext";
 import { useNightAudio } from "./player/useNightAudio";
 import { useSleepGuard } from "./player/useSleepGuard";
+import { stemsLabel, useStems } from "./player/useStems";
 import { useWatchTogether } from "./player/useWatchTogether";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
@@ -123,7 +127,8 @@ export interface PlayerProps {
   queuePrevious?: () => PlayRequest | null;
   queuePosition?: () => string | null;
   /** Moves the queue by `delta`; the player is replaced by the new title. */
-  onQueueStep?: (delta: number) => boolean;
+  /** `castFirst`: the next title plays on the connected TV, as the current one did. */
+  onQueueStep?: (delta: number, castFirst?: boolean) => boolean;
   /** Quality limit in bit/s chosen before playback; 0 or undefined is automatic. */
   maxBitrate?: number;
   /** Go straight to the Cast chooser instead of starting a local stream first. */
@@ -269,16 +274,28 @@ export function Player(props: PlayerProps) {
     wakeAudioGraph(graph);
     setAnalyser(graph?.analyser ?? null);
   };
-  // Karaoke's "quieter vocals": a centre cut in the shared audio graph (`utils/vocalCut`).
-  const [vocals, setVocals] = createSignal<VocalLevel>(storedVocalLevel());
+  // Karaoke's "quieter vocals": a centre cut in the shared audio graph (`utils/vocalCut`), or
+  // the backing track HTDemucs separated on the server (`utils/backingTrack`).
+  const stems = useStems(() => (isAudioOnly() ? mediaItemId() : null));
+  const [vocalsChoice, setVocals] = createSignal<VocalLevel>(storedVocalLevel());
+  const vocals = () => effectiveVocalLevel(vocalsChoice(), stems.ready());
   const applyVocals = () => {
     if (!videoRef || isCasting() || !isAudioOnly()) return;
-    if (vocals() === "normal" && !existingAudioGraph(videoRef)) return;
+    const level = vocals();
+    if (level === "normal" && !existingAudioGraph(videoRef)) return;
     const graph = audioGraph(videoRef);
     if (!graph) return;
     wakeAudioGraph(graph);
-    setVocalCut(graph, vocals());
+    if (level === "backing") {
+      setVocalCut(graph, "normal");
+      setBackingTrack(graph, videoRef, `/api/v1/items/${mediaItemId()}/karaoke/backing`);
+    } else {
+      setBackingTrack(graph, videoRef, null);
+      setVocalCut(graph, level);
+    }
   };
+  // A backing track that becomes ready while "backing" is chosen starts at once.
+  createEffect(on(stems.ready, () => applyVocals(), { defer: true }));
   const chooseVocals = (level: VocalLevel) => {
     storeVocalLevel(level);
     setVocals(level);
@@ -297,7 +314,10 @@ export function Player(props: PlayerProps) {
   };
   const inKaraoke = () => isAudioOnly() && hasLyrics() && lyricsMode() === "karaoke";
   // A karaoke room hosted by this player: phones join with its code and sing along.
-  const [hostingRoom, setHostingRoom] = createSignal(false);
+  // A room the previous title of the queue handed over stays open for this one.
+  const [hostingRoom, setHostingRoom] = createSignal(carriedRoom() !== null);
+  /** The room was opened to follow the song on other devices, not for karaoke. */
+  const [followRoom, setFollowRoom] = createSignal(carriedRoom()?.follow ?? false);
   const maybeCrossfade = (video: HTMLMediaElement) => {
     if (crossfading || isCasting() || inGroup() || !isAudioOnly() || video.paused) return;
     const seconds = crossfade();
@@ -373,6 +393,13 @@ export function Player(props: PlayerProps) {
     if (lastFinishedLoad !== finish.loadId) {
       lastFinishedLoad = finish.loadId;
       void stopPlayback();
+    }
+    // A queue (an album, a playlist, a book's parts) goes on on the TV after each title.
+    if (!next && props.queueNext?.() && !busy && lastAutoplayLoad !== finish.loadId) {
+      lastAutoplayLoad = finish.loadId;
+      queueMicrotask(() => {
+        if (!disposed && isCasting() && mediaItemId() === finish.itemId) void stepQueue(1);
+      });
     }
     if (enabled && next && !busy && lastAutoplayLoad !== finish.loadId) {
       lastAutoplayLoad = finish.loadId;
@@ -1263,12 +1290,19 @@ export function Player(props: PlayerProps) {
                 "Could not negotiate playback for the Cast receiver.",
               ),
             );
+          if (selection.audioOnly && result.data.hasVideo) {
+            // A speaker cannot show the picture: end the session made for it.
+            await stopSession(result.data.sessionId, 0);
+            requireVideo(selection, true);
+          }
           negotiated = result.data;
+          let castMeta: Pick<CastMediaOptions, "kind" | "artist" | "album"> = {};
           try {
             const detail = await client.GET("/api/v1/items/{id}", {
               params: { path: { id: itemId } },
             });
             negotiatedTitle = detail.data?.title || negotiatedTitle;
+            castMeta = await castMetadataFor(detail.data);
           } catch {
             /* Optional title lookup must not reject valid receiver playback. */
           }
@@ -1305,6 +1339,9 @@ export function Player(props: PlayerProps) {
             })),
             subtitleIndex: result.data.burnedSubtitleStreamIndex != null ? null : subtitleIndex,
             textStyle: subtitleStyle(),
+            // Music and audiobooks: the cover, artist and album on the receiver or speaker.
+            imageUrl: result.data.coverUrl ?? undefined,
+            ...castMeta,
           };
         },
       );
@@ -1386,9 +1423,12 @@ export function Player(props: PlayerProps) {
   const stepQueue = async (delta: number) => {
     if (startingNext() || castConnecting()) return;
     setStartingNext(true);
+    // On the TV the next title goes to the TV too.
+    const casting = isCasting() && receiverAutoplaySupported();
     try {
       await stopPlayback();
-      if (!disposed) props.onQueueStep?.(delta);
+      if (!disposed && hostingRoom() && props.queueNext) carryRoomToNextTitle();
+      if (!disposed) props.onQueueStep?.(delta, casting);
     } finally {
       if (!disposed) setStartingNext(false);
     }
@@ -1724,7 +1764,7 @@ export function Player(props: PlayerProps) {
           label: mode === "karaoke" ? "Karaoke" : mode === "off" ? "Hide lyrics" : "Inline",
           selected: mode === lyricsMode(),
         });
-      for (const [index, level] of VOCAL_LEVELS.entries())
+      for (const [index, level] of vocalLevels(stems.ready()).entries())
         rows.push({
           kind: "vocals",
           index,
@@ -1747,7 +1787,7 @@ export function Player(props: PlayerProps) {
     if (!row || row.selected) return;
     if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
     else if (row.kind === "lyrics") chooseLyricsMode(LYRICS_MODES[row.index]);
-    else if (row.kind === "vocals") chooseVocals(VOCAL_LEVELS[row.index]);
+    else if (row.kind === "vocals") chooseVocals(vocalLevels(stems.ready())[row.index]);
     else void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
   };
   /** Keys while the TV track list is open, or that open it. True when the key was used. */
@@ -2451,6 +2491,19 @@ export function Player(props: PlayerProps) {
                     Karaoke
                   </Button>
                 </Show>
+                <Show when={!hostingRoom()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Show the song, its progress and the lyrics on a phone or headset"
+                    onClick={() => {
+                      setFollowRoom(true);
+                      setHostingRoom(true);
+                    }}
+                  >
+                    Follow on another device
+                  </Button>
+                </Show>
               </div>
               <Show when={props.queuePosition?.()}>
                 {(position) => (
@@ -2494,16 +2547,39 @@ export function Player(props: PlayerProps) {
                 variant="ghost"
                 size="sm"
                 title="Quieter vocals"
-                onClick={() => chooseVocals(nextVocalLevel(vocals()))}
+                onClick={() => chooseVocals(nextVocalLevel(vocals(), vocalLevels(stems.ready())))}
               >
                 {VOCAL_LABELS[vocals()]}
               </Button>
+              <Show when={stemsLabel(stems.status())}>
+                {(label) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title={
+                      stems.status()?.error ??
+                      "Take the singer apart from the backing on the server: a backing track and the melody for points"
+                    }
+                    disabled={
+                      !stems.status()?.canSeparate ||
+                      stems.status()?.state === "queued" ||
+                      stems.status()?.state === "running"
+                    }
+                    onClick={() => void stems.separate()}
+                  >
+                    {label()}
+                  </Button>
+                )}
+              </Show>
               <Show when={!hostingRoom()}>
                 <Button
                   variant="ghost"
                   size="sm"
                   title="Let phones join, follow the lyrics and sing for points"
-                  onClick={() => setHostingRoom(true)}
+                  onClick={() => {
+                    setFollowRoom(false);
+                    setHostingRoom(true);
+                  }}
                 >
                   Open karaoke room
                 </Button>
@@ -2516,6 +2592,7 @@ export function Player(props: PlayerProps) {
               clock={() => (videoRef?.currentTime ?? 0) * 1000}
               playing={isPlaying()}
               media={() => videoRef}
+              follow={followRoom()}
               onClose={() => setHostingRoom(false)}
             />
           </Show>
@@ -2528,6 +2605,7 @@ export function Player(props: PlayerProps) {
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
             playing={isPlaying()}
+            melody={stems.ready()}
           />
         </section>
       </Show>
@@ -3153,6 +3231,9 @@ export function Player(props: PlayerProps) {
                     <option value="normal">Normal</option>
                     <option value="quieter">Quieter</option>
                     <option value="off">Off (karaoke)</option>
+                    <Show when={stems.ready()}>
+                      <option value="backing">Backing track (AI)</option>
+                    </Show>
                   </select>
                 </Show>
                 <Show when={isAudioOnly() && !props.speedKey}>

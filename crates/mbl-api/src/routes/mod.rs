@@ -46,6 +46,7 @@ pub mod remote;
 pub mod requests;
 pub mod speech;
 pub mod stats;
+pub mod stems;
 pub mod stream;
 pub mod subsonic;
 pub mod subtitles;

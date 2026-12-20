@@ -131,6 +131,20 @@ file; the audio must already be in the library.
 - Stem separation (ONNX through `mbl-ai`, cached per track) gives a clean vocal stem: its
   pitch track becomes the melody, and the instrumental replaces the vocal cut. GPU or the
   Windows server only.
+- Built (2026-12-20). Hailo was looked at first: there is no source-separation model for
+  the Hailo-10H, and compiling one needs Hailo's Dataflow Compiler (x86, an account), so the
+  NPU is not used. The model is HTDemucs (Meta's Demucs v4, MIT), the `webnn/stem-separator`
+  export of only its network (`fwd(x, xt)`, 2.4 MB graph + 168 MB weights), installed from
+  the AI page at a fixed revision with SHA-256 checks. MBL does the rest as Demucs does
+  (`mbl_ai::stems`): STFT 4096/1024 with Demucs' padding, normalisation, 7.8 s pieces with a
+  quarter overlap and triangular weights; vocals = source 3, backing = mix − vocals (AAC in
+  MP4, `GET /api/v1/items/{id}/karaoke/backing`). The melody is YIN on the vocals at 11 kHz
+  every 10 ms, a 5-window median, held pitches joined on the semitone grid
+  (`mbl_analysis::melody`), grouped into the lines of the timed lyrics. `GET …/karaoke` falls
+  back to it (`fromVocals`). The web plays the backing in its own element through the audio
+  graph, following the song's clock (jump > 0.25 s, ±3 % rate > 0.03 s).
+- Not yet tried with the real model (only with a stand-in network in the tests), nor on
+  Android/Quest.
 
 ## Native apps
 

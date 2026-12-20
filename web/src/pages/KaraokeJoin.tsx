@@ -1,17 +1,22 @@
-import { useNavigate, useParams } from "@solidjs/router";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { useLocation, useNavigate, useParams } from "@solidjs/router";
+import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import LyricsPanel from "../components/LyricsPanel";
 import { Leaderboard, SingerQueue } from "../components/player/KaraokeHost";
 import KaraokeWinner from "../components/player/KaraokeWinner";
 import { Button } from "../components/ui";
+import { type FollowInfo, loadFollowInfo } from "../utils/followInfo";
 import {
   cleanCode,
+  clockText,
   GUEST_HEADER,
+  initialJoinMode,
+  type JoinMode,
   type KaraokeRoom,
   KaraokeRoomClient,
   queuePlace,
   roomPositionMs,
+  saveJoinMode,
 } from "../utils/karaokeRoom";
 import { readSignal, VoiceSender } from "../utils/karaokeVoice";
 
@@ -24,6 +29,18 @@ import { readSignal, VoiceSender } from "../utils/karaokeVoice";
 export default function KaraokeJoin(props: { guest?: boolean }) {
   const params = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  /** Follow the song (no microphone) or sing for points; from the link, else this device's last choice. */
+  const [mode, setMode] = createSignal<JoinMode>(initialJoinMode(location.search));
+  const chooseMode = (next: JoinMode) => {
+    setMode(next);
+    saveJoinMode(next);
+    if (next === "follow") {
+      voice.stop();
+      setOnTv(false);
+    }
+  };
+  const [info, setInfo] = createSignal<FollowInfo | null>(null);
   const [code, setCode] = createSignal(cleanCode(params.code ?? ""));
   const [room, setRoom] = createSignal<KaraokeRoom | null>(null);
   const [memberId, setMemberId] = createSignal<string | null>(null);
@@ -179,6 +196,35 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
     void join();
   }
 
+  // The song's cover, artist and album; read again when the host moves on to another song.
+  createEffect(
+    on(
+      () => [room()?.clock.itemId, guestToken()] as const,
+      ([itemId, token]) => {
+        if (!itemId) return;
+        let current = true;
+        void loadFollowInfo(itemId, token)
+          .then((next) => {
+            if (!current) {
+              if (next?.cover?.startsWith("blob:")) URL.revokeObjectURL(next.cover);
+              return;
+            }
+            const old = info()?.cover;
+            if (old?.startsWith("blob:")) URL.revokeObjectURL(old);
+            setInfo(next);
+          })
+          .catch(() => undefined);
+        onCleanup(() => {
+          current = false;
+        });
+      },
+    ),
+  );
+  onCleanup(() => {
+    const old = info()?.cover;
+    if (old?.startsWith("blob:")) URL.revokeObjectURL(old);
+  });
+
   const leave = async () => {
     voice.stop();
     setOnTv(false);
@@ -258,26 +304,97 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
               </Button>
             </header>
             <Show when={left()}>{(reason) => <p role="status">{reason()}</p>}</Show>
+            <Show when={!left()}>
+              <section class="mbl-follow-now" aria-label="Now playing">
+                <Show when={info()?.itemId === r().clock.itemId ? info()?.cover : undefined}>
+                  {(cover) => <img src={cover()} alt="" width={96} height={96} />}
+                </Show>
+                <div>
+                  <Show
+                    when={
+                      info()?.itemId === r().clock.itemId
+                        ? [info()?.artist, info()?.album].filter(Boolean).join(" · ")
+                        : ""
+                    }
+                  >
+                    {(line) => <small>{line()}</small>}
+                  </Show>
+                  <Show
+                    when={info()?.itemId === r().clock.itemId ? info()?.durationMs : undefined}
+                    fallback={<small>{clockText(now())}</small>}
+                  >
+                    {(duration) => (
+                      <>
+                        <progress
+                          max={duration()}
+                          value={Math.min(now(), duration())}
+                          aria-label="Song progress"
+                        />
+                        <small>{`${clockText(now())} / ${clockText(duration())}`}</small>
+                      </>
+                    )}
+                  </Show>
+                </div>
+              </section>
+              <fieldset class="mbl-karaoke-voice-mode mbl-follow-mode">
+                <legend>
+                  <small>Take part</small>
+                </legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="join-mode"
+                    checked={mode() === "follow"}
+                    onChange={() => chooseMode("follow")}
+                  />{" "}
+                  Follow
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="join-mode"
+                    checked={mode() === "sing"}
+                    onChange={() => chooseMode("sing")}
+                  />{" "}
+                  Sing
+                </label>
+              </fieldset>
+            </Show>
             <Show
               // A closed room unmounts the singer, which lets go of the microphone.
               when={!left() && (r().clock.playing || r().clock.positionMs > 0)}
               fallback={<p>Waiting for the song to start…</p>}
             >
-              <LyricsPanel
-                itemId={r().clock.itemId}
-                timeMs={now()}
-                mode="karaoke"
-                clock={() => (link ? roomPositionMs(r().clock, link.clock.serverNow()) : now())}
-                playing={r().clock.playing}
-                remoteSound
-                guestToken={guestToken()}
-                onSinging={(singing, voice) =>
-                  link?.send({ type: "singer", name: "", singing, voice })
+              <Show
+                when={mode() === "sing"}
+                fallback={
+                  // Following: the lyrics line by line, without the microphone.
+                  <LyricsPanel
+                    itemId={r().clock.itemId}
+                    timeMs={now()}
+                    mode="inline"
+                    clock={() => (link ? roomPositionMs(r().clock, link.clock.serverNow()) : now())}
+                    playing={r().clock.playing}
+                    guestToken={guestToken()}
+                  />
                 }
-                onScore={(score) => link?.send({ type: "score", score })}
-              />
+              >
+                <LyricsPanel
+                  itemId={r().clock.itemId}
+                  timeMs={now()}
+                  mode="karaoke"
+                  clock={() => (link ? roomPositionMs(r().clock, link.clock.serverNow()) : now())}
+                  playing={r().clock.playing}
+                  remoteSound
+                  guestToken={guestToken()}
+                  onSinging={(singing, voice) =>
+                    link?.send({ type: "singer", name: "", singing, voice })
+                  }
+                  onScore={(score) => link?.send({ type: "score", score })}
+                />
+              </Show>
             </Show>
-            <Show when={!left()}>
+            <Show when={!left() && mode() === "sing"}>
               <Button
                 variant={onTv() ? "primary" : "ghost"}
                 size="sm"
@@ -295,7 +412,7 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
               </Show>
               <Show when={voiceProblem()}>{(text) => <p role="alert">{text()}</p>}</Show>
             </Show>
-            <Show when={!left()}>
+            <Show when={!left() && mode() === "sing"}>
               <Show
                 when={queuePlace(r(), memberId() ?? undefined) >= 0}
                 fallback={

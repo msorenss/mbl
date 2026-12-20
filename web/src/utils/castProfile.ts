@@ -4,6 +4,8 @@ export type CastProfileSelection = {
   profile: string;
   maxHeight: number;
   source: "receiver-probe" | "fallback";
+  /** A speaker without a screen: only music and audiobooks may play there. */
+  audioOnly?: boolean;
 };
 export const SAFE_CAST_PROFILE: CastProfileSelection = {
   profile: "cast-safe-720",
@@ -56,7 +58,13 @@ export function resolveCastProfile(value: unknown, nonce: string): CastProfileSe
     typeof report.video !== "boolean"
   )
     return null;
-  if (!report.video) throw new Error("This Cast receiver does not support video.");
+  if (!report.video) {
+    // A speaker: the safe profile's audio (AAC/MP3 stereo) is all it needs; video is refused
+    // by the sender (`requireVideo`).
+    if (report.aacStereo !== true && report.mp3Stereo !== true)
+      throw new Error("This Cast receiver does not support video.");
+    return { ...SAFE_CAST_PROFILE, source: "receiver-probe", audioOnly: true };
+  }
   if (
     report.hlsFmp4 !== true ||
     report.mp4 !== true ||
@@ -147,4 +155,10 @@ export function queryCastProfile(session: CapabilitySession): Promise<CastProfil
       finish({ ...SAFE_CAST_PROFILE });
     }
   });
+}
+
+/** Refuses a speaker for a title with a picture. */
+export function requireVideo(selection: CastProfileSelection, hasVideo: boolean) {
+  if (selection.audioOnly && hasVideo)
+    throw new Error("This Cast receiver does not support video.");
 }
