@@ -6,6 +6,8 @@ import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import { castManager } from "../utils/cast";
 import { canCast } from "../utils/hostApp";
+import { canVisualize } from "../utils/visualizer";
+import { useVideoVisualizer } from "./player/VideoVisualizer";
 import { Row } from "./ui";
 import { Button } from "./ui/Button";
 
@@ -39,6 +41,9 @@ export function OnlinePlayer(props: {
   const [castConnecting, setCastConnecting] = createSignal(false);
   let media!: HTMLVideoElement;
   let section!: HTMLElement;
+  // The music visualiser over the video, for MBL's own streams only (`canVisualize`).
+  const [ownStream, setOwnStream] = createSignal(false);
+  const visual = useVideoVisualizer(() => media, ownStream);
   let session: Session | undefined;
   const [subtitles, setSubtitles] = createSignal<NonNullable<Session["subtitles"]>>([]);
   let hls: Hls | undefined;
@@ -163,6 +168,7 @@ export function OnlinePlayer(props: {
         const url = new URL(session.streamUrl, location.href);
         if (url.origin !== location.origin || !url.pathname.startsWith("/api/v1/online/playback/"))
           throw new Error(t("onlinePlayerError"));
+        setOwnStream(canVisualize(session.streamUrl));
         if (media.canPlayType("application/vnd.apple.mpegurl")) media.src = session.streamUrl;
         else {
           const { default: HlsClass } = await import("hls.js");
@@ -182,7 +188,10 @@ export function OnlinePlayer(props: {
           hls.loadSource(session.streamUrl);
           hls.attachMedia(media);
         }
-      } else media.src = session.streamUrl;
+      } else {
+        setOwnStream(canVisualize(session.streamUrl));
+        media.src = session.streamUrl;
+      }
     } catch (cause) {
       if (!disposed) fail(apiErrorMessage(cause, t("onlinePlayerError")));
     } finally {
@@ -282,49 +291,53 @@ export function OnlinePlayer(props: {
           </Row>
         </div>
       </Show>
-      <video
-        ref={media}
-        controls
-        playsinline
-        preload="metadata"
-        style={{ width: "100%", "max-height": "60dvh", background: "#000" }}
-        onLoadedMetadata={() => {
-          if (disposed || !session) return;
-          if (Number.isFinite(media.duration) && session.position > 0)
-            media.currentTime = Math.min(session.position, Math.max(0, media.duration - 1));
-          clearTimeout(loadDeadline);
-          setReady(true);
-        }}
-        onPlaying={() => {
-          completed = false;
-          hasPlayed = true;
-          setPlaying(true);
-          progress();
-        }}
-        onPause={() => {
-          setPlaying(false);
-          if (!sending) progress();
-        }}
-        onEnded={() => {
-          completed = true;
-          setPlaying(false);
-          progress(true);
-          props.onEnded?.();
-        }}
-        onError={() => fail(t("onlinePlayerError"))}
-      >
-        <track kind="captions" />
-        <For each={subtitles()}>
-          {(sub) => (
-            <track
-              kind="subtitles"
-              src={sub.url}
-              srclang={sub.language}
-              label={languageName(sub.language)}
-            />
-          )}
-        </For>
-      </video>
+      <div style={{ position: "relative" }}>
+        <video
+          ref={media}
+          controls
+          playsinline
+          preload="metadata"
+          style={{ width: "100%", "max-height": "60dvh", background: "#000" }}
+          onLoadedMetadata={() => {
+            if (disposed || !session) return;
+            if (Number.isFinite(media.duration) && session.position > 0)
+              media.currentTime = Math.min(session.position, Math.max(0, media.duration - 1));
+            clearTimeout(loadDeadline);
+            setReady(true);
+          }}
+          onPlaying={() => {
+            visual.attach();
+            completed = false;
+            hasPlayed = true;
+            setPlaying(true);
+            progress();
+          }}
+          onPause={() => {
+            setPlaying(false);
+            if (!sending) progress();
+          }}
+          onEnded={() => {
+            completed = true;
+            setPlaying(false);
+            progress(true);
+            props.onEnded?.();
+          }}
+          onError={() => fail(t("onlinePlayerError"))}
+        >
+          <track kind="captions" />
+          <For each={subtitles()}>
+            {(sub) => (
+              <track
+                kind="subtitles"
+                src={sub.url}
+                srclang={sub.language}
+                label={languageName(sub.language)}
+              />
+            )}
+          </For>
+        </video>
+        <visual.Overlay />
+      </div>
       <Show
         when={error()}
         fallback={
@@ -354,6 +367,7 @@ export function OnlinePlayer(props: {
                 : "Cast to TV"}
           </Button>
         </Show>
+        <visual.Picker id="online-visualizer" />
         <Button type="button" onClick={props.onClose}>
           {t("close")}
         </Button>

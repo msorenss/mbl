@@ -195,7 +195,9 @@ async fn playlist(services: &mbl_service::Services, response: &Value) -> PathBuf
     let session = services.stream.hls_session(response["sessionId"].as_str().unwrap()).unwrap();
     session.request_segment("0", 0).await.unwrap();
     let path = session.dir.join("0/ffmpeg.m3u8").into_std_path_buf();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    // Encoding the whole recording (HEVC to H.264 in software) took over
+    // 10 s on a busy Windows runner; the wait only bounds a hang.
+    tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             if tokio::fs::read_to_string(&path).await.is_ok_and(|p| p.contains("#EXT-X-ENDLIST")) {
                 break;

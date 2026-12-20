@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { type PlayRequest, usePlayer } from "../context/PlayerContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
+import KaraokeFileUpload from "./KaraokeFileUpload";
 import MetadataEditor from "./MetadataEditor";
 import { CoverBackdrop } from "./player/NowPlaying";
 import UsdbKaraoke from "./UsdbKaraoke";
@@ -385,6 +386,9 @@ export default function MusicDetail(props: {
                   artist={grandparent()?.title}
                   title={props.item.title}
                 />
+              </Show>
+              <Show when={kind() === "track" && user()?.isAdmin}>
+                <KaraokeFileUpload itemId={props.item.id} />
               </Show>
             </div>
           </div>

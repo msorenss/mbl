@@ -205,11 +205,16 @@ export default function LyricsPanel(props: {
   guestToken?: string;
   /** The track has a melody from its separated vocals (karaoke K6). */
   melody?: boolean;
+  /** Bumped when the track's lyrics changed on the server (timing, a new file): fetch again. */
+  revision?: number;
+  /** The track's lyrics shift as the server applied it. */
+  onOffset?: (offsetMs: number) => void;
 }) {
   const mode = () => props.mode ?? "inline";
   const [lyrics] = createResource(
-    () => props.itemId,
-    async (id) => {
+    () => `${props.itemId}:${props.revision ?? 0}`,
+    async (key) => {
+      const id = Number(key.split(":")[0]);
       const guest = props.guestToken;
       const result = guest
         ? await client.GET("/api/v1/karaoke/guest/lyrics", {
@@ -223,6 +228,7 @@ export default function LyricsPanel(props: {
   createEffect(() => {
     const data = lyrics();
     props.onAvailability?.(Boolean(data && data.lines.length > 0));
+    props.onOffset?.(data?.offsetMs ?? 0);
   });
   // Notes (pitch bars), only fetched for karaoke and only when the lyrics came from an
   // UltraStar file or the vocals were separated, so other tracks cost no extra request. A room
@@ -231,7 +237,7 @@ export default function LyricsPanel(props: {
     () =>
       mode() === "karaoke" &&
       (lyrics()?.source === "ultraStar" || props.melody || props.remoteSound)
-        ? `${props.itemId}:${props.melody ? 1 : 0}`
+        ? `${props.itemId}:${props.melody ? 1 : 0}:${props.revision ?? 0}`
         : null,
     async (key): Promise<KaraokeSong | null> => {
       const id = Number(key.split(":")[0]);

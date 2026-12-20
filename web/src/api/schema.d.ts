@@ -1855,6 +1855,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/karaoke/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Saves an uploaded UltraStar `.txt` next to the track's audio (admin only). The body is the
+         *     file itself (UTF-8 or Windows-1252, at most 512 KiB); it is pointed at the track's audio.
+         */
+        post: operations["upload_karaoke_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/karaoke/scores": {
         parameters: {
             query?: never;
@@ -1923,6 +1943,26 @@ export interface paths {
          */
         get: operations["lyrics"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/lyrics/offset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Shifts a track's lyrics and karaoke notes for everyone, for files timed to another
+         *     recording (admin only; within ±30 s).
+         */
+        put: operations["set_lyrics_offset"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8575,9 +8615,22 @@ export interface components {
             startMs: number;
             text: string;
         };
+        LyricsOffset: {
+            /**
+             * Format: int64
+             * @description Milliseconds the lyrics and karaoke notes move (positive: later; 0 removes the shift).
+             */
+            offsetMs: number;
+        };
         LyricsResponse: {
             itemId: components["schemas"]["ItemId"];
             lines: components["schemas"]["LyricLine"][];
+            /**
+             * Format: int64
+             * @description The track's lyrics shift in milliseconds, already applied to every time above
+             *     (positive: the words come later).
+             */
+            offsetMs?: number;
             source: components["schemas"]["LyricsSource"];
             /** @description True when every line has a `startMs` (LRC timestamps were present). */
             synced: boolean;
@@ -16092,6 +16145,64 @@ export interface operations {
             };
         };
     };
+    upload_karaoke_file: {
+        parameters: {
+            query?: {
+                /** @description Write over a karaoke file that is already next to the track. */
+                replace?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSaved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_karaoke_high_scores: {
         parameters: {
             query?: never;
@@ -16260,6 +16371,49 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_lyrics_offset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LyricsOffset"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsOffset"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

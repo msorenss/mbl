@@ -1020,6 +1020,14 @@ path = "/api/v1/items/{id}/karaoke/usdb"
 reason = "Writes a karaoke file from USDB into the library folder, chosen by a person on the track page."
 
 [[exclusions]]
+path = "/api/v1/items/{id}/karaoke/file"
+reason = "Saves an UltraStar file a person uploads from the track page into the library folder."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/lyrics/offset"
+reason = "Fine-tunes when a track's lyrics appear while a person listens; set from the karaoke view."
+
+[[exclusions]]
 path = "/api/v1/karaoke/guest/info"
 reason = "A karaoke guest's view of the room's song; guests have no account or API token."
 

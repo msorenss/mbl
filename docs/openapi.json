@@ -4229,6 +4229,61 @@
         }
       }
     },
+    "/api/v1/items/{id}/karaoke/file": {
+      "post": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Saves an uploaded UltraStar `.txt` next to the track's audio (admin only). The body is the\nfile itself (UTF-8 or Windows-1252, at most 512 KiB); it is pointed at the track's audio.",
+        "operationId": "upload_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "description": "Write over a karaoke file that is already next to the track.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSaved"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "413": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/items/{id}/karaoke/scores": {
       "get": {
         "tags": [
@@ -4408,6 +4463,50 @@
             }
           },
           "404": {}
+        }
+      }
+    },
+    "/api/v1/items/{id}/lyrics/offset": {
+      "put": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Shifts a track's lyrics and karaoke notes for everyone, for files timed to another\nrecording (admin only; within ±30 s).",
+        "operationId": "set_lyrics_offset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsOffset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsOffset"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
         }
       }
     },
@@ -23734,6 +23833,19 @@
           }
         }
       },
+      "LyricsOffset": {
+        "type": "object",
+        "required": [
+          "offsetMs"
+        ],
+        "properties": {
+          "offsetMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds the lyrics and karaoke notes move (positive: later; 0 removes the shift)."
+          }
+        }
+      },
       "LyricsResponse": {
         "type": "object",
         "required": [
@@ -23751,6 +23863,11 @@
             "items": {
               "$ref": "#/components/schemas/LyricLine"
             }
+          },
+          "offsetMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The track's lyrics shift in milliseconds, already applied to every time above\n(positive: the words come later)."
           },
           "source": {
             "$ref": "#/components/schemas/LyricsSource"
