@@ -3,7 +3,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 
 ---
 ## 1. Current status (quick overview)
-- Latest release: `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
+- Latest release: `v2.10.0` (2026-12-20; music pages, lyrics and karaoke with rooms, USDB and AI voice separation, Cast music). Before that `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
 - Open work: [docs/backlog.md](docs/backlog.md) is the one list (refreshed 2026-12-16: 1 next to build, 2 built but not tried, 3 waiting for the user). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
@@ -126,6 +126,9 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-20 — Release v2.10.0
+- `release: v2.10.0` on `claude/release-2.10.0` at the user's request ("Resten får komma i buggfixar"): music pages and MusicBrainz, lyrics, karaoke K1–K6 with rooms, USDB and HTDemucs, Cast music and follow mode (PRs #35–#38). Minor: new features and endpoints. The Android/Quest side, UltraStar upload, the visualiser in every player and the MBL-Android plan are left for later releases. After CI is green and the PR is merged, push the tag `v2.10.0` on the merge commit; then check the release (16 packages + SHA256SUMS) and the APT repository on Pages.
 
 ### 2026-12-20 — Karaoke K6: voice separation with HTDemucs (branch `feat/karaoke-stems`, on top of `feat/music-follow`)
 - Hailo studied first: no source-separation model for the Hailo-10H, and the Dataflow Compiler needs x86 and an account. The user chose HTDemucs installed from the AI page: `webnn/stem-separator` (MIT) at revision `b56f9e6…`, `htdemucs_fwd.onnx` (2 385 507 B) + `.onnx.data` (168 361 984 B), SHA-256 checked (`AiComponentId::HtDemucs`, `AiJob::VoiceSeparation`, `AiEngineService::voice_separation`). The export holds only `fwd(x, xt)`; its tools/convert script says STFT, normalisation, iSTFT and the sum stay outside.
