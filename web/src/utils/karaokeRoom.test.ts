@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  androidAppLink,
   cleanCode,
   joinLink,
   type KaraokeMember,
   type KaraokeRoom,
   leaderboard,
+  onAndroid,
   queuedMembers,
   queuePlace,
   roomPositionMs,
@@ -90,5 +92,33 @@ describe("following a room", () => {
     expect(initialJoinMode("?mode=follow", { getItem: () => null })).toBe("follow");
     expect(clockText(65_400)).toBe("1:05");
     expect(clockText(-3)).toBe("0:00");
+  });
+});
+
+describe("androidAppLink", () => {
+  it("hands the join link to the MBL app", () => {
+    expect(androidAppLink("https://mbl.example.net/sing/D823V")).toBe(
+      "intent://mbl.example.net/sing/D823V#Intent;scheme=https;package=se.mbl.android;end",
+    );
+  });
+  it("keeps the port, a sub-path and the mode", () => {
+    expect(androidAppLink("http://192.168.1.5:8420/mbl/sing/AB12?mode=follow")).toBe(
+      "intent://192.168.1.5:8420/mbl/sing/AB12?mode=follow#Intent;scheme=http;package=se.mbl.android;end",
+    );
+  });
+});
+
+describe("onAndroid", () => {
+  it("is true for an Android phone", () => {
+    expect(
+      onAndroid("Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile"),
+    ).toBe(true);
+  });
+  it("is false for an iPhone, a desktop and the Quest", () => {
+    expect(onAndroid("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe(false);
+    expect(onAndroid("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131")).toBe(false);
+    expect(
+      onAndroid("Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/36.0 Chrome/130 VR"),
+    ).toBe(false);
   });
 });

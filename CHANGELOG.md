@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Open a karaoke room in the Android app**: a scanned room QR code opens the browser, since the app cannot claim every server's own address. On an Android phone the guest page `/sing/<code>` now offers **Open in the MBL app**, which hands the room to the app (or, without it, Chrome opens its store page).
+
 ## [2.10.0] - 2026-12-20
 
 ### Security
