@@ -203,6 +203,8 @@ export default function LyricsPanel(props: {
   onScore?: (score: number) => void;
   /** For a karaoke guest without an account: read the room's song with this token. */
   guestToken?: string;
+  /** The track has a melody from its separated vocals (karaoke K6). */
+  melody?: boolean;
 }) {
   const mode = () => props.mode ?? "inline";
   const [lyrics] = createResource(
@@ -222,11 +224,17 @@ export default function LyricsPanel(props: {
     const data = lyrics();
     props.onAvailability?.(Boolean(data && data.lines.length > 0));
   });
-  // UltraStar notes (pitch bars), only fetched for karaoke and only when the lyrics came from
-  // an UltraStar file, so other tracks cost no extra request.
+  // Notes (pitch bars), only fetched for karaoke and only when the lyrics came from an
+  // UltraStar file or the vocals were separated, so other tracks cost no extra request. A room
+  // member asks anyway: it does not know whether the host's track was separated.
   const [song] = createResource(
-    () => (mode() === "karaoke" && lyrics()?.source === "ultraStar" ? props.itemId : null),
-    async (id): Promise<KaraokeSong | null> => {
+    () =>
+      mode() === "karaoke" &&
+      (lyrics()?.source === "ultraStar" || props.melody || props.remoteSound)
+        ? `${props.itemId}:${props.melody ? 1 : 0}`
+        : null,
+    async (key): Promise<KaraokeSong | null> => {
+      const id = Number(key.split(":")[0]);
       const guest = props.guestToken;
       const result = guest
         ? await client.GET("/api/v1/karaoke/guest/song", {

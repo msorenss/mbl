@@ -17,6 +17,12 @@ export interface AudioGraph {
 }
 
 const graphs = new WeakMap<HTMLMediaElement, AudioGraph>();
+const closers = new WeakMap<AudioGraph, (() => void)[]>();
+
+/** Runs `fn` when the graph closes (the karaoke backing track stops its own element). */
+export function onGraphClose(graph: AudioGraph, fn: () => void) {
+  closers.set(graph, [...(closers.get(graph) ?? []), fn]);
+}
 
 /** The element's graph, made now if needed; null when Web Audio is missing or refused. */
 export function audioGraph(el: HTMLMediaElement): AudioGraph | null {
@@ -61,5 +67,7 @@ export function closeAudioGraph(el: HTMLMediaElement | undefined) {
   const graph = existingAudioGraph(el);
   if (!el || !graph) return;
   graphs.delete(el);
+  for (const fn of closers.get(graph) ?? []) fn();
+  closers.delete(graph);
   void graph.ctx.close().catch(() => {});
 }

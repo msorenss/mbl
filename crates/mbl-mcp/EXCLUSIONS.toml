@@ -1026,3 +1026,11 @@ reason = "A karaoke guest's view of the room's song; guests have no account or A
 [[exclusions]]
 path = "/api/v1/karaoke/guest/cover"
 reason = "Cover JPEG for a karaoke guest's follow view; guests have no account or API token."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/karaoke/stems"
+reason = "Voice separation for karaoke on the track page; minutes of processor or graphics-card work per song, started by an admin, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/karaoke/backing"
+reason = "Audio file (the backing track) for the web player's karaoke mode; not JSON."

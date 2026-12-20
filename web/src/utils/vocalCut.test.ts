@@ -2,10 +2,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { AudioGraph } from "./audioGraph";
 import {
   cutAmount,
+  effectiveVocalLevel,
   nextVocalLevel,
   setVocalCut,
   storedVocalLevel,
   storeVocalLevel,
+  vocalLevels,
 } from "./vocalCut";
 
 afterEach(() => localStorage.clear());
@@ -65,4 +67,16 @@ it("takes the centre's voice band off both channels and puts the plain path back
   expect(made.gain).toHaveLength(2);
   setVocalCut(graph, "normal");
   expect(graph.source.connect).toHaveBeenLastCalledWith(graph.input);
+});
+
+it("offers the backing track only when the track has one", () => {
+  expect(vocalLevels(false)).not.toContain("backing");
+  const levels = vocalLevels(true);
+  expect(nextVocalLevel("off", levels)).toBe("backing");
+  expect(nextVocalLevel("backing", levels)).toBe("normal");
+  storeVocalLevel("backing");
+  expect(storedVocalLevel()).toBe("backing");
+  expect(effectiveVocalLevel("backing", false)).toBe("off");
+  expect(effectiveVocalLevel("backing", true)).toBe("backing");
+  expect(cutAmount("backing")).toBe(0);
 });

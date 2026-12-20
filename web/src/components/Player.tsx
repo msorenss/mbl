@@ -20,6 +20,7 @@ import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { lowerCap, StallWatch } from "../utils/autoQuality";
+import { setBackingTrack } from "../utils/backingTrack";
 import { type BrowserLogDetails, browserLogs } from "../utils/browserLogs";
 import { type CastMediaOptions, castManager } from "../utils/cast";
 import { castDiagnostics } from "../utils/castDiagnostics";
@@ -58,13 +59,14 @@ import {
   visualizerStyle,
 } from "../utils/visualizer";
 import {
+  effectiveVocalLevel,
   nextVocalLevel,
   setVocalCut,
   storedVocalLevel,
   storeVocalLevel,
   VOCAL_LABELS,
-  VOCAL_LEVELS,
   type VocalLevel,
+  vocalLevels,
 } from "../utils/vocalCut";
 import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
@@ -80,6 +82,7 @@ import { type TvTrackRow, TvTracks } from "./player/TvTracks";
 import { UpNext } from "./player/UpNext";
 import { useNightAudio } from "./player/useNightAudio";
 import { useSleepGuard } from "./player/useSleepGuard";
+import { stemsLabel, useStems } from "./player/useStems";
 import { useWatchTogether } from "./player/useWatchTogether";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
@@ -271,16 +274,28 @@ export function Player(props: PlayerProps) {
     wakeAudioGraph(graph);
     setAnalyser(graph?.analyser ?? null);
   };
-  // Karaoke's "quieter vocals": a centre cut in the shared audio graph (`utils/vocalCut`).
-  const [vocals, setVocals] = createSignal<VocalLevel>(storedVocalLevel());
+  // Karaoke's "quieter vocals": a centre cut in the shared audio graph (`utils/vocalCut`), or
+  // the backing track HTDemucs separated on the server (`utils/backingTrack`).
+  const stems = useStems(() => (isAudioOnly() ? mediaItemId() : null));
+  const [vocalsChoice, setVocals] = createSignal<VocalLevel>(storedVocalLevel());
+  const vocals = () => effectiveVocalLevel(vocalsChoice(), stems.ready());
   const applyVocals = () => {
     if (!videoRef || isCasting() || !isAudioOnly()) return;
-    if (vocals() === "normal" && !existingAudioGraph(videoRef)) return;
+    const level = vocals();
+    if (level === "normal" && !existingAudioGraph(videoRef)) return;
     const graph = audioGraph(videoRef);
     if (!graph) return;
     wakeAudioGraph(graph);
-    setVocalCut(graph, vocals());
+    if (level === "backing") {
+      setVocalCut(graph, "normal");
+      setBackingTrack(graph, videoRef, `/api/v1/items/${mediaItemId()}/karaoke/backing`);
+    } else {
+      setBackingTrack(graph, videoRef, null);
+      setVocalCut(graph, level);
+    }
   };
+  // A backing track that becomes ready while "backing" is chosen starts at once.
+  createEffect(on(stems.ready, () => applyVocals(), { defer: true }));
   const chooseVocals = (level: VocalLevel) => {
     storeVocalLevel(level);
     setVocals(level);
@@ -1749,7 +1764,7 @@ export function Player(props: PlayerProps) {
           label: mode === "karaoke" ? "Karaoke" : mode === "off" ? "Hide lyrics" : "Inline",
           selected: mode === lyricsMode(),
         });
-      for (const [index, level] of VOCAL_LEVELS.entries())
+      for (const [index, level] of vocalLevels(stems.ready()).entries())
         rows.push({
           kind: "vocals",
           index,
@@ -1772,7 +1787,7 @@ export function Player(props: PlayerProps) {
     if (!row || row.selected) return;
     if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
     else if (row.kind === "lyrics") chooseLyricsMode(LYRICS_MODES[row.index]);
-    else if (row.kind === "vocals") chooseVocals(VOCAL_LEVELS[row.index]);
+    else if (row.kind === "vocals") chooseVocals(vocalLevels(stems.ready())[row.index]);
     else void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
   };
   /** Keys while the TV track list is open, or that open it. True when the key was used. */
@@ -2532,10 +2547,30 @@ export function Player(props: PlayerProps) {
                 variant="ghost"
                 size="sm"
                 title="Quieter vocals"
-                onClick={() => chooseVocals(nextVocalLevel(vocals()))}
+                onClick={() => chooseVocals(nextVocalLevel(vocals(), vocalLevels(stems.ready())))}
               >
                 {VOCAL_LABELS[vocals()]}
               </Button>
+              <Show when={stemsLabel(stems.status())}>
+                {(label) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title={
+                      stems.status()?.error ??
+                      "Take the singer apart from the backing on the server: a backing track and the melody for points"
+                    }
+                    disabled={
+                      !stems.status()?.canSeparate ||
+                      stems.status()?.state === "queued" ||
+                      stems.status()?.state === "running"
+                    }
+                    onClick={() => void stems.separate()}
+                  >
+                    {label()}
+                  </Button>
+                )}
+              </Show>
               <Show when={!hostingRoom()}>
                 <Button
                   variant="ghost"
@@ -2570,6 +2605,7 @@ export function Player(props: PlayerProps) {
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
             playing={isPlaying()}
+            melody={stems.ready()}
           />
         </section>
       </Show>
@@ -3195,6 +3231,9 @@ export function Player(props: PlayerProps) {
                     <option value="normal">Normal</option>
                     <option value="quieter">Quieter</option>
                     <option value="off">Off (karaoke)</option>
+                    <Show when={stems.ready()}>
+                      <option value="backing">Backing track (AI)</option>
+                    </Show>
                   </select>
                 </Show>
                 <Show when={isAudioOnly() && !props.speedKey}>

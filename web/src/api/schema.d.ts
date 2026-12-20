@@ -1825,10 +1825,28 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * UltraStar karaoke notes for a music track (a `.txt` next to the audio): each syllable's
-         *     time, length and pitch, line by line, one voice or two for a duet.
+         * Karaoke notes for a music track: an UltraStar file (a `.txt` next to the audio) with each
+         *     syllable's time, length and pitch, line by line, one voice or two for a duet; otherwise the
+         *     melody found in the vocals HTDemucs separated (`fromVocals`, no syllables).
          */
         get: operations["get_item_karaoke"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/karaoke/backing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The backing track (the song without its singer, AAC in MP4) with `Range` support. */
+        get: operations["get_karaoke_backing"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1848,6 +1866,27 @@ export interface paths {
         get: operations["get_karaoke_high_scores"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/karaoke/stems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the track's vocals have been separated, are on their way, or can be. */
+        get: operations["get_karaoke_stems"];
+        put?: never;
+        /**
+         * Separate the singer from the backing in the background (admin only; HTDemucs and ONNX
+         *     Runtime must be installed on the AI page).
+         */
+        post: operations["separate_karaoke_stems"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6501,7 +6540,7 @@ export interface components {
          * @description What an install puts on the server.
          * @enum {string}
          */
-        AiComponentId: "onnx-runtime" | "yolo" | "whisper-cpp" | "whisper-base" | "whisper-small";
+        AiComponentId: "onnx-runtime" | "yolo" | "whisper-cpp" | "whisper-base" | "whisper-small" | "htdemucs";
         AiDownload: {
             component: string;
             error?: string | null;
@@ -6529,7 +6568,7 @@ export interface components {
          * @description One of MBL's AI jobs.
          * @enum {string}
          */
-        AiJob: "sceneDescription" | "objects" | "speech";
+        AiJob: "sceneDescription" | "objects" | "speech" | "voiceSeparation";
         AiSettings: {
             /** @description What is asked when `scene_prompt` is empty. */
             defaultScenePrompt: string;
@@ -8209,6 +8248,11 @@ export interface components {
             type: "left";
         };
         KaraokeSong: {
+            /**
+             * @description The notes were found in the vocals separated by HTDemucs, not read from a file: they
+             *     have no syllables.
+             */
+            fromVocals?: boolean;
             itemId: components["schemas"]["ItemId"];
             /** Format: int32 */
             maxPitch: number;
@@ -10695,6 +10739,27 @@ export interface components {
             /** Format: int64 */
             plays: number;
             userId: components["schemas"]["UserId"];
+        };
+        /** @enum {string} */
+        StemState: "none" | "queued" | "running" | "ready" | "failed";
+        StemStatus: {
+            /** @description The caller may ask for a separation (an admin, with the engine installed). */
+            canSeparate: boolean;
+            /** @description HTDemucs and ONNX Runtime are installed on the server. */
+            engineInstalled: boolean;
+            error?: string | null;
+            itemId: components["schemas"]["ItemId"];
+            /**
+             * Format: int32
+             * @description Notes found in the vocals, when ready.
+             */
+            notes?: number | null;
+            /**
+             * Format: float
+             * @description Share done while running (0–1).
+             */
+            progress?: number | null;
+            state: components["schemas"]["StemState"];
         };
         /**
          * @description How the two eyes' pictures are packed into one frame.
@@ -15994,6 +16059,39 @@ export interface operations {
             };
         };
     };
+    get_karaoke_backing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description AAC audio in MP4 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of it */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_karaoke_high_scores: {
         parameters: {
             query?: never;
@@ -16014,6 +16112,72 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_stems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StemStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    separate_karaoke_stems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StemStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

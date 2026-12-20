@@ -226,7 +226,7 @@ pub(crate) async fn guest_song(
     headers: HeaderMap,
 ) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
     let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
-    Ok(Json(state.services.items.karaoke(&host, item).await?))
+    Ok(Json(super::items::karaoke_song(&state, &host, item).await?))
 }
 
 /// What a following device shows under the song: its artist and album (or the authors and

@@ -33,6 +33,7 @@ pub mod kinds {
     pub const MEDIA_SCENE_INDEX: &str = "media.scene_index";
     pub const MEDIA_SUBTITLES: &str = "media.subtitles";
     pub const MUSIC_ANALYSIS: &str = "music.analysis";
+    pub const KARAOKE_STEMS: &str = "karaoke.stems";
     pub const DOWNLOAD_TRANSCODE: &str = "download.transcode";
 }
 

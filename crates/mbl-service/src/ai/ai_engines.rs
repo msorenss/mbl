@@ -37,6 +37,24 @@ const ORT_VERSION: &str = "1.24.4";
 const DIRECTML_VERSION: &str = "1.15.4";
 /// Ultralytics' YOLO11s exported to ONNX at 640 px (AGPL-3.0, like MBL).
 const YOLO_REPO: &str = "giangndm/yolo11-onnx";
+/// HTDemucs' network for voice separation (`webnn/stem-separator`, MIT), at a fixed revision:
+/// the files' sizes and SHA-256 are checked after the download.
+const HTDEMUCS_REPO: &str = "webnn/stem-separator";
+const HTDEMUCS_REVISION: &str = "b56f9e66ceffca2401f83d2469dadaddd06e4994";
+const HTDEMUCS_DIR: &str = "htdemucs";
+pub const HTDEMUCS_FILE: &str = "htdemucs_fwd.onnx";
+const HTDEMUCS_FILES: [(&str, u64, &str); 2] = [
+    (
+        "htdemucs_fwd.onnx",
+        2_385_507,
+        "555f511fb653348a1c9495ab6b6091767d1920798f3fba68629a1fe5b135a45f",
+    ),
+    (
+        "htdemucs_fwd.onnx.data",
+        168_361_984,
+        "23a7c68669c041363caaef94641e961dc8c4e16b9891cb87f58f0e199a5e8820",
+    ),
+];
 const YOLO_FILE: &str = "yolo11s_640.onnx";
 const WHISPER_MODELS: &[(&str, &str, u64)] = &[
     ("ggml-base.bin", "Whisper Base", 147_951_465),
@@ -55,11 +73,20 @@ pub enum AiComponentId {
     WhisperCpp,
     WhisperBase,
     WhisperSmall,
+    /// HTDemucs for karaoke: the singer apart from the backing.
+    #[serde(rename = "htdemucs")]
+    HtDemucs,
 }
 
 impl AiComponentId {
-    const ALL: [Self; 5] =
-        [Self::OnnxRuntime, Self::Yolo, Self::WhisperCpp, Self::WhisperBase, Self::WhisperSmall];
+    const ALL: [Self; 6] = [
+        Self::OnnxRuntime,
+        Self::Yolo,
+        Self::WhisperCpp,
+        Self::WhisperBase,
+        Self::WhisperSmall,
+        Self::HtDemucs,
+    ];
 
     fn parse(id: &str) -> Result<Self> {
         Self::ALL
@@ -78,6 +105,7 @@ impl AiComponentId {
             Self::WhisperCpp => "whisper-cpp",
             Self::WhisperBase => "whisper-base",
             Self::WhisperSmall => "whisper-small",
+            Self::HtDemucs => "htdemucs",
         }
     }
 }
@@ -338,6 +366,25 @@ fn unzip(zip: &Path, dir: &Path, wanted: &[&str]) -> Result<usize> {
         count += 1;
     }
     Ok(count)
+}
+
+/// Length and SHA-256 (hex) of a file.
+fn sha256_file(path: &Path) -> Result<(u64, String)> {
+    use sha2::Digest;
+    let mut file = std::fs::File::open(path).map_err(Error::internal)?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut len = 0u64;
+    loop {
+        let n = file.read(&mut buf).map_err(Error::internal)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        len += n as u64;
+    }
+    let digest = hasher.finalize();
+    Ok((len, digest.iter().map(|b| format!("{b:02x}")).collect()))
 }
 
 impl AiEngineService {
@@ -646,7 +693,33 @@ impl AiEngineService {
             AiComponentId::WhisperSmall => {
                 Self::models_dir(base).join(WHISPER_MODELS[1].0).is_file()
             }
+            AiComponentId::HtDemucs => Self::htdemucs_model(base).is_some(),
         }
+    }
+
+    /// The installed HTDemucs network, when both its files are there in full.
+    fn htdemucs_model(base: &Path) -> Option<PathBuf> {
+        let dir = Self::models_dir(base).join(HTDEMUCS_DIR);
+        HTDEMUCS_FILES
+            .iter()
+            .all(|(file, size, _)| {
+                std::fs::metadata(dir.join(file)).is_ok_and(|m| m.is_file() && m.len() == *size)
+            })
+            .then(|| dir.join(HTDEMUCS_FILE))
+    }
+
+    /// ONNX Runtime and the HTDemucs network for voice separation, when both are installed;
+    /// the flag asks for DirectML (Windows).
+    pub async fn voice_separation(&self) -> Option<(PathBuf, PathBuf, bool)> {
+        let base = self.base_dir().await.ok()?;
+        tokio::task::spawn_blocking(move || {
+            let lib = mbl_ai::onnx::library_in(&Self::ort_dir(&base))?;
+            let model = Self::htdemucs_model(&base)?;
+            Some((lib, model, windows_x64()))
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     fn components(base: &Path) -> Vec<AiComponent> {
@@ -690,6 +763,16 @@ impl AiEngineService {
                 }),
             },
         ];
+        out.push(AiComponent {
+            id: AiComponentId::HtDemucs,
+            job: AiJob::VoiceSeparation,
+            name: "HTDemucs".into(),
+            description: "Takes the singer apart from the backing for karaoke: a backing track without the voice, and the melody of songs that have no UltraStar file (MIT, Meta). Runs in ONNX Runtime; a graphics card on Windows is many times faster than the processor.".into(),
+            size_bytes: Some(HTDEMUCS_FILES.iter().map(|(_, size, _)| size).sum()),
+            installed: Self::installed(base, AiComponentId::HtDemucs),
+            available: ort.is_some(),
+            note: ort.is_none().then(|| "ONNX Runtime publishes no build for this computer.".to_owned()),
+        });
         for (i, (file, name, size)) in WHISPER_MODELS.iter().enumerate() {
             out.push(AiComponent {
                 id: if i == 0 { AiComponentId::WhisperBase } else { AiComponentId::WhisperSmall },
@@ -920,6 +1003,26 @@ impl AiEngineService {
                 }
                 Ok(())
             }
+            AiComponentId::HtDemucs => {
+                let dir = Self::models_dir(base).join(HTDEMUCS_DIR);
+                for (file, size, sha) in HTDEMUCS_FILES {
+                    let target = dir.join(file);
+                    let url =
+                        format!("{hf}/{HTDEMUCS_REPO}/resolve/{HTDEMUCS_REVISION}/onnx/{file}");
+                    self.fetch(&url, &target).await?;
+                    let t = target.clone();
+                    let (len, digest) = tokio::task::spawn_blocking(move || sha256_file(&t))
+                        .await
+                        .map_err(Error::internal)??;
+                    if len != size || digest != sha {
+                        let _ = tokio::fs::remove_file(&target).await;
+                        return Err(Error::External(format!(
+                            "{file} is not the expected file (size or checksum differs)"
+                        )));
+                    }
+                }
+                Ok(())
+            }
             AiComponentId::WhisperBase | AiComponentId::WhisperSmall => {
                 let file = WHISPER_MODELS[usize::from(id == AiComponentId::WhisperSmall)].0;
                 let url = format!("{hf}/ggerganov/whisper.cpp/resolve/main/{file}");
@@ -1088,6 +1191,9 @@ impl AiEngineService {
             AiComponentId::WhisperBase | AiComponentId::WhisperSmall => {
                 let file = WHISPER_MODELS[usize::from(id == AiComponentId::WhisperSmall)].0;
                 let _ = tokio::fs::remove_file(Self::models_dir(&base).join(file)).await;
+            }
+            AiComponentId::HtDemucs => {
+                let _ = tokio::fs::remove_dir_all(Self::models_dir(&base).join(HTDEMUCS_DIR)).await;
             }
         }
         self.apply().await;

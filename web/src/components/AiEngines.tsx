@@ -35,6 +35,7 @@ function reason(error: unknown, fallback: string): string {
 export function jobName(job: Job): string {
   if (job === "sceneDescription") return "Scene description";
   if (job === "objects") return "Objects";
+  if (job === "voiceSeparation") return "Voice separation (karaoke)";
   return "Speech to text";
 }
 

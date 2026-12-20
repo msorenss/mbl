@@ -1,21 +1,35 @@
 import type { AudioGraph } from "./audioGraph";
 
-/** How much of the singer is left in karaoke. */
-export type VocalLevel = "normal" | "quieter" | "off";
+/**
+ * How much of the singer is left in karaoke. "backing" plays the backing track HTDemucs
+ * separated on the server (`utils/backingTrack`), when the track has one.
+ */
+export type VocalLevel = "normal" | "quieter" | "off" | "backing";
 
 export const VOCAL_LEVELS: readonly VocalLevel[] = ["normal", "quieter", "off"];
 export const VOCAL_LABELS: Record<VocalLevel, string> = {
   normal: "Vocals: normal",
   quieter: "Vocals: quieter",
   off: "Vocals: off",
+  backing: "Vocals: backing track",
 };
+
+/** The levels a track offers: the backing track only once it has one. */
+export function vocalLevels(backing: boolean): readonly VocalLevel[] {
+  return backing ? [...VOCAL_LEVELS, "backing"] : VOCAL_LEVELS;
+}
+
+/** What plays: a stored "backing" falls back to the cut on tracks without a backing track. */
+export function effectiveVocalLevel(level: VocalLevel, backing: boolean): VocalLevel {
+  return level === "backing" && !backing ? "off" : level;
+}
 
 const KEY = "mbl.vocals";
 
 export function storedVocalLevel(): VocalLevel {
   try {
     const value = localStorage.getItem(KEY);
-    return value === "quieter" || value === "off" ? value : "normal";
+    return value === "quieter" || value === "off" || value === "backing" ? value : "normal";
   } catch {
     return "normal";
   }
@@ -29,8 +43,8 @@ export function storeVocalLevel(level: VocalLevel) {
   }
 }
 
-export function nextVocalLevel(level: VocalLevel): VocalLevel {
-  return VOCAL_LEVELS[(VOCAL_LEVELS.indexOf(level) + 1) % VOCAL_LEVELS.length];
+export function nextVocalLevel(level: VocalLevel, levels = VOCAL_LEVELS): VocalLevel {
+  return levels[(levels.indexOf(level) + 1) % levels.length];
 }
 
 /** How much of the centre's voice band is taken away (0 keeps the mix as it is). */

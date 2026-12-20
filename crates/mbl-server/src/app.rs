@@ -219,6 +219,9 @@ pub(crate) async fn build_runtime(
         music: state.services.music.clone(),
         playback: state.services.playback.clone(),
     }));
+    runner.register(Arc::new(mbl_service::stems::StemJobHandler {
+        stems: state.services.stems.clone(),
+    }));
     runner.register(Arc::new(mbl_service::RatingsJobHandler {
         ratings: state.services.ratings.clone(),
     }));
