@@ -76,6 +76,10 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
     - not over the internet in the first version (the delay is too long to sing in time);
   - later: a score per singer (pitch from the mic against the vocal stem), recordings to
     keep or share.
+- **[build] Karaoke on YouTube videos** (the user, 2026-12-20): the karaoke logic (lyrics,
+  pitch bars, scores, rooms, follow mode, USDB, timing, voice separation) for videos played
+  through the yt-dlp plugin. Plan K7 in `docs/plans/karaoke.md` (Y1–Y5, about a week and a
+  half for the web). First check whether USDB files name the YouTube video in `#VIDEO`.
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.
 

@@ -146,6 +146,49 @@ file; the audio must already be in the library.
 - Not yet tried with the real model (only with a stand-in network in the tests), nor on
   Android/Quest.
 
+### K7 — Karaoke on YouTube videos (proposal, the user 2026-12-20)
+
+The user: "kan vi även köra karaoke på youtube videor? … knyta hela den logiken vi har nu
+till videor på youtube". Not started; this is the plan.
+
+**Why it is mostly reuse.** YouTube already plays through MBL: the yt-dlp extractor plugin
+finds the stream and the server relays it on the same origin
+(`/api/v1/online/playback/…`). So the browser's Web Audio can read the sound, as the
+visualiser in the WebTV player already does (`useVideoVisualizer`, 2026-12-20). Scores,
+pitch bars, rooms, guests, follow mode and the winner screen only need a clock and a list of
+notes; they do not care whether the sound is a library file or a stream.
+
+**What can be reused as it is**
+
+- Online lyrics (Karalyr, LRCLIB) look songs up by artist and title. yt-dlp often gives
+  `artist`/`track` for music videos; otherwise the title is split at " - ".
+- USDB: many USDB files are believed to name a YouTube video in their `#VIDEO` line (USDB
+  Syncer reads it). **Not checked yet**; if it holds, a USDB song can open its video, and a
+  video can find its file.
+- The per-track lyrics timing (`lyrics_timing`, 2026-12-20) is needed even more: a music
+  video's intro is often longer than the record's, so a file made for the record runs early.
+
+**New work**
+
+| Step | What | Effort |
+|---|---|---|
+| Y1 | A key for online titles (`youtube:<id>`, from the provider and the extractor's id) wherever karaoke is tied to `item_id` today: lyrics cache and lookup, lyrics timing, karaoke files, high scores, the room's title check | 1–2 days |
+| Y2 | A karaoke view over the video in the WebTV player: lines at the bottom, pitch bars at the top, the video still visible; **Sing for points** with the player's clock | 2 days |
+| Y3 | Rooms, follow mode and high scores for videos (the host's clock already drives the song; guests get the lyrics, not the video) | 1–2 days |
+| Y4 | USDB ↔ YouTube: a video finds its USDB file, a USDB result offers its video (only if `#VIDEO` holds the id) | 1–2 days |
+| Y5 | Voice separation (HTDemucs) for a video: the server fetches the audio once through yt-dlp, keeps the backing and the melody like a track's. Off by default, an admin switch | 1–2 days |
+
+About a week and a half for the web; Y1–Y2 are enough for a first version to sing along with.
+
+**Risks**
+
+- Online lyrics are found only when the title can be read as artist and title.
+- yt-dlp breaks now and then when YouTube changes (already true for WebTV).
+- A live video or a remix seldom matches any karaoke file; the timing setting helps only
+  with a constant shift.
+- YouTube's terms forbid downloading; Y5 is a clearer step than playing through the relay,
+  hence off by default and an administrator's choice.
+
 ## Native apps
 
 The Android, Android TV, Quest and Windows clients follow K1's view and K4's room protocol;
