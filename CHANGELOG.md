@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **Karaoke view:** **Vocals** and **Open karaoke room** under the title could not be clicked, because the player's top bar lay over them (in narrow windows they even sat behind its buttons). The bar now lets clicks through where it has no buttons, and the music view keeps room for it.
+
 ## [2.10.0] - 2026-12-20
 
 ### Security

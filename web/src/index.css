@@ -1091,6 +1091,16 @@ dialog[open],
     max(32px, env(safe-area-inset-left));
 }
 
+/* The bar spans the width and reaches below its buttons; only its own controls take clicks,
+   so what lies under its empty parts (the karaoke tools under the title) stays clickable. */
+.mbl-player-header {
+  pointer-events: none;
+}
+
+.mbl-player-header.shown > * {
+  pointer-events: auto;
+}
+
 .mbl-player-heading,
 .mbl-player-title,
 .mbl-player-settings {
@@ -2948,6 +2958,13 @@ input[type="checkbox"].mbl-switch:disabled {
    smaller cover on phones. */
 .mbl-audio-view {
   flex-direction: column;
+  /* Room for the player's top bar, so the karaoke tools under the title are never under it. */
+  padding-top: 88px;
+}
+@media (max-width: 760px), (max-height: 480px) {
+  .mbl-audio-view {
+    padding-top: 64px;
+  }
 }
 .mbl-audio-info {
   display: flex;

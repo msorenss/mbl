@@ -2422,7 +2422,8 @@ export function Player(props: PlayerProps) {
             inset: 0,
             display: "flex",
             "align-items": "center",
-            "justify-content": "center",
+            // A view taller than the room starts at the top instead of running under the bar.
+            "justify-content": "safe center",
             gap: "12px",
             // Room for the controls at the bottom.
             "padding-bottom": "120px",
@@ -2764,6 +2765,7 @@ export function Player(props: PlayerProps) {
       {/* Player Header Overlay */}
       <div
         class="mbl-player-header"
+        classList={{ shown: showControls() }}
         style={{
           position: "absolute",
           top: 0,
@@ -2776,7 +2778,6 @@ export function Player(props: PlayerProps) {
           "justify-content": "space-between",
           opacity: showControls() ? 1 : 0,
           transition: "opacity 0.3s ease",
-          "pointer-events": showControls() ? "auto" : "none",
         }}
       >
         <div
