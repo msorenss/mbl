@@ -1086,3 +1086,15 @@ reason = "Voice separation for karaoke on the track page; minutes of processor o
 [[exclusions]]
 path = "/api/v1/items/{id}/karaoke/backing"
 reason = "Audio file (the backing track) for the web player's karaoke mode; not JSON."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/stems"
+reason = "Voice separation for a video in the WebTV player (admin starts it, the player polls it); no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/backing"
+reason = "An audio file the WebTV player streams."
+
+[[exclusions]]
+path = "/api/v1/karaoke/video-stems"
+reason = "An admin switch in the WebTV player (voice separation for videos); no assistant use."

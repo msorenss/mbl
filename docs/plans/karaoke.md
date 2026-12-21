@@ -149,7 +149,7 @@ file; the audio must already be in the library.
 ### K7 — Karaoke on YouTube videos (proposal, the user 2026-12-20)
 
 The user: "kan vi även köra karaoke på youtube videor? … knyta hela den logiken vi har nu
-till videor på youtube". **Y1–Y4 built 2026-12-21** (branch `feat/karaoke-youtube`); Y5 remains.
+till videor på youtube". **Y1–Y5 built 2026-12-21** (branch `feat/karaoke-youtube`).
 
 **Why it is mostly reuse.** YouTube already plays through MBL: the yt-dlp extractor plugin
 finds the stream and the server relays it on the same origin
@@ -184,7 +184,7 @@ notes; they do not care whether the sound is a library file or a stream.
 
 About a week and a half for the web; Y1–Y2 are enough for a first version to sing along with.
 
-**Built (Y1–Y4)**
+**Built (Y1–Y5)**
 
 - Y1: playing a YouTube address (WebTV search, a pasted link or "By series") saves it in
   `online_songs` under `youtube:<id>`, artist and title from the plugin's `music` (yt-dlp's
@@ -211,6 +211,14 @@ About a week and a half for the web; Y1–Y2 are enough for a first version to s
   reads the pages of the five most viewed results and puts those linking to the video first
   (`sameVideo`); `POST` saves the chosen file for the video. On a track page **Find its
   video** links each result's videos to WebTV (`/webtv?play=<address>&title=<name>`).
+- Y5: setting `karaoke.video_stems` (`GET/PUT /api/v1/karaoke/video-stems`, off by default).
+  `POST /api/v1/online/songs/{key}/karaoke/stems` (admins) asks the extractor plugin for the
+  video's streams and queues `karaoke.stems` with `{songKey, audio: {url, headers}}`; the job
+  reads the sound with FFmpeg (HTTPS only, the plugin's Referer/Origin/User-Agent) and goes
+  through the same separation as a track. Result under `stems/youtube/<id>/`. A video without
+  a karaoke file sings from its voice's melody in its lyrics' lines;
+  `…/karaoke/backing` feeds "Vocals: Backing track (AI)" in the WebTV player
+  (`utils/backingTrack`, the video's sound cut off in the audio graph).
 
 **Risks**
 

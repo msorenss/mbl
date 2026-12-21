@@ -20,6 +20,14 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/online/songs/{key}/karaoke", get(online_song_karaoke))
         .route("/api/v1/online/songs/{key}/karaoke/scores", get(online_song_high_scores))
         .route(
+            "/api/v1/online/songs/{key}/karaoke/stems",
+            get(online_song_stems).post(separate_online_song),
+        )
+        .route(
+            "/api/v1/online/songs/{key}/karaoke/backing",
+            get(online_song_backing).head(online_song_backing),
+        )
+        .route(
             "/api/v1/online/songs/{key}/karaoke/usdb",
             get(find_online_song_usdb).post(use_online_song_usdb),
         )
@@ -28,6 +36,52 @@ pub fn router() -> Router<AppState> {
             post(upload_online_song_karaoke)
                 .layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)),
         )
+}
+
+/// Whether the video's voice is separated from its backing, on its way, or can be (Y5).
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}/karaoke/stems", operation_id = "get_online_song_stems", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = mbl_service::stems::StemStatus), (status = 401), (status = 403), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn online_song_stems(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<mbl_service::stems::StemStatus>, ApiError> {
+    Ok(Json(state.services.online.song_stems(&auth.actor, &key).await?))
+}
+
+/// Separate the video's voice in the background (admins, when voice separation for videos is
+/// turned on): the server fetches the video's sound once through the extractor plugin.
+#[utoipa::path(post, path = "/api/v1/online/songs/{key}/karaoke/stems", operation_id = "separate_online_song", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 202, body = mbl_service::stems::StemStatus), (status = 403), (status = 404), (status = 422), (status = 502)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn separate_online_song(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<(axum::http::StatusCode, Json<mbl_service::stems::StemStatus>), ApiError> {
+    let status = state.services.online.separate_song(&auth.actor, &key).await?;
+    Ok((axum::http::StatusCode::ACCEPTED, Json(status)))
+}
+
+/// The video's backing track (its sound without the singer, AAC in MP4) with `Range` support.
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}/karaoke/backing", operation_id = "get_online_song_backing", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, description = "AAC audio in MP4"), (status = 206, description = "Part of it"), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn online_song_backing(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    method: axum::http::Method,
+    Path(key): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<axum::response::Response, ApiError> {
+    let path = state.services.online.song_backing(&auth.actor, &key).await?;
+    let range = headers.get(axum::http::header::RANGE).and_then(|v| v.to_str().ok());
+    Ok(mbl_stream::serve_direct_file(&path, Some("mp4"), range, method == axum::http::Method::HEAD)
+        .await?)
 }
 
 /// A song someone played in WebTV: its title, artist and length (WebTV viewers).

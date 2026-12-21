@@ -6,6 +6,11 @@
 //! the file's path, size and time, so a changed file is separated again. The notes stand in
 //! for an UltraStar file in karaoke; the backing is played instead of the song with
 //! "Vocals: backing track".
+//!
+//! Karaoke K7 Y5: a video from a site (`youtube:<id>`) is separated the same way when an admin
+//! turned it on (off by default: it fetches the video's sound once). The address of the sound
+//! comes from the extractor plugin when asked; the result is kept under
+//! `<data dir>/stems/youtube/<id>/`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -37,6 +42,37 @@ const MELODY: &str = "melody.json";
 /// A gap this long, or a line this long, starts a new line when there are no timed lyrics.
 const LINE_GAP_MS: u64 = 1_200;
 const LINE_MAX_MS: u64 = 8_000;
+/// The setting that lets admins separate videos' voices (`"true"`; off when missing).
+const VIDEO_STEMS: &str = "karaoke.video_stems";
+
+/// Whether admins may separate the voice of videos, and whether the engine is there.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoStemsSetting {
+    pub enabled: bool,
+    /// HTDemucs and ONNX Runtime are installed on the server (read only).
+    #[serde(default)]
+    pub engine_installed: bool,
+}
+
+/// Where a video's sound is fetched from: an address the extractor plugin gave, with the
+/// request headers its media servers want.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SongAudio {
+    pub url: String,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+}
+
+/// What is separated: a track's file, or a video's sound.
+enum Input {
+    File(PathBuf),
+    Url(SongAudio),
+}
+
+fn item_key(item: ItemId) -> String {
+    format!("item:{}", item.0)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -52,7 +88,11 @@ pub enum StemState {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StemStatus {
+    /// The track, or 0 for a video.
     pub item_id: ItemId,
+    /// The video (`youtube:<id>`), for a video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_key: Option<String>,
     pub state: StemState,
     /// Share done while running (0–1).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,7 +137,8 @@ pub struct StemService {
     stream: StreamService,
     ai: AiEngineService,
     jobs: Option<JobQueue>,
-    work: Arc<Mutex<HashMap<i64, Work>>>,
+    /// By `item:<id>` or the video's key.
+    work: Arc<Mutex<HashMap<String, Work>>>,
     /// The opened network, by model path; opening takes seconds.
     model: Arc<tokio::sync::Mutex<Option<(PathBuf, SharedModel)>>>,
     /// A stand-in network (tests), used instead of the installed one.
@@ -204,6 +245,7 @@ impl StemService {
         let engine_installed = self.engine_installed().await;
         let mut status = StemStatus {
             item_id: item,
+            song_key: None,
             state: StemState::None,
             progress: None,
             error: None,
@@ -211,7 +253,7 @@ impl StemService {
             can_separate: engine_installed && actor.is_admin,
             notes: None,
         };
-        let work = self.work.lock().ok().and_then(|w| w.get(&item.0).cloned());
+        let work = self.work.lock().ok().and_then(|w| w.get(&item_key(item)).cloned());
         match work {
             Some(Work::Queued) => status.state = StemState::Queued,
             Some(Work::Running(p)) => {
@@ -251,7 +293,7 @@ impl StemService {
         )
         .await?;
         if let Ok(mut work) = self.work.lock() {
-            work.insert(item.0, Work::Queued);
+            work.insert(item_key(item), Work::Queued);
         }
         self.status(actor, item).await
     }
@@ -277,11 +319,11 @@ impl StemService {
         Ok(self.dir(item).await?.join(BACKING))
     }
 
-    fn set_work(&self, item: ItemId, work: Option<Work>) {
+    fn set_work(&self, key: &str, work: Option<Work>) {
         if let Ok(mut map) = self.work.lock() {
             match work {
-                Some(w) => map.insert(item.0, w),
-                None => map.remove(&item.0),
+                Some(w) => map.insert(key.to_owned(), w),
+                None => map.remove(key),
             };
         }
     }
@@ -320,23 +362,159 @@ impl StemService {
         }
     }
 
+    /// `<data dir>/stems/youtube/<id>` for a video.
+    async fn song_dir(&self, key: &str) -> Result<PathBuf> {
+        let id = crate::online::songs::video_id(key).ok_or(Error::NotFound)?;
+        let items = self.dir(ItemId(0)).await?;
+        Ok(items.parent().unwrap_or(Path::new(".")).join("youtube").join(id))
+    }
+
+    /// A video's finished separation.
+    async fn stored_song(&self, key: &str) -> Option<Stored> {
+        let dir = self.song_dir(key).await.ok()?;
+        let text = tokio::fs::read_to_string(dir.join(MELODY)).await.ok()?;
+        let stored: Stored = serde_json::from_str(&text).ok()?;
+        (stored.version == VERSION
+            && stored.path == key
+            && tokio::fs::metadata(dir.join(BACKING)).await.is_ok_and(|m| m.is_file()))
+        .then_some(stored)
+    }
+
+    /// Whether admins may separate videos' voices (off unless turned on).
+    pub async fn video_stems(&self) -> VideoStemsSetting {
+        let enabled = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
+            .get(VIDEO_STEMS)
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|v| v == "true");
+        VideoStemsSetting { enabled, engine_installed: self.engine_installed().await }
+    }
+
+    /// Turns voice separation for videos on or off (admins).
+    pub async fn set_video_stems(&self, actor: &Actor, enabled: bool) -> Result<VideoStemsSetting> {
+        actor.require_admin()?;
+        mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
+            .set(VIDEO_STEMS, if enabled { "true" } else { "false" })
+            .await?;
+        tracing::info!(target: "mbl::ai", enabled, "voice separation for videos changed");
+        Ok(self.video_stems().await)
+    }
+
+    /// A video's separation state. The caller has checked that the viewer may see the song;
+    /// `admin` says whether they may ask for a separation.
+    pub async fn song_status(&self, key: &str, admin: bool) -> StemStatus {
+        let setting = self.video_stems().await;
+        let mut status = StemStatus {
+            item_id: ItemId(0),
+            song_key: Some(key.to_owned()),
+            state: StemState::None,
+            progress: None,
+            error: None,
+            engine_installed: setting.engine_installed,
+            can_separate: admin && setting.enabled && setting.engine_installed,
+            notes: None,
+        };
+        let work = self.work.lock().ok().and_then(|w| w.get(key).cloned());
+        match work {
+            Some(Work::Queued) => status.state = StemState::Queued,
+            Some(Work::Running(p)) => {
+                status.state = StemState::Running;
+                status.progress = Some(p);
+            }
+            other => {
+                if let Some(stored) = self.stored_song(key).await {
+                    status.state = StemState::Ready;
+                    status.notes = Some(stored.notes.len() as u32);
+                } else if let Some(Work::Failed(error)) = other {
+                    status.state = StemState::Failed;
+                    status.error = Some(error);
+                }
+            }
+        }
+        status
+    }
+
+    /// Queues a video's separation from `audio` (the caller checked the admin and the song).
+    pub async fn request_song(&self, key: &str, audio: SongAudio) -> Result<StemStatus> {
+        let status = self.song_status(key, true).await;
+        if !status.engine_installed {
+            return Err(Error::Validation(
+                "Install HTDemucs and ONNX Runtime on the AI page first".into(),
+            ));
+        }
+        if !status.can_separate {
+            return Err(Error::Validation("Turn on voice separation for videos first".into()));
+        }
+        if matches!(status.state, StemState::Queued | StemState::Running | StemState::Ready) {
+            return Ok(status);
+        }
+        let jobs = self.jobs.as_ref().ok_or_else(|| Error::Unavailable("no job queue".into()))?;
+        jobs.enqueue(
+            kinds::KARAOKE_STEMS,
+            &serde_json::json!({ "songKey": key, "audio": audio }),
+            Priority::Normal,
+        )
+        .await?;
+        self.set_work(key, Some(Work::Queued));
+        Ok(self.song_status(key, true).await)
+    }
+
+    /// A video's melody notes, when separated.
+    pub async fn song_notes(&self, key: &str) -> Option<Vec<MelodyNote>> {
+        self.stored_song(key).await.map(|s| s.notes)
+    }
+
+    /// A video's backing track file, when separated.
+    pub async fn song_backing(&self, key: &str) -> Result<PathBuf> {
+        self.stored_song(key).await.ok_or(Error::NotFound)?;
+        Ok(self.song_dir(key).await?.join(BACKING))
+    }
+
+    /// Separate a video now (what the job does).
+    pub async fn run_song(&self, key: &str, audio: SongAudio, cancelled: Cancelled) -> Result<()> {
+        let outcome = async {
+            if self.stored_song(key).await.is_some() {
+                return Ok(());
+            }
+            let stored = Stored {
+                version: VERSION,
+                path: key.to_owned(),
+                size: 0,
+                modified_ms: 0,
+                engine: String::new(),
+                notes: Vec::new(),
+            };
+            let dir = self.song_dir(key).await?;
+            self.separate_into(key, dir, Input::Url(audio), stored, cancelled).await
+        }
+        .await;
+        self.finish(key, &outcome);
+        outcome
+    }
+
     /// Separate one track now (what the job does), keeping its state for [`Self::status`].
     pub async fn run(&self, item: ItemId, cancelled: Cancelled) -> Result<()> {
         let outcome = self.separate(item, cancelled).await;
-        match &outcome {
-            Ok(()) => self.set_work(item, None),
+        self.finish(&item_key(item), &outcome);
+        outcome
+    }
+
+    /// Keeps a separation's outcome for the status.
+    fn finish(&self, key: &str, outcome: &Result<()>) {
+        match outcome {
+            Ok(()) => self.set_work(key, None),
             Err(e) => {
-                tracing::warn!(target: "mbl::ai", item_id = item.0, error = %e, "voice separation failed");
+                tracing::warn!(target: "mbl::ai", key, error = %e, "voice separation failed");
                 let text = e.to_string();
                 let text = text
                     .trim_start_matches("validation: ")
                     .trim_start_matches("external service: ")
                     .trim_end()
                     .to_owned();
-                self.set_work(item, Some(Work::Failed(text)));
+                self.set_work(key, Some(Work::Failed(text)));
             }
         }
-        outcome
     }
 
     async fn separate(&self, item: ItemId, cancelled: Cancelled) -> Result<()> {
@@ -344,20 +522,42 @@ impl StemService {
         if self.stored(item, &source).await.is_some() {
             return Ok(());
         }
-        self.set_work(item, Some(Work::Running(0.0)));
+        let stored = Stored {
+            version: VERSION,
+            path: source.path.to_string_lossy().into_owned(),
+            size: source.size,
+            modified_ms: source.modified_ms,
+            engine: String::new(),
+            notes: Vec::new(),
+        };
+        let dir = self.dir(item).await?;
+        self.separate_into(&item_key(item), dir, Input::File(source.path), stored, cancelled).await
+    }
+
+    /// Decodes `input`, separates the voice, and keeps the backing and the notes in `dir`.
+    async fn separate_into(
+        &self,
+        key: &str,
+        dir: PathBuf,
+        input: Input,
+        mut stored: Stored,
+        cancelled: Cancelled,
+    ) -> Result<()> {
+        self.set_work(key, Some(Work::Running(0.0)));
         let model = self.open_model().await?;
         let engine = model.name();
-        let (left, right) = decode(self.stream.ffmpeg_bin(), &source.path).await?;
+        let (left, right) = decode(self.stream.ffmpeg_bin(), &input).await?;
         let started = std::time::Instant::now();
         let gpu = model.uses_gpu();
         let progress_to = self.clone();
+        let work_key = key.to_owned();
         let (left, right, vocals) = tokio::task::spawn_blocking(move || {
             let mut report = |share: f32| {
                 // A graphics card gives way to transcoding, as the other AI engines do.
                 while gpu && mbl_ai::gpu_busy() && !cancelled() {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                 }
-                progress_to.set_work(item, Some(Work::Running(share)));
+                progress_to.set_work(&work_key, Some(Work::Running(share)));
                 !cancelled()
             };
             let vocals = mbl_ai::stems::separate_vocals(model.as_ref(), &left, &right, &mut report);
@@ -366,7 +566,7 @@ impl StemService {
         .await
         .map_err(Error::internal)?;
         let [vl, vr] = vocals.map_err(Error::External)?;
-        tracing::info!(target: "mbl::ai", item_id = item.0, engine, seconds = started.elapsed().as_secs(), "vocals separated");
+        tracing::info!(target: "mbl::ai", key, engine, seconds = started.elapsed().as_secs(), "vocals separated");
 
         let notes = {
             let mono: Vec<f32> = vl.iter().zip(&vr).map(|(a, b)| (a + b) / 2.0).collect();
@@ -381,30 +581,59 @@ impl StemService {
         }
         drop((left, right, vl, vr));
 
-        let dir = self.dir(item).await?;
         tokio::fs::create_dir_all(&dir).await.map_err(Error::internal)?;
         let part = dir.join(format!("{BACKING}.part"));
         encode_backing(self.stream.ffmpeg_bin(), backing, &part).await?;
         tokio::fs::rename(&part, dir.join(BACKING)).await.map_err(Error::internal)?;
-        let stored = Stored {
-            version: VERSION,
-            path: source.path.to_string_lossy().into_owned(),
-            size: source.size,
-            modified_ms: source.modified_ms,
-            engine,
-            notes,
-        };
+        stored.engine = engine;
+        stored.notes = notes;
         let json = serde_json::to_vec(&stored).map_err(Error::internal)?;
         tokio::fs::write(dir.join(MELODY), json).await.map_err(Error::internal)?;
         Ok(())
     }
 }
 
-/// The track as two channels at the model's rate.
-async fn decode(ffmpeg: &Path, input: &Path) -> Result<(Vec<f32>, Vec<f32>)> {
-    let mut child = tokio::process::Command::new(ffmpeg)
-        .args(["-nostdin", "-v", "error", "-i"])
-        .arg(input)
+/// FFmpeg's input options for a video's sound: HTTPS only, with the plugin's headers.
+fn url_input(audio: &SongAudio) -> Result<Vec<String>> {
+    let url = reqwest::Url::parse(&audio.url)
+        .map_err(|_| Error::External("The plugin gave no usable address for the sound".into()))?;
+    if url.scheme() != "https" {
+        return Err(Error::External("The plugin gave no HTTPS address for the sound".into()));
+    }
+    let mut args: Vec<String> = ["-protocol_whitelist", "https,tls,tcp,crypto,hls"]
+        .into_iter()
+        .chain(["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"])
+        .map(str::to_owned)
+        .collect();
+    let headers: String = audio
+        .headers
+        .iter()
+        .filter(|(n, v)| {
+            ["Referer", "Origin", "User-Agent"].contains(&n.as_str())
+                && !v.chars().any(char::is_control)
+        })
+        .map(|(n, v)| format!("{n}: {v}\r\n"))
+        .collect();
+    if !headers.is_empty() {
+        args.extend(["-headers".to_owned(), headers]);
+    }
+    args.extend(["-i".to_owned(), url.to_string()]);
+    Ok(args)
+}
+
+/// The track or the video's sound as two channels at the model's rate.
+async fn decode(ffmpeg: &Path, input: &Input) -> Result<(Vec<f32>, Vec<f32>)> {
+    let mut command = tokio::process::Command::new(ffmpeg);
+    command.args(["-nostdin", "-v", "error"]);
+    match input {
+        Input::File(path) => {
+            command.arg("-i").arg(path);
+        }
+        Input::Url(audio) => {
+            command.args(url_input(audio)?);
+        }
+    }
+    let mut child = command
         .args(["-map", "0:a:0", "-ac", "2", "-ar", &SAMPLE_RATE.to_string(), "-f", "f32le", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -424,7 +653,7 @@ async fn decode(ffmpeg: &Path, input: &Path) -> Result<(Vec<f32>, Vec<f32>)> {
         }
         if bytes.len() + n > max {
             return Err(Error::Validation(format!(
-                "The track is longer than {} minutes",
+                "It is longer than {} minutes",
                 MAX_SECONDS / 60
             )));
         }
@@ -541,6 +770,14 @@ impl JobHandler for StemJobHandler {
     }
 
     async fn run(&self, ctx: JobCtx, payload: serde_json::Value) -> Result<()> {
+        if let Some(key) = payload["songKey"].as_str() {
+            let audio: SongAudio =
+                serde_json::from_value(payload["audio"].clone()).map_err(|_| {
+                    Error::Validation("voice separation without the sound's address".into())
+                })?;
+            let token = ctx.cancel.clone();
+            return self.stems.run_song(key, audio, Arc::new(move || token.is_cancelled())).await;
+        }
         let item = ItemId(
             payload["itemId"]
                 .as_i64()
@@ -579,6 +816,27 @@ mod tests {
         let lines: Vec<usize> = song.voices[0].lines.iter().map(|l| l.notes.len()).collect();
         assert_eq!(lines, vec![2, 1]);
         assert_eq!(song.min_pitch, -1);
+    }
+
+    #[test]
+    fn a_videos_sound_is_read_over_https_with_its_headers() {
+        let audio = SongAudio {
+            url: "https://rr1.example.googlevideo.com/videoplayback?id=1".into(),
+            headers: vec![
+                ("User-Agent".into(), "Mozilla/5.0".into()),
+                ("Cookie".into(), "secret".into()),
+                ("Referer".into(), "bad\r\nX: y".into()),
+            ],
+        };
+        let args = url_input(&audio).unwrap_or_default();
+        let at = |name: &str| args.iter().position(|a| a == name).map(|i| args[i + 1].clone());
+        assert_eq!(at("-protocol_whitelist").as_deref(), Some("https,tls,tcp,crypto,hls"));
+        assert_eq!(at("-headers").as_deref(), Some("User-Agent: Mozilla/5.0\r\n"));
+        assert_eq!(args.last().map(String::as_str), Some(audio.url.as_str()));
+        let plain = SongAudio { url: "http://example.com/a.m4a".into(), headers: Vec::new() };
+        assert!(url_input(&plain).is_err());
+        let file = SongAudio { url: "file:///etc/passwd".into(), headers: Vec::new() };
+        assert!(url_input(&file).is_err());
     }
 
     #[test]

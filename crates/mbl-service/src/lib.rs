@@ -240,7 +240,15 @@ impl Services {
             let host = mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default());
             plugin_admin::PluginAdminService::new(db_plugins, host, http)
         };
-        let online = OnlineService::new(db.clone()).with_plugin_admin(plugin_admin.clone());
+        let stems = stems::StemService::new(
+            db.clone(),
+            stream.clone(),
+            ai_engines.clone(),
+            Some(jobs.clone()),
+        );
+        let online = OnlineService::new(db.clone())
+            .with_plugin_admin(plugin_admin.clone())
+            .with_stems(stems.clone());
         let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone())
             .with_plugin_admin(plugin_admin.clone());
         let metadata =
@@ -261,12 +269,7 @@ impl Services {
             books: books::BookService::new(db.clone(), stream.clone()),
             usdb: usdb::UsdbService::new(db.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
-            stems: stems::StemService::new(
-                db.clone(),
-                stream.clone(),
-                ai_engines.clone(),
-                Some(jobs.clone()),
-            ),
+            stems,
             karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
                 let items = items.clone();
                 Arc::new(move |actor, item| {

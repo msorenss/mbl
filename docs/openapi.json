@@ -5808,6 +5808,56 @@
         }
       }
     },
+    "/api/v1/karaoke/video-stems": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Whether admins may separate the voice of videos from sites (karaoke K7 Y5; off by default,\nas it fetches a video's sound once), and whether the engine is installed.",
+        "operationId": "get_video_stems_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoStemsSetting"
+                }
+              }
+            }
+          },
+          "401": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Turn voice separation for videos on or off (admins).",
+        "operationId": "set_video_stems_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoStemsSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoStemsSetting"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "tags": [
@@ -9941,6 +9991,39 @@
         ]
       }
     },
+    "/api/v1/online/songs/{key}/karaoke/backing": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The video's backing track (its sound without the singer, AAC in MP4) with `Range` support.",
+        "operationId": "get_online_song_backing",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AAC audio in MP4"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/songs/{key}/karaoke/file": {
       "post": {
         "tags": [
@@ -10033,6 +10116,81 @@
           "401": {},
           "403": {},
           "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/stems": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Whether the video's voice is separated from its backing, on its way, or can be (Y5).",
+        "operationId": "get_online_song_stems",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemStatus"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Separate the video's voice in the background (admins, when voice separation for videos is\nturned on): the server fetches the video's sound once through the extractor plugin.",
+        "operationId": "separate_online_song",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {},
+          "502": {}
         },
         "security": [
           {
@@ -31601,7 +31759,8 @@
             ]
           },
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The track, or 0 for a video."
           },
           "notes": {
             "type": [
@@ -31619,6 +31778,13 @@
             ],
             "format": "float",
             "description": "Share done while running (0–1)."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video (`youtube:<id>`), for a video."
           },
           "state": {
             "$ref": "#/components/schemas/StemState"
@@ -34972,6 +35138,22 @@
       "VersionId": {
         "type": "integer",
         "format": "int64"
+      },
+      "VideoStemsSetting": {
+        "type": "object",
+        "description": "Whether admins may separate the voice of videos, and whether the engine is there.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "engineInstalled": {
+            "type": "boolean",
+            "description": "HTDemucs and ONNX Runtime are installed on the server (read only)."
+          }
+        }
       },
       "ViewerMessageRequest": {
         "type": "object",

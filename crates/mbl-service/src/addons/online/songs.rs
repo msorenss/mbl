@@ -13,6 +13,7 @@ use mbl_db::repo::online_songs as repo;
 
 use super::*;
 use crate::lyrics::{LyricsResponse, LyricsSource, SongRef};
+use crate::stems::{SongAudio, StemState, StemStatus};
 use crate::ultrastar::KaraokeSong;
 use crate::usdb::UsdbSaved;
 
@@ -220,10 +221,117 @@ impl OnlineService {
         })
     }
 
-    /// The song's karaoke notes from its UltraStar file; not found without one.
+    /// Voice separation for videos (karaoke K7 Y5).
+    pub fn with_stems(mut self, stems: crate::stems::StemService) -> Self {
+        self.stems = Some(stems);
+        self
+    }
+
+    fn stems(&self) -> Result<&crate::stems::StemService> {
+        self.stems.as_ref().ok_or_else(|| Error::Unavailable("no voice separation".into()))
+    }
+
+    /// Whether the video's voice is separated, on its way, or can be.
+    pub async fn song_stems(&self, actor: &Actor, key: &str) -> Result<StemStatus> {
+        let song = self.song(actor, key).await?;
+        Ok(self.stems()?.song_status(&song.key, actor.is_admin).await)
+    }
+
+    /// Separate the video's voice in the background (admins, when turned on): the extractor
+    /// plugin gives the address of its sound, which the job fetches once.
+    pub async fn separate_song(&self, actor: &Actor, key: &str) -> Result<StemStatus> {
+        actor.require_admin()?;
+        let song = self.song(actor, key).await?;
+        let stems = self.stems()?;
+        let status = stems.song_status(&song.key, true).await;
+        if !status.can_separate
+            || matches!(status.state, StemState::Queued | StemState::Running | StemState::Ready)
+        {
+            // Nothing to fetch: `request_song` gives the status, or says what is missing.
+            let nothing = SongAudio { url: String::new(), headers: Vec::new() };
+            return stems.request_song(&song.key, nothing).await;
+        }
+        let audio = self.song_audio(&song.key).await?;
+        stems.request_song(&song.key, audio).await
+    }
+
+    /// The video's backing track (its sound without the singer), when separated.
+    pub async fn song_backing(&self, actor: &Actor, key: &str) -> Result<PathBuf> {
+        let song = self.song(actor, key).await?;
+        self.stems()?.song_backing(&song.key).await
+    }
+
+    /// Where the video's sound is, from the extractor plugin for its site.
+    async fn song_audio(&self, key: &str) -> Result<SongAudio> {
+        use mbl_core::plugin_api::{Capability, OnlineResolveInput, OnlineResolveOutput};
+        let id = video_id(key).ok_or(Error::NotFound)?;
+        let page = format!("https://www.youtube.com/watch?v={id}");
+        let admin = self
+            .plugin_admin
+            .as_ref()
+            .ok_or_else(|| Error::Unavailable("Plugins are not available on this server".into()))?;
+        let extractors = admin.host().extractors_for("www.youtube.com").await;
+        if extractors.is_empty() {
+            return Err(Error::Validation(
+                "Add the yt-dlp plugin first (Plugins → Online sources → Setup guide)".into(),
+            ));
+        }
+        let mut last = Error::External("The plugin found no sound for this video".into());
+        for plugin in extractors {
+            let settings = admin.settings_for(&plugin).await;
+            let input =
+                OnlineResolveInput { url: page.clone(), wanted: None, separate_audio: true };
+            match admin
+                .host()
+                .call_as::<_, OnlineResolveOutput>(
+                    &plugin,
+                    Capability::OnlineResolve,
+                    "resolve",
+                    settings,
+                    &input,
+                )
+                .await
+            {
+                Ok(found) => {
+                    if let Some(stream) = found.streams.into_iter().next() {
+                        let headers = super::http::stream_headers(&stream.headers)
+                            .into_iter()
+                            .map(|(n, v)| (n.to_owned(), v))
+                            .collect();
+                        return Ok(SongAudio {
+                            url: stream.audio_url.unwrap_or(stream.url),
+                            headers,
+                        });
+                    }
+                }
+                Err(error) => {
+                    last = Error::External(format!("The plugin could not read the video: {error}"))
+                }
+            }
+        }
+        Err(last)
+    }
+
+    /// The song's karaoke notes: its UltraStar file, else the melody of its separated voice
+    /// in the lines of its lyrics; not found without either.
     pub async fn song_karaoke(&self, actor: &Actor, key: &str) -> Result<KaraokeSong> {
         let song = self.song(actor, key).await?;
-        let file = self.karaoke_file(&song.key).await.ok_or(Error::NotFound)?;
+        let Some(file) = self.karaoke_file(&song.key).await else {
+            let notes = match &self.stems {
+                Some(stems) => stems.song_notes(&song.key).await.ok_or(Error::NotFound)?,
+                None => return Err(Error::NotFound),
+            };
+            let starts: Vec<u64> = self
+                .song_lyrics(actor, &song.key)
+                .await
+                .ok()
+                .filter(|l| l.synced)
+                .map(|l| l.lines.iter().filter_map(|l| l.start_ms).collect())
+                .unwrap_or_default();
+            let mut from_voice = crate::stems::song_from_notes(ItemId(0), &notes, &starts);
+            from_voice.song_key = Some(song.key);
+            return Ok(from_voice);
+        };
         let mut notes = file.song(ItemId(0));
         notes.song_key = Some(song.key.clone());
         crate::lyrics::shift_song(&mut notes, repo::timing_offset(&self.db, &song.key).await?);

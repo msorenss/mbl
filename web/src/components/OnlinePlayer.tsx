@@ -1,10 +1,12 @@
 import type Hls from "hls.js";
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import client, { getStoredToken } from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useOptionalAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
+import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
+import { setBackingTrack } from "../utils/backingTrack";
 import { castManager } from "../utils/cast";
 import { canCast } from "../utils/hostApp";
 import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
@@ -12,6 +14,7 @@ import { canVisualize } from "../utils/visualizer";
 import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import KaraokeHost from "./player/KaraokeHost";
+import { stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
 import UsdbKaraoke from "./UsdbKaraoke";
 import { Row } from "./ui";
@@ -94,6 +97,65 @@ export function OnlinePlayer(props: {
     setLyricsOffset(result.data.offsetMs);
     setLyricsRevision((n) => n + 1);
   };
+  // The video's voice apart from its backing (karaoke K7 Y5): notes to sing for points, and
+  // "Vocals: Backing track", which plays the backing in place of the video's sound.
+  const stems = useStems(() => song()?.key ?? null);
+  const [backing, setBacking] = createSignal(false);
+  const [stemsError, setStemsError] = createSignal("");
+  const [videoStems, setVideoStems] = createSignal<{
+    enabled: boolean;
+    engineInstalled: boolean;
+  } | null>(null);
+  const applyBacking = () => {
+    if (!media || isCasting()) return;
+    const key = song()?.key;
+    if (!backing() || !stems.ready() || !key || !ownStream()) {
+      const graph = existingAudioGraph(media);
+      if (graph) setBackingTrack(graph, media, null);
+      return;
+    }
+    const graph = audioGraph(media);
+    if (!graph) return;
+    wakeAudioGraph(graph);
+    setBackingTrack(
+      graph,
+      media,
+      `/api/v1/online/songs/${encodeURIComponent(key)}/karaoke/backing`,
+    );
+  };
+  createEffect(on([backing, stems.ready, ownStream], applyBacking, { defer: true }));
+  // Notes from the voice count once ready: the karaoke view loads them again.
+  createEffect(
+    on(
+      stems.ready,
+      (ready) => {
+        if (ready) setLyricsRevision((n) => n + 1);
+      },
+      { defer: true },
+    ),
+  );
+  const separate = async () => {
+    setStemsError("");
+    setStemsError(await stems.separate());
+  };
+  const turnOnVideoStems = async () => {
+    setStemsError("");
+    const result = await client.PUT("/api/v1/karaoke/video-stems", {
+      body: { enabled: true, engineInstalled: false },
+    });
+    if (!result.data) {
+      setStemsError(apiErrorMessage(result.error, "Could not turn it on."));
+      return;
+    }
+    setVideoStems(result.data);
+    await separate();
+  };
+  createEffect(
+    on(isAdmin, (admin) => {
+      if (!admin) return;
+      void client.GET("/api/v1/karaoke/video-stems").then((r) => setVideoStems(r.data ?? null));
+    }),
+  );
   // Full screen on the video and the karaoke view together (the video's own full screen
   // would leave the lyrics behind).
   let stage!: HTMLDivElement;
@@ -533,6 +595,19 @@ export function OnlinePlayer(props: {
             {hostingRoom() ? "Close karaoke room" : "Open karaoke room"}
           </Button>
         </Show>
+        <Show when={song() && stems.ready() && ownStream() && !isCasting()}>
+          <label style={{ display: "inline-flex", gap: "6px", "align-items": "center" }}>
+            Vocals
+            <select
+              aria-label="Vocals"
+              value={backing() ? "backing" : "normal"}
+              onChange={(event) => setBacking(event.currentTarget.value === "backing")}
+            >
+              <option value="normal">Original</option>
+              <option value="backing">Backing track (AI)</option>
+            </select>
+          </label>
+        </Show>
         <Button type="button" variant="secondary" onClick={toggleFullscreen}>
           {fullscreen() ? "Exit full screen" : "Full screen"}
         </Button>
@@ -564,8 +639,42 @@ export function OnlinePlayer(props: {
               songKey={current().key}
               onSaved={() => setLyricsRevision((n) => n + 1)}
             />
+            <Show when={videoStems()?.engineInstalled}>
+              <Show
+                when={videoStems()?.enabled}
+                fallback={
+                  <span style={{ display: "inline-grid", gap: "6px", "max-width": "420px" }}>
+                    <Button variant="secondary" onClick={() => void turnOnVideoStems()}>
+                      Turn on and separate the voice
+                    </Button>
+                    <small style={{ color: "var(--text-secondary)" }}>
+                      {
+                        "Voice separation for videos is off. Turning it on lets MBL fetch a video's sound once and keep its backing track and melody on the server."
+                      }
+                    </small>
+                  </span>
+                }
+              >
+                <Show when={stemsLabel(stems.status())}>
+                  {(label) => (
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        stems.status()?.state === "queued" || stems.status()?.state === "running"
+                      }
+                      onClick={() => void separate()}
+                    >
+                      {label()}
+                    </Button>
+                  )}
+                </Show>
+              </Show>
+            </Show>
           </div>
         )}
+      </Show>
+      <Show when={stemsError() || (stems.status()?.state === "failed" && stems.status()?.error)}>
+        <p role="alert">{stemsError() || stems.status()?.error}</p>
       </Show>
       <Show when={hostingRoom() && song()}>
         {(current) => (

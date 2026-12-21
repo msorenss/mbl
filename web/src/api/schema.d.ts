@@ -2467,6 +2467,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/video-stems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether admins may separate the voice of videos from sites (karaoke K7 Y5; off by default,
+         *     as it fetches a video's sound once), and whether the engine is installed.
+         */
+        get: operations["get_video_stems_setting"];
+        /** Turn voice separation for videos on or off (admins). */
+        put: operations["set_video_stems_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries": {
         parameters: {
             query?: never;
@@ -3846,6 +3867,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/songs/{key}/karaoke/backing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The video's backing track (its sound without the singer, AAC in MP4) with `Range` support. */
+        get: operations["get_online_song_backing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/songs/{key}/karaoke/file": {
         parameters: {
             query?: never;
@@ -3877,6 +3915,27 @@ export interface paths {
         get: operations["get_online_song_high_scores"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/stems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the video's voice is separated from its backing, on its way, or can be (Y5). */
+        get: operations["get_online_song_stems"];
+        put?: never;
+        /**
+         * Separate the video's voice in the background (admins, when voice separation for videos is
+         *     turned on): the server fetches the video's sound once through the extractor plugin.
+         */
+        post: operations["separate_online_song"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11073,6 +11132,7 @@ export interface components {
             /** @description HTDemucs and ONNX Runtime are installed on the server. */
             engineInstalled: boolean;
             error?: string | null;
+            /** @description The track, or 0 for a video. */
             itemId: components["schemas"]["ItemId"];
             /**
              * Format: int32
@@ -11084,6 +11144,8 @@ export interface components {
              * @description Share done while running (0–1).
              */
             progress?: number | null;
+            /** @description The video (`youtube:<id>`), for a video. */
+            songKey?: string | null;
             state: components["schemas"]["StemState"];
         };
         /**
@@ -12094,6 +12156,12 @@ export interface components {
         };
         /** Format: int64 */
         VersionId: number;
+        /** @description Whether admins may separate the voice of videos, and whether the engine is there. */
+        VideoStemsSetting: {
+            enabled: boolean;
+            /** @description HTDemucs and ONNX Runtime are installed on the server (read only). */
+            engineInstalled?: boolean;
+        };
         ViewerMessageRequest: {
             /** @description 1–500 characters. */
             text: string;
@@ -17907,6 +17975,60 @@ export interface operations {
             };
         };
     };
+    get_video_stems_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoStemsSetting"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_video_stems_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoStemsSetting"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoStemsSetting"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_libraries: {
         parameters: {
             query?: never;
@@ -21506,6 +21628,39 @@ export interface operations {
             };
         };
     };
+    get_online_song_backing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description AAC audio in MP4 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of it */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     upload_online_song_karaoke_file: {
         parameters: {
             query?: {
@@ -21596,6 +21751,90 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song_stems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StemStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    separate_online_song: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StemStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

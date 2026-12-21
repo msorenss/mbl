@@ -94,6 +94,8 @@ pub struct OnlineService {
     transfers: Arc<Semaphore>,
     plugin_admin: Option<crate::plugin_admin::PluginAdminService>,
     seasons: Arc<Mutex<series::SeasonCache>>,
+    /// Voice separation for videos (karaoke K7 Y5).
+    stems: Option<crate::stems::StemService>,
 }
 
 impl OnlineService {
@@ -111,6 +113,7 @@ impl OnlineService {
             inspections: Arc::new(Semaphore::new(2)),
             plugin_admin: None,
             seasons: Arc::new(Mutex::new(Default::default())),
+            stems: None,
         }
     }
 
