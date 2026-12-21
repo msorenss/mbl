@@ -505,3 +505,76 @@ capabilities = ["online.resolve"]
     let empty = ExternalConfig { base_url: format!("http://{addr}"), token: " ".into() };
     assert!(host.add_external(manifest, empty).await.is_err());
 }
+
+#[test]
+fn extractors_get_longer_than_other_calls() {
+    let short = Limits { timeout: Duration::from_secs(10), ..limits() };
+    assert_eq!(external_timeout(Capability::OnlineResolve, short), EXTERNAL_RESOLVE_TIMEOUT);
+    assert_eq!(external_timeout(Capability::MetadataRatings, short), Duration::from_secs(10));
+    let long = Limits { timeout: Duration::from_secs(60), ..limits() };
+    assert_eq!(external_timeout(Capability::OnlineResolve, long), Duration::from_secs(60));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_extractor_is_waited_for_but_other_calls_time_out() {
+    use axum::{Json, Router, routing::post};
+
+    // Answers after 600 ms, longer than the host's 300 ms limit.
+    let app = Router::new().route(
+        "/v1/call",
+        post(|Json(request): Json<PluginRequest>| async move {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            let answer = if request.call == "resolve" {
+                serde_json::json!({"ok": {"streams": [
+                    {"url": "https://cdn.example.com/a.mp4", "format": "mp4"}
+                ]}})
+            } else {
+                serde_json::json!({"ok": {"ratings": []}})
+            };
+            Json(answer)
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let manifest = PluginManifestV1::from_toml(
+        r#"
+id = "se.example.slow"
+name = "Slow"
+version = "1.0.0"
+abi = 1
+kind = "external"
+capabilities = ["online.resolve", "metadata.ratings"]
+"#,
+    )
+    .unwrap();
+    let host =
+        PluginHost::new(Arc::new(NoHttp), Limits { timeout: Duration::from_millis(300), ..limits() });
+    let config = ExternalConfig { base_url: format!("http://{addr}"), token: "t".into() };
+    host.add_external(manifest, config).await.unwrap();
+
+    let out: mbl_core::plugin_api::OnlineResolveOutput = host
+        .call_as(
+            "se.example.slow",
+            Capability::OnlineResolve,
+            "resolve",
+            serde_json::json!({}),
+            &serde_json::json!({"url": "https://www.youtube.com/watch?v=abcdefghijk"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.streams.len(), 1);
+
+    let err = host
+        .call(
+            "se.example.slow",
+            Capability::MetadataRatings,
+            "ratings",
+            serde_json::json!({}),
+            serde_json::json!({}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CallError::Failed(ref w) if w.contains("timed out")), "{err:?}");
+}

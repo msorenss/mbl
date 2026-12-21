@@ -50,10 +50,16 @@ impl ExternalPlugin {
         Ok(Self { url, token: config.token, client })
     }
 
-    pub(crate) async fn call(&self, body: Vec<u8>) -> Result<Vec<u8>, CallError> {
+    /// Sends one call; `timeout` covers the whole answer and replaces the client's limit.
+    pub(crate) async fn call(
+        &self,
+        body: Vec<u8>,
+        timeout: std::time::Duration,
+    ) -> Result<Vec<u8>, CallError> {
         let mut response = self
             .client
             .post(self.url.clone())
+            .timeout(timeout)
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::AUTHORIZATION, format!("Bearer {}", self.token))
             .body(body)
