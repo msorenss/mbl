@@ -274,6 +274,63 @@ Y6a first: it answers the user's first point and is the cheapest. The Android, T
 apps take each step as it lands (the same badges in WebTV search, the song book under
 **Karaoke**, the song queue in the room, the top lists beside the room's leaderboard).
 
+### Y7 — Timing, reliability and finishing touches (proposal, 2026-12-21)
+
+Found while building Y1–Y5 and testing them on the Windows server (v2.11.0).
+
+**Singing**
+
+1. **Automatic timing.** A USDB file made for another recording of the song is often off by
+   seconds against a video (another intro, another edit). Once the voice is separated (Y5),
+   the server can line the file's notes up with the melody of the voice (cross-correlation
+   of note pitch over time) and store the best shift as the song's timing, shown as
+   "Timing found automatically" with **Timing** still there to move it. Makes every USDB
+   file usable, not only those made for the video.
+2. **Skip what is not music.** Many music videos open with a scene or speech. SponsorBlock
+   marks it (`music_offtopic`), and yt-dlp reads those segments: the plugin sends them, the
+   player skips them, and the karaoke clock is not thrown off.
+3. **Karaoke versions on YouTube.** Instrumental videos (Sing King and others) already exist.
+   Search can offer one beside the original, with the original's lyrics and karaoke file
+   (same artist and title, the timing found as in 1): a lighter path than separating the
+   voice.
+
+**Running it**
+
+4. **When YouTube refuses streams** (`LOGIN_REQUIRED` for some clients, 2026-12-21): the
+   plugin may use cookies from an account an admin gives it (`cookies.txt`, kept by the
+   plugin, never by MBL), and MBL says in plain words what happened and what helps, instead
+   of "YouTube refused the stream addresses".
+5. **Clean up separated videos.** `stems/youtube/` only grows. A size limit, removal of what
+   has not been sung for a long time, and a list under Administration (size, last sung,
+   **Remove**).
+6. **Separate ahead of time.** When a video is added to a playlist or a room's song queue
+   (Y6c), the server separates its voice before its turn, one at a time.
+
+**Missing in the interface**
+
+7. **A switch for voice separation for videos** in Administration (AI or karaoke): today the
+   player turns it on, and only the API (`PUT /api/v1/karaoke/video-stems`) turns it off.
+8. **Mic delay calibration.** **Mic delay** is set by hand; a short test (clap or sing to a
+   beat) can measure it per device and remember it.
+9. **Small faults.** The SearXNG check runs two sentences together ("…1937 ms.Engines that
+   did not answer").
+
+**To check**
+
+10. **Chromecast:** whether the cast receiver shows the lyrics over a YouTube video.
+11. **Duets:** whether UltraStar files with two voices (P1/P2) work for videos as for tracks.
+
+**Steps**
+
+| Step | What | Effort |
+|---|---|---|
+| Y7a | Switch in Administration (7), small faults (9), check Chromecast and duets (10, 11) | ½ day |
+| Y7b | Automatic timing (1) | 1–2 days |
+| Y7c | Clearer YouTube errors and cookies in the plugin (4) | 1 day |
+| Y7d | Skip non-music parts (2) and karaoke versions (3) | 1–2 days |
+| Y7e | Clean-up (5), separate ahead of time (6), mic calibration (8) | 1–2 days |
+
+Y7a, Y7b and Y7c give the most for the least; Y7b also needs Y5's separated voice.
 **Risks**
 
 - Online lyrics are found only when the title can be read as artist and title.
