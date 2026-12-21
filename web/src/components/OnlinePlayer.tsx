@@ -23,6 +23,7 @@ import { Button } from "./ui/Button";
 type Source = components["schemas"]["OnlineSource"];
 type Session = components["schemas"]["OnlinePlayback"];
 type Song = components["schemas"]["OnlineSong"];
+type VideoStems = components["schemas"]["VideoStemsSetting"];
 
 /** "sv" → "Swedish" in the viewer's language (the code itself when unknown). */
 function languageName(code: string): string {
@@ -102,10 +103,7 @@ export function OnlinePlayer(props: {
   const stems = useStems(() => song()?.key ?? null);
   const [backing, setBacking] = createSignal(false);
   const [stemsError, setStemsError] = createSignal("");
-  const [videoStems, setVideoStems] = createSignal<{
-    enabled: boolean;
-    engineInstalled: boolean;
-  } | null>(null);
+  const [videoStems, setVideoStems] = createSignal<VideoStems | null>(null);
   const applyBacking = () => {
     if (!media || isCasting()) return;
     const key = song()?.key;
@@ -141,7 +139,7 @@ export function OnlinePlayer(props: {
   const turnOnVideoStems = async () => {
     setStemsError("");
     const result = await client.PUT("/api/v1/karaoke/video-stems", {
-      body: { enabled: true, engineInstalled: false },
+      body: { enabled: true },
     });
     if (!result.data) {
       setStemsError(apiErrorMessage(result.error, "Could not turn it on."));

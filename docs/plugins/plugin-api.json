@@ -617,6 +617,38 @@
           }
         }
       },
+      "OnlineMusic": {
+        "type": "object",
+        "description": "The song in a music video, as the site describes it.",
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationSecs": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The video's length in seconds."
+          },
+          "track": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "OnlineResolveInput": {
         "type": "object",
         "description": "`online.resolve` → `resolve`.",
@@ -653,6 +685,17 @@
               "$ref": "#/components/schemas/OnlineEpisode"
             },
             "description": "Episode pages listed on a series or season page."
+          },
+          "music": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnlineMusic",
+                "description": "For a music video: the song, as the site describes it. MBL uses it to find lyrics and\nkaraoke files (MBL 2.11 and later; older MBL ignores it)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "restriction": {
             "type": [
