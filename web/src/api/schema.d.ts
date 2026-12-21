@@ -3775,6 +3775,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/songs/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A song someone played in WebTV: its title, artist and length (WebTV viewers). */
+        get: operations["get_online_song"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The song's karaoke notes from its UltraStar file (not found without one). `itemId` is 0. */
+        get: operations["get_online_song_karaoke"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Saves an uploaded UltraStar `.txt` for the song in MBL's data folder (admin only). The body
+         *     is the file itself (UTF-8 or Windows-1252, at most 512 KiB).
+         */
+        post: operations["upload_online_song_karaoke_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The song's lyrics: the karaoke file's syllables, else online lyrics when they are turned on
+         *     (Karalyr, then LRCLIB), with the song's timing shift applied. `itemId` is 0.
+         */
+        get: operations["get_online_song_lyrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/lyrics/offset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs
+         *     from the record's (admin only; within ±30 s).
+         */
+        put: operations["set_online_song_lyrics_offset"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/{id}/photo": {
         parameters: {
             query?: never;
@@ -8293,6 +8387,7 @@ export interface components {
              *     have no syllables.
              */
             fromVocals?: boolean;
+            /** @description The track; 0 for a song played from a site (see `songKey`). */
             itemId: components["schemas"]["ItemId"];
             /** Format: int32 */
             maxPitch: number;
@@ -8301,6 +8396,8 @@ export interface components {
              * @description Lowest and highest pitch in the song, for drawing.
              */
             minPitch: number;
+            /** @description The online song (`youtube:<id>`) these notes are for, instead of a track. */
+            songKey?: string | null;
             /** @description One voice, or two for a duet. */
             voices: components["schemas"]["KaraokeVoice"][];
         };
@@ -8623,6 +8720,7 @@ export interface components {
             offsetMs: number;
         };
         LyricsResponse: {
+            /** @description The track; 0 for a song played from a site (see `songKey`). */
             itemId: components["schemas"]["ItemId"];
             lines: components["schemas"]["LyricLine"][];
             /**
@@ -8631,6 +8729,8 @@ export interface components {
              *     (positive: the words come later).
              */
             offsetMs?: number;
+            /** @description The online song (`youtube:<id>`) these lyrics are for, instead of a track. */
+            songKey?: string | null;
             source: components["schemas"]["LyricsSource"];
             /** @description True when every line has a `startMs` (LRC timestamps were present). */
             synced: boolean;
@@ -9340,6 +9440,7 @@ export interface components {
             id: string;
             /** Format: double */
             position: number;
+            song?: components["schemas"]["OnlineSong"] | null;
             streamUrl: string;
             /** @description Subtitles the site offers (from a plugin), as WebVTT served by MBL. */
             subtitles?: components["schemas"]["OnlineSubtitleTrack"][];
@@ -9438,6 +9539,23 @@ export interface components {
             title: string;
             /** Format: int64 */
             tmdbId: number;
+        };
+        /** @description A song played from a site rather than the library, for lyrics and karaoke (plan K7). */
+        OnlineSong: {
+            album?: string | null;
+            artist?: string | null;
+            /**
+             * Format: int64
+             * @description The video's length (often longer than the record's).
+             */
+            durationMs?: number | null;
+            /** @description `youtube:<video id>`. */
+            key: string;
+            /**
+             * @description The song's title: the extractor's track name, or the video title without the artist
+             *     and additions such as "(Official Video)".
+             */
+            title: string;
         };
         OnlineSource: {
             availability: components["schemas"]["OnlineAvailability"];
@@ -21053,6 +21171,225 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `youtube:<video id>` */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineSong"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song_karaoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeSong"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload_online_song_karaoke_file: {
+        parameters: {
+            query?: {
+                /** @description Write over a karaoke file that is already next to the track. */
+                replace?: boolean;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSaved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_online_song_lyrics_offset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LyricsOffset"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsOffset"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

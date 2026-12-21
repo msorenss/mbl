@@ -209,18 +209,28 @@ export default function LyricsPanel(props: {
   revision?: number;
   /** The track's lyrics shift as the server applied it. */
   onOffset?: (offsetMs: number) => void;
+  /** A song played from a site (`youtube:<id>`, karaoke K7): read its lyrics instead of the item's. */
+  songKey?: string;
 }) {
   const mode = () => props.mode ?? "inline";
+  /** What the lyrics belong to: the site song's key, else the item id. */
+  const subject = () => props.songKey ?? String(props.itemId);
   const [lyrics] = createResource(
-    () => `${props.itemId}:${props.revision ?? 0}`,
+    () => `${subject()}|${props.revision ?? 0}`,
     async (key) => {
-      const id = Number(key.split(":")[0]);
+      const target = key.slice(0, key.lastIndexOf("|"));
       const guest = props.guestToken;
       const result = guest
         ? await client.GET("/api/v1/karaoke/guest/lyrics", {
             params: { header: { "x-mbl-karaoke-guest": guest } },
           })
-        : await client.GET("/api/v1/items/{id}/lyrics", { params: { path: { id } } });
+        : props.songKey
+          ? await client.GET("/api/v1/online/songs/{key}/lyrics", {
+              params: { path: { key: target } },
+            })
+          : await client.GET("/api/v1/items/{id}/lyrics", {
+              params: { path: { id: Number(target) } },
+            });
       const data = result.data;
       return data && Array.isArray(data.lines) && data.lines.length > 0 ? data : null;
     },
@@ -237,16 +247,22 @@ export default function LyricsPanel(props: {
     () =>
       mode() === "karaoke" &&
       (lyrics()?.source === "ultraStar" || props.melody || props.remoteSound)
-        ? `${props.itemId}:${props.melody ? 1 : 0}:${props.revision ?? 0}`
+        ? `${subject()}|${props.melody ? 1 : 0}|${props.revision ?? 0}`
         : null,
     async (key): Promise<KaraokeSong | null> => {
-      const id = Number(key.split(":")[0]);
+      const target = key.split("|")[0];
       const guest = props.guestToken;
       const result = guest
         ? await client.GET("/api/v1/karaoke/guest/song", {
             params: { header: { "x-mbl-karaoke-guest": guest } },
           })
-        : await client.GET("/api/v1/items/{id}/karaoke", { params: { path: { id } } });
+        : props.songKey
+          ? await client.GET("/api/v1/online/songs/{key}/karaoke", {
+              params: { path: { key: target } },
+            })
+          : await client.GET("/api/v1/items/{id}/karaoke", {
+              params: { path: { id: Number(target) } },
+            });
       return result.data ?? null;
     },
   );
