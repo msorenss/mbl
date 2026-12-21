@@ -159,7 +159,15 @@ export function OnlinePlayer(props: {
   // would leave the lyrics behind).
   let stage!: HTMLDivElement;
   const [fullscreen, setFullscreen] = createSignal(false);
-  const onFullscreen = () => setFullscreen(document.fullscreenElement === stage);
+  const onFullscreen = () => {
+    setFullscreen(document.fullscreenElement === stage);
+    // The video's own full screen leaves the karaoke view behind: take the stage instead.
+    if (document.fullscreenElement === media && karaoke())
+      void document
+        .exitFullscreen()
+        .then(() => stage.requestFullscreen?.())
+        .catch(() => {});
+  };
   document.addEventListener("fullscreenchange", onFullscreen);
   onCleanup(() => document.removeEventListener("fullscreenchange", onFullscreen));
   const toggleFullscreen = () => {
@@ -194,13 +202,24 @@ export function OnlinePlayer(props: {
         const res = await client.PATCH("/api/v1/online/playback/{id}", {
           params: { path: { id: current.id } },
           body,
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(15000),
           keepalive: true,
         });
-        if (res.error) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
+        // A refusal (signed out, access taken away, the session gone) stops playback; a server
+        // error does not, the stream may still play.
+        if (res.response.status >= 400 && res.response.status < 500)
+          throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
+        if (res.error) console.warn("[OnlinePlayer] Could not save the position", res.error);
       })
       .catch((cause) => {
-        if (!disposed) fail(apiErrorMessage(cause, t("onlinePlayerError")));
+        if (disposed) return;
+        // A slow or lost save (a busy server, a slow link) is not a playback error: the next
+        // heartbeat saves again.
+        if (cause instanceof DOMException || cause instanceof TypeError) {
+          console.warn("[OnlinePlayer] Could not save the position", cause);
+          return;
+        }
+        fail(apiErrorMessage(cause, t("onlinePlayerError")));
       })
       .finally(() => {
         sending = false;
@@ -426,6 +445,13 @@ export function OnlinePlayer(props: {
         <video
           ref={media}
           controls
+          // While karaoke is on, full screen is the stage's (video and lyrics together).
+          controlslist={karaoke() ? "nofullscreen" : undefined}
+          onDblClick={(event) => {
+            if (!karaoke()) return;
+            event.preventDefault();
+            toggleFullscreen();
+          }}
           playsinline
           preload="metadata"
           style={{

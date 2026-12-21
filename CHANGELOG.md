@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **A video started from USDB's lists offers USDB's karaoke file** under the player (admins): lyrics, notes and points for everyone on the server. Nothing is saved without a press, and a file the video already has is only replaced after a second one.
+
+### Changed
+- **The karaoke view over a WebTV video fits the video:** the notes sit at the top and the words at the bottom, sized by the picture instead of the window, on a darker background so they can be read on a white picture. A karaoke room sits beside the video, also in full screen, and **Full screen** is on the picture.
+
+### Fixed
+- **"Vocals: Backing track" froze the song and repeated the same moment** in Chrome, for videos and library tracks: the song's own sound was cut off, which stopped its clock. It is silenced instead.
+- **Closing a karaoke video went to Web search:** a video chosen in the Karaoke tab now plays there, and closing it returns to the same list, filters and song.
+- **Words being sung looked muddy in the karaoke view:** their shadow was drawn on top of them.
+- **Many YouTube videos did not start ("No supported playable source was verified"):** YouTube refuses a stream's address for the first seconds after giving it out, and the yt-dlp plugin gave up at once. Version 0.4.0 waits for it, fetches a piece of each stream before offering it, also tries YouTube's embedded player, and starts with the client that worked last. Rebuild the plugin's container to get it. When a site refuses a video anyway, WebTV says so.
+- **WebTV stopped a video with "signal timed out"** when saving the position took more than 5 s (a busy server, a slow link): a slow or lost save is now retried with the next heartbeat (15 s each) and only a refusal from the server stops playback.
+- **Karaoke over a WebTV video disappeared in full screen** when the video's own full-screen button or a double-click was used: while karaoke is on, the video's button is hidden, a double-click takes the stage (video and lyrics together), and a video that goes full screen alone hands it to the stage.
+
 ## [2.12.0] - 2026-12-22
 
 ### Added

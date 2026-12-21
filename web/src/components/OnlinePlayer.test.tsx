@@ -112,6 +112,21 @@ it("clears buffered media when the authenticated heartbeat is rejected", async (
   expect(document.querySelector('[role="alert"]')?.textContent).toContain("Access revoked");
   expect(video.hasAttribute("src")).toBe(false);
 });
+it("keeps playing when saving the position times out", async () => {
+  vi.mocked(client.PATCH).mockRejectedValue(new DOMException("signal timed out", "TimeoutError"));
+  dispose = render(
+    () => createComponent(OnlinePlayer, { source, onClose: () => {} }),
+    document.body,
+  );
+  await tick();
+  const video = document.querySelector("video")!;
+  Object.defineProperty(video, "duration", { value: 120, configurable: true });
+  video.dispatchEvent(new Event("loadedmetadata"));
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(client.PATCH).toHaveBeenCalled();
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(video.hasAttribute("src")).toBe(true);
+});
 it("releases a late created session after the player was closed", async () => {
   let finish!: (value: unknown) => void;
   vi.mocked(client.POST).mockImplementation(
