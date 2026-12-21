@@ -536,7 +536,16 @@ export function OnlinePlayer(props: {
       >
         <p role="alert">{error()}</p>
       </Show>
-      <div style={{ display: "flex", gap: "8px", "align-items": "center", "margin-top": "12px" }}>
+      <div
+        style={{
+          display: "flex",
+          "flex-wrap": "wrap",
+          gap: "8px",
+          "align-items": "center",
+          "margin-top": "12px",
+          "white-space": "nowrap",
+        }}
+      >
         <Show when={canCast() && (isCastAvailable() || (media && "remote" in media))}>
           <Button
             type="button"
