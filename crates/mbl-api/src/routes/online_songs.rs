@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use mbl_core::online::OnlineSong;
-use mbl_service::usdb::UsdbSaved;
+use mbl_service::usdb::{UsdbSaved, UsdbVideoMatch, UseUsdbSong};
 
 use crate::extract::{AdminUser, AuthUser};
 use crate::routes::items::LyricsOffset;
@@ -18,6 +18,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/online/songs/{key}/lyrics", get(online_song_lyrics))
         .route("/api/v1/online/songs/{key}/lyrics/offset", put(set_online_song_offset))
         .route("/api/v1/online/songs/{key}/karaoke", get(online_song_karaoke))
+        .route("/api/v1/online/songs/{key}/karaoke/scores", get(online_song_high_scores))
+        .route(
+            "/api/v1/online/songs/{key}/karaoke/usdb",
+            get(find_online_song_usdb).post(use_online_song_usdb),
+        )
         .route(
             "/api/v1/online/songs/{key}/karaoke/file",
             post(upload_online_song_karaoke)
@@ -65,6 +70,19 @@ pub(crate) async fn online_song_karaoke(
     Ok(Json(state.services.online.song_karaoke(&auth.actor, &key).await?))
 }
 
+/// The song's saved karaoke high scores from rooms, best first.
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}/karaoke/scores", operation_id = "get_online_song_high_scores", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = Vec<mbl_service::karaoke::KaraokeHighScore>), (status = 401), (status = 403), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn online_song_high_scores(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<Vec<mbl_service::karaoke::KaraokeHighScore>>, ApiError> {
+    Ok(Json(state.services.karaoke.song_high_scores(&auth.actor, &key).await?))
+}
+
 /// Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs
 /// from the record's (admin only; within ±30 s).
 #[utoipa::path(put, path = "/api/v1/online/songs/{key}/lyrics/offset", operation_id = "set_online_song_lyrics_offset", tag = "online",
@@ -78,7 +96,8 @@ pub(crate) async fn set_online_song_offset(
     Path(key): Path<String>,
     Json(body): Json<LyricsOffset>,
 ) -> Result<Json<LyricsOffset>, ApiError> {
-    let offset_ms = state.services.online.set_song_offset(&auth.actor, &key, body.offset_ms).await?;
+    let offset_ms =
+        state.services.online.set_song_offset(&auth.actor, &key, body.offset_ms).await?;
     Ok(Json(LyricsOffset { offset_ms }))
 }
 
@@ -99,4 +118,40 @@ pub(crate) async fn upload_online_song_karaoke(
     Ok(Json(
         state.services.online.upload_song_karaoke(&auth.actor, &key, &body, query.replace).await?,
     ))
+}
+
+/// USDB songs that may be the video's karaoke file (admin only; needs the server's USDB
+/// account): a search by the song's artist and title, with the videos each song's page links
+/// to. Those that link to this very video come first (`sameVideo`), so their timing fits it.
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}/karaoke/usdb", operation_id = "find_online_song_usdb_files", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = Vec<UsdbVideoMatch>), (status = 403), (status = 404), (status = 422), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn find_online_song_usdb(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<Vec<UsdbVideoMatch>>, ApiError> {
+    let song = state.services.online.song(&auth.actor, &key).await?;
+    let video = mbl_service::online::songs::video_id(&song.key).unwrap_or_default().to_owned();
+    let artist = song.artist.clone().unwrap_or_default();
+    Ok(Json(state.services.usdb.find_for_video(&auth.actor, &artist, &song.title, &video).await?))
+}
+
+/// Fetches a USDB song's karaoke file and keeps it as the video's (admin only).
+#[utoipa::path(post, path = "/api/v1/online/songs/{key}/karaoke/usdb", operation_id = "use_online_song_usdb_file", tag = "online",
+    params(("key" = String, Path)),
+    request_body = UseUsdbSong,
+    responses((status = 200, body = UsdbSaved), (status = 403), (status = 404), (status = 409), (status = 422), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn use_online_song_usdb(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    Json(choice): Json<UseUsdbSong>,
+) -> Result<Json<UsdbSaved>, ApiError> {
+    // The song must exist before USDB is asked.
+    state.services.online.song(&auth.actor, &key).await?;
+    let text = state.services.usdb.song_text(&auth.actor, choice.song_id).await?;
+    Ok(Json(state.services.online.use_usdb_text(&auth.actor, &key, &text, choice.replace).await?))
 }

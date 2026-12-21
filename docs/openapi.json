@@ -5769,6 +5769,45 @@
         }
       }
     },
+    "/api/v1/karaoke/usdb/{id}/videos": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The YouTube videos a USDB song's page links to, in page order (admin only; a page is read\nonce a month at most). Most songs embed the video their file was made for.",
+        "operationId": "get_usdb_song_videos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "USDB's song id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {},
+          "503": {}
+        }
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "tags": [
@@ -9915,6 +9954,137 @@
           "409": {},
           "413": {},
           "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/scores": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The song's saved karaoke high scores from rooms, best first.",
+        "operationId": "get_online_song_high_scores",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeHighScore"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/usdb": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "USDB songs that may be the video's karaoke file (admin only; needs the server's USDB\naccount): a search by the song's artist and title, with the videos each song's page links\nto. Those that link to this very video come first (`sameVideo`), so their timing fits it.",
+        "operationId": "find_online_song_usdb_files",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsdbVideoMatch"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Fetches a USDB song's karaoke file and keeps it as the video's (admin only).",
+        "operationId": "use_online_song_usdb_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseUsdbSong"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSaved"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {},
+          "503": {}
         },
         "security": [
           {
@@ -18931,17 +19101,21 @@
       },
       "CreateKaraokeRoomRequest": {
         "type": "object",
-        "required": [
-          "itemId"
-        ],
         "properties": {
           "itemId": {
             "$ref": "#/components/schemas/ItemId",
-            "description": "The song playing on the host."
+            "description": "The song playing on the host (0 with `songKey`)."
           },
           "positionMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A video from a site the host plays instead, e.g. `youtube:dQw4w9WgXcQ` (as a playback\nanswer's `song.key` names it)."
           }
         }
       },
@@ -22454,7 +22628,7 @@
           },
           {
             "type": "object",
-            "description": "The host's song position (others are ignored). A new `itemId` starts a new song and\nsets every score back to 0.",
+            "description": "The host's song position (others are ignored). A new `itemId` (or `songKey`, for a\nvideo from a site, with `itemId` 0) starts a new song and sets every score back to 0.",
             "required": [
               "itemId",
               "positionMs",
@@ -22471,6 +22645,12 @@
               "positionMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "songKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "type": {
                 "type": "string",
@@ -22638,7 +22818,8 @@
             "description": "Server time (ms since 1970) when `position_ms` was true."
           },
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The library track; 0 when the song is a video from a site (`songKey`)."
           },
           "playing": {
             "type": "boolean"
@@ -22646,6 +22827,13 @@
           "positionMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A song played from a site, e.g. `youtube:dQw4w9WgXcQ` (karaoke K7)."
           }
         }
       },
@@ -22907,6 +23095,12 @@
               "$ref": "#/components/schemas/KaraokeRanked"
             },
             "description": "Highest score first; only members who scored."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
             "type": "string"
@@ -34156,6 +34350,31 @@
           },
           "year": {
             "type": "string"
+          }
+        }
+      },
+      "UsdbVideoMatch": {
+        "type": "object",
+        "description": "A USDB song that may be a video's karaoke file (karaoke K7 Y4).",
+        "required": [
+          "song",
+          "videos",
+          "sameVideo"
+        ],
+        "properties": {
+          "sameVideo": {
+            "type": "boolean",
+            "description": "The page links to the video being played, so the file is timed to it."
+          },
+          "song": {
+            "$ref": "#/components/schemas/UsdbSong"
+          },
+          "videos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "YouTube video ids the song's page links to (most embed the video the file was made for)."
           }
         }
       },

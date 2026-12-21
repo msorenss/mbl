@@ -272,6 +272,10 @@ path = "/api/v1/online/songs/{key}/karaoke"
 reason = "Karaoke notes for the song playing in the WebTV player, read by the player's karaoke view."
 
 [[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/scores"
+reason = "High scores shown on the karaoke winner screen of a WebTV video."
+
+[[exclusions]]
 path = "/api/v1/online/songs/{key}/lyrics/offset"
 reason = "An admin's timing adjustment made by ear while the video plays."
 
@@ -1034,6 +1038,14 @@ reason = "Tests the stored USDB sign-in from the settings page; not an agent wor
 [[exclusions]]
 path = "/api/v1/karaoke/usdb/search"
 reason = "Searches USDB with an admin's account for the track page's karaoke dialog; a person picks the file."
+
+[[exclusions]]
+path = "/api/v1/karaoke/usdb/{id}/videos"
+reason = "Reads a USDB song page with an admin's account for the karaoke dialog's Open video."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/usdb"
+reason = "Finds and saves a video's karaoke file from USDB with an admin's account; a person picks the file."
 
 [[exclusions]]
 path = "/api/v1/items/{id}/karaoke/usdb"

@@ -273,6 +273,20 @@ impl Services {
                     let items = items.clone();
                     Box::pin(async move { items.get(&actor, item).await.map(|d| d.title) })
                 })
+            })
+            .with_songs({
+                // Videos from sites (karaoke K7): WebTV viewers, songs someone played.
+                let online = online.clone();
+                Arc::new(move |actor, key| {
+                    let online = online.clone();
+                    Box::pin(async move {
+                        let song = online.song(&actor, &key).await?;
+                        Ok(match song.artist {
+                            Some(artist) => format!("{artist} – {}", song.title),
+                            None => song.title,
+                        })
+                    })
+                })
             }),
             syncplay: syncplay::SyncPlayService::new({
                 let items = items.clone();

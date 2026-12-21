@@ -18,6 +18,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/system/usdb", get(settings).put(save_settings))
         .route("/api/v1/system/usdb/test", post(test))
         .route("/api/v1/karaoke/usdb/search", get(search))
+        .route("/api/v1/karaoke/usdb/{id}/videos", get(song_videos))
         .route("/api/v1/items/{id}/karaoke/usdb", post(use_song))
         .route(
             "/api/v1/items/{id}/karaoke/file",
@@ -76,6 +77,19 @@ pub(crate) async fn search(
     Query(query): Query<UsdbSearchQuery>,
 ) -> Result<Json<Vec<UsdbSong>>, ApiError> {
     Ok(Json(state.services.usdb.search(&auth.actor, &query.artist, &query.title).await?))
+}
+
+/// The YouTube videos a USDB song's page links to, in page order (admin only; a page is read
+/// once a month at most). Most songs embed the video their file was made for.
+#[utoipa::path(get, path = "/api/v1/karaoke/usdb/{id}/videos", operation_id = "get_usdb_song_videos", tag = "browse",
+    params(("id" = i64, Path, description = "USDB's song id")),
+    responses((status = 200, body = Vec<String>), (status = 403), (status = 404), (status = 422), (status = 503)))]
+pub(crate) async fn song_videos(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<String>>, ApiError> {
+    Ok(Json(state.services.usdb.song_videos(&auth.actor, id).await?))
 }
 
 /// Fetches a USDB song's karaoke file and saves it next to the track's audio (admin only).

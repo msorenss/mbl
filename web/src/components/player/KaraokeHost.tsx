@@ -110,6 +110,8 @@ function takeCarriedRoom(): CarriedRoom | null {
 
 export default function KaraokeHost(props: {
   itemId: number;
+  /** A video from a site instead of a library track (`youtube:<id>`, karaoke K7). */
+  songKey?: string;
   clock: () => number;
   playing: boolean;
   /** The player's media element: singers' voices are mixed into its audio graph. */
@@ -153,11 +155,16 @@ export default function KaraokeHost(props: {
       .catch(() => mixer?.drop(from));
   };
   const [highScores, { refetch: refetchScores }] = createResource(
-    () => props.itemId,
-    async (id) => {
-      const res = await client.GET("/api/v1/items/{id}/karaoke/scores", {
-        params: { path: { id } },
-      });
+    () => props.songKey ?? props.itemId,
+    async (song) => {
+      const res =
+        typeof song === "string"
+          ? await client.GET("/api/v1/online/songs/{key}/karaoke/scores", {
+              params: { path: { key: song } },
+            })
+          : await client.GET("/api/v1/items/{id}/karaoke/scores", {
+              params: { path: { id: song } },
+            });
       return res.data ?? [];
     },
   );
@@ -170,7 +177,8 @@ export default function KaraokeHost(props: {
   const report = () =>
     link?.send({
       type: "clock",
-      itemId: props.itemId,
+      itemId: props.songKey ? 0 : props.itemId,
+      songKey: props.songKey,
       positionMs: Math.round(props.clock()),
       playing: props.playing,
     });
@@ -187,7 +195,9 @@ export default function KaraokeHost(props: {
       if (res.data && host?.id === handed.memberId) return { room: res.data, memberId: host.id };
     }
     const res = await client.POST("/api/v1/karaoke/rooms", {
-      body: { itemId: props.itemId, positionMs: Math.round(props.clock()) },
+      body: props.songKey
+        ? { songKey: props.songKey, positionMs: Math.round(props.clock()) }
+        : { itemId: props.itemId, positionMs: Math.round(props.clock()) },
     });
     return res.data ?? null;
   };
@@ -221,7 +231,9 @@ export default function KaraokeHost(props: {
 
   const timer = window.setInterval(report, 1000);
   // Play, pause, a seek (a jump in position) or the next song: tell the room at once.
-  createEffect(on(() => [props.playing, props.itemId] as const, report, { defer: true }));
+  createEffect(
+    on(() => [props.playing, props.itemId, props.songKey] as const, report, { defer: true }),
+  );
   onCleanup(() => {
     window.clearInterval(timer);
     const url = qr();

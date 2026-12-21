@@ -549,8 +549,10 @@ capabilities = ["online.resolve", "metadata.ratings"]
 "#,
     )
     .unwrap();
-    let host =
-        PluginHost::new(Arc::new(NoHttp), Limits { timeout: Duration::from_millis(300), ..limits() });
+    let host = PluginHost::new(
+        Arc::new(NoHttp),
+        Limits { timeout: Duration::from_millis(300), ..limits() },
+    );
     let config = ExternalConfig { base_url: format!("http://{addr}"), token: "t".into() };
     host.add_external(manifest, config).await.unwrap();
 

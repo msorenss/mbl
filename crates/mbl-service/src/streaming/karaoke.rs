@@ -11,6 +11,8 @@
 //! a guest's token works only in that room.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -38,11 +40,21 @@ const GONE_AFTER_MS: i64 = 120_000;
 /// A room nobody has touched for this long ends.
 const IDLE_ROOM_MS: i64 = 6 * 3600 * 1000;
 
+/// Looks up a song played from a site (`youtube:<id>`) for someone and returns its name, or an
+/// error when they may not see it (karaoke K7).
+pub type SongCheck = Arc<
+    dyn Fn(Actor, String) -> Pin<Box<dyn Future<Output = Result<String>> + Send>> + Send + Sync,
+>;
+
 /// The song's position as the host last reported it, stamped with server time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct KaraokeClock {
+    /// The library track; 0 when the song is a video from a site (`songKey`).
     pub item_id: ItemId,
+    /// A song played from a site, e.g. `youtube:dQw4w9WgXcQ` (karaoke K7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_key: Option<String>,
     pub position_ms: i64,
     pub playing: bool,
     /// Server time (ms since 1970) when `position_ms` was true.
@@ -84,6 +96,8 @@ pub struct KaraokeResult {
     /// Counts up per room, so devices show each result once.
     pub id: u32,
     pub item_id: ItemId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_key: Option<String>,
     pub title: String,
     /// Highest score first; only members who scored.
     pub ranking: Vec<KaraokeRanked>,
@@ -149,10 +163,16 @@ pub enum KaraokeClientMessage {
     /// For the clock offset: answered with `pong`.
     #[serde(rename_all = "camelCase")]
     Ping { t: f64 },
-    /// The host's song position (others are ignored). A new `itemId` starts a new song and
-    /// sets every score back to 0.
+    /// The host's song position (others are ignored). A new `itemId` (or `songKey`, for a
+    /// video from a site, with `itemId` 0) starts a new song and sets every score back to 0.
     #[serde(rename_all = "camelCase")]
-    Clock { item_id: ItemId, position_ms: i64, playing: bool },
+    Clock {
+        item_id: ItemId,
+        #[serde(default)]
+        song_key: Option<String>,
+        position_ms: i64,
+        playing: bool,
+    },
     /// The member starts or stops singing, with a name and a part.
     #[serde(rename_all = "camelCase")]
     Singer { name: String, singing: bool, voice: u8 },
@@ -232,7 +252,7 @@ impl Room {
         KaraokeRoom {
             code: self.code.clone(),
             title: self.title.clone(),
-            clock: self.clock,
+            clock: self.clock.clone(),
             members: self
                 .members
                 .iter()
@@ -299,6 +319,7 @@ impl Drop for KaraokeConnection {
 pub struct KaraokeService {
     rooms: Arc<Mutex<HashMap<String, Room>>>,
     titles: TitleCheck,
+    songs: SongCheck,
     sequence: Arc<AtomicU64>,
     /// For high scores; `None` keeps nothing (tests).
     db: Option<Db>,
@@ -356,8 +377,24 @@ impl KaraokeService {
         Self {
             rooms: Arc::new(Mutex::new(HashMap::new())),
             titles,
+            songs: Arc::new(|_, _| Box::pin(async { Err(Error::NotFound) })),
             sequence: Arc::new(AtomicU64::new(1)),
             db,
+        }
+    }
+
+    /// Lets rooms play songs from sites (YouTube videos), checked with `songs`.
+    #[must_use]
+    pub fn with_songs(mut self, songs: SongCheck) -> Self {
+        self.songs = songs;
+        self
+    }
+
+    /// The name of the room's song for `actor`, or an error when they may not see it.
+    async fn title_of(&self, actor: Actor, item: ItemId, song: Option<String>) -> Result<String> {
+        match song {
+            Some(key) => (self.songs)(actor, key).await,
+            None => (self.titles)(actor, item).await,
         }
     }
 
@@ -373,7 +410,20 @@ impl KaraokeService {
         item: ItemId,
         position_ms: i64,
     ) -> Result<KaraokeMembership> {
-        let title = (self.titles)(actor.clone(), item).await?;
+        self.create_for(actor, user_name, item, None, position_ms).await
+    }
+
+    /// Opens a room for a library track, or (with `song_key`) a video from a site.
+    pub async fn create_for(
+        &self,
+        actor: &Actor,
+        user_name: &str,
+        item: ItemId,
+        song_key: Option<String>,
+        position_ms: i64,
+    ) -> Result<KaraokeMembership> {
+        let item = if song_key.is_some() { ItemId(0) } else { item };
+        let title = self.title_of(actor.clone(), item, song_key.clone()).await?;
         let now = now_ms();
         let mut rooms = self.lock()?;
         if rooms.len() >= MAX_ROOMS {
@@ -407,6 +457,7 @@ impl KaraokeService {
             result: None,
             clock: KaraokeClock {
                 item_id: item,
+                song_key,
                 position_ms: position_ms.max(0),
                 playing: false,
                 at_ms: now,
@@ -423,7 +474,9 @@ impl KaraokeService {
     pub async fn get(&self, actor: &Actor, code: &str) -> Result<KaraokeRoom> {
         let view =
             self.lock()?.get(&normalise_code(code)).map(Room::view).ok_or(Error::NotFound)?;
-        (self.titles)(actor.clone(), view.clock.item_id).await.map_err(|_| Error::NotFound)?;
+        self.title_of(actor.clone(), view.clock.item_id, view.clock.song_key.clone())
+            .await
+            .map_err(|_| Error::NotFound)?;
         Ok(view)
     }
 
@@ -435,8 +488,12 @@ impl KaraokeService {
         code: &str,
     ) -> Result<KaraokeMembership> {
         let code = normalise_code(code);
-        let item = self.lock()?.get(&code).map(|r| r.clock.item_id).ok_or(Error::NotFound)?;
-        (self.titles)(actor.clone(), item).await.map_err(|_| Error::NotFound)?;
+        let (item, song) = self
+            .lock()?
+            .get(&code)
+            .map(|r| (r.clock.item_id, r.clock.song_key.clone()))
+            .ok_or(Error::NotFound)?;
+        self.title_of(actor.clone(), item, song).await.map_err(|_| Error::NotFound)?;
         let mut rooms = self.lock()?;
         let room = rooms.get_mut(&code).ok_or(Error::NotFound)?;
         if room.members.len() >= MAX_MEMBERS {
@@ -505,12 +562,13 @@ impl KaraokeService {
             .ok_or(Error::Unauthorized)
     }
 
-    /// The song a guest's room is on, with the host's account to read it as.
-    pub fn guest_song(&self, token: &str) -> Result<(Actor, ItemId)> {
+    /// The song a guest's room is on, with the host's account to read it as: a library
+    /// track, or a video from a site when the key is set.
+    pub fn guest_song(&self, token: &str) -> Result<(Actor, ItemId, Option<String>)> {
         let (code, _) = self.guest(token)?;
         let rooms = self.lock()?;
         let room = rooms.get(&code).ok_or(Error::Unauthorized)?;
-        Ok((room.host_actor.clone(), room.clock.item_id))
+        Ok((room.host_actor.clone(), room.clock.item_id, room.clock.song_key.clone()))
     }
 
     /// The room a guest is in.
@@ -524,6 +582,26 @@ impl KaraokeService {
         (self.titles)(actor.clone(), item).await?;
         let Some(db) = &self.db else { return Ok(Vec::new()) };
         Ok(mbl_db::repo::karaoke_scores::top(db, item)
+            .await?
+            .into_iter()
+            .map(|row| KaraokeHighScore {
+                name: row.name,
+                score: u32::try_from(row.score.clamp(0, i64::from(MAX_SCORE))).unwrap_or(0),
+                sung_at: row.sung_at,
+                mine: row.user_id == Some(actor.user_id),
+            })
+            .collect())
+    }
+
+    /// The saved high scores of a song played from a site, for someone who may see it.
+    pub async fn song_high_scores(
+        &self,
+        actor: &Actor,
+        key: &str,
+    ) -> Result<Vec<KaraokeHighScore>> {
+        (self.songs)(actor.clone(), key.to_owned()).await?;
+        let Some(db) = &self.db else { return Ok(Vec::new()) };
+        Ok(mbl_db::repo::online_songs::top_scores(db, key)
             .await?
             .into_iter()
             .map(|row| KaraokeHighScore {
@@ -626,14 +704,17 @@ impl KaraokeService {
         if let KaraokeClientMessage::Finished = &message {
             return self.finish(caller, &code, member).await;
         }
-        if let KaraokeClientMessage::Clock { item_id, .. } = &message {
+        if let KaraokeClientMessage::Clock { item_id, song_key, .. } = &message {
+            let wanted = (if song_key.is_some() { ItemId(0) } else { *item_id }, song_key.clone());
             let current = {
                 let rooms = self.lock()?;
                 let room = rooms.get(&code).ok_or(Error::NotFound)?;
-                (room.host == member).then(|| (room.clock.item_id, room.host_actor.clone()))
+                (room.host == member).then(|| {
+                    ((room.clock.item_id, room.clock.song_key.clone()), room.host_actor.clone())
+                })
             };
-            if let Some((_, host)) = current.filter(|(c, _)| c != item_id) {
-                let title = (self.titles)(host, *item_id).await?;
+            if let Some((_, host)) = current.filter(|(c, _)| *c != wanted) {
+                let title = self.title_of(host, wanted.0, wanted.1).await?;
                 let mut rooms = self.lock()?;
                 if let Some(room) = rooms.get_mut(&code) {
                     room.title = title;
@@ -702,13 +783,19 @@ impl KaraokeService {
                 }
                 return Ok(());
             }
-            KaraokeClientMessage::Clock { item_id, position_ms, playing } => {
+            KaraokeClientMessage::Clock { item_id, song_key, position_ms, playing } => {
                 if !is_host {
                     return Err(Error::Forbidden);
                 }
-                let new_song = room.clock.item_id != item_id;
-                room.clock =
-                    KaraokeClock { item_id, position_ms: position_ms.max(0), playing, at_ms: now };
+                let item_id = if song_key.is_some() { ItemId(0) } else { item_id };
+                let new_song = room.clock.item_id != item_id || room.clock.song_key != song_key;
+                room.clock = KaraokeClock {
+                    item_id,
+                    song_key,
+                    position_ms: position_ms.max(0),
+                    playing,
+                    at_ms: now,
+                };
                 room.touched_at = now;
                 if new_song {
                     for m in &mut room.members {
@@ -716,7 +803,7 @@ impl KaraokeService {
                     }
                     room.broadcast();
                 } else {
-                    room.send_all(&KaraokeServerMessage::Clock { clock: room.clock });
+                    room.send_all(&KaraokeServerMessage::Clock { clock: room.clock.clone() });
                 }
                 return Ok(());
             }
@@ -728,7 +815,7 @@ impl KaraokeService {
 
     /// The host's song ended: rank who scored, save the scores, move the queue on.
     async fn finish(&self, caller: &Caller, code: &str, member: &str) -> Result<()> {
-        let (item, title, ranking, scores) = {
+        let (item, song, title, ranking, scores) = {
             let mut rooms = self.lock()?;
             let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
             Self::check_member(room, caller, member)?;
@@ -760,11 +847,17 @@ impl KaraokeService {
                 room.queue.remove(0);
             }
             room.touched_at = now_ms();
-            (room.clock.item_id, room.title.clone(), ranking, scores)
+            (room.clock.item_id, room.clock.song_key.clone(), room.title.clone(), ranking, scores)
         };
         let mut new_record = false;
         if let (Some(db), Some(top)) = (&self.db, ranking.first()) {
-            match mbl_db::repo::karaoke_scores::record(db, item, &scores, now_ms()).await {
+            let saved = match &song {
+                Some(key) => {
+                    mbl_db::repo::online_songs::record_scores(db, key, &scores, now_ms()).await
+                }
+                None => mbl_db::repo::karaoke_scores::record(db, item, &scores, now_ms()).await,
+            };
+            match saved {
                 Ok(best) => new_record = best.is_none_or(|b| i64::from(top.score) > b),
                 Err(e) => tracing::warn!(error = %e, "karaoke scores were not saved"),
             }
@@ -773,7 +866,14 @@ impl KaraokeService {
         let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
         if !ranking.is_empty() {
             let id = room.result.as_ref().map_or(1, |r| r.id + 1);
-            room.result = Some(KaraokeResult { id, item_id: item, title, ranking, new_record });
+            room.result = Some(KaraokeResult {
+                id,
+                item_id: item,
+                song_key: song,
+                title,
+                ranking,
+                new_record,
+            });
         }
         room.broadcast();
         Ok(())
@@ -840,6 +940,70 @@ mod tests {
         )
     }
 
+    /// User 3 may not see `youtube:hiddenvideo`; other keys are titled after their key.
+    fn with_songs() -> KaraokeService {
+        service().with_songs(Arc::new(|actor: Actor, key: String| {
+            Box::pin(async move {
+                if actor.user_id == UserId(3) && key == "youtube:hiddenvideo" {
+                    Err(Error::NotFound)
+                } else {
+                    Ok(format!("Video {key}"))
+                }
+            })
+        }))
+    }
+
+    #[tokio::test]
+    async fn a_room_can_sing_along_with_a_video() {
+        let karaoke = with_songs();
+        let key = "youtube:Sj_9CiNkkn4".to_owned();
+        let host =
+            karaoke.create_for(&actor(1), "TV", ItemId(7), Some(key.clone()), 0).await.unwrap();
+        assert_eq!(host.room.title, "Video youtube:Sj_9CiNkkn4");
+        assert_eq!(host.room.clock.item_id, ItemId(0), "a video is not a library track");
+        assert_eq!(host.room.clock.song_key.as_deref(), Some(key.as_str()));
+        let code = host.room.code.clone();
+        let phone = karaoke.join(&actor(2), "Ann", &code).await.unwrap();
+        assert_eq!(phone.room.clock.song_key.as_deref(), Some(key.as_str()));
+
+        // The host moves on to another video: a new title, scores back to 0.
+        let mut phone_socket = karaoke.connect(&who(2), &code, &phone.member_id).unwrap();
+        karaoke
+            .handle(&who(2), &code, &phone.member_id, KaraokeClientMessage::Score { score: 500 })
+            .await
+            .unwrap();
+        drain(&mut phone_socket);
+        karaoke
+            .handle(
+                &who(1),
+                &code,
+                &host.member_id,
+                KaraokeClientMessage::Clock {
+                    item_id: ItemId(0),
+                    song_key: Some("youtube:FTQbiNvZqaY".into()),
+                    position_ms: 0,
+                    playing: true,
+                },
+            )
+            .await
+            .unwrap();
+        let room = karaoke.get(&actor(2), &code).await.unwrap();
+        assert_eq!(room.title, "Video youtube:FTQbiNvZqaY");
+        assert!(room.members.iter().all(|m| m.score == 0));
+
+        // Someone who may not see the video gets "not found", as for a library track.
+        let hidden = karaoke
+            .create_for(&actor(1), "TV", ItemId(0), Some("youtube:hiddenvideo".into()), 0)
+            .await
+            .unwrap();
+        assert!(matches!(
+            karaoke.join(&actor(3), "Bo", &hidden.room.code).await,
+            Err(Error::NotFound)
+        ));
+        // Without a song check (the default), videos are refused.
+        assert!(service().create_for(&actor(1), "TV", ItemId(0), Some(key), 0).await.is_err());
+    }
+
     fn drain(connection: &mut KaraokeConnection) -> Vec<KaraokeServerMessage> {
         let mut out = Vec::new();
         while let Ok(m) = connection.messages.try_recv() {
@@ -867,6 +1031,7 @@ mod tests {
                 &host.member_id,
                 KaraokeClientMessage::Clock {
                     item_id: ItemId(5),
+                    song_key: None,
                     position_ms: 12_000,
                     playing: true,
                 },
@@ -884,7 +1049,12 @@ mod tests {
                 &who(2),
                 &code,
                 &phone.member_id,
-                KaraokeClientMessage::Clock { item_id: ItemId(5), position_ms: 0, playing: false },
+                KaraokeClientMessage::Clock {
+                    item_id: ItemId(5),
+                    song_key: None,
+                    position_ms: 0,
+                    playing: false,
+                },
             )
             .await;
         assert!(matches!(refused, Err(Error::Forbidden)));
@@ -915,7 +1085,12 @@ mod tests {
                 &who(1),
                 &code,
                 &host.member_id,
-                KaraokeClientMessage::Clock { item_id: ItemId(6), position_ms: 0, playing: true },
+                KaraokeClientMessage::Clock {
+                    item_id: ItemId(6),
+                    song_key: None,
+                    position_ms: 0,
+                    playing: true,
+                },
             )
             .await
             .unwrap();
@@ -1090,7 +1265,7 @@ mod tests {
         let dee = karaoke.join_guest(&code.to_lowercase(), "Dee").unwrap();
         assert!(dee.room.members.iter().any(|m| m.guest && m.name == "Dee"));
         assert_eq!(karaoke.guest(&dee.token).unwrap(), (code.clone(), dee.member_id.clone()));
-        let (reader, item) = karaoke.guest_song(&dee.token).unwrap();
+        let (reader, item, _) = karaoke.guest_song(&dee.token).unwrap();
         assert_eq!((reader.user_id, item), (UserId(1), ItemId(5)));
         assert!(matches!(karaoke.guest("not-a-token"), Err(Error::Unauthorized)));
 

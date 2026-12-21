@@ -2447,6 +2447,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/usdb/{id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The YouTube videos a USDB song's page links to, in page order (admin only; a page is read
+         *     once a month at most). Most songs embed the video their file was made for.
+         */
+        get: operations["get_usdb_song_videos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries": {
         parameters: {
             query?: never;
@@ -3823,6 +3843,45 @@ export interface paths {
          *     is the file itself (UTF-8 or Windows-1252, at most 512 KiB).
          */
         post: operations["upload_online_song_karaoke_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The song's saved karaoke high scores from rooms, best first. */
+        get: operations["get_online_song_high_scores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/usdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * USDB songs that may be the video's karaoke file (admin only; needs the server's USDB
+         *     account): a search by the song's artist and title, with the videos each song's page links
+         *     to. Those that link to this very video come first (`sameVideo`), so their timing fits it.
+         */
+        get: operations["find_online_song_usdb_files"];
+        put?: never;
+        /** Fetches a USDB song's karaoke file and keeps it as the video's (admin only). */
+        post: operations["use_online_song_usdb_file"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7205,10 +7264,15 @@ export interface components {
             ttlHours?: number;
         };
         CreateKaraokeRoomRequest: {
-            /** @description The song playing on the host. */
-            itemId: components["schemas"]["ItemId"];
+            /** @description The song playing on the host (0 with `songKey`). */
+            itemId?: components["schemas"]["ItemId"];
             /** Format: int64 */
             positionMs?: number;
+            /**
+             * @description A video from a site the host plays instead, e.g. `youtube:dQw4w9WgXcQ` (as a playback
+             *     answer's `song.key` names it).
+             */
+            songKey?: string | null;
         };
         CreateLibraryRequest: {
             kind: components["schemas"]["LibraryKind"];
@@ -8197,6 +8261,7 @@ export interface components {
             playing: boolean;
             /** Format: int64 */
             positionMs: number;
+            songKey?: string | null;
             /** @enum {string} */
             type: "clock";
         } | {
@@ -8238,10 +8303,13 @@ export interface components {
              * @description Server time (ms since 1970) when `position_ms` was true.
              */
             atMs: number;
+            /** @description The library track; 0 when the song is a video from a site (`songKey`). */
             itemId: components["schemas"]["ItemId"];
             playing: boolean;
             /** Format: int64 */
             positionMs: number;
+            /** @description A song played from a site, e.g. `youtube:dQw4w9WgXcQ` (karaoke K7). */
+            songKey?: string | null;
         };
         /**
          * @description A guest's place in a room. The token goes in the `X-Mbl-Karaoke-Guest` header (or as
@@ -8342,6 +8410,7 @@ export interface components {
             newRecord: boolean;
             /** @description Highest score first; only members who scored. */
             ranking: components["schemas"]["KaraokeRanked"][];
+            songKey?: string | null;
             title: string;
         };
         KaraokeRoom: {
@@ -11784,6 +11853,14 @@ export interface components {
             /** Format: int64 */
             views: number;
             year?: string;
+        };
+        /** @description A USDB song that may be a video's karaoke file (karaoke K7 Y4). */
+        UsdbVideoMatch: {
+            /** @description The page links to the video being played, so the file is timed to it. */
+            sameVideo: boolean;
+            song: components["schemas"]["UsdbSong"];
+            /** @description YouTube video ids the song's page links to (most embed the video the file was made for). */
+            videos: string[];
         };
         UseUsdbSong: {
             /** @description Write over a karaoke file that is already next to the track. */
@@ -17699,6 +17776,52 @@ export interface operations {
             };
         };
     };
+    get_usdb_song_videos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description USDB's song id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_libraries: {
         parameters: {
             query?: never;
@@ -21308,6 +21431,145 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song_high_scores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeHighScore"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    find_online_song_usdb_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbVideoMatch"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    use_online_song_usdb_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UseUsdbSong"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbSaved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

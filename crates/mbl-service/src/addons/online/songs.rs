@@ -53,14 +53,28 @@ pub fn song_key_for(url: &str) -> Option<String> {
 }
 
 /// The video id in a song key; `None` when the key is not one MBL makes.
-fn video_id(key: &str) -> Option<&str> {
+pub fn video_id(key: &str) -> Option<&str> {
     key.strip_prefix("youtube:").filter(|id| valid_video_id(id))
 }
 
 /// Additions to a music video's title that are not part of the song's name.
 const NOISE: &[&str] = &[
-    "official", "video", "audio", "lyric", "lyrics", "visualizer", "visualiser", "remaster",
-    "remastered", "hd", "hq", "4k", "mv", "m/v", "live", "music",
+    "official",
+    "video",
+    "audio",
+    "lyric",
+    "lyrics",
+    "visualizer",
+    "visualiser",
+    "remaster",
+    "remastered",
+    "hd",
+    "hq",
+    "4k",
+    "mv",
+    "m/v",
+    "live",
+    "music",
 ];
 
 /// Drops a bracketed addition such as "(Official Music Video)" or "[HD]", and a trailing
@@ -112,11 +126,14 @@ fn short(text: &str) -> Option<String> {
 
 /// The song in a page: what the site said about the music first, else the video title split
 /// at its dash. `None` when the page is not a video or has no usable title.
-pub fn song_for(page: &str, music: Option<&OnlineMusic>, title: Option<&str>) -> Option<OnlineSong> {
+pub fn song_for(
+    page: &str,
+    music: Option<&OnlineMusic>,
+    title: Option<&str>,
+) -> Option<OnlineSong> {
     let key = song_key_for(page)?;
     let music = music.cloned().unwrap_or_default();
-    let (title_artist, title_song) =
-        title.map(split_music_title).unwrap_or((None, String::new()));
+    let (title_artist, title_song) = title.map(split_music_title).unwrap_or((None, String::new()));
     let track = music.track.as_deref().and_then(short).or_else(|| short(&title_song))?;
     let artist = music
         .artist
@@ -239,16 +256,36 @@ impl OnlineService {
                 "The karaoke file is too large (512 KiB at most)".into(),
             ));
         }
-        let target = self.karaoke_path(&song.key).await?;
+        self.save_song_karaoke(&song.key, &crate::ultrastar::decode(bytes), replace).await
+    }
+
+    /// Saves a karaoke file from USDB for the song (admins; the text from
+    /// `UsdbService::song_text`). USDB's own faults are reported as USDB's.
+    pub async fn use_usdb_text(
+        &self,
+        actor: &Actor,
+        key: &str,
+        text: &str,
+        replace: bool,
+    ) -> Result<UsdbSaved> {
+        actor.require_admin()?;
+        let song = self.song(actor, key).await?;
+        self.save_song_karaoke(&song.key, text, replace).await.map_err(|e| match e {
+            Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
+            other => other,
+        })
+    }
+
+    async fn save_song_karaoke(&self, key: &str, text: &str, replace: bool) -> Result<UsdbSaved> {
+        let target = self.karaoke_path(key).await?;
         if !replace && tokio::fs::try_exists(&target).await.unwrap_or(false) {
             return Err(Error::Conflict("This video already has a karaoke file".into()));
         }
         let folder = target.parent().unwrap_or(Path::new("."));
         tokio::fs::create_dir_all(folder).await.map_err(Error::internal)?;
         let audio = target.file_stem().and_then(|s| s.to_str()).unwrap_or("video").to_owned();
-        let saved = crate::usdb::save_named(&crate::ultrastar::decode(bytes), &audio, &target)
-            .await?;
-        tracing::info!(target: "mbl::usdb", song = %song.key, notes = saved.notes, "karaoke file saved for an online song");
+        let saved = crate::usdb::save_named(text, &audio, &target).await?;
+        tracing::info!(target: "mbl::usdb", song = %key, notes = saved.notes, "karaoke file saved for an online song");
         Ok(saved)
     }
 
@@ -292,7 +329,10 @@ mod song_tests {
         assert_eq!(youtube_video_id("https://www.youtube.com/channel/Sj_9CiNkkn4"), None);
         assert_eq!(youtube_video_id("https://vimeo.com/watch?v=Sj_9CiNkkn4"), None);
         assert_eq!(youtube_video_id("https://youtube.com.evil.example/watch?v=Sj_9CiNkkn4"), None);
-        assert_eq!(song_key_for("https://youtu.be/Sj_9CiNkkn4").as_deref(), Some("youtube:Sj_9CiNkkn4"));
+        assert_eq!(
+            song_key_for("https://youtu.be/Sj_9CiNkkn4").as_deref(),
+            Some("youtube:Sj_9CiNkkn4")
+        );
         assert_eq!(video_id("youtube:Sj_9CiNkkn4"), Some("Sj_9CiNkkn4"));
         assert_eq!(video_id("youtube:../../etc"), None);
         assert_eq!(video_id("vimeo:Sj_9CiNkkn4"), None);
@@ -301,10 +341,22 @@ mod song_tests {
     #[test]
     fn music_video_titles_split_into_artist_and_song() {
         let split = |t: &str| split_music_title(t);
-        assert_eq!(split("ABBA - Waterloo (Official Music Video)"), (Some("ABBA".into()), "Waterloo".into()));
-        assert_eq!(split("Queen – Bohemian Rhapsody [Official Video Remastered]"), (Some("Queen".into()), "Bohemian Rhapsody".into()));
-        assert_eq!(split("Daft Punk - Get Lucky (feat. Pharrell) | Official"), (Some("Daft Punk".into()), "Get Lucky (feat. Pharrell)".into()));
-        assert_eq!(split("Adele - Hello (Live at the BBC)"), (Some("Adele".into()), "Hello".into()));
+        assert_eq!(
+            split("ABBA - Waterloo (Official Music Video)"),
+            (Some("ABBA".into()), "Waterloo".into())
+        );
+        assert_eq!(
+            split("Queen – Bohemian Rhapsody [Official Video Remastered]"),
+            (Some("Queen".into()), "Bohemian Rhapsody".into())
+        );
+        assert_eq!(
+            split("Daft Punk - Get Lucky (feat. Pharrell) | Official"),
+            (Some("Daft Punk".into()), "Get Lucky (feat. Pharrell)".into())
+        );
+        assert_eq!(
+            split("Adele - Hello (Live at the BBC)"),
+            (Some("Adele".into()), "Hello".into())
+        );
         assert_eq!(split("Song Without Artist (Lyrics)"), (None, "Song Without Artist".into()));
         assert_eq!(split("Toto - Africa - Official Video"), (Some("Toto".into()), "Africa".into()));
     }
@@ -324,7 +376,10 @@ mod song_tests {
         assert_eq!(song.duration_ms, Some(166_500));
 
         let from_title = song_for(page, None, Some("ABBA - Waterloo (Official Video)")).unwrap();
-        assert_eq!((from_title.artist.as_deref(), from_title.title.as_str()), (Some("ABBA"), "Waterloo"));
+        assert_eq!(
+            (from_title.artist.as_deref(), from_title.title.as_str()),
+            (Some("ABBA"), "Waterloo")
+        );
         assert!(song_for("https://example.com/video", None, Some("A - B")).is_none());
         assert!(song_for(page, None, None).is_none());
     }

@@ -18,7 +18,12 @@ export function karaokeFileProblem(file: { name: string; size: number }): string
  * A track page's "Upload karaoke file" (admins): an UltraStar `.txt` from this computer is saved
  * next to the track's audio and pointed at it, like a file from USDB.
  */
-export default function KaraokeFileUpload(props: { itemId: number; onSaved?: () => void }) {
+export default function KaraokeFileUpload(props: {
+  itemId: number;
+  /** A video from a site instead (`youtube:<id>`): the file is kept in MBL's data folder. */
+  songKey?: string;
+  onSaved?: () => void;
+}) {
   let input: HTMLInputElement | undefined;
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -30,13 +35,21 @@ export default function KaraokeFileUpload(props: { itemId: number; onSaved?: () 
     setBusy(true);
     setError("");
     setNotice("");
-    const result = await client.POST("/api/v1/items/{id}/karaoke/file", {
-      params: { path: { id: props.itemId }, query: { replace } },
-      // The bytes as they are: the server reads UTF-8 or Windows-1252.
+    // The bytes as they are: the server reads UTF-8 or Windows-1252.
+    const raw = {
       body: file as unknown as string,
       bodySerializer: (body: unknown) => body as BodyInit,
       headers: { "Content-Type": "text/plain" },
-    });
+    };
+    const result = props.songKey
+      ? await client.POST("/api/v1/online/songs/{key}/karaoke/file", {
+          params: { path: { key: props.songKey }, query: { replace } },
+          ...raw,
+        })
+      : await client.POST("/api/v1/items/{id}/karaoke/file", {
+          params: { path: { id: props.itemId }, query: { replace } },
+          ...raw,
+        });
     setBusy(false);
     if (result.response.status === 409 && !replace) {
       setWaiting(file);
@@ -47,7 +60,11 @@ export default function KaraokeFileUpload(props: { itemId: number; onSaved?: () 
       setError(apiErrorMessage(result.error, "Could not save the karaoke file."));
       return;
     }
-    setNotice(`Saved ${result.data.file} next to the track (${result.data.notes} notes).`);
+    setNotice(
+      props.songKey
+        ? `Saved the karaoke file for this video (${result.data.notes} notes).`
+        : `Saved ${result.data.file} next to the track (${result.data.notes} notes).`,
+    );
     props.onSaved?.();
   };
 
@@ -88,7 +105,11 @@ export default function KaraokeFileUpload(props: { itemId: number; onSaved?: () 
       <Show when={waiting()}>
         {(file) => (
           <span role="alert" style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
-            <small>A karaoke file is already next to this track.</small>
+            <small>
+              {props.songKey
+                ? "This video already has a karaoke file."
+                : "A karaoke file is already next to this track."}
+            </small>
             <Button size="sm" disabled={busy()} onClick={() => void send(file(), true)}>
               Replace it
             </Button>

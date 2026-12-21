@@ -149,7 +149,7 @@ file; the audio must already be in the library.
 ### K7 — Karaoke on YouTube videos (proposal, the user 2026-12-20)
 
 The user: "kan vi även köra karaoke på youtube videor? … knyta hela den logiken vi har nu
-till videor på youtube". **Y1 and Y2 built 2026-12-21** (branch `feat/karaoke-youtube`).
+till videor på youtube". **Y1–Y4 built 2026-12-21** (branch `feat/karaoke-youtube`); Y5 remains.
 
 **Why it is mostly reuse.** YouTube already plays through MBL: the yt-dlp extractor plugin
 finds the stream and the server relays it on the same origin
@@ -184,7 +184,7 @@ notes; they do not care whether the sound is a library file or a stream.
 
 About a week and a half for the web; Y1–Y2 are enough for a first version to sing along with.
 
-**Built (Y1–Y2)**
+**Built (Y1–Y4)**
 
 - Y1: playing a YouTube address (WebTV search, a pasted link or "By series") saves it in
   `online_songs` under `youtube:<id>`, artist and title from the plugin's `music` (yt-dlp's
@@ -198,7 +198,19 @@ About a week and a half for the web; Y1–Y2 are enough for a first version to s
 - Y2: the WebTV player offers **Lyrics: Off / Under the video / Karaoke** when the song has
   lyrics; karaoke lies over the video above its controls, with pitch bars and singing when
   the song has an UltraStar file. **Full screen** takes the video and the lyrics together.
-  Admins get **Timing** as in the music player.
+  Admins get **Timing** as in the music player, **Upload karaoke file** and **Karaoke file
+  from USDB** for the video.
+- Y3: rooms carry `songKey` next to `itemId` (0 for a video); the service checks a video
+  with a `SongCheck` (the song must have been played, WebTV rules) as it checks a track with
+  `TitleCheck`. Guests read the video's lyrics, notes and details through the guest routes
+  (no cover). Scores go to `online_karaoke_scores`, `GET …/songs/{key}/karaoke/scores`.
+  **Open karaoke room** in the WebTV player; the join page follows a video like a track.
+- Y4: `GET /api/v1/karaoke/usdb/{id}/videos` reads a USDB song page's YouTube links
+  (embeds, `watch?v=`, `youtu.be/`) and keeps them a month (`usdb_song_videos`).
+  `GET /api/v1/online/songs/{key}/karaoke/usdb` searches by the song's artist and title,
+  reads the pages of the five most viewed results and puts those linking to the video first
+  (`sameVideo`); `POST` saves the chosen file for the video. On a track page **Find its
+  video** links each result's videos to WebTV (`/webtv?play=<address>&title=<name>`).
 
 **Risks**
 

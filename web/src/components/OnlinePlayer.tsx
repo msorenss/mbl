@@ -9,8 +9,11 @@ import { castManager } from "../utils/cast";
 import { canCast } from "../utils/hostApp";
 import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
 import { canVisualize } from "../utils/visualizer";
+import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
+import KaraokeHost from "./player/KaraokeHost";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
+import UsdbKaraoke from "./UsdbKaraoke";
 import { Row } from "./ui";
 import { Button } from "./ui/Button";
 
@@ -59,6 +62,8 @@ export function OnlinePlayer(props: {
     setLyricsMode(mode);
   };
   const karaoke = () => song() !== null && hasLyrics() && lyricsMode() === "karaoke";
+  // A karaoke room for the video: phones join with its code and sing along (K7 Y3).
+  const [hostingRoom, setHostingRoom] = createSignal(false);
   const [timeMs, setTimeMs] = createSignal(0);
   let frame = 0;
   const followTime = () => {
@@ -519,6 +524,15 @@ export function OnlinePlayer(props: {
             </select>
           </label>
         </Show>
+        <Show when={song() && hasLyrics()}>
+          <Button
+            type="button"
+            variant={hostingRoom() ? "primary" : "secondary"}
+            onClick={() => setHostingRoom(!hostingRoom())}
+          >
+            {hostingRoom() ? "Close karaoke room" : "Open karaoke room"}
+          </Button>
+        </Show>
         <Button type="button" variant="secondary" onClick={toggleFullscreen}>
           {fullscreen() ? "Exit full screen" : "Full screen"}
         </Button>
@@ -527,6 +541,44 @@ export function OnlinePlayer(props: {
           {t("close")}
         </Button>
       </div>
+      <Show when={isAdmin() && song()}>
+        {(current) => (
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              "align-items": "flex-start",
+              "flex-wrap": "wrap",
+              "margin-top": "8px",
+            }}
+          >
+            <UsdbKaraoke
+              itemId={0}
+              songKey={current().key}
+              artist={current().artist ?? undefined}
+              title={current().title}
+              onSaved={() => setLyricsRevision((n) => n + 1)}
+            />
+            <KaraokeFileUpload
+              itemId={0}
+              songKey={current().key}
+              onSaved={() => setLyricsRevision((n) => n + 1)}
+            />
+          </div>
+        )}
+      </Show>
+      <Show when={hostingRoom() && song()}>
+        {(current) => (
+          <KaraokeHost
+            itemId={0}
+            songKey={current().key}
+            clock={() => media.currentTime * 1000}
+            playing={playing()}
+            media={() => media}
+            onClose={() => setHostingRoom(false)}
+          />
+        )}
+      </Show>
       <Show when={lyricsOffsetError()}>
         <p role="alert">{lyricsOffsetError()}</p>
       </Show>

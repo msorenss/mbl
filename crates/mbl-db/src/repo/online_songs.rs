@@ -34,13 +34,12 @@ type SongRow = (String, String, Option<String>, Option<String>, Option<i64>);
 
 /// The song saved under `key`, if someone has played it.
 pub async fn song(db: &Db, key: &str) -> Result<Option<OnlineSong>> {
-    let row: Option<SongRow> =
-        sqlx::query_as(
-            "SELECT key, title, artist, album, duration_ms FROM online_songs WHERE key = ?",
-        )
-        .bind(key)
-        .fetch_optional(&db.read)
-        .await?;
+    let row: Option<SongRow> = sqlx::query_as(
+        "SELECT key, title, artist, album, duration_ms FROM online_songs WHERE key = ?",
+    )
+    .bind(key)
+    .fetch_optional(&db.read)
+    .await?;
     Ok(row.map(|(key, title, artist, album, duration_ms)| OnlineSong {
         key,
         title,

@@ -108,6 +108,22 @@ pub struct UsdbSaved {
     pub voices: usize,
 }
 
+/// A USDB song that may be a video's karaoke file (karaoke K7 Y4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsdbVideoMatch {
+    pub song: UsdbSong,
+    /// YouTube video ids the song's page links to (most embed the video the file was made for).
+    pub videos: Vec<String>,
+    /// The page links to the video being played, so the file is timed to it.
+    pub same_video: bool,
+}
+
+/// How many search results get their page read when looking for a video's file.
+const VIDEO_CANDIDATES: usize = 5;
+/// A song page's videos are read again after this long.
+const VIDEOS_FRESH_MS: i64 = 30 * 24 * 3600 * 1000;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Account {
     base: String,
@@ -234,6 +250,63 @@ impl UsdbService {
         })?;
         tracing::info!(target: "mbl::usdb", item = item.0, song = choice.song_id, notes = saved.notes, "karaoke file saved");
         Ok(saved)
+    }
+
+    /// The YouTube videos USDB song `song_id`'s page links to, in page order. A page is read
+    /// once a month at most.
+    pub async fn song_videos(&self, actor: &Actor, song_id: i64) -> Result<Vec<String>> {
+        actor.require_admin()?;
+        if song_id <= 0 {
+            return Err(Error::Validation("Not a USDB song id".into()));
+        }
+        let now = mbl_core::time::now_ms();
+        if let Some((videos, at)) = mbl_db::repo::usdb_videos::get(&self.db, song_id).await?
+            && now - at < VIDEOS_FRESH_MS
+        {
+            return Ok(videos);
+        }
+        let page = self.page(&format!("?link=detail&id={song_id}"), &[]).await?;
+        let videos = youtube_ids(&page);
+        mbl_db::repo::usdb_videos::save(&self.db, song_id, &videos, now).await?;
+        Ok(videos)
+    }
+
+    /// USDB songs that may be the karaoke file of YouTube video `video_id` (by `artist` and
+    /// `title`): the search's most viewed results with the videos their pages link to, those
+    /// that link to this very video first.
+    pub async fn find_for_video(
+        &self,
+        actor: &Actor,
+        artist: &str,
+        title: &str,
+        video_id: &str,
+    ) -> Result<Vec<UsdbVideoMatch>> {
+        let mut songs = self.search(actor, artist, title).await?;
+        songs.sort_by_key(|s| std::cmp::Reverse(s.views));
+        let mut found = Vec::new();
+        for song in songs.into_iter().take(VIDEO_CANDIDATES) {
+            let videos = self.song_videos(actor, song.id).await.unwrap_or_default();
+            let same_video = videos.iter().any(|v| v == video_id);
+            found.push(UsdbVideoMatch { song, videos, same_video });
+        }
+        // Stable: within each group the most viewed stays first.
+        found.sort_by_key(|m| !m.same_video);
+        Ok(found)
+    }
+
+    /// The text of USDB song `song_id`'s karaoke file, as USDB keeps it.
+    pub async fn song_text(&self, actor: &Actor, song_id: i64) -> Result<String> {
+        actor.require_admin()?;
+        if song_id <= 0 {
+            return Err(Error::Validation("Not a USDB song id".into()));
+        }
+        let page = self.page(&format!("?link=gettxt&id={song_id}"), &[("wd", "1")]).await?;
+        let raw =
+            textarea(&page).ok_or_else(|| Error::External("USDB sent no karaoke file".into()))?;
+        if raw.len() > MAX_TXT_BYTES {
+            return Err(Error::External("The karaoke file is too large".into()));
+        }
+        Ok(raw)
     }
 
     /// Writes an UltraStar file someone uploaded beside the track's audio as `<stem>.txt`
@@ -532,6 +605,43 @@ fn strip_tags(html: &str) -> String {
     out
 }
 
+/// YouTube video ids a page links to or embeds, in page order, each once.
+pub(crate) fn youtube_ids(page: &str) -> Vec<String> {
+    const MARKERS: [&str; 6] = [
+        "youtube.com/embed/",
+        "youtube-nocookie.com/embed/",
+        "youtube.com/watch?v=",
+        "youtube.com/watch?amp;v=",
+        "youtube.com/v/",
+        "youtu.be/",
+    ];
+    let id_char = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+    let mut found: Vec<(usize, String)> = Vec::new();
+    for marker in MARKERS {
+        let mut from = 0;
+        while let Some(at) = page[from..].find(marker) {
+            let start = from + at + marker.len();
+            from = start;
+            let bytes = page.as_bytes();
+            let end = start + 11;
+            if end <= bytes.len()
+                && bytes[start..end].iter().all(|b| id_char(*b))
+                && bytes.get(end).is_none_or(|b| !id_char(*b))
+            {
+                found.push((start, page[start..end].to_owned()));
+            }
+        }
+    }
+    found.sort_by_key(|(at, _)| *at);
+    let mut ids: Vec<String> = Vec::new();
+    for (_, id) in found {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
 /// The first `<textarea>`'s text (the file on USDB's text page).
 fn textarea(page: &str) -> Option<String> {
     let at = page.find("<textarea")?;
@@ -719,6 +829,17 @@ data-songid="123" data-lastchange="1700000000" onclick="x">
         assert_eq!(songs[0].language, "English");
         assert_eq!(songs[0].views, 1234);
         assert_eq!((songs[1].id, songs[1].golden, songs[1].views), (8, false, 5));
+    }
+
+    #[test]
+    fn finds_the_youtube_videos_a_song_page_links_to() {
+        let page = r#"<td><iframe src="https://www.youtube.com/embed/Sj_9CiNkkn4?rel=0"></iframe>
+            <a href="https://youtu.be/--8mvZzZIcU">fast</a> and again
+            <a href="http://www.youtube.com/watch?v=Sj_9CiNkkn4&amp;t=3">it</a>,
+            <a href="https://www.youtube.com/watch?v=tooshort">no</a>
+            <a href="https://youtu.be/ABCDEFGHIJKLM">too long</a>"#;
+        assert_eq!(youtube_ids(page), vec!["Sj_9CiNkkn4".to_owned(), "--8mvZzZIcU".to_owned()]);
+        assert!(youtube_ids("<p>no video</p>").is_empty());
     }
 
     #[test]
