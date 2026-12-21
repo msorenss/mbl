@@ -5,6 +5,8 @@ import { GUEST_HEADER } from "./karaokeRoom";
 /** What a following device shows above the lyrics. */
 export type FollowInfo = {
   itemId: number;
+  /** A video from a site the room is on (`youtube:<id>`), instead of a library track. */
+  songKey?: string;
   title: string;
   artist?: string;
   album?: string;
@@ -20,6 +22,7 @@ export type FollowInfo = {
 export async function loadFollowInfo(
   itemId: number,
   guestToken?: string,
+  songKey?: string,
 ): Promise<FollowInfo | null> {
   if (guestToken) {
     const headers = { [GUEST_HEADER]: guestToken };
@@ -34,11 +37,27 @@ export async function loadFollowInfo(
     }
     return {
       itemId,
+      songKey,
       title: res.data.title,
       artist: res.data.artist ?? undefined,
       album: res.data.album ?? undefined,
       durationMs: res.data.durationMs ?? undefined,
       cover,
+    };
+  }
+  if (songKey) {
+    // A video has no cover in the library; the page shows its title alone.
+    const song = await client.GET("/api/v1/online/songs/{key}", {
+      params: { path: { key: songKey } },
+    });
+    if (!song.data) return null;
+    return {
+      itemId,
+      songKey,
+      title: song.data.title,
+      artist: song.data.artist ?? undefined,
+      album: song.data.album ?? undefined,
+      durationMs: song.data.durationMs ?? undefined,
     };
   }
   const res = await client.GET("/api/v1/items/{id}", { params: { path: { id: itemId } } });

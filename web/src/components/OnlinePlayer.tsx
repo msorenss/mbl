@@ -1,18 +1,29 @@
 import type Hls from "hls.js";
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import client, { getStoredToken } from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
+import { useOptionalAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
+import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
+import { setBackingTrack } from "../utils/backingTrack";
 import { castManager } from "../utils/cast";
 import { canCast } from "../utils/hostApp";
+import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
 import { canVisualize } from "../utils/visualizer";
+import KaraokeFileUpload from "./KaraokeFileUpload";
+import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
+import KaraokeHost from "./player/KaraokeHost";
+import { stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
+import UsdbKaraoke from "./UsdbKaraoke";
 import { Row } from "./ui";
 import { Button } from "./ui/Button";
 
 type Source = components["schemas"]["OnlineSource"];
 type Session = components["schemas"]["OnlinePlayback"];
+type Song = components["schemas"]["OnlineSong"];
+type VideoStems = components["schemas"]["VideoStemsSetting"];
 
 /** "sv" → "Swedish" in the viewer's language (the code itself when unknown). */
 function languageName(code: string): string {
@@ -46,6 +57,114 @@ export function OnlinePlayer(props: {
   const visual = useVideoVisualizer(() => media, ownStream);
   let session: Session | undefined;
   const [subtitles, setSubtitles] = createSignal<NonNullable<Session["subtitles"]>>([]);
+  // A music video MBL knows as a song (karaoke K7): its lyrics follow the video.
+  const [song, setSong] = createSignal<Song | null>(null);
+  const [hasLyrics, setHasLyrics] = createSignal(false);
+  const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(lyricsViewMode());
+  const chooseLyricsMode = (mode: LyricsViewMode) => {
+    setLyricsViewMode(mode);
+    setLyricsMode(mode);
+  };
+  const karaoke = () => song() !== null && hasLyrics() && lyricsMode() === "karaoke";
+  // A karaoke room for the video: phones join with its code and sing along (K7 Y3).
+  const [hostingRoom, setHostingRoom] = createSignal(false);
+  const [timeMs, setTimeMs] = createSignal(0);
+  let frame = 0;
+  const followTime = () => {
+    cancelAnimationFrame(frame);
+    const tick = () => {
+      setTimeMs(media.currentTime * 1000);
+      if (!media.paused) frame = requestAnimationFrame(tick);
+    };
+    tick();
+  };
+  const auth = useOptionalAuth();
+  const isAdmin = () => auth?.user()?.isAdmin ?? false;
+  const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  const [lyricsRevision, setLyricsRevision] = createSignal(0);
+  const [lyricsOffsetError, setLyricsOffsetError] = createSignal("");
+  const changeLyricsOffset = async (offsetMs: number) => {
+    const key = song()?.key;
+    if (!key) return;
+    setLyricsOffsetError("");
+    const result = await client.PUT("/api/v1/online/songs/{key}/lyrics/offset", {
+      params: { path: { key } },
+      body: { offsetMs },
+    });
+    if (!result.data) {
+      setLyricsOffsetError(apiErrorMessage(result.error, "Could not move the lyrics."));
+      return;
+    }
+    setLyricsOffset(result.data.offsetMs);
+    setLyricsRevision((n) => n + 1);
+  };
+  // The video's voice apart from its backing (karaoke K7 Y5): notes to sing for points, and
+  // "Vocals: Backing track", which plays the backing in place of the video's sound.
+  const stems = useStems(() => song()?.key ?? null);
+  const [backing, setBacking] = createSignal(false);
+  const [stemsError, setStemsError] = createSignal("");
+  const [videoStems, setVideoStems] = createSignal<VideoStems | null>(null);
+  const applyBacking = () => {
+    if (!media || isCasting()) return;
+    const key = song()?.key;
+    if (!backing() || !stems.ready() || !key || !ownStream()) {
+      const graph = existingAudioGraph(media);
+      if (graph) setBackingTrack(graph, media, null);
+      return;
+    }
+    const graph = audioGraph(media);
+    if (!graph) return;
+    wakeAudioGraph(graph);
+    setBackingTrack(
+      graph,
+      media,
+      `/api/v1/online/songs/${encodeURIComponent(key)}/karaoke/backing`,
+    );
+  };
+  createEffect(on([backing, stems.ready, ownStream], applyBacking, { defer: true }));
+  // Notes from the voice count once ready: the karaoke view loads them again.
+  createEffect(
+    on(
+      stems.ready,
+      (ready) => {
+        if (ready) setLyricsRevision((n) => n + 1);
+      },
+      { defer: true },
+    ),
+  );
+  const separate = async () => {
+    setStemsError("");
+    setStemsError(await stems.separate());
+  };
+  const turnOnVideoStems = async () => {
+    setStemsError("");
+    const result = await client.PUT("/api/v1/karaoke/video-stems", {
+      body: { enabled: true },
+    });
+    if (!result.data) {
+      setStemsError(apiErrorMessage(result.error, "Could not turn it on."));
+      return;
+    }
+    setVideoStems(result.data);
+    await separate();
+  };
+  createEffect(
+    on(isAdmin, (admin) => {
+      if (!admin) return;
+      void client.GET("/api/v1/karaoke/video-stems").then((r) => setVideoStems(r.data ?? null));
+    }),
+  );
+  // Full screen on the video and the karaoke view together (the video's own full screen
+  // would leave the lyrics behind).
+  let stage!: HTMLDivElement;
+  const [fullscreen, setFullscreen] = createSignal(false);
+  const onFullscreen = () => setFullscreen(document.fullscreenElement === stage);
+  document.addEventListener("fullscreenchange", onFullscreen);
+  onCleanup(() => document.removeEventListener("fullscreenchange", onFullscreen));
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void stage.requestFullscreen?.();
+  };
   let hls: Hls | undefined;
   let disposed = false;
   let closed = false;
@@ -90,6 +209,7 @@ export function OnlinePlayer(props: {
     clearTimeout(loadDeadline);
     clearInterval(heartbeat);
     clearTimeout(expiry);
+    cancelAnimationFrame(frame);
     hls?.destroy();
     hls = undefined;
     media.pause();
@@ -143,6 +263,7 @@ export function OnlinePlayer(props: {
         session = res.data;
       }
       setSubtitles(session.subtitles ?? []);
+      setSong(session.song ?? null);
       console.info(
         `[OnlinePlayer] Session started: id=${session.id}, HLS=${session.hls}, resumePos=${session.position}s`,
       );
@@ -291,13 +412,26 @@ export function OnlinePlayer(props: {
           </Row>
         </div>
       </Show>
-      <div style={{ position: "relative" }}>
+      <div
+        ref={stage}
+        style={{
+          position: "relative",
+          background: fullscreen() ? "#000" : undefined,
+          display: fullscreen() ? "flex" : undefined,
+          "align-items": "center",
+          "justify-content": "center",
+        }}
+      >
         <video
           ref={media}
           controls
           playsinline
           preload="metadata"
-          style={{ width: "100%", "max-height": "60dvh", background: "#000" }}
+          style={{
+            width: "100%",
+            "max-height": fullscreen() ? "100dvh" : "60dvh",
+            background: "#000",
+          }}
           onLoadedMetadata={() => {
             if (disposed || !session) return;
             if (Number.isFinite(media.duration) && session.position > 0)
@@ -307,12 +441,14 @@ export function OnlinePlayer(props: {
           }}
           onPlaying={() => {
             visual.attach();
+            followTime();
             completed = false;
             hasPlayed = true;
             setPlaying(true);
             progress();
           }}
           onPause={() => {
+            setTimeMs(media.currentTime * 1000);
             setPlaying(false);
             if (!sending) progress();
           }}
@@ -322,6 +458,7 @@ export function OnlinePlayer(props: {
             progress(true);
             props.onEnded?.();
           }}
+          onSeeked={() => setTimeMs(media.currentTime * 1000)}
           onError={() => fail(t("onlinePlayerError"))}
         >
           <track kind="captions" />
@@ -337,7 +474,54 @@ export function OnlinePlayer(props: {
           </For>
         </video>
         <visual.Overlay />
+        <Show when={song()}>
+          {(current) => (
+            <div
+              data-online-karaoke={karaoke() ? "on" : "off"}
+              style={{
+                position: "absolute",
+                inset: "0 0 56px 0",
+                display: karaoke() ? "flex" : "none",
+                "align-items": "flex-end",
+                "justify-content": "center",
+                "pointer-events": "none",
+                background: "linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0) 65%)",
+                color: "#fff",
+              }}
+            >
+              <LyricsPanel
+                itemId={0}
+                songKey={current().key}
+                timeMs={timeMs()}
+                mode={karaoke() ? "karaoke" : "off"}
+                onSeek={(seconds) => {
+                  media.currentTime = seconds;
+                }}
+                onAvailability={setHasLyrics}
+                onOffset={setLyricsOffset}
+                revision={lyricsRevision()}
+                onExitKaraoke={() => chooseLyricsMode("inline")}
+                clock={() => media.currentTime * 1000}
+                playing={playing()}
+              />
+            </div>
+          )}
+        </Show>
       </div>
+      <Show when={song() && hasLyrics() && lyricsMode() === "inline"}>
+        <div style={{ "margin-top": "12px", display: "flex", "justify-content": "center" }}>
+          <LyricsPanel
+            itemId={0}
+            songKey={song()?.key}
+            timeMs={timeMs()}
+            mode="inline"
+            onSeek={(seconds) => {
+              media.currentTime = seconds;
+            }}
+            revision={lyricsRevision()}
+          />
+        </div>
+      </Show>
       <Show
         when={error()}
         fallback={
@@ -367,11 +551,144 @@ export function OnlinePlayer(props: {
                 : "Cast to TV"}
           </Button>
         </Show>
+        <Show when={song() && hasLyrics()}>
+          <label style={{ display: "inline-flex", gap: "6px", "align-items": "center" }}>
+            Lyrics
+            <select
+              aria-label="Lyrics"
+              value={lyricsMode()}
+              onChange={(event) => chooseLyricsMode(event.currentTarget.value as LyricsViewMode)}
+            >
+              <option value="off">Off</option>
+              <option value="inline">Under the video</option>
+              <option value="karaoke">Karaoke</option>
+            </select>
+          </label>
+        </Show>
+        <Show when={song() && hasLyrics() && isAdmin()}>
+          <label style={{ display: "inline-flex", gap: "6px", "align-items": "center" }}>
+            Timing
+            <select
+              aria-label="Lyrics timing"
+              value={lyricsOffset()}
+              onChange={(event) => {
+                const select = event.currentTarget;
+                void changeLyricsOffset(Number(select.value)).finally(() => {
+                  select.value = String(lyricsOffset());
+                });
+              }}
+            >
+              <For each={lyricsOffsetChoices(lyricsOffset())}>
+                {(ms) => <option value={ms}>{lyricsOffsetLabel(ms)}</option>}
+              </For>
+            </select>
+          </label>
+        </Show>
+        <Show when={song() && hasLyrics()}>
+          <Button
+            type="button"
+            variant={hostingRoom() ? "primary" : "secondary"}
+            onClick={() => setHostingRoom(!hostingRoom())}
+          >
+            {hostingRoom() ? "Close karaoke room" : "Open karaoke room"}
+          </Button>
+        </Show>
+        <Show when={song() && stems.ready() && ownStream() && !isCasting()}>
+          <label style={{ display: "inline-flex", gap: "6px", "align-items": "center" }}>
+            Vocals
+            <select
+              aria-label="Vocals"
+              value={backing() ? "backing" : "normal"}
+              onChange={(event) => setBacking(event.currentTarget.value === "backing")}
+            >
+              <option value="normal">Original</option>
+              <option value="backing">Backing track (AI)</option>
+            </select>
+          </label>
+        </Show>
+        <Button type="button" variant="secondary" onClick={toggleFullscreen}>
+          {fullscreen() ? "Exit full screen" : "Full screen"}
+        </Button>
         <visual.Picker id="online-visualizer" />
         <Button type="button" onClick={props.onClose}>
           {t("close")}
         </Button>
       </div>
+      <Show when={isAdmin() && song()}>
+        {(current) => (
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              "align-items": "flex-start",
+              "flex-wrap": "wrap",
+              "margin-top": "8px",
+            }}
+          >
+            <UsdbKaraoke
+              itemId={0}
+              songKey={current().key}
+              artist={current().artist ?? undefined}
+              title={current().title}
+              onSaved={() => setLyricsRevision((n) => n + 1)}
+            />
+            <KaraokeFileUpload
+              itemId={0}
+              songKey={current().key}
+              onSaved={() => setLyricsRevision((n) => n + 1)}
+            />
+            <Show when={videoStems()?.engineInstalled}>
+              <Show
+                when={videoStems()?.enabled}
+                fallback={
+                  <span style={{ display: "inline-grid", gap: "6px", "max-width": "420px" }}>
+                    <Button variant="secondary" onClick={() => void turnOnVideoStems()}>
+                      Turn on and separate the voice
+                    </Button>
+                    <small style={{ color: "var(--text-secondary)" }}>
+                      {
+                        "Voice separation for videos is off. Turning it on lets MBL fetch a video's sound once and keep its backing track and melody on the server."
+                      }
+                    </small>
+                  </span>
+                }
+              >
+                <Show when={stemsLabel(stems.status())}>
+                  {(label) => (
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        stems.status()?.state === "queued" || stems.status()?.state === "running"
+                      }
+                      onClick={() => void separate()}
+                    >
+                      {label()}
+                    </Button>
+                  )}
+                </Show>
+              </Show>
+            </Show>
+          </div>
+        )}
+      </Show>
+      <Show when={stemsError() || (stems.status()?.state === "failed" && stems.status()?.error)}>
+        <p role="alert">{stemsError() || stems.status()?.error}</p>
+      </Show>
+      <Show when={hostingRoom() && song()}>
+        {(current) => (
+          <KaraokeHost
+            itemId={0}
+            songKey={current().key}
+            clock={() => media.currentTime * 1000}
+            playing={playing()}
+            media={() => media}
+            onClose={() => setHostingRoom(false)}
+          />
+        )}
+      </Show>
+      <Show when={lyricsOffsetError()}>
+        <p role="alert">{lyricsOffsetError()}</p>
+      </Show>
     </section>
   );
 }

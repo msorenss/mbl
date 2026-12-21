@@ -6,6 +6,17 @@ import { Leaderboard, SingerQueue } from "../components/player/KaraokeHost";
 import KaraokeWinner from "../components/player/KaraokeWinner";
 import { Button } from "../components/ui";
 import { type FollowInfo, loadFollowInfo } from "../utils/followInfo";
+
+/** The info is about the song the room is on now (a track, or a video by its key). */
+function sameSong(
+  info: FollowInfo | null | undefined,
+  clock: { itemId: number; songKey?: string | null },
+): boolean {
+  return (
+    !!info && info.itemId === clock.itemId && (info.songKey ?? null) === (clock.songKey ?? null)
+  );
+}
+
 import {
   androidAppLink,
   cleanCode,
@@ -202,11 +213,11 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
   // The song's cover, artist and album; read again when the host moves on to another song.
   createEffect(
     on(
-      () => [room()?.clock.itemId, guestToken()] as const,
-      ([itemId, token]) => {
-        if (!itemId) return;
+      () => [room()?.clock.itemId, guestToken(), room()?.clock.songKey ?? undefined] as const,
+      ([itemId, token, songKey]) => {
+        if (!itemId && !songKey) return;
         let current = true;
-        void loadFollowInfo(itemId, token)
+        void loadFollowInfo(itemId ?? 0, token, songKey)
           .then((next) => {
             if (!current) {
               if (next?.cover?.startsWith("blob:")) URL.revokeObjectURL(next.cover);
@@ -319,13 +330,13 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
             <Show when={left()}>{(reason) => <p role="status">{reason()}</p>}</Show>
             <Show when={!left()}>
               <section class="mbl-follow-now" aria-label="Now playing">
-                <Show when={info()?.itemId === r().clock.itemId ? info()?.cover : undefined}>
+                <Show when={sameSong(info(), r().clock) ? info()?.cover : undefined}>
                   {(cover) => <img src={cover()} alt="" width={96} height={96} />}
                 </Show>
                 <div>
                   <Show
                     when={
-                      info()?.itemId === r().clock.itemId
+                      sameSong(info(), r().clock)
                         ? [info()?.artist, info()?.album].filter(Boolean).join(" · ")
                         : ""
                     }
@@ -333,7 +344,7 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
                     {(line) => <small>{line()}</small>}
                   </Show>
                   <Show
-                    when={info()?.itemId === r().clock.itemId ? info()?.durationMs : undefined}
+                    when={sameSong(info(), r().clock) ? info()?.durationMs : undefined}
                     fallback={<small>{clockText(now())}</small>}
                   >
                     {(duration) => (
@@ -384,6 +395,7 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
                   // Following: the lyrics line by line, without the microphone.
                   <LyricsPanel
                     itemId={r().clock.itemId}
+                    songKey={r().clock.songKey ?? undefined}
                     timeMs={now()}
                     mode="inline"
                     clock={() => (link ? roomPositionMs(r().clock, link.clock.serverNow()) : now())}
@@ -394,6 +406,7 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
               >
                 <LyricsPanel
                   itemId={r().clock.itemId}
+                  songKey={r().clock.songKey ?? undefined}
                   timeMs={now()}
                   mode="karaoke"
                   clock={() => (link ? roomPositionMs(r().clock, link.clock.serverNow()) : now())}

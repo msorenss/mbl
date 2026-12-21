@@ -5769,6 +5769,95 @@
         }
       }
     },
+    "/api/v1/karaoke/usdb/{id}/videos": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The YouTube videos a USDB song's page links to, in page order (admin only; a page is read\nonce a month at most). Most songs embed the video their file was made for.",
+        "operationId": "get_usdb_song_videos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "USDB's song id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {},
+          "503": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/video-stems": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Whether admins may separate the voice of videos from sites (karaoke K7 Y5; off by default,\nas it fetches a video's sound once), and whether the engine is installed.",
+        "operationId": "get_video_stems_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoStemsSetting"
+                }
+              }
+            }
+          },
+          "401": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Turn voice separation for videos on or off (admins).",
+        "operationId": "set_video_stems_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoStemsSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoStemsSetting"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "tags": [
@@ -9580,6 +9669,44 @@
         ]
       }
     },
+    "/api/v1/online/searxng/check": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "One test search through SearXNG, for the setup guide (admins).",
+        "operationId": "check_searxng",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckSearxngRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearxngCheck"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/series": {
       "get": {
         "tags": [
@@ -9779,6 +9906,467 @@
           "403": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "A song someone played in WebTV: its title, artist and length (WebTV viewers).",
+        "operationId": "get_online_song",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "`youtube:<video id>`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineSong"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The song's karaoke notes from its UltraStar file (not found without one). `itemId` is 0.",
+        "operationId": "get_online_song_karaoke",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSong"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/backing": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The video's backing track (its sound without the singer, AAC in MP4) with `Range` support.",
+        "operationId": "get_online_song_backing",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AAC audio in MP4"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/file": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Saves an uploaded UltraStar `.txt` for the song in MBL's data folder (admin only). The body\nis the file itself (UTF-8 or Windows-1252, at most 512 KiB).",
+        "operationId": "upload_online_song_karaoke_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "description": "Write over a karaoke file that is already next to the track.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSaved"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "413": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/scores": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The song's saved karaoke high scores from rooms, best first.",
+        "operationId": "get_online_song_high_scores",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeHighScore"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/stems": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Whether the video's voice is separated from its backing, on its way, or can be (Y5).",
+        "operationId": "get_online_song_stems",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemStatus"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Separate the video's voice in the background (admins, when voice separation for videos is\nturned on): the server fetches the video's sound once through the extractor plugin.",
+        "operationId": "separate_online_song",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {},
+          "502": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/usdb": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "USDB songs that may be the video's karaoke file (admin only; needs the server's USDB\naccount): a search by the song's artist and title, with the videos each song's page links\nto. Those that link to this very video come first (`sameVideo`), so their timing fits it.",
+        "operationId": "find_online_song_usdb_files",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsdbVideoMatch"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Fetches a USDB song's karaoke file and keeps it as the video's (admin only).",
+        "operationId": "use_online_song_usdb_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseUsdbSong"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSaved"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/lyrics": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The song's lyrics: the karaoke file's syllables, else online lyrics when they are turned on\n(Karalyr, then LRCLIB), with the song's timing shift applied. `itemId` is 0.",
+        "operationId": "get_online_song_lyrics",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsResponse"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/lyrics/offset": {
+      "put": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs\nfrom the record's (admin only; within ±30 s).",
+        "operationId": "set_online_song_lyrics_offset",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsOffset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsOffset"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
         },
         "security": [
           {
@@ -10709,6 +11297,44 @@
         ]
       }
     },
+    "/api/v1/plugin-host/plugins/external/connect": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Add an external plugin by its service address and token alone: MBL reads the manifest\nfrom the service (`/v1/manifest`) and checks that it takes the token.",
+        "operationId": "connect_external_plugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectExternalPlugin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstalledPlugin"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "502": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/plugin-host/plugins/upload": {
       "post": {
         "tags": [
@@ -10862,6 +11488,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InstallResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/{id}/check": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Check that an external plugin's service answers and takes MBL's token.",
+        "operationId": "check_external_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginCheck"
                 }
               }
             }
@@ -18062,6 +18727,18 @@
           }
         }
       },
+      "CheckSearxngRequest": {
+        "type": "object",
+        "description": "SearXNG to test, or none for the saved address (or the usual local one).",
+        "properties": {
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "CheckStatus": {
         "type": "string",
         "description": "Result of one diagnostic step.",
@@ -18477,6 +19154,22 @@
           }
         }
       },
+      "ConnectExternalPlugin": {
+        "type": "object",
+        "description": "An external plugin service to add: its address and the token it was started with.",
+        "required": [
+          "baseUrl",
+          "token"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "ConnectionReport": {
         "type": "object",
         "description": "Outcome of [`Provider::test`].",
@@ -18709,17 +19402,21 @@
       },
       "CreateKaraokeRoomRequest": {
         "type": "object",
-        "required": [
-          "itemId"
-        ],
         "properties": {
           "itemId": {
             "$ref": "#/components/schemas/ItemId",
-            "description": "The song playing on the host."
+            "description": "The song playing on the host (0 with `songKey`)."
           },
           "positionMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A video from a site the host plays instead, e.g. `youtube:dQw4w9WgXcQ` (as a playback\nanswer's `song.key` names it)."
           }
         }
       },
@@ -20128,6 +20825,33 @@
           "tmdb": {
             "type": "boolean",
             "description": "Whether TMDB could be asked (needs a key and a matched series)."
+          }
+        }
+      },
+      "ExternalPluginCheck": {
+        "type": "object",
+        "description": "Whether an external plugin's service answers, and takes MBL's token.",
+        "required": [
+          "address",
+          "reachable",
+          "tokenAccepted"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong, in plain words."
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "tokenAccepted": {
+            "type": "boolean"
           }
         }
       },
@@ -22232,7 +22956,7 @@
           },
           {
             "type": "object",
-            "description": "The host's song position (others are ignored). A new `itemId` starts a new song and\nsets every score back to 0.",
+            "description": "The host's song position (others are ignored). A new `itemId` (or `songKey`, for a\nvideo from a site, with `itemId` 0) starts a new song and sets every score back to 0.",
             "required": [
               "itemId",
               "positionMs",
@@ -22249,6 +22973,12 @@
               "positionMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "songKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "type": {
                 "type": "string",
@@ -22416,7 +23146,8 @@
             "description": "Server time (ms since 1970) when `position_ms` was true."
           },
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The library track; 0 when the song is a video from a site (`songKey`)."
           },
           "playing": {
             "type": "boolean"
@@ -22424,6 +23155,13 @@
           "positionMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A song played from a site, e.g. `youtube:dQw4w9WgXcQ` (karaoke K7)."
           }
         }
       },
@@ -22686,6 +23424,12 @@
             },
             "description": "Highest score first; only members who scored."
           },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "title": {
             "type": "string"
           }
@@ -22860,7 +23604,8 @@
             "description": "The notes were found in the vocals separated by HTDemucs, not read from a file: they\nhave no syllables."
           },
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The track; 0 for a song played from a site (see `songKey`)."
           },
           "maxPitch": {
             "type": "integer",
@@ -22870,6 +23615,13 @@
             "type": "integer",
             "format": "int32",
             "description": "Lowest and highest pitch in the song, for drawing."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The online song (`youtube:<id>`) these notes are for, instead of a track."
           },
           "voices": {
             "type": "array",
@@ -23856,7 +24608,8 @@
         ],
         "properties": {
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The track; 0 for a song played from a site (see `songKey`)."
           },
           "lines": {
             "type": "array",
@@ -23868,6 +24621,13 @@
             "type": "integer",
             "format": "int64",
             "description": "The track's lyrics shift in milliseconds, already applied to every time above\n(positive: the words come later)."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The online song (`youtube:<id>`) these lyrics are for, instead of a track."
           },
           "source": {
             "$ref": "#/components/schemas/LyricsSource"
@@ -26047,6 +26807,17 @@
             "type": "number",
             "format": "double"
           },
+          "song": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnlineSong",
+                "description": "The song, when the page is a video MBL can sing along with (a YouTube video): lyrics,\nkaraoke notes and timing are read with its key under `/api/v1/online/songs/{key}`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "streamUrl": {
             "type": "string"
           },
@@ -26396,6 +27167,45 @@
           "tmdbId": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OnlineSong": {
+        "type": "object",
+        "description": "A song played from a site rather than the library, for lyrics and karaoke (plan K7).",
+        "required": [
+          "key",
+          "title"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The video's length (often longer than the record's).",
+            "minimum": 0
+          },
+          "key": {
+            "type": "string",
+            "description": "`youtube:<video id>`."
+          },
+          "title": {
+            "type": "string",
+            "description": "The song's title: the extractor's track name, or the video title without the artist\nand additions such as \"(Official Video)\"."
           }
         }
       },
@@ -29842,6 +30652,50 @@
           }
         }
       },
+      "SearxngCheck": {
+        "type": "object",
+        "description": "What a test search through SearXNG showed.",
+        "required": [
+          "address",
+          "ok",
+          "results",
+          "elapsedMs",
+          "slowEngines"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The address tested (the saved one, or SearXNG's usual local address)."
+          },
+          "elapsedMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "SearXNG answered with results."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong, in plain words, when it did not work well."
+          },
+          "results": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "slowEngines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Search engines SearXNG gave up on, with its reason (\"timeout\", \"access denied\"…)."
+          }
+        }
+      },
       "SendReactionRequest": {
         "type": "object",
         "required": [
@@ -30905,7 +31759,8 @@
             ]
           },
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The track, or 0 for a video."
           },
           "notes": {
             "type": [
@@ -30923,6 +31778,13 @@
             ],
             "format": "float",
             "description": "Share done while running (0–1)."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video (`youtube:<id>`), for a video."
           },
           "state": {
             "$ref": "#/components/schemas/StemState"
@@ -33871,6 +34733,31 @@
           }
         }
       },
+      "UsdbVideoMatch": {
+        "type": "object",
+        "description": "A USDB song that may be a video's karaoke file (karaoke K7 Y4).",
+        "required": [
+          "song",
+          "videos",
+          "sameVideo"
+        ],
+        "properties": {
+          "sameVideo": {
+            "type": "boolean",
+            "description": "The page links to the video being played, so the file is timed to it."
+          },
+          "song": {
+            "$ref": "#/components/schemas/UsdbSong"
+          },
+          "videos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "YouTube video ids the song's page links to (most embed the video the file was made for)."
+          }
+        }
+      },
       "UseUsdbSong": {
         "type": "object",
         "required": [
@@ -34251,6 +35138,22 @@
       "VersionId": {
         "type": "integer",
         "format": "int64"
+      },
+      "VideoStemsSetting": {
+        "type": "object",
+        "description": "Whether admins may separate the voice of videos, and whether the engine is there.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "engineInstalled": {
+            "type": "boolean",
+            "description": "HTDemucs and ONNX Runtime are installed on the server (read only)."
+          }
+        }
       },
       "ViewerMessageRequest": {
         "type": "object",

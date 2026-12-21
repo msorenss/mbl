@@ -722,6 +722,25 @@ pub struct OnlineResolveOutput {
     /// Set when the page needs sign-in, payment, DRM or a region; MBL then offers a link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restriction: Option<String>,
+    /// For a music video: the song, as the site describes it. MBL uses it to find lyrics and
+    /// karaoke files (MBL 2.11 and later; older MBL ignores it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<OnlineMusic>,
+}
+
+/// The song in a music video, as the site describes it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineMusic {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// The video's length in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_secs: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

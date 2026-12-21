@@ -9,9 +9,11 @@ import { useI18n } from "../i18n";
 export function WebTv() {
   const { user } = useAuth();
   const { t } = useI18n();
-  const [mode, setMode] = createSignal<"series" | "web">("series");
-  // `?tmdb=<id>&season=<n>&episode=<n>&title=<name>` opens a show, e.g. from Home.
+  // `?tmdb=<id>&season=<n>&episode=<n>&title=<name>` opens a show, e.g. from Home;
+  // `?play=<address>&title=<name>` plays a page, e.g. a karaoke file's video from USDB.
   const [params] = useSearchParams();
+  const play = () => (typeof params.play === "string" ? params.play : undefined);
+  const [mode, setMode] = createSignal<"series" | "web">(play() ? "web" : "series");
   const open = (): OpenSeries | undefined => {
     const tmdbId = Number(params.tmdb);
     const season = Number(params.season);
@@ -66,7 +68,16 @@ export function WebTv() {
         />
       </div>
 
-      <Show when={mode() === "series"} fallback={<OnlineSearch admin={user()?.isAdmin} />}>
+      <Show
+        when={mode() === "series"}
+        fallback={
+          <OnlineSearch
+            admin={user()?.isAdmin}
+            play={play()}
+            playTitle={typeof params.title === "string" ? params.title : undefined}
+          />
+        }
+      >
         <OnlineSeries open={open()} />
       </Show>
     </div>

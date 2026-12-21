@@ -11,6 +11,8 @@ services:
       - ./settings.local.yml:/etc/searxng/settings.yml:ro
     environment:
       - SEARXNG_BASE_URL=http://127.0.0.1:8888/
+    # Public DNS: a slow home router makes every engine time out.
+    dns: [8.8.8.8, 1.1.1.1]
     mem_limit: 256m
     cap_drop: [ALL]
     cap_add: [CHOWN, SETGID, SETUID]

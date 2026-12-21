@@ -79,6 +79,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::livetv::router())
         .merge(routes::plugins::router())
         .merge(routes::online::router())
+        .merge(routes::online_songs::router())
         .merge(routes::import::routes())
         .merge(openapi::router())
         .layer(TraceLayer::new_for_http())

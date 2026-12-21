@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/online/search", get(search_online_sources))
         .route("/api/v1/online/inspect", post(inspect_online_source))
+        .route("/api/v1/online/searxng/check", post(check_searxng))
         .route("/api/v1/online/history", get(online_history))
         .route("/api/v1/online/series", get(find_online_series))
         .route("/api/v1/online/series/{tmdbId}/seasons/{season}", get(online_series_season))
@@ -86,6 +87,26 @@ pub async fn search_online_sources(
             Err(e.into())
         }
     }
+}
+
+/// SearXNG to test, or none for the saved address (or the usual local one).
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct CheckSearxngRequest {
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+/// One test search through SearXNG, for the setup guide (admins).
+#[utoipa::path(post, path = "/api/v1/online/searxng/check", operation_id = "check_searxng", tag = "online",
+    request_body = CheckSearxngRequest,
+    responses((status = 200, body = mbl_service::online::setup::SearxngCheck), (status = 401), (status = 403), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub async fn check_searxng(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Json(request): Json<CheckSearxngRequest>,
+) -> Result<Json<mbl_service::online::setup::SearxngCheck>, ApiError> {
+    Ok(Json(state.services.online.check_searxng(&auth.actor, request.url.as_deref()).await?))
 }
 
 #[utoipa::path(post,path="/api/v1/online/inspect",tag="online",

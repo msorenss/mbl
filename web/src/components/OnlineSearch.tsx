@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
@@ -44,7 +44,14 @@ function webUrl(raw: string): string | undefined {
 export const isOnlinePlayable = (s: Source) =>
   (s.availability === "media_detected" && !!s.mediaUrl) || s.availability === "external_player";
 
-export function OnlineSearch(props: { admin?: boolean } = {}) {
+export function OnlineSearch(
+  props: {
+    admin?: boolean;
+    /** A page address to play at once (WebTV's `?play=`). */
+    play?: string;
+    playTitle?: string;
+  } = {},
+) {
   const { t } = useI18n();
   const [query, setQuery] = createSignal("");
   const [sourceUrl, setSourceUrl] = createSignal("");
@@ -54,6 +61,20 @@ export function OnlineSearch(props: { admin?: boolean } = {}) {
   const [selected, setSelected] = createSignal<Source>();
   const [historyVersion, setHistoryVersion] = createSignal(0);
   const [player, setPlayer] = createSignal<Source>();
+  // A page to play at once (`?play=`); the server finds its stream as for any page.
+  onMount(() => {
+    const url = props.play ? webUrl(props.play) : undefined;
+    if (!url) return;
+    setPlayer({
+      id: url,
+      url,
+      title: props.playTitle?.trim() || url,
+      kind: "page",
+      availability: "unchecked",
+      detail: "",
+      episodes: [],
+    });
+  });
   const [preview, setPreview] = createSignal<Source>();
   const [error, setError] = createSignal("");
   const [verified, setVerified] = createSignal<Source[]>([]);

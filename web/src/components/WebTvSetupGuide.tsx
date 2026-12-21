@@ -1,0 +1,330 @@
+import { createResource, createSignal, Show } from "solid-js";
+import client from "../api/client";
+import { apiErrorMessage } from "../api/errors";
+import type { components } from "../api/schema";
+import { useI18n } from "../i18n";
+import { Button, SegmentedControl } from "./ui";
+
+type SearxngCheck = components["schemas"]["SearxngCheck"];
+type PluginCheck = components["schemas"]["ExternalPluginCheck"];
+export type Platform = "windows" | "mac" | "linux";
+
+/** The yt-dlp extractor's plugin id (its `mbl-plugin.toml`). */
+export const YTDLP_PLUGIN = "se.mbl.ytdlp";
+const RAW = "https://raw.githubusercontent.com/msorenss/mbl/main";
+const YTDLP_FILES = ["Dockerfile", "server.py", "mbl-plugin.toml", "docker-compose.yml"];
+
+/** A random hex secret (32 bytes) for a token or SearXNG's secret key. */
+export function randomSecret(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The platform this browser runs on: a fair guess for the server's in a home. */
+export function guessPlatform(agent = navigator.userAgent): Platform {
+  if (/Windows/i.test(agent)) return "windows";
+  if (/Mac OS X|Macintosh/i.test(agent)) return "mac";
+  return "linux";
+}
+
+/** Installs Docker: a command on Linux, Docker Desktop elsewhere (null). */
+export function dockerCommand(platform: Platform): string | null {
+  return platform === "linux" ? "curl -fsSL https://get.docker.com | sudo sh" : null;
+}
+
+/** Commands that start SearXNG on `127.0.0.1:8888` with MBL's settings. */
+export function searxngCommands(platform: Platform, secret: string): string {
+  const compose = `${RAW}/packaging/searxng/docker-compose.yml`;
+  const settings = `${RAW}/packaging/searxng/settings.example.yml`;
+  if (platform === "windows")
+    return [
+      "New-Item -ItemType Directory -Force $HOME\\mbl-searxng | Out-Null; Set-Location $HOME\\mbl-searxng",
+      `curl.exe -fsSLo docker-compose.yml ${compose}`,
+      `curl.exe -fsSLo settings.local.yml ${settings}`,
+      `(Get-Content settings.local.yml) -replace 'change-me','${secret}' | Set-Content -Encoding ascii settings.local.yml`,
+      "docker compose up -d",
+    ].join("\n");
+  return [
+    "mkdir -p ~/mbl-searxng && cd ~/mbl-searxng",
+    `curl -fsSLo docker-compose.yml ${compose}`,
+    `curl -fsSLo settings.local.yml ${settings}`,
+    `sed -i.bak 's/change-me/${secret}/' settings.local.yml`,
+    "docker compose up -d",
+  ].join("\n");
+}
+
+/** Commands that build and start the yt-dlp extractor on `127.0.0.1:8790` with `token`. */
+export function ytdlpCommands(platform: Platform, token: string): string {
+  const base = `${RAW}/plugins/ytdlp-extractor`;
+  if (platform === "windows")
+    return [
+      "New-Item -ItemType Directory -Force $HOME\\mbl-ytdlp | Out-Null; Set-Location $HOME\\mbl-ytdlp",
+      `foreach ($f in ${YTDLP_FILES.map((f) => `"${f}"`).join(",")}) { curl.exe -fsSLO "${base}/$f" }`,
+      `"MBL_PLUGIN_TOKEN=${token}" | Set-Content -Encoding ascii .env`,
+      "docker compose up -d --build",
+    ].join("\n");
+  return [
+    "mkdir -p ~/mbl-ytdlp && cd ~/mbl-ytdlp",
+    `for f in ${YTDLP_FILES.join(" ")}; do curl -fsSLO "${base}/$f"; done`,
+    `echo "MBL_PLUGIN_TOKEN=${token}" > .env`,
+    "docker compose up -d --build",
+  ].join("\n");
+}
+
+const card = {
+  display: "grid",
+  gap: "10px",
+  padding: "14px 16px",
+  border: "1px solid var(--border)",
+  "border-radius": "var(--radius-md)",
+} as const;
+
+/** A command block with a Copy button. */
+function Command(props: { text: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = createSignal(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(props.text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div style={{ position: "relative" }}>
+      <pre
+        style={{
+          margin: 0,
+          padding: "10px 12px",
+          "padding-right": "84px",
+          background: "var(--bg-base)",
+          border: "1px solid var(--border)",
+          "border-radius": "var(--radius-md)",
+          "font-size": "12px",
+          "white-space": "pre-wrap",
+          "word-break": "break-all",
+        }}
+      >
+        {props.text}
+      </pre>
+      <span style={{ position: "absolute", top: "6px", right: "6px" }}>
+        <Button size="sm" variant="secondary" onClick={() => void copy()}>
+          {copied() ? t("Copied") : t("Copy")}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Administration → Plugins → Online sources: how to run SearXNG (WebTV's web search) and the
+ * yt-dlp plugin (YouTube) next to MBL, with commands to copy, a test for each, and **Add to
+ * MBL** for the plugin without pasting its manifest or token.
+ */
+export default function WebTvSetupGuide() {
+  const { t } = useI18n();
+  const [platform, setPlatform] = createSignal<Platform>(guessPlatform());
+  const secret = randomSecret();
+  const [token, setToken] = createSignal(randomSecret());
+  const [address, setAddress] = createSignal("http://127.0.0.1:8790");
+  const [busy, setBusy] = createSignal("");
+  const [searx, setSearx] = createSignal<SearxngCheck>();
+  const [plugin, setPlugin] = createSignal<PluginCheck>();
+  const [error, setError] = createSignal("");
+  const [notice, setNotice] = createSignal("");
+
+  const [installed, { refetch }] = createResource(async () => {
+    const res = await client.GET("/api/v1/plugin-host/plugins");
+    return (res.data ?? []).some(
+      (p) => (p.manifest as unknown as { id: string }).id === YTDLP_PLUGIN,
+    );
+  });
+
+  const testSearx = async () => {
+    setBusy("searx");
+    setError("");
+    const res = await client.POST("/api/v1/online/searxng/check", { body: {} });
+    setBusy("");
+    if (!res.data) {
+      setSearx(undefined);
+      setError(apiErrorMessage(res.error, "Could not test SearXNG."));
+      return;
+    }
+    setSearx(res.data);
+  };
+
+  const testPlugin = async () => {
+    setBusy("plugin");
+    setError("");
+    setNotice("");
+    const res = await client.POST("/api/v1/plugin-host/plugins/{id}/check", {
+      params: { path: { id: YTDLP_PLUGIN } },
+    });
+    setBusy("");
+    if (!res.data) {
+      setPlugin(undefined);
+      setError(apiErrorMessage(res.error, "Could not test the plugin."));
+      return;
+    }
+    setPlugin(res.data);
+  };
+
+  const addPlugin = async () => {
+    setBusy("add");
+    setError("");
+    setNotice("");
+    const res = await client.POST("/api/v1/plugin-host/plugins/external/connect", {
+      body: { baseUrl: address().trim(), token: token() },
+    });
+    setBusy("");
+    if (!res.data) {
+      setError(apiErrorMessage(res.error, "Could not add the plugin."));
+      return;
+    }
+    setNotice(t("Added. YouTube links now play in WebTV."));
+    void refetch();
+  };
+
+  return (
+    <section style={{ display: "grid", gap: "14px", "margin-bottom": "20px" }}>
+      <div>
+        <h3 style={{ margin: "0 0 4px" }}>{t("Setup guide")}</h3>
+        <p class="mbl-help" style={{ margin: 0 }}>
+          {t(
+            "WebTV searches the web with SearXNG and plays YouTube with the yt-dlp plugin. Both run in Docker on the machine MBL runs on: run the commands there, in a terminal.",
+          )}
+        </p>
+      </div>
+      <SegmentedControl
+        ariaLabel={t("Operating system")}
+        value={platform()}
+        onChange={setPlatform}
+        options={[
+          { value: "windows", label: "Windows" },
+          { value: "mac", label: "macOS" },
+          { value: "linux", label: "Linux" },
+        ]}
+      />
+      <Show when={error()}>
+        <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+          {error()}
+        </p>
+      </Show>
+
+      <div style={card}>
+        <strong>{t("1. Docker")}</strong>
+        <Show
+          when={dockerCommand(platform())}
+          fallback={
+            <span>
+              {t("Install Docker Desktop and start it:")}{" "}
+              <a
+                href="https://www.docker.com/products/docker-desktop/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                docker.com
+              </a>
+            </span>
+          }
+        >
+          {(command) => <Command text={command()} />}
+        </Show>
+      </div>
+
+      <div style={card}>
+        <strong>{t("2. Internet search (SearXNG)")}</strong>
+        <Command text={searxngCommands(platform(), secret)} />
+        <div>
+          <Button size="sm" disabled={busy() === "searx"} onClick={() => void testSearx()}>
+            {busy() === "searx" ? t("Testing…") : t("Test SearXNG")}
+          </Button>
+        </div>
+        <Show when={searx()}>
+          {(check) => (
+            <div role="status" style={{ display: "grid", gap: "4px" }}>
+              <Show when={check().ok}>
+                <span style={{ color: "var(--success)" }}>
+                  {`Works: ${check().results} results in ${check().elapsedMs} ms.`}
+                </span>
+              </Show>
+              <Show when={check().problem}>
+                <span style={{ color: check().ok ? undefined : "var(--danger)" }}>
+                  {check().problem}
+                </span>
+              </Show>
+              <Show when={check().slowEngines.length > 0}>
+                <small style={{ color: "var(--text-secondary)" }}>
+                  {t("Engines that did not answer:")} {check().slowEngines.join(", ")}
+                </small>
+              </Show>
+            </div>
+          )}
+        </Show>
+      </div>
+
+      <div style={card}>
+        <strong>{t("3. YouTube (yt-dlp plugin)")}</strong>
+        <Show when={installed()}>
+          <span style={{ color: "var(--success)" }}>{t("The plugin is added to MBL.")}</span>
+        </Show>
+        <Command text={ytdlpCommands(platform(), token())} />
+        <small style={{ color: "var(--text-secondary)" }}>
+          {t(
+            "The token in these commands is the plugin's password: MBL gets it when you add the plugin. Don't share it.",
+          )}{" "}
+          <Button size="sm" variant="ghost" onClick={() => setToken(randomSecret())}>
+            {t("New token")}
+          </Button>
+        </small>
+        <label style={{ display: "grid", gap: "4px", "font-size": "13px" }}>
+          <span>{t("Plugin address")}</span>
+          <input
+            value={address()}
+            onInput={(e) => setAddress(e.currentTarget.value)}
+            style={{
+              padding: "8px 10px",
+              "border-radius": "var(--radius-md)",
+              border: "1px solid var(--border)",
+              background: "var(--bg-base)",
+              color: "var(--text-primary)",
+            }}
+          />
+        </label>
+        <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+          <Button size="sm" disabled={busy() === "add"} onClick={() => void addPlugin()}>
+            {busy() === "add" ? t("Adding…") : t("Add to MBL")}
+          </Button>
+          <Show when={installed()}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy() === "plugin"}
+              onClick={() => void testPlugin()}
+            >
+              {busy() === "plugin" ? t("Testing…") : t("Test the plugin")}
+            </Button>
+          </Show>
+        </div>
+        <Show when={notice()}>
+          <span role="status" style={{ color: "var(--success)" }}>
+            {notice()}
+          </span>
+        </Show>
+        <Show when={plugin()}>
+          {(check) => (
+            <span
+              role="status"
+              style={{ color: check().problem ? "var(--danger)" : "var(--success)" }}
+            >
+              {check().problem ?? t("The plugin answers and takes MBL's token.")}
+            </span>
+          )}
+        </Show>
+      </div>
+    </section>
+  );
+}

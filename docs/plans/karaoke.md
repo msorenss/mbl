@@ -149,7 +149,7 @@ file; the audio must already be in the library.
 ### K7 — Karaoke on YouTube videos (proposal, the user 2026-12-20)
 
 The user: "kan vi även köra karaoke på youtube videor? … knyta hela den logiken vi har nu
-till videor på youtube". Not started; this is the plan.
+till videor på youtube". **Y1–Y5 built 2026-12-21** (branch `feat/karaoke-youtube`).
 
 **Why it is mostly reuse.** YouTube already plays through MBL: the yt-dlp extractor plugin
 finds the stream and the server relays it on the same origin
@@ -162,9 +162,13 @@ notes; they do not care whether the sound is a library file or a stream.
 
 - Online lyrics (Karalyr, LRCLIB) look songs up by artist and title. yt-dlp often gives
   `artist`/`track` for music videos; otherwise the title is split at " - ".
-- USDB: many USDB files are believed to name a YouTube video in their `#VIDEO` line (USDB
-  Syncer reads it). **Not checked yet**; if it holds, a USDB song can open its video, and a
-  video can find its file.
+- USDB: **checked 2026-12-21.** All 11 popular songs looked at (ABBA, Queen, Toto, a-ha,
+  Adele, Lady Gaga, Coldplay …) embed their official YouTube video in the comments of the
+  song's page (`?link=detail&id=`), which needs no sign-in; Roxette – The Look has two. The
+  `#VIDEO` line of the file itself needs a sign-in and was not looked at. So a USDB song can
+  open its video, and a video can find its file by searching artist and title and keeping
+  the result whose page names the same video id. Fetching the file still needs the admin's
+  USDB account; without one a video has only online lyrics or an uploaded file.
 - The per-track lyrics timing (`lyrics_timing`, 2026-12-20) is needed even more: a music
   video's intro is often longer than the record's, so a file made for the record runs early.
 
@@ -175,10 +179,46 @@ notes; they do not care whether the sound is a library file or a stream.
 | Y1 | A key for online titles (`youtube:<id>`, from the provider and the extractor's id) wherever karaoke is tied to `item_id` today: lyrics cache and lookup, lyrics timing, karaoke files, high scores, the room's title check | 1–2 days |
 | Y2 | A karaoke view over the video in the WebTV player: lines at the bottom, pitch bars at the top, the video still visible; **Sing for points** with the player's clock | 2 days |
 | Y3 | Rooms, follow mode and high scores for videos (the host's clock already drives the song; guests get the lyrics, not the video) | 1–2 days |
-| Y4 | USDB ↔ YouTube: a video finds its USDB file, a USDB result offers its video (only if `#VIDEO` holds the id) | 1–2 days |
+| Y4 | USDB ↔ YouTube: a video finds its USDB file (search, then the result whose page embeds the same video id), a USDB result offers **Open video**; each link seen is remembered. Needs the admin's USDB account | 1–2 days |
 | Y5 | Voice separation (HTDemucs) for a video: the server fetches the audio once through yt-dlp, keeps the backing and the melody like a track's. Off by default, an admin switch | 1–2 days |
 
 About a week and a half for the web; Y1–Y2 are enough for a first version to sing along with.
+
+**Built (Y1–Y5)**
+
+- Y1: playing a YouTube address (WebTV search, a pasted link or "By series") saves it in
+  `online_songs` under `youtube:<id>`, artist and title from the plugin's `music` (yt-dlp's
+  `artist`/`track`) or from the video title split at its dash with "(Official Video)" and
+  the like removed; the playback answer names it in `song`. Lyrics (`online_lyrics_cache`,
+  looked up without album and length, which a video seldom shares with the record), timing
+  (`online_lyrics_timing`) and an uploaded UltraStar file (`<data>/karaoke/youtube/<id>.txt`)
+  hang on the key: `GET /api/v1/online/songs/{key}`, `…/lyrics`, `…/karaoke`,
+  `PUT …/lyrics/offset`, `POST …/karaoke/file`. `online_karaoke_scores` is ready for Y3.
+  `POST /api/v1/online/playback` goes through extractors for sites that have one.
+- Y2: the WebTV player offers **Lyrics: Off / Under the video / Karaoke** when the song has
+  lyrics; karaoke lies over the video above its controls, with pitch bars and singing when
+  the song has an UltraStar file. **Full screen** takes the video and the lyrics together.
+  Admins get **Timing** as in the music player, **Upload karaoke file** and **Karaoke file
+  from USDB** for the video.
+- Y3: rooms carry `songKey` next to `itemId` (0 for a video); the service checks a video
+  with a `SongCheck` (the song must have been played, WebTV rules) as it checks a track with
+  `TitleCheck`. Guests read the video's lyrics, notes and details through the guest routes
+  (no cover). Scores go to `online_karaoke_scores`, `GET …/songs/{key}/karaoke/scores`.
+  **Open karaoke room** in the WebTV player; the join page follows a video like a track.
+- Y4: `GET /api/v1/karaoke/usdb/{id}/videos` reads a USDB song page's YouTube links
+  (embeds, `watch?v=`, `youtu.be/`) and keeps them a month (`usdb_song_videos`).
+  `GET /api/v1/online/songs/{key}/karaoke/usdb` searches by the song's artist and title,
+  reads the pages of the five most viewed results and puts those linking to the video first
+  (`sameVideo`); `POST` saves the chosen file for the video. On a track page **Find its
+  video** links each result's videos to WebTV (`/webtv?play=<address>&title=<name>`).
+- Y5: setting `karaoke.video_stems` (`GET/PUT /api/v1/karaoke/video-stems`, off by default).
+  `POST /api/v1/online/songs/{key}/karaoke/stems` (admins) asks the extractor plugin for the
+  video's streams and queues `karaoke.stems` with `{songKey, audio: {url, headers}}`; the job
+  reads the sound with FFmpeg (HTTPS only, the plugin's Referer/Origin/User-Agent) and goes
+  through the same separation as a track. Result under `stems/youtube/<id>/`. A video without
+  a karaoke file sings from its voice's melody in its lyrics' lines;
+  `…/karaoke/backing` feeds "Vocals: Backing track (AI)" in the WebTV player
+  (`utils/backingTrack`, the video's sound cut off in the audio graph).
 
 **Risks**
 

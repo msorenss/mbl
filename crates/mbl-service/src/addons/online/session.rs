@@ -54,7 +54,26 @@ impl OnlineService {
         session.active = Instant::now();
         Ok(session.clone())
     }
+    /// Plays a page or media address. A page on a site an extractor plugin handles (YouTube
+    /// with the yt-dlp plugin) goes through the extractor, like an episode in "By series".
     pub async fn start_online(&self, auth: &Authenticated, url: &str) -> Result<OnlinePlayback> {
+        let host = Url::parse(url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+            .unwrap_or_default();
+        let extracted = match &self.plugin_admin {
+            Some(admin) => !admin.host().extractors_for(&host).await.is_empty(),
+            None => false,
+        };
+        if extracted {
+            let request = mbl_core::online::PlayOnlineEpisode {
+                provider: super::series::GENERIC_PROVIDER.into(),
+                url: url.to_owned(),
+                stream_url: None,
+                series: None,
+            };
+            return self.play_episode(auth, request).await;
+        }
         self.start_online_for(auth, url, None, &[]).await
     }
 
@@ -258,6 +277,7 @@ impl OnlineService {
             position,
             expires_at: expires,
             subtitles: Vec::new(),
+            song: None,
         })
     }
     pub async fn online_manifest(

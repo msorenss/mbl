@@ -260,6 +260,30 @@ path = "/api/v1/online/playback/{id}/subtitles/{file}"
 reason = "Subtitle files of a login-bound online playback session, read by the player."
 
 [[exclusions]]
+path = "/api/v1/online/songs/{key}"
+reason = "A song someone played in the WebTV player, read by the player's karaoke view."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/lyrics"
+reason = "Lyrics for the song playing in the WebTV player, read by the player's karaoke view."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke"
+reason = "Karaoke notes for the song playing in the WebTV player, read by the player's karaoke view."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/scores"
+reason = "High scores shown on the karaoke winner screen of a WebTV video."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/lyrics/offset"
+reason = "An admin's timing adjustment made by ear while the video plays."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/file"
+reason = "An admin's file upload; a person picks the karaoke file."
+
+[[exclusions]]
 path = "/api/v1/system/settings/test-tmdb"
 reason = "Interactive validation and connection testing for external TMDB API credentials."
 
@@ -648,6 +672,18 @@ path = "/api/v1/plugin-host/plugins/external"
 reason = "Adds an external service with a secret token; the admin enters the address and token in the web app."
 
 [[exclusions]]
+path = "/api/v1/plugin-host/plugins/external/connect"
+reason = "Adds an external service with a secret token, from the WebTV setup guide in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/plugins/{id}/check"
+reason = "A setup-guide check for the admin (does the service answer, does it take the token); no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/searxng/check"
+reason = "A setup-guide check for the admin's SearXNG; no assistant use."
+
+[[exclusions]]
 path = "/api/v1/plugin-host/plugins/{id}"
 reason = "Plugin settings carry write-only secrets, and enabling a plugin follows the admin's approval; done in the web app."
 
@@ -1016,6 +1052,14 @@ path = "/api/v1/karaoke/usdb/search"
 reason = "Searches USDB with an admin's account for the track page's karaoke dialog; a person picks the file."
 
 [[exclusions]]
+path = "/api/v1/karaoke/usdb/{id}/videos"
+reason = "Reads a USDB song page with an admin's account for the karaoke dialog's Open video."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/usdb"
+reason = "Finds and saves a video's karaoke file from USDB with an admin's account; a person picks the file."
+
+[[exclusions]]
 path = "/api/v1/items/{id}/karaoke/usdb"
 reason = "Writes a karaoke file from USDB into the library folder, chosen by a person on the track page."
 
@@ -1042,3 +1086,15 @@ reason = "Voice separation for karaoke on the track page; minutes of processor o
 [[exclusions]]
 path = "/api/v1/items/{id}/karaoke/backing"
 reason = "Audio file (the backing track) for the web player's karaoke mode; not JSON."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/stems"
+reason = "Voice separation for a video in the WebTV player (admin starts it, the player polls it); no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/backing"
+reason = "An audio file the WebTV player streams."
+
+[[exclusions]]
+path = "/api/v1/karaoke/video-stems"
+reason = "An admin switch in the WebTV player (voice separation for videos); no assistant use."

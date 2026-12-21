@@ -93,6 +93,22 @@ impl Default for Limits {
     }
 }
 
+/// How long MBL waits for an external plugin's `online.resolve` answer. An extractor such as
+/// yt-dlp solves the site's JavaScript check, may try several clients and checks each stream
+/// before it answers: 10 s or more for one YouTube video. It stays below the 45 s MBL allows for
+/// preparing an online stream, so a slow extractor still leaves time for the stream itself.
+pub const EXTERNAL_RESOLVE_TIMEOUT: Duration = Duration::from_secs(40);
+
+/// The time limit for one call to an external plugin: [`EXTERNAL_RESOLVE_TIMEOUT`] for
+/// `online.resolve` (never shorter than the host's limit), the host's limit for everything else.
+pub(crate) fn external_timeout(capability: Capability, limits: Limits) -> Duration {
+    if capability == Capability::OnlineResolve {
+        limits.timeout.max(EXTERNAL_RESOLVE_TIMEOUT)
+    } else {
+        limits.timeout
+    }
+}
+
 /// Why a call produced no answer.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallError {
@@ -423,7 +439,7 @@ impl PluginHost {
         let started = std::time::Instant::now();
         let raw = match &plugin.runtime {
             Runtime::Wasm(w) => w.call(body).await,
-            Runtime::External(e) => e.call(body).await,
+            Runtime::External(e) => e.call(body, external_timeout(capability, self.limits)).await,
         };
         let outcome = raw.and_then(|bytes| decode_response(&bytes));
         let took_ms = started.elapsed().as_millis() as u64;

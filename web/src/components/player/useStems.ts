@@ -1,14 +1,34 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import client from "../../api/client";
+import { apiErrorMessage } from "../../api/errors";
 import type { components } from "../../api/schema";
 
 export type StemStatus = components["schemas"]["StemStatus"];
 
+/** A track (its id) or a video from a site (its song key, `youtube:<id>`, karaoke K7 Y5). */
+export type StemTarget = number | string;
+
+/** The server's state for `target`. */
+async function fetchStatus(target: StemTarget) {
+  return typeof target === "number"
+    ? client.GET("/api/v1/items/{id}/karaoke/stems", { params: { path: { id: target } } })
+    : client.GET("/api/v1/online/songs/{key}/karaoke/stems", { params: { path: { key: target } } });
+}
+
+/** Asks the server to separate `target`. */
+async function postSeparate(target: StemTarget) {
+  return typeof target === "number"
+    ? client.POST("/api/v1/items/{id}/karaoke/stems", { params: { path: { id: target } } })
+    : client.POST("/api/v1/online/songs/{key}/karaoke/stems", {
+        params: { path: { key: target } },
+      });
+}
+
 /**
- * Karaoke K6 for the playing track: whether HTDemucs has separated its singer, with a check
- * every three seconds while a separation is queued or running.
+ * Karaoke K6 for the playing track (or K7 Y5 for a video): whether HTDemucs has separated its
+ * singer, with a check every three seconds while a separation is queued or running.
  */
-export function useStems(itemId: () => number | null) {
+export function useStems(itemId: () => StemTarget | null) {
   const [status, setStatus] = createSignal<StemStatus | null>(null);
   let timer: number | undefined;
   let asked = 0;
@@ -16,10 +36,8 @@ export function useStems(itemId: () => number | null) {
     if (timer !== undefined) window.clearTimeout(timer);
     timer = undefined;
   };
-  const load = async (id: number, turn: number) => {
-    const result = await client.GET("/api/v1/items/{id}/karaoke/stems", {
-      params: { path: { id } },
-    });
+  const load = async (id: StemTarget, turn: number) => {
+    const result = await fetchStatus(id);
     if (turn !== asked) return;
     const data = result.data ?? null;
     setStatus(data);
@@ -36,16 +54,15 @@ export function useStems(itemId: () => number | null) {
   });
   onCleanup(stopPolling);
 
-  /** Ask the server to separate the track (admins). */
-  const separate = async () => {
+  /** Ask the server to separate the track (admins); the reason when it would not. */
+  const separate = async (): Promise<string> => {
     const id = itemId();
-    if (id === null) return;
-    const result = await client.POST("/api/v1/items/{id}/karaoke/stems", {
-      params: { path: { id } },
-    });
+    if (id === null) return "";
+    const result = await postSeparate(id);
     if (result.data) setStatus(result.data);
     asked += 1;
     void load(id, asked);
+    return result.data ? "" : apiErrorMessage(result.error, "Could not separate the voice.");
   };
   const ready = () => status()?.state === "ready";
   return { status, ready, separate };

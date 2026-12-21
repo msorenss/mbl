@@ -8,8 +8,8 @@ use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use mbl_service::plugin_admin::{
-    AddExternalPlugin, ApprovePlugin, Catalog, InstallFromRepository, InstallResult,
-    InstalledPlugin, PluginRepository, UpdatePluginOptions,
+    AddExternalPlugin, ApprovePlugin, Catalog, ConnectExternalPlugin, ExternalPluginCheck,
+    InstallFromRepository, InstallResult, InstalledPlugin, PluginRepository, UpdatePluginOptions,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -27,6 +27,8 @@ pub fn router() -> Router<AppState> {
                 .layer(DefaultBodyLimit::max(mbl_plugins::install::MAX_PACKAGE_BYTES)),
         )
         .route("/api/v1/plugin-host/plugins/external", post(add_external_plugin))
+        .route("/api/v1/plugin-host/plugins/external/connect", post(connect_external_plugin))
+        .route("/api/v1/plugin-host/plugins/{id}/check", post(check_external_plugin))
         .route(
             "/api/v1/plugin-host/plugins/{id}",
             patch(update_installed_plugin).delete(remove_plugin),
@@ -89,6 +91,33 @@ pub(crate) async fn add_external_plugin(
     Json(body): Json<AddExternalPlugin>,
 ) -> Result<Json<InstalledPlugin>, ApiError> {
     Ok(Json(state.services.plugin_admin.add_external(&auth.actor, body).await?))
+}
+
+/// Add an external plugin by its service address and token alone: MBL reads the manifest
+/// from the service (`/v1/manifest`) and checks that it takes the token.
+#[utoipa::path(post, path = "/api/v1/plugin-host/plugins/external/connect", operation_id = "connect_external_plugin", tag = "plugins",
+    request_body = ConnectExternalPlugin,
+    responses((status = 200, body = InstalledPlugin), (status = 403), (status = 422), (status = 502)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn connect_external_plugin(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Json(body): Json<ConnectExternalPlugin>,
+) -> Result<Json<InstalledPlugin>, ApiError> {
+    Ok(Json(state.services.plugin_admin.connect_external(&auth.actor, body).await?))
+}
+
+/// Check that an external plugin's service answers and takes MBL's token.
+#[utoipa::path(post, path = "/api/v1/plugin-host/plugins/{id}/check", operation_id = "check_external_plugin", tag = "plugins",
+    params(("id" = String, Path, description = "Plugin id")),
+    responses((status = 200, body = ExternalPluginCheck), (status = 403), (status = 404), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn check_external_plugin(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ExternalPluginCheck>, ApiError> {
+    Ok(Json(state.services.plugin_admin.check_external(&auth.actor, &id).await?))
 }
 
 /// Enable or disable a plugin, turn automatic updates on or off, or change its settings.

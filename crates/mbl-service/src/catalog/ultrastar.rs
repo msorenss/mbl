@@ -60,7 +60,11 @@ pub struct KaraokeVoice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct KaraokeSong {
+    /// The track; 0 for a song played from a site (see `songKey`).
     pub item_id: mbl_core::ItemId,
+    /// The online song (`youtube:<id>`) these notes are for, instead of a track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_key: Option<String>,
     /// One voice, or two for a duet.
     pub voices: Vec<KaraokeVoice>,
     /// Lowest and highest pitch in the song, for drawing.
@@ -120,6 +124,7 @@ impl UltraStar {
         };
         KaraokeSong {
             item_id,
+            song_key: None,
             voices: self.voices.clone(),
             min_pitch: pitches().min().unwrap_or(0),
             max_pitch: pitches().max().unwrap_or(0),

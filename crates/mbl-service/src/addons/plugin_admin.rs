@@ -5,6 +5,9 @@
 //! `{"approved": {version, capabilities, hosts}, "values": {...}, "external": {...},
 //! "autoUpdate": bool}`.
 
+mod setup;
+pub use setup::{ConnectExternalPlugin, ExternalPluginCheck};
+
 use mbl_db::repo::plugin_configs;
 use std::collections::BTreeMap;
 use std::path::PathBuf;

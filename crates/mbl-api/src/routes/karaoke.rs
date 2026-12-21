@@ -63,11 +63,20 @@ pub struct KaraokeGuestRequest {
     pub name: String,
 }
 
+fn no_item() -> ItemId {
+    ItemId(0)
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateKaraokeRoomRequest {
-    /// The song playing on the host.
+    /// The song playing on the host (0 with `songKey`).
+    #[serde(default = "no_item")]
     pub item_id: ItemId,
+    /// A video from a site the host plays instead, e.g. `youtube:dQw4w9WgXcQ` (as a playback
+    /// answer's `song.key` names it).
+    #[serde(default)]
+    pub song_key: Option<String>,
     #[serde(default)]
     pub position_ms: i64,
 }
@@ -96,8 +105,11 @@ pub(crate) async fn create_room(
     Json(body): Json<CreateKaraokeRoomRequest>,
 ) -> Result<(StatusCode, Json<KaraokeMembership>), ApiError> {
     let name = user_name(&state, &auth).await;
-    let membership =
-        state.services.karaoke.create(&auth.actor, &name, body.item_id, body.position_ms).await?;
+    let membership = state
+        .services
+        .karaoke
+        .create_for(&auth.actor, &name, body.item_id, body.song_key, body.position_ms)
+        .await?;
     Ok((StatusCode::CREATED, Json(membership)))
 }
 
@@ -213,8 +225,11 @@ pub(crate) async fn guest_lyrics(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<mbl_service::LyricsResponse>, ApiError> {
-    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
-    Ok(Json(state.services.items.lyrics(&host, item).await?))
+    let (host, item, song) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    Ok(Json(match song {
+        Some(key) => state.services.online.song_lyrics(&host, &key).await?,
+        None => state.services.items.lyrics(&host, item).await?,
+    }))
 }
 
 /// The pitch bars of the song the guest's room is on.
@@ -225,8 +240,11 @@ pub(crate) async fn guest_song(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
-    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
-    Ok(Json(super::items::karaoke_song(&state, &host, item).await?))
+    let (host, item, song) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    Ok(Json(match song {
+        Some(key) => state.services.online.song_karaoke(&host, &key).await?,
+        None => super::items::karaoke_song(&state, &host, item).await?,
+    }))
 }
 
 /// What a following device shows under the song: its artist and album (or the authors and
@@ -249,7 +267,17 @@ pub(crate) async fn guest_info(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<KaraokeTitleInfo>, ApiError> {
-    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    let (host, item, song) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    if let Some(key) = song {
+        let song = state.services.online.song(&host, &key).await?;
+        return Ok(Json(KaraokeTitleInfo {
+            item_id: item,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            duration_ms: song.duration_ms.and_then(|ms| i64::try_from(ms).ok()),
+        }));
+    }
     let detail = state.services.items.get(&host, item).await?;
     let parent = match detail.parent_id {
         Some(id) => state.services.items.get(&host, id).await.ok(),
@@ -282,7 +310,11 @@ pub(crate) async fn guest_cover(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let (host, item) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    let (host, item, song) = state.services.karaoke.guest_song(&guest_token(&headers))?;
+    if song.is_some() {
+        // A video has no cover in the library; the page shows the room's title instead.
+        return Err(mbl_core::Error::NotFound.into());
+    }
     crate::routes::images::title_cover(&state, &host, item, 320, &headers).await
 }
 

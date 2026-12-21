@@ -6,7 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
 use mbl_core::ItemId;
-use mbl_service::stems::StemStatus;
+use mbl_service::stems::{StemStatus, VideoStemsSetting};
 
 use crate::extract::{AdminUser, AuthUser};
 use crate::{ApiError, AppState};
@@ -15,6 +15,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/items/{id}/karaoke/stems", get(status).post(request))
         .route("/api/v1/items/{id}/karaoke/backing", get(backing).head(backing))
+        .route("/api/v1/karaoke/video-stems", get(video_stems).put(set_video_stems))
 }
 
 /// Whether the track's vocals have been separated, are on their way, or can be.
@@ -40,6 +41,29 @@ pub(crate) async fn request(
     Path(id): Path<ItemId>,
 ) -> Result<(StatusCode, Json<StemStatus>), ApiError> {
     Ok((StatusCode::ACCEPTED, Json(state.services.stems.request(&auth.actor, id).await?)))
+}
+
+/// Whether admins may separate the voice of videos from sites (karaoke K7 Y5; off by default,
+/// as it fetches a video's sound once), and whether the engine is installed.
+#[utoipa::path(get, path = "/api/v1/karaoke/video-stems", operation_id = "get_video_stems_setting", tag = "browse",
+    responses((status = 200, body = VideoStemsSetting), (status = 401)))]
+pub(crate) async fn video_stems(
+    State(state): State<AppState>,
+    AuthUser(_auth): AuthUser,
+) -> Json<VideoStemsSetting> {
+    Json(state.services.stems.video_stems().await)
+}
+
+/// Turn voice separation for videos on or off (admins).
+#[utoipa::path(put, path = "/api/v1/karaoke/video-stems", operation_id = "set_video_stems_setting", tag = "browse",
+    request_body = VideoStemsSetting,
+    responses((status = 200, body = VideoStemsSetting), (status = 403)))]
+pub(crate) async fn set_video_stems(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Json(body): Json<VideoStemsSetting>,
+) -> Result<Json<VideoStemsSetting>, ApiError> {
+    Ok(Json(state.services.stems.set_video_stems(&auth.actor, body.enabled).await?))
 }
 
 /// The backing track (the song without its singer, AAC in MP4) with `Range` support.

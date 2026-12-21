@@ -71,9 +71,10 @@ pub async fn save_cached(
     Ok(())
 }
 
-/// Deletes every cached online lyrics entry.
+/// Deletes every cached online lyrics entry, for tracks and online songs.
 pub async fn clear_cache(db: &Db) -> Result<()> {
     sqlx::query("DELETE FROM lyrics_cache").execute(&db.write).await?;
+    sqlx::query("DELETE FROM online_lyrics_cache").execute(&db.write).await?;
     Ok(())
 }
 
