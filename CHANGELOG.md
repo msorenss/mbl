@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **The WebTV player's buttons broke words in a narrow window** ("Lyri cs", "Clo se"): the row now wraps whole controls onto a second line.
+
 ## [2.11.0] - 2026-12-21
 
 ### Added
