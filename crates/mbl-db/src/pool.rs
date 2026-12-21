@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use camino::{Utf8Path, Utf8PathBuf};
 use mbl_core::{Error, Result};
+use sha2::{Digest, Sha384};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{
     SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
@@ -62,6 +63,9 @@ impl Db {
             )
             .await?;
 
+        if existed {
+            adopt_line_ending_checksums(&write).await?;
+        }
         if existed && has_pending_migrations(&write).await? {
             backup_before_migrate(&write, path).await?;
         }
@@ -136,6 +140,50 @@ async fn has_pending_migrations(pool: &SqlitePool) -> Result<bool> {
     Ok(MIGRATOR.iter().any(|m| !applied.contains(&m.version)))
 }
 
+/// Builds made on Windows used to check migrations out with CRLF line endings, the others
+/// with LF, and sqlx's checksum is over the exact bytes: a database migrated by one would not
+/// start with the other ("migration N was previously applied but has been modified"). A stored
+/// checksum of the same migration with other line endings is replaced with this build's.
+async fn adopt_line_ending_checksums(pool: &SqlitePool) -> Result<()> {
+    let table_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations')",
+    )
+    .fetch_one(pool)
+    .await?;
+    if !table_exists {
+        return Ok(());
+    }
+    let stored: Vec<(i64, Vec<u8>)> =
+        sqlx::query_as("SELECT version, checksum FROM _sqlx_migrations").fetch_all(pool).await?;
+    let mut adopted = Vec::new();
+    for migration in MIGRATOR.iter() {
+        let Some((_, have)) = stored.iter().find(|(v, _)| *v == migration.version) else {
+            continue;
+        };
+        if have.as_slice() != &*migration.checksum
+            && same_but_line_endings(migration.sql.as_str(), have)
+        {
+            sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+                .bind(&*migration.checksum)
+                .bind(migration.version)
+                .execute(pool)
+                .await?;
+            adopted.push(migration.version);
+        }
+    }
+    if !adopted.is_empty() {
+        tracing::info!(versions = ?adopted, "migrations recorded with other line endings; checksums updated");
+    }
+    Ok(())
+}
+
+/// Whether checksum is sqlx's checksum of sql with LF or with CRLF line endings.
+fn same_but_line_endings(sql: &str, checksum: &[u8]) -> bool {
+    let lf = sql.replace("\r\n", "\n");
+    let crlf = lf.replace('\n', "\r\n");
+    [lf, crlf].iter().any(|text| Sha384::digest(text.as_bytes()).as_slice() == checksum)
+}
+
 async fn backup_before_migrate(pool: &SqlitePool, db_path: &Utf8Path) -> Result<Utf8PathBuf> {
     let dir = db_path.parent().unwrap_or(Utf8Path::new(".")).join("backups");
     std::fs::create_dir_all(&dir)?;
@@ -149,6 +197,51 @@ async fn backup_before_migrate(pool: &SqlitePool, db_path: &Utf8Path) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checksums_with_other_line_endings_are_the_same_migration() {
+        let crlf = Sha384::digest(b"CREATE TABLE a (x);\r\nCREATE TABLE b (y);\r\n");
+        let lf = Sha384::digest(b"CREATE TABLE a (x);\nCREATE TABLE b (y);\n");
+        let sql = "CREATE TABLE a (x);\nCREATE TABLE b (y);\n";
+        assert!(same_but_line_endings(sql, &crlf));
+        assert!(same_but_line_endings(sql, &lf));
+        assert!(same_but_line_endings(&sql.replace('\n', "\r\n"), &lf));
+        let other = Sha384::digest(b"CREATE TABLE a (z);\n");
+        assert!(!same_but_line_endings(sql, &other));
+    }
+
+    #[tokio::test]
+    async fn a_database_migrated_with_other_line_endings_opens() {
+        let dir = std::env::temp_dir().join(format!("mbl-crlf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok();
+        let Ok(path) = Utf8PathBuf::from_path_buf(dir.join("mbl.db")) else { return };
+        let _ = std::fs::remove_file(&path);
+        let db = Db::connect(&path, &DbOptions::default()).await.map_err(|e| e.to_string());
+        assert!(db.is_ok(), "{db:?}");
+        let Ok(db) = db else { return };
+        // Record every migration as a build with the other line endings would have.
+        for migration in MIGRATOR.iter() {
+            let sql = migration.sql.as_str();
+            let other = if sql.contains("\r\n") {
+                sql.replace("\r\n", "\n")
+            } else {
+                sql.replace('\n', "\r\n")
+            };
+            let done = sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+                .bind(Sha384::digest(other.as_bytes()).to_vec())
+                .bind(migration.version)
+                .execute(&db.write)
+                .await;
+            assert!(done.is_ok());
+        }
+        db.close().await;
+        let again = Db::connect(&path, &DbOptions::default()).await.map_err(|e| e.to_string());
+        assert!(again.is_ok(), "{again:?}");
+        if let Ok(db) = again {
+            db.close().await;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn cache_scales_with_memory() {

@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format is based on 
 - **YouTube links play from WebTV search and pasted addresses** when an extractor plugin (yt-dlp) handles the site; only "By series" used extractors before.
 
 ### Fixed
+- **A database moves between Windows and Linux builds:** the Windows installer was built with migrations in CRLF, the Linux and Pi packages in LF, and sqlx checksums the exact bytes, so a database from one would not start with the other (`migration N was previously applied but has been modified`). At startup MBL now takes a stored checksum that differs only in line endings as the same migration and updates it, and `.gitattributes` gives `.sql` files LF on every platform.
 - **YouTube through the yt-dlp plugin failed every time:** MBL stopped waiting for a plugin after 10 s, and yt-dlp needs about as long for one video. Extractors now get 40 s; other plugin calls keep 10 s.
 
 ## [2.10.1] - 2026-12-20
