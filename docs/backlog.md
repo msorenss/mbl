@@ -98,6 +98,22 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   standalone builds for Linux ARM64 and Windows, whether the bgutil PO-token provider runs
   in its script mode under Deno (no Node), and how a running server updates them safely. The
   external container stays supported.
+- **[build] Setup guides in the app for SearXNG and the YouTube plugin** (the user,
+  2026-12-21: "annars blir det komplicerat"). Setting both up on the Windows PC took a copy of
+  the folders, a generated token and secret, `docker compose`, pasting the manifest and token
+  into Plugins, and then finding that SearXNG returned nothing because its engines time out on
+  slow DNS (fixed with `outgoing.request_timeout: 5.0`, still under MBL's 8 s). In the app:
+  - Plugins → **YouTube**: a step-by-step panel per platform (Docker on Linux/Pi, Docker
+    Desktop on Windows) with copyable commands. MBL makes the token itself and fills it into
+    the commands, then **Test connection** (health, a resolve of a known video) and **Add**
+    without pasting the manifest (MBL has it; the plugin's `/v1/manifest` is read to check
+    the version).
+  - Search settings → **SearXNG**: the same panel with a `settings.yml` MBL writes (secret,
+    JSON on, the timeouts above), **Test** that runs a search and lists engines that timed
+    out (SearXNG's `unresponsive_engines`), and the hint about DNS when they all do.
+  - Both show what is wrong in plain words (not running, wrong token, YouTube refusing
+    streams, no results) instead of only "unavailable". Goes with the one-click item above,
+    which removes most of the YouTube steps when it is built.
 - **[study] What should move out of MBL into plugins** that can be updated apart from MBL
   releases (the user, 2026-12-16). Write it up as an ADR with a list ordered by gain and
   effort. Today plugins (WASM through Extism, or external over HTTP; ABI 1) have 12
