@@ -1098,3 +1098,7 @@ reason = "An audio file the WebTV player streams."
 [[exclusions]]
 path = "/api/v1/karaoke/video-stems"
 reason = "An admin switch in the WebTV player (voice separation for videos); no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/songs/lookup"
+reason = "Marks on WebTV search results for the web and apps (karaoke file, lyrics, best score); no assistant use."

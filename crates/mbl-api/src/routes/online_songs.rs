@@ -14,6 +14,7 @@ use crate::{ApiError, AppState};
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/api/v1/online/songs/lookup", post(lookup_online_songs))
         .route("/api/v1/online/songs/{key}", get(online_song))
         .route("/api/v1/online/songs/{key}/lyrics", get(online_song_lyrics))
         .route("/api/v1/online/songs/{key}/lyrics/offset", put(set_online_song_offset))
@@ -82,6 +83,21 @@ pub(crate) async fn online_song_backing(
     let range = headers.get(axum::http::header::RANGE).and_then(|v| v.to_str().ok());
     Ok(mbl_stream::serve_direct_file(&path, Some("mp4"), range, method == axum::http::Method::HEAD)
         .await?)
+}
+
+/// Marks video addresses (search results, history) with what MBL has for each: a karaoke
+/// file, lyrics, a separated voice, a best score, a USDB file made for it (karaoke K7 Y6a).
+/// Reads only what the server keeps; at most 100 addresses; videos with nothing are left out.
+#[utoipa::path(post, path = "/api/v1/online/songs/lookup", operation_id = "lookup_online_songs", tag = "online",
+    request_body = mbl_service::online::songs::SongLookupInput,
+    responses((status = 200, body = mbl_service::online::songs::SongLookup), (status = 401), (status = 403), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn lookup_online_songs(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Json(input): Json<mbl_service::online::songs::SongLookupInput>,
+) -> Result<Json<mbl_service::online::songs::SongLookup>, ApiError> {
+    Ok(Json(state.services.online.lookup_songs(&auth.actor, input).await?))
 }
 
 /// A song someone played in WebTV: its title, artist and length (WebTV viewers).

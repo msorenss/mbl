@@ -115,3 +115,91 @@ async fn a_played_video_gets_a_karaoke_file_timing_and_a_room() {
     assert_eq!(scores.status, StatusCode::OK, "{}", scores.body);
     assert_eq!(scores.body, json!([]));
 }
+
+#[tokio::test]
+async fn search_results_are_marked_with_what_mbl_has_for_each_video() {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    sqlx::query(
+        "INSERT INTO online_songs (key, title, artist, duration_ms, updated_at)
+         VALUES (?, 'Waterloo', 'ABBA', 166000, 1), ('youtube:BBBBBBBBBBB', 'Plain', NULL, NULL, 1)",
+    )
+    .bind(KEY)
+    .execute(&db.write)
+    .await
+    .unwrap();
+    // Waterloo: a karaoke file, synced lyrics and a score; a USDB page names a third video.
+    let saved = post_text(&app, &format!("/api/v1/online/songs/{KEY}/karaoke/file"), &admin).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    sqlx::query(
+        "INSERT INTO online_lyrics_cache (song_key, provider, synced, lyrics, fetched_at)
+         VALUES (?, 'lrclib', 1, '[00:01.00]My my', 1)",
+    )
+    .bind(KEY)
+    .execute(&db.write)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO online_karaoke_scores (song_key, user_id, name, score, sung_at)
+         VALUES (?, NULL, 'Anna', 8123, 1), (?, NULL, 'Bo', 6000, 2)",
+    )
+    .bind(KEY)
+    .bind(KEY)
+    .execute(&db.write)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO usdb_song_videos (usdb_id, videos, fetched_at) VALUES (42, 'xx CCCCCCCCCCC', 1)",
+    )
+    .execute(&db.write)
+    .await
+    .unwrap();
+
+    let body = json!({ "urls": [
+        "https://www.youtube.com/watch?v=Sj_9CiNkkn4&t=5",
+        "https://youtu.be/Sj_9CiNkkn4",
+        "https://www.youtube.com/watch?v=BBBBBBBBBBB",
+        "https://www.youtube.com/watch?v=CCCCCCCCCCC",
+        "https://www.youtube.com/watch?v=DDDDDDDDDDD",
+        "https://example.com/video.mp4",
+    ]});
+    let res = app.call(Method::POST, "/api/v1/online/songs/lookup", Some(&anna), Some(body)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let songs = res.body["songs"].as_array().unwrap();
+    // The same video twice counts once; videos with nothing and other sites are left out.
+    assert_eq!(songs.len(), 2, "{songs:?}");
+    let waterloo = &songs[0];
+    assert_eq!(waterloo["url"], "https://www.youtube.com/watch?v=Sj_9CiNkkn4&t=5");
+    assert_eq!(waterloo["songKey"], KEY);
+    assert_eq!(waterloo["known"], true);
+    assert_eq!(waterloo["artist"], "ABBA");
+    assert_eq!(waterloo["karaokeFile"], true);
+    assert_eq!(waterloo["lyrics"], true);
+    assert_eq!(waterloo["syncedLyrics"], true);
+    assert_eq!(waterloo["voiceSeparated"], false);
+    assert_eq!(waterloo["bestScore"], 8123);
+    assert_eq!(waterloo["usdbFile"], false);
+    let usdb = &songs[1];
+    assert_eq!(usdb["songKey"], "youtube:CCCCCCCCCCC");
+    assert_eq!(usdb["known"], false);
+    assert_eq!(usdb["usdbFile"], true);
+    assert_eq!(usdb["karaokeFile"], false);
+
+    let many: Vec<String> =
+        (0..101).map(|i| format!("https://www.youtube.com/watch?v=AAAAAAAA{i:03}")).collect();
+    let res = app
+        .call(
+            Method::POST,
+            "/api/v1/online/songs/lookup",
+            Some(&anna),
+            Some(json!({ "urls": many })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    let res = app
+        .call(Method::POST, "/api/v1/online/songs/lookup", None, Some(json!({ "urls": [] })))
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+}

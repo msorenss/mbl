@@ -270,6 +270,12 @@ routes for it; the apps follow once it is there (MBL-Android `docs/plans/karaoke
 | Y6c | Playlists with videos and a room's song queue (3) | 2 days |
 | Y6d | History and top lists (4, 5), web: on the Sing page | 1–2 days |
 
+**Y6a built 2026-12-21** (branch `feat/karaoke-y6a`): `POST /api/v1/online/songs/lookup`
+(`SongLookupInput {urls}` → `SongLookup {songs: [SongMarks]}`, at most 100, videos with nothing
+left out; `usdbFile` from `usdb_song_videos`, `voiceSeparated` from `stems/youtube/`, `bestScore`
+from `online_karaoke_scores`). Web: `components/KaraokeMarks.tsx` (`useSongMarks`, `KaraokeBadges`)
+in WebTV search results and **Recently watched**.
+
 Y6a first: it answers the user's first point and is the cheapest. The Android, TV and Quest
 apps take each step as it lands (the same badges in WebTV search, the song book under
 **Karaoke**, the song queue in the room, the top lists beside the room's leaderboard).

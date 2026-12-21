@@ -9914,6 +9914,44 @@
         ]
       }
     },
+    "/api/v1/online/songs/lookup": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Marks video addresses (search results, history) with what MBL has for each: a karaoke\nfile, lyrics, a separated voice, a best score, a USDB file made for it (karaoke K7 Y6a).\nReads only what the server keeps; at most 100 addresses; videos with nothing are left out.",
+        "operationId": "lookup_online_songs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SongLookupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongLookup"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/songs/{key}": {
       "get": {
         "tags": [
@@ -31259,6 +31297,105 @@
           "tls",
           "none"
         ]
+      },
+      "SongLookup": {
+        "type": "object",
+        "description": "The marks for the addresses that are videos MBL has something for, in the order asked.",
+        "required": [
+          "songs"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongMarks"
+            }
+          }
+        }
+      },
+      "SongLookupInput": {
+        "type": "object",
+        "description": "Addresses to mark (karaoke K7 Y6a): search results, history, anything with a video link.",
+        "required": [
+          "urls"
+        ],
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Page addresses; those that are not YouTube videos are left out of the answer."
+          }
+        }
+      },
+      "SongMarks": {
+        "type": "object",
+        "description": "What MBL already has for a video, read from what it keeps (no request to another site).",
+        "required": [
+          "url",
+          "songKey",
+          "known",
+          "karaokeFile",
+          "lyrics",
+          "syncedLyrics",
+          "voiceSeparated",
+          "usdbFile"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bestScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The best score sung to it, when someone has."
+          },
+          "karaokeFile": {
+            "type": "boolean",
+            "description": "An UltraStar file (uploaded or from USDB): notes and points."
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Someone played it, so MBL knows its artist and title."
+          },
+          "lyrics": {
+            "type": "boolean",
+            "description": "Online lyrics are cached for it."
+          },
+          "songKey": {
+            "type": "string",
+            "description": "`youtube:<video id>`."
+          },
+          "syncedLyrics": {
+            "type": "boolean",
+            "description": "The cached lyrics are timed line by line."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "The address as it was asked for."
+          },
+          "usdbFile": {
+            "type": "boolean",
+            "description": "A USDB page MBL has read links to this video, so USDB has a file made for it."
+          },
+          "voiceSeparated": {
+            "type": "boolean",
+            "description": "Its voice is separated from the backing (Y5)."
+          }
+        }
       },
       "SortField": {
         "type": "string",

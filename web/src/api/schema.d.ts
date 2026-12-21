@@ -3833,6 +3833,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/songs/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks video addresses (search results, history) with what MBL has for each: a karaoke
+         *     file, lyrics, a separated voice, a best score, a USDB file made for it (karaoke K7 Y6a).
+         *     Reads only what the server keeps; at most 100 addresses; videos with nothing are left out.
+         */
+        post: operations["lookup_online_songs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/songs/{key}": {
         parameters: {
             query?: never;
@@ -10974,6 +10995,41 @@ export interface components {
          * @enum {string}
          */
         SmtpSecurity: "starttls" | "tls" | "none";
+        /** @description The marks for the addresses that are videos MBL has something for, in the order asked. */
+        SongLookup: {
+            songs: components["schemas"]["SongMarks"][];
+        };
+        /** @description Addresses to mark (karaoke K7 Y6a): search results, history, anything with a video link. */
+        SongLookupInput: {
+            /** @description Page addresses; those that are not YouTube videos are left out of the answer. */
+            urls: string[];
+        };
+        /** @description What MBL already has for a video, read from what it keeps (no request to another site). */
+        SongMarks: {
+            artist?: string | null;
+            /**
+             * Format: int64
+             * @description The best score sung to it, when someone has.
+             */
+            bestScore?: number | null;
+            /** @description An UltraStar file (uploaded or from USDB): notes and points. */
+            karaokeFile: boolean;
+            /** @description Someone played it, so MBL knows its artist and title. */
+            known: boolean;
+            /** @description Online lyrics are cached for it. */
+            lyrics: boolean;
+            /** @description `youtube:<video id>`. */
+            songKey: string;
+            /** @description The cached lyrics are timed line by line. */
+            syncedLyrics: boolean;
+            title?: string | null;
+            /** @description The address as it was asked for. */
+            url: string;
+            /** @description A USDB page MBL has read links to this video, so USDB has a file made for it. */
+            usdbFile: boolean;
+            /** @description Its voice is separated from the backing (Y5). */
+            voiceSeparated: boolean;
+        };
         /** @enum {string} */
         SortField: "title" | "added" | "year" | "rating" | "myrating";
         /** @enum {string} */
@@ -21542,6 +21598,47 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lookup_online_songs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SongLookupInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongLookup"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

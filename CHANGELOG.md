@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **WebTV search says which videos you can sing (karaoke step Y6a):** YouTube results and **Recently watched** get badges for what MBL already has: **Karaoke file**, **USDB has a file** (a USDB page MBL has read links to the video), **Synced lyrics** or **Lyrics**, **Backing track** (voice separated) and **Best score**. Read in one request after the results are shown, from what the server keeps, so searching is no slower and no other site is asked. New endpoint `POST /api/v1/online/songs/lookup` (up to 100 addresses), for the apps too.
+
 ## [2.11.0] - 2026-12-21
 
 ### Added
