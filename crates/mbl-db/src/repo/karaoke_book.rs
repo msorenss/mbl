@@ -275,3 +275,42 @@ pub async fn videos(db: &Db) -> Result<Vec<BookVideo>> {
         })
         .collect())
 }
+
+/// A library track named `artist` – `title` (case does not matter) that the caller may see,
+/// with where its karaoke file came from (USDB's lists, Y6e).
+pub async fn track_named(
+    db: &Db,
+    filter: &ItemFilter,
+    artist: &str,
+    title: &str,
+) -> Result<Option<(ItemId, Option<Origin>)>> {
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT i.id,
+                CASE WHEN kt.ultrastar = 1 THEN COALESCE(kt.source, 'folder') END AS source,
+                kt.usdb_id, kt.edition, kt.creator
+         FROM media_items i
+         JOIN media_items al ON al.id = i.parent_id
+         JOIN media_items ar ON ar.id = al.parent_id
+         LEFT JOIN karaoke_tracks kt ON kt.item_id = i.id
+         WHERE i.kind = 'track' AND lower(i.title) = lower(",
+    );
+    qb.push_bind(title.trim());
+    qb.push(") AND lower(ar.title) = lower(");
+    qb.push_bind(artist.trim());
+    qb.push(")");
+    filter.push_acl(&mut qb);
+    qb.push(" ORDER BY kt.ultrastar DESC LIMIT 1");
+    let row = qb.build().fetch_optional(&db.read).await?;
+    Ok(row.map(|row| (ItemId(row.get("id")), origin_from(&row))))
+}
+
+/// The video whose karaoke file MBL took from USDB song `usdb_id`, if one is.
+pub async fn video_with_usdb(db: &Db, usdb_id: i64) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT song_key FROM online_karaoke_files WHERE source = 'usdb' AND usdb_id = ?
+         ORDER BY saved_at DESC LIMIT 1",
+    )
+    .bind(usdb_id)
+    .fetch_optional(&db.read)
+    .await?)
+}

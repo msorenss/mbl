@@ -294,6 +294,18 @@ once and keeps its source through later sweeps. The sweep runs in the background
 opened and the last one is over 6 h old, or on `POST /api/v1/karaoke/book/sweep` (admins). **Sing**
 opens a track in the player in karaoke (`PlayRequest.karaoke`) and a video in the web tab.
 
+**Y6e built 2026-12-21** (same branch): admins switch the Karaoke tab between **Song book** and
+**USDB lists** (`components/UsdbCharts.tsx`, `?tab=karaoke&list=usdb`). `GET
+/api/v1/karaoke/usdb/chart?order=views|rating|latest&language=&edition=&start=` (admin, the
+admin's own USDB account) posts USDB's list form with no artist or title, `order`, `ud=desc`, 50 a
+page (`start` a multiple of 50, at most 950). A list is kept in memory for 3 h (at most 64 lists),
+so paging back and forth asks USDB once. Each row is a `UsdbSong` (now with `rating` 0–10, counted
+from the star images) plus what MBL has: `trackId` (same artist and title, the caller's access
+applied), `trackNotes` and `trackHasThis`, `videoUrl` (a video MBL keeps this file for, else the
+first one the song's USDB page names, as far as MBL has read it) and `videoHasThis`. Rows offer
+**Sing**, **Use this file** (a track without one), **Play video** and **Find video**. The form
+field names `language` and `edition` follow the search form; check them against the live site.
+
 Y6a first: it answers the user's first point and is the cheapest. The Android, TV and Quest
 apps take each step as it lands (the same badges in WebTV search, the song book under
 **Karaoke**, the song queue in the room, the top lists beside the room's leaderboard).

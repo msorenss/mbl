@@ -1,8 +1,9 @@
 import { useSearchParams } from "@solidjs/router";
-import { createSignal, Match, Switch } from "solid-js";
+import { createSignal, Match, Show, Switch } from "solid-js";
 import { KaraokeBook } from "../components/KaraokeBook";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
+import { UsdbCharts } from "../components/UsdbCharts";
 import { Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
@@ -21,11 +22,22 @@ export function WebTv() {
   const [mode, setMode] = createSignal<Mode>(initial());
   const chooseMode = (next: Mode) => {
     setMode(next);
-    setParams({ tab: next === "series" ? undefined : next, play: undefined, title: undefined });
+    setParams({
+      tab: next === "series" ? undefined : next,
+      play: undefined,
+      title: undefined,
+      list: undefined,
+    });
+  };
+  // The Karaoke tab shows the song book, or (admins) USDB's lists: `?list=usdb`.
+  const [shelf, setShelf] = createSignal<"book" | "usdb">(params.list === "usdb" ? "usdb" : "book");
+  const chooseShelf = (next: "book" | "usdb") => {
+    setShelf(next);
+    setParams({ list: next === "usdb" ? next : undefined });
   };
   // A video from the song book plays in the web tab's player.
   const singVideo = (url: string, title: string) => {
-    setParams({ tab: "web", play: url, title });
+    setParams({ tab: "web", play: url, title, list: undefined });
     setMode("web");
   };
   const open = (): OpenSeries | undefined => {
@@ -95,7 +107,26 @@ export function WebTv() {
           />
         </Match>
         <Match when={mode() === "karaoke"}>
-          <KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />
+          <Show when={user()?.isAdmin}>
+            <div style={{ "margin-bottom": "14px" }}>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={t("Karaoke")}
+                value={shelf()}
+                onChange={chooseShelf}
+                options={[
+                  { value: "book", label: t("Song book") },
+                  { value: "usdb", label: t("USDB lists") },
+                ]}
+              />
+            </div>
+          </Show>
+          <Show
+            when={user()?.isAdmin && shelf() === "usdb"}
+            fallback={<KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />}
+          >
+            <UsdbCharts onSingVideo={singVideo} />
+          </Show>
         </Match>
       </Switch>
     </div>

@@ -2467,6 +2467,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/usdb/chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A USDB list: the most viewed, best rated or latest songs, in a language or from an edition,
+         *     marked with what MBL has (admin only: it uses their account; a list is read from USDB once
+         *     in three hours).
+         */
+        get: operations["get_usdb_chart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/usdb/search": {
         parameters: {
             query?: never;
@@ -12135,6 +12156,36 @@ export interface components {
         UpdateWebhookStateRequest: {
             enabled: boolean;
         };
+        UsdbChart: {
+            /** @description USDB has more rows after these. */
+            more: boolean;
+            songs: components["schemas"]["UsdbChartSong"][];
+            /** Format: int32 */
+            start: number;
+        };
+        /**
+         * @description How a USDB list is sorted (karaoke K7 Y6e).
+         * @enum {string}
+         */
+        UsdbChartOrder: "views" | "rating" | "latest";
+        /** @description What MBL has for a song on a USDB list. */
+        UsdbChartSong: components["schemas"]["UsdbSong"] & {
+            /** @description The track's karaoke file is this USDB song. */
+            trackHasThis: boolean;
+            /**
+             * Format: int64
+             * @description A library track with the same artist and title.
+             */
+            trackId?: number | null;
+            trackNotes?: components["schemas"]["NotesFrom"] | null;
+            /** @description MBL keeps this song's file for that video. */
+            videoHasThis: boolean;
+            /**
+             * @description A video MBL saved this song's file for, else the first one its USDB page names (as far
+             *     as MBL has read it).
+             */
+            videoUrl?: string | null;
+        };
         UsdbSaved: {
             /** @description File name of the karaoke file, next to the track's audio. */
             file: string;
@@ -12164,6 +12215,11 @@ export interface components {
              */
             id: number;
             language?: string;
+            /**
+             * Format: int32
+             * @description The users' rating, 0–10 (two per star), when the list shows one.
+             */
+            rating?: number | null;
             title: string;
             /** Format: int64 */
             views: number;
@@ -18094,6 +18150,50 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_usdb_chart: {
+        parameters: {
+            query?: {
+                order?: components["schemas"]["UsdbChartOrder"];
+                /** @description As USDB writes it, e.g. "English", "German", "Swedish". */
+                language?: string;
+                /** @description Part of the edition, e.g. "SingStar". */
+                edition?: string;
+                start?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbChart"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

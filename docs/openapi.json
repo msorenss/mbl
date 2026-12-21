@@ -5776,6 +5776,67 @@
         ]
       }
     },
+    "/api/v1/karaoke/usdb/chart": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "A USDB list: the most viewed, best rated or latest songs, in a language or from an edition,\nmarked with what MBL has (admin only: it uses their account; a list is read from USDB once\nin three hours).",
+        "operationId": "get_usdb_chart",
+        "parameters": [
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UsdbChartOrder"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "As USDB writes it, e.g. \"English\", \"German\", \"Swedish\".",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "query",
+            "description": "Part of the edition, e.g. \"SingStar\".",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbChart"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        }
+      }
+    },
     "/api/v1/karaoke/usdb/search": {
       "get": {
         "tags": [
@@ -35046,6 +35107,91 @@
           }
         }
       },
+      "UsdbChart": {
+        "type": "object",
+        "required": [
+          "songs",
+          "start",
+          "more"
+        ],
+        "properties": {
+          "more": {
+            "type": "boolean",
+            "description": "USDB has more rows after these."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsdbChartSong"
+            }
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "UsdbChartOrder": {
+        "type": "string",
+        "description": "How a USDB list is sorted (karaoke K7 Y6e).",
+        "enum": [
+          "views",
+          "rating",
+          "latest"
+        ]
+      },
+      "UsdbChartSong": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsdbSong"
+          },
+          {
+            "type": "object",
+            "required": [
+              "trackHasThis",
+              "videoHasThis"
+            ],
+            "properties": {
+              "trackHasThis": {
+                "type": "boolean",
+                "description": "The track's karaoke file is this USDB song."
+              },
+              "trackId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "A library track with the same artist and title."
+              },
+              "trackNotes": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NotesFrom",
+                    "description": "Where that track's karaoke file came from, when it has one."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "videoHasThis": {
+                "type": "boolean",
+                "description": "MBL keeps this song's file for that video."
+              },
+              "videoUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A video MBL saved this song's file for, else the first one its USDB page names (as far\nas MBL has read it)."
+              }
+            }
+          }
+        ],
+        "description": "What MBL has for a song on a USDB list."
+      },
       "UsdbSaved": {
         "type": "object",
         "required": [
@@ -35129,6 +35275,15 @@
           },
           "language": {
             "type": "string"
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The users' rating, 0–10 (two per star), when the list shows one.",
+            "minimum": 0
           },
           "title": {
             "type": "string"

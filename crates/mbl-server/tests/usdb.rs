@@ -275,6 +275,34 @@ async fn an_admin_finds_a_karaoke_file_on_usdb_and_it_lands_next_to_the_track() 
     assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
     assert_eq!(res.body, json!({ "file": "01 Made Up.txt", "notes": 4, "voices": 1 }));
     assert_eq!(fake.lock().unwrap().logins, logins + 1);
+
+    // USDB's lists (Y6e): sorted on USDB, marked with what MBL has, read once in a while.
+    let chart = "/api/v1/karaoke/usdb/chart?order=rating&language=English&edition=SingStar";
+    let res = app.call(Method::GET, chart, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let row = &res.body["songs"][0];
+    assert_eq!(row["id"], 123);
+    assert_eq!(row["trackId"], track);
+    assert_eq!(row["trackHasThis"], true, "{row}");
+    assert_eq!(row["trackNotes"]["source"], "usdb");
+    assert_eq!(row["trackNotes"]["usdbId"], 123);
+    assert_eq!(res.body["more"], false);
+    let searches = {
+        let fake = fake.lock().unwrap();
+        let form = fake.searches.last().unwrap();
+        assert_eq!(form.get("order").map(String::as_str), Some("rating"));
+        assert_eq!(form.get("language").map(String::as_str), Some("English"));
+        assert_eq!(form.get("edition").map(String::as_str), Some("SingStar"));
+        assert_eq!(form.get("interpret").map(String::as_str), Some(""));
+        fake.searches.len()
+    };
+    let res = app.call(Method::GET, chart, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(fake.lock().unwrap().searches.len(), searches, "the list is kept");
+    let res = app.call(Method::GET, chart, Some(&viewer), None).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app.call(Method::GET, "/api/v1/karaoke/usdb/chart?start=7", Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     let saved = std::fs::read_to_string(audio.with_extension("txt")).unwrap();
     assert!(saved.contains("#AUDIO:01 Made Up.flac\n#MP3:01 Made Up.flac\n"), "{saved}");
     assert!(

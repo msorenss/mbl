@@ -1110,3 +1110,7 @@ reason = "The karaoke song book for the WebTV Karaoke tab (what can be sung, whe
 [[exclusions]]
 path = "/api/v1/karaoke/book/sweep"
 reason = "Admin button that looks through the music folders for karaoke files again; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/usdb/chart"
+reason = "USDB's lists in the WebTV Karaoke tab, read with the admin's own USDB account; browsing for people, not an agent workflow."
