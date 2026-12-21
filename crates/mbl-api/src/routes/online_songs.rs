@@ -1,0 +1,102 @@
+//! Songs played from a site (YouTube videos) for lyrics and karaoke (plan K7). The key is the
+//! one a playback answer's `song` names, e.g. `youtube:dQw4w9WgXcQ`.
+
+use axum::extract::{Path, Query, State};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use mbl_core::online::OnlineSong;
+use mbl_service::usdb::UsdbSaved;
+
+use crate::extract::{AdminUser, AuthUser};
+use crate::routes::items::LyricsOffset;
+use crate::routes::usdb::UploadQuery;
+use crate::{ApiError, AppState};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/online/songs/{key}", get(online_song))
+        .route("/api/v1/online/songs/{key}/lyrics", get(online_song_lyrics))
+        .route("/api/v1/online/songs/{key}/lyrics/offset", put(set_online_song_offset))
+        .route("/api/v1/online/songs/{key}/karaoke", get(online_song_karaoke))
+        .route(
+            "/api/v1/online/songs/{key}/karaoke/file",
+            post(upload_online_song_karaoke)
+                .layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)),
+        )
+}
+
+/// A song someone played in WebTV: its title, artist and length (WebTV viewers).
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}", operation_id = "get_online_song", tag = "online",
+    params(("key" = String, Path, description = "`youtube:<video id>`")),
+    responses((status = 200, body = OnlineSong), (status = 401), (status = 403), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn online_song(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<OnlineSong>, ApiError> {
+    Ok(Json(state.services.online.song(&auth.actor, &key).await?))
+}
+
+/// The song's lyrics: the karaoke file's syllables, else online lyrics when they are turned on
+/// (Karalyr, then LRCLIB), with the song's timing shift applied. `itemId` is 0.
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}/lyrics", operation_id = "get_online_song_lyrics", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = mbl_service::LyricsResponse), (status = 401), (status = 403), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn online_song_lyrics(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<mbl_service::LyricsResponse>, ApiError> {
+    Ok(Json(state.services.online.song_lyrics(&auth.actor, &key).await?))
+}
+
+/// The song's karaoke notes from its UltraStar file (not found without one). `itemId` is 0.
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}/karaoke", operation_id = "get_online_song_karaoke", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = mbl_service::KaraokeSong), (status = 401), (status = 403), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn online_song_karaoke(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<mbl_service::KaraokeSong>, ApiError> {
+    Ok(Json(state.services.online.song_karaoke(&auth.actor, &key).await?))
+}
+
+/// Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs
+/// from the record's (admin only; within ±30 s).
+#[utoipa::path(put, path = "/api/v1/online/songs/{key}/lyrics/offset", operation_id = "set_online_song_lyrics_offset", tag = "online",
+    params(("key" = String, Path)),
+    request_body = LyricsOffset,
+    responses((status = 200, body = LyricsOffset), (status = 403), (status = 404), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn set_online_song_offset(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    Json(body): Json<LyricsOffset>,
+) -> Result<Json<LyricsOffset>, ApiError> {
+    let offset_ms = state.services.online.set_song_offset(&auth.actor, &key, body.offset_ms).await?;
+    Ok(Json(LyricsOffset { offset_ms }))
+}
+
+/// Saves an uploaded UltraStar `.txt` for the song in MBL's data folder (admin only). The body
+/// is the file itself (UTF-8 or Windows-1252, at most 512 KiB).
+#[utoipa::path(post, path = "/api/v1/online/songs/{key}/karaoke/file", operation_id = "upload_online_song_karaoke_file", tag = "online",
+    params(("key" = String, Path), UploadQuery),
+    request_body(content = String, content_type = "text/plain"),
+    responses((status = 200, body = UsdbSaved), (status = 403), (status = 404), (status = 409), (status = 413), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn upload_online_song_karaoke(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    Query(query): Query<UploadQuery>,
+    body: axum::body::Bytes,
+) -> Result<Json<UsdbSaved>, ApiError> {
+    Ok(Json(
+        state.services.online.upload_song_karaoke(&auth.actor, &key, &body, query.replace).await?,
+    ))
+}

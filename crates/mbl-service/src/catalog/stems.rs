@@ -521,6 +521,7 @@ pub fn song_from_notes(item: ItemId, notes: &[MelodyNote], line_starts: &[u64]) 
     let pitches = notes.iter().map(|n| n.midi - 60);
     KaraokeSong {
         item_id: item,
+        song_key: None,
         min_pitch: pitches.clone().min().unwrap_or(0),
         max_pitch: pitches.max().unwrap_or(0),
         voices: vec![KaraokeVoice { name: None, lines }],

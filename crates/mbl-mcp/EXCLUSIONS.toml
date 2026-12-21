@@ -260,6 +260,26 @@ path = "/api/v1/online/playback/{id}/subtitles/{file}"
 reason = "Subtitle files of a login-bound online playback session, read by the player."
 
 [[exclusions]]
+path = "/api/v1/online/songs/{key}"
+reason = "A song someone played in the WebTV player, read by the player's karaoke view."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/lyrics"
+reason = "Lyrics for the song playing in the WebTV player, read by the player's karaoke view."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke"
+reason = "Karaoke notes for the song playing in the WebTV player, read by the player's karaoke view."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/lyrics/offset"
+reason = "An admin's timing adjustment made by ear while the video plays."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/file"
+reason = "An admin's file upload; a person picks the karaoke file."
+
+[[exclusions]]
 path = "/api/v1/system/settings/test-tmdb"
 reason = "Interactive validation and connection testing for external TMDB API credentials."
 

@@ -509,6 +509,9 @@ impl OnlineService {
         let mut candidates: Vec<Candidate> =
             request.stream_url.iter().map(|url| (url.clone(), None, Vec::new())).collect();
         let mut restriction = None;
+        // What the provider said the page is, for the song (karaoke K7).
+        let mut music: Option<mbl_core::plugin_api::OnlineMusic> = None;
+        let mut page_title: Option<String> = None;
         // Subtitles the provider's page offers (P5), with the headers its streams need.
         let mut subtitles: Vec<mbl_core::plugin_api::OnlineSubtitle> = Vec::new();
         let mut subtitle_headers: Vec<(&'static str, String)> = Vec::new();
@@ -535,6 +538,8 @@ impl OnlineService {
                 .await
             {
                 restriction = page.restriction.clone();
+                music = page.music;
+                page_title = page.title.and_then(|t| t.title);
                 subtitles = page.subtitles;
                 if let Some(first) = page.streams.first() {
                     subtitle_headers = super::http::stream_headers(&first.headers);
@@ -548,6 +553,8 @@ impl OnlineService {
         {
             self.attach_subtitles(&mut playback, &subtitles, &subtitle_headers).await;
             self.note_series(auth, &request).await;
+            self.note_song(&mut playback, &request.url, music.as_ref(), page_title.as_deref())
+                .await;
             return Ok(playback);
         }
         let host = Url::parse(&request.url)
@@ -586,12 +593,21 @@ impl OnlineService {
                         } else {
                             page.subtitles
                         };
+                        let music = page.music.or(music.clone());
+                        let title = page.title.and_then(|t| t.title).or(page_title.clone());
                         let streams = page.streams.into_iter().map(candidate).take(3).collect();
                         if let Some(mut playback) =
                             self.start_first(auth, &request.url, streams, &mut last).await
                         {
                             self.attach_subtitles(&mut playback, &offered, &headers).await;
                             self.note_series(auth, &request).await;
+                            self.note_song(
+                                &mut playback,
+                                &request.url,
+                                music.as_ref(),
+                                title.as_deref(),
+                            )
+                            .await;
                             return Ok(playback);
                         }
                     }
@@ -749,5 +765,6 @@ fn resolve_from_source(source: &OnlineSource) -> OnlineResolveOutput {
         subtitles: Vec::new(),
         restriction: matches!(source.availability, Availability::Restricted)
             .then(|| source.detail.clone()),
+        music: None,
     }
 }

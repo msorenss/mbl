@@ -18,6 +18,7 @@ pub mod karaoke_scores;
 pub mod libraries;
 pub mod livetv;
 pub mod lyrics;
+pub mod online_songs;
 pub mod maintenance;
 pub mod markers;
 pub mod matchmaker;

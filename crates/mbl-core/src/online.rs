@@ -63,6 +63,25 @@ pub struct OnlinePlayback {
     /// Subtitles the site offers (from a plugin), as WebVTT served by MBL.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subtitles: Vec<OnlineSubtitleTrack>,
+    /// The song, when the page is a video MBL can sing along with (a YouTube video): lyrics,
+    /// karaoke notes and timing are read with its key under `/api/v1/online/songs/{key}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song: Option<OnlineSong>,
+}
+
+/// A song played from a site rather than the library, for lyrics and karaoke (plan K7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineSong {
+    /// `youtube:<video id>`.
+    pub key: String,
+    /// The song's title: the extractor's track name, or the video title without the artist
+    /// and additions such as "(Official Video)".
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    /// The video's length (often longer than the record's).
+    pub duration_ms: Option<u64>,
 }
 
 /// A subtitle track for an online playback session.

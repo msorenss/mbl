@@ -70,6 +70,16 @@ class ResolveTests(unittest.TestCase):
         calls.clear()
         refused.clear()
 
+    def test_music_details_for_karaoke(self):
+        info = {"artist": "ABBA", "track": "Waterloo", "album": "Waterloo", "duration": 166}
+        self.assertEqual(server.pick_music(info),
+                         {"artist": "ABBA", "track": "Waterloo", "album": "Waterloo", "durationSecs": 166.0})
+        self.assertEqual(server.pick_music({"artists": ["A", "B"], "duration": 0}), {"artist": "A, B"})
+        self.assertIsNone(server.pick_music({"title": "No music here"}))
+        # Every video sends at least its length.
+        answer = server.handle(request("https://youtu.be/gJErXoDixAk"))["ok"]
+        self.assertNotIn("music", answer)
+
     def test_video_addresses(self):
         canon = "https://www.youtube.com/watch?v=gJErXoDixAk"
         for raw in [canon, "https://youtu.be/gJErXoDixAk", "https://m.youtube.com/watch?v=gJErXoDixAk&t=3",

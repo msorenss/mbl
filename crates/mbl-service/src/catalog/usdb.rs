@@ -30,7 +30,7 @@ pub const PASSWORD_MASK: &str = "<set>";
 const PACE: Duration = Duration::from_secs(1);
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
-const MAX_TXT_BYTES: usize = 512 * 1024;
+pub(crate) const MAX_TXT_BYTES: usize = 512 * 1024;
 const MAX_RESULTS: usize = 50;
 const MAX_QUERY_CHARS: usize = 100;
 
@@ -643,6 +643,12 @@ async fn save_txt(raw: &str, audio: &Path, target: &Path) -> Result<UsdbSaved> {
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| Error::Validation("The track's file name is not valid text".into()))?;
+    save_named(raw, audio_name, target).await
+}
+
+/// Points `raw` at the audio named `audio_name`, checks it is an UltraStar file with notes and
+/// writes it to `target` (whose folder must exist).
+pub(crate) async fn save_named(raw: &str, audio_name: &str, target: &Path) -> Result<UsdbSaved> {
     let text = prepare_txt(raw, audio_name);
     let song = crate::ultrastar::parse(&text)
         .ok_or_else(|| Error::Validation("This is not an UltraStar file (#BPM missing)".into()))?;

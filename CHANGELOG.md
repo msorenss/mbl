@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **YouTube songs get lyrics and karaoke (server, step Y1):** when a YouTube video plays in WebTV, MBL remembers it as a song (`youtube:<video id>`), its artist and title from YouTube's music details or from the video title ("ABBA - Waterloo (Official Music Video)" → ABBA, Waterloo). The playback answer names it in `song`. New endpoints `GET /api/v1/online/songs/{key}`, `…/lyrics` (online lyrics, cached like a track's), `…/karaoke`, `PUT …/lyrics/offset` and `POST …/karaoke/file` (an UltraStar file kept in MBL's data folder). The yt-dlp plugin sends the music details. The player's karaoke view comes next.
+- **YouTube links play from WebTV search and pasted addresses** when an extractor plugin (yt-dlp) handles the site; only "By series" used extractors before.
+
+### Fixed
+- **YouTube through the yt-dlp plugin failed every time:** MBL stopped waiting for a plugin after 10 s, and yt-dlp needs about as long for one video. Extractors now get 40 s; other plugin calls keep 10 s.
+
 ## [2.10.1] - 2026-12-20
 
 ### Added

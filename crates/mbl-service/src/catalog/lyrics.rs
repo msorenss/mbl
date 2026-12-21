@@ -64,7 +64,11 @@ pub struct LyricLine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LyricsResponse {
+    /// The track; 0 for a song played from a site (see `songKey`).
     pub item_id: ItemId,
+    /// The online song (`youtube:<id>`) these lyrics are for, instead of a track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_key: Option<String>,
     /// True when every line has a `startMs` (LRC timestamps were present).
     pub synced: bool,
     pub source: LyricsSource,
@@ -81,12 +85,7 @@ pub const MAX_LYRICS_OFFSET_MS: i64 = 30_000;
 /// Sets the track's lyrics shift (admins; the track must be one they can see).
 pub(crate) async fn set_offset(db: &Db, actor: &Actor, id: ItemId, offset_ms: i64) -> Result<i64> {
     actor.require_admin()?;
-    if offset_ms.abs() > MAX_LYRICS_OFFSET_MS {
-        return Err(Error::Validation(format!(
-            "The shift must be within ±{} s",
-            MAX_LYRICS_OFFSET_MS / 1000
-        )));
-    }
+    check_offset(offset_ms)?;
     let detail =
         items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
     if detail.kind != MediaKind::Track {
@@ -97,11 +96,22 @@ pub(crate) async fn set_offset(db: &Db, actor: &Actor, id: ItemId, offset_ms: i6
     Ok(offset_ms)
 }
 
+/// Checks a lyrics shift an admin wants to set.
+pub(crate) fn check_offset(offset_ms: i64) -> Result<()> {
+    if offset_ms.abs() > MAX_LYRICS_OFFSET_MS {
+        return Err(Error::Validation(format!(
+            "The shift must be within ±{} s",
+            MAX_LYRICS_OFFSET_MS / 1000
+        )));
+    }
+    Ok(())
+}
+
 fn shifted(ms: u64, by: i64) -> u64 {
     ms.saturating_add_signed(by)
 }
 
-fn shift_lines(lines: &mut [LyricLine], by: i64) {
+pub(crate) fn shift_lines(lines: &mut [LyricLine], by: i64) {
     for line in lines {
         line.start_ms = line.start_ms.map(|ms| shifted(ms, by));
         for word in &mut line.words {
@@ -112,7 +122,7 @@ fn shift_lines(lines: &mut [LyricLine], by: i64) {
 
 /// Moves a song's notes by the track's shift. A melody taken from the recording's own voice
 /// already matches it and is left alone.
-fn shift_song(song: &mut crate::ultrastar::KaraokeSong, by: i64) {
+pub(crate) fn shift_song(song: &mut crate::ultrastar::KaraokeSong, by: i64) {
     if by == 0 || song.from_vocals {
         return;
     }
@@ -285,6 +295,7 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
             if !lines.is_empty() {
                 return Ok(LyricsResponse {
                     item_id: id,
+                    song_key: None,
                     synced: true,
                     source: LyricsSource::UltraStar,
                     lines,
@@ -299,6 +310,7 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
             if !lines.is_empty() {
                 return Ok(LyricsResponse {
                     item_id: id,
+                    song_key: None,
                     synced,
                     source: LyricsSource::Sidecar,
                     lines,
@@ -312,6 +324,7 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
     if !lines.is_empty() {
         return Ok(LyricsResponse {
             item_id: id,
+            song_key: None,
             synced,
             source: LyricsSource::Embedded,
             lines,
@@ -319,18 +332,46 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
         });
     }
 
+    let (synced, source, lines) =
+        online_lyrics(db, SongRef::Item(id), || cache::track_lookup_meta(db, id)).await?;
+    Ok(LyricsResponse { item_id: id, song_key: None, synced, source, lines, offset_ms: 0 })
+}
+
+/// A song whose lyrics are cached: a library track or a song played from a site.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SongRef<'a> {
+    Item(ItemId),
+    /// `youtube:<id>` (`online_songs`).
+    Online(&'a str),
+}
+
+/// Online lyrics (Karalyr → LRCLIB) through the cache, when an admin turned them on. `meta`
+/// is only read when the cache has no answer. Not found when off, unknown or not found.
+pub(crate) async fn online_lyrics<F, Fut>(
+    db: &Db,
+    song: SongRef<'_>,
+    meta: F,
+) -> Result<(bool, LyricsSource, Vec<LyricLine>)>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Option<TrackLookupMeta>>>,
+{
     let config = read_config(db).await?;
     if !config.enabled || (config.karalyr_url.is_empty() && config.lrclib_url.is_empty()) {
         return Err(Error::NotFound);
     }
 
     let now = mbl_core::time::now_ms() / 1000;
-    if let Some(row) = cache::get_cached(db, id).await? {
+    let row = match song {
+        SongRef::Item(id) => cache::get_cached(db, id).await?,
+        SongRef::Online(key) => mbl_db::repo::online_songs::get_cached(db, key).await?,
+    };
+    if let Some(row) = row {
         match row.provider.as_deref().and_then(source_from_key) {
             Some(source) => {
                 let (synced, lines) = parse_lrc(&row.lyrics);
                 if !lines.is_empty() {
-                    return Ok(LyricsResponse { item_id: id, synced, source, lines, offset_ms: 0 });
+                    return Ok((synced, source, lines));
                 }
             }
             None if now - row.fetched_at < NEGATIVE_CACHE_SECS => {
@@ -340,7 +381,7 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
         }
     }
 
-    let Some(meta) = cache::track_lookup_meta(db, id).await? else {
+    let Some(meta) = meta().await? else {
         return Err(Error::NotFound);
     };
     if meta.artist.as_deref().is_none_or(|a| a.trim().is_empty()) || meta.title.trim().is_empty() {
@@ -351,14 +392,14 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
         FetchOutcome::Found(hit) => {
             let (synced, lines) = parse_lrc(&hit.text);
             if lines.is_empty() {
-                remember(db, id, None, false, "", now).await;
+                remember(db, song, None, false, "", now).await;
                 return Err(Error::NotFound);
             }
-            remember(db, id, Some(source_key(hit.source)), synced, &hit.text, now).await;
-            Ok(LyricsResponse { item_id: id, synced, source: hit.source, lines, offset_ms: 0 })
+            remember(db, song, Some(source_key(hit.source)), synced, &hit.text, now).await;
+            Ok((synced, hit.source, lines))
         }
         FetchOutcome::NotFound => {
-            remember(db, id, None, false, "", now).await;
+            remember(db, song, None, false, "", now).await;
             Err(Error::NotFound)
         }
         FetchOutcome::TransientError => Err(Error::NotFound),
@@ -366,9 +407,22 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
 }
 
 /// Stores an online result; a failure is logged and the lyrics are still returned.
-async fn remember(db: &Db, id: ItemId, provider: Option<&str>, synced: bool, text: &str, now: i64) {
-    if let Err(error) = cache::save_cached(db, id, provider, synced, text, now).await {
-        tracing::warn!(item = id.0, %error, "could not cache online lyrics");
+async fn remember(
+    db: &Db,
+    song: SongRef<'_>,
+    provider: Option<&str>,
+    synced: bool,
+    text: &str,
+    now: i64,
+) {
+    let saved = match song {
+        SongRef::Item(id) => cache::save_cached(db, id, provider, synced, text, now).await,
+        SongRef::Online(key) => {
+            mbl_db::repo::online_songs::save_cached(db, key, provider, synced, text, now).await
+        }
+    };
+    if let Err(error) = saved {
+        tracing::warn!(?song, %error, "could not cache online lyrics");
     }
 }
 

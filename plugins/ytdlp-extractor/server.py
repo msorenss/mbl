@@ -174,6 +174,23 @@ def pick_subtitles(info, limit=8):
     return found[:limit]
 
 
+def pick_music(info):
+    """The song in a music video, as YouTube describes it (MBL 2.11 uses it for lyrics and
+    karaoke). yt-dlp fills `artist`/`track`/`album` for videos YouTube knows as music; the
+    length is sent for every video. None when there is nothing to send."""
+    music = {}
+    artist = info.get("artist") or info.get("creator")
+    if not artist and info.get("artists"):
+        artist = ", ".join(str(a) for a in info["artists"] if a)
+    for key, value in (("artist", artist), ("track", info.get("track")), ("album", info.get("album"))):
+        if isinstance(value, str) and value.strip():
+            music[key] = value.strip()[:200]
+    duration = info.get("duration")
+    if isinstance(duration, (int, float)) and 0 < duration < 86400:
+        music["durationSecs"] = float(duration)
+    return music or None
+
+
 def serves(url):
     """Whether YouTube serves the first bytes of a stream address (it refuses some with 403)."""
     req = urllib.request.Request(url, headers={"Range": "bytes=0-1023", "User-Agent": "Mozilla/5.0"})
@@ -233,6 +250,9 @@ def resolve(request):
     subtitles = pick_subtitles(info or {})
     if subtitles:
         answer["subtitles"] = subtitles
+    music = pick_music(info or {})
+    if music:
+        answer["music"] = music
     with _cache_lock:
         if len(_cache) > 512:
             _cache.clear()

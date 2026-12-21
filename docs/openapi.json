@@ -9787,6 +9787,228 @@
         ]
       }
     },
+    "/api/v1/online/songs/{key}": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "A song someone played in WebTV: its title, artist and length (WebTV viewers).",
+        "operationId": "get_online_song",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "`youtube:<video id>`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineSong"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The song's karaoke notes from its UltraStar file (not found without one). `itemId` is 0.",
+        "operationId": "get_online_song_karaoke",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSong"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/file": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Saves an uploaded UltraStar `.txt` for the song in MBL's data folder (admin only). The body\nis the file itself (UTF-8 or Windows-1252, at most 512 KiB).",
+        "operationId": "upload_online_song_karaoke_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "description": "Write over a karaoke file that is already next to the track.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbSaved"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "413": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/lyrics": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The song's lyrics: the karaoke file's syllables, else online lyrics when they are turned on\n(Karalyr, then LRCLIB), with the song's timing shift applied. `itemId` is 0.",
+        "operationId": "get_online_song_lyrics",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsResponse"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/lyrics/offset": {
+      "put": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs\nfrom the record's (admin only; within ±30 s).",
+        "operationId": "set_online_song_lyrics_offset",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsOffset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsOffset"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/people/{id}/photo": {
       "get": {
         "tags": [
@@ -22860,7 +23082,8 @@
             "description": "The notes were found in the vocals separated by HTDemucs, not read from a file: they\nhave no syllables."
           },
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The track; 0 for a song played from a site (see `songKey`)."
           },
           "maxPitch": {
             "type": "integer",
@@ -22870,6 +23093,13 @@
             "type": "integer",
             "format": "int32",
             "description": "Lowest and highest pitch in the song, for drawing."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The online song (`youtube:<id>`) these notes are for, instead of a track."
           },
           "voices": {
             "type": "array",
@@ -23856,7 +24086,8 @@
         ],
         "properties": {
           "itemId": {
-            "$ref": "#/components/schemas/ItemId"
+            "$ref": "#/components/schemas/ItemId",
+            "description": "The track; 0 for a song played from a site (see `songKey`)."
           },
           "lines": {
             "type": "array",
@@ -23868,6 +24099,13 @@
             "type": "integer",
             "format": "int64",
             "description": "The track's lyrics shift in milliseconds, already applied to every time above\n(positive: the words come later)."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The online song (`youtube:<id>`) these lyrics are for, instead of a track."
           },
           "source": {
             "$ref": "#/components/schemas/LyricsSource"
@@ -26047,6 +26285,17 @@
             "type": "number",
             "format": "double"
           },
+          "song": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnlineSong",
+                "description": "The song, when the page is a video MBL can sing along with (a YouTube video): lyrics,\nkaraoke notes and timing are read with its key under `/api/v1/online/songs/{key}`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "streamUrl": {
             "type": "string"
           },
@@ -26396,6 +26645,45 @@
           "tmdbId": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OnlineSong": {
+        "type": "object",
+        "description": "A song played from a site rather than the library, for lyrics and karaoke (plan K7).",
+        "required": [
+          "key",
+          "title"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The video's length (often longer than the record's).",
+            "minimum": 0
+          },
+          "key": {
+            "type": "string",
+            "description": "`youtube:<video id>`."
+          },
+          "title": {
+            "type": "string",
+            "description": "The song's title: the extractor's track name, or the video title without the artist\nand additions such as \"(Official Video)\"."
           }
         }
       },

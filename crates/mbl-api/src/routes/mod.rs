@@ -32,6 +32,7 @@ pub mod nodes;
 pub mod oauth;
 pub mod oidc;
 pub mod online;
+pub mod online_songs;
 pub mod photos;
 pub mod playback;
 pub mod players;

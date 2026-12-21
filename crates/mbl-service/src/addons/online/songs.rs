@@ -1,0 +1,331 @@
+//! Songs played from a site, for lyrics and karaoke (plan K7, step Y1). A YouTube video gets
+//! the key `youtube:<video id>`; lyrics, the timing shift and karaoke files hang on that key the
+//! way they hang on `item_id` for tracks. A song is saved when someone plays it, and only
+//! saved songs can be read, so MBL never looks up lyrics for a key nobody played.
+
+use std::path::{Path, PathBuf};
+
+use mbl_core::ItemId;
+use mbl_core::online::{OnlinePlayback, OnlineSong};
+use mbl_core::plugin_api::OnlineMusic;
+use mbl_db::repo::lyrics::TrackLookupMeta;
+use mbl_db::repo::online_songs as repo;
+
+use super::*;
+use crate::lyrics::{LyricsResponse, LyricsSource, SongRef};
+use crate::ultrastar::KaraokeSong;
+use crate::usdb::UsdbSaved;
+
+const YOUTUBE: &str = "youtube";
+const MAX_TITLE_CHARS: usize = 200;
+
+/// The 11-character id of a YouTube video address (`watch?v=`, `youtu.be/`, shorts, live,
+/// embed), or `None` for anything else.
+pub fn youtube_video_id(raw: &str) -> Option<String> {
+    let url = Url::parse(raw.trim()).ok()?;
+    if !matches!(url.scheme(), "https" | "http") {
+        return None;
+    }
+    let host = url.host_str()?.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").or_else(|| host.strip_prefix("m.")).unwrap_or(&host);
+    let id = match host {
+        "youtu.be" => url.path_segments()?.next()?.to_owned(),
+        "youtube.com" | "music.youtube.com" => {
+            let mut segments = url.path_segments()?;
+            match segments.next()? {
+                "watch" => url.query_pairs().find(|(k, _)| k == "v")?.1.into_owned(),
+                "shorts" | "live" | "embed" => segments.next()?.to_owned(),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    valid_video_id(&id).then_some(id)
+}
+
+fn valid_video_id(id: &str) -> bool {
+    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The song key for a page address, when it is a video MBL can sing along with.
+pub fn song_key_for(url: &str) -> Option<String> {
+    youtube_video_id(url).map(|id| format!("{YOUTUBE}:{id}"))
+}
+
+/// The video id in a song key; `None` when the key is not one MBL makes.
+fn video_id(key: &str) -> Option<&str> {
+    key.strip_prefix("youtube:").filter(|id| valid_video_id(id))
+}
+
+/// Additions to a music video's title that are not part of the song's name.
+const NOISE: &[&str] = &[
+    "official", "video", "audio", "lyric", "lyrics", "visualizer", "visualiser", "remaster",
+    "remastered", "hd", "hq", "4k", "mv", "m/v", "live", "music",
+];
+
+/// Drops a bracketed addition such as "(Official Music Video)" or "[HD]", and a trailing
+/// "| Channel" or "- Official Video".
+fn clean_title(title: &str) -> String {
+    let mut out = String::new();
+    let mut rest = title;
+    while let Some(start) = rest.find(['(', '[']) {
+        let close = if rest.as_bytes()[start] == b'(' { ')' } else { ']' };
+        let Some(len) = rest[start..].find(close) else { break };
+        let inner = rest[start + 1..start + len].to_lowercase();
+        out.push_str(&rest[..start]);
+        if !inner.split(|c: char| !c.is_alphanumeric() && c != '/').any(|w| NOISE.contains(&w)) {
+            out.push_str(&rest[start..=start + len]);
+        }
+        rest = &rest[start + len + 1..];
+    }
+    out.push_str(rest);
+    let mut text = out.split('|').next().unwrap_or_default().to_owned();
+    // "Song - Official Video" (a dash before an addition only).
+    if let Some((head, tail)) = text.rsplit_once(" - ")
+        && tail.to_lowercase().split_whitespace().all(|w| NOISE.contains(&w))
+    {
+        text = head.to_owned();
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// "Artist - Song (Official Video)" → (Some("Artist"), "Song"). A title without a dash is
+/// only cleaned.
+pub fn split_music_title(title: &str) -> (Option<String>, String) {
+    let cleaned = clean_title(title);
+    for dash in [" - ", " – ", " — ", " ~ "] {
+        if let Some((artist, song)) = cleaned.split_once(dash) {
+            let (artist, song) = (artist.trim(), song.trim());
+            if !artist.is_empty() && !song.is_empty() {
+                return (Some(artist.to_owned()), song.to_owned());
+            }
+        }
+    }
+    (None, cleaned)
+}
+
+fn short(text: &str) -> Option<String> {
+    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text: String = text.chars().filter(|c| !c.is_control()).take(MAX_TITLE_CHARS).collect();
+    (!text.is_empty()).then_some(text)
+}
+
+/// The song in a page: what the site said about the music first, else the video title split
+/// at its dash. `None` when the page is not a video or has no usable title.
+pub fn song_for(page: &str, music: Option<&OnlineMusic>, title: Option<&str>) -> Option<OnlineSong> {
+    let key = song_key_for(page)?;
+    let music = music.cloned().unwrap_or_default();
+    let (title_artist, title_song) =
+        title.map(split_music_title).unwrap_or((None, String::new()));
+    let track = music.track.as_deref().and_then(short).or_else(|| short(&title_song))?;
+    let artist = music
+        .artist
+        .as_deref()
+        // yt-dlp joins several artists with ", "; lyrics sites know the first.
+        .and_then(|a| short(a.split(", ").next().unwrap_or(a)))
+        .or_else(|| title_artist.as_deref().and_then(short));
+    let duration_ms = music
+        .duration_secs
+        .filter(|s| s.is_finite() && *s > 0.0 && *s < 86_400.0)
+        .map(|s| (s * 1000.0) as u64);
+    Some(OnlineSong {
+        key,
+        title: track,
+        artist,
+        album: music.album.as_deref().and_then(short),
+        duration_ms,
+    })
+}
+
+impl OnlineService {
+    /// Remembers the song of a page that started playing and names it in the answer. Best
+    /// effort: a failure to save only means no lyrics for it.
+    pub(super) async fn note_song(
+        &self,
+        playback: &mut OnlinePlayback,
+        page: &str,
+        music: Option<&OnlineMusic>,
+        title: Option<&str>,
+    ) {
+        let Some(song) = song_for(page, music, title) else { return };
+        if let Err(error) = repo::save_song(&self.db, &song, mbl_core::time::now_ms()).await {
+            tracing::warn!(target: "mbl::online", %error, "could not remember the online song");
+            return;
+        }
+        playback.song = Some(song);
+    }
+
+    /// A song someone played (WebTV viewers only).
+    pub async fn song(&self, actor: &Actor, key: &str) -> Result<OnlineSong> {
+        Self::authorize(actor)?;
+        self.require_enabled().await?;
+        video_id(key).ok_or(Error::NotFound)?;
+        repo::song(&self.db, key).await?.ok_or(Error::NotFound)
+    }
+
+    /// The song's lyrics: the karaoke file's syllables when there is one, else online lyrics
+    /// (when an admin turned them on), with the song's timing shift applied.
+    pub async fn song_lyrics(&self, actor: &Actor, key: &str) -> Result<LyricsResponse> {
+        let song = self.song(actor, key).await?;
+        let (synced, source, mut lines) = match self.karaoke_file(&song.key).await {
+            Some(file) if !file.lyric_lines().is_empty() => {
+                (true, LyricsSource::UltraStar, file.lyric_lines())
+            }
+            _ => {
+                let meta = TrackLookupMeta {
+                    title: song.title.clone(),
+                    artist: song.artist.clone(),
+                    // A video's album and length seldom match the record's, and LRCLIB only
+                    // answers when they do; the timing shift covers a longer intro.
+                    album: None,
+                    duration_secs: None,
+                };
+                crate::lyrics::online_lyrics(&self.db, SongRef::Online(&song.key), || async {
+                    Ok(Some(meta))
+                })
+                .await?
+            }
+        };
+        let offset = repo::timing_offset(&self.db, &song.key).await?;
+        let offset_ms = if synced && offset != 0 {
+            crate::lyrics::shift_lines(&mut lines, offset);
+            offset
+        } else {
+            0
+        };
+        Ok(LyricsResponse {
+            item_id: ItemId(0),
+            song_key: Some(song.key),
+            synced,
+            source,
+            lines,
+            offset_ms,
+        })
+    }
+
+    /// The song's karaoke notes from its UltraStar file; not found without one.
+    pub async fn song_karaoke(&self, actor: &Actor, key: &str) -> Result<KaraokeSong> {
+        let song = self.song(actor, key).await?;
+        let file = self.karaoke_file(&song.key).await.ok_or(Error::NotFound)?;
+        let mut notes = file.song(ItemId(0));
+        notes.song_key = Some(song.key.clone());
+        crate::lyrics::shift_song(&mut notes, repo::timing_offset(&self.db, &song.key).await?);
+        Ok(notes)
+    }
+
+    /// Sets the song's lyrics shift (admins).
+    pub async fn set_song_offset(&self, actor: &Actor, key: &str, offset_ms: i64) -> Result<i64> {
+        actor.require_admin()?;
+        crate::lyrics::check_offset(offset_ms)?;
+        let song = self.song(actor, key).await?;
+        repo::set_timing_offset(&self.db, &song.key, offset_ms).await?;
+        tracing::info!(target: "mbl::lyrics", song = %song.key, offset_ms, "lyrics timing changed");
+        Ok(offset_ms)
+    }
+
+    /// Saves an UltraStar file for the song (admins); a conflict when it has one and `replace`
+    /// is not set.
+    pub async fn upload_song_karaoke(
+        &self,
+        actor: &Actor,
+        key: &str,
+        bytes: &[u8],
+        replace: bool,
+    ) -> Result<UsdbSaved> {
+        actor.require_admin()?;
+        let song = self.song(actor, key).await?;
+        if bytes.len() > crate::usdb::MAX_TXT_BYTES {
+            return Err(Error::Validation(
+                "The karaoke file is too large (512 KiB at most)".into(),
+            ));
+        }
+        let target = self.karaoke_path(&song.key).await?;
+        if !replace && tokio::fs::try_exists(&target).await.unwrap_or(false) {
+            return Err(Error::Conflict("This video already has a karaoke file".into()));
+        }
+        let folder = target.parent().unwrap_or(Path::new("."));
+        tokio::fs::create_dir_all(folder).await.map_err(Error::internal)?;
+        let audio = target.file_stem().and_then(|s| s.to_str()).unwrap_or("video").to_owned();
+        let saved = crate::usdb::save_named(&crate::ultrastar::decode(bytes), &audio, &target)
+            .await?;
+        tracing::info!(target: "mbl::usdb", song = %song.key, notes = saved.notes, "karaoke file saved for an online song");
+        Ok(saved)
+    }
+
+    /// `<data dir>/karaoke/youtube/<video id>.txt`.
+    async fn karaoke_path(&self, key: &str) -> Result<PathBuf> {
+        let id = video_id(key).ok_or(Error::NotFound)?;
+        let file = mbl_db::repo::maintenance::db_file(&self.db)
+            .await?
+            .ok_or_else(|| Error::Validation("The database is not a file".into()))?;
+        Ok(Path::new(&file)
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("karaoke")
+            .join(YOUTUBE)
+            .join(format!("{id}.txt")))
+    }
+
+    async fn karaoke_file(&self, key: &str) -> Option<crate::ultrastar::UltraStar> {
+        let path = self.karaoke_path(key).await.ok()?;
+        let bytes = tokio::fs::read(&path).await.ok()?;
+        if bytes.len() > crate::usdb::MAX_TXT_BYTES {
+            return None;
+        }
+        crate::ultrastar::parse(&crate::ultrastar::decode(&bytes))
+    }
+}
+
+#[cfg(test)]
+mod song_tests {
+    use super::*;
+
+    #[test]
+    fn youtube_addresses_give_their_video_id() {
+        let id = Some("Sj_9CiNkkn4".to_owned());
+        assert_eq!(youtube_video_id("https://www.youtube.com/watch?v=Sj_9CiNkkn4&t=3"), id);
+        assert_eq!(youtube_video_id("https://youtu.be/Sj_9CiNkkn4?si=x"), id);
+        assert_eq!(youtube_video_id("https://m.youtube.com/shorts/Sj_9CiNkkn4"), id);
+        assert_eq!(youtube_video_id("https://music.youtube.com/watch?v=Sj_9CiNkkn4"), id);
+        assert_eq!(youtube_video_id("https://www.youtube.com/embed/Sj_9CiNkkn4"), id);
+        assert_eq!(youtube_video_id("https://www.youtube.com/watch?v=short"), None);
+        assert_eq!(youtube_video_id("https://www.youtube.com/channel/Sj_9CiNkkn4"), None);
+        assert_eq!(youtube_video_id("https://vimeo.com/watch?v=Sj_9CiNkkn4"), None);
+        assert_eq!(youtube_video_id("https://youtube.com.evil.example/watch?v=Sj_9CiNkkn4"), None);
+        assert_eq!(song_key_for("https://youtu.be/Sj_9CiNkkn4").as_deref(), Some("youtube:Sj_9CiNkkn4"));
+        assert_eq!(video_id("youtube:Sj_9CiNkkn4"), Some("Sj_9CiNkkn4"));
+        assert_eq!(video_id("youtube:../../etc"), None);
+        assert_eq!(video_id("vimeo:Sj_9CiNkkn4"), None);
+    }
+
+    #[test]
+    fn music_video_titles_split_into_artist_and_song() {
+        let split = |t: &str| split_music_title(t);
+        assert_eq!(split("ABBA - Waterloo (Official Music Video)"), (Some("ABBA".into()), "Waterloo".into()));
+        assert_eq!(split("Queen – Bohemian Rhapsody [Official Video Remastered]"), (Some("Queen".into()), "Bohemian Rhapsody".into()));
+        assert_eq!(split("Daft Punk - Get Lucky (feat. Pharrell) | Official"), (Some("Daft Punk".into()), "Get Lucky (feat. Pharrell)".into()));
+        assert_eq!(split("Adele - Hello (Live at the BBC)"), (Some("Adele".into()), "Hello".into()));
+        assert_eq!(split("Song Without Artist (Lyrics)"), (None, "Song Without Artist".into()));
+        assert_eq!(split("Toto - Africa - Official Video"), (Some("Toto".into()), "Africa".into()));
+    }
+
+    #[test]
+    fn the_sites_music_details_win_over_the_title() {
+        let music = OnlineMusic {
+            artist: Some("ABBA, Benny Andersson".into()),
+            track: Some("Waterloo".into()),
+            album: Some("Waterloo".into()),
+            duration_secs: Some(166.5),
+        };
+        let page = "https://www.youtube.com/watch?v=Sj_9CiNkkn4";
+        let song = song_for(page, Some(&music), Some("Something else entirely")).unwrap();
+        assert_eq!(song.key, "youtube:Sj_9CiNkkn4");
+        assert_eq!((song.artist.as_deref(), song.title.as_str()), (Some("ABBA"), "Waterloo"));
+        assert_eq!(song.duration_ms, Some(166_500));
+
+        let from_title = song_for(page, None, Some("ABBA - Waterloo (Official Video)")).unwrap();
+        assert_eq!((from_title.artist.as_deref(), from_title.title.as_str()), (Some("ABBA"), "Waterloo"));
+        assert!(song_for("https://example.com/video", None, Some("A - B")).is_none());
+        assert!(song_for(page, None, None).is_none());
+    }
+}

@@ -12,7 +12,7 @@ use crate::routes::{
     ai_engines, assistant, auth, books, collections, companion, deletion, downloads, email, events,
     friends, hailo_models, hw, images, import, intelligence, invites, items, karaoke, libraries,
     linked_servers, livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, music,
-    nodes, oauth, oidc, online, photos, playback, players, playlists, plugin_host, plugins, push,
+    nodes, oauth, oidc, online, online_songs, photos, playback, players, playlists, plugin_host, plugins, push,
     qr, rating_accounts, ratings, remote, requests, speech, stats, stems, stream, subtitles,
     syncplay, system, tls, trakt, usdb, users, webhooks, workers,
 };
@@ -95,6 +95,8 @@ use crate::routes::{
         plugins::get_plugin_channels, plugins::get_feed_items, plugins::get_plugin_item, plugins::resolve_plugin_stream,
         online::search_online_sources, online::inspect_online_source,
         online::online_history, online::start_online, online::progress_online, online::stop_online, online::online_manifest, online::online_resource, online::online_subtitle,
+        online_songs::online_song, online_songs::online_song_lyrics, online_songs::online_song_karaoke,
+        online_songs::set_online_song_offset, online_songs::upload_online_song_karaoke,
         import::import_plex, import::import_jellyfin,
     ),
     components(schemas(
@@ -354,7 +356,7 @@ use crate::routes::{
         mbl_core::online::OnlineSearchResponse,
         mbl_core::online::OnlineSource,
         mbl_core::online::OnlineHistoryEntry,
-        mbl_core::online::OnlinePlayback, mbl_core::online::OnlineSubtitleTrack,
+        mbl_core::online::OnlinePlayback, mbl_core::online::OnlineSubtitleTrack, mbl_core::online::OnlineSong,
         mbl_core::online::OnlineProgress,
         mbl_core::online::OnlineEpisode,
         mbl_core::online::OnlineAvailability,
