@@ -85,6 +85,19 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Plugins
 
+- **[build] YouTube support with one click, without Docker** (the user, 2026-12-21: "kan vi
+  inte bara lägga till den som en standardplugin?"). Today YouTube needs the user to build
+  and run two containers (`mbl-ytdlp`, `mbl-ytdlp-pot`) and to register the plugin with a
+  token by hand. Instead, **Administration → Plugins → Enable YouTube** downloads yt-dlp and
+  Deno at pinned versions (SHA-256 checked, like Piper voices and HTDemucs on the AI page),
+  plus a PO-token source, and MBL runs them itself as a local extractor with a token it makes.
+  Same on the Pi and Windows; an **Update** button because YouTube changes often. Still off
+  until an admin turns it on (YouTube's terms forbid downloading). This is step 3 of the
+  rustypipe outcome in `docs/archive/plugins-and-webdrama.md` §7 and changes its rule "MBL
+  never downloads or starts yt-dlp" to "only when an admin asks". To check first: yt-dlp's
+  standalone builds for Linux ARM64 and Windows, whether the bgutil PO-token provider runs
+  in its script mode under Deno (no Node), and how a running server updates them safely. The
+  external container stays supported.
 - **[study] What should move out of MBL into plugins** that can be updated apart from MBL
   releases (the user, 2026-12-16). Write it up as an ADR with a list ordered by gain and
   effort. Today plugins (WASM through Extism, or external over HTTP; ABI 1) have 12
