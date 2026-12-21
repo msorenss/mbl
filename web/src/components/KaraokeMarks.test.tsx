@@ -51,6 +51,22 @@ it("shows what a video can do for karaoke", () => {
   expect(items).toEqual(["Karaoke file", "Synced lyrics", "Best score 8123"]);
 });
 
+it("says where a karaoke file came from and the edition it names", () => {
+  dispose = render(
+    () => (
+      <KaraokeBadges
+        marks={marks({
+          karaokeFile: true,
+          notes: { source: "usdb", usdbId: 1234, edition: "SingStar 80s" },
+        })}
+      />
+    ),
+    document.body,
+  );
+  const items = [...document.querySelectorAll("li")].map((li) => li.textContent);
+  expect(items).toEqual(["USDB", "SingStar 80s"]);
+});
+
 it("says USDB has a file only when MBL has none of its own, and nothing without marks", () => {
   dispose = render(
     () => (

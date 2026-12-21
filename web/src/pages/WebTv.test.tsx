@@ -3,7 +3,8 @@ import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import WebTv from "./WebTv";
 
-vi.mock("@solidjs/router", () => ({ useSearchParams: () => [{}] }));
+const setParams = vi.hoisted(() => vi.fn());
+vi.mock("@solidjs/router", () => ({ useSearchParams: () => [{}, setParams] }));
 
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: () => ({ isAdmin: true }) }),
@@ -17,6 +18,10 @@ vi.mock("../components/OnlineSearch", () => ({
   OnlineSearch: (props: { admin?: boolean }) => (
     <div data-testid="online-search">OnlineSearch embedded admin={String(props.admin)}</div>
   ),
+}));
+
+vi.mock("../components/KaraokeBook", () => ({
+  KaraokeBook: () => <div data-testid="karaoke-book">KaraokeBook embedded</div>,
 }));
 
 vi.mock("../components/OnlineSeries", () => ({
@@ -42,4 +47,17 @@ it("opens on series search and switches to the web search", () => {
   expect(document.querySelector('[data-testid="online-search"]')?.textContent).toContain(
     "admin=true",
   );
+});
+
+it("has a tab of its own for karaoke, kept in the address", () => {
+  dispose = render(() => createComponent(WebTv, {}), document.body);
+  const tab = [...document.querySelectorAll("button")].find((b) => b.textContent === "Karaoke");
+  tab?.click();
+  expect(document.querySelector('[data-testid="karaoke-book"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="online-series"]')).toBeNull();
+  expect(setParams).toHaveBeenLastCalledWith({
+    tab: "karaoke",
+    play: undefined,
+    title: undefined,
+  });
 });

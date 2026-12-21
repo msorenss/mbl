@@ -223,5 +223,11 @@ pub(crate) async fn use_online_song_usdb(
     // The song must exist before USDB is asked.
     state.services.online.song(&auth.actor, &key).await?;
     let text = state.services.usdb.song_text(&auth.actor, choice.song_id).await?;
-    Ok(Json(state.services.online.use_usdb_text(&auth.actor, &key, &text, choice.replace).await?))
+    Ok(Json(
+        state
+            .services
+            .online
+            .use_usdb_text(&auth.actor, &key, choice.song_id, &text, choice.replace)
+            .await?,
+    ))
 }

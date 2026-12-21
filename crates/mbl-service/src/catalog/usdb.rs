@@ -248,8 +248,33 @@ impl UsdbService {
             Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
             other => other,
         })?;
+        self.record(item, &raw, "usdb", Some(choice.song_id)).await?;
         tracing::info!(target: "mbl::usdb", item = item.0, song = choice.song_id, notes = saved.notes, "karaoke file saved");
         Ok(saved)
+    }
+
+    /// Records where the track's new karaoke file came from, for the song book.
+    async fn record(
+        &self,
+        item: ItemId,
+        text: &str,
+        source: &str,
+        usdb_id: Option<i64>,
+    ) -> Result<()> {
+        let header = mbl_parser::ultrastar::header(text).unwrap_or_default();
+        let origin = mbl_db::repo::karaoke_book::Origin {
+            source: source.to_owned(),
+            usdb_id,
+            edition: header.edition,
+            creator: header.creator,
+        };
+        mbl_db::repo::karaoke_book::save_track_origin(
+            &self.db,
+            item,
+            &origin,
+            mbl_core::time::now_ms(),
+        )
+        .await
     }
 
     /// The YouTube videos USDB song `song_id`'s page links to, in page order. A page is read
@@ -325,7 +350,9 @@ impl UsdbService {
             ));
         }
         let (audio, target) = self.target(actor, item, replace).await?;
-        let saved = save_txt(&crate::ultrastar::decode(bytes), &audio, &target).await?;
+        let text = crate::ultrastar::decode(bytes);
+        let saved = save_txt(&text, &audio, &target).await?;
+        self.record(item, &text, "upload", None).await?;
         tracing::info!(target: "mbl::usdb", item = item.0, notes = saved.notes, "uploaded karaoke file saved");
         Ok(saved)
     }

@@ -1,5 +1,6 @@
 import { useSearchParams } from "@solidjs/router";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Match, Switch } from "solid-js";
+import { KaraokeBook } from "../components/KaraokeBook";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
 import { Row, SegmentedControl } from "../components/ui";
@@ -10,10 +11,23 @@ export function WebTv() {
   const { user } = useAuth();
   const { t } = useI18n();
   // `?tmdb=<id>&season=<n>&episode=<n>&title=<name>` opens a show, e.g. from Home;
-  // `?play=<address>&title=<name>` plays a page, e.g. a karaoke file's video from USDB.
-  const [params] = useSearchParams();
+  // `?play=<address>&title=<name>` plays a page, e.g. a karaoke file's video from USDB;
+  // `?tab=karaoke` (or `web`) opens that tab.
+  const [params, setParams] = useSearchParams();
   const play = () => (typeof params.play === "string" ? params.play : undefined);
-  const [mode, setMode] = createSignal<"series" | "web">(play() ? "web" : "series");
+  type Mode = "series" | "web" | "karaoke";
+  const initial = (): Mode =>
+    play() ? "web" : params.tab === "karaoke" || params.tab === "web" ? params.tab : "series";
+  const [mode, setMode] = createSignal<Mode>(initial());
+  const chooseMode = (next: Mode) => {
+    setMode(next);
+    setParams({ tab: next === "series" ? undefined : next, play: undefined, title: undefined });
+  };
+  // A video from the song book plays in the web tab's player.
+  const singVideo = (url: string, title: string) => {
+    setParams({ tab: "web", play: url, title });
+    setMode("web");
+  };
   const open = (): OpenSeries | undefined => {
     const tmdbId = Number(params.tmdb);
     const season = Number(params.season);
@@ -60,26 +74,30 @@ export function WebTv() {
         <SegmentedControl
           ariaLabel={t("How to search")}
           value={mode()}
-          onChange={setMode}
+          onChange={chooseMode}
           options={[
             { value: "series", label: t("By series") },
             { value: "web", label: t("Web search") },
+            { value: "karaoke", label: t("Karaoke") },
           ]}
         />
       </div>
 
-      <Show
-        when={mode() === "series"}
-        fallback={
+      <Switch>
+        <Match when={mode() === "series"}>
+          <OnlineSeries open={open()} />
+        </Match>
+        <Match when={mode() === "web"}>
           <OnlineSearch
             admin={user()?.isAdmin}
             play={play()}
             playTitle={typeof params.title === "string" ? params.title : undefined}
           />
-        }
-      >
-        <OnlineSeries open={open()} />
-      </Show>
+        </Match>
+        <Match when={mode() === "karaoke"}>
+          <KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />
+        </Match>
+      </Switch>
     </div>
   );
 }

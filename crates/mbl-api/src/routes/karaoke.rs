@@ -11,6 +11,7 @@ use mbl_service::karaoke::{
     Caller, KaraokeClientMessage, KaraokeConnection, KaraokeGuestMembership, KaraokeHighScore,
     KaraokeMembership, KaraokeRoom, KaraokeServerMessage, KaraokeService,
 };
+use mbl_service::song_book::SongBook;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -35,6 +36,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/karaoke/guest/cover", get(guest_cover))
         .route("/api/v1/karaoke/guest/socket", get(guest_socket))
         .route("/api/v1/items/{id}/karaoke/scores", get(high_scores))
+        .route("/api/v1/karaoke/book", get(song_book))
+        .route("/api/v1/karaoke/book/sweep", post(sweep_song_book))
 }
 
 /// Header that carries a karaoke guest's token.
@@ -349,6 +352,29 @@ pub(crate) async fn high_scores(
     Path(id): Path<ItemId>,
 ) -> Result<Json<Vec<KaraokeHighScore>>, ApiError> {
     Ok(Json(state.services.karaoke.high_scores(&auth.actor, id).await?))
+}
+
+/// Every song the caller can sing (tracks and videos), with where its notes and lyrics come
+/// from. Opening it starts a sweep over the music folders when the last one is old.
+#[utoipa::path(get, path = "/api/v1/karaoke/book", operation_id = "get_karaoke_song_book",
+    tag = "karaoke", responses((status = 200, body = SongBook)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn song_book(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<SongBook>, ApiError> {
+    Ok(Json(state.services.song_book.book(&auth.actor).await?))
+}
+
+/// Looks through the music folders for karaoke files and lyrics again now (admins).
+#[utoipa::path(post, path = "/api/v1/karaoke/book/sweep", operation_id = "sweep_karaoke_song_book",
+    tag = "karaoke", responses((status = 200, body = SongBook), (status = 403)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn sweep_song_book(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<SongBook>, ApiError> {
+    Ok(Json(state.services.song_book.sweep_now(&auth.actor).await?))
 }
 
 /// Runs a member's socket until the room ends, the member leaves, or (for an account) the

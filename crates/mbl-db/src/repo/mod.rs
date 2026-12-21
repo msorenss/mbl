@@ -14,6 +14,7 @@ pub mod invites;
 pub mod items;
 pub mod jellyfin;
 pub mod jobs;
+pub mod karaoke_book;
 pub mod karaoke_scores;
 pub mod libraries;
 pub mod livetv;

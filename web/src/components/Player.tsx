@@ -140,6 +140,8 @@ export interface PlayerProps {
   clipEndMs?: number;
   /** Watch in step with a group: play, pause and seek go through the group. */
   watchGroup?: WatchGroupRef;
+  /** Start in karaoke (the song book's Sing), whatever lyrics view was chosen last. */
+  karaoke?: boolean;
 }
 
 export function Player(props: PlayerProps) {
@@ -329,7 +331,9 @@ export function Player(props: PlayerProps) {
     setLyricsOffset(result.data.offsetMs);
     setLyricsRevision((n) => n + 1);
   };
-  const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(lyricsViewMode());
+  const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(
+    props.karaoke ? "karaoke" : lyricsViewMode(),
+  );
   const chooseLyricsMode = (mode: LyricsViewMode) => {
     setLyricsViewMode(mode);
     setLyricsMode(mode);

@@ -2206,6 +2206,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every song the caller can sing (tracks and videos), with where its notes and lyrics come
+         *     from. Opening it starts a sweep over the music folders when the last one is old.
+         */
+        get: operations["get_karaoke_song_book"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/book/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Looks through the music folders for karaoke files and lyrics again now (admins). */
+        post: operations["sweep_karaoke_song_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/guest": {
         parameters: {
             query?: never;
@@ -7121,6 +7158,42 @@ export interface components {
             title: string;
             toc: components["schemas"]["TocEntry"][];
         };
+        /** @description One song in the book. */
+        BookSong: {
+            album?: string | null;
+            artist?: string | null;
+            /** @description The voice is separated, so it can be sung over the backing. */
+            backing: boolean;
+            /** Format: int64 */
+            bestScore?: number | null;
+            /** Format: int64 */
+            durationMs?: number | null;
+            /**
+             * Format: int64
+             * @description The track, for a track.
+             */
+            itemId?: number | null;
+            kind: components["schemas"]["BookSongKind"];
+            /**
+             * Format: int64
+             * @description When it was last sung for points (ms).
+             */
+            lastSungMs?: number | null;
+            lyrics?: components["schemas"]["LyricsFrom"] | null;
+            notes?: components["schemas"]["NotesFrom"] | null;
+            /**
+             * Format: int64
+             * @description Scores kept for it (the best ten).
+             */
+            scores: number;
+            /** @description `youtube:<id>`, for a video. */
+            songKey?: string | null;
+            title: string;
+            /** @description The video's page, for a video (played in WebTV). */
+            url?: string | null;
+        };
+        /** @enum {string} */
+        BookSongKind: "track" | "video";
         /** @enum {string} */
         BrowserCodec: "hevc" | "av1" | "ac3" | "eac3";
         /** @description Optional browser codecs probed separately for file playback and HLS. */
@@ -8932,6 +9005,11 @@ export interface components {
             startMs: number;
             text: string;
         };
+        LyricsFrom: {
+            source: components["schemas"]["LyricsSourceKind"];
+            /** @description Timed line by line (or syllable by syllable). */
+            synced: boolean;
+        };
         LyricsOffset: {
             /**
              * Format: int64
@@ -8976,6 +9054,11 @@ export interface components {
         };
         /** @enum {string} */
         LyricsSource: "sidecar" | "embedded" | "ultraStar" | "karalyr" | "lrclib";
+        /**
+         * @description Where a song's lyrics come from.
+         * @enum {string}
+         */
+        LyricsSourceKind: "karaoke" | "lrc" | "karalyr" | "lrclib" | "online";
         /** @description What a run did, or would do in a preview. */
         MaintenanceReport: {
             /** @description File name of the backup made (or that would be made). */
@@ -9482,6 +9565,24 @@ export interface components {
         };
         /** @enum {string} */
         NoteKind: "normal" | "golden" | "freestyle" | "rap" | "rapGolden";
+        /** @description Where a song's notes come from, and the game or pack the file names. */
+        NotesFrom: {
+            /** @description The file's `#CREATOR`. */
+            creator?: string | null;
+            /** @description The file's `#EDITION`, e.g. "SingStar 80s". */
+            edition?: string | null;
+            source: components["schemas"]["NotesSource"];
+            /**
+             * Format: int64
+             * @description USDB's song id, for a file from USDB.
+             */
+            usdbId?: number | null;
+        };
+        /**
+         * @description Where a song's notes come from.
+         * @enum {string}
+         */
+        NotesSource: "usdb" | "upload" | "folder" | "file" | "voice";
         /**
          * @description What MBL does with the NPU, for the Hardware page: whether it may use it, what is loaded,
          *     how often each model ran in this run of the server and the last problem.
@@ -10995,6 +11096,16 @@ export interface components {
          * @enum {string}
          */
         SmtpSecurity: "starttls" | "tls" | "none";
+        SongBook: {
+            songs: components["schemas"]["BookSong"][];
+            /** @description A sweep over the music folders is running; the list grows when it is done. */
+            sweeping: boolean;
+            /**
+             * Format: int64
+             * @description When the last sweep finished (ms), if one has since the server started.
+             */
+            sweptAtMs?: number | null;
+        };
         /** @description The marks for the addresses that are videos MBL has something for, in the order asked. */
         SongLookup: {
             songs: components["schemas"]["SongMarks"][];
@@ -11018,6 +11129,7 @@ export interface components {
             known: boolean;
             /** @description Online lyrics are cached for it. */
             lyrics: boolean;
+            notes?: components["schemas"]["NotesFrom"] | null;
             /** @description `youtube:<video id>`. */
             songKey: string;
             /** @description The cached lyrics are timed line by line. */
@@ -17522,6 +17634,50 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_song_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongBook"];
+                };
+            };
+        };
+    };
+    sweep_karaoke_song_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongBook"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -266,15 +266,33 @@ routes for it; the apps follow once it is there (MBL-Android `docs/plans/karaoke
 | Step | What | Effort |
 |---|---|---|
 | Y6a | Markers on search results (1), web: badges on each result | 1 day |
-| Y6b | Song book (2), web: a **Sing** page with the list and filters | 1–2 days |
+| Y6b | Song book (2), web: a **Karaoke** tab in WebTV with the list and filters | 1–2 days |
 | Y6c | Playlists with videos and a room's song queue (3) | 2 days |
-| Y6d | History and top lists (4, 5), web: on the Sing page | 1–2 days |
+| Y6d | History and top lists (4, 5), web: in the Karaoke tab | 1–2 days |
+| Y6e | USDB's own lists (most viewed, best rated, by language), marked with what MBL has, in the Karaoke tab | 1 day |
+
+**Where it lives (decided 2026-12-21):** a third tab in WebTV, **Karaoke**, beside **By series** and **Web search** (`/webtv?tab=karaoke`), so singing is never mistaken for looking for a show. The song book, history, top lists and USDB's lists are its sections.
+
+**Y6e, USDB's lists:** `?link=list` sorted by `views` or `rating` (and a language), no artist or title, 50 a page with `start=`; kept a few hours so USDB is asked rarely (one request a second at most, the admin's own account). Each row is marked like Y6a (in the library by artist and title, the video USDB names, a karaoke file MBL has) with **Sing** where MBL has the audio or a video. USDB brings no audio, so a song with neither can only be found, not sung.
 
 **Y6a built 2026-12-21** (branch `feat/karaoke-y6a`): `POST /api/v1/online/songs/lookup`
 (`SongLookupInput {urls}` → `SongLookup {songs: [SongMarks]}`, at most 100, videos with nothing
 left out; `usdbFile` from `usdb_song_videos`, `voiceSeparated` from `stems/youtube/`, `bestScore`
 from `online_karaoke_scores`). Web: `components/KaraokeMarks.tsx` (`useSongMarks`, `KaraokeBadges`)
 in WebTV search results and **Recently watched**.
+
+**Y6b built 2026-12-21** (same branch): the **Karaoke** tab in WebTV (`components/KaraokeBook.tsx`,
+`?tab=karaoke`). `GET /api/v1/karaoke/book` → `SongBook {songs: [BookSong], sweeping, sweptAtMs}`
+(`mbl-service::song_book`): tracks the caller may open with an UltraStar file, `.lrc` lyrics,
+cached online lyrics, a score or a separated voice; videos (when WebTV is open to them) with a
+karaoke file, cached lyrics, a separated voice or a score. Each has `notes: NotesFrom {source:
+usdb|upload|folder|file|voice, usdbId, edition, creator}` and `lyrics: LyricsFrom {source:
+karaoke|lrc|karalyr|lrclib|online, synced}`. Migration 0052: `karaoke_tracks` (what a sweep over
+the tracks' folders found; each folder listed once, `#EDITION`/`#CREATOR` read from the file) and
+`online_karaoke_files` (where a video's file came from). A saved file (USDB, upload) is recorded at
+once and keeps its source through later sweeps. The sweep runs in the background when the book is
+opened and the last one is over 6 h old, or on `POST /api/v1/karaoke/book/sweep` (admins). **Sing**
+opens a track in the player in karaoke (`PlayRequest.karaoke`) and a video in the web tab.
 
 Y6a first: it answers the user's first point and is the cheapest. The Android, TV and Quest
 apps take each step as it lands (the same badges in WebTV search, the song book under

@@ -83,6 +83,9 @@ pub struct SongMarks {
     pub artist: Option<String>,
     /// An UltraStar file (uploaded or from USDB): notes and points.
     pub karaoke_file: bool,
+    /// Where the karaoke file came from (USDB, an upload) and the edition it names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<crate::song_book::NotesFrom>,
     /// Online lyrics are cached for it.
     pub lyrics: bool,
     /// The cached lyrics are timed line by line.
@@ -419,27 +422,61 @@ impl OnlineService {
                 "The karaoke file is too large (512 KiB at most)".into(),
             ));
         }
-        self.save_song_karaoke(&song.key, &crate::ultrastar::decode(bytes), replace).await
+        self.save_song_karaoke(&song.key, &crate::ultrastar::decode(bytes), replace, "upload", None)
+            .await
     }
 
     /// Saves a karaoke file from USDB for the song (admins; the text from
-    /// `UsdbService::song_text`). USDB's own faults are reported as USDB's.
+    /// `UsdbService::song_text` for USDB song `usdb_id`). USDB's own faults are reported as
+    /// USDB's.
     pub async fn use_usdb_text(
         &self,
         actor: &Actor,
         key: &str,
+        usdb_id: i64,
         text: &str,
         replace: bool,
     ) -> Result<UsdbSaved> {
         actor.require_admin()?;
         let song = self.song(actor, key).await?;
-        self.save_song_karaoke(&song.key, text, replace).await.map_err(|e| match e {
-            Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
-            other => other,
+        self.save_song_karaoke(&song.key, text, replace, "usdb", Some(usdb_id)).await.map_err(|e| {
+            match e {
+                Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
+                other => other,
+            }
         })
     }
 
-    async fn save_song_karaoke(&self, key: &str, text: &str, replace: bool) -> Result<UsdbSaved> {
+    /// Whether the caller may see videos in the song book (WebTV is on and open to them).
+    pub async fn may_sing_videos(&self, actor: &Actor) -> bool {
+        Self::authorize(actor).is_ok() && self.require_enabled().await.is_ok()
+    }
+
+    /// Whether MBL keeps a karaoke file for the video.
+    pub async fn has_karaoke_file(&self, key: &str) -> bool {
+        match self.karaoke_path(key).await {
+            Ok(path) => tokio::fs::try_exists(&path).await.unwrap_or(false),
+            Err(_) => false,
+        }
+    }
+
+    /// Where the video's karaoke file came from, when MBL keeps one.
+    async fn notes_from(&self, key: &str) -> Result<Option<crate::song_book::NotesFrom>> {
+        if !self.has_karaoke_file(key).await {
+            return Ok(None);
+        }
+        let origin = mbl_db::repo::karaoke_book::video_origin(&self.db, key).await?;
+        Ok(Some(crate::song_book::NotesFrom::from_origin(origin.unwrap_or_default())))
+    }
+
+    async fn save_song_karaoke(
+        &self,
+        key: &str,
+        text: &str,
+        replace: bool,
+        source: &str,
+        usdb_id: Option<i64>,
+    ) -> Result<UsdbSaved> {
         let target = self.karaoke_path(key).await?;
         if !replace && tokio::fs::try_exists(&target).await.unwrap_or(false) {
             return Err(Error::Conflict("This video already has a karaoke file".into()));
@@ -448,6 +485,20 @@ impl OnlineService {
         tokio::fs::create_dir_all(folder).await.map_err(Error::internal)?;
         let audio = target.file_stem().and_then(|s| s.to_str()).unwrap_or("video").to_owned();
         let saved = crate::usdb::save_named(text, &audio, &target).await?;
+        let header = mbl_parser::ultrastar::header(text).unwrap_or_default();
+        let origin = mbl_db::repo::karaoke_book::Origin {
+            source: source.to_owned(),
+            usdb_id,
+            edition: header.edition,
+            creator: header.creator,
+        };
+        mbl_db::repo::karaoke_book::save_video_origin(
+            &self.db,
+            key,
+            &origin,
+            mbl_core::time::now_ms(),
+        )
+        .await?;
         tracing::info!(target: "mbl::usdb", song = %key, notes = saved.notes, "karaoke file saved for an online song");
         Ok(saved)
     }
@@ -487,10 +538,8 @@ impl OnlineService {
             Some(_) => repo::top_scores(&self.db, &key).await?.first().map(|s| s.score),
             None => None,
         };
-        let karaoke_file = match self.karaoke_path(&key).await {
-            Ok(path) => tokio::fs::try_exists(&path).await.unwrap_or(false),
-            Err(_) => false,
-        };
+        let notes = self.notes_from(&key).await?;
+        let karaoke_file = notes.is_some();
         let voice_separated = match &self.stems {
             Some(stems) => stems.song_status(&key, false).await.state == StemState::Ready,
             None => false,
@@ -503,6 +552,7 @@ impl OnlineService {
             title: song.as_ref().map(|s| s.title.clone()),
             artist: song.and_then(|s| s.artist),
             karaoke_file,
+            notes,
             synced_lyrics: lyrics.as_ref().is_some_and(|l| l.synced),
             lyrics: lyrics.is_some(),
             voice_separated,

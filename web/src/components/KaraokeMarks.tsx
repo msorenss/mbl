@@ -76,6 +76,63 @@ export function useSongMarks() {
   return { lookup, marksFor, reset };
 }
 
+export type NotesFrom = components["schemas"]["NotesFrom"];
+export type LyricsFrom = components["schemas"]["LyricsFrom"];
+export type BadgeLabel = { text: string; title: string };
+type T = (text: string) => string;
+
+/** Where the notes come from (USDB, an upload, a file in the folder, the separated voice),
+ *  and the game or pack the file names ("SingStar 80s"). */
+export function notesLabels(t: T, notes: NotesFrom | undefined): BadgeLabel[] {
+  if (!notes) return [];
+  const out: BadgeLabel[] = [];
+  switch (notes.source) {
+    case "usdb":
+      out.push({
+        text: "USDB",
+        title: t("From USDB, the UltraStar song database"),
+      });
+      break;
+    case "upload":
+      out.push({ text: t("Uploaded"), title: t("A karaoke file uploaded by an admin") });
+      break;
+    case "folder":
+      out.push({ text: t("From the folder"), title: t("The karaoke file lay beside the song") });
+      break;
+    case "voice":
+      out.push({
+        text: t("Notes from the voice"),
+        title: t("MBL found the notes in the separated voice"),
+      });
+      break;
+    default:
+      out.push({ text: t("Karaoke file"), title: t("Notes to sing for points") });
+  }
+  const edition = notes.edition?.trim();
+  if (edition)
+    out.push({
+      text: edition.length > 32 ? `${edition.slice(0, 31)}…` : edition,
+      title: t("The game or pack the karaoke file comes from"),
+    });
+  return out;
+}
+
+/** Synced or plain lyrics, and where they come from. */
+export function lyricsLabel(t: T, lyrics: LyricsFrom | undefined): BadgeLabel | undefined {
+  if (!lyrics) return undefined;
+  const from =
+    lyrics.source === "karaoke"
+      ? t("Syllables from the karaoke file")
+      : lyrics.source === "lrc"
+        ? t("From an LRC file beside the song")
+        : lyrics.source === "karalyr"
+          ? t("Lyrics from Karalyr")
+          : lyrics.source === "lrclib"
+            ? t("Lyrics from LRCLIB")
+            : t("Found online");
+  return { text: lyrics.synced ? t("Synced lyrics") : t("Lyrics"), title: from };
+}
+
 const badge = {
   "font-size": "11px",
   "font-weight": "600",
@@ -87,28 +144,11 @@ const badge = {
   "white-space": "nowrap",
 } as const;
 
-/** The marks as badges: what a video can do for karaoke before it is played. */
-export function KaraokeBadges(props: { marks?: SongMarks }) {
+/** Badges in a list (each with its explanation as a tooltip). */
+export function BadgeList(props: { labels: BadgeLabel[] }) {
   const { t } = useI18n();
-  const labels = () => {
-    const m = props.marks;
-    if (!m) return [];
-    const out: { text: string; title: string }[] = [];
-    if (m.karaokeFile)
-      out.push({ text: t("Karaoke file"), title: t("Notes to sing for points") });
-    else if (m.usdbFile)
-      out.push({ text: t("USDB has a file"), title: t("USDB has a karaoke file for this video") });
-    if (m.syncedLyrics)
-      out.push({ text: t("Synced lyrics"), title: t("Lyrics that follow the song") });
-    else if (m.lyrics) out.push({ text: t("Lyrics"), title: t("Lyrics") });
-    if (m.voiceSeparated)
-      out.push({ text: t("Backing track"), title: t("The voice is separated from the music") });
-    if (m.bestScore != null)
-      out.push({ text: t(`Best score ${m.bestScore}`), title: t("Sung here before") });
-    return out;
-  };
   return (
-    <Show when={labels().length > 0}>
+    <Show when={props.labels.length > 0}>
       <ul
         aria-label={t("Karaoke")}
         style={{
@@ -120,7 +160,7 @@ export function KaraokeBadges(props: { marks?: SongMarks }) {
           "list-style": "none",
         }}
       >
-        <For each={labels()}>
+        <For each={props.labels}>
           {(label) => (
             <li title={label.title} style={badge}>
               {label.text}
@@ -130,4 +170,31 @@ export function KaraokeBadges(props: { marks?: SongMarks }) {
       </ul>
     </Show>
   );
+}
+
+/** The marks as badges: what a video can do for karaoke before it is played. */
+export function KaraokeBadges(props: { marks?: SongMarks }) {
+  const { t } = useI18n();
+  const labels = () => {
+    const m = props.marks;
+    if (!m) return [];
+    const out: BadgeLabel[] = [];
+    if (m.karaokeFile)
+      out.push(
+        ...(m.notes
+          ? notesLabels(t, m.notes)
+          : [{ text: t("Karaoke file"), title: t("Notes to sing for points") }]),
+      );
+    else if (m.usdbFile)
+      out.push({ text: t("USDB has a file"), title: t("USDB has a karaoke file for this video") });
+    if (m.syncedLyrics)
+      out.push({ text: t("Synced lyrics"), title: t("Lyrics that follow the song") });
+    else if (m.lyrics) out.push({ text: t("Lyrics"), title: t("Lyrics") });
+    if (m.voiceSeparated)
+      out.push({ text: t("Backing track"), title: t("The voice is separated from the music") });
+    if (m.bestScore != null)
+      out.push({ text: t(`Best score ${m.bestScore}`), title: t("Sung here before") });
+    return out;
+  };
+  return <BadgeList labels={labels()} />;
 }

@@ -5294,6 +5294,57 @@
         }
       }
     },
+    "/api/v1/karaoke/book": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Every song the caller can sing (tracks and videos), with where its notes and lyrics come\nfrom. Opening it starts a sweep over the music folders when the last one is old.",
+        "operationId": "get_karaoke_song_book",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongBook"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/book/sweep": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Looks through the music folders for karaoke files and lyrics again now (admins).",
+        "operationId": "sweep_karaoke_song_book",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongBook"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/karaoke/guest": {
       "get": {
         "tags": [
@@ -18489,6 +18540,117 @@
           }
         }
       },
+      "BookSong": {
+        "type": "object",
+        "description": "One song in the book.",
+        "required": [
+          "kind",
+          "title",
+          "backing",
+          "scores"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backing": {
+            "type": "boolean",
+            "description": "The voice is separated, so it can be sung over the backing."
+          },
+          "bestScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The track, for a track."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BookSongKind"
+          },
+          "lastSungMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was last sung for points (ms)."
+          },
+          "lyrics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LyricsFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotesFrom",
+                "description": "Where the notes come from; without notes the song is sung from its lyrics only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scores": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Scores kept for it (the best ten)."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`youtube:<id>`, for a video."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video's page, for a video (played in WebTV)."
+          }
+        }
+      },
+      "BookSongKind": {
+        "type": "string",
+        "enum": [
+          "track",
+          "video"
+        ]
+      },
       "BrowserCodec": {
         "type": "string",
         "enum": [
@@ -24623,6 +24785,22 @@
           }
         }
       },
+      "LyricsFrom": {
+        "type": "object",
+        "required": [
+          "source",
+          "synced"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/LyricsSourceKind"
+          },
+          "synced": {
+            "type": "boolean",
+            "description": "Timed line by line (or syllable by syllable)."
+          }
+        }
+      },
       "LyricsOffset": {
         "type": "object",
         "required": [
@@ -24719,6 +24897,17 @@
           "ultraStar",
           "karalyr",
           "lrclib"
+        ]
+      },
+      "LyricsSourceKind": {
+        "type": "string",
+        "description": "Where a song's lyrics come from.",
+        "enum": [
+          "karaoke",
+          "lrc",
+          "karalyr",
+          "lrclib",
+          "online"
         ]
       },
       "MaintenanceReport": {
@@ -26262,6 +26451,51 @@
           "freestyle",
           "rap",
           "rapGolden"
+        ]
+      },
+      "NotesFrom": {
+        "type": "object",
+        "description": "Where a song's notes come from, and the game or pack the file names.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "creator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's `#CREATOR`."
+          },
+          "edition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's `#EDITION`, e.g. \"SingStar 80s\"."
+          },
+          "source": {
+            "$ref": "#/components/schemas/NotesSource"
+          },
+          "usdbId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "USDB's song id, for a file from USDB."
+          }
+        }
+      },
+      "NotesSource": {
+        "type": "string",
+        "description": "Where a song's notes come from.",
+        "enum": [
+          "usdb",
+          "upload",
+          "folder",
+          "file",
+          "voice"
         ]
       },
       "NpuActivity": {
@@ -31298,6 +31532,33 @@
           "none"
         ]
       },
+      "SongBook": {
+        "type": "object",
+        "required": [
+          "songs",
+          "sweeping"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookSong"
+            }
+          },
+          "sweeping": {
+            "type": "boolean",
+            "description": "A sweep over the music folders is running; the list grows when it is done."
+          },
+          "sweptAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the last sweep finished (ms), if one has since the server started."
+          }
+        }
+      },
       "SongLookup": {
         "type": "object",
         "description": "The marks for the addresses that are videos MBL has something for, in the order asked.",
@@ -31368,6 +31629,17 @@
           "lyrics": {
             "type": "boolean",
             "description": "Online lyrics are cached for it."
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotesFrom",
+                "description": "Where the karaoke file came from (USDB, an upload) and the edition it names."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "songKey": {
             "type": "string",

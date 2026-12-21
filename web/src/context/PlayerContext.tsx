@@ -24,6 +24,8 @@ export interface PlayRequest {
   speedKey?: string;
   /** The track's album: tracks of one album follow each other without a crossfade. */
   albumId?: number;
+  /** Open in karaoke (the song book's Sing): full-screen lyrics and notes. */
+  karaoke?: boolean;
 }
 
 interface PlayerContextType {
@@ -118,6 +120,7 @@ export function PlayerProvider(props: { children: JSX.Element }) {
             maxBitrate={item.maxBitrate}
             castFirst={item.castFirst}
             clipEndMs={item.clipEndMs}
+            karaoke={item.karaoke}
             watchGroup={item.watchGroup}
             speedKey={item.speedKey}
             albumId={item.albumId}

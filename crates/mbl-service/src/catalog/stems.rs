@@ -401,6 +401,40 @@ impl StemService {
         Ok(self.video_stems().await)
     }
 
+    /// The tracks and videos with a separation on disk (the song book, Y6b). Only looks for the
+    /// backing file; [`Self::status`] also checks it is for the track's file as it is now.
+    pub async fn separated(
+        &self,
+    ) -> (std::collections::HashSet<ItemId>, std::collections::HashSet<String>) {
+        let Ok(dir) = self.dir(ItemId(0)).await else { return Default::default() };
+        let root = dir.parent().unwrap_or(Path::new(".")).to_owned();
+        tokio::task::spawn_blocking(move || {
+            let mut items = std::collections::HashSet::new();
+            let mut videos = std::collections::HashSet::new();
+            let Ok(entries) = std::fs::read_dir(&root) else { return (items, videos) };
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let Some(name) = name.to_str() else { continue };
+                if name == "youtube" {
+                    for video in std::fs::read_dir(entry.path()).into_iter().flatten().flatten() {
+                        if video.path().join(BACKING).is_file()
+                            && let Some(id) = video.file_name().to_str()
+                        {
+                            videos.insert(format!("youtube:{id}"));
+                        }
+                    }
+                } else if let Ok(id) = name.parse::<i64>()
+                    && entry.path().join(BACKING).is_file()
+                {
+                    items.insert(ItemId(id));
+                }
+            }
+            (items, videos)
+        })
+        .await
+        .unwrap_or_default()
+    }
+
     /// A video's separation state. The caller has checked that the viewer may see the song;
     /// `admin` says whether they may ask for a separation.
     pub async fn song_status(&self, key: &str, admin: bool) -> StemStatus {

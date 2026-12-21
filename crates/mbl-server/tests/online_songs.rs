@@ -176,6 +176,7 @@ async fn search_results_are_marked_with_what_mbl_has_for_each_video() {
     assert_eq!(waterloo["known"], true);
     assert_eq!(waterloo["artist"], "ABBA");
     assert_eq!(waterloo["karaokeFile"], true);
+    assert_eq!(waterloo["notes"]["source"], "upload", "{waterloo}");
     assert_eq!(waterloo["lyrics"], true);
     assert_eq!(waterloo["syncedLyrics"], true);
     assert_eq!(waterloo["voiceSeparated"], false);

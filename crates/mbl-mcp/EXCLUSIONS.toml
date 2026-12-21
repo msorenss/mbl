@@ -1102,3 +1102,11 @@ reason = "An admin switch in the WebTV player (voice separation for videos); no 
 [[exclusions]]
 path = "/api/v1/online/songs/lookup"
 reason = "Marks on WebTV search results for the web and apps (karaoke file, lyrics, best score); no assistant use."
+
+[[exclusions]]
+path = "/api/v1/karaoke/book"
+reason = "The karaoke song book for the WebTV Karaoke tab (what can be sung, where its notes come from); a list for people, no assistant use."
+
+[[exclusions]]
+path = "/api/v1/karaoke/book/sweep"
+reason = "Admin button that looks through the music folders for karaoke files again; not an agent workflow."
