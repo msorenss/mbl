@@ -220,6 +220,60 @@ About a week and a half for the web; Y1–Y2 are enough for a first version to s
   `…/karaoke/backing` feeds "Vocals: Backing track (AI)" in the WebTV player
   (`utils/backingTrack`, the video's sound cut off in the audio graph).
 
+### Y6 — Finding, keeping and ranking karaoke songs (proposal, the user 2026-12-21)
+
+After the first evening with YouTube karaoke on the TV app, the user: "Det är svårt att veta
+vilket sökresultat är usdb och har texter. Sen spellistor, historik osv. Topplista är något vi
+vill ha med Android-apparna också." The web has none of this either, and the server has no
+routes for it; the apps follow once it is there (MBL-Android `docs/plans/karaoke-and-music.md`).
+
+**What is missing**
+
+1. **Search results that say what they can do.** A WebTV result is only a title and an
+   address today. A YouTube result should say, before it is played, whether MBL knows it as a
+   song and what it has: **karaoke file** (uploaded or from USDB: notes and points),
+   **lyrics** (cached online lyrics), **voice separated** (backing track), **sung before**
+   (with the best score). Read from what the server already keeps, by the video id in the
+   address (`online_songs`, `online_lyrics_cache`, `<data>/karaoke/youtube/`, `stems/youtube/`,
+   `online_karaoke_scores`), so a search costs no extra requests to other sites. A video MBL
+   has not seen can still be marked **USDB has a file** when its id is in `usdb_song_videos`
+   (a USDB page already read names it). Either a `karaoke` object on each result of
+   `GET /api/v1/online/search`, or `POST /api/v1/online/songs/lookup` with the result addresses
+   (one call after the search, so the search itself stays as fast as now).
+2. **A song book.** `GET /api/v1/karaoke/songs?q=&sort=recent|popular|name` lists what can be
+   sung: library tracks with an UltraStar file or synced lyrics, and videos from
+   `online_songs` with a file or lyrics, each with artist, title, what it has (as in 1), times
+   sung, last sung and best score. One list for tracks and videos (`SongRef`: `itemId` or
+   `songKey`), so the apps can offer **Sing** without a search.
+3. **Playlists with videos.** Playlists hold library items only (`playlist_items.item_id`).
+   Karaoke needs a list of songs for an evening that mixes tracks and videos: a playlist
+   entry with a `song_key` beside `item_id`, played in order by the WebTV player and the
+   music player alike. With it, a room's **song queue**: members add songs from their phone
+   (from the song book or a search), the host plays the next when a song ends. Today a room
+   queues singers, not songs.
+4. **History.** What was sung, when, in which room, by whom and with what score:
+   `karaoke_sessions` (a room's songs) written when the host reports `finished`, read by
+   `GET /api/v1/karaoke/history` (an account sees its own songs and the rooms it was in;
+   guests by name only, as on the winner screen). "Continue watching" in WebTV
+   (`online/history`) stays as it is.
+5. **Top lists beyond one song.** Per song exists (`…/karaoke/scores`). Missing: the best
+   singers overall and over a period (`GET /api/v1/karaoke/top?period=week|month|all`), the
+   most sung songs, and an account's own best per song. Guests count under their name per
+   room only, so they cannot take over an account's place.
+
+**Steps**
+
+| Step | What | Effort |
+|---|---|---|
+| Y6a | Markers on search results (1), web: badges on each result | 1 day |
+| Y6b | Song book (2), web: a **Sing** page with the list and filters | 1–2 days |
+| Y6c | Playlists with videos and a room's song queue (3) | 2 days |
+| Y6d | History and top lists (4, 5), web: on the Sing page | 1–2 days |
+
+Y6a first: it answers the user's first point and is the cheapest. The Android, TV and Quest
+apps take each step as it lands (the same badges in WebTV search, the song book under
+**Karaoke**, the song queue in the room, the top lists beside the room's leaderboard).
+
 **Risks**
 
 - Online lyrics are found only when the title can be read as artist and title.
