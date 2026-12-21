@@ -98,7 +98,9 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   standalone builds for Linux ARM64 and Windows, whether the bgutil PO-token provider runs
   in its script mode under Deno (no Node), and how a running server updates them safely. The
   external container stays supported.
-- **[build] Setup guides in the app for SearXNG and the YouTube plugin** (the user,
+- **[built 2026-12-21, branch `feat/karaoke-youtube`; left: a resolve of a known video in the
+  plugin test, and YouTube refusing streams told plainly]** **Setup guides in the app for SearXNG
+  and the YouTube plugin** (the user,
   2026-12-21: "annars blir det komplicerat"). Setting both up on the Windows PC took a copy of
   the folders, a generated token and secret, `docker compose`, pasting the manifest and token
   into Plugins, and then finding that SearXNG returned nothing because its engines time out on

@@ -672,6 +672,18 @@ path = "/api/v1/plugin-host/plugins/external"
 reason = "Adds an external service with a secret token; the admin enters the address and token in the web app."
 
 [[exclusions]]
+path = "/api/v1/plugin-host/plugins/external/connect"
+reason = "Adds an external service with a secret token, from the WebTV setup guide in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/plugins/{id}/check"
+reason = "A setup-guide check for the admin (does the service answer, does it take the token); no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/searxng/check"
+reason = "A setup-guide check for the admin's SearXNG; no assistant use."
+
+[[exclusions]]
 path = "/api/v1/plugin-host/plugins/{id}"
 reason = "Plugin settings carry write-only secrets, and enabling a plugin follows the admin's approval; done in the web app."
 

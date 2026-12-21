@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 import BuiltInSources from "../../components/BuiltInSources";
 import PluginSettingsForm from "../../components/PluginSettingsForm";
 import { Badge, Button, Dialog, Row, SegmentedControl, Switch } from "../../components/ui";
+import WebTvSetupGuide from "../../components/WebTvSetupGuide";
 import { useI18n } from "../../i18n";
 
 type Installed = components["schemas"]["InstalledPlugin"];
@@ -273,6 +274,7 @@ export default function Plugins() {
         <p class="mbl-help">
           {t("Online sources built into MBL, and how WebTV searches the web for episodes.")}
         </p>
+        <WebTvSetupGuide />
         <BuiltInSources />
       </Show>
 

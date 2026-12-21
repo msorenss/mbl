@@ -9619,6 +9619,44 @@
         ]
       }
     },
+    "/api/v1/online/searxng/check": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "One test search through SearXNG, for the setup guide (admins).",
+        "operationId": "check_searxng",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckSearxngRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearxngCheck"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/series": {
       "get": {
         "tags": [
@@ -11101,6 +11139,44 @@
         ]
       }
     },
+    "/api/v1/plugin-host/plugins/external/connect": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Add an external plugin by its service address and token alone: MBL reads the manifest\nfrom the service (`/v1/manifest`) and checks that it takes the token.",
+        "operationId": "connect_external_plugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectExternalPlugin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstalledPlugin"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "502": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/plugin-host/plugins/upload": {
       "post": {
         "tags": [
@@ -11254,6 +11330,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InstallResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/{id}/check": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Check that an external plugin's service answers and takes MBL's token.",
+        "operationId": "check_external_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginCheck"
                 }
               }
             }
@@ -18454,6 +18569,18 @@
           }
         }
       },
+      "CheckSearxngRequest": {
+        "type": "object",
+        "description": "SearXNG to test, or none for the saved address (or the usual local one).",
+        "properties": {
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "CheckStatus": {
         "type": "string",
         "description": "Result of one diagnostic step.",
@@ -18866,6 +18993,22 @@
               "$ref": "#/components/schemas/CompanionReaction"
             },
             "description": "Viewer messages newer than `afterId`, oldest first. Untrusted user text."
+          }
+        }
+      },
+      "ConnectExternalPlugin": {
+        "type": "object",
+        "description": "An external plugin service to add: its address and the token it was started with.",
+        "required": [
+          "baseUrl",
+          "token"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
           }
         }
       },
@@ -20524,6 +20667,33 @@
           "tmdb": {
             "type": "boolean",
             "description": "Whether TMDB could be asked (needs a key and a matched series)."
+          }
+        }
+      },
+      "ExternalPluginCheck": {
+        "type": "object",
+        "description": "Whether an external plugin's service answers, and takes MBL's token.",
+        "required": [
+          "address",
+          "reachable",
+          "tokenAccepted"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong, in plain words."
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "tokenAccepted": {
+            "type": "boolean"
           }
         }
       },
@@ -30321,6 +30491,50 @@
           },
           "kind": {
             "$ref": "#/components/schemas/MediaKind"
+          }
+        }
+      },
+      "SearxngCheck": {
+        "type": "object",
+        "description": "What a test search through SearXNG showed.",
+        "required": [
+          "address",
+          "ok",
+          "results",
+          "elapsedMs",
+          "slowEngines"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The address tested (the saved one, or SearXNG's usual local address)."
+          },
+          "elapsedMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "SearXNG answered with results."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong, in plain words, when it did not work well."
+          },
+          "results": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "slowEngines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Search engines SearXNG gave up on, with its reason (\"timeout\", \"access denied\"…)."
           }
         }
       },

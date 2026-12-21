@@ -3705,6 +3705,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/searxng/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One test search through SearXNG, for the setup guide (admins). */
+        post: operations["check_searxng"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/series": {
         parameters: {
             query?: never;
@@ -4236,6 +4253,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugin-host/plugins/external/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an external plugin by its service address and token alone: MBL reads the manifest
+         *     from the service (`/v1/manifest`) and checks that it takes the token.
+         */
+        post: operations["connect_external_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugin-host/plugins/upload": {
         parameters: {
             query?: never;
@@ -4281,6 +4318,23 @@ export interface paths {
         put?: never;
         /** Approve the capabilities and hosts of an installed version and activate it. */
         post: operations["approve_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check that an external plugin's service answers and takes MBL's token. */
+        post: operations["check_external_plugin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7055,6 +7109,10 @@ export interface components {
             /** @description `image/jpeg`, `image/png`, `image/webp` or `image/gif`. */
             mediaType: string;
         };
+        /** @description SearXNG to test, or none for the saved address (or the usual local one). */
+        CheckSearxngRequest: {
+            url?: string | null;
+        };
         /**
          * @description Result of one diagnostic step.
          * @enum {string}
@@ -7196,6 +7254,11 @@ export interface components {
             timedOut: boolean;
             /** @description Viewer messages newer than `afterId`, oldest first. Untrusted user text. */
             viewerMessages: components["schemas"]["CompanionReaction"][];
+        };
+        /** @description An external plugin service to add: its address and the token it was started with. */
+        ConnectExternalPlugin: {
+            baseUrl: string;
+            token: string;
         };
         /** @description Outcome of [`Provider::test`]. */
         ConnectionReport: {
@@ -7682,6 +7745,14 @@ export interface components {
             groups: components["schemas"]["EpisodeGroup"][];
             /** @description Whether TMDB could be asked (needs a key and a matched series). */
             tmdb: boolean;
+        };
+        /** @description Whether an external plugin's service answers, and takes MBL's token. */
+        ExternalPluginCheck: {
+            address: string;
+            /** @description What is wrong, in plain words. */
+            problem?: string | null;
+            reachable: boolean;
+            tokenAccepted: boolean;
         };
         /** @description A local extra (an item of kind `extra`) that can be played like any title. */
         ExtraLink: {
@@ -10623,6 +10694,20 @@ export interface components {
         SearchGroup: {
             items: components["schemas"]["ItemSummary"][];
             kind: components["schemas"]["MediaKind"];
+        };
+        /** @description What a test search through SearXNG showed. */
+        SearxngCheck: {
+            /** @description The address tested (the saved one, or SearXNG's usual local address). */
+            address: string;
+            /** Format: int64 */
+            elapsedMs: number;
+            /** @description SearXNG answered with results. */
+            ok: boolean;
+            /** @description What is wrong, in plain words, when it did not work well. */
+            problem?: string | null;
+            results: number;
+            /** @description Search engines SearXNG gave up on, with its reason ("timeout", "access denied"…). */
+            slowEngines: string[];
         };
         SendReactionRequest: {
             botName: string;
@@ -21076,6 +21161,47 @@ export interface operations {
             };
         };
     };
+    check_searxng: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckSearxngRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearxngCheck"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     find_online_series: {
         parameters: {
             query: {
@@ -22419,6 +22545,47 @@ export interface operations {
             };
         };
     };
+    connect_external_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectExternalPlugin"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstalledPlugin"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     upload_plugin: {
         parameters: {
             query?: never;
@@ -22558,6 +22725,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstallResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_external_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalPluginCheck"];
                 };
             };
             403: {

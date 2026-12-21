@@ -7,6 +7,7 @@ mod probe;
 pub(crate) mod search;
 pub mod series;
 mod session;
+pub mod setup;
 pub mod songs;
 #[cfg(test)]
 mod tests;
