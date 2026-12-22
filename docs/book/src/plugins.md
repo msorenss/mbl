@@ -1,10 +1,11 @@
 # Writing plugins
 
-> Status: plugin **ABI 1** comes with MBL 1.5.0. The protocol, the manifest,
-> the runtime and installation (repositories, uploads, approval, settings,
-> rollback) are in place. No MBL feature calls plugins yet: WebDrama and the
-> metadata sources move to plugins in the next steps of
-> [the plan](https://github.com/msorenss/mbl/blob/main/docs/archive/plugins-and-webdrama.md).
+> Status: plugin **ABI 1** comes with MBL 1.5.0. MBL calls plugins for ratings
+> (`metadata.ratings`), subtitles (`subtitles`), a series' episodes in WebTV
+> (`online.search`) and playing web pages (`online.resolve`). The other
+> capabilities are defined but **not called yet**; see
+> [the table](#capabilities-and-calls) and the
+> [order of work](https://github.com/msorenss/mbl/blob/main/docs/adr/0009-what-becomes-a-plugin.md).
 
 Plugins add metadata sources, ratings, artwork, subtitles, online video sources,
 channels, notifications and scheduled tasks to MBL. The extension points are
@@ -40,9 +41,9 @@ Open **Administration → Plugins**.
 - **Health:** a plugin that keeps failing is paused, and its card shows the
   last error.
 
-External plugins are added with their manifest, address and token through
-`POST /api/v1/plugin-host/plugins/external`. There is no form for that in the
-web app yet.
+External plugins are added under **Add an external plugin…** with their manifest,
+address and token, or through `POST /api/v1/plugin-host/plugins/external`. For
+YouTube, the setup guide under **Online sources** needs only the address.
 
 ## Publishing a repository
 
@@ -167,6 +168,10 @@ The server checks these rules and names the first field that breaks one:
 | `channel.feed` | `feeds`, `items` | `{}` → `FeedsOutput`; `FeedItemsInput` → `FeedItemsOutput` |
 | `notify` | `event` | `NotifyInput` → `{}` |
 | `task` | `run` | `TaskInput` → `{}` |
+
+MBL calls `metadata.ratings`, `subtitles`, `online.search` and `online.resolve`
+today. A plugin with only the other capabilities can be installed, but nothing
+asks it.
 
 The full JSON Schema of every message is in
 [`docs/plugins/plugin-api.json`](https://github.com/msorenss/mbl/blob/main/docs/plugins/plugin-api.json)

@@ -127,6 +127,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-22 — Plugin study: ADR 0009 (branch `docs/plugin-study`, on top of `fix/watch-together`)
+- [docs/adr/0009-what-becomes-a-plugin.md](docs/adr/0009-what-becomes-a-plugin.md), status Proposed: a rule for what moves out, a verdict per integration and an order of work. Documentation only, no code changed.
+- Found: MBL calls only 4 of the 12 plugin capabilities (`metadata.ratings`, `subtitles`, `online.search`, `online.resolve`); MBL's own repository is unsigned and lists only the newest version; the web app has no Content-Security-Policy and keeps its token in `localStorage`, so no plugin scripts in the web app. The handbook's plugin page said nothing calls plugins; corrected.
+- Next: the user's answers to the three questions in the ADR, then step 1.
+
 ### 2026-12-22 — Watch together: joining and catching up (branch `fix/watch-together`)
 - Written 2026-12-19, never merged; rebased on main after 2.11.0. A joining player no longer stops at "Resume playback?" (`Player.tsx`: no question with a `watchGroup`), a lagging member within 0.5 s sends `ready` once per group plan (`useWatchTogether.ts`), and the server broadcasts that `ready` also while the group plays (`syncplay.rs`).
 - Pitfall: the rebase put the CHANGELOG line under the released 2.10.0 without a conflict; check where the lines land after rebasing over a release.

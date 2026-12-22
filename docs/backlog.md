@@ -67,30 +67,19 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   - Both show what is wrong in plain words (not running, wrong token, YouTube refusing
     streams, no results) instead of only "unavailable". Goes with the one-click item above,
     which removes most of the YouTube steps when it is built.
-- **[study] What should move out of MBL into plugins** that can be updated apart from MBL
-  releases (the user, 2026-12-16). Write it up as an ADR with a list ordered by gain and
-  effort. Today plugins (WASM through Extism, or external over HTTP; ABI 1) have 12
-  capabilities: metadata (movie, series, episode, person, ratings, images), `subtitles`,
-  `online.search`, `online.resolve`, `channel.feed`, `notify`, `task`; MBL's own
-  repository has YouTube channels, the yt-dlp extractor and OMDb ratings. Questions:
-  - Which built-in parts change because the outside world changes, and so break between
-    releases? Candidates: WebTV search providers (Brave, DuckDuckGo, SearXNG, Mwmbl) and
-    site adapters; metadata and ratings sources (AniList, MDBList, Trakt, TMDB account
-    sync, IMDb datasets; AniDB as a new one); OpenSubtitles; lyrics sources (for karaoke);
-    the Arr links (Radarr, Sonarr, Lidarr); Home Assistant MQTT, webhooks and push.
-  - Which must stay in MBL (sign-in, playback decisions, the database, anything that holds
-    a secret the plugin should not see), and what a plugin may not do.
-  - Which new capabilities that needs (`lyrics`, `requests` for Arr, `sync` for watch
-    history and ratings, `notify` extended), and whether plugins need their own settings
-    pages, schedules and secrets storage (some of it exists: settings schemas, secrets
-    shown as `<set>`).
-  - Plugins in the web app: visualiser styles, a karaoke theme, a page of its own. There is
-    no way for a plugin to add web UI today; that needs a design for safe loading
-    (sandboxed iframes or web components with a fixed API) and review.
-  - Cost: plugin calls are slower than built-in code, and a WASM plugin cannot use FFmpeg or
-    the NPU; versioning and support of the ABI; the catalogue and its signing.
-- **[build]** More plugins in the catalogue (after the study): AniDB, site adapters for
-  WebTV, lyrics.
+
+The study is done: [ADR 0009](adr/0009-what-becomes-a-plugin.md) (proposed 2026-12-22; waits
+for the user's answers to its three questions). In its order:
+
+- **[build]** Plugin repository: sign it, list older versions, show in the install view which
+  capabilities MBL uses, remove the YouTube and Spotify demo sources.
+- **[build]** A `lyrics` capability, asked after Karalyr and LRCLIB.
+- **[build]** WebTV's free search asks `online.search` plugins; DuckDuckGo becomes the first
+  plugin shipped with MBL and updated apart from it.
+- **[build]** Connect `notify` to the webhook events (Discord, Telegram and similar).
+- **[build]** Small storage per plugin and the `task` capability; later `metadata.*`.
+- **[build]** A `Content-Security-Policy` for the web app (found in the study; useful without
+  plugins too).
 
 ### Library, sign-in and packaging
 
