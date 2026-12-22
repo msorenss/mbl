@@ -2,6 +2,7 @@ import { useSearchParams } from "@solidjs/router";
 import { createEffect, createSignal, Match, on, Switch } from "solid-js";
 import { KaraokeBook } from "../components/KaraokeBook";
 import { KaraokeLists } from "../components/KaraokeLists";
+import { KaraokeHistory, KaraokeTop } from "../components/KaraokeStats";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
 import { UsdbCharts } from "../components/UsdbCharts";
@@ -40,12 +41,11 @@ export function WebTv() {
       list: undefined,
     });
   };
-  // The Karaoke tab shows the song book, the account's karaoke lists (`?list=lists`) or
-  // (admins) USDB's lists (`?list=usdb`).
-  type Shelf = "book" | "lists" | "usdb";
-  const [shelf, setShelf] = createSignal<Shelf>(
-    params.list === "usdb" || params.list === "lists" ? params.list : "book",
-  );
+  // The Karaoke tab shows the song book, the account's karaoke lists (`?list=lists`), what
+  // was sung (`?list=history`), top lists (`?list=top`) or (admins) USDB's lists (`?list=usdb`).
+  type Shelf = "book" | "lists" | "history" | "top" | "usdb";
+  const shelves: readonly Shelf[] = ["lists", "history", "top", "usdb"];
+  const [shelf, setShelf] = createSignal<Shelf>(shelves.find((s) => s === params.list) ?? "book");
   const chooseShelf = (next: Shelf) => {
     setShelf(next);
     setParams({ list: next === "book" ? undefined : next });
@@ -131,6 +131,8 @@ export function WebTv() {
               options={[
                 { value: "book", label: t("Song book") },
                 { value: "lists", label: t("My lists") },
+                { value: "history", label: t("History") },
+                { value: "top", label: t("Top lists") },
                 ...(user()?.isAdmin ? [{ value: "usdb" as const, label: t("USDB lists") }] : []),
               ]}
             />
@@ -138,6 +140,12 @@ export function WebTv() {
           <Switch fallback={<KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />}>
             <Match when={shelf() === "lists"}>
               <KaraokeLists onSingVideo={singVideo} />
+            </Match>
+            <Match when={shelf() === "history"}>
+              <KaraokeHistory onSingVideo={singVideo} />
+            </Match>
+            <Match when={shelf() === "top"}>
+              <KaraokeTop onSingVideo={singVideo} />
             </Match>
             <Match when={user()?.isAdmin && shelf() === "usdb"}>
               <UsdbCharts onSingVideo={singVideo} />

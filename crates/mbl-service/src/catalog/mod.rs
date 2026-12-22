@@ -8,6 +8,7 @@ pub mod imdb_episodes;
 pub mod import;
 pub mod items;
 pub mod jellyfin;
+pub mod karaoke_history;
 pub mod karaoke_lists;
 pub mod libraries;
 pub mod lyrics;

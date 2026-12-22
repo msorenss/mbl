@@ -294,6 +294,20 @@ once and keeps its source through later sweeps. The sweep runs in the background
 opened and the last one is over 6 h old, or on `POST /api/v1/karaoke/book/sweep` (admins). **Sing**
 opens a track in the player in karaoke (`PlayRequest.karaoke`) and a video in the web tab.
 
+**Y6d built 2026-12-22** (same branch): **history and top lists**. Migration 0054:
+`karaoke_history` (a finished song: room code, when the room started, `item_id` or
+`song_key`, title, `sung_at`) and `karaoke_history_members` (everyone in the room then, with
+their account or only a name, and the score, 0 when they did not sing). Saved when the host
+sends `finished`, beside the per-song best scores. `mbl-service::karaoke_history`:
+`GET /api/v1/karaoke/history?before=` (the songs of rooms the account was in, the latest
+first, 50 a page, `next` for the next page; each with `singers` best first and `mine`) and
+`GET /api/v1/karaoke/top?period=week|month|all` (month by default): `singers` (the best average
+score, an account once, a guest by name), `songs` (the most sung) and `mine` (the account's
+best per song), 20 rows each; a song shows only when the caller may sing it. Web: **History**
+(by room and evening, **Sing** again) and **Top lists** (this week / this month / all time) in
+the Karaoke tab (`components/KaraokeStats.tsx`, `?list=history`, `?list=top`). Nothing is
+pruned yet: a row per song and person in the room.
+
 **Y6c built 2026-12-21** (same branch): **karaoke lists** of their own instead of playlist
 entries, because Jellyfin and Subsonic apps read playlists and know only library items. Migration
 0053: `karaoke_lists` (per account) and `karaoke_list_songs` (`item_id` or `song_key`, title and

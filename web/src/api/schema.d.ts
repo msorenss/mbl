@@ -2365,6 +2365,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs sung in karaoke rooms the caller was in, the latest first, 50 a page. */
+        get: operations["get_karaoke_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/lists": {
         parameters: {
             query?: never;
@@ -2550,6 +2567,26 @@ export interface paths {
         };
         /** A member's channel: JSON `KaraokeClientMessage`s in, `KaraokeServerMessage`s out. */
         get: operations["karaoke_room_socket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/top": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Karaoke top lists over a week, a month or all time: the best singers, the most sung songs
+         *     and the caller's own best per song.
+         */
+        get: operations["get_karaoke_top"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8695,6 +8732,42 @@ export interface components {
              */
             sungAt: number;
         };
+        KaraokeHistory: {
+            /**
+             * Format: int64
+             * @description Pass as `before` for the next page; absent on the last page.
+             */
+            next?: number | null;
+            songs: components["schemas"]["KaraokeHistorySong"][];
+        };
+        /** @description Someone who was in the room when the song ended. A score of 0: they did not sing. */
+        KaraokeHistorySinger: {
+            /** @description The caller. */
+            mine: boolean;
+            name: string;
+            /** Format: int64 */
+            score: number;
+        };
+        KaraokeHistorySong: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            itemId?: number | null;
+            /**
+             * @description The room's code. With `roomStartedAtMs` it tells one evening's room from a later one
+             *     with the same code.
+             */
+            room: string;
+            /** Format: int64 */
+            roomStartedAtMs: number;
+            /** @description The best score first. */
+            singers: components["schemas"]["KaraokeHistorySinger"][];
+            songKey?: string | null;
+            /** Format: int64 */
+            sungAtMs: number;
+            title: string;
+            url?: string | null;
+        };
         KaraokeLine: {
             /** Format: int64 */
             endMs: number;
@@ -8901,6 +8974,46 @@ export interface components {
             durationMs?: number | null;
             itemId: components["schemas"]["ItemId"];
             title: string;
+        };
+        KaraokeTop: {
+            /** @description The caller's own best score per song, the best first. */
+            mine: components["schemas"]["KaraokeTopSong"][];
+            period: components["schemas"]["KaraokeTopPeriod"];
+            /** @description The best average score first. */
+            singers: components["schemas"]["KaraokeTopSinger"][];
+            /** @description The most sung first. */
+            songs: components["schemas"]["KaraokeTopSong"][];
+        };
+        /** @enum {string} */
+        KaraokeTopPeriod: "week" | "month" | "all";
+        KaraokeTopSinger: {
+            /** Format: int64 */
+            average: number;
+            /** Format: int64 */
+            best: number;
+            mine: boolean;
+            name: string;
+            /**
+             * Format: int64
+             * @description Songs they scored on.
+             */
+            songs: number;
+        };
+        KaraokeTopSong: {
+            /** Format: int64 */
+            best: number;
+            /** Format: int64 */
+            itemId?: number | null;
+            /** Format: int64 */
+            lastSungAtMs: number;
+            songKey?: string | null;
+            /**
+             * Format: int64
+             * @description Times it was sung (in `mine`: times the caller scored on it).
+             */
+            times: number;
+            title: string;
+            url?: string | null;
         };
         KaraokeVoice: {
             lines: components["schemas"]["KaraokeLine"][];
@@ -18130,6 +18243,28 @@ export interface operations {
             };
         };
     };
+    get_karaoke_history: {
+        parameters: {
+            query?: {
+                /** @description A song id from `next`: the songs sung before it. */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeHistory"];
+                };
+            };
+        };
+    };
     list_karaoke_lists: {
         parameters: {
             query?: never;
@@ -18574,6 +18709,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_karaoke_top: {
+        parameters: {
+            query?: {
+                /** @description `week`, `month` (the default) or `all`. */
+                period?: components["schemas"]["KaraokeTopPeriod"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeTop"];
+                };
             };
         };
     };

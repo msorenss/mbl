@@ -1116,6 +1116,14 @@ path = "/api/v1/karaoke/usdb/chart"
 reason = "USDB's lists in the WebTV Karaoke tab, read with the admin's own USDB account; browsing for people, not an agent workflow."
 
 [[exclusions]]
+path = "/api/v1/karaoke/history"
+reason = "Who sang what in the karaoke rooms one was in, read in the WebTV Karaoke tab; for people at a party, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/top"
+reason = "Karaoke top lists (best singers, most sung songs, own best) in the WebTV Karaoke tab; a party game, not an agent workflow."
+
+[[exclusions]]
 path = "/api/v1/karaoke/lists"
 reason = "Karaoke lists for an evening in the WebTV Karaoke tab and a karaoke room's song queue; picked by people in the app, not an agent workflow."
 

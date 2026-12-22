@@ -11,6 +11,9 @@ use mbl_service::karaoke::{
     Caller, KaraokeClientMessage, KaraokeConnection, KaraokeGuestMembership, KaraokeHighScore,
     KaraokeMembership, KaraokeRoom, KaraokeServerMessage, KaraokeService,
 };
+use mbl_service::karaoke_history::{
+    KaraokeHistory, KaraokeHistoryQuery, KaraokeTop, KaraokeTopQuery,
+};
 use mbl_service::song_book::SongBook;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -37,6 +40,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/karaoke/guest/socket", get(guest_socket))
         .route("/api/v1/items/{id}/karaoke/scores", get(high_scores))
         .route("/api/v1/karaoke/book", get(song_book))
+        .route("/api/v1/karaoke/history", get(history))
+        .route("/api/v1/karaoke/top", get(top))
         .route("/api/v1/karaoke/book/sweep", post(sweep_song_book))
         .route("/api/v1/karaoke/lists", get(lists).post(create_list))
         .route("/api/v1/karaoke/lists/{id}", get(get_list).patch(rename_list).delete(delete_list))
@@ -469,6 +474,31 @@ pub(crate) async fn high_scores(
     Path(id): Path<ItemId>,
 ) -> Result<Json<Vec<KaraokeHighScore>>, ApiError> {
     Ok(Json(state.services.karaoke.high_scores(&auth.actor, id).await?))
+}
+
+/// The songs sung in karaoke rooms the caller was in, the latest first, 50 a page.
+#[utoipa::path(get, path = "/api/v1/karaoke/history", operation_id = "get_karaoke_history",
+    tag = "karaoke", params(KaraokeHistoryQuery), responses((status = 200, body = KaraokeHistory)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn history(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<KaraokeHistoryQuery>,
+) -> Result<Json<KaraokeHistory>, ApiError> {
+    Ok(Json(state.services.karaoke_history.history(&auth.actor, query).await?))
+}
+
+/// Karaoke top lists over a week, a month or all time: the best singers, the most sung songs
+/// and the caller's own best per song.
+#[utoipa::path(get, path = "/api/v1/karaoke/top", operation_id = "get_karaoke_top",
+    tag = "karaoke", params(KaraokeTopQuery), responses((status = 200, body = KaraokeTop)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn top(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<KaraokeTopQuery>,
+) -> Result<Json<KaraokeTop>, ApiError> {
+    Ok(Json(state.services.karaoke_history.top(&auth.actor, query).await?))
 }
 
 /// Every song the caller can sing (tracks and videos), with where its notes and lyrics come

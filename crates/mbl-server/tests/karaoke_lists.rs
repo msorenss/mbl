@@ -1,5 +1,6 @@
 //! Karaoke lists and a room's song queue (K7 Y6c): an account's own lists, songs it may sing,
-//! and members adding songs and lists to the room the TV plays from.
+//! and members adding songs and lists to the room the TV plays from. Then (Y6d) the song's
+//! history and the top lists.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -228,5 +229,52 @@ async fn lists_are_kept_per_account_and_fill_a_rooms_song_queue() {
     let res =
         app.call(Method::GET, &format!("/api/v1/karaoke/lists/{list}"), Some(&anna), None).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
+
+    // Y6d: Anna sings, the song ends; it is in the history of both who were in the room.
+    send(&mut phone, json!({"type": "singer", "name": "Anna", "singing": true, "voice": 0})).await;
+    send(&mut phone, json!({"type": "score", "score": 4_000})).await;
+    wait_for(&mut tv, |m| {
+        m["type"] == "room"
+            && m["room"]["members"].as_array().unwrap().iter().any(|p| p["score"] == 4_000)
+    })
+    .await;
+    send(&mut tv, json!({"type": "finished"})).await;
+    wait_for(&mut phone, |m| m["type"] == "room" && !m["room"]["result"].is_null()).await;
+
+    let history = app.call(Method::GET, "/api/v1/karaoke/history", Some(&anna), None).await;
+    assert_eq!(history.status, StatusCode::OK, "{}", history.body);
+    let sung = &history.body["songs"];
+    assert_eq!(sung.as_array().unwrap().len(), 1, "{}", history.body);
+    assert_eq!(sung[0]["room"], code.as_str());
+    assert_eq!(sung[0]["itemId"], third);
+    assert_eq!(sung[0]["title"], "Third Tune");
+    assert_eq!(sung[0]["singers"][0]["score"], 4_000);
+    assert_eq!(sung[0]["singers"][0]["mine"], true);
+    assert_eq!(sung[0]["singers"][1]["score"], 0, "the TV was in the room too");
+    assert!(history.body["next"].is_null());
+    let hosts = app.call(Method::GET, "/api/v1/karaoke/history", Some(&admin), None).await;
+    assert_eq!(hosts.body["songs"][0]["singers"][0]["mine"], false);
+    // Someone who was not in the room sees nothing.
+    let bo = app.create_user(&admin, "bo").await;
+    let theirs = app.call(Method::GET, "/api/v1/karaoke/history", Some(&bo), None).await;
+    assert_eq!(theirs.body["songs"], json!([]));
+
+    let top = app.call(Method::GET, "/api/v1/karaoke/top?period=week", Some(&anna), None).await;
+    assert_eq!(top.status, StatusCode::OK, "{}", top.body);
+    assert_eq!(top.body["period"], "week");
+    assert_eq!(top.body["singers"][0]["name"], "Anna");
+    assert_eq!(top.body["singers"][0]["mine"], true);
+    assert_eq!(top.body["singers"][0]["average"], 4_000);
+    assert_eq!(top.body["singers"].as_array().unwrap().len(), 1, "the TV did not sing");
+    assert_eq!(top.body["songs"][0]["itemId"], third);
+    assert_eq!(top.body["songs"][0]["title"], "Nobody – Third Tune");
+    assert_eq!(top.body["songs"][0]["times"], 1);
+    assert_eq!(top.body["mine"][0]["best"], 4_000);
+    let others = app.call(Method::GET, "/api/v1/karaoke/top", Some(&admin), None).await;
+    assert_eq!(others.body["period"], "month");
+    assert_eq!(others.body["singers"][0]["mine"], false);
+    assert_eq!(others.body["mine"], json!([]));
+    let res = app.call(Method::GET, "/api/v1/karaoke/top?period=year", Some(&anna), None).await;
+    assert!(res.status.is_client_error());
     server.abort();
 }

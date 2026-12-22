@@ -19,9 +19,9 @@ pub use ai::{
     ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
 };
 pub use catalog::{
-    books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_lists,
-    libraries, lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, song_book,
-    stems, subtitle_search, ultrastar, usdb,
+    books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
+    karaoke_lists, libraries, lyrics, matchmaker, metadata_edit, missing, music, ratings, requests,
+    song_book, stems, subtitle_search, ultrastar, usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
@@ -164,6 +164,8 @@ pub struct Services {
     pub song_book: song_book::SongBookService,
     /// Karaoke lists: tracks and videos for an evening, in order (K7 Y6c).
     pub karaoke_lists: karaoke_lists::KaraokeListService,
+    /// Karaoke history and top lists (K7 Y6d).
+    pub karaoke_history: karaoke_history::KaraokeHistoryService,
     pub friends: friends::FriendService,
     pub oidc: oidc::OidcService,
     pub companion: CompanionService,
@@ -275,6 +277,10 @@ impl Services {
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
             song_book: song_book::SongBookService::new(db.clone(), online.clone(), stems.clone()),
             karaoke_lists: karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
+            karaoke_history: karaoke_history::KaraokeHistoryService::new(
+                db.clone(),
+                karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
+            ),
             stems,
             karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
                 let items = items.clone();

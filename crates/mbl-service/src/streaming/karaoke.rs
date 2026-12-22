@@ -288,6 +288,8 @@ struct Room {
     next_song: u32,
     guests: bool,
     result: Option<KaraokeResult>,
+    /// When the room was made: its code comes back later for another room.
+    started_at: i64,
     touched_at: i64,
 }
 
@@ -526,6 +528,7 @@ impl KaraokeService {
                 at_ms: now,
             },
             members: vec![member],
+            started_at: now,
             touched_at: now,
         };
         let membership = KaraokeMembership { member_id: room.host.clone(), room: room.view() };
@@ -962,7 +965,7 @@ impl KaraokeService {
 
     /// The host's song ended: rank who scored, save the scores, move the queue on.
     async fn finish(&self, caller: &Caller, code: &str, member: &str) -> Result<()> {
-        let (item, song, title, ranking, scores) = {
+        let (item, song, title, ranking, scores, sung) = {
             let mut rooms = self.lock()?;
             let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
             Self::check_member(room, caller, member)?;
@@ -987,6 +990,26 @@ impl KaraokeService {
                 .filter(|m| m.score > 0)
                 .map(|m| (m.user, m.name.clone(), i64::from(m.score)))
                 .collect();
+            // Everyone in the room for the history (karaoke K7 Y6d); 0 is "did not sing".
+            let members: Vec<mbl_db::repo::karaoke_history::MemberRow> = room
+                .members
+                .iter()
+                .map(|m| mbl_db::repo::karaoke_history::MemberRow {
+                    user_id: m.user,
+                    name: m.name.clone(),
+                    score: i64::from(m.score),
+                })
+                .collect();
+            let new = mbl_db::repo::karaoke_history::NewSung {
+                room: room.code.clone(),
+                room_started_at: room.started_at,
+                item_id: (room.clock.song_key.is_none() && room.clock.item_id.0 > 0)
+                    .then_some(room.clock.item_id),
+                song_key: room.clock.song_key.clone(),
+                title: room.title.clone(),
+                sung_at: now_ms(),
+            };
+            let sung = (new, members);
             for m in &mut room.members {
                 m.score = 0;
             }
@@ -994,8 +1017,21 @@ impl KaraokeService {
                 room.queue.remove(0);
             }
             room.touched_at = now_ms();
-            (room.clock.item_id, room.clock.song_key.clone(), room.title.clone(), ranking, scores)
+            (
+                room.clock.item_id,
+                room.clock.song_key.clone(),
+                room.title.clone(),
+                ranking,
+                scores,
+                sung,
+            )
         };
+        if let Some(db) = &self.db {
+            let (song, members) = sung;
+            if let Err(e) = mbl_db::repo::karaoke_history::record(db, &song, &members).await {
+                tracing::warn!(error = %e, "the karaoke history was not saved");
+            }
+        }
         let mut new_record = false;
         if let (Some(db), Some(top)) = (&self.db, ranking.first()) {
             let saved = match &song {
