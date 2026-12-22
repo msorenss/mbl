@@ -1,6 +1,7 @@
 import { useSearchParams } from "@solidjs/router";
-import { createSignal, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, Match, on, Switch } from "solid-js";
 import { KaraokeBook } from "../components/KaraokeBook";
+import { KaraokeLists } from "../components/KaraokeLists";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
 import { UsdbCharts } from "../components/UsdbCharts";
@@ -20,6 +21,16 @@ export function WebTv() {
   const initial = (): Mode =>
     play() ? "web" : params.tab === "karaoke" || params.tab === "web" ? params.tab : "series";
   const [mode, setMode] = createSignal<Mode>(initial());
+  // A page to play, asked for while WebTV is open (a karaoke room's next song): the web tab.
+  createEffect(
+    on(
+      play,
+      (address) => {
+        if (address) setMode("web");
+      },
+      { defer: true },
+    ),
+  );
   const chooseMode = (next: Mode) => {
     setMode(next);
     setParams({
@@ -29,11 +40,15 @@ export function WebTv() {
       list: undefined,
     });
   };
-  // The Karaoke tab shows the song book, or (admins) USDB's lists: `?list=usdb`.
-  const [shelf, setShelf] = createSignal<"book" | "usdb">(params.list === "usdb" ? "usdb" : "book");
-  const chooseShelf = (next: "book" | "usdb") => {
+  // The Karaoke tab shows the song book, the account's karaoke lists (`?list=lists`) or
+  // (admins) USDB's lists (`?list=usdb`).
+  type Shelf = "book" | "lists" | "usdb";
+  const [shelf, setShelf] = createSignal<Shelf>(
+    params.list === "usdb" || params.list === "lists" ? params.list : "book",
+  );
+  const chooseShelf = (next: Shelf) => {
     setShelf(next);
-    setParams({ list: next === "usdb" ? next : undefined });
+    setParams({ list: next === "book" ? undefined : next });
   };
   // A video from the song book plays in the web tab's player.
   const singVideo = (url: string, title: string) => {
@@ -107,26 +122,27 @@ export function WebTv() {
           />
         </Match>
         <Match when={mode() === "karaoke"}>
-          <Show when={user()?.isAdmin}>
-            <div style={{ "margin-bottom": "14px" }}>
-              <SegmentedControl
-                size="sm"
-                ariaLabel={t("Karaoke")}
-                value={shelf()}
-                onChange={chooseShelf}
-                options={[
-                  { value: "book", label: t("Song book") },
-                  { value: "usdb", label: t("USDB lists") },
-                ]}
-              />
-            </div>
-          </Show>
-          <Show
-            when={user()?.isAdmin && shelf() === "usdb"}
-            fallback={<KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />}
-          >
-            <UsdbCharts onSingVideo={singVideo} />
-          </Show>
+          <div style={{ "margin-bottom": "14px" }}>
+            <SegmentedControl
+              size="sm"
+              ariaLabel={t("Karaoke")}
+              value={shelf()}
+              onChange={chooseShelf}
+              options={[
+                { value: "book", label: t("Song book") },
+                { value: "lists", label: t("My lists") },
+                ...(user()?.isAdmin ? [{ value: "usdb" as const, label: t("USDB lists") }] : []),
+              ]}
+            />
+          </div>
+          <Switch fallback={<KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />}>
+            <Match when={shelf() === "lists"}>
+              <KaraokeLists onSingVideo={singVideo} />
+            </Match>
+            <Match when={user()?.isAdmin && shelf() === "usdb"}>
+              <UsdbCharts onSingVideo={singVideo} />
+            </Match>
+          </Switch>
         </Match>
       </Switch>
     </div>

@@ -2365,6 +2365,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's karaoke lists (karaoke K7 Y6c), the latest changed first. */
+        get: operations["list_karaoke_lists"];
+        put?: never;
+        /** A new, empty karaoke list. */
+        post: operations["create_karaoke_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the caller's karaoke lists with its songs. */
+        get: operations["get_karaoke_list"];
+        put?: never;
+        post?: never;
+        /** Deletes a karaoke list. */
+        delete: operations["delete_karaoke_list"];
+        options?: never;
+        head?: never;
+        /** Renames a karaoke list. */
+        patch: operations["rename_karaoke_list"];
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Puts the list's songs in a new order. */
+        put: operations["reorder_karaoke_list"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a library track (`itemId`) or a video (`songKey`) the caller may sing to the end of
+         *     the list.
+         */
+        post: operations["add_karaoke_list_song"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}/songs/{song}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Takes a song off the list. */
+        delete: operations["remove_karaoke_list_song"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/rooms": {
         parameters: {
             query?: never;
@@ -8532,6 +8623,28 @@ export interface components {
             /** @enum {string} */
             type: "finished";
         } | {
+            itemId?: components["schemas"]["ItemId"] | null;
+            songKey?: string | null;
+            /** @enum {string} */
+            type: "addSong";
+        } | {
+            /** Format: int64 */
+            listId: number;
+            /** @enum {string} */
+            type: "addList";
+        } | {
+            /** Format: int32 */
+            id: number;
+            /** @enum {string} */
+            type: "removeSong";
+        } | {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            to: number;
+            /** @enum {string} */
+            type: "moveSong";
+        } | {
             allowed: boolean;
             /** @enum {string} */
             type: "guests";
@@ -8589,6 +8702,39 @@ export interface components {
             /** Format: int64 */
             startMs: number;
         };
+        KaraokeList: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            songs: number;
+            /** Format: int64 */
+            updatedAtMs: number;
+        };
+        KaraokeListDetail: components["schemas"]["KaraokeList"] & {
+            entries: components["schemas"]["KaraokeListSong"][];
+        };
+        KaraokeListInput: {
+            name: string;
+        };
+        KaraokeListOrder: {
+            /** @description The list's song ids in the new order. */
+            songs: number[];
+        };
+        /**
+         * @description A song on a list: a library track (`itemId`) or a video from a site (`songKey`, with its
+         *     address in `url`).
+         */
+        KaraokeListSong: {
+            artist?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            itemId?: number | null;
+            songKey?: string | null;
+            title: string;
+            url?: string | null;
+        };
         KaraokeMember: {
             /**
              * Format: int32
@@ -8634,6 +8780,24 @@ export interface components {
             /** @description The syllable with its spaces as written (a word ends where a space follows). */
             text: string;
         };
+        /**
+         * @description A song waiting for its turn in a room (karaoke K7 Y6c): a library track (`itemId`) or a
+         *     video from a site (`songKey`, with `itemId` 0), added by a member with an account.
+         */
+        KaraokeQueuedSong: {
+            /** @description The member who added it. */
+            addedBy: string;
+            addedByName: string;
+            artist?: string | null;
+            /**
+             * Format: int32
+             * @description Counts up per room.
+             */
+            id: number;
+            itemId: components["schemas"]["ItemId"];
+            songKey?: string | null;
+            title: string;
+        };
         /** @description A singer's place when a song finished. */
         KaraokeRanked: {
             /** Format: int32 */
@@ -8667,6 +8831,11 @@ export interface components {
             /** @description Member ids waiting for a turn, the next singer first. */
             queue: string[];
             result?: components["schemas"]["KaraokeResult"] | null;
+            /**
+             * @description Songs waiting for their turn, the next first (karaoke K7 Y6c). The host plays the next
+             *     one; it leaves the queue when the host's clock reaches it.
+             */
+            songs?: components["schemas"]["KaraokeQueuedSong"][];
             title: string;
         };
         /** @description What the server sends to members. */
@@ -8714,6 +8883,12 @@ export interface components {
             songKey?: string | null;
             /** @description One voice, or two for a duet. */
             voices: components["schemas"]["KaraokeVoice"][];
+        };
+        /** @description A song to add: a library track or a video from a site (`youtube:<id>`). */
+        KaraokeSongRef: {
+            /** Format: int64 */
+            itemId?: number | null;
+            songKey?: string | null;
         };
         /**
          * @description What a following device shows under the song: its artist and album (or the authors and
@@ -17946,6 +18121,251 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_karaoke_lists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeList"][];
+                };
+            };
+        };
+    };
+    create_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeListInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rename_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeListInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reorder_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeListOrder"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_karaoke_list_song: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeSongRef"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_karaoke_list_song: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                song: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
             };
             404: {
                 headers: {

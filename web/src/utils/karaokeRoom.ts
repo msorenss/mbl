@@ -7,6 +7,7 @@ export type KaraokeClock = components["schemas"]["KaraokeClock"];
 export type KaraokeMember = components["schemas"]["KaraokeMember"];
 export type KaraokeResult = components["schemas"]["KaraokeResult"];
 export type KaraokeHighScore = components["schemas"]["KaraokeHighScore"];
+export type KaraokeQueuedSong = components["schemas"]["KaraokeQueuedSong"];
 type ClientMessage = components["schemas"]["KaraokeClientMessage"];
 type ServerMessage = components["schemas"]["KaraokeServerMessage"];
 

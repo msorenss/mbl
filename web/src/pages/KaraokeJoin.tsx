@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import client from "../api/client";
+import { KaraokeSongPicker } from "../components/KaraokeSongPicker";
 import LyricsPanel from "../components/LyricsPanel";
 import { Leaderboard, SingerQueue } from "../components/player/KaraokeHost";
 import KaraokeWinner from "../components/player/KaraokeWinner";
@@ -467,6 +468,13 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
               <SingerQueue room={r()} me={memberId() ?? undefined} />
             </Show>
             <Leaderboard members={r().members} me={memberId() ?? undefined} />
+            <Show when={!props.guest && !left()}>
+              <KaraokeSongPicker
+                room={r()}
+                me={memberId() ?? undefined}
+                send={(message) => link?.send(message)}
+              />
+            </Show>
             <Show when={r().result && r().result?.id !== seenResult() ? r().result : null}>
               {(result) => (
                 <KaraokeWinner

@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
@@ -62,20 +62,26 @@ export function OnlineSearch(
   const [selected, setSelected] = createSignal<Source>();
   const [historyVersion, setHistoryVersion] = createSignal(0);
   const [player, setPlayer] = createSignal<Source>();
-  // A page to play at once (`?play=`); the server finds its stream as for any page.
-  onMount(() => {
-    const url = props.play ? webUrl(props.play) : undefined;
-    if (!url) return;
-    setPlayer({
-      id: url,
-      url,
-      title: props.playTitle?.trim() || url,
-      kind: "page",
-      availability: "unchecked",
-      detail: "",
-      episodes: [],
-    });
-  });
+  // A page to play at once (`?play=`, also when it changes: a karaoke room's next song); the
+  // server finds its stream as for any page.
+  createEffect(
+    on(
+      () => props.play,
+      (play) => {
+        const url = play ? webUrl(play) : undefined;
+        if (!url) return;
+        setPlayer({
+          id: url,
+          url,
+          title: props.playTitle?.trim() || url,
+          kind: "page",
+          availability: "unchecked",
+          detail: "",
+          episodes: [],
+        });
+      },
+    ),
+  );
   const [preview, setPreview] = createSignal<Source>();
   const [error, setError] = createSignal("");
   const [verified, setVerified] = createSignal<Source[]>([]);

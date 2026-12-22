@@ -13,7 +13,7 @@ import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
 import { canVisualize } from "../utils/visualizer";
 import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
-import KaraokeHost from "./player/KaraokeHost";
+import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
 import { stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
 import UsdbKaraoke from "./UsdbKaraoke";
@@ -67,7 +67,8 @@ export function OnlinePlayer(props: {
   };
   const karaoke = () => song() !== null && hasLyrics() && lyricsMode() === "karaoke";
   // A karaoke room for the video: phones join with its code and sing along (K7 Y3).
-  const [hostingRoom, setHostingRoom] = createSignal(false);
+  // A room the previous song's player handed over (a karaoke room's song queue) stays open.
+  const [hostingRoom, setHostingRoom] = createSignal(carriedRoom() !== null);
   const [timeMs, setTimeMs] = createSignal(0);
   let frame = 0;
   const followTime = () => {
@@ -683,6 +684,7 @@ export function OnlinePlayer(props: {
             playing={playing()}
             media={() => media}
             onClose={() => setHostingRoom(false)}
+            onLeaveForSong={() => props.onClose()}
           />
         )}
       </Show>

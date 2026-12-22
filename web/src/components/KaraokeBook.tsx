@@ -1,8 +1,9 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { usePlayer } from "../context/PlayerContext";
 import { useI18n } from "../i18n";
+import { AddToList, loadLists } from "./KaraokeLists";
 import { type BadgeLabel, BadgeList, lyricsLabel, notesLabels } from "./KaraokeMarks";
 import { Button, EmptyState, SegmentedControl, Select } from "./ui";
 
@@ -98,6 +99,8 @@ export function KaraokeBook(props: {
     return sorted(shown, sort());
   });
 
+  // Karaoke K7 Y6c: the account's lists, for "Add to list" on each song.
+  const [lists, { refetch: refetchLists }] = createResource(loadLists);
   const sing = (song: BookSong) => {
     if (song.kind === "track" && song.itemId != null) {
       playItem({
@@ -233,9 +236,27 @@ export function KaraokeBook(props: {
                   </div>
                   <BadgeList labels={bookLabels(t, song)} />
                 </div>
-                <Button size="sm" onClick={() => sing(song)}>
-                  {t("Sing")}
-                </Button>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "6px",
+                    "flex-wrap": "wrap",
+                    "justify-content": "flex-end",
+                  }}
+                >
+                  <Button size="sm" onClick={() => sing(song)}>
+                    {t("Sing")}
+                  </Button>
+                  <AddToList
+                    song={
+                      song.kind === "video"
+                        ? { songKey: song.songKey ?? undefined }
+                        : { itemId: song.itemId ?? undefined }
+                    }
+                    lists={lists() ?? []}
+                    onAdded={() => void refetchLists()}
+                  />
+                </div>
               </li>
             )}
           </For>

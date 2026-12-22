@@ -5544,6 +5544,321 @@
         }
       }
     },
+    "/api/v1/karaoke/lists": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The caller's karaoke lists (karaoke K7 Y6c), the latest changed first.",
+        "operationId": "list_karaoke_lists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeList"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A new, empty karaoke list.",
+        "operationId": "create_karaoke_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeListInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "One of the caller's karaoke lists with its songs.",
+        "operationId": "get_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Deletes a karaoke list.",
+        "operationId": "delete_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Renames a karaoke list.",
+        "operationId": "rename_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeListInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}/order": {
+      "put": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Puts the list's songs in a new order.",
+        "operationId": "reorder_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeListOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}/songs": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Adds a library track (`itemId`) or a video (`songKey`) the caller may sing to the end of\nthe list.",
+        "operationId": "add_karaoke_list_song",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeSongRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}/songs/{song}": {
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Takes a song off the list.",
+        "operationId": "remove_karaoke_list_song",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "song",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/karaoke/rooms": {
       "post": {
         "tags": [
@@ -23350,6 +23665,105 @@
           },
           {
             "type": "object",
+            "description": "Adds a library track (`itemId`) or a video (`songKey`) the member may sing to the end of\nthe room's song queue (members with an account).",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "itemId": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ItemId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "songKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "addSong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Adds the songs of one of the member's karaoke lists to the song queue.",
+            "required": [
+              "listId",
+              "type"
+            ],
+            "properties": {
+              "listId": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "addList"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Takes a song off the queue (the host, or the member who added it).",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "removeSong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Host only: moves a song to place `to` (0 is next).",
+            "required": [
+              "id",
+              "to",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "to": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "moveSong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Host only: let guests without an account join (on) or not (off; those in stay).",
             "required": [
               "allowed",
@@ -23513,6 +23927,122 @@
           }
         }
       },
+      "KaraokeList": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "songs",
+          "updatedAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "KaraokeListDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/KaraokeList"
+          },
+          {
+            "type": "object",
+            "required": [
+              "entries"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/KaraokeListSong"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "KaraokeListInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeListOrder": {
+        "type": "object",
+        "required": [
+          "songs"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The list's song ids in the new order."
+          }
+        }
+      },
+      "KaraokeListSong": {
+        "type": "object",
+        "description": "A song on a list: a library track (`itemId`) or a video from a site (`songKey`, with its\naddress in `url`).",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "KaraokeMember": {
         "type": "object",
         "required": [
@@ -23623,6 +24153,50 @@
           "text": {
             "type": "string",
             "description": "The syllable with its spaces as written (a word ends where a space follows)."
+          }
+        }
+      },
+      "KaraokeQueuedSong": {
+        "type": "object",
+        "description": "A song waiting for its turn in a room (karaoke K7 Y6c): a library track (`itemId`) or a\nvideo from a site (`songKey`, with `itemId` 0), added by a member with an account.",
+        "required": [
+          "id",
+          "itemId",
+          "title",
+          "addedBy",
+          "addedByName"
+        ],
+        "properties": {
+          "addedBy": {
+            "type": "string",
+            "description": "The member who added it."
+          },
+          "addedByName": {
+            "type": "string"
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts up per room.",
+            "minimum": 0
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -23740,6 +24314,13 @@
                 "type": "null"
               }
             ]
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeQueuedSong"
+            },
+            "description": "Songs waiting for their turn, the next first (karaoke K7 Y6c). The host plays the next\none; it leaves the queue when the host's clock reaches it."
           },
           "title": {
             "type": "string"
@@ -23890,6 +24471,25 @@
               "$ref": "#/components/schemas/KaraokeVoice"
             },
             "description": "One voice, or two for a duet."
+          }
+        }
+      },
+      "KaraokeSongRef": {
+        "type": "object",
+        "description": "A song to add: a library track or a video from a site (`youtube:<id>`).",
+        "properties": {
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

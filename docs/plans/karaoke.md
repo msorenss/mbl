@@ -294,6 +294,26 @@ once and keeps its source through later sweeps. The sweep runs in the background
 opened and the last one is over 6 h old, or on `POST /api/v1/karaoke/book/sweep` (admins). **Sing**
 opens a track in the player in karaoke (`PlayRequest.karaoke`) and a video in the web tab.
 
+**Y6c built 2026-12-21** (same branch): **karaoke lists** of their own instead of playlist
+entries, because Jellyfin and Subsonic apps read playlists and know only library items. Migration
+0053: `karaoke_lists` (per account) and `karaoke_list_songs` (`item_id` or `song_key`, title and
+artist as added, `position`). `mbl-service::karaoke_lists`: `GET/POST /api/v1/karaoke/lists`,
+`GET/PATCH/DELETE …/{id}`, `POST …/{id}/songs {itemId | songKey}`, `DELETE …/{id}/songs/{song}`,
+`PUT …/{id}/order {songs}`; only the owner, each song checked when added (a track they may open,
+a video when WebTV is open to them), at most 100 lists of 200 songs. A room's **song queue**:
+`KaraokeRoom.songs: [KaraokeQueuedSong {id, itemId, songKey, title, artist, addedBy,
+addedByName}]` (at most 100, in memory with the room). Socket messages `addSong {itemId |
+songKey}` and `addList {listId}` (members with an account, checked for their own account),
+`removeSong {id}` (the host, or who added it) and `moveSong {id, to}` (host). When the host's
+clock starts a queued song, it leaves the queue. Web: **My lists** in the Karaoke tab
+(`components/KaraokeLists.tsx`, `?list=lists`) and **Add to list** on every song in the song
+book; on the phone (`KaraokeSongPicker.tsx`) the queue, **Add a song** (a search over the song
+book) and **Add a karaoke list**; on the host the queue with ↑ and ✕ and **Play next: …**. The
+next song takes the room with it: a track opens in the player, a video in WebTV
+(`PlayerContext.playVideo`, followed by `Layout`; `?play=` is read again when it changes), and the
+new player takes the handed-over room (`carriedRoom`, now 90 s for a video's stream to start).
+Guests cannot add songs (they have no song book).
+
 **Y6e built 2026-12-21** (same branch): admins switch the Karaoke tab between **Song book** and
 **USDB lists** (`components/UsdbCharts.tsx`, `?tab=karaoke&list=usdb`). `GET
 /api/v1/karaoke/usdb/chart?order=views|rating|latest&language=&edition=&start=` (admin, the

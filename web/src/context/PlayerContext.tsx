@@ -28,6 +28,14 @@ export interface PlayRequest {
   karaoke?: boolean;
 }
 
+/** A video from a site to play in WebTV's player (a karaoke room's next song). */
+export interface VideoRequest {
+  url: string;
+  title: string;
+  /** Counts up, so the same video asked for twice plays twice. */
+  id: number;
+}
+
 interface PlayerContextType {
   playItem: (req: PlayRequest) => void;
   /** Plays `items` in order, starting at `start`, and continues through the list. */
@@ -39,6 +47,9 @@ interface PlayerContextType {
   closePlayer: () => void;
   activeItem: () => PlayRequest | null;
   playbackRevision: () => number;
+  /** Closes the player and plays a video in WebTV (the page follows `videoRequest`). */
+  playVideo: (url: string, title: string) => void;
+  videoRequest: () => VideoRequest | null;
 }
 
 const PlayerContext = createContext<PlayerContextType>();
@@ -89,6 +100,12 @@ export function PlayerProvider(props: { children: JSX.Element }) {
     setActiveItem(null);
   };
 
+  const [videoRequest, setVideoRequest] = createSignal<VideoRequest | null>(null);
+  const playVideo = (url: string, title: string) => {
+    closePlayer();
+    setVideoRequest((last) => ({ url, title, id: (last?.id ?? 0) + 1 }));
+  };
+
   return (
     <PlayerContext.Provider
       value={{
@@ -100,6 +117,8 @@ export function PlayerProvider(props: { children: JSX.Element }) {
         closePlayer,
         activeItem,
         playbackRevision,
+        playVideo,
+        videoRequest,
       }}
     >
       {props.children}
@@ -135,6 +154,11 @@ export function PlayerProvider(props: { children: JSX.Element }) {
       </Show>
     </PlayerContext.Provider>
   );
+}
+
+/** The player, or nothing outside a `PlayerProvider` (pages rendered alone in tests). */
+export function useOptionalPlayer() {
+  return useContext(PlayerContext);
 }
 
 export function usePlayer() {
