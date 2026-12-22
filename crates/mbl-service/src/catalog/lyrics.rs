@@ -1,9 +1,10 @@
 //! Song lyrics (M11.1 "synced lyrics"): UltraStar `.txt` and `.lrc` sidecars, embedded lyric tags and optional
-//! online lookup from Karalyr (word-synced enhanced LRC) and LRCLIB with local SQLite caching.
+//! online lookup from Karalyr (word-synced enhanced LRC), LRCLIB and lyrics plugins, cached in SQLite.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use mbl_core::plugin_api::{Capability, LyricsInput, LyricsOutput, PluginErrorCode};
 use mbl_core::{Actor, Error, ItemId, MediaKind, Result};
 use mbl_db::Db;
 use mbl_db::repo::items::{self, ItemFilter};
@@ -13,10 +14,14 @@ use mbl_db::repo::settings::SettingsRepo;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::plugin_admin::PluginAdminService;
+
 const MAX_SIDECAR_BYTES: u64 = 1024 * 1024;
 const MAX_ONLINE_BYTES: usize = 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+/// The time all lyrics plugins together get for one song.
+const PLUGINS_DEADLINE: Duration = Duration::from_secs(12);
 /// Re-try tracks that had no match on either online provider after seven days.
 const NEGATIVE_CACHE_SECS: i64 = 7 * 24 * 60 * 60;
 
@@ -40,6 +45,8 @@ pub enum LyricsSource {
     Karalyr,
     /// Fetched online from LRCLIB and cached locally.
     Lrclib,
+    /// From an installed plugin with the `lyrics` capability, and cached locally.
+    Plugin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -242,7 +249,7 @@ pub(crate) async fn clear_cache(db: &Db, actor: &Actor) -> Result<LyricsSettings
 }
 
 /// Lyrics for a track the caller may access. Order: sidecar `.lrc`, embedded tag, then
-/// (when enabled by an admin) cached online lookup from Karalyr → LRCLIB.
+/// (when enabled by an admin) cached online lookup from Karalyr → LRCLIB → lyrics plugins.
 /// The track's UltraStar notes (pitch bars for karaoke); not found without a file.
 pub(crate) async fn karaoke_for_item(
     db: &Db,
@@ -272,8 +279,13 @@ async fn karaoke_from_file(
     Err(Error::NotFound)
 }
 
-pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Result<LyricsResponse> {
-    let mut lyrics = lyrics_from_sources(db, actor, id).await?;
+pub(crate) async fn lyrics_for_item(
+    db: &Db,
+    plugins: Option<&PluginAdminService>,
+    actor: &Actor,
+    id: ItemId,
+) -> Result<LyricsResponse> {
+    let mut lyrics = lyrics_from_sources(db, plugins, actor, id).await?;
     let offset = cache::timing_offset(db, id).await?;
     if offset != 0 && lyrics.synced {
         shift_lines(&mut lyrics.lines, offset);
@@ -282,7 +294,12 @@ pub(crate) async fn lyrics_for_item(db: &Db, actor: &Actor, id: ItemId) -> Resul
     Ok(lyrics)
 }
 
-async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<LyricsResponse> {
+async fn lyrics_from_sources(
+    db: &Db,
+    plugins: Option<&PluginAdminService>,
+    actor: &Actor,
+    id: ItemId,
+) -> Result<LyricsResponse> {
     let detail =
         items::detail(db, &ItemFilter::for_user(actor), id).await?.ok_or(Error::NotFound)?;
     if detail.kind != MediaKind::Track {
@@ -333,7 +350,7 @@ async fn lyrics_from_sources(db: &Db, actor: &Actor, id: ItemId) -> Result<Lyric
     }
 
     let (synced, source, lines) =
-        online_lyrics(db, SongRef::Item(id), || cache::track_lookup_meta(db, id)).await?;
+        online_lyrics(db, plugins, SongRef::Item(id), || cache::track_lookup_meta(db, id)).await?;
     Ok(LyricsResponse { item_id: id, song_key: None, synced, source, lines, offset_ms: 0 })
 }
 
@@ -345,10 +362,11 @@ pub(crate) enum SongRef<'a> {
     Online(&'a str),
 }
 
-/// Online lyrics (Karalyr → LRCLIB) through the cache, when an admin turned them on. `meta`
+/// Online lyrics (Karalyr → LRCLIB → lyrics plugins) through the cache, when an admin turned them on. `meta`
 /// is only read when the cache has no answer. Not found when off, unknown or not found.
 pub(crate) async fn online_lyrics<F, Fut>(
     db: &Db,
+    plugins: Option<&PluginAdminService>,
     song: SongRef<'_>,
     meta: F,
 ) -> Result<(bool, LyricsSource, Vec<LyricLine>)>
@@ -357,7 +375,14 @@ where
     Fut: std::future::Future<Output = Result<Option<TrackLookupMeta>>>,
 {
     let config = read_config(db).await?;
-    if !config.enabled || (config.karalyr_url.is_empty() && config.lrclib_url.is_empty()) {
+    if !config.enabled {
+        return Err(Error::NotFound);
+    }
+    let plugin_ids = match plugins {
+        Some(admin) => admin.host().with_capability(Capability::Lyrics).await,
+        None => Vec::new(),
+    };
+    if config.karalyr_url.is_empty() && config.lrclib_url.is_empty() && plugin_ids.is_empty() {
         return Err(Error::NotFound);
     }
 
@@ -388,7 +413,14 @@ where
         return Err(Error::NotFound);
     }
 
-    match fetch_online_lyrics(&config.karalyr_url, &config.lrclib_url, &meta).await {
+    let mut outcome = fetch_online_lyrics(&config.karalyr_url, &config.lrclib_url, &meta).await;
+    if let Some(admin) = plugins
+        && !plugin_ids.is_empty()
+        && !matches!(&outcome, FetchOutcome::Found(hit) if hit.synced)
+    {
+        outcome = ask_plugins(admin, &plugin_ids, &meta, outcome).await;
+    }
+    match outcome {
         FetchOutcome::Found(hit) => {
             let (synced, lines) = parse_lrc(&hit.text);
             if lines.is_empty() {
@@ -430,6 +462,7 @@ fn source_key(source: LyricsSource) -> &'static str {
     match source {
         LyricsSource::Karalyr => "karalyr",
         LyricsSource::Lrclib => "lrclib",
+        LyricsSource::Plugin => "plugin",
         LyricsSource::Sidecar => "sidecar",
         LyricsSource::Embedded => "embedded",
         LyricsSource::UltraStar => "ultrastar",
@@ -440,6 +473,7 @@ fn source_from_key(key: &str) -> Option<LyricsSource> {
     match key {
         "karalyr" => Some(LyricsSource::Karalyr),
         "lrclib" => Some(LyricsSource::Lrclib),
+        "plugin" => Some(LyricsSource::Plugin),
         _ => None,
     }
 }
@@ -512,6 +546,67 @@ async fn fetch_online_lyrics(
         FetchOutcome::TransientError
     } else {
         FetchOutcome::NotFound
+    }
+}
+
+/// Asks the lyrics plugins in turn until one has timed lyrics. `built_in` is what MBL's own
+/// sources answered: their plain text wins over a plugin's, and their fault still keeps the
+/// song from being remembered as one without lyrics.
+async fn ask_plugins(
+    admin: &PluginAdminService,
+    ids: &[String],
+    meta: &TrackLookupMeta,
+    built_in: FetchOutcome,
+) -> FetchOutcome {
+    let input = LyricsInput {
+        title: meta.title.trim().to_owned(),
+        artist: meta.artist.as_deref().unwrap_or_default().trim().to_owned(),
+        album: meta.album.as_deref().map(str::trim).filter(|a| !a.is_empty()).map(str::to_owned),
+        duration_ms: meta.duration_secs.map(|s| s.saturating_mul(1000)),
+    };
+    let (mut plain, mut fault) = match built_in {
+        FetchOutcome::Found(hit) => (Some(hit), false),
+        FetchOutcome::NotFound => (None, false),
+        FetchOutcome::TransientError => (None, true),
+    };
+    let asking = async {
+        for id in ids {
+            let settings = admin.settings_for(id).await;
+            let answer = admin
+                .host()
+                .call_as::<_, LyricsOutput>(id, Capability::Lyrics, "get", settings, &input)
+                .await;
+            match answer {
+                Ok(out) if out.text.len() > MAX_ONLINE_BYTES => fault = true,
+                Ok(out) => {
+                    let (synced, lines) = parse_lrc(&out.text);
+                    if lines.is_empty() {
+                        continue;
+                    }
+                    let hit = OnlineHit { source: LyricsSource::Plugin, synced, text: out.text };
+                    if synced {
+                        return Some(hit);
+                    }
+                    plain.get_or_insert(hit);
+                }
+                Err(mbl_plugins::CallError::Plugin(e)) if e.code == PluginErrorCode::NotFound => {}
+                Err(error) => {
+                    tracing::info!(plugin = %id, %error, "lyrics plugin gave no answer");
+                    fault = true;
+                }
+            }
+        }
+        None
+    };
+    match tokio::time::timeout(PLUGINS_DEADLINE, asking).await {
+        Ok(Some(timed)) => return FetchOutcome::Found(timed),
+        Ok(None) => {}
+        Err(_) => fault = true,
+    }
+    match plain {
+        Some(hit) => FetchOutcome::Found(hit),
+        None if fault => FetchOutcome::TransientError,
+        None => FetchOutcome::NotFound,
     }
 }
 

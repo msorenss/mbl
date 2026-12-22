@@ -137,6 +137,8 @@ pub struct StemService {
     stream: StreamService,
     ai: AiEngineService,
     jobs: Option<JobQueue>,
+    /// Lyrics plugins, for the lines the melody is laid out in.
+    plugins: Option<crate::plugin_admin::PluginAdminService>,
     /// By `item:<id>` or the video's key.
     work: Arc<Mutex<HashMap<String, Work>>>,
     /// The opened network, by model path; opening takes seconds.
@@ -172,10 +174,16 @@ impl StemService {
             stream,
             ai,
             jobs,
+            plugins: None,
             work: Arc::default(),
             model: Arc::default(),
             stand_in: Arc::default(),
         }
+    }
+
+    pub fn with_plugin_admin(mut self, admin: crate::plugin_admin::PluginAdminService) -> Self {
+        self.plugins = Some(admin);
+        self
     }
 
     /// Use `model` instead of the installed HTDemucs (tests use a fake network).
@@ -303,12 +311,13 @@ impl StemService {
     pub async fn song(&self, actor: &Actor, item: ItemId) -> Result<KaraokeSong> {
         let source = self.source(Some(actor), item).await?;
         let stored = self.stored(item, &source).await.ok_or(Error::NotFound)?;
-        let starts: Vec<u64> = crate::lyrics::lyrics_for_item(&self.db, actor, item)
-            .await
-            .ok()
-            .filter(|l| l.synced)
-            .map(|l| l.lines.iter().filter_map(|l| l.start_ms).collect())
-            .unwrap_or_default();
+        let starts: Vec<u64> =
+            crate::lyrics::lyrics_for_item(&self.db, self.plugins.as_ref(), actor, item)
+                .await
+                .ok()
+                .filter(|l| l.synced)
+                .map(|l| l.lines.iter().filter_map(|l| l.start_ms).collect())
+                .unwrap_or_default();
         Ok(song_from_notes(item, &stored.notes, &starts))
     }
 

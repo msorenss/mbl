@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Plugins can bring lyrics** (`lyrics` capability): asked for a song, library track or YouTube video, that Karalyr and LRCLIB have no timed lyrics for, when *Lyrics online* is on. A new lyrics plugin is also asked about songs remembered as having none.
 - **Karaoke voice controls**: the TV has a volume slider per singer under Voices, and a singer's phone can choose **Hold to sing** instead of **Always on** (the default), sending its voice only while the button is held.
 
 ### Changed

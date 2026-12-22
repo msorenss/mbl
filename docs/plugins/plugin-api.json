@@ -23,6 +23,7 @@
           "metadata.ratings",
           "metadata.images",
           "subtitles",
+          "lyrics",
           "online.search",
           "online.resolve",
           "channel.feed",
@@ -360,6 +361,50 @@
             "items": {
               "$ref": "#/components/schemas/RemoteImage"
             }
+          }
+        }
+      },
+      "LyricsInput": {
+        "type": "object",
+        "description": "`lyrics` → `get`. MBL asks after its built-in sources, only when an admin has turned online\nlyrics on, and remembers the answer for the song.",
+        "required": [
+          "title",
+          "artist"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The recording's length; absent for a video, whose length seldom matches the record's.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "LyricsOutput": {
+        "type": "object",
+        "description": "Answer `not_found` when there are no lyrics.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "LRC (`[mm:ss.xx]` per line, with `<mm:ss.xx>` per word when known) or plain text, at\nmost 1 MiB. MBL sees by itself whether it is timed."
           }
         }
       },

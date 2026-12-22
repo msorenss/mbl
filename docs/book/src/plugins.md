@@ -1,7 +1,7 @@
 # Writing plugins
 
 > Status: plugin **ABI 1** comes with MBL 1.5.0. MBL calls plugins for ratings
-> (`metadata.ratings`), subtitles (`subtitles`), a series' episodes in WebTV
+> (`metadata.ratings`), subtitles (`subtitles`), lyrics (`lyrics`), a series' episodes in WebTV
 > (`online.search`) and playing web pages (`online.resolve`). The other
 > capabilities are defined but **not called yet**; see
 > [the table](#capabilities-and-calls) and the
@@ -165,13 +165,14 @@ The server checks these rules and names the first field that breaks one:
 | `metadata.ratings` | `ratings` | `RatingsInput` → `RatingsOutput` |
 | `metadata.images` | `images` | `ImagesInput` → `ImagesOutput` |
 | `subtitles` | `search`, `download` | `SubtitleSearchInput` → `SubtitleSearchOutput`; `SubtitleDownloadInput` → `SubtitleDownloadOutput` |
+| `lyrics` | `get` | `LyricsInput` → `LyricsOutput` |
 | `online.search` | `search` | `OnlineSearchInput` → `OnlineSearchOutput` |
 | `online.resolve` | `resolve` | `OnlineResolveInput` → `OnlineResolveOutput` |
 | `channel.feed` | `feeds`, `items` | `{}` → `FeedsOutput`; `FeedItemsInput` → `FeedItemsOutput` |
 | `notify` | `event` | `NotifyInput` → `{}` |
 | `task` | `run` | `TaskInput` → `{}` |
 
-MBL calls `metadata.ratings`, `subtitles`, `online.search` and `online.resolve`
+MBL calls `metadata.ratings`, `subtitles`, `lyrics`, `online.search` and `online.resolve`
 today. A plugin with only the other capabilities can be installed, but nothing
 asks it. The approval dialog marks them **Not used by MBL yet**.
 
@@ -269,6 +270,15 @@ each) through the same checks as media and serves them to the WebTV player as
 WebVTT. A `subtitles` plugin answers `search` and `download` for films and
 episodes in the library and is asked next to OpenSubtitles; MBL saves its
 `srt` or `vtt` file as an `.srt` next to the video.
+
+A `lyrics` plugin gets a song's title, artist, album and length and answers with
+LRC text (per line, or per word with `<mm:ss.xx>`) or plain text. It is asked
+only when an administrator has turned **Lyrics online** on, and only when
+Karalyr and LRCLIB have no timed lyrics. The answer is saved with the song, and
+so is `not_found` for a week; other errors are asked again next time. All lyrics
+plugins together get 12 seconds. Set `min_mbl` to the first version with this
+capability (2.12.0): older servers refuse a manifest with a capability they do
+not know.
 
 `plugins/build-repository.py <out> <base-url>` packs every WASM plugin in
 `plugins/`, signs it when `plugins/signing.pub` holds a key, keeps the five

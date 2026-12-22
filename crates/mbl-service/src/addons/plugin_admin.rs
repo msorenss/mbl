@@ -534,6 +534,7 @@ impl PluginAdminService {
                 .load_package(&root.join(&manifest.id).join(&manifest.version))
                 .await
                 .map_err(Error::Validation)?;
+            self.new_source(manifest).await?;
         } else {
             self.host.unload(&manifest.id).await;
         }
@@ -590,6 +591,9 @@ impl PluginAdminService {
             stored.auto_update = auto;
         }
         if let Some(on) = request.enabled {
+            if on && !enabled {
+                self.new_source(&manifest).await?;
+            }
             if on && !stored.approved.as_ref().is_some_and(|a| a.covers(&manifest)) {
                 return Err(Error::Validation("Approve the plugin before enabling it".into()));
             }
@@ -616,6 +620,14 @@ impl PluginAdminService {
         }
         drop(_guard);
         self.list(actor).await?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::NotFound)
+    }
+
+    /// A lyrics plugin that starts is asked about songs remembered as having no lyrics.
+    async fn new_source(&self, manifest: &PluginManifestV1) -> Result<()> {
+        if manifest.capabilities.contains(&Capability::Lyrics) {
+            mbl_db::repo::lyrics::forget_misses(&self.db).await?;
+        }
+        Ok(())
     }
 
     async fn current_manifest(&self, id: &str, stored: &Stored) -> Result<PluginManifestV1> {
@@ -691,6 +703,7 @@ impl PluginAdminService {
         stored.external = Some(external);
         stored.approved = Some(Approval::of(&manifest));
         self.save(&manifest.id, &manifest.name, true, &stored).await?;
+        self.new_source(&manifest).await?;
         self.list(actor)
             .await?
             .into_iter()

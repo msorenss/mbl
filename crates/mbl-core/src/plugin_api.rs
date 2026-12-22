@@ -47,6 +47,8 @@ pub enum Capability {
     MetadataImages,
     #[serde(rename = "subtitles")]
     Subtitles,
+    #[serde(rename = "lyrics")]
+    Lyrics,
     #[serde(rename = "online.search")]
     OnlineSearch,
     #[serde(rename = "online.resolve")]
@@ -60,7 +62,7 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 12] = [
+    pub const ALL: [Capability; 13] = [
         Self::MetadataMovie,
         Self::MetadataSeries,
         Self::MetadataEpisode,
@@ -68,6 +70,7 @@ impl Capability {
         Self::MetadataRatings,
         Self::MetadataImages,
         Self::Subtitles,
+        Self::Lyrics,
         Self::OnlineSearch,
         Self::OnlineResolve,
         Self::ChannelFeed,
@@ -84,6 +87,7 @@ impl Capability {
             Self::MetadataRatings => "metadata.ratings",
             Self::MetadataImages => "metadata.images",
             Self::Subtitles => "subtitles",
+            Self::Lyrics => "lyrics",
             Self::OnlineSearch => "online.search",
             Self::OnlineResolve => "online.resolve",
             Self::ChannelFeed => "channel.feed",
@@ -98,7 +102,11 @@ impl Capability {
     pub fn in_use(self) -> bool {
         matches!(
             self,
-            Self::MetadataRatings | Self::Subtitles | Self::OnlineSearch | Self::OnlineResolve
+            Self::MetadataRatings
+                | Self::Subtitles
+                | Self::Lyrics
+                | Self::OnlineSearch
+                | Self::OnlineResolve
         )
     }
 
@@ -112,6 +120,7 @@ impl Capability {
             Self::MetadataRatings => &["ratings"],
             Self::MetadataImages => &["images"],
             Self::Subtitles => &["search", "download"],
+            Self::Lyrics => &["get"],
             Self::OnlineSearch => &["search"],
             Self::OnlineResolve => &["resolve"],
             Self::ChannelFeed => &["feeds", "items"],
@@ -663,6 +672,33 @@ pub struct SubtitleDownloadOutput {
 }
 
 // ---------------------------------------------------------------------------
+// lyrics
+// ---------------------------------------------------------------------------
+
+/// `lyrics` → `get`. MBL asks after its built-in sources, only when an admin has turned online
+/// lyrics on, and remembers the answer for the song.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsInput {
+    pub title: String,
+    pub artist: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// The recording's length; absent for a video, whose length seldom matches the record's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+/// Answer `not_found` when there are no lyrics.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsOutput {
+    /// LRC (`[mm:ss.xx]` per line, with `<mm:ss.xx>` per word when known) or plain text, at
+    /// most 1 MiB. MBL sees by itself whether it is timed.
+    pub text: String,
+}
+
+// ---------------------------------------------------------------------------
 // online.*
 // ---------------------------------------------------------------------------
 
@@ -952,6 +988,8 @@ pub struct HostLog {
         SubtitleCandidate,
         SubtitleDownloadInput,
         SubtitleDownloadOutput,
+        LyricsInput,
+        LyricsOutput,
         OnlineSearchInput,
         OnlineSearchOutput,
         OnlineHit,

@@ -245,7 +245,8 @@ impl Services {
             stream.clone(),
             ai_engines.clone(),
             Some(jobs.clone()),
-        );
+        )
+        .with_plugin_admin(plugin_admin.clone());
         let online = OnlineService::new(db.clone())
             .with_plugin_admin(plugin_admin.clone())
             .with_stems(stems.clone());
@@ -256,7 +257,9 @@ impl Services {
         let ratings = RatingsService::new(db.clone(), Some(jobs.clone()))
             .with_plugin_admin(plugin_admin.clone());
 
-        let items = ItemService::new(db.clone()).with_ratings(ratings.clone());
+        let items = ItemService::new(db.clone())
+            .with_ratings(ratings.clone())
+            .with_plugin_admin(plugin_admin.clone());
         let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
             friends: friends::FriendService::new(db.clone(), auth.clone()),

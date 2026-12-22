@@ -219,3 +219,108 @@ async fn online_lyrics_are_off_by_default_then_fetched_once_and_cached() {
     assert_eq!(res.status, StatusCode::NOT_FOUND);
     assert_eq!(calls(&seen), before);
 }
+
+/// An external lyrics plugin: timed words for one song, plain ones for another, and a fault.
+async fn plugin(
+    State(seen): State<Arc<Mutex<Vec<Value>>>>,
+    headers: axum::http::HeaderMap,
+    Json(request): Json<Value>,
+) -> Response {
+    assert_eq!(headers["authorization"], "Bearer lyrics-token");
+    seen.lock().unwrap().push(request.clone());
+    Json(match request["input"]["title"].as_str() {
+        Some("Plugin Song") => json!({ "ok": { "text": "[00:03.00]From the plugin" } }),
+        Some("Plain Song") => json!({ "ok": { "text": "Without times" } }),
+        Some("Broken Song") => json!({ "error": { "code": "unavailable", "message": "down" } }),
+        _ => json!({ "error": { "code": "not_found", "message": "none" } }),
+    })
+    .into_response()
+}
+
+#[tokio::test]
+async fn lyrics_plugins_are_asked_after_the_built_in_sources() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let (base, built_in) = spawn_providers().await;
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let router =
+        Router::new().route("/v1/call", axum::routing::post(plugin)).with_state(asked.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let plugin_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    let music = app.media_dir("Music");
+    let library = json!({ "name": "Music", "kind": "music", "paths": [music] });
+    let lib = app.call(Method::POST, "/api/v1/libraries", Some(&admin), Some(library)).await;
+    let lib = lib.body["id"].as_i64().unwrap();
+    let artist = insert_item(&db, lib, "artist", None, "The Band", None).await;
+    let album = insert_item(&db, lib, "album", Some(artist), "First Album", None).await;
+    let mut ids = Vec::new();
+    for title in ["Plugin Song", "Plain Song", "Broken Song", "Nobody Knows", "Line Song"] {
+        ids.push(insert_item(&db, lib, "track", Some(album), title, Some(60_000)).await);
+    }
+    let [timed, plain, broken, unknown, line_song] = ids[..] else { panic!("five songs") };
+    let get = async |id: i64| {
+        app.call(Method::GET, &format!("/api/v1/items/{id}/lyrics"), Some(&admin), None).await
+    };
+    let settings = json!({
+        "enabled": true, "karalyrUrl": format!("{base}/k"), "lrclibUrl": format!("{base}/l")
+    });
+    app.call(Method::PUT, "/api/v1/system/lyrics", Some(&admin), Some(settings)).await;
+    // Remembered as a song without lyrics before there is a plugin.
+    assert_eq!(get(timed).await.status, StatusCode::NOT_FOUND);
+
+    let manifest = "id = \"se.example.lyrics\"\nname = \"Lyrics\"\nversion = \"1.0.0\"\nabi = 1\nkind = \"external\"\ncapabilities = [\"lyrics\"]\n";
+    let added = app
+        .call(
+            Method::POST,
+            "/api/v1/plugin-host/plugins/external",
+            Some(&admin),
+            Some(json!({ "manifest": manifest, "baseUrl": plugin_url, "token": "lyrics-token" })),
+        )
+        .await;
+    assert!(added.status.is_success(), "{:?}", added.body);
+    assert_eq!(added.body["unusedCapabilities"], json!([]));
+
+    // The new plugin is asked about it, after both built-in sources, and only once.
+    let res = get(timed).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["source"], "plugin");
+    assert_eq!(res.body["synced"], true);
+    assert_eq!(res.body["lines"][0], json!({ "startMs": 3000, "text": "From the plugin" }));
+    assert_eq!(get(timed).await.body["source"], "plugin");
+    {
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0]["capability"], "lyrics");
+        let song = json!({
+            "title": "Plugin Song", "artist": "The Band", "album": "First Album",
+            "durationMs": 60_000
+        });
+        assert_eq!(asked[0]["input"], song);
+    }
+    let res = get(plain).await;
+    assert_eq!((&res.body["source"], &res.body["synced"]), (&json!("plugin"), &json!(false)));
+
+    // Timed lyrics from a built-in source need no plugin.
+    let before = asked.lock().unwrap().len();
+    assert_eq!(get(line_song).await.body["source"], "lrclib");
+    assert_eq!(asked.lock().unwrap().len(), before);
+
+    // A miss is remembered; a plugin's fault is not.
+    assert_eq!(get(unknown).await.status, StatusCode::NOT_FOUND);
+    let before = calls(&built_in);
+    assert_eq!(get(unknown).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(calls(&built_in), before);
+    assert_eq!(get(broken).await.status, StatusCode::NOT_FOUND);
+    let before = calls(&built_in);
+    assert_eq!(get(broken).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(calls(&built_in), before + 2);
+
+    // Off means off for plugins too.
+    let off = json!({ "enabled": false, "karalyrUrl": "", "lrclibUrl": "" });
+    app.call(Method::PUT, "/api/v1/system/lyrics", Some(&admin), Some(off)).await;
+    let before = asked.lock().unwrap().len();
+    assert_eq!(get(broken).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(asked.lock().unwrap().len(), before);
+}
