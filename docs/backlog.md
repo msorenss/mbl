@@ -71,8 +71,8 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md)
 (2026-12-22). What is left of its order of work:
 
-- **[user]** Make the plugin repository's signing key (two commands in `plugins/README.md`).
-  Until then the repository is unsigned, and automatic updates rest on GitHub alone.
+- **[user]** The plugin repository's signing key is made (2026-12-22); the secret
+  `MINISIGN_SECRET_KEY` must be set on GitHub, and the key file kept somewhere safe.
 - **[try]** The plugins with the real services: Discord and Telegram, DuckDuckGo from the
   published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
   signing key).

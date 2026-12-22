@@ -11,10 +11,10 @@ finds one it can run.
 
 ## Signing
 
-`signing.pub` is the public key MBL is built with. While it holds only a comment, the repository
-is unsigned. Once it holds a key, MBL refuses its own repository unless it is signed with that key.
+`signing.pub` is the public key MBL is built with (made 2026-12-22, ID D7769D64A1A9E687). MBL
+refuses its own repository unless it is signed with that key.
 
-Making the key (once, by the repository's owner; keep a copy of the secret file somewhere safe):
+Making a key (keep a copy of the secret file somewhere safe, never in the repository):
 
 ```bash
 minisign -G -W -f -p plugins/signing.pub -s ~/mbl-plugin-signing.key

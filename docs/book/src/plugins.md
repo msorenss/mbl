@@ -289,7 +289,7 @@ what is typed in the search box (`query`), and adds what they find.
 
 `plugins/duckduckgo` takes over WebTV's built-in DuckDuckGo search, so that a
 change to DuckDuckGo's page can be answered without a new MBL. Both are built
-from the same file. Once MBL's repository is signed, a version newer than the
+from the same file. A version newer than the
 built-in one is installed by the daily check without asking, with the same
 single web address; remove the plugin to keep it away.
 
