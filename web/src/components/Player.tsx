@@ -968,7 +968,8 @@ export function Player(props: PlayerProps) {
         if (!casting && !disposed && !isCasting() && !playbackData())
           void startPlaybackSession(initialStart);
       });
-    } else if (initialStart > 10000) {
+    } else if (initialStart > 10000 && !props.watchGroup) {
+      // A group member starts where the group is, without asking: the group decides.
       setShowResumePrompt(true);
     } else {
       startPlaybackSession(initialStart);

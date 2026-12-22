@@ -14,6 +14,7 @@ pub struct ItemService {
     db: Db,
     /// Orders and selects rating sources for the title page.
     ratings: Option<crate::ratings::RatingsService>,
+    plugins: Option<crate::plugin_admin::PluginAdminService>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -35,11 +36,17 @@ pub struct Hub {
 
 impl ItemService {
     pub fn new(db: Db) -> Self {
-        Self { db, ratings: None }
+        Self { db, ratings: None, plugins: None }
     }
 
     pub fn with_ratings(mut self, ratings: crate::ratings::RatingsService) -> Self {
         self.ratings = Some(ratings);
+        self
+    }
+
+    /// Lyrics plugins are asked too.
+    pub fn with_plugin_admin(mut self, admin: crate::plugin_admin::PluginAdminService) -> Self {
+        self.plugins = Some(admin);
         self
     }
 
@@ -104,7 +111,7 @@ impl ItemService {
     }
 
     pub async fn lyrics(&self, actor: &Actor, id: ItemId) -> Result<crate::lyrics::LyricsResponse> {
-        crate::lyrics::lyrics_for_item(&self.db, actor, id).await
+        crate::lyrics::lyrics_for_item(&self.db, self.plugins.as_ref(), actor, id).await
     }
 
     /// Shifts the track's lyrics and karaoke notes by `offset_ms` (admins; 0 removes it).

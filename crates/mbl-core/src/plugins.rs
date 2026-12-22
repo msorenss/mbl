@@ -45,41 +45,6 @@ pub struct PluginConfig {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct PluginSubtitle {
-    pub language: String,
-    pub label: String,
-    pub url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct PluginItem {
-    pub id: String,
-    #[serde(rename = "pluginId")]
-    pub plugin_id: String,
-    pub title: String,
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub overview: Option<String>,
-    #[serde(rename = "thumbnailUrl", skip_serializing_if = "Option::is_none")]
-    pub thumbnail_url: Option<String>,
-    #[serde(rename = "durationMs", skip_serializing_if = "Option::is_none")]
-    pub duration_ms: Option<u64>,
-    #[serde(rename = "streamUrl", skip_serializing_if = "Option::is_none")]
-    pub stream_url: Option<String>,
-    #[serde(default)]
-    pub subtitles: Vec<PluginSubtitle>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct PluginChannelFeed {
-    pub id: String,
-    pub title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    pub items: Vec<PluginItem>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum VirtualChannelMode {

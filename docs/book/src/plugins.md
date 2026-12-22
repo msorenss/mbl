@@ -1,10 +1,9 @@
 # Writing plugins
 
-> Status: plugin **ABI 1** comes with MBL 1.5.0. The protocol, the manifest,
-> the runtime and installation (repositories, uploads, approval, settings,
-> rollback) are in place. No MBL feature calls plugins yet: WebDrama and the
-> metadata sources move to plugins in the next steps of
-> [the plan](https://github.com/msorenss/mbl/blob/main/docs/archive/plugins-and-webdrama.md).
+> Status: plugin **ABI 1** comes with MBL 1.5.0. Not every capability is called
+> yet; [the table](#capabilities-and-calls) says which. The
+> [order of work](https://github.com/msorenss/mbl/blob/main/docs/adr/0009-what-becomes-a-plugin.md)
+> tells what comes next.
 
 Plugins add metadata sources, ratings, artwork, subtitles, online video sources,
 channels, notifications and scheduled tasks to MBL. The extension points are
@@ -40,9 +39,9 @@ Open **Administration → Plugins**.
 - **Health:** a plugin that keeps failing is paused, and its card shows the
   last error.
 
-External plugins are added with their manifest, address and token through
-`POST /api/v1/plugin-host/plugins/external`. There is no form for that in the
-web app yet.
+External plugins are added under **Add an external plugin…** with their manifest,
+address and token, or through `POST /api/v1/plugin-host/plugins/external`. For
+YouTube, the setup guide under **Online sources** needs only the address.
 
 ## Publishing a repository
 
@@ -73,6 +72,8 @@ A repository is one JSON file at an `https` address:
 }
 ```
 
+- List older versions too, each with its `minMbl`: MBL offers the newest one it
+  can run.
 - `sha256` is always checked against the downloaded file.
 - `publicKey` is optional. When it is set, every version must have a
   [minisign](https://jedisct1.github.io/minisign/) signature made with that key
@@ -162,11 +163,17 @@ The server checks these rules and names the first field that breaks one:
 | `metadata.ratings` | `ratings` | `RatingsInput` → `RatingsOutput` |
 | `metadata.images` | `images` | `ImagesInput` → `ImagesOutput` |
 | `subtitles` | `search`, `download` | `SubtitleSearchInput` → `SubtitleSearchOutput`; `SubtitleDownloadInput` → `SubtitleDownloadOutput` |
+| `lyrics` | `get` | `LyricsInput` → `LyricsOutput` |
+| `web.search` | `search` | `WebSearchInput` → `OnlineSearchOutput` |
 | `online.search` | `search` | `OnlineSearchInput` → `OnlineSearchOutput` |
 | `online.resolve` | `resolve` | `OnlineResolveInput` → `OnlineResolveOutput` |
 | `channel.feed` | `feeds`, `items` | `{}` → `FeedsOutput`; `FeedItemsInput` → `FeedItemsOutput` |
 | `notify` | `event` | `NotifyInput` → `{}` |
 | `task` | `run` | `TaskInput` → `{}` |
+
+MBL does not call `metadata.movie`, `metadata.series`, `metadata.episode`,
+`metadata.person`, `metadata.images` or `channel.feed` yet. A plugin with
+only these can be installed, but nothing asks it. The approval dialog marks them **Not used by MBL yet**.
 
 The full JSON Schema of every message is in
 [`docs/plugins/plugin-api.json`](https://github.com/msorenss/mbl/blob/main/docs/plugins/plugin-api.json)
@@ -227,6 +234,8 @@ return Extism memory offsets (`I64`), like any Extism host function.
 | Function | Input → output | Rules |
 |---|---|---|
 | `mbl_http_request` | `HostHttpRequest` → `{"ok": HostHttpResponse}` or `{"error": PluginError}` | `GET`, `HEAD` or `POST` to a public `https` URL on the default port. The host must be in `hosts`, and redirects are checked against the same list. DNS answers must be public addresses and are pinned for the request. At most 16 requests per call, a 1 MiB request body and a 4 MiB response. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade`, `TE` and `Proxy-*` headers are dropped, and `Set-Cookie` is not returned. A refused request gives `invalid_input`; a network failure gives `unavailable`. |
+| `mbl_storage_get` | `HostStorageRequest` → `{"ok": HostStorageValue}` or `{"error": …}` | A small text the plugin saved earlier, or `null`. (MBL 2.12.0) |
+| `mbl_storage_set` | `HostStorageRequest` → `{"ok": {}}` or `{"error": …}` | Saves a text under a key, or deletes it when `value` is left out. Keys have 1–200 bytes, values at most 256 KiB, and one plugin at most 1 MiB in all. Nobody else reads it, and it is deleted with the plugin. (MBL 2.12.0) |
 | `mbl_log` | `HostLog` → nothing | Written to MBL's log under the target `mbl::plugins` with the plugin's id. At most 100 lines per call, 1,000 characters each, without control characters. |
 
 Extism's own `http_request` is switched off. WASI is not available, so a module
@@ -263,9 +272,46 @@ WebVTT. A `subtitles` plugin answers `search` and `download` for films and
 episodes in the library and is asked next to OpenSubtitles; MBL saves its
 `srt` or `vtt` file as an `.srt` next to the video.
 
+A `lyrics` plugin gets a song's title, artist, album and length and answers with
+LRC text (per line, or per word with `<mm:ss.xx>`) or plain text. It is asked
+only when an administrator has turned **Lyrics online** on, and only when
+Karalyr and LRCLIB have no timed lyrics. The answer is saved with the song, and
+so is `not_found` for a week; other errors are asked again next time. All lyrics
+plugins together get 12 seconds. Set `min_mbl` to the first version with this
+capability (2.12.0): older servers refuse a manifest with a capability they do
+not know.
+
+A `web.search` plugin is a search engine for the whole web. WebTV asks one
+engine at a time and goes on to the next only when one fails: SearXNG, Brave,
+DuckDuckGo, installed engines, Mwmbl. `online.search` plugins know a site of
+their own; WebTV asks all of them, for a series' episodes (`title`) and for
+what is typed in the search box (`query`), and adds what they find.
+
+`plugins/duckduckgo` takes over WebTV's built-in DuckDuckGo search, so that a
+change to DuckDuckGo's page can be answered without a new MBL. Both are built
+from the same file. Once MBL's repository is signed, a version newer than the
+built-in one is installed by the daily check without asking, with the same
+single web address; remove the plugin to keep it away.
+
+A `notify` plugin gets the [webhook events](media-breadth.md#webhooks) `media.added`,
+`library.scan_completed`, `library.unavailable`, `movienight.scheduled` and
+`movienight.decided` with the same payloads, and `test` from **Send a test
+message**. `playback.started` and `playback.stopped` tell who watches what, so
+MBL only sends them to a plugin that has a boolean setting `playbackEvents` and
+where the administrator has turned it on. An `unavailable` answer gets one more
+try after 10 seconds.
+
+`plugins/chat-notify` sends these events to Discord and Telegram.
+
+A `task` plugin is run every `everyHours` hours (a number setting of the plugin,
+1–720, 24 when there is none), the first time a few minutes after it starts. A
+failed run is tried again after an hour. The usual limits per call apply, so a
+large job is done in pieces, with `mbl_storage_set` to remember how far it came.
+
 `plugins/build-repository.py <out> <base-url>` packs every WASM plugin in
-`plugins/` and writes the repository's `manifest.json` (the Pages workflow
-runs it).
+`plugins/`, signs it when `plugins/signing.pub` holds a key, keeps the five
+newest versions and writes the repository's `manifest.json` (the Pages workflow
+runs it; see `plugins/README.md`).
 
 `plugins/ytdlp-extractor` is an external plugin in Python: `POST /v1/call` with
 the Bearer token, `online.resolve` only, `extracts` for YouTube, a Dockerfile
@@ -288,6 +334,8 @@ packs `mbl-plugin.toml`, the `.wasm` file and `README.md` into
   after `moov`, H.264 video and AAC audio, as YouTube serves them; MBL combines
   them without re-encoding. Without `separateAudio`, offer only streams with
   picture and sound: older MBL would play a video-only stream silently.
+- **Host functions are linked by name.** A module that imports a function this MBL
+  does not have cannot be loaded; set `min_mbl` when you use a newer one.
 - **Limits per call:** 10 seconds and 64 MiB of linear memory by default. A
   call that runs out of time, or tries to grow memory past the limit, is stopped, and the plugin instance is rebuilt
   before the next call, so no state survives a failed call.

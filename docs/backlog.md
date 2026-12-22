@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-16 after release 2.9.0. This is the one list of open work: what to
+Refreshed 2026-12-22 after release 2.11.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -18,68 +18,19 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Music and sound
 
-- **[build] A visualiser for every player, not only music** (the user, 2026-12-16). The web
-  visualiser (2.9.0, `components/player/MusicVisualizer.tsx`, `utils/visualizer.ts`,
-  `utils/audioGraph.ts`) draws only in the music player's audio view. Make it one layer any
-  player can use:
-  - WebTV (`OnlinePlayer`): YouTube and other online sources, for music videos and audio-only
-    streams. Web Audio only hears sources it may read: streams MBL relays (combined YouTube
-    HLS, online HLS) work; a direct cross-origin MP4 without CORS gives silence, so the
-    visualiser must then stay off (or the stream go through the relay).
-  - Live TV radio and audiobooks.
-  - For video, an optional ambient mode: a soft glow round the picture or in the black bars,
-    driven by the sound (and perhaps the picture's edge colours), off by default.
-  - The same choice everywhere (one setting), TV mode included.
-  - Native apps: phone, TV and the Quest music room are planned in MBL-Android
-    `docs/plans/music-visualizer.md` (MBL-Android#20).
-- **[build] Karaoke mode** (the user, 2026-12-16). MBL already reads synced lyrics (`.lrc`
-  sidecars and embedded tags, `catalog/lyrics.rs`; the player's `LyricsPanel`). A karaoke
-  mode would add:
-  - a full-screen lyrics view with large lines, the current line lit word by word when the
-    file has word times (enhanced LRC `<mm:ss.xx>`), otherwise line by line; the next line
-    shown below; works with the remote in TV mode and on Cast as a receiver view;
-  - quieter vocals: first a quick phase-cancelling "vocal cut" in the shared audio graph (the
-    centre of a stereo mix; works on many studio mixes, not on mono or wide vocals), later
-    real stem separation on the server (an ONNX model through `mbl-ai`, on a GPU or the
-    Windows server, cached per track; far too slow for the Pi's CPU), with a vocal level
-    slider;
-  - lyrics for tracks without any: an online lyrics source (for example LRCLIB, free and
-    synced) — a candidate for a plugin, see the study below;
-  - **phones as microphones** (the user, 2026-12-16): karaoke runs on the TV (TV mode, the
-    Pi's `cage` kiosk or a Cast receiver) and each singer uses their own phone as the mic,
-    like a party game. A phone joins the TV's karaoke room by scanning a QR code on the TV
-    (the Quick Connect / Watch together pattern: room code, signed-in or guest join like
-    movie night), opens a page with a big **Sing** button, the lyrics and a volume, and sends
-    its microphone to the TV:
-    - transport: WebRTC audio (Opus, about 100–200 ms on a home network), with MBL's server
-      only passing the offers/answers over the existing WebSocket; the TV's browser mixes
-      every phone into the shared audio graph next to the music, with a gain and a light
-      reverb per singer. A plain WebSocket PCM stream is the fallback, with more delay;
-    - several singers at once (duets), each with a name and a colour on the TV;
-    - phones need a secure page for the microphone (`getUserMedia` only works over HTTPS or
-      on localhost), so the room link uses the server's HTTPS address (local CA, Let's
-      Encrypt or Tailscale) and the page says so when it cannot;
-    - echo: the TV's speakers reach the phone's mic; use the browser's echo cancellation and
-      noise suppression on the phone, keep the mic close, and mute a phone that is not
-      singing (push to sing);
-    - **any device in the session can be a mic** (the user, 2026-12-16): a phone, a tablet,
-      a laptop, the MBL-Android app (native audio, lower delay) or MBL Quest (the headset's
-      own mic is close to the mouth, so little echo; in the headset the singer sees the
-      lyrics on a stage or, in passthrough, the real room and TV);
-    - **karaoke battle:** singers or teams take turns or sing the same song, the TV shows
-      each singer's pitch line and a live score, and a winner at the end. Scoring needs the
-      song's melody: from UltraStar `.txt` files (notes and syllables, a common karaoke
-      format; a library could hold them next to the audio) or from the vocal stem's pitch.
-      To be fair, each device's delay is measured when it joins (a click played on the TV
-      and heard by its mic) and taken off before scoring, and levels are normalised so a
-      loud phone does not win;
-    - not over the internet in the first version (the delay is too long to sing in time);
-  - later: a score per singer (pitch from the mic against the vocal stem), recordings to
-    keep or share.
+- **[build] Ambient mode for video**, off by default: a soft glow round the picture or in the
+  black bars, driven by the sound (and perhaps the picture's edge colours). The visualiser
+  itself is in every web player since 2.10.1 (music, audiobooks, WebTV, Live TV).
+- **[build] Karaoke, what is left** (K1–K6 are released; [the plan](plans/karaoke.md)):
+  - each device's delay measured when it joins (today **Mic delay** is set by hand);
+  - teams, and recordings to keep or share.
 - **[build] Karaoke on YouTube videos** (the user, 2026-12-20): the karaoke logic (lyrics,
   pitch bars, scores, rooms, follow mode, USDB, timing, voice separation) for videos played
   through the yt-dlp plugin. Plan K7 in `docs/plans/karaoke.md` (Y1–Y5, about a week and a
   half for the web). First check whether USDB files name the YouTube video in `#VIDEO`.
+- **[try]** Karaoke rooms with several real phones and voices at once (points, voices in the
+  TV's speakers, echo), and karaoke files from the real USDB.
+- **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.
 
@@ -116,30 +67,26 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   - Both show what is wrong in plain words (not running, wrong token, YouTube refusing
     streams, no results) instead of only "unavailable". Goes with the one-click item above,
     which removes most of the YouTube steps when it is built.
-- **[study] What should move out of MBL into plugins** that can be updated apart from MBL
-  releases (the user, 2026-12-16). Write it up as an ADR with a list ordered by gain and
-  effort. Today plugins (WASM through Extism, or external over HTTP; ABI 1) have 12
-  capabilities: metadata (movie, series, episode, person, ratings, images), `subtitles`,
-  `online.search`, `online.resolve`, `channel.feed`, `notify`, `task`; MBL's own
-  repository has YouTube channels, the yt-dlp extractor and OMDb ratings. Questions:
-  - Which built-in parts change because the outside world changes, and so break between
-    releases? Candidates: WebTV search providers (Brave, DuckDuckGo, SearXNG, Mwmbl) and
-    site adapters; metadata and ratings sources (AniList, MDBList, Trakt, TMDB account
-    sync, IMDb datasets; AniDB as a new one); OpenSubtitles; lyrics sources (for karaoke);
-    the Arr links (Radarr, Sonarr, Lidarr); Home Assistant MQTT, webhooks and push.
-  - Which must stay in MBL (sign-in, playback decisions, the database, anything that holds
-    a secret the plugin should not see), and what a plugin may not do.
-  - Which new capabilities that needs (`lyrics`, `requests` for Arr, `sync` for watch
-    history and ratings, `notify` extended), and whether plugins need their own settings
-    pages, schedules and secrets storage (some of it exists: settings schemas, secrets
-    shown as `<set>`).
-  - Plugins in the web app: visualiser styles, a karaoke theme, a page of its own. There is
-    no way for a plugin to add web UI today; that needs a design for safe loading
-    (sandboxed iframes or web components with a fixed API) and review.
-  - Cost: plugin calls are slower than built-in code, and a WASM plugin cannot use FFmpeg or
-    the NPU; versioning and support of the ABI; the catalogue and its signing.
-- **[build]** More plugins in the catalogue (after the study): AniDB, site adapters for
-  WebTV, lyrics.
+
+What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md)
+(2026-12-22). What is left of its order of work:
+
+- **[user]** Make the plugin repository's signing key (two commands in `plugins/README.md`).
+  Until then the repository is unsigned, and automatic updates rest on GitHub alone.
+- **[try]** The plugins with the real services: Discord and Telegram, DuckDuckGo from the
+  published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
+  signing key).
+- **[build]** `metadata.images` and `metadata.*` plugins behind TMDB as a second source: large,
+  and worth it only when someone needs a source TMDB lacks. The matcher is built round TMDB's ids.
+- **[build]** A lyrics plugin for a real source. The capability is there, but which source has
+  timed lyrics and may be used this way is not looked into.
+- **[build]** A `Content-Security-Policy` for the web app (found in the study; useful without
+  plugins too).
+
+- **[build]** Spotify ([plan](plans/spotify.md)): connect an account and make MBL playlists from
+  one's Spotify playlists, then a remote for Spotify Connect. Spotify's rules forbid lyrics,
+  karaoke, the visualiser and crossfade with its music. Needs the user's own Spotify app
+  (client ID), Premium and HTTPS.
 
 ### Library, sign-in and packaging
 
@@ -166,7 +113,7 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 - 3D and 180°/360° video (2.8.0) with real files and in MBL Quest; checked on the Pi only
   with made-up files (squeeze to half, subtitles per eye).
 - Watch together on two or three real devices at once (phone, TV mode, Cast) and over the
-  internet.
+  internet (joining and catching up fixed 2026-12-22 after a test with two web players).
 - TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi with a CEC
   remote, and `mbl-tv` on Windows (Edge). (Tried in Chromium 2026-12-10.)
 - The command chain to physical players and browsers that sleep for a long time.

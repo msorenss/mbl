@@ -298,14 +298,20 @@ impl Server {
         let plugin_admin = self.services.plugin_admin.clone();
         let plugin_stop = stop.clone();
         let plugin_updates = tokio::spawn(async move {
-            // Daily, the first time ten minutes after start.
-            let mut wait = std::time::Duration::from_secs(600);
+            // Scheduled tasks every five minutes; updates daily, the first time after ten.
+            let mut update_at = std::time::Instant::now() + std::time::Duration::from_secs(600);
             loop {
                 tokio::select! {
                     () = plugin_stop.cancelled() => break,
-                    () = tokio::time::sleep(wait) => {}
+                    () = tokio::time::sleep(std::time::Duration::from_secs(300)) => {}
                 }
-                wait = std::time::Duration::from_secs(24 * 3600);
+                if let Err(error) = plugin_admin.run_due_tasks().await {
+                    tracing::warn!(target: "mbl::plugins", %error, "plugin tasks could not run");
+                }
+                if std::time::Instant::now() < update_at {
+                    continue;
+                }
+                update_at = std::time::Instant::now() + std::time::Duration::from_secs(24 * 3600);
                 let system = mbl_core::Actor {
                     user_id: mbl_core::UserId(0),
                     is_admin: true,

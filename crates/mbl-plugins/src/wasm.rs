@@ -1,26 +1,29 @@
-//! WASM plugins on Extism: no WASI, memory and time limits, and two host functions
-//! (`mbl_http_request`, `mbl_log`) in the `extism:host/user` namespace.
+//! WASM plugins on Extism: no WASI, memory and time limits, and the host
+//! functions (`mbl_http_request`, `mbl_storage_get`, `mbl_storage_set`, `mbl_log`) in the `extism:host/user` namespace.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use extism::{CurrentPlugin, Function, Manifest, PTR, PluginBuilder, UserData, Val, Wasm};
 use mbl_core::plugin_api::{
-    HostHttpRequest, HostLog, PluginError, PluginErrorCode, PluginManifestV1, PluginResponse,
-    host_allowed,
+    HostHttpRequest, HostLog, HostStorageRequest, HostStorageValue, PluginError, PluginErrorCode,
+    PluginManifestV1, PluginResponse, host_allowed,
 };
 
-use crate::{CallError, Limits, MAX_MESSAGE_BYTES, PluginHttp};
+use crate::{CallError, Limits, MAX_MESSAGE_BYTES, PluginHttp, PluginStorage};
 
 /// The function every plugin exports.
 pub(crate) const ENTRY: &str = "mbl_call";
 const MAX_LOGS_PER_CALL: u32 = 100;
 const MAX_REQUEST_BODY: usize = 1024 * 1024;
+const MAX_STORED_KEY: usize = 200;
+const MAX_STORED_VALUE: usize = 256 * 1024;
 
 struct HostCtx {
     plugin_id: String,
     hosts: Vec<String>,
     http: Arc<dyn PluginHttp>,
+    storage: Arc<dyn PluginStorage>,
     runtime: tokio::runtime::Handle,
     limits: Limits,
     http_left: AtomicU32,
@@ -41,6 +44,7 @@ impl WasmPlugin {
         bytes: Vec<u8>,
         manifest: &PluginManifestV1,
         http: Arc<dyn PluginHttp>,
+        storage: Arc<dyn PluginStorage>,
         limits: Limits,
     ) -> Result<Self, String> {
         let runtime = tokio::runtime::Handle::try_current()
@@ -49,6 +53,7 @@ impl WasmPlugin {
             plugin_id: manifest.id.clone(),
             hosts: manifest.hosts.clone(),
             http,
+            storage,
             runtime,
             limits,
             http_left: AtomicU32::new(0),
@@ -117,10 +122,24 @@ fn build(bytes: &[u8], ctx: &Arc<HostCtx>, limits: Limits) -> Result<extism::Plu
         host_http_request,
     );
     let log = Function::new("mbl_log", [PTR], [], UserData::new(ctx.clone()), host_log);
+    let get = Function::new(
+        "mbl_storage_get",
+        [PTR],
+        [PTR],
+        UserData::new(ctx.clone()),
+        |plugin, inputs, outputs, data| host_storage(plugin, inputs, outputs, data, storage_get),
+    );
+    let set = Function::new(
+        "mbl_storage_set",
+        [PTR],
+        [PTR],
+        UserData::new(ctx.clone()),
+        |plugin, inputs, outputs, data| host_storage(plugin, inputs, outputs, data, storage_set),
+    );
     PluginBuilder::new(manifest)
         .with_wasi(false)
         .with_cache_disabled()
-        .with_functions([http, log])
+        .with_functions([http, get, set, log])
         .build()
         .map_err(|e| {
             format!(
@@ -144,26 +163,79 @@ fn host_http_request(
 ) -> Result<(), extism::Error> {
     let ctx = context(&data)?;
     let raw: Vec<u8> = plugin.memory_get_val::<&[u8]>(&inputs[0])?.to_vec();
-    let answer = match http_request(&ctx, &raw) {
-        Ok(response) => PluginResponse {
-            ok: Some(serde_json::to_value(response).unwrap_or_default()),
-            error: None,
+    let answer = http_request(&ctx, &raw);
+    if let Err((_, message)) = &answer {
+        tracing::debug!(target: "mbl::plugins", plugin = %ctx.plugin_id, %message, "plugin HTTP refused");
+    }
+    respond(plugin, outputs, answer)
+}
+
+type HostError = (PluginErrorCode, String);
+
+/// Hands a host function's answer to the plugin as `{"ok": …}` or `{"error": …}`.
+fn respond<T: serde::Serialize>(
+    plugin: &mut CurrentPlugin,
+    outputs: &mut [Val],
+    answer: Result<T, HostError>,
+) -> Result<(), extism::Error> {
+    let answer = match answer {
+        Ok(value) => PluginResponse { ok: Some(serde_json::to_value(value)?), error: None },
+        Err((code, message)) => PluginResponse {
+            ok: None,
+            error: Some(PluginError { code, message, retry_after_ms: None }),
         },
-        Err((code, message)) => {
-            tracing::debug!(target: "mbl::plugins", plugin = %ctx.plugin_id, %message, "plugin HTTP refused");
-            PluginResponse {
-                ok: None,
-                error: Some(PluginError { code, message, retry_after_ms: None }),
-            }
-        }
     };
-    let bytes = serde_json::to_vec(&answer)?;
-    let handle = plugin.memory_new(bytes)?;
+    let handle = plugin.memory_new(serde_json::to_vec(&answer)?)?;
     outputs[0] = plugin.memory_to_val(handle);
     Ok(())
 }
 
-type HostError = (PluginErrorCode, String);
+type StorageCall = fn(&HostCtx, HostStorageRequest) -> Result<serde_json::Value, HostError>;
+
+fn host_storage(
+    plugin: &mut CurrentPlugin,
+    inputs: &[Val],
+    outputs: &mut [Val],
+    data: UserData<Arc<HostCtx>>,
+    call: StorageCall,
+) -> Result<(), extism::Error> {
+    let ctx = context(&data)?;
+    let raw: Vec<u8> = plugin.memory_get_val::<&[u8]>(&inputs[0])?.to_vec();
+    let answer = storage_request(&raw).and_then(|request| call(&ctx, request));
+    respond(plugin, outputs, answer)
+}
+
+fn storage_request(raw: &[u8]) -> Result<HostStorageRequest, HostError> {
+    let invalid = |why: String| (PluginErrorCode::InvalidInput, why);
+    // JSON may write one byte as six (`\u0000`).
+    if raw.len() > MAX_STORED_VALUE * 6 + 4096 {
+        return Err(invalid("the request is too large".into()));
+    }
+    let request: HostStorageRequest =
+        serde_json::from_slice(raw).map_err(|e| invalid(format!("invalid request: {e}")))?;
+    if request.key.is_empty() || request.key.len() > MAX_STORED_KEY {
+        return Err(invalid(format!("a key has 1–{MAX_STORED_KEY} bytes")));
+    }
+    if request.value.as_ref().is_some_and(|v| v.len() > MAX_STORED_VALUE) {
+        return Err(invalid(format!("a value has at most {} KiB", MAX_STORED_VALUE / 1024)));
+    }
+    Ok(request)
+}
+
+fn storage_get(ctx: &HostCtx, request: HostStorageRequest) -> Result<serde_json::Value, HostError> {
+    let value = ctx
+        .runtime
+        .block_on(ctx.storage.get(&ctx.plugin_id, &request.key))
+        .map_err(|why| (PluginErrorCode::Unavailable, why))?;
+    Ok(serde_json::to_value(HostStorageValue { value }).unwrap_or_default())
+}
+
+fn storage_set(ctx: &HostCtx, request: HostStorageRequest) -> Result<serde_json::Value, HostError> {
+    ctx.runtime
+        .block_on(ctx.storage.set(&ctx.plugin_id, &request.key, request.value.as_deref()))
+        .map_err(|why| (PluginErrorCode::InvalidInput, why))?;
+    Ok(serde_json::json!({}))
+}
 
 fn http_request(
     ctx: &HostCtx,

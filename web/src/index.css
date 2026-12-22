@@ -3194,6 +3194,53 @@ input[type="checkbox"].mbl-switch:disabled {
 .mbl-karaoke-voices input {
   flex: 1;
 }
+.mbl-karaoke-voice-level {
+  padding-inline-start: 12px;
+  font-size: 0.9em;
+}
+.mbl-karaoke-voice-level > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 9em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* "Always on" or "Hold to sing" on the joining phone. */
+.mbl-karaoke-voice-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mbl-karaoke-voice-mode legend {
+  width: 100%;
+  padding: 0;
+  text-align: center;
+  opacity: 0.75;
+}
+.mbl-karaoke-voice-mode label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+/* Push to sing: a large button that is held, not clicked. */
+.mbl-karaoke-hold {
+  min-width: 12em;
+  min-height: 64px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.mbl-karaoke-hold[aria-pressed="true"] {
+  transform: scale(0.97);
+}
 .mbl-karaoke-voice-note {
   max-width: 34ch;
   text-align: center;

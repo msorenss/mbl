@@ -1,0 +1,13 @@
+id = "se.mbl.duckduckgo"
+name = "DuckDuckGo search"
+version = "0.1.0"
+abi = 1
+min_mbl = "2.12.0"
+kind = "wasm"
+entry = "duckduckgo.wasm"
+capabilities = ["web.search"]
+hosts = ["html.duckduckgo.com"]
+description = "Keeps WebTV's DuckDuckGo search working between MBL releases. MBL has the same search built in; this replaces it when DuckDuckGo changes its page."
+author = "MBL"
+license = "AGPL-3.0-or-later"
+homepage = "https://github.com/msorenss/mbl/tree/main/plugins/duckduckgo"

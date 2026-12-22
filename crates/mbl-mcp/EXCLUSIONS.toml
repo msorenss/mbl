@@ -692,6 +692,10 @@ path = "/api/v1/plugin-host/plugins/{id}/approve"
 reason = "Approving a plugin's capabilities and network hosts is a human security decision and must not be delegated to an agent."
 
 [[exclusions]]
+path = "/api/v1/plugin-host/plugins/{id}/test-message"
+reason = "Sends a message to people outside MBL; the admin tries the settings in the web app."
+
+[[exclusions]]
 path = "/api/v1/plugin-host/plugins/{id}/rollback"
 reason = "Version rollback is an admin recovery action in the web app."
 

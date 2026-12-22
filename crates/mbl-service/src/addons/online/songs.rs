@@ -256,9 +256,12 @@ impl OnlineService {
                     album: None,
                     duration_secs: None,
                 };
-                crate::lyrics::online_lyrics(&self.db, SongRef::Online(&song.key), || async {
-                    Ok(Some(meta))
-                })
+                crate::lyrics::online_lyrics(
+                    &self.db,
+                    self.plugin_admin.as_ref(),
+                    SongRef::Online(&song.key),
+                    || async { Ok(Some(meta)) },
+                )
                 .await?
             }
         };

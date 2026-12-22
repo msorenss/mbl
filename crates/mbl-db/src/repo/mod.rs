@@ -40,6 +40,7 @@ pub mod people;
 pub mod photos;
 pub mod playlists;
 pub mod plugin_configs;
+pub mod plugin_storage;
 pub mod push;
 pub mod quick_connect;
 pub mod rating_sync;

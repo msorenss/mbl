@@ -243,7 +243,8 @@ impl Services {
         let db_plugins = db.clone();
         let plugin_admin = {
             let http: Arc<dyn mbl_plugins::PluginHttp> = Arc::new(plugin_http::PublicPluginHttp);
-            let host = mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default());
+            let host = mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default())
+                .with_storage(Arc::new(plugin_admin::DbPluginStorage(db_plugins.clone())));
             plugin_admin::PluginAdminService::new(db_plugins, host, http)
         };
         let stems = stems::StemService::new(
@@ -251,7 +252,8 @@ impl Services {
             stream.clone(),
             ai_engines.clone(),
             Some(jobs.clone()),
-        );
+        )
+        .with_plugin_admin(plugin_admin.clone());
         let online = OnlineService::new(db.clone())
             .with_plugin_admin(plugin_admin.clone())
             .with_stems(stems.clone());
@@ -262,7 +264,9 @@ impl Services {
         let ratings = RatingsService::new(db.clone(), Some(jobs.clone()))
             .with_plugin_admin(plugin_admin.clone());
 
-        let items = ItemService::new(db.clone()).with_ratings(ratings.clone());
+        let items = ItemService::new(db.clone())
+            .with_ratings(ratings.clone())
+            .with_plugin_admin(plugin_admin.clone());
         let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
             friends: friends::FriendService::new(db.clone(), auth.clone()),

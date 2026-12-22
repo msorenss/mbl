@@ -95,8 +95,12 @@ Built: **Sing on the TV** on the join page sends the phone's microphone over Web
 host ↔ member only, ≤ 12 KiB); the host mixes each voice into the player's audio graph
 (after the vocal cut and night mode, into the analyser so the visualiser moves too) with a
 shared **Voices** volume and a light generated reverb. A toggle rather than push-to-sing.
-Not yet: a volume per singer, push-to-sing, feedback protection beyond the browser's echo
-cancellation, Android/Quest senders.
+Then (2026-12-19): a **volume per singer** on the TV (0–2, under the shared Voices slider,
+kept while the phone reconnects) and **Hold to sing** on the phone as an option (Always on
+is the default; the connection stays up and only the sound is held back; the choice is
+remembered in `mbl.karaoke.voiceMode`). The phone offers its voice again when the host moves
+on to another song (2026-12-22). Not yet: feedback protection beyond the browser's
+echo cancellation, Android/Quest senders.
 
 The plan as written:
 
@@ -287,14 +291,14 @@ in WebTV search results and **Recently watched**.
 cached online lyrics, a score or a separated voice; videos (when WebTV is open to them) with a
 karaoke file, cached lyrics, a separated voice or a score. Each has `notes: NotesFrom {source:
 usdb|upload|folder|file|voice, usdbId, edition, creator}` and `lyrics: LyricsFrom {source:
-karaoke|lrc|karalyr|lrclib|online, synced}`. Migration 0052: `karaoke_tracks` (what a sweep over
+karaoke|lrc|karalyr|lrclib|online, synced}`. Migration 0053: `karaoke_tracks` (what a sweep over
 the tracks' folders found; each folder listed once, `#EDITION`/`#CREATOR` read from the file) and
 `online_karaoke_files` (where a video's file came from). A saved file (USDB, upload) is recorded at
 once and keeps its source through later sweeps. The sweep runs in the background when the book is
 opened and the last one is over 6 h old, or on `POST /api/v1/karaoke/book/sweep` (admins). **Sing**
 opens a track in the player in karaoke (`PlayRequest.karaoke`) and a video in the web tab.
 
-**Y6d built 2026-12-22** (same branch): **history and top lists**. Migration 0054:
+**Y6d built 2026-12-22** (same branch): **history and top lists**. Migration 0055:
 `karaoke_history` (a finished song: room code, when the room started, `item_id` or
 `song_key`, title, `sung_at`) and `karaoke_history_members` (everyone in the room then, with
 their account or only a name, and the score, 0 when they did not sing). Saved when the host

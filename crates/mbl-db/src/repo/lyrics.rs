@@ -78,6 +78,15 @@ pub async fn clear_cache(db: &Db) -> Result<()> {
     Ok(())
 }
 
+/// Forgets which songs had no lyrics, so a new source is asked about them.
+pub async fn forget_misses(db: &Db) -> Result<()> {
+    sqlx::query("DELETE FROM lyrics_cache WHERE provider IS NULL").execute(&db.write).await?;
+    sqlx::query("DELETE FROM online_lyrics_cache WHERE provider IS NULL")
+        .execute(&db.write)
+        .await?;
+    Ok(())
+}
+
 /// Counts positive hits and negative cache entries.
 pub async fn cache_counts(db: &Db) -> Result<LyricsCacheCounts> {
     let (cached_tracks, cache_misses): (i64, i64) = sqlx::query_as(

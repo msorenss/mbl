@@ -147,7 +147,7 @@ Administrators can open **Search settings** inside the WebDrama dialog and choos
 - **Mwmbl** only. Its index is small and mostly returns articles, not episodes.
 
 **Automatic** tries SearXNG, then Brave Search when a key is saved, then DuckDuckGo,
-then Mwmbl. Without any setup that means DuckDuckGo, which finds episodes well for
+then search engines from installed plugins, then Mwmbl. Without any setup that means DuckDuckGo, which finds episodes well for
 occasional searches. If you search a lot, run SearXNG (see `packaging/searxng/`): it
 spreads searches over many engines and is the dependable free choice.
 

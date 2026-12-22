@@ -1,0 +1,42 @@
+id = "se.mbl.chat-notify"
+name = "Discord and Telegram"
+version = "0.1.0"
+abi = 1
+min_mbl = "2.12.0"
+kind = "wasm"
+entry = "chat_notify.wasm"
+capabilities = ["notify"]
+hosts = ["discord.com", "api.telegram.org"]
+description = "Tells a Discord channel or a Telegram chat about new titles, movie nights and libraries that cannot be reached. Fill in one of them or both."
+author = "MBL"
+license = "AGPL-3.0-or-later"
+homepage = "https://github.com/msorenss/mbl/tree/main/plugins/chat-notify"
+
+[settings]
+type = "object"
+
+[settings.properties.discordWebhook]
+type = "string"
+title = "Discord webhook address"
+description = "In Discord: channel settings, Integrations, Webhooks, Copy webhook URL."
+secret = true
+maxLength = 300
+
+[settings.properties.telegramToken]
+type = "string"
+title = "Telegram bot token"
+description = "From @BotFather in Telegram."
+secret = true
+maxLength = 100
+
+[settings.properties.telegramChat]
+type = "string"
+title = "Telegram chat ID"
+description = "The number of the chat or group, or @name of a channel. The bot must be a member."
+maxLength = 100
+
+[settings.properties.playbackEvents]
+type = "boolean"
+title = "Also tell who watches what"
+description = "Sends the person's name and the title when something starts and when it has been watched to the end."
+default = false

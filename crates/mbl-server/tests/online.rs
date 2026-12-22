@@ -57,11 +57,7 @@ async fn online_routes_require_auth_and_reject_non_public_sources() {
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{url}: {}", res.body);
     }
     let old = app.call(Method::GET, "/api/v1/plugins/webdrama/channels", Some(&admin), None).await;
-    assert_eq!(
-        old.status,
-        StatusCode::SERVICE_UNAVAILABLE,
-        "legacy demo must not remain advertised as real content"
-    );
+    assert_eq!(old.status, StatusCode::NOT_FOUND, "the demo feeds of M9 are gone");
 }
 
 #[tokio::test]

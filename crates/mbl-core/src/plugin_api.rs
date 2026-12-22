@@ -47,6 +47,10 @@ pub enum Capability {
     MetadataImages,
     #[serde(rename = "subtitles")]
     Subtitles,
+    #[serde(rename = "lyrics")]
+    Lyrics,
+    #[serde(rename = "web.search")]
+    WebSearch,
     #[serde(rename = "online.search")]
     OnlineSearch,
     #[serde(rename = "online.resolve")]
@@ -60,7 +64,7 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 12] = [
+    pub const ALL: [Capability; 14] = [
         Self::MetadataMovie,
         Self::MetadataSeries,
         Self::MetadataEpisode,
@@ -68,6 +72,8 @@ impl Capability {
         Self::MetadataRatings,
         Self::MetadataImages,
         Self::Subtitles,
+        Self::Lyrics,
+        Self::WebSearch,
         Self::OnlineSearch,
         Self::OnlineResolve,
         Self::ChannelFeed,
@@ -84,12 +90,31 @@ impl Capability {
             Self::MetadataRatings => "metadata.ratings",
             Self::MetadataImages => "metadata.images",
             Self::Subtitles => "subtitles",
+            Self::Lyrics => "lyrics",
+            Self::WebSearch => "web.search",
             Self::OnlineSearch => "online.search",
             Self::OnlineResolve => "online.resolve",
             Self::ChannelFeed => "channel.feed",
             Self::Notify => "notify",
             Self::Task => "task",
         }
+    }
+
+    /// Whether MBL asks plugins for this today. The others are part of the ABI but nothing
+    /// calls them yet; the admin view says so before a plugin is approved. Turn one on here
+    /// together with the code that calls it.
+    pub fn in_use(self) -> bool {
+        matches!(
+            self,
+            Self::MetadataRatings
+                | Self::Subtitles
+                | Self::Lyrics
+                | Self::WebSearch
+                | Self::OnlineSearch
+                | Self::OnlineResolve
+                | Self::Notify
+                | Self::Task
+        )
     }
 
     /// The calls a plugin with this capability must answer.
@@ -102,7 +127,8 @@ impl Capability {
             Self::MetadataRatings => &["ratings"],
             Self::MetadataImages => &["images"],
             Self::Subtitles => &["search", "download"],
-            Self::OnlineSearch => &["search"],
+            Self::Lyrics => &["get"],
+            Self::WebSearch | Self::OnlineSearch => &["search"],
             Self::OnlineResolve => &["resolve"],
             Self::ChannelFeed => &["feeds", "items"],
             Self::Notify => &["event"],
@@ -653,6 +679,44 @@ pub struct SubtitleDownloadOutput {
 }
 
 // ---------------------------------------------------------------------------
+// lyrics
+// ---------------------------------------------------------------------------
+
+/// `lyrics` → `get`. MBL asks after its built-in sources, only when an admin has turned online
+/// lyrics on, and remembers the answer for the song.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsInput {
+    pub title: String,
+    pub artist: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// The recording's length; absent for a video, whose length seldom matches the record's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+/// Answer `not_found` when there are no lyrics.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsOutput {
+    /// LRC (`[mm:ss.xx]` per line, with `<mm:ss.xx>` per word when known) or plain text, at
+    /// most 1 MiB. MBL sees by itself whether it is timed.
+    pub text: String,
+}
+
+/// `web.search` → `search`: a search engine for the whole web, answered with
+/// [`OnlineSearchOutput`]. WebTV asks one engine at a time, in its own order; an engine's
+/// extra words and quotes in `query` are passed on as they are. For a plugin that only knows
+/// its own site, use `online.search`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchInput {
+    pub query: String,
+    pub limit: u32,
+}
+
+// ---------------------------------------------------------------------------
 // online.*
 // ---------------------------------------------------------------------------
 
@@ -846,7 +910,9 @@ pub struct FeedItem {
     pub duration_ms: Option<u64>,
 }
 
-/// `notify` → `event`. The same event names and payloads as webhooks.
+/// `notify` → `event`. The same event names and payloads as webhooks, and `test`. `playback.*`
+/// events tell who watches what, so they are only sent to a plugin whose boolean setting
+/// `playbackEvents` is on.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NotifyInput {
@@ -856,7 +922,9 @@ pub struct NotifyInput {
     pub payload: serde_json::Value,
 }
 
-/// `task` → `run`. Answers `{}` or an error. The schedule comes from the plugin's settings.
+/// `task` → `run`. Answers `{}` or an error. MBL runs it every `everyHours` hours, a number
+/// setting of the plugin (1–720; 24 when there is none), and tries a failed run again after
+/// an hour.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskInput {
@@ -893,6 +961,26 @@ pub struct HostHttpResponse {
     pub body: String,
     /// The URL after redirects.
     pub url: String,
+}
+
+/// Input of the host functions `mbl_storage_get` (only `key`) and `mbl_storage_set`: small
+/// texts a plugin keeps between calls, such as a session or what it has already fetched.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStorageRequest {
+    /// 1–200 bytes.
+    pub key: String,
+    /// For `mbl_storage_set`: at most 256 KiB; absent or null deletes the key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+/// What `mbl_storage_get` answers in `ok`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStorageValue {
+    /// Null when nothing is saved under the key.
+    pub value: Option<String>,
 }
 
 /// Input of the host function `mbl_log`.
@@ -942,6 +1030,9 @@ pub struct HostLog {
         SubtitleCandidate,
         SubtitleDownloadInput,
         SubtitleDownloadOutput,
+        LyricsInput,
+        LyricsOutput,
+        WebSearchInput,
         OnlineSearchInput,
         OnlineSearchOutput,
         OnlineHit,
@@ -960,6 +1051,8 @@ pub struct HostLog {
         TaskInput,
         HostHttpRequest,
         HostHttpResponse,
+        HostStorageRequest,
+        HostStorageValue,
         HostLog
     ))
 )]

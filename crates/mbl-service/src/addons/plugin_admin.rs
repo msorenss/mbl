@@ -8,19 +8,21 @@
 mod setup;
 pub use setup::{ConnectExternalPlugin, ExternalPluginCheck};
 
-use mbl_db::repo::plugin_configs;
+use mbl_db::repo::{plugin_configs, plugin_storage};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use mbl_core::plugin_api::{Capability, PluginKind, PluginManifestV1};
+use mbl_core::plugin_api::{
+    Capability, NotifyInput, PluginErrorCode, PluginKind, PluginManifestV1, TaskInput,
+};
 use mbl_core::{Actor, Error, Result};
 use mbl_db::Db;
 
 use mbl_db::repo::settings::SettingsRepo;
 use mbl_plugins::repository::{self, RepositoryIndex};
-use mbl_plugins::{ExternalConfig, PluginHealth, PluginHost, install};
+use mbl_plugins::{CallError, ExternalConfig, PluginHealth, PluginHost, install};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, RwLock};
@@ -30,9 +32,55 @@ const REPOSITORIES: &str = "plugin_repositories";
 /// MBL's own repository (the plugins in the project's `plugins/` folder, built and published
 /// with the GitHub Pages site). Listed until an administrator changes the repository list.
 pub const DEFAULT_REPOSITORY: &str = "https://msorenss.github.io/mbl/plugins/manifest.json";
+/// MBL's own signing key (a minisign `.pub` file). While the file holds no key, the repository
+/// is unsigned; once it does, [`DEFAULT_REPOSITORY`] must be signed with exactly that key.
+const SIGNING_KEY_FILE: &str = include_str!("../../../../plugins/signing.pub");
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 /// Shown instead of a stored secret.
 pub const SECRET_PLACEHOLDER: &str = "<set>";
+
+/// A plugin of MBL's own that takes over something built in, so that part can be fixed
+/// between releases. When MBL's repository is signed and has a version newer than what is
+/// built in, the daily check installs it without asking, but only with what is listed here.
+struct Takeover {
+    id: &'static str,
+    built_in: &'static str,
+    capabilities: &'static [Capability],
+    hosts: &'static [&'static str],
+}
+
+const TAKEOVERS: &[Takeover] = &[Takeover {
+    id: crate::online::search::DUCKDUCKGO_PLUGIN,
+    built_in: "0.1.0",
+    capabilities: &[Capability::WebSearch],
+    hosts: &["html.duckduckgo.com"],
+}];
+/// Setting: the takeovers an administrator has removed, which are not installed again.
+const DECLINED: &str = "plugin_takeovers_declined";
+
+/// The key in a minisign `.pub` file: its first line that is not a comment.
+fn signing_key(file: &str) -> Option<&str> {
+    file.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
+}
+
+/// Hold a repository to the key MBL was built with, whatever its index says: someone who can
+/// change the published files could otherwise leave the key out or put in their own.
+fn check_signer(url: &str, index: &RepositoryIndex, own_key: Option<&str>) -> Result<()> {
+    match own_key {
+        Some(key)
+            if url == DEFAULT_REPOSITORY
+                && index.public_key.as_deref().map(str::trim) != Some(key) =>
+        {
+            Err(Error::Unavailable("MBL's plugin repository is not signed with MBL's key".into()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The capabilities MBL does not ask plugins for yet (see [`Capability::in_use`]).
+fn not_used(capabilities: &[Capability]) -> Vec<Capability> {
+    capabilities.iter().copied().filter(|c| !c.in_use()).collect()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -110,6 +158,8 @@ pub struct InstalledPlugin {
     pub health: Option<PluginHealth>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
+    /// Capabilities of the running version that MBL does not ask plugins for yet.
+    pub unused_capabilities: Vec<Capability>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -120,6 +170,8 @@ pub struct PendingApproval {
     pub hosts: Vec<String>,
     /// Sites whose links the plugin wants to turn into streams.
     pub extracts: Vec<String>,
+    /// The ones among `capabilities` that MBL does not ask plugins for yet.
+    pub unused_capabilities: Vec<Capability>,
 }
 
 /// What an install or update did.
@@ -134,6 +186,8 @@ pub struct InstallResult {
     pub hosts: Vec<String>,
     /// Sites whose links the plugin turns into streams.
     pub extracts: Vec<String>,
+    /// The ones among `capabilities` that MBL does not ask plugins for yet.
+    pub unused_capabilities: Vec<Capability>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -221,6 +275,8 @@ pub struct PluginAdminService {
     root: Arc<RwLock<Option<PathBuf>>>,
     catalog: Arc<Mutex<BTreeMap<String, (Instant, RepositoryIndex)>>>,
     http: Arc<dyn mbl_plugins::PluginHttp>,
+    /// The key MBL's own repository must be signed with ([`SIGNING_KEY_FILE`]).
+    own_key: Option<String>,
     /// Installs, approvals and removals one at a time.
     changes: Arc<Mutex<()>>,
 }
@@ -239,6 +295,7 @@ impl PluginAdminService {
             root: Arc::new(RwLock::new(None)),
             catalog: Arc::new(Mutex::new(BTreeMap::new())),
             http,
+            own_key: signing_key(SIGNING_KEY_FILE).map(str::to_owned),
             changes: Arc::new(Mutex::new(())),
         }
     }
@@ -374,6 +431,7 @@ impl PluginAdminService {
                 })
                 .filter(|m| !stored.approved.as_ref().is_some_and(|a| a.covers(m)))
                 .map(|m| PendingApproval {
+                    unused_capabilities: not_used(&m.capabilities),
                     version: m.version,
                     capabilities: m.capabilities,
                     hosts: m.hosts,
@@ -396,6 +454,7 @@ impl PluginAdminService {
                 auto_update: stored.auto_update,
                 loaded: status.is_some(),
                 health: status.map(|s| s.health.clone()),
+                unused_capabilities: not_used(&manifest.capabilities),
                 manifest,
                 enabled,
                 pending,
@@ -470,6 +529,7 @@ impl PluginAdminService {
             capabilities: manifest.capabilities.clone(),
             hosts: manifest.hosts.clone(),
             extracts: manifest.extracts.clone(),
+            unused_capabilities: not_used(&manifest.capabilities),
         };
         if stored.approved.as_ref().is_some_and(|a| a.covers(&manifest)) {
             stored.approved = Some(Approval::of(&manifest));
@@ -498,6 +558,7 @@ impl PluginAdminService {
                 .load_package(&root.join(&manifest.id).join(&manifest.version))
                 .await
                 .map_err(Error::Validation)?;
+            self.new_source(manifest).await?;
         } else {
             self.host.unload(&manifest.id).await;
         }
@@ -526,6 +587,7 @@ impl PluginAdminService {
         stored.approved = Some(Approval::of(&manifest));
         self.activate(&root, &manifest, true, &stored).await?;
         Ok(InstallResult {
+            unused_capabilities: not_used(&manifest.capabilities),
             id: manifest.id,
             version: manifest.version,
             state: "active".into(),
@@ -553,6 +615,9 @@ impl PluginAdminService {
             stored.auto_update = auto;
         }
         if let Some(on) = request.enabled {
+            if on && !enabled {
+                self.new_source(&manifest).await?;
+            }
             if on && !stored.approved.as_ref().is_some_and(|a| a.covers(&manifest)) {
                 return Err(Error::Validation("Approve the plugin before enabling it".into()));
             }
@@ -581,6 +646,81 @@ impl PluginAdminService {
         self.list(actor).await?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::NotFound)
     }
 
+    /// Send an event to every running `notify` plugin, in the background. Failures are logged,
+    /// and a service that is down gets a second try after 10 s, as webhooks do.
+    pub async fn notify(&self, event: &str, payload: &Value) {
+        for id in self.host.with_capability(Capability::Notify).await {
+            let settings = self.settings_for(&id).await;
+            if !wants_event(event, &settings) {
+                continue;
+            }
+            let (service, event, payload) = (self.clone(), event.to_owned(), payload.clone());
+            tokio::spawn(async move {
+                if let Err(CallError::Plugin(e)) = service.send_event(&id, &event, &payload).await
+                    && e.code == PluginErrorCode::Unavailable
+                {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    let _ = service.send_event(&id, &event, &payload).await;
+                }
+            });
+        }
+    }
+
+    async fn send_event(
+        &self,
+        id: &str,
+        event: &str,
+        payload: &Value,
+    ) -> std::result::Result<(), CallError> {
+        let input = NotifyInput { event: event.to_owned(), payload: payload.clone() };
+        let settings = self.settings_for(id).await;
+        self.host
+            .call_as::<_, Value>(id, Capability::Notify, "event", settings, &input)
+            .await
+            .map(|_| ())
+    }
+
+    /// Send a test message through one `notify` plugin now; the error says what is wrong.
+    pub async fn test_notify(&self, actor: &Actor, id: &str) -> Result<()> {
+        actor.require_admin()?;
+        let payload = json!({
+            "event": "test",
+            "timestamp": mbl_core::time::now_ms(),
+            "message": "Test notification from Media Box Lounge",
+        });
+        match self.send_event(id, "test", &payload).await {
+            Ok(()) => Ok(()),
+            Err(CallError::Plugin(e)) => Err(Error::Unavailable(e.message)),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Run the `task` of every running plugin whose time has come. Called every few minutes.
+    pub async fn run_due_tasks(&self) -> Result<()> {
+        for id in self.host.with_capability(Capability::Task).await {
+            let settings = self.settings_for(&id).await;
+            let times = plugin_storage::task_times(&self.db, &id).await?;
+            if !task_is_due(times, mbl_core::time::now_ms(), &settings) {
+                continue;
+            }
+            let input = TaskInput { last_success_ms: times.and_then(|(_, success)| success) };
+            let answer =
+                self.host.call_as::<_, Value>(&id, Capability::Task, "run", settings, &input).await;
+            // The host has logged a failure; it is tried again after an hour.
+            let now = mbl_core::time::now_ms();
+            plugin_storage::task_ran(&self.db, &id, now, answer.is_ok()).await?;
+        }
+        Ok(())
+    }
+
+    /// A lyrics plugin that starts is asked about songs remembered as having no lyrics.
+    async fn new_source(&self, manifest: &PluginManifestV1) -> Result<()> {
+        if manifest.capabilities.contains(&Capability::Lyrics) {
+            mbl_db::repo::lyrics::forget_misses(&self.db).await?;
+        }
+        Ok(())
+    }
+
     async fn current_manifest(&self, id: &str, stored: &Stored) -> Result<PluginManifestV1> {
         if let Some(ext) = &stored.external {
             return PluginManifestV1::from_toml(&ext.manifest);
@@ -605,6 +745,7 @@ impl PluginAdminService {
         stored.approved = Some(Approval::of(&manifest));
         self.activate(&root, &manifest, enabled, &stored).await?;
         Ok(InstallResult {
+            unused_capabilities: not_used(&manifest.capabilities),
             id: manifest.id,
             version: manifest.version,
             state: "active".into(),
@@ -617,6 +758,14 @@ impl PluginAdminService {
     /// Unload and delete a plugin with its settings.
     pub async fn remove(&self, actor: &Actor, id: &str) -> Result<()> {
         actor.require_admin()?;
+        if TAKEOVERS.iter().any(|t| t.id == id) {
+            let mut declined = self.declined().await?;
+            if !declined.iter().any(|d| d == id) {
+                declined.push(id.to_owned());
+                let raw = serde_json::to_string(&declined).map_err(Error::internal)?;
+                SettingsRepo::new(self.db.clone()).set(DECLINED, &raw).await?;
+            }
+        }
         let _guard = self.changes.lock().await;
         if !id.contains('.') {
             return Err(Error::NotFound);
@@ -625,6 +774,7 @@ impl PluginAdminService {
         if let Ok(root) = self.root().await {
             install::remove(&root, id).map_err(Error::Unavailable)?;
         }
+        plugin_storage::forget(&self.db, id).await?;
         if !plugin_configs::delete_plugin_config(&self.db, id).await? {
             return Err(Error::NotFound);
         }
@@ -653,6 +803,7 @@ impl PluginAdminService {
         stored.external = Some(external);
         stored.approved = Some(Approval::of(&manifest));
         self.save(&manifest.id, &manifest.name, true, &stored).await?;
+        self.new_source(&manifest).await?;
         self.list(actor)
             .await?
             .into_iter()
@@ -704,6 +855,7 @@ impl PluginAdminService {
         }
         let index =
             repository::fetch_index(self.http.as_ref(), url).await.map_err(Error::Unavailable)?;
+        check_signer(url, &index, self.own_key.as_deref())?;
         self.catalog.lock().await.insert(url.to_string(), (Instant::now(), index.clone()));
         Ok(index)
     }
@@ -763,7 +915,7 @@ impl PluginAdminService {
             .filter(|(_, (_, s))| s.auto_update && s.external.is_none())
             .map(|(id, _)| id)
             .collect();
-        let mut done = Vec::new();
+        let mut done = self.take_over(actor, &catalog, self.own_key.is_some()).await?;
         for entry in
             catalog.entries.into_iter().filter(|e| e.update_available && auto.contains(&e.id))
         {
@@ -781,6 +933,109 @@ impl PluginAdminService {
         }
         Ok(done)
     }
+
+    async fn declined(&self) -> Result<Vec<String>> {
+        let raw = SettingsRepo::new(self.db.clone()).get(DECLINED).await?;
+        Ok(raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
+    }
+
+    /// Install MBL's own [`TAKEOVERS`] that are newer than what is built in. Nothing happens
+    /// while MBL's repository is unsigned (`signed`).
+    async fn take_over(
+        &self,
+        actor: &Actor,
+        catalog: &Catalog,
+        signed: bool,
+    ) -> Result<Vec<InstallResult>> {
+        let mut done = Vec::new();
+        if !signed {
+            return Ok(done);
+        }
+        let declined = self.declined().await?;
+        for takeover in TAKEOVERS {
+            let version = mbl_core::plugin_api::parse_version;
+            let Some(entry) = catalog.entries.iter().find(|e| {
+                e.repository == DEFAULT_REPOSITORY
+                    && e.id == takeover.id
+                    && version(&e.latest) > version(takeover.built_in)
+            }) else {
+                continue;
+            };
+            if declined.iter().any(|id| id == takeover.id)
+                || self.stored(takeover.id).await?.is_some()
+            {
+                continue;
+            }
+            let request = InstallFromRepository {
+                repository: entry.repository.clone(),
+                id: entry.id.clone(),
+                version: Some(entry.latest.clone()),
+            };
+            let mut result = match self.install(actor, request).await {
+                Ok(result) => result,
+                Err(e) => {
+                    tracing::warn!(target: "mbl::plugins", plugin = takeover.id, error = %e, "could not install");
+                    continue;
+                }
+            };
+            let expected = result.capabilities.iter().all(|c| takeover.capabilities.contains(c))
+                && result.hosts.iter().all(|h| takeover.hosts.contains(&h.as_str()))
+                && result.extracts.is_empty();
+            if expected {
+                result = self
+                    .approve(actor, takeover.id, ApprovePlugin { version: result.version })
+                    .await?;
+                let options =
+                    UpdatePluginOptions { enabled: None, auto_update: Some(true), settings: None };
+                self.update(actor, takeover.id, options).await?;
+            }
+            done.push(result);
+        }
+        Ok(done)
+    }
+}
+
+const HOUR_MS: i64 = 3_600_000;
+
+/// Whether a plugin's task should run: `everyHours` after it last worked, or an hour after it
+/// failed when that is sooner. `times` is `(last try, last success)`.
+fn task_is_due(times: Option<(i64, Option<i64>)>, now: i64, settings: &Value) -> bool {
+    let Some((tried, worked)) = times else { return true };
+    let hours = settings["everyHours"].as_f64().unwrap_or(24.0).clamp(1.0, 720.0);
+    let every = (hours * HOUR_MS as f64) as i64;
+    let wait = if worked.is_some_and(|w| w >= tried) { every } else { every.min(HOUR_MS) };
+    now - tried >= wait
+}
+
+/// [`mbl_plugins::PluginStorage`] in MBL's database, at most 1 MiB per plugin.
+#[derive(Debug)]
+pub struct DbPluginStorage(pub Db);
+
+const MAX_STORED_PER_PLUGIN: i64 = 1024 * 1024;
+
+#[async_trait::async_trait]
+impl mbl_plugins::PluginStorage for DbPluginStorage {
+    async fn get(&self, plugin: &str, key: &str) -> std::result::Result<Option<String>, String> {
+        plugin_storage::get(&self.0, plugin, key).await.map_err(|_| "could not be read".into())
+    }
+
+    async fn set(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: Option<&str>,
+    ) -> std::result::Result<(), String> {
+        match plugin_storage::set(&self.0, plugin, key, value, MAX_STORED_PER_PLUGIN).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("a plugin can keep at most 1 MiB".into()),
+            Err(_) => Err("could not be saved".into()),
+        }
+    }
+}
+
+/// Whether a `notify` plugin gets an event: who watches what only when the admin has said so.
+fn wants_event(event: &str, settings: &Value) -> bool {
+    !event.starts_with("playback.") || settings["playbackEvents"] == true
 }
 
 /// Values with secrets replaced by `<set>`.
@@ -955,6 +1210,92 @@ maximum = 100
     }
 
     #[test]
+    fn mbls_own_repository_must_carry_mbls_key() {
+        const KEY: &str = "RWTmpY9aJ5iRo1LL94LjjHR8+h+7MaJeMKV5Q5DJWzd5UyA+Vm5PDmG5";
+        const OTHER: &str = "RWTmpY9aJ5iRo04pcyUYuCq1lAjyG/YEVQepJ4rGqKES54S/X99Y/AwR";
+        let file = format!("untrusted comment: minisign public key\n{KEY}\n");
+        assert_eq!(signing_key(&file), Some(KEY));
+        assert_eq!(signing_key("untrusted comment: no key yet\n"), None);
+        // Whatever the file in the tree holds, it is either no key or a usable one.
+        let index = |key: Option<&str>| {
+            RepositoryIndex::parse(
+                &serde_json::to_vec(&json!({"name": "x", "publicKey": key, "plugins": []}))
+                    .unwrap(),
+            )
+        };
+        assert!(index(signing_key(SIGNING_KEY_FILE)).is_ok());
+
+        let (signed, other, unsigned) =
+            (index(Some(KEY)).unwrap(), index(Some(OTHER)).unwrap(), index(None).unwrap());
+        assert!(check_signer(DEFAULT_REPOSITORY, &signed, Some(KEY)).is_ok());
+        assert!(check_signer(DEFAULT_REPOSITORY, &other, Some(KEY)).is_err());
+        assert!(check_signer(DEFAULT_REPOSITORY, &unsigned, Some(KEY)).is_err());
+        assert!(check_signer(DEFAULT_REPOSITORY, &unsigned, None).is_ok());
+        // Other people's repositories sign with their own key, or not at all.
+        assert!(check_signer("https://example.com/manifest.json", &other, Some(KEY)).is_ok());
+        assert!(check_signer("https://example.com/manifest.json", &unsigned, Some(KEY)).is_ok());
+    }
+
+    #[test]
+    fn tasks_run_on_the_plugins_schedule() {
+        let hour = HOUR_MS;
+        let due = |times, now, settings: Value| task_is_due(times, now, &settings);
+        assert!(due(None, 0, json!({})), "the first time at once");
+        assert!(!due(Some((0, Some(0))), 23 * hour, json!({})));
+        assert!(due(Some((0, Some(0))), 24 * hour, json!({})));
+        assert!(due(Some((0, Some(0))), 6 * hour, json!({"everyHours": 6})));
+        assert!(!due(Some((0, Some(0))), hour / 2, json!({"everyHours": 0})), "at least an hour");
+        // Failed since it last worked.
+        assert!(!due(Some((10 * hour, Some(0))), 10 * hour + 1, json!({})));
+        assert!(due(Some((10 * hour, Some(0))), 11 * hour, json!({})));
+    }
+
+    #[tokio::test]
+    async fn stored_texts_are_capped_and_go_with_the_plugin() {
+        use mbl_plugins::PluginStorage;
+        let dir = tempfile::tempdir().unwrap();
+        let path = camino::Utf8PathBuf::from_path_buf(dir.path().join("p.db")).unwrap();
+        let db = Db::connect(&path, &mbl_db::DbOptions::default()).await.unwrap();
+        let storage = DbPluginStorage(db.clone());
+        let (one, two) = ("se.example.one", "se.example.two");
+        storage.set(one, "a", Some("1")).await.unwrap();
+        storage.set(two, "a", Some("2")).await.unwrap();
+        assert_eq!(storage.get(one, "a").await.unwrap().as_deref(), Some("1"));
+        let big = "x".repeat(256 * 1024);
+        for key in ["b", "c", "d"] {
+            storage.set(one, key, Some(&big)).await.unwrap();
+        }
+        // Too much in all: refused, and the old value stays.
+        assert!(storage.set(one, "a", Some(&big)).await.is_err());
+        assert_eq!(storage.get(one, "a").await.unwrap().as_deref(), Some("1"));
+        storage.set(one, "b", Some(&big)).await.unwrap();
+        storage.set(one, "b", None).await.unwrap();
+        assert_eq!(storage.get(one, "b").await.unwrap(), None);
+
+        plugin_storage::task_ran(&db, one, 5, true).await.unwrap();
+        plugin_storage::task_ran(&db, one, 9, false).await.unwrap();
+        assert_eq!(plugin_storage::task_times(&db, one).await.unwrap(), Some((9, Some(5))));
+        plugin_storage::forget(&db, one).await.unwrap();
+        assert_eq!(storage.get(one, "a").await.unwrap(), None);
+        assert_eq!(plugin_storage::task_times(&db, one).await.unwrap(), None);
+        assert_eq!(storage.get(two, "a").await.unwrap().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn who_watches_what_is_only_sent_when_asked_for() {
+        assert!(wants_event("media.added", &json!({})));
+        assert!(!wants_event("playback.started", &json!({})));
+        assert!(!wants_event("playback.stopped", &json!({"playbackEvents": false})));
+        assert!(wants_event("playback.started", &json!({"playbackEvents": true})));
+    }
+
+    #[test]
+    fn capabilities_nothing_asks_for_are_named() {
+        let all = [Capability::MetadataRatings, Capability::ChannelFeed, Capability::Task];
+        assert_eq!(not_used(&all), vec![Capability::ChannelFeed]);
+    }
+
+    #[test]
     fn approval_covers_only_what_was_approved() {
         let m = manifest();
         let approval = Approval::of(&m);
@@ -1047,6 +1388,75 @@ maximum = 100
     async fn flow(service: &PluginAdminService) -> InstalledPlugin {
         let list = service.list(&admin()).await.unwrap();
         list.into_iter().find(|p| p.manifest.id == "se.example.flow").expect("listed")
+    }
+
+    /// MBL's repository with one version of its DuckDuckGo plugin that asks for `hosts`.
+    fn publish_takeover(repo: &FakeRepo, version: &str, hosts: &[&str]) {
+        use std::io::Write;
+        let manifest = format!(
+            "id = \"se.mbl.duckduckgo\"\nname = \"DuckDuckGo search\"\nversion = \"{version}\"\nabi = 1\nkind = \"wasm\"\nentry = \"p.wasm\"\ncapabilities = [\"web.search\"]\nhosts = {hosts:?}\n"
+        );
+        let mut out = std::io::Cursor::new(Vec::new());
+        let mut zip = zip::ZipWriter::new(&mut out);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, text) in [("mbl-plugin.toml", manifest.as_str()), ("p.wasm", WASM)] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        let (url, bytes) = ("https://repo.example.com/ddg.zip", out.into_inner());
+        let index = json!({"name": "MBL", "plugins": [{
+            "id": "se.mbl.duckduckgo", "name": "DuckDuckGo search",
+            "versions": [{"version": version, "abi": 1, "url": url,
+                "sha256": mbl_plugins_hex(&bytes)}]
+        }]});
+        let mut files = repo.files.lock().unwrap();
+        files.insert(url.into(), bytes);
+        files.insert(DEFAULT_REPOSITORY.into(), serde_json::to_vec(&index).unwrap());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mbls_own_plugin_takes_over_a_built_in_part() {
+        const DDG: &str = "se.mbl.duckduckgo";
+        let dir = tempfile::tempdir().unwrap();
+        let path = camino::Utf8PathBuf::from_path_buf(dir.path().join("p.db")).unwrap();
+        let db = Db::connect(&path, &mbl_db::DbOptions::default()).await.unwrap();
+        let repo = Arc::new(FakeRepo::default());
+        let host = PluginHost::new(repo.clone(), mbl_plugins::Limits::default());
+        let mut service = PluginAdminService::new(db, host, repo.clone());
+        service.own_key = None; // nothing here can sign
+        let root = dir.path().join("plugins");
+        std::fs::create_dir_all(&root).unwrap();
+        service.load(root).await;
+        let me = admin();
+        let run = async |signed: bool| {
+            let catalog = service.catalog(&me, true).await.unwrap();
+            service.take_over(&me, &catalog, signed).await.unwrap()
+        };
+
+        // The version that is built in, and an unsigned repository, change nothing.
+        publish_takeover(&repo, "0.1.0", &["html.duckduckgo.com"]);
+        assert!(run(true).await.is_empty());
+        publish_takeover(&repo, "0.2.0", &["html.duckduckgo.com"]);
+        assert!(run(false).await.is_empty());
+        assert!(service.list(&me).await.unwrap().is_empty());
+
+        // Newer and signed: installed, running and kept up to date.
+        assert_eq!(run(true).await[0].state, "active");
+        let listed = service.list(&me).await.unwrap().remove(0);
+        assert!(listed.enabled && listed.loaded && listed.auto_update);
+        assert_eq!(service.host().with_capability(Capability::WebSearch).await, [DDG]);
+        assert!(run(true).await.is_empty(), "only once");
+
+        // Removed by an administrator: it stays away.
+        service.remove(&me, DDG).await.unwrap();
+        assert!(run(true).await.is_empty());
+
+        // One that asks for more than the built-in part used waits for approval.
+        SettingsRepo::new(service.db.clone()).set(DECLINED, "[]").await.unwrap();
+        publish_takeover(&repo, "0.3.0", &["html.duckduckgo.com", "tracker.example.com"]);
+        assert_eq!(run(true).await[0].state, "needs_approval");
+        assert!(service.host().with_capability(Capability::WebSearch).await.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]

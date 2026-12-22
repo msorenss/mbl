@@ -25,6 +25,8 @@ on:
       - web/pnpm-lock.yaml
       - packaging/apt/**
       - plugins/**
+      # Built into the DuckDuckGo plugin too.
+      - crates/mbl-service/src/addons/online/duckduckgo.rs
       - .github/workflows/pages.yml
   workflow_run:
     workflows: [Release]
@@ -67,7 +69,10 @@ jobs:
       - run: touch _site/.nojekyll
 
       - name: Build the plugin repository
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           rustup target add wasm32-unknown-unknown
           plugins/build-repository.py _site/plugins "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/plugins"
 
