@@ -2206,6 +2206,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every song the caller can sing (tracks and videos), with where its notes and lyrics come
+         *     from. Opening it starts a sweep over the music folders when the last one is old.
+         */
+        get: operations["get_karaoke_song_book"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/book/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Looks through the music folders for karaoke files and lyrics again now (admins). */
+        post: operations["sweep_karaoke_song_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/guest": {
         parameters: {
             query?: never;
@@ -2328,6 +2365,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs sung in karaoke rooms the caller was in, the latest first, 50 a page. */
+        get: operations["get_karaoke_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's karaoke lists (karaoke K7 Y6c), the latest changed first. */
+        get: operations["list_karaoke_lists"];
+        put?: never;
+        /** A new, empty karaoke list. */
+        post: operations["create_karaoke_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the caller's karaoke lists with its songs. */
+        get: operations["get_karaoke_list"];
+        put?: never;
+        post?: never;
+        /** Deletes a karaoke list. */
+        delete: operations["delete_karaoke_list"];
+        options?: never;
+        head?: never;
+        /** Renames a karaoke list. */
+        patch: operations["rename_karaoke_list"];
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Puts the list's songs in a new order. */
+        put: operations["reorder_karaoke_list"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a library track (`itemId`) or a video (`songKey`) the caller may sing to the end of
+         *     the list.
+         */
+        post: operations["add_karaoke_list_song"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/lists/{id}/songs/{song}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Takes a song off the list. */
+        delete: operations["remove_karaoke_list_song"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/rooms": {
         parameters: {
             query?: never;
@@ -2422,6 +2567,47 @@ export interface paths {
         };
         /** A member's channel: JSON `KaraokeClientMessage`s in, `KaraokeServerMessage`s out. */
         get: operations["karaoke_room_socket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/top": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Karaoke top lists over a week, a month or all time: the best singers, the most sung songs
+         *     and the caller's own best per song.
+         */
+        get: operations["get_karaoke_top"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/usdb/chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A USDB list: the most viewed, best rated or latest songs, in a language or from an edition,
+         *     marked with what MBL has (admin only: it uses their account; a list is read from USDB once
+         *     in three hours).
+         */
+        get: operations["get_usdb_chart"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3827,6 +4013,27 @@ export interface paths {
         get: operations["online_series_season"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks video addresses (search results, history) with what MBL has for each: a karaoke
+         *     file, lyrics, a separated voice, a best score, a USDB file made for it (karaoke K7 Y6a).
+         *     Reads only what the server keeps; at most 100 addresses; videos with nothing are left out.
+         */
+        post: operations["lookup_online_songs"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7055,6 +7262,42 @@ export interface components {
             title: string;
             toc: components["schemas"]["TocEntry"][];
         };
+        /** @description One song in the book. */
+        BookSong: {
+            album?: string | null;
+            artist?: string | null;
+            /** @description The voice is separated, so it can be sung over the backing. */
+            backing: boolean;
+            /** Format: int64 */
+            bestScore?: number | null;
+            /** Format: int64 */
+            durationMs?: number | null;
+            /**
+             * Format: int64
+             * @description The track, for a track.
+             */
+            itemId?: number | null;
+            kind: components["schemas"]["BookSongKind"];
+            /**
+             * Format: int64
+             * @description When it was last sung for points (ms).
+             */
+            lastSungMs?: number | null;
+            lyrics?: components["schemas"]["LyricsFrom"] | null;
+            notes?: components["schemas"]["NotesFrom"] | null;
+            /**
+             * Format: int64
+             * @description Scores kept for it (the best ten).
+             */
+            scores: number;
+            /** @description `youtube:<id>`, for a video. */
+            songKey?: string | null;
+            title: string;
+            /** @description The video's page, for a video (played in WebTV). */
+            url?: string | null;
+        };
+        /** @enum {string} */
+        BookSongKind: "track" | "video";
         /** @enum {string} */
         BrowserCodec: "hevc" | "av1" | "ac3" | "eac3";
         /** @description Optional browser codecs probed separately for file playback and HLS. */
@@ -8376,6 +8619,28 @@ export interface components {
             /** @enum {string} */
             type: "finished";
         } | {
+            itemId?: components["schemas"]["ItemId"] | null;
+            songKey?: string | null;
+            /** @enum {string} */
+            type: "addSong";
+        } | {
+            /** Format: int64 */
+            listId: number;
+            /** @enum {string} */
+            type: "addList";
+        } | {
+            /** Format: int32 */
+            id: number;
+            /** @enum {string} */
+            type: "removeSong";
+        } | {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            to: number;
+            /** @enum {string} */
+            type: "moveSong";
+        } | {
             allowed: boolean;
             /** @enum {string} */
             type: "guests";
@@ -8426,12 +8691,81 @@ export interface components {
              */
             sungAt: number;
         };
+        KaraokeHistory: {
+            /**
+             * Format: int64
+             * @description Pass as `before` for the next page; absent on the last page.
+             */
+            next?: number | null;
+            songs: components["schemas"]["KaraokeHistorySong"][];
+        };
+        /** @description Someone who was in the room when the song ended. A score of 0: they did not sing. */
+        KaraokeHistorySinger: {
+            /** @description The caller. */
+            mine: boolean;
+            name: string;
+            /** Format: int64 */
+            score: number;
+        };
+        KaraokeHistorySong: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            itemId?: number | null;
+            /**
+             * @description The room's code. With `roomStartedAtMs` it tells one evening's room from a later one
+             *     with the same code.
+             */
+            room: string;
+            /** Format: int64 */
+            roomStartedAtMs: number;
+            /** @description The best score first. */
+            singers: components["schemas"]["KaraokeHistorySinger"][];
+            songKey?: string | null;
+            /** Format: int64 */
+            sungAtMs: number;
+            title: string;
+            url?: string | null;
+        };
         KaraokeLine: {
             /** Format: int64 */
             endMs: number;
             notes: components["schemas"]["KaraokeNote"][];
             /** Format: int64 */
             startMs: number;
+        };
+        KaraokeList: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            songs: number;
+            /** Format: int64 */
+            updatedAtMs: number;
+        };
+        KaraokeListDetail: components["schemas"]["KaraokeList"] & {
+            entries: components["schemas"]["KaraokeListSong"][];
+        };
+        KaraokeListInput: {
+            name: string;
+        };
+        KaraokeListOrder: {
+            /** @description The list's song ids in the new order. */
+            songs: number[];
+        };
+        /**
+         * @description A song on a list: a library track (`itemId`) or a video from a site (`songKey`, with its
+         *     address in `url`).
+         */
+        KaraokeListSong: {
+            artist?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            itemId?: number | null;
+            songKey?: string | null;
+            title: string;
+            url?: string | null;
         };
         KaraokeMember: {
             /**
@@ -8478,6 +8812,24 @@ export interface components {
             /** @description The syllable with its spaces as written (a word ends where a space follows). */
             text: string;
         };
+        /**
+         * @description A song waiting for its turn in a room (karaoke K7 Y6c): a library track (`itemId`) or a
+         *     video from a site (`songKey`, with `itemId` 0), added by a member with an account.
+         */
+        KaraokeQueuedSong: {
+            /** @description The member who added it. */
+            addedBy: string;
+            addedByName: string;
+            artist?: string | null;
+            /**
+             * Format: int32
+             * @description Counts up per room.
+             */
+            id: number;
+            itemId: components["schemas"]["ItemId"];
+            songKey?: string | null;
+            title: string;
+        };
         /** @description A singer's place when a song finished. */
         KaraokeRanked: {
             /** Format: int32 */
@@ -8511,6 +8863,11 @@ export interface components {
             /** @description Member ids waiting for a turn, the next singer first. */
             queue: string[];
             result?: components["schemas"]["KaraokeResult"] | null;
+            /**
+             * @description Songs waiting for their turn, the next first (karaoke K7 Y6c). The host plays the next
+             *     one; it leaves the queue when the host's clock reaches it.
+             */
+            songs?: components["schemas"]["KaraokeQueuedSong"][];
             title: string;
         };
         /** @description What the server sends to members. */
@@ -8559,6 +8916,12 @@ export interface components {
             /** @description One voice, or two for a duet. */
             voices: components["schemas"]["KaraokeVoice"][];
         };
+        /** @description A song to add: a library track or a video from a site (`youtube:<id>`). */
+        KaraokeSongRef: {
+            /** Format: int64 */
+            itemId?: number | null;
+            songKey?: string | null;
+        };
         /**
          * @description What a following device shows under the song: its artist and album (or the authors and
          *     book) and its length.
@@ -8570,6 +8933,46 @@ export interface components {
             durationMs?: number | null;
             itemId: components["schemas"]["ItemId"];
             title: string;
+        };
+        KaraokeTop: {
+            /** @description The caller's own best score per song, the best first. */
+            mine: components["schemas"]["KaraokeTopSong"][];
+            period: components["schemas"]["KaraokeTopPeriod"];
+            /** @description The best average score first. */
+            singers: components["schemas"]["KaraokeTopSinger"][];
+            /** @description The most sung first. */
+            songs: components["schemas"]["KaraokeTopSong"][];
+        };
+        /** @enum {string} */
+        KaraokeTopPeriod: "week" | "month" | "all";
+        KaraokeTopSinger: {
+            /** Format: int64 */
+            average: number;
+            /** Format: int64 */
+            best: number;
+            mine: boolean;
+            name: string;
+            /**
+             * Format: int64
+             * @description Songs they scored on.
+             */
+            songs: number;
+        };
+        KaraokeTopSong: {
+            /** Format: int64 */
+            best: number;
+            /** Format: int64 */
+            itemId?: number | null;
+            /** Format: int64 */
+            lastSungAtMs: number;
+            songKey?: string | null;
+            /**
+             * Format: int64
+             * @description Times it was sung (in `mine`: times the caller scored on it).
+             */
+            times: number;
+            title: string;
+            url?: string | null;
         };
         KaraokeVoice: {
             lines: components["schemas"]["KaraokeLine"][];
@@ -8870,6 +9273,11 @@ export interface components {
             startMs: number;
             text: string;
         };
+        LyricsFrom: {
+            source: components["schemas"]["LyricsSourceKind"];
+            /** @description Timed line by line (or syllable by syllable). */
+            synced: boolean;
+        };
         LyricsOffset: {
             /**
              * Format: int64
@@ -8914,6 +9322,11 @@ export interface components {
         };
         /** @enum {string} */
         LyricsSource: "sidecar" | "embedded" | "ultraStar" | "karalyr" | "lrclib" | "plugin";
+        /**
+         * @description Where a song's lyrics come from.
+         * @enum {string}
+         */
+        LyricsSourceKind: "karaoke" | "lrc" | "karalyr" | "lrclib" | "online";
         /** @description What a run did, or would do in a preview. */
         MaintenanceReport: {
             /** @description File name of the backup made (or that would be made). */
@@ -9420,6 +9833,24 @@ export interface components {
         };
         /** @enum {string} */
         NoteKind: "normal" | "golden" | "freestyle" | "rap" | "rapGolden";
+        /** @description Where a song's notes come from, and the game or pack the file names. */
+        NotesFrom: {
+            /** @description The file's `#CREATOR`. */
+            creator?: string | null;
+            /** @description The file's `#EDITION`, e.g. "SingStar 80s". */
+            edition?: string | null;
+            source: components["schemas"]["NotesSource"];
+            /**
+             * Format: int64
+             * @description USDB's song id, for a file from USDB.
+             */
+            usdbId?: number | null;
+        };
+        /**
+         * @description Where a song's notes come from.
+         * @enum {string}
+         */
+        NotesSource: "usdb" | "upload" | "folder" | "file" | "voice";
         /**
          * @description What MBL does with the NPU, for the Hardware page: whether it may use it, what is loaded,
          *     how often each model ran in this run of the server and the last problem.
@@ -10909,6 +11340,52 @@ export interface components {
          * @enum {string}
          */
         SmtpSecurity: "starttls" | "tls" | "none";
+        SongBook: {
+            songs: components["schemas"]["BookSong"][];
+            /** @description A sweep over the music folders is running; the list grows when it is done. */
+            sweeping: boolean;
+            /**
+             * Format: int64
+             * @description When the last sweep finished (ms), if one has since the server started.
+             */
+            sweptAtMs?: number | null;
+        };
+        /** @description The marks for the addresses that are videos MBL has something for, in the order asked. */
+        SongLookup: {
+            songs: components["schemas"]["SongMarks"][];
+        };
+        /** @description Addresses to mark (karaoke K7 Y6a): search results, history, anything with a video link. */
+        SongLookupInput: {
+            /** @description Page addresses; those that are not YouTube videos are left out of the answer. */
+            urls: string[];
+        };
+        /** @description What MBL already has for a video, read from what it keeps (no request to another site). */
+        SongMarks: {
+            artist?: string | null;
+            /**
+             * Format: int64
+             * @description The best score sung to it, when someone has.
+             */
+            bestScore?: number | null;
+            /** @description An UltraStar file (uploaded or from USDB): notes and points. */
+            karaokeFile: boolean;
+            /** @description Someone played it, so MBL knows its artist and title. */
+            known: boolean;
+            /** @description Online lyrics are cached for it. */
+            lyrics: boolean;
+            notes?: components["schemas"]["NotesFrom"] | null;
+            /** @description `youtube:<video id>`. */
+            songKey: string;
+            /** @description The cached lyrics are timed line by line. */
+            syncedLyrics: boolean;
+            title?: string | null;
+            /** @description The address as it was asked for. */
+            url: string;
+            /** @description A USDB page MBL has read links to this video, so USDB has a file made for it. */
+            usdbFile: boolean;
+            /** @description Its voice is separated from the backing (Y5). */
+            voiceSeparated: boolean;
+        };
         /** @enum {string} */
         SortField: "title" | "added" | "year" | "rating" | "myrating";
         /** @enum {string} */
@@ -11902,6 +12379,36 @@ export interface components {
         UpdateWebhookStateRequest: {
             enabled: boolean;
         };
+        UsdbChart: {
+            /** @description USDB has more rows after these. */
+            more: boolean;
+            songs: components["schemas"]["UsdbChartSong"][];
+            /** Format: int32 */
+            start: number;
+        };
+        /**
+         * @description How a USDB list is sorted (karaoke K7 Y6e).
+         * @enum {string}
+         */
+        UsdbChartOrder: "views" | "rating" | "latest";
+        /** @description What MBL has for a song on a USDB list. */
+        UsdbChartSong: components["schemas"]["UsdbSong"] & {
+            /** @description The track's karaoke file is this USDB song. */
+            trackHasThis: boolean;
+            /**
+             * Format: int64
+             * @description A library track with the same artist and title.
+             */
+            trackId?: number | null;
+            trackNotes?: components["schemas"]["NotesFrom"] | null;
+            /** @description MBL keeps this song's file for that video. */
+            videoHasThis: boolean;
+            /**
+             * @description A video MBL saved this song's file for, else the first one its USDB page names (as far
+             *     as MBL has read it).
+             */
+            videoUrl?: string | null;
+        };
         UsdbSaved: {
             /** @description File name of the karaoke file, next to the track's audio. */
             file: string;
@@ -11931,6 +12438,11 @@ export interface components {
              */
             id: number;
             language?: string;
+            /**
+             * Format: int32
+             * @description The users' rating, 0–10 (two per star), when the list shows one.
+             */
+            rating?: number | null;
             title: string;
             /** Format: int64 */
             views: number;
@@ -17408,6 +17920,50 @@ export interface operations {
             };
         };
     };
+    get_karaoke_song_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongBook"];
+                };
+            };
+        };
+    };
+    sweep_karaoke_song_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongBook"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_karaoke_guest_room: {
         parameters: {
             query?: never;
@@ -17622,6 +18178,273 @@ export interface operations {
             };
         };
     };
+    get_karaoke_history: {
+        parameters: {
+            query?: {
+                /** @description A song id from `next`: the songs sung before it. */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeHistory"];
+                };
+            };
+        };
+    };
+    list_karaoke_lists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeList"][];
+                };
+            };
+        };
+    };
+    create_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeListInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rename_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeListInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reorder_karaoke_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeListOrder"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_karaoke_list_song: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeSongRef"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_karaoke_list_song: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                song: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeListDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     create_karaoke_room: {
         parameters: {
             query?: never;
@@ -17817,6 +18640,72 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_top: {
+        parameters: {
+            query?: {
+                /** @description `week`, `month` (the default) or `all`. */
+                period?: components["schemas"]["KaraokeTopPeriod"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeTop"];
+                };
+            };
+        };
+    };
+    get_usdb_chart: {
+        parameters: {
+            query?: {
+                order?: components["schemas"]["UsdbChartOrder"];
+                /** @description As USDB writes it, e.g. "English", "German", "Swedish". */
+                language?: string;
+                /** @description Part of the edition, e.g. "SingStar". */
+                edition?: string;
+                start?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdbChart"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21477,6 +22366,47 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lookup_online_songs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SongLookupInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongLookup"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

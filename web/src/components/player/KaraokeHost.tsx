@@ -9,10 +9,12 @@ import {
   Show,
 } from "solid-js";
 import client from "../../api/client";
+import { useOptionalPlayer } from "../../context/PlayerContext";
 import { audioGraph, wakeAudioGraph } from "../../utils/audioGraph";
 import {
   joinLink,
   type KaraokeMember,
+  type KaraokeQueuedSong,
   type KaraokeRoom,
   KaraokeRoomClient,
   leaderboard,
@@ -35,6 +37,73 @@ export function SingerQueue(props: { room: KaraokeRoom; me?: string }) {
               <li data-me={member.id === props.me ? "true" : undefined}>
                 <span class="mbl-karaoke-dot" style={{ background: singerColour(member.colour) }} />
                 {member.name}
+              </li>
+            )}
+          </For>
+        </ol>
+      </div>
+    </Show>
+  );
+}
+
+/** A queued song's name as people read it: "Artist – Title". */
+export function songName(song: Pick<KaraokeQueuedSong, "title" | "artist">): string {
+  return song.artist ? `${song.artist} – ${song.title}` : song.title;
+}
+
+/** The address of a queued video (`youtube:<id>`). */
+export function songUrl(song: Pick<KaraokeQueuedSong, "songKey">): string | null {
+  const id = song.songKey?.startsWith("youtube:") ? song.songKey.slice("youtube:".length) : "";
+  return id ? `https://www.youtube.com/watch?v=${id}` : null;
+}
+
+/**
+ * Songs waiting their turn (karaoke K7 Y6c), the next first. The host may move and take off
+ * any song; a member, the songs they added.
+ */
+export function SongQueue(props: {
+  room: KaraokeRoom;
+  me?: string;
+  host?: boolean;
+  onRemove?: (id: number) => void;
+  onMoveUp?: (id: number, to: number) => void;
+}) {
+  return (
+    <Show when={(props.room.songs ?? []).length > 0}>
+      <div class="mbl-karaoke-queue">
+        <small>Songs up next</small>
+        <ol>
+          <For each={props.room.songs ?? []}>
+            {(song, index) => (
+              <li data-me={song.addedBy === props.me ? "true" : undefined}>
+                <span style={{ flex: "1 1 auto", "min-width": "0" }}>
+                  {songName(song)}
+                  <small style={{ display: "block", opacity: 0.75 }}>
+                    {[song.songKey ? "YouTube" : undefined, song.addedByName]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                </span>
+                <Show when={props.host && index() > 0}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Move up"
+                    onClick={() => props.onMoveUp?.(song.id, index() - 1)}
+                  >
+                    ↑
+                  </Button>
+                </Show>
+                <Show when={props.host || song.addedBy === props.me}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Take off the queue"
+                    onClick={() => props.onRemove?.(song.id)}
+                  >
+                    ✕
+                  </Button>
+                </Show>
               </li>
             )}
           </For>
@@ -146,7 +215,8 @@ export function carryRoomToNextTitle() {
 
 /** A room the previous player handed over, if it was within the last half minute. */
 export function carriedRoom(): CarriedRoom | null {
-  return carried && Date.now() - carried.at < 30_000 ? carried : null;
+  // A video's stream can take a while to start (its player hosts once it plays).
+  return carried && Date.now() - carried.at < 90_000 ? carried : null;
 }
 
 function takeCarriedRoom(): CarriedRoom | null {
@@ -166,7 +236,13 @@ export default function KaraokeHost(props: {
   /** Opened to let other devices follow the song (lyrics and progress), not to sing. */
   follow?: boolean;
   onClose: () => void;
+  /**
+   * Called before the room's next song plays somewhere else (a track in the player, a video
+   * in WebTV): the parent closes its own player, so the room goes with the song.
+   */
+  onLeaveForSong?: () => void;
 }) {
+  const player = useOptionalPlayer();
   const mode = () => (props.follow ? "follow" : undefined);
   const [room, setRoom] = createSignal<KaraokeRoom | null>(null);
   const [qr, setQr] = createSignal<string | null>(null);
@@ -283,6 +359,24 @@ export default function KaraokeHost(props: {
     if (code?.data instanceof Blob) setQr(URL.createObjectURL(code.data));
   });
 
+  /** Plays the next queued song: the room goes over to the player that plays it. */
+  const playSong = (song: KaraokeQueuedSong) => {
+    if (!player) return;
+    const url = songUrl(song);
+    carryRoomToNextTitle();
+    props.onLeaveForSong?.();
+    if (song.songKey && url) player.playVideo(url, songName(song));
+    else if (!song.songKey && song.itemId)
+      player.playItem({
+        itemId: song.itemId,
+        title: song.title,
+        subtitle: song.artist ?? undefined,
+        karaoke: true,
+      });
+  };
+  const isPlaying = (song: KaraokeQueuedSong) =>
+    song.songKey ? song.songKey === props.songKey : !props.songKey && song.itemId === props.itemId;
+
   const timer = window.setInterval(report, 1000);
   // Play, pause, a seek (a jump in position) or the next song: tell the room at once.
   createEffect(
@@ -344,6 +438,20 @@ export default function KaraokeHost(props: {
               }
             >
               <Leaderboard members={r().members} voices={voices()} />
+            </Show>
+            <SongQueue
+              room={r()}
+              me={membership?.memberId}
+              host
+              onRemove={(id) => link?.send({ type: "removeSong", id })}
+              onMoveUp={(id, to) => link?.send({ type: "moveSong", id, to })}
+            />
+            <Show when={(r().songs ?? []).find((s) => !isPlaying(s))}>
+              {(next) => (
+                <Button size="sm" onClick={() => playSong(next())}>
+                  {`Play next: ${songName(next())}`}
+                </Button>
+              )}
             </Show>
             <SingerQueue room={r()} />
             <Show when={r().queue.length > 0}>

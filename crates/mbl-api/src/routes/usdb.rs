@@ -18,6 +18,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/system/usdb", get(settings).put(save_settings))
         .route("/api/v1/system/usdb/test", post(test))
         .route("/api/v1/karaoke/usdb/search", get(search))
+        .route("/api/v1/karaoke/usdb/chart", get(chart))
         .route("/api/v1/karaoke/usdb/{id}/videos", get(song_videos))
         .route("/api/v1/items/{id}/karaoke/usdb", post(use_song))
         .route(
@@ -77,6 +78,20 @@ pub(crate) async fn search(
     Query(query): Query<UsdbSearchQuery>,
 ) -> Result<Json<Vec<UsdbSong>>, ApiError> {
     Ok(Json(state.services.usdb.search(&auth.actor, &query.artist, &query.title).await?))
+}
+
+/// A USDB list: the most viewed, best rated or latest songs, in a language or from an edition,
+/// marked with what MBL has (admin only: it uses their account; a list is read from USDB once
+/// in three hours).
+#[utoipa::path(get, path = "/api/v1/karaoke/usdb/chart", operation_id = "get_usdb_chart", tag = "browse",
+    params(mbl_service::usdb::UsdbChartQuery),
+    responses((status = 200, body = mbl_service::usdb::UsdbChart), (status = 403), (status = 422), (status = 503)))]
+pub(crate) async fn chart(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Query(query): Query<mbl_service::usdb::UsdbChartQuery>,
+) -> Result<Json<mbl_service::usdb::UsdbChart>, ApiError> {
+    Ok(Json(state.services.usdb.chart(&auth.actor, query).await?))
 }
 
 /// The YouTube videos a USDB song's page links to, in page order (admin only; a page is read

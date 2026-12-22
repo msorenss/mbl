@@ -268,11 +268,9 @@ export default function Settings() {
             <Show
               when={updateInfo()?.updateAvailable}
               fallback={
-                <>
-                  {updateInfo()?.checkedAt
-                    ? `Last checked: ${new Date(updateInfo()!.checkedAt).toLocaleTimeString()}`
-                    : "Checking GitHub for releases..."}
-                </>
+                updateInfo()?.checkedAt
+                  ? `Last checked: ${new Date(updateInfo()!.checkedAt).toLocaleTimeString()}`
+                  : "Checking GitHub for releases..."
               }
             >
               {updateInfo()?.releaseName || `Release v${updateInfo()?.latestVersion}`}

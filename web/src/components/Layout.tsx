@@ -5,6 +5,7 @@ import {
   For,
   type JSX,
   lazy,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -12,6 +13,7 @@ import {
 } from "solid-js";
 import client from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useOptionalPlayer } from "../context/PlayerContext";
 import {
   type AccentColor,
   type AppLocale,
@@ -54,6 +56,24 @@ const AssistantChat = lazy(() => import("./AssistantChat"));
 // Only loaded when someone edits the menu.
 const NavEditor = lazy(() => import("./NavEditor"));
 const MovieNightNotices = lazy(() => import("./MovieNightNotices"));
+
+/** Opens WebTV for a video the player asked for (a karaoke room's next song is a video). */
+function VideoRequests() {
+  const player = useOptionalPlayer();
+  const navigate = useNavigate();
+  createEffect(
+    on(
+      () => player?.videoRequest(),
+      (request) => {
+        if (!request) return;
+        const query = new URLSearchParams({ tab: "web", play: request.url, title: request.title });
+        navigate(`/webtv?${query.toString()}`);
+      },
+      { defer: true },
+    ),
+  );
+  return null;
+}
 
 export function Layout(props: { children?: JSX.Element }) {
   const { user, logout } = useAuth();
@@ -952,6 +972,7 @@ export function Layout(props: { children?: JSX.Element }) {
           }}
         >
           <ErrorBoundary>{props.children}</ErrorBoundary>
+          <VideoRequests />
         </main>
 
         {/* Mobile Bottom Navigation Bar (shown on <= 768px) */}

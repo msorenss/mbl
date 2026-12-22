@@ -1,7 +1,11 @@
 import { useSearchParams } from "@solidjs/router";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Match, on, Switch } from "solid-js";
+import { KaraokeBook } from "../components/KaraokeBook";
+import { KaraokeLists } from "../components/KaraokeLists";
+import { KaraokeHistory, KaraokeTop } from "../components/KaraokeStats";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
+import { UsdbCharts } from "../components/UsdbCharts";
 import { Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
@@ -10,10 +14,47 @@ export function WebTv() {
   const { user } = useAuth();
   const { t } = useI18n();
   // `?tmdb=<id>&season=<n>&episode=<n>&title=<name>` opens a show, e.g. from Home;
-  // `?play=<address>&title=<name>` plays a page, e.g. a karaoke file's video from USDB.
-  const [params] = useSearchParams();
+  // `?play=<address>&title=<name>` plays a page, e.g. a karaoke file's video from USDB;
+  // `?tab=karaoke` (or `web`) opens that tab.
+  const [params, setParams] = useSearchParams();
   const play = () => (typeof params.play === "string" ? params.play : undefined);
-  const [mode, setMode] = createSignal<"series" | "web">(play() ? "web" : "series");
+  type Mode = "series" | "web" | "karaoke";
+  const initial = (): Mode =>
+    play() ? "web" : params.tab === "karaoke" || params.tab === "web" ? params.tab : "series";
+  const [mode, setMode] = createSignal<Mode>(initial());
+  // A page to play, asked for while WebTV is open (a karaoke room's next song): the web tab.
+  createEffect(
+    on(
+      play,
+      (address) => {
+        if (address) setMode("web");
+      },
+      { defer: true },
+    ),
+  );
+  const chooseMode = (next: Mode) => {
+    setMode(next);
+    setParams({
+      tab: next === "series" ? undefined : next,
+      play: undefined,
+      title: undefined,
+      list: undefined,
+    });
+  };
+  // The Karaoke tab shows the song book, the account's karaoke lists (`?list=lists`), what
+  // was sung (`?list=history`), top lists (`?list=top`) or (admins) USDB's lists (`?list=usdb`).
+  type Shelf = "book" | "lists" | "history" | "top" | "usdb";
+  const shelves: readonly Shelf[] = ["lists", "history", "top", "usdb"];
+  const [shelf, setShelf] = createSignal<Shelf>(shelves.find((s) => s === params.list) ?? "book");
+  const chooseShelf = (next: Shelf) => {
+    setShelf(next);
+    setParams({ list: next === "book" ? undefined : next });
+  };
+  // A video from the song book plays in the web tab's player.
+  const singVideo = (url: string, title: string) => {
+    setParams({ tab: "web", play: url, title, list: undefined });
+    setMode("web");
+  };
   const open = (): OpenSeries | undefined => {
     const tmdbId = Number(params.tmdb);
     const season = Number(params.season);
@@ -60,26 +101,58 @@ export function WebTv() {
         <SegmentedControl
           ariaLabel={t("How to search")}
           value={mode()}
-          onChange={setMode}
+          onChange={chooseMode}
           options={[
             { value: "series", label: t("By series") },
             { value: "web", label: t("Web search") },
+            { value: "karaoke", label: t("Karaoke") },
           ]}
         />
       </div>
 
-      <Show
-        when={mode() === "series"}
-        fallback={
+      <Switch>
+        <Match when={mode() === "series"}>
+          <OnlineSeries open={open()} />
+        </Match>
+        <Match when={mode() === "web"}>
           <OnlineSearch
             admin={user()?.isAdmin}
             play={play()}
             playTitle={typeof params.title === "string" ? params.title : undefined}
           />
-        }
-      >
-        <OnlineSeries open={open()} />
-      </Show>
+        </Match>
+        <Match when={mode() === "karaoke"}>
+          <div style={{ "margin-bottom": "14px" }}>
+            <SegmentedControl
+              size="sm"
+              ariaLabel={t("Karaoke")}
+              value={shelf()}
+              onChange={chooseShelf}
+              options={[
+                { value: "book", label: t("Song book") },
+                { value: "lists", label: t("My lists") },
+                { value: "history", label: t("History") },
+                { value: "top", label: t("Top lists") },
+                ...(user()?.isAdmin ? [{ value: "usdb" as const, label: t("USDB lists") }] : []),
+              ]}
+            />
+          </div>
+          <Switch fallback={<KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />}>
+            <Match when={shelf() === "lists"}>
+              <KaraokeLists onSingVideo={singVideo} />
+            </Match>
+            <Match when={shelf() === "history"}>
+              <KaraokeHistory onSingVideo={singVideo} />
+            </Match>
+            <Match when={shelf() === "top"}>
+              <KaraokeTop onSingVideo={singVideo} />
+            </Match>
+            <Match when={user()?.isAdmin && shelf() === "usdb"}>
+              <UsdbCharts onSingVideo={singVideo} />
+            </Match>
+          </Switch>
+        </Match>
+      </Switch>
     </div>
   );
 }

@@ -5294,6 +5294,57 @@
         }
       }
     },
+    "/api/v1/karaoke/book": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Every song the caller can sing (tracks and videos), with where its notes and lyrics come\nfrom. Opening it starts a sweep over the music folders when the last one is old.",
+        "operationId": "get_karaoke_song_book",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongBook"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/book/sweep": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Looks through the music folders for karaoke files and lyrics again now (admins).",
+        "operationId": "sweep_karaoke_song_book",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongBook"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/karaoke/guest": {
       "get": {
         "tags": [
@@ -5491,6 +5542,358 @@
           "401": {},
           "404": {}
         }
+      }
+    },
+    "/api/v1/karaoke/history": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The songs sung in karaoke rooms the caller was in, the latest first, 50 a page.",
+        "operationId": "get_karaoke_history",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "A song id from `next`: the songs sung before it.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeHistory"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The caller's karaoke lists (karaoke K7 Y6c), the latest changed first.",
+        "operationId": "list_karaoke_lists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeList"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A new, empty karaoke list.",
+        "operationId": "create_karaoke_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeListInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "One of the caller's karaoke lists with its songs.",
+        "operationId": "get_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Deletes a karaoke list.",
+        "operationId": "delete_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Renames a karaoke list.",
+        "operationId": "rename_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeListInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}/order": {
+      "put": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Puts the list's songs in a new order.",
+        "operationId": "reorder_karaoke_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeListOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}/songs": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Adds a library track (`itemId`) or a video (`songKey`) the caller may sing to the end of\nthe list.",
+        "operationId": "add_karaoke_list_song",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeSongRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/lists/{id}/songs/{song}": {
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Takes a song off the list.",
+        "operationId": "remove_karaoke_list_song",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "song",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeListDetail"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/karaoke/rooms": {
@@ -5723,6 +6126,103 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/karaoke/top": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Karaoke top lists over a week, a month or all time: the best singers, the most sung songs\nand the caller's own best per song.",
+        "operationId": "get_karaoke_top",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "description": "`week`, `month` (the default) or `all`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/KaraokeTopPeriod"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeTop"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/usdb/chart": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "A USDB list: the most viewed, best rated or latest songs, in a language or from an edition,\nmarked with what MBL has (admin only: it uses their account; a list is read from USDB once\nin three hours).",
+        "operationId": "get_usdb_chart",
+        "parameters": [
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UsdbChartOrder"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "As USDB writes it, e.g. \"English\", \"German\", \"Swedish\".",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "query",
+            "description": "Part of the edition, e.g. \"SingStar\".",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsdbChart"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        }
       }
     },
     "/api/v1/karaoke/usdb/search": {
@@ -9906,6 +10406,44 @@
           "403": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/lookup": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Marks video addresses (search results, history) with what MBL has for each: a karaoke\nfile, lyrics, a separated voice, a best score, a USDB file made for it (karaoke K7 Y6a).\nReads only what the server keeps; at most 100 addresses; videos with nothing are left out.",
+        "operationId": "lookup_online_songs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SongLookupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongLookup"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {}
         },
         "security": [
           {
@@ -18305,6 +18843,117 @@
           }
         }
       },
+      "BookSong": {
+        "type": "object",
+        "description": "One song in the book.",
+        "required": [
+          "kind",
+          "title",
+          "backing",
+          "scores"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backing": {
+            "type": "boolean",
+            "description": "The voice is separated, so it can be sung over the backing."
+          },
+          "bestScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The track, for a track."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BookSongKind"
+          },
+          "lastSungMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was last sung for points (ms)."
+          },
+          "lyrics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LyricsFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotesFrom",
+                "description": "Where the notes come from; without notes the song is sung from its lyrics only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scores": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Scores kept for it (the best ten)."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`youtube:<id>`, for a video."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video's page, for a video (played in WebTV)."
+          }
+        }
+      },
+      "BookSongKind": {
+        "type": "string",
+        "enum": [
+          "track",
+          "video"
+        ]
+      },
       "BrowserCodec": {
         "type": "string",
         "enum": [
@@ -22961,6 +23610,105 @@
           },
           {
             "type": "object",
+            "description": "Adds a library track (`itemId`) or a video (`songKey`) the member may sing to the end of\nthe room's song queue (members with an account).",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "itemId": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ItemId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "songKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "addSong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Adds the songs of one of the member's karaoke lists to the song queue.",
+            "required": [
+              "listId",
+              "type"
+            ],
+            "properties": {
+              "listId": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "addList"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Takes a song off the queue (the host, or the member who added it).",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "removeSong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Host only: moves a song to place `to` (0 is next).",
+            "required": [
+              "id",
+              "to",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "to": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "moveSong"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Host only: let guests without an account join (on) or not (off; those in stay).",
             "required": [
               "allowed",
@@ -23098,6 +23846,108 @@
           }
         }
       },
+      "KaraokeHistory": {
+        "type": "object",
+        "required": [
+          "songs"
+        ],
+        "properties": {
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `before` for the next page; absent on the last page."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeHistorySong"
+            }
+          }
+        }
+      },
+      "KaraokeHistorySinger": {
+        "type": "object",
+        "description": "Someone who was in the room when the song ended. A score of 0: they did not sing.",
+        "required": [
+          "name",
+          "score",
+          "mine"
+        ],
+        "properties": {
+          "mine": {
+            "type": "boolean",
+            "description": "The caller."
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "KaraokeHistorySong": {
+        "type": "object",
+        "required": [
+          "id",
+          "room",
+          "roomStartedAtMs",
+          "title",
+          "sungAtMs",
+          "singers"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "room": {
+            "type": "string",
+            "description": "The room's code. With `roomStartedAtMs` it tells one evening's room from a later one\nwith the same code."
+          },
+          "roomStartedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "singers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeHistorySinger"
+            },
+            "description": "The best score first."
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sungAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "KaraokeLine": {
         "type": "object",
         "required": [
@@ -23121,6 +23971,122 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "KaraokeList": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "songs",
+          "updatedAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "KaraokeListDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/KaraokeList"
+          },
+          {
+            "type": "object",
+            "required": [
+              "entries"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/KaraokeListSong"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "KaraokeListInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeListOrder": {
+        "type": "object",
+        "required": [
+          "songs"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The list's song ids in the new order."
+          }
+        }
+      },
+      "KaraokeListSong": {
+        "type": "object",
+        "description": "A song on a list: a library track (`itemId`) or a video from a site (`songKey`, with its\naddress in `url`).",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -23234,6 +24200,50 @@
           "text": {
             "type": "string",
             "description": "The syllable with its spaces as written (a word ends where a space follows)."
+          }
+        }
+      },
+      "KaraokeQueuedSong": {
+        "type": "object",
+        "description": "A song waiting for its turn in a room (karaoke K7 Y6c): a library track (`itemId`) or a\nvideo from a site (`songKey`, with `itemId` 0), added by a member with an account.",
+        "required": [
+          "id",
+          "itemId",
+          "title",
+          "addedBy",
+          "addedByName"
+        ],
+        "properties": {
+          "addedBy": {
+            "type": "string",
+            "description": "The member who added it."
+          },
+          "addedByName": {
+            "type": "string"
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts up per room.",
+            "minimum": 0
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -23351,6 +24361,13 @@
                 "type": "null"
               }
             ]
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeQueuedSong"
+            },
+            "description": "Songs waiting for their turn, the next first (karaoke K7 Y6c). The host plays the next\none; it leaves the queue when the host's clock reaches it."
           },
           "title": {
             "type": "string"
@@ -23504,6 +24521,25 @@
           }
         }
       },
+      "KaraokeSongRef": {
+        "type": "object",
+        "description": "A song to add: a library track or a video from a site (`youtube:<id>`).",
+        "properties": {
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "KaraokeTitleInfo": {
         "type": "object",
         "description": "What a following device shows under the song: its artist and album (or the authors and\nbook) and its length.",
@@ -23536,6 +24572,126 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "KaraokeTop": {
+        "type": "object",
+        "required": [
+          "period",
+          "singers",
+          "songs",
+          "mine"
+        ],
+        "properties": {
+          "mine": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTopSong"
+            },
+            "description": "The caller's own best score per song, the best first."
+          },
+          "period": {
+            "$ref": "#/components/schemas/KaraokeTopPeriod"
+          },
+          "singers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTopSinger"
+            },
+            "description": "The best average score first."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTopSong"
+            },
+            "description": "The most sung first."
+          }
+        }
+      },
+      "KaraokeTopPeriod": {
+        "type": "string",
+        "enum": [
+          "week",
+          "month",
+          "all"
+        ]
+      },
+      "KaraokeTopSinger": {
+        "type": "object",
+        "required": [
+          "name",
+          "mine",
+          "songs",
+          "best",
+          "average"
+        ],
+        "properties": {
+          "average": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "best": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Songs they scored on."
+          }
+        }
+      },
+      "KaraokeTopSong": {
+        "type": "object",
+        "required": [
+          "title",
+          "times",
+          "best",
+          "lastSungAtMs"
+        ],
+        "properties": {
+          "best": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lastSungAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "times": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Times it was sung (in `mine`: times the caller scored on it)."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -24457,6 +25613,22 @@
           }
         }
       },
+      "LyricsFrom": {
+        "type": "object",
+        "required": [
+          "source",
+          "synced"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/LyricsSourceKind"
+          },
+          "synced": {
+            "type": "boolean",
+            "description": "Timed line by line (or syllable by syllable)."
+          }
+        }
+      },
       "LyricsOffset": {
         "type": "object",
         "required": [
@@ -24554,6 +25726,17 @@
           "karalyr",
           "lrclib",
           "plugin"
+        ]
+      },
+      "LyricsSourceKind": {
+        "type": "string",
+        "description": "Where a song's lyrics come from.",
+        "enum": [
+          "karaoke",
+          "lrc",
+          "karalyr",
+          "lrclib",
+          "online"
         ]
       },
       "MaintenanceReport": {
@@ -26097,6 +27280,51 @@
           "freestyle",
           "rap",
           "rapGolden"
+        ]
+      },
+      "NotesFrom": {
+        "type": "object",
+        "description": "Where a song's notes come from, and the game or pack the file names.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "creator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's `#CREATOR`."
+          },
+          "edition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's `#EDITION`, e.g. \"SingStar 80s\"."
+          },
+          "source": {
+            "$ref": "#/components/schemas/NotesSource"
+          },
+          "usdbId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "USDB's song id, for a file from USDB."
+          }
+        }
+      },
+      "NotesSource": {
+        "type": "string",
+        "description": "Where a song's notes come from.",
+        "enum": [
+          "usdb",
+          "upload",
+          "folder",
+          "file",
+          "voice"
         ]
       },
       "NpuActivity": {
@@ -31028,6 +32256,143 @@
           "none"
         ]
       },
+      "SongBook": {
+        "type": "object",
+        "required": [
+          "songs",
+          "sweeping"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookSong"
+            }
+          },
+          "sweeping": {
+            "type": "boolean",
+            "description": "A sweep over the music folders is running; the list grows when it is done."
+          },
+          "sweptAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the last sweep finished (ms), if one has since the server started."
+          }
+        }
+      },
+      "SongLookup": {
+        "type": "object",
+        "description": "The marks for the addresses that are videos MBL has something for, in the order asked.",
+        "required": [
+          "songs"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongMarks"
+            }
+          }
+        }
+      },
+      "SongLookupInput": {
+        "type": "object",
+        "description": "Addresses to mark (karaoke K7 Y6a): search results, history, anything with a video link.",
+        "required": [
+          "urls"
+        ],
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Page addresses; those that are not YouTube videos are left out of the answer."
+          }
+        }
+      },
+      "SongMarks": {
+        "type": "object",
+        "description": "What MBL already has for a video, read from what it keeps (no request to another site).",
+        "required": [
+          "url",
+          "songKey",
+          "known",
+          "karaokeFile",
+          "lyrics",
+          "syncedLyrics",
+          "voiceSeparated",
+          "usdbFile"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bestScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The best score sung to it, when someone has."
+          },
+          "karaokeFile": {
+            "type": "boolean",
+            "description": "An UltraStar file (uploaded or from USDB): notes and points."
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Someone played it, so MBL knows its artist and title."
+          },
+          "lyrics": {
+            "type": "boolean",
+            "description": "Online lyrics are cached for it."
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotesFrom",
+                "description": "Where the karaoke file came from (USDB, an upload) and the edition it names."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "songKey": {
+            "type": "string",
+            "description": "`youtube:<video id>`."
+          },
+          "syncedLyrics": {
+            "type": "boolean",
+            "description": "The cached lyrics are timed line by line."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "The address as it was asked for."
+          },
+          "usdbFile": {
+            "type": "boolean",
+            "description": "A USDB page MBL has read links to this video, so USDB has a file made for it."
+          },
+          "voiceSeparated": {
+            "type": "boolean",
+            "description": "Its voice is separated from the backing (Y5)."
+          }
+        }
+      },
       "SortField": {
         "type": "string",
         "enum": [
@@ -34405,6 +35770,91 @@
           }
         }
       },
+      "UsdbChart": {
+        "type": "object",
+        "required": [
+          "songs",
+          "start",
+          "more"
+        ],
+        "properties": {
+          "more": {
+            "type": "boolean",
+            "description": "USDB has more rows after these."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsdbChartSong"
+            }
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "UsdbChartOrder": {
+        "type": "string",
+        "description": "How a USDB list is sorted (karaoke K7 Y6e).",
+        "enum": [
+          "views",
+          "rating",
+          "latest"
+        ]
+      },
+      "UsdbChartSong": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsdbSong"
+          },
+          {
+            "type": "object",
+            "required": [
+              "trackHasThis",
+              "videoHasThis"
+            ],
+            "properties": {
+              "trackHasThis": {
+                "type": "boolean",
+                "description": "The track's karaoke file is this USDB song."
+              },
+              "trackId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "A library track with the same artist and title."
+              },
+              "trackNotes": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NotesFrom",
+                    "description": "Where that track's karaoke file came from, when it has one."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "videoHasThis": {
+                "type": "boolean",
+                "description": "MBL keeps this song's file for that video."
+              },
+              "videoUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A video MBL saved this song's file for, else the first one its USDB page names (as far\nas MBL has read it)."
+              }
+            }
+          }
+        ],
+        "description": "What MBL has for a song on a USDB list."
+      },
       "UsdbSaved": {
         "type": "object",
         "required": [
@@ -34488,6 +35938,15 @@
           },
           "language": {
             "type": "string"
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The users' rating, 0–10 (two per star), when the list shows one.",
+            "minimum": 0
           },
           "title": {
             "type": "string"

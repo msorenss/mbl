@@ -197,6 +197,11 @@ export default function WebTvSetupGuide() {
             "WebTV searches the web with SearXNG and plays YouTube with the yt-dlp plugin. Both run in Docker on the machine MBL runs on: run the commands there, in a terminal.",
           )}
         </p>
+        <p class="mbl-help" style={{ margin: "8px 0 0" }}>
+          {t(
+            "MBL comes with no videos, lyrics or karaoke files. The yt-dlp plugin is optional and not part of MBL: you add it if you choose to, and your own server fetches what you play. You are responsible for following the terms of the sites you use, such as YouTube and USDB, and the copyright law where you live.",
+          )}
+        </p>
       </div>
       <SegmentedControl
         ariaLabel={t("Operating system")}

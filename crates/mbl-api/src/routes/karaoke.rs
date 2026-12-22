@@ -11,6 +11,10 @@ use mbl_service::karaoke::{
     Caller, KaraokeClientMessage, KaraokeConnection, KaraokeGuestMembership, KaraokeHighScore,
     KaraokeMembership, KaraokeRoom, KaraokeServerMessage, KaraokeService,
 };
+use mbl_service::karaoke_history::{
+    KaraokeHistory, KaraokeHistoryQuery, KaraokeTop, KaraokeTopQuery,
+};
+use mbl_service::song_book::SongBook;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -35,6 +39,127 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/karaoke/guest/cover", get(guest_cover))
         .route("/api/v1/karaoke/guest/socket", get(guest_socket))
         .route("/api/v1/items/{id}/karaoke/scores", get(high_scores))
+        .route("/api/v1/karaoke/book", get(song_book))
+        .route("/api/v1/karaoke/history", get(history))
+        .route("/api/v1/karaoke/top", get(top))
+        .route("/api/v1/karaoke/book/sweep", post(sweep_song_book))
+        .route("/api/v1/karaoke/lists", get(lists).post(create_list))
+        .route("/api/v1/karaoke/lists/{id}", get(get_list).patch(rename_list).delete(delete_list))
+        .route("/api/v1/karaoke/lists/{id}/songs", post(add_list_song))
+        .route("/api/v1/karaoke/lists/{id}/songs/{song}", axum::routing::delete(remove_list_song))
+        .route("/api/v1/karaoke/lists/{id}/order", axum::routing::put(reorder_list))
+}
+
+use mbl_service::karaoke_lists::{
+    KaraokeList, KaraokeListDetail, KaraokeListInput, KaraokeListOrder, KaraokeSongRef,
+};
+
+/// The caller's karaoke lists (karaoke K7 Y6c), the latest changed first.
+#[utoipa::path(get, path = "/api/v1/karaoke/lists", operation_id = "list_karaoke_lists",
+    tag = "karaoke", responses((status = 200, body = [KaraokeList])),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn lists(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<KaraokeList>>, ApiError> {
+    Ok(Json(state.services.karaoke_lists.lists(&auth.actor).await?))
+}
+
+/// A new, empty karaoke list.
+#[utoipa::path(post, path = "/api/v1/karaoke/lists", operation_id = "create_karaoke_list",
+    tag = "karaoke", request_body = KaraokeListInput,
+    responses((status = 201, body = KaraokeListDetail), (status = 409), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn create_list(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Json(input): Json<KaraokeListInput>,
+) -> Result<(StatusCode, Json<KaraokeListDetail>), ApiError> {
+    Ok((StatusCode::CREATED, Json(state.services.karaoke_lists.create(&auth.actor, input).await?)))
+}
+
+/// One of the caller's karaoke lists with its songs.
+#[utoipa::path(get, path = "/api/v1/karaoke/lists/{id}", operation_id = "get_karaoke_list",
+    tag = "karaoke", params(("id" = i64, Path)),
+    responses((status = 200, body = KaraokeListDetail), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn get_list(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<KaraokeListDetail>, ApiError> {
+    Ok(Json(state.services.karaoke_lists.get(&auth.actor, id).await?))
+}
+
+/// Renames a karaoke list.
+#[utoipa::path(patch, path = "/api/v1/karaoke/lists/{id}", operation_id = "rename_karaoke_list",
+    tag = "karaoke", params(("id" = i64, Path)), request_body = KaraokeListInput,
+    responses((status = 200, body = KaraokeListDetail), (status = 404), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn rename_list(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(input): Json<KaraokeListInput>,
+) -> Result<Json<KaraokeListDetail>, ApiError> {
+    Ok(Json(state.services.karaoke_lists.rename(&auth.actor, id, input).await?))
+}
+
+/// Deletes a karaoke list.
+#[utoipa::path(delete, path = "/api/v1/karaoke/lists/{id}", operation_id = "delete_karaoke_list",
+    tag = "karaoke", params(("id" = i64, Path)),
+    responses((status = 204), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn delete_list(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    state.services.karaoke_lists.delete(&auth.actor, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Adds a library track (`itemId`) or a video (`songKey`) the caller may sing to the end of
+/// the list.
+#[utoipa::path(post, path = "/api/v1/karaoke/lists/{id}/songs", operation_id = "add_karaoke_list_song",
+    tag = "karaoke", params(("id" = i64, Path)), request_body = KaraokeSongRef,
+    responses((status = 200, body = KaraokeListDetail), (status = 404), (status = 409), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn add_list_song(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(song): Json<KaraokeSongRef>,
+) -> Result<Json<KaraokeListDetail>, ApiError> {
+    Ok(Json(state.services.karaoke_lists.add(&auth.actor, id, song).await?))
+}
+
+/// Takes a song off the list.
+#[utoipa::path(delete, path = "/api/v1/karaoke/lists/{id}/songs/{song}",
+    operation_id = "remove_karaoke_list_song", tag = "karaoke",
+    params(("id" = i64, Path), ("song" = i64, Path)),
+    responses((status = 200, body = KaraokeListDetail), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn remove_list_song(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path((id, song)): Path<(i64, i64)>,
+) -> Result<Json<KaraokeListDetail>, ApiError> {
+    Ok(Json(state.services.karaoke_lists.remove(&auth.actor, id, song).await?))
+}
+
+/// Puts the list's songs in a new order.
+#[utoipa::path(put, path = "/api/v1/karaoke/lists/{id}/order", operation_id = "reorder_karaoke_list",
+    tag = "karaoke", params(("id" = i64, Path)), request_body = KaraokeListOrder,
+    responses((status = 200, body = KaraokeListDetail), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn reorder_list(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(order): Json<KaraokeListOrder>,
+) -> Result<Json<KaraokeListDetail>, ApiError> {
+    Ok(Json(state.services.karaoke_lists.reorder(&auth.actor, id, order).await?))
 }
 
 /// Header that carries a karaoke guest's token.
@@ -349,6 +474,54 @@ pub(crate) async fn high_scores(
     Path(id): Path<ItemId>,
 ) -> Result<Json<Vec<KaraokeHighScore>>, ApiError> {
     Ok(Json(state.services.karaoke.high_scores(&auth.actor, id).await?))
+}
+
+/// The songs sung in karaoke rooms the caller was in, the latest first, 50 a page.
+#[utoipa::path(get, path = "/api/v1/karaoke/history", operation_id = "get_karaoke_history",
+    tag = "karaoke", params(KaraokeHistoryQuery), responses((status = 200, body = KaraokeHistory)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn history(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<KaraokeHistoryQuery>,
+) -> Result<Json<KaraokeHistory>, ApiError> {
+    Ok(Json(state.services.karaoke_history.history(&auth.actor, query).await?))
+}
+
+/// Karaoke top lists over a week, a month or all time: the best singers, the most sung songs
+/// and the caller's own best per song.
+#[utoipa::path(get, path = "/api/v1/karaoke/top", operation_id = "get_karaoke_top",
+    tag = "karaoke", params(KaraokeTopQuery), responses((status = 200, body = KaraokeTop)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn top(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<KaraokeTopQuery>,
+) -> Result<Json<KaraokeTop>, ApiError> {
+    Ok(Json(state.services.karaoke_history.top(&auth.actor, query).await?))
+}
+
+/// Every song the caller can sing (tracks and videos), with where its notes and lyrics come
+/// from. Opening it starts a sweep over the music folders when the last one is old.
+#[utoipa::path(get, path = "/api/v1/karaoke/book", operation_id = "get_karaoke_song_book",
+    tag = "karaoke", responses((status = 200, body = SongBook)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn song_book(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<SongBook>, ApiError> {
+    Ok(Json(state.services.song_book.book(&auth.actor).await?))
+}
+
+/// Looks through the music folders for karaoke files and lyrics again now (admins).
+#[utoipa::path(post, path = "/api/v1/karaoke/book/sweep", operation_id = "sweep_karaoke_song_book",
+    tag = "karaoke", responses((status = 200, body = SongBook), (status = 403)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn sweep_song_book(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<SongBook>, ApiError> {
+    Ok(Json(state.services.song_book.sweep_now(&auth.actor).await?))
 }
 
 /// Runs a member's socket until the room ends, the member leaves, or (for an account) the

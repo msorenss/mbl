@@ -86,7 +86,92 @@ pub struct UsdbSong {
     /// The file has golden notes.
     pub golden: bool,
     pub views: i64,
+    /// The users' rating, 0–10 (two per star), when the list shows one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u8>,
 }
+
+/// How a USDB list is sorted (karaoke K7 Y6e).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum UsdbChartOrder {
+    /// The most viewed first.
+    #[default]
+    Views,
+    /// The best rated first.
+    Rating,
+    /// The latest changed first.
+    Latest,
+}
+
+impl UsdbChartOrder {
+    fn form_value(self) -> &'static str {
+        match self {
+            Self::Views => "views",
+            Self::Rating => "rating",
+            Self::Latest => "lastchange",
+        }
+    }
+}
+
+/// Which USDB list to read: sorted by `order`, in one `language` or from one `edition`
+/// ("SingStar"), from row `start` (50 a page).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, ToSchema, utoipa::IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub struct UsdbChartQuery {
+    #[serde(default)]
+    pub order: UsdbChartOrder,
+    /// As USDB writes it, e.g. "English", "German", "Swedish".
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Part of the edition, e.g. "SingStar".
+    #[serde(default)]
+    pub edition: Option<String>,
+    #[serde(default)]
+    pub start: u32,
+}
+
+/// What MBL has for a song on a USDB list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsdbChartSong {
+    #[serde(flatten)]
+    pub song: UsdbSong,
+    /// A library track with the same artist and title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_id: Option<i64>,
+    /// Where that track's karaoke file came from, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_notes: Option<crate::song_book::NotesFrom>,
+    /// The track's karaoke file is this USDB song.
+    pub track_has_this: bool,
+    /// A video MBL saved this song's file for, else the first one its USDB page names (as far
+    /// as MBL has read it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_url: Option<String>,
+    /// MBL keeps this song's file for that video.
+    pub video_has_this: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsdbChart {
+    pub songs: Vec<UsdbChartSong>,
+    pub start: u32,
+    /// USDB has more rows after these.
+    pub more: bool,
+}
+
+/// USDB lists read lately, by query: when each was read and its rows.
+type Charts = std::collections::HashMap<String, (i64, Vec<UsdbSong>)>;
+
+/// How long a USDB list is kept before it is read again.
+const CHART_FRESH_MS: i64 = 3 * 3600 * 1000;
+/// Lists kept at most (the oldest go first).
+const CHART_KEEP: usize = 64;
+/// Rows past this are not read (twenty pages).
+const CHART_MAX_START: u32 = 950;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -145,11 +230,17 @@ struct Session {
 pub struct UsdbService {
     db: Db,
     session: std::sync::Arc<Mutex<Session>>,
+    /// USDB lists read lately, by query: when read and the rows.
+    charts: std::sync::Arc<std::sync::Mutex<Charts>>,
 }
 
 impl UsdbService {
     pub fn new(db: Db) -> Self {
-        Self { db, session: std::sync::Arc::new(Mutex::new(Session::default())) }
+        Self {
+            db,
+            session: std::sync::Arc::new(Mutex::new(Session::default())),
+            charts: std::sync::Arc::default(),
+        }
     }
 
     pub async fn settings(&self, actor: &Actor) -> Result<UsdbSettings> {
@@ -225,6 +316,88 @@ impl UsdbService {
         Ok(parse_song_list(&page))
     }
 
+    /// A USDB list (karaoke K7 Y6e, admins: it uses their account): the most viewed, best
+    /// rated or latest songs, in a language or from an edition, marked with what MBL has. A
+    /// list is read from USDB once in [`CHART_FRESH_MS`]; the marks are read every time.
+    pub async fn chart(&self, actor: &Actor, query: UsdbChartQuery) -> Result<UsdbChart> {
+        actor.require_admin()?;
+        if query.start > CHART_MAX_START || !query.start.is_multiple_of(MAX_RESULTS as u32) {
+            return Err(Error::Validation(format!(
+                "start is a multiple of {MAX_RESULTS}, at most {CHART_MAX_START}"
+            )));
+        }
+        let language = clean_query(query.language.as_deref().unwrap_or(""));
+        let edition = clean_query(query.edition.as_deref().unwrap_or(""));
+        let key = format!("{:?}|{language}|{edition}|{}", query.order, query.start);
+        let now = mbl_core::time::now_ms();
+        let cached = self.charts.lock().ok().and_then(|charts| {
+            charts.get(&key).filter(|(at, _)| now - at < CHART_FRESH_MS).map(|(_, s)| s.clone())
+        });
+        let songs = match cached {
+            Some(songs) => songs,
+            None => {
+                let start = query.start.to_string();
+                let limit = MAX_RESULTS.to_string();
+                let form = [
+                    ("interpret", ""),
+                    ("title", ""),
+                    ("edition", edition.as_str()),
+                    ("language", language.as_str()),
+                    ("details", "1"),
+                    ("order", query.order.form_value()),
+                    ("ud", "desc"),
+                    ("limit", limit.as_str()),
+                    ("start", start.as_str()),
+                ];
+                let songs = parse_song_list(&self.page("?link=list", &form).await?);
+                if let Ok(mut charts) = self.charts.lock() {
+                    if charts.len() >= CHART_KEEP
+                        && let Some(oldest) =
+                            charts.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone())
+                    {
+                        charts.remove(&oldest);
+                    }
+                    charts.insert(key, (now, songs.clone()));
+                }
+                songs
+            }
+        };
+        let more = songs.len() == MAX_RESULTS;
+        let filter = ItemFilter::for_user(actor);
+        let mut marked = Vec::with_capacity(songs.len());
+        for song in songs {
+            marked.push(self.chart_marks(&filter, song).await?);
+        }
+        Ok(UsdbChart { songs: marked, start: query.start, more })
+    }
+
+    async fn chart_marks(&self, filter: &ItemFilter, song: UsdbSong) -> Result<UsdbChartSong> {
+        use mbl_db::repo::karaoke_book as book;
+        let track = book::track_named(&self.db, filter, &song.artist, &song.title).await?;
+        let (track_id, origin) = match track {
+            Some((id, origin)) => (Some(id.0), origin),
+            None => (None, None),
+        };
+        let track_has_this =
+            origin.as_ref().is_some_and(|o| o.source == "usdb" && o.usdb_id == Some(song.id));
+        let saved = book::video_with_usdb(&self.db, song.id).await?;
+        let video_has_this = saved.is_some();
+        let video = match saved {
+            Some(key) => crate::online::songs::video_id(&key).map(str::to_owned),
+            None => mbl_db::repo::usdb_videos::get(&self.db, song.id)
+                .await?
+                .and_then(|(videos, _)| videos.into_iter().next()),
+        };
+        Ok(UsdbChartSong {
+            track_id,
+            track_notes: origin.map(crate::song_book::NotesFrom::from_origin),
+            track_has_this,
+            video_url: video.map(|id| format!("https://www.youtube.com/watch?v={id}")),
+            video_has_this,
+            song,
+        })
+    }
+
     /// Fetches USDB song `song_id` and writes it beside the track's audio as `<stem>.txt`.
     pub async fn use_song(
         &self,
@@ -248,8 +421,33 @@ impl UsdbService {
             Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
             other => other,
         })?;
+        self.record(item, &raw, "usdb", Some(choice.song_id)).await?;
         tracing::info!(target: "mbl::usdb", item = item.0, song = choice.song_id, notes = saved.notes, "karaoke file saved");
         Ok(saved)
+    }
+
+    /// Records where the track's new karaoke file came from, for the song book.
+    async fn record(
+        &self,
+        item: ItemId,
+        text: &str,
+        source: &str,
+        usdb_id: Option<i64>,
+    ) -> Result<()> {
+        let header = mbl_parser::ultrastar::header(text).unwrap_or_default();
+        let origin = mbl_db::repo::karaoke_book::Origin {
+            source: source.to_owned(),
+            usdb_id,
+            edition: header.edition,
+            creator: header.creator,
+        };
+        mbl_db::repo::karaoke_book::save_track_origin(
+            &self.db,
+            item,
+            &origin,
+            mbl_core::time::now_ms(),
+        )
+        .await
     }
 
     /// The YouTube videos USDB song `song_id`'s page links to, in page order. A page is read
@@ -325,7 +523,9 @@ impl UsdbService {
             ));
         }
         let (audio, target) = self.target(actor, item, replace).await?;
-        let saved = save_txt(&crate::ultrastar::decode(bytes), &audio, &target).await?;
+        let text = crate::ultrastar::decode(bytes);
+        let saved = save_txt(&text, &audio, &target).await?;
+        self.record(item, &text, "upload", None).await?;
         tracing::info!(target: "mbl::usdb", item = item.0, notes = saved.notes, "uploaded karaoke file saved");
         Ok(saved)
     }
@@ -559,6 +759,7 @@ fn parse_song_list(page: &str) -> Vec<UsdbSong> {
             continue;
         }
         let golden = matches!(cells[7].to_lowercase().as_str(), "yes" | "ja" | "oui" | "sí" | "si");
+        let rating = raw_cells(row).get(10).and_then(|cell| stars(cell));
         songs.push(UsdbSong {
             id,
             artist: cells[2].clone(),
@@ -568,12 +769,48 @@ fn parse_song_list(page: &str) -> Vec<UsdbSong> {
             golden,
             language: cells[8].clone(),
             views: cells[11].replace(['.', ','], "").parse().unwrap_or(0),
+            rating,
         });
         if songs.len() == MAX_RESULTS {
             break;
         }
     }
     songs
+}
+
+/// The HTML inside each `<td>` of a row.
+fn raw_cells(row: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = row;
+    while let Some(at) = rest.find("<td") {
+        rest = &rest[at..];
+        let Some(open_end) = rest.find('>') else { break };
+        let inner = &rest[open_end + 1..];
+        let close = inner.find("</td>").unwrap_or(inner.len());
+        out.push(&inner[..close]);
+        rest = &inner[close..];
+    }
+    out
+}
+
+/// A rating cell's stars as 0–10 (two per star): full star images count 2, half stars 1,
+/// empty ones 0. `None` when the cell shows no stars.
+fn stars(cell: &str) -> Option<u8> {
+    let mut seen = false;
+    let mut halves = 0u8;
+    for img in cell.split("<img").skip(1) {
+        let src = img.split('>').next().unwrap_or("").to_lowercase();
+        if !src.contains("star") {
+            continue;
+        }
+        seen = true;
+        if src.contains("half") {
+            halves = halves.saturating_add(1);
+        } else if !(src.contains("empty") || src.contains("no_star") || src.contains("grey")) {
+            halves = halves.saturating_add(2);
+        }
+    }
+    seen.then_some(halves.min(10))
 }
 
 /// The text of each `<td>` in a row, tags removed and entities decoded.
@@ -829,6 +1066,22 @@ data-songid="123" data-lastchange="1700000000" onclick="x">
         assert_eq!(songs[0].language, "English");
         assert_eq!(songs[0].views, 1234);
         assert_eq!((songs[1].id, songs[1].golden, songs[1].views), (8, false, 5));
+        assert_eq!(songs[0].rating, Some(2), "one star image");
+    }
+
+    #[test]
+    fn a_rating_is_read_from_its_star_images() {
+        let cell = r#"<img src="images/star.png"><img src="images/star.png"><img src="images/star.png"><img src="images/half_star.png"><img src="images/empty_star.png">"#;
+        assert_eq!(stars(cell), Some(7));
+        assert_eq!(stars("<img src=\"images/cover.png\">"), None);
+        assert_eq!(stars(""), None);
+        assert_eq!(stars(&"<img src=\"star.png\">".repeat(9)), Some(10));
+    }
+
+    #[test]
+    fn a_chart_order_is_sent_as_usdb_names_it() {
+        assert_eq!(UsdbChartOrder::Views.form_value(), "views");
+        assert_eq!(UsdbChartOrder::Latest.form_value(), "lastchange");
     }
 
     #[test]

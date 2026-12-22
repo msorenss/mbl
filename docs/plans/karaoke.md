@@ -224,6 +224,187 @@ About a week and a half for the web; Y1–Y2 are enough for a first version to s
   `…/karaoke/backing` feeds "Vocals: Backing track (AI)" in the WebTV player
   (`utils/backingTrack`, the video's sound cut off in the audio graph).
 
+### Y6 — Finding, keeping and ranking karaoke songs (proposal, the user 2026-12-21)
+
+After the first evening with YouTube karaoke on the TV app, the user: "Det är svårt att veta
+vilket sökresultat är usdb och har texter. Sen spellistor, historik osv. Topplista är något vi
+vill ha med Android-apparna också." The web has none of this either, and the server has no
+routes for it; the apps follow once it is there (MBL-Android `docs/plans/karaoke-and-music.md`).
+
+**What is missing**
+
+1. **Search results that say what they can do.** A WebTV result is only a title and an
+   address today. A YouTube result should say, before it is played, whether MBL knows it as a
+   song and what it has: **karaoke file** (uploaded or from USDB: notes and points),
+   **lyrics** (cached online lyrics), **voice separated** (backing track), **sung before**
+   (with the best score). Read from what the server already keeps, by the video id in the
+   address (`online_songs`, `online_lyrics_cache`, `<data>/karaoke/youtube/`, `stems/youtube/`,
+   `online_karaoke_scores`), so a search costs no extra requests to other sites. A video MBL
+   has not seen can still be marked **USDB has a file** when its id is in `usdb_song_videos`
+   (a USDB page already read names it). Either a `karaoke` object on each result of
+   `GET /api/v1/online/search`, or `POST /api/v1/online/songs/lookup` with the result addresses
+   (one call after the search, so the search itself stays as fast as now).
+2. **A song book.** `GET /api/v1/karaoke/songs?q=&sort=recent|popular|name` lists what can be
+   sung: library tracks with an UltraStar file or synced lyrics, and videos from
+   `online_songs` with a file or lyrics, each with artist, title, what it has (as in 1), times
+   sung, last sung and best score. One list for tracks and videos (`SongRef`: `itemId` or
+   `songKey`), so the apps can offer **Sing** without a search.
+3. **Playlists with videos.** Playlists hold library items only (`playlist_items.item_id`).
+   Karaoke needs a list of songs for an evening that mixes tracks and videos: a playlist
+   entry with a `song_key` beside `item_id`, played in order by the WebTV player and the
+   music player alike. With it, a room's **song queue**: members add songs from their phone
+   (from the song book or a search), the host plays the next when a song ends. Today a room
+   queues singers, not songs.
+4. **History.** What was sung, when, in which room, by whom and with what score:
+   `karaoke_sessions` (a room's songs) written when the host reports `finished`, read by
+   `GET /api/v1/karaoke/history` (an account sees its own songs and the rooms it was in;
+   guests by name only, as on the winner screen). "Continue watching" in WebTV
+   (`online/history`) stays as it is.
+5. **Top lists beyond one song.** Per song exists (`…/karaoke/scores`). Missing: the best
+   singers overall and over a period (`GET /api/v1/karaoke/top?period=week|month|all`), the
+   most sung songs, and an account's own best per song. Guests count under their name per
+   room only, so they cannot take over an account's place.
+
+**Steps**
+
+| Step | What | Effort |
+|---|---|---|
+| Y6a | Markers on search results (1), web: badges on each result | 1 day |
+| Y6b | Song book (2), web: a **Karaoke** tab in WebTV with the list and filters | 1–2 days |
+| Y6c | Playlists with videos and a room's song queue (3) | 2 days |
+| Y6d | History and top lists (4, 5), web: in the Karaoke tab | 1–2 days |
+| Y6e | USDB's own lists (most viewed, best rated, by language), marked with what MBL has, in the Karaoke tab | 1 day |
+
+**Where it lives (decided 2026-12-21):** a third tab in WebTV, **Karaoke**, beside **By series** and **Web search** (`/webtv?tab=karaoke`), so singing is never mistaken for looking for a show. The song book, history, top lists and USDB's lists are its sections.
+
+**Y6e, USDB's lists:** `?link=list` sorted by `views` or `rating` (and a language), no artist or title, 50 a page with `start=`; kept a few hours so USDB is asked rarely (one request a second at most, the admin's own account). Each row is marked like Y6a (in the library by artist and title, the video USDB names, a karaoke file MBL has) with **Sing** where MBL has the audio or a video. USDB brings no audio, so a song with neither can only be found, not sung.
+
+**Y6a built 2026-12-21** (branch `feat/karaoke-y6a`): `POST /api/v1/online/songs/lookup`
+(`SongLookupInput {urls}` → `SongLookup {songs: [SongMarks]}`, at most 100, videos with nothing
+left out; `usdbFile` from `usdb_song_videos`, `voiceSeparated` from `stems/youtube/`, `bestScore`
+from `online_karaoke_scores`). Web: `components/KaraokeMarks.tsx` (`useSongMarks`, `KaraokeBadges`)
+in WebTV search results and **Recently watched**.
+
+**Y6b built 2026-12-21** (same branch): the **Karaoke** tab in WebTV (`components/KaraokeBook.tsx`,
+`?tab=karaoke`). `GET /api/v1/karaoke/book` → `SongBook {songs: [BookSong], sweeping, sweptAtMs}`
+(`mbl-service::song_book`): tracks the caller may open with an UltraStar file, `.lrc` lyrics,
+cached online lyrics, a score or a separated voice; videos (when WebTV is open to them) with a
+karaoke file, cached lyrics, a separated voice or a score. Each has `notes: NotesFrom {source:
+usdb|upload|folder|file|voice, usdbId, edition, creator}` and `lyrics: LyricsFrom {source:
+karaoke|lrc|karalyr|lrclib|online, synced}`. Migration 0053: `karaoke_tracks` (what a sweep over
+the tracks' folders found; each folder listed once, `#EDITION`/`#CREATOR` read from the file) and
+`online_karaoke_files` (where a video's file came from). A saved file (USDB, upload) is recorded at
+once and keeps its source through later sweeps. The sweep runs in the background when the book is
+opened and the last one is over 6 h old, or on `POST /api/v1/karaoke/book/sweep` (admins). **Sing**
+opens a track in the player in karaoke (`PlayRequest.karaoke`) and a video in the web tab.
+
+**Y6d built 2026-12-22** (same branch): **history and top lists**. Migration 0055:
+`karaoke_history` (a finished song: room code, when the room started, `item_id` or
+`song_key`, title, `sung_at`) and `karaoke_history_members` (everyone in the room then, with
+their account or only a name, and the score, 0 when they did not sing). Saved when the host
+sends `finished`, beside the per-song best scores. `mbl-service::karaoke_history`:
+`GET /api/v1/karaoke/history?before=` (the songs of rooms the account was in, the latest
+first, 50 a page, `next` for the next page; each with `singers` best first and `mine`) and
+`GET /api/v1/karaoke/top?period=week|month|all` (month by default): `singers` (the best average
+score, an account once, a guest by name), `songs` (the most sung) and `mine` (the account's
+best per song), 20 rows each; a song shows only when the caller may sing it. Web: **History**
+(by room and evening, **Sing** again) and **Top lists** (this week / this month / all time) in
+the Karaoke tab (`components/KaraokeStats.tsx`, `?list=history`, `?list=top`). Nothing is
+pruned yet: a row per song and person in the room.
+
+**Y6c built 2026-12-21** (same branch): **karaoke lists** of their own instead of playlist
+entries, because Jellyfin and Subsonic apps read playlists and know only library items. Migration
+0053: `karaoke_lists` (per account) and `karaoke_list_songs` (`item_id` or `song_key`, title and
+artist as added, `position`). `mbl-service::karaoke_lists`: `GET/POST /api/v1/karaoke/lists`,
+`GET/PATCH/DELETE …/{id}`, `POST …/{id}/songs {itemId | songKey}`, `DELETE …/{id}/songs/{song}`,
+`PUT …/{id}/order {songs}`; only the owner, each song checked when added (a track they may open,
+a video when WebTV is open to them), at most 100 lists of 200 songs. A room's **song queue**:
+`KaraokeRoom.songs: [KaraokeQueuedSong {id, itemId, songKey, title, artist, addedBy,
+addedByName}]` (at most 100, in memory with the room). Socket messages `addSong {itemId |
+songKey}` and `addList {listId}` (members with an account, checked for their own account),
+`removeSong {id}` (the host, or who added it) and `moveSong {id, to}` (host). When the host's
+clock starts a queued song, it leaves the queue. Web: **My lists** in the Karaoke tab
+(`components/KaraokeLists.tsx`, `?list=lists`) and **Add to list** on every song in the song
+book; on the phone (`KaraokeSongPicker.tsx`) the queue, **Add a song** (a search over the song
+book) and **Add a karaoke list**; on the host the queue with ↑ and ✕ and **Play next: …**. The
+next song takes the room with it: a track opens in the player, a video in WebTV
+(`PlayerContext.playVideo`, followed by `Layout`; `?play=` is read again when it changes), and the
+new player takes the handed-over room (`carriedRoom`, now 90 s for a video's stream to start).
+Guests cannot add songs (they have no song book).
+
+**Y6e built 2026-12-21** (same branch): admins switch the Karaoke tab between **Song book** and
+**USDB lists** (`components/UsdbCharts.tsx`, `?tab=karaoke&list=usdb`). `GET
+/api/v1/karaoke/usdb/chart?order=views|rating|latest&language=&edition=&start=` (admin, the
+admin's own USDB account) posts USDB's list form with no artist or title, `order`, `ud=desc`, 50 a
+page (`start` a multiple of 50, at most 950). A list is kept in memory for 3 h (at most 64 lists),
+so paging back and forth asks USDB once. Each row is a `UsdbSong` (now with `rating` 0–10, counted
+from the star images) plus what MBL has: `trackId` (same artist and title, the caller's access
+applied), `trackNotes` and `trackHasThis`, `videoUrl` (a video MBL keeps this file for, else the
+first one the song's USDB page names, as far as MBL has read it) and `videoHasThis`. Rows offer
+**Sing**, **Use this file** (a track without one), **Play video** and **Find video**. The form
+field names `language` and `edition` follow the search form; check them against the live site.
+
+Y6a first: it answers the user's first point and is the cheapest. The Android, TV and Quest
+apps take each step as it lands (the same badges in WebTV search, the song book under
+**Karaoke**, the song queue in the room, the top lists beside the room's leaderboard).
+
+### Y7 — Timing, reliability and finishing touches (proposal, 2026-12-21)
+
+Found while building Y1–Y5 and testing them on the Windows server (v2.11.0).
+
+**Singing**
+
+1. **Automatic timing.** A USDB file made for another recording of the song is often off by
+   seconds against a video (another intro, another edit). Once the voice is separated (Y5),
+   the server can line the file's notes up with the melody of the voice (cross-correlation
+   of note pitch over time) and store the best shift as the song's timing, shown as
+   "Timing found automatically" with **Timing** still there to move it. Makes every USDB
+   file usable, not only those made for the video.
+2. **Skip what is not music.** Many music videos open with a scene or speech. SponsorBlock
+   marks it (`music_offtopic`), and yt-dlp reads those segments: the plugin sends them, the
+   player skips them, and the karaoke clock is not thrown off.
+3. **Karaoke versions on YouTube.** Instrumental videos (Sing King and others) already exist.
+   Search can offer one beside the original, with the original's lyrics and karaoke file
+   (same artist and title, the timing found as in 1): a lighter path than separating the
+   voice.
+
+**Running it**
+
+4. **When YouTube refuses streams** (`LOGIN_REQUIRED` for some clients, 2026-12-21): the
+   plugin may use cookies from an account an admin gives it (`cookies.txt`, kept by the
+   plugin, never by MBL), and MBL says in plain words what happened and what helps, instead
+   of "YouTube refused the stream addresses".
+5. **Clean up separated videos.** `stems/youtube/` only grows. A size limit, removal of what
+   has not been sung for a long time, and a list under Administration (size, last sung,
+   **Remove**).
+6. **Separate ahead of time.** When a video is added to a playlist or a room's song queue
+   (Y6c), the server separates its voice before its turn, one at a time.
+
+**Missing in the interface**
+
+7. **A switch for voice separation for videos** in Administration (AI or karaoke): today the
+   player turns it on, and only the API (`PUT /api/v1/karaoke/video-stems`) turns it off.
+8. **Mic delay calibration.** **Mic delay** is set by hand; a short test (clap or sing to a
+   beat) can measure it per device and remember it.
+9. **Small faults.** The SearXNG check runs two sentences together ("…1937 ms.Engines that
+   did not answer").
+
+**To check**
+
+10. **Chromecast:** whether the cast receiver shows the lyrics over a YouTube video.
+11. **Duets:** whether UltraStar files with two voices (P1/P2) work for videos as for tracks.
+
+**Steps**
+
+| Step | What | Effort |
+|---|---|---|
+| Y7a | Switch in Administration (7), small faults (9), check Chromecast and duets (10, 11) | ½ day |
+| Y7b | Automatic timing (1) | 1–2 days |
+| Y7c | Clearer YouTube errors and cookies in the plugin (4) | 1 day |
+| Y7d | Skip non-music parts (2) and karaoke versions (3) | 1–2 days |
+| Y7e | Clean-up (5), separate ahead of time (6), mic calibration (8) | 1–2 days |
+
+Y7a, Y7b and Y7c give the most for the least; Y7b also needs Y5's separated voice.
 **Risks**
 
 - Online lyrics are found only when the title can be read as artist and title.

@@ -19,9 +19,9 @@ pub use ai::{
     ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
 };
 pub use catalog::{
-    books, collections, deletion, images, imdb_episodes, import, items, jellyfin, libraries,
-    lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, stems, subtitle_search,
-    ultrastar, usdb,
+    books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
+    karaoke_lists, libraries, lyrics, matchmaker, metadata_edit, missing, music, ratings, requests,
+    song_book, stems, subtitle_search, ultrastar, usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
@@ -160,6 +160,12 @@ pub struct Services {
     pub music: music::MusicService,
     /// Karaoke: the singer apart from the backing (HTDemucs).
     pub stems: stems::StemService,
+    /// Karaoke: every song that can be sung, and where its notes come from (K7 Y6b).
+    pub song_book: song_book::SongBookService,
+    /// Karaoke lists: tracks and videos for an evening, in order (K7 Y6c).
+    pub karaoke_lists: karaoke_lists::KaraokeListService,
+    /// Karaoke history and top lists (K7 Y6d).
+    pub karaoke_history: karaoke_history::KaraokeHistoryService,
     pub friends: friends::FriendService,
     pub oidc: oidc::OidcService,
     pub companion: CompanionService,
@@ -273,6 +279,12 @@ impl Services {
             books: books::BookService::new(db.clone(), stream.clone()),
             usdb: usdb::UsdbService::new(db.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
+            song_book: song_book::SongBookService::new(db.clone(), online.clone(), stems.clone()),
+            karaoke_lists: karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
+            karaoke_history: karaoke_history::KaraokeHistoryService::new(
+                db.clone(),
+                karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
+            ),
             stems,
             karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
                 let items = items.clone();
@@ -294,7 +306,8 @@ impl Services {
                         })
                     })
                 })
-            }),
+            })
+            .with_lists(karaoke_lists::KaraokeListService::new(db.clone(), online.clone())),
             syncplay: syncplay::SyncPlayService::new({
                 let items = items.clone();
                 Arc::new(move |actor, item| {

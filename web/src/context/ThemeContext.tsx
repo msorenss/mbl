@@ -213,9 +213,7 @@ export function ThemeProvider(props: ParentProps) {
     hiddenNav?: string[];
   }) => {
     try {
-      await client.PATCH("/api/v1/users/me/preferences", {
-        body: patch as any,
-      });
+      await client.PATCH("/api/v1/users/me/preferences", { body: patch });
     } catch {
       // offline / not logged in is fine
     }
@@ -279,7 +277,18 @@ export function ThemeProvider(props: ParentProps) {
     try {
       const res = await client.GET("/api/v1/users/me/preferences");
       if (res.data) {
-        const d = res.data as any;
+        // The server stores what an older or newer web wrote, so every field is checked.
+        const d = res.data as {
+          theme?: ThemeMode;
+          accent?: AccentColor;
+          locale?: AppLocale;
+          reducedMotion?: unknown;
+          nightMode?: unknown;
+          audioOffsetMs?: unknown;
+          navOrder?: unknown;
+          hiddenNav?: unknown;
+          subtitleStyle?: Partial<SubtitleStyle> | null;
+        };
         if (d.theme) setThemeSignal(d.theme);
         if (d.accent) setAccentSignal(d.accent);
         if (d.locale) setLocaleSignal(d.locale);

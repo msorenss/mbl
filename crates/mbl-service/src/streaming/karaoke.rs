@@ -30,6 +30,8 @@ pub const MAX_MEMBERS: usize = 20;
 pub const MAX_SIGNAL_BYTES: usize = 12 * 1024;
 /// The highest score a song can give (as in UltraStar).
 pub const MAX_SCORE: u32 = 10_000;
+/// Songs a room's queue holds at most (karaoke K7 Y6c).
+pub const MAX_QUEUED_SONGS: usize = 100;
 /// Members get one of this many colours (the web app has a palette of the same size).
 pub const COLOURS: u8 = 8;
 /// Codes avoid letters and digits that look alike (0/O, 1/I/L).
@@ -117,6 +119,24 @@ pub struct KaraokeHighScore {
     pub mine: bool,
 }
 
+/// A song waiting for its turn in a room (karaoke K7 Y6c): a library track (`itemId`) or a
+/// video from a site (`songKey`, with `itemId` 0), added by a member with an account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KaraokeQueuedSong {
+    /// Counts up per room.
+    pub id: u32,
+    pub item_id: ItemId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_key: Option<String>,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    /// The member who added it.
+    pub added_by: String,
+    pub added_by_name: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct KaraokeRoom {
@@ -126,6 +146,10 @@ pub struct KaraokeRoom {
     pub members: Vec<KaraokeMember>,
     /// Member ids waiting for a turn, the next singer first.
     pub queue: Vec<String>,
+    /// Songs waiting for their turn, the next first (karaoke K7 Y6c). The host plays the next
+    /// one; it leaves the queue when the host's clock reaches it.
+    #[serde(default)]
+    pub songs: Vec<KaraokeQueuedSong>,
     /// Guests without an account may join with the code.
     pub guests: bool,
     /// The last finished song's ranking.
@@ -186,6 +210,24 @@ pub enum KaraokeClientMessage {
     NextSinger,
     /// Host only: the song played to its end; the ranking is shown and saved.
     Finished,
+    /// Adds a library track (`itemId`) or a video (`songKey`) the member may sing to the end of
+    /// the room's song queue (members with an account).
+    #[serde(rename_all = "camelCase")]
+    AddSong {
+        #[serde(default)]
+        item_id: Option<ItemId>,
+        #[serde(default)]
+        song_key: Option<String>,
+    },
+    /// Adds the songs of one of the member's karaoke lists to the song queue.
+    #[serde(rename_all = "camelCase")]
+    AddList { list_id: i64 },
+    /// Takes a song off the queue (the host, or the member who added it).
+    #[serde(rename_all = "camelCase")]
+    RemoveSong { id: u32 },
+    /// Host only: moves a song to place `to` (0 is next).
+    #[serde(rename_all = "camelCase")]
+    MoveSong { id: u32, to: u32 },
     /// Host only: let guests without an account join (on) or not (off; those in stay).
     #[serde(rename_all = "camelCase")]
     Guests { allowed: bool },
@@ -242,8 +284,12 @@ struct Room {
     clock: KaraokeClock,
     members: Vec<Member>,
     queue: Vec<String>,
+    songs: Vec<KaraokeQueuedSong>,
+    next_song: u32,
     guests: bool,
     result: Option<KaraokeResult>,
+    /// When the room was made: its code comes back later for another room.
+    started_at: i64,
     touched_at: i64,
 }
 
@@ -269,6 +315,7 @@ impl Room {
                 })
                 .collect(),
             queue: self.queue.clone(),
+            songs: self.songs.clone(),
             guests: self.guests,
             result: self.result.clone(),
         }
@@ -300,6 +347,12 @@ impl Room {
     }
 }
 
+/// What a member adds to a room's song queue.
+enum Pick {
+    Song(crate::karaoke_lists::KaraokeSongRef),
+    List(i64),
+}
+
 /// A member's socket; dropping it marks the member as gone (unless a newer one replaced it).
 pub struct KaraokeConnection {
     pub messages: mpsc::Receiver<KaraokeServerMessage>,
@@ -323,6 +376,8 @@ pub struct KaraokeService {
     sequence: Arc<AtomicU64>,
     /// For high scores; `None` keeps nothing (tests).
     db: Option<Db>,
+    /// Checks songs added to a room's queue and reads karaoke lists (K7 Y6c).
+    lists: Option<crate::karaoke_lists::KaraokeListService>,
 }
 
 impl std::fmt::Debug for KaraokeService {
@@ -380,7 +435,15 @@ impl KaraokeService {
             songs: Arc::new(|_, _| Box::pin(async { Err(Error::NotFound) })),
             sequence: Arc::new(AtomicU64::new(1)),
             db,
+            lists: None,
         }
+    }
+
+    /// Lets members add songs and karaoke lists to a room's song queue.
+    #[must_use]
+    pub fn with_lists(mut self, lists: crate::karaoke_lists::KaraokeListService) -> Self {
+        self.lists = Some(lists);
+        self
     }
 
     /// Lets rooms play songs from sites (YouTube videos), checked with `songs`.
@@ -453,6 +516,8 @@ impl KaraokeService {
             host: member.id.clone(),
             host_actor: actor.clone(),
             queue: Vec::new(),
+            songs: Vec::new(),
+            next_song: 1,
             guests: false,
             result: None,
             clock: KaraokeClock {
@@ -463,6 +528,7 @@ impl KaraokeService {
                 at_ms: now,
             },
             members: vec![member],
+            started_at: now,
             touched_at: now,
         };
         let membership = KaraokeMembership { member_id: room.host.clone(), room: room.view() };
@@ -701,8 +767,19 @@ impl KaraokeService {
     ) -> Result<()> {
         let code = normalise_code(code);
         // A new song must be one the host may see; check before taking the lock.
-        if let KaraokeClientMessage::Finished = &message {
-            return self.finish(caller, &code, member).await;
+        match &message {
+            KaraokeClientMessage::Finished => return self.finish(caller, &code, member).await,
+            KaraokeClientMessage::AddSong { item_id, song_key } => {
+                let song = crate::karaoke_lists::KaraokeSongRef {
+                    item_id: if song_key.is_some() { None } else { item_id.map(|i| i.0) },
+                    song_key: song_key.clone(),
+                };
+                return self.add_songs(caller, &code, member, Pick::Song(song)).await;
+            }
+            KaraokeClientMessage::AddList { list_id } => {
+                return self.add_songs(caller, &code, member, Pick::List(*list_id)).await;
+            }
+            _ => {}
         }
         if let KaraokeClientMessage::Clock { item_id, song_key, .. } = &message {
             let wanted = (if song_key.is_some() { ItemId(0) } else { *item_id }, song_key.clone());
@@ -767,8 +844,27 @@ impl KaraokeService {
                 }
                 room.guests = allowed;
             }
+            KaraokeClientMessage::RemoveSong { id } => {
+                let mine = me.id.clone();
+                let index = room.songs.iter().position(|s| s.id == id).ok_or(Error::NotFound)?;
+                if !(is_host || room.songs[index].added_by == mine) {
+                    return Err(Error::Forbidden);
+                }
+                room.songs.remove(index);
+            }
+            KaraokeClientMessage::MoveSong { id, to } => {
+                if !is_host {
+                    return Err(Error::Forbidden);
+                }
+                let index = room.songs.iter().position(|s| s.id == id).ok_or(Error::NotFound)?;
+                let song = room.songs.remove(index);
+                let to = usize::try_from(to).unwrap_or(usize::MAX).min(room.songs.len());
+                room.songs.insert(to, song);
+            }
             // Handled above.
-            KaraokeClientMessage::Finished => return Ok(()),
+            KaraokeClientMessage::Finished
+            | KaraokeClientMessage::AddSong { .. }
+            | KaraokeClientMessage::AddList { .. } => return Ok(()),
             KaraokeClientMessage::Signal { to, data } => {
                 let from = me.id.clone();
                 if !(is_host || to == room.host) {
@@ -801,6 +897,15 @@ impl KaraokeService {
                     for m in &mut room.members {
                         m.score = 0;
                     }
+                    // The queued song the host started leaves the queue.
+                    let clock = &room.clock;
+                    if let Some(index) = room
+                        .songs
+                        .iter()
+                        .position(|s| s.item_id == clock.item_id && s.song_key == clock.song_key)
+                    {
+                        room.songs.remove(index);
+                    }
                     room.broadcast();
                 } else {
                     room.send_all(&KaraokeServerMessage::Clock { clock: room.clock.clone() });
@@ -813,9 +918,54 @@ impl KaraokeService {
         Ok(())
     }
 
+    /// Adds a song, or a karaoke list's songs, to the room's queue: checked for the member's
+    /// own account (guests cannot add songs).
+    async fn add_songs(&self, caller: &Caller, code: &str, member: &str, pick: Pick) -> Result<()> {
+        let Caller::User(actor) = caller else { return Err(Error::Forbidden) };
+        {
+            let mut rooms = self.lock()?;
+            let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
+            Self::check_member(room, caller, member)?;
+        }
+        let lists = self
+            .lists
+            .as_ref()
+            .ok_or_else(|| Error::Unavailable("songs cannot be queued here".into()))?;
+        let songs = match pick {
+            Pick::Song(song) => vec![lists.check_song(actor, &song).await?],
+            Pick::List(id) => lists.songs_to_sing(actor, id).await?,
+        };
+        let mut rooms = self.lock()?;
+        let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
+        let name = Self::check_member(room, caller, member)?.name.clone();
+        if room.songs.len() >= MAX_QUEUED_SONGS {
+            return Err(Error::Conflict(format!("a room queues at most {MAX_QUEUED_SONGS} songs")));
+        }
+        for song in songs.into_iter().take(MAX_QUEUED_SONGS - room.songs.len()) {
+            let id = room.next_song;
+            room.next_song = room.next_song.wrapping_add(1);
+            room.songs.push(KaraokeQueuedSong {
+                id,
+                item_id: if song.song_key.is_some() {
+                    ItemId(0)
+                } else {
+                    song.item_id.unwrap_or(ItemId(0))
+                },
+                song_key: song.song_key,
+                title: song.title,
+                artist: song.artist,
+                added_by: member.to_owned(),
+                added_by_name: name.clone(),
+            });
+        }
+        room.touched_at = now_ms();
+        room.broadcast();
+        Ok(())
+    }
+
     /// The host's song ended: rank who scored, save the scores, move the queue on.
     async fn finish(&self, caller: &Caller, code: &str, member: &str) -> Result<()> {
-        let (item, song, title, ranking, scores) = {
+        let (item, song, title, ranking, scores, sung) = {
             let mut rooms = self.lock()?;
             let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
             Self::check_member(room, caller, member)?;
@@ -840,6 +990,26 @@ impl KaraokeService {
                 .filter(|m| m.score > 0)
                 .map(|m| (m.user, m.name.clone(), i64::from(m.score)))
                 .collect();
+            // Everyone in the room for the history (karaoke K7 Y6d); 0 is "did not sing".
+            let members: Vec<mbl_db::repo::karaoke_history::MemberRow> = room
+                .members
+                .iter()
+                .map(|m| mbl_db::repo::karaoke_history::MemberRow {
+                    user_id: m.user,
+                    name: m.name.clone(),
+                    score: i64::from(m.score),
+                })
+                .collect();
+            let new = mbl_db::repo::karaoke_history::NewSung {
+                room: room.code.clone(),
+                room_started_at: room.started_at,
+                item_id: (room.clock.song_key.is_none() && room.clock.item_id.0 > 0)
+                    .then_some(room.clock.item_id),
+                song_key: room.clock.song_key.clone(),
+                title: room.title.clone(),
+                sung_at: now_ms(),
+            };
+            let sung = (new, members);
             for m in &mut room.members {
                 m.score = 0;
             }
@@ -847,8 +1017,21 @@ impl KaraokeService {
                 room.queue.remove(0);
             }
             room.touched_at = now_ms();
-            (room.clock.item_id, room.clock.song_key.clone(), room.title.clone(), ranking, scores)
+            (
+                room.clock.item_id,
+                room.clock.song_key.clone(),
+                room.title.clone(),
+                ranking,
+                scores,
+                sung,
+            )
         };
+        if let Some(db) = &self.db {
+            let (song, members) = sung;
+            if let Err(e) = mbl_db::repo::karaoke_history::record(db, &song, &members).await {
+                tracing::warn!(error = %e, "the karaoke history was not saved");
+            }
+        }
         let mut new_record = false;
         if let (Some(db), Some(top)) = (&self.db, ranking.first()) {
             let saved = match &song {

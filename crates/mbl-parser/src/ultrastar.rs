@@ -24,6 +24,10 @@ pub struct UltraStarHeader {
     pub language: Option<String>,
     /// The audio file it is made for (`#AUDIO`, else `#MP3`).
     pub audio: Option<String>,
+    /// The game or pack the song comes from (`#EDITION`, e.g. "SingStar 80s").
+    pub edition: Option<String>,
+    /// Who made the file (`#CREATOR`).
+    pub creator: Option<String>,
 }
 
 /// Text from bytes: UTF-8 (with or without a BOM), otherwise Windows-1252, which older
@@ -70,6 +74,8 @@ pub fn header(text: &str) -> Option<UltraStarHeader> {
             "LANGUAGE" => head.language = text,
             "YEAR" => head.year = value.get(..4).and_then(|y| y.parse().ok()),
             "AUDIO" => head.audio = text,
+            "EDITION" => head.edition = text,
+            "CREATOR" => head.creator = text,
             "MP3" => mp3 = text,
             _ => {}
         }

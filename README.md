@@ -88,6 +88,15 @@ just gen-media --quick  # generate the synthetic test library in test-media/out
 - [docs/worker-protocol.md](docs/worker-protocol.md) — distributed worker protocol specification
 - [docs/threat-model.md](docs/threat-model.md) — security model and threat analysis
 
+## Content and third-party services
+
+MBL is software for playing media you have the right to use. It comes with no films, music, videos, lyrics or karaoke files.
+
+- WebTV, lyrics and karaoke can fetch from sites run by others: web search through your own SearXNG, YouTube through the optional yt-dlp plugin, lyrics from LRCLIB and Karalyr, and UltraStar files from USDB with your own account. Your own server fetches what you play or ask for; nothing goes through the MBL project.
+- The yt-dlp plugin is optional and not part of MBL's packages. It is added only when an admin chooses to set it up.
+- You are responsible for following the terms of the sites you use and the copyright law where you live. Do not use MBL to share content you have no right to share.
+- MBL is provided as is, without warranty; see the license.
+
 ## License
 
 The server is licensed under AGPL-3.0-or-later; see [LICENSE](LICENSE).

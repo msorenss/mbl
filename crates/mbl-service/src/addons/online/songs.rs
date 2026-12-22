@@ -58,6 +58,64 @@ pub fn video_id(key: &str) -> Option<&str> {
     key.strip_prefix("youtube:").filter(|id| valid_video_id(id))
 }
 
+/// The most addresses one lookup reads (a search shows fewer results).
+pub const MAX_LOOKUP: usize = 100;
+
+/// Addresses to mark (karaoke K7 Y6a): search results, history, anything with a video link.
+#[derive(Debug, Clone, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SongLookupInput {
+    /// Page addresses; those that are not YouTube videos are left out of the answer.
+    pub urls: Vec<String>,
+}
+
+/// What MBL already has for a video, read from what it keeps (no request to another site).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SongMarks {
+    /// The address as it was asked for.
+    pub url: String,
+    /// `youtube:<video id>`.
+    pub song_key: String,
+    /// Someone played it, so MBL knows its artist and title.
+    pub known: bool,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    /// An UltraStar file (uploaded or from USDB): notes and points.
+    pub karaoke_file: bool,
+    /// Where the karaoke file came from (USDB, an upload) and the edition it names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<crate::song_book::NotesFrom>,
+    /// Online lyrics are cached for it.
+    pub lyrics: bool,
+    /// The cached lyrics are timed line by line.
+    pub synced_lyrics: bool,
+    /// Its voice is separated from the backing (Y5).
+    pub voice_separated: bool,
+    /// The best score sung to it, when someone has.
+    pub best_score: Option<i64>,
+    /// A USDB page MBL has read links to this video, so USDB has a file made for it.
+    pub usdb_file: bool,
+}
+
+impl SongMarks {
+    /// Whether there is anything to show.
+    pub fn any(&self) -> bool {
+        self.karaoke_file
+            || self.lyrics
+            || self.voice_separated
+            || self.best_score.is_some()
+            || self.usdb_file
+    }
+}
+
+/// The marks for the addresses that are videos MBL has something for, in the order asked.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SongLookup {
+    pub songs: Vec<SongMarks>,
+}
+
 /// Additions to a music video's title that are not part of the song's name.
 const NOISE: &[&str] = &[
     "official",
@@ -367,27 +425,61 @@ impl OnlineService {
                 "The karaoke file is too large (512 KiB at most)".into(),
             ));
         }
-        self.save_song_karaoke(&song.key, &crate::ultrastar::decode(bytes), replace).await
+        self.save_song_karaoke(&song.key, &crate::ultrastar::decode(bytes), replace, "upload", None)
+            .await
     }
 
     /// Saves a karaoke file from USDB for the song (admins; the text from
-    /// `UsdbService::song_text`). USDB's own faults are reported as USDB's.
+    /// `UsdbService::song_text` for USDB song `usdb_id`). USDB's own faults are reported as
+    /// USDB's.
     pub async fn use_usdb_text(
         &self,
         actor: &Actor,
         key: &str,
+        usdb_id: i64,
         text: &str,
         replace: bool,
     ) -> Result<UsdbSaved> {
         actor.require_admin()?;
         let song = self.song(actor, key).await?;
-        self.save_song_karaoke(&song.key, text, replace).await.map_err(|e| match e {
-            Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
-            other => other,
+        self.save_song_karaoke(&song.key, text, replace, "usdb", Some(usdb_id)).await.map_err(|e| {
+            match e {
+                Error::Validation(text) => Error::External(format!("USDB's file: {text}")),
+                other => other,
+            }
         })
     }
 
-    async fn save_song_karaoke(&self, key: &str, text: &str, replace: bool) -> Result<UsdbSaved> {
+    /// Whether the caller may see videos in the song book (WebTV is on and open to them).
+    pub async fn may_sing_videos(&self, actor: &Actor) -> bool {
+        Self::authorize(actor).is_ok() && self.require_enabled().await.is_ok()
+    }
+
+    /// Whether MBL keeps a karaoke file for the video.
+    pub async fn has_karaoke_file(&self, key: &str) -> bool {
+        match self.karaoke_path(key).await {
+            Ok(path) => tokio::fs::try_exists(&path).await.unwrap_or(false),
+            Err(_) => false,
+        }
+    }
+
+    /// Where the video's karaoke file came from, when MBL keeps one.
+    async fn notes_from(&self, key: &str) -> Result<Option<crate::song_book::NotesFrom>> {
+        if !self.has_karaoke_file(key).await {
+            return Ok(None);
+        }
+        let origin = mbl_db::repo::karaoke_book::video_origin(&self.db, key).await?;
+        Ok(Some(crate::song_book::NotesFrom::from_origin(origin.unwrap_or_default())))
+    }
+
+    async fn save_song_karaoke(
+        &self,
+        key: &str,
+        text: &str,
+        replace: bool,
+        source: &str,
+        usdb_id: Option<i64>,
+    ) -> Result<UsdbSaved> {
         let target = self.karaoke_path(key).await?;
         if !replace && tokio::fs::try_exists(&target).await.unwrap_or(false) {
             return Err(Error::Conflict("This video already has a karaoke file".into()));
@@ -396,8 +488,80 @@ impl OnlineService {
         tokio::fs::create_dir_all(folder).await.map_err(Error::internal)?;
         let audio = target.file_stem().and_then(|s| s.to_str()).unwrap_or("video").to_owned();
         let saved = crate::usdb::save_named(text, &audio, &target).await?;
+        let header = mbl_parser::ultrastar::header(text).unwrap_or_default();
+        let origin = mbl_db::repo::karaoke_book::Origin {
+            source: source.to_owned(),
+            usdb_id,
+            edition: header.edition,
+            creator: header.creator,
+        };
+        mbl_db::repo::karaoke_book::save_video_origin(
+            &self.db,
+            key,
+            &origin,
+            mbl_core::time::now_ms(),
+        )
+        .await?;
         tracing::info!(target: "mbl::usdb", song = %key, notes = saved.notes, "karaoke file saved for an online song");
         Ok(saved)
+    }
+
+    /// Marks search results and other video addresses with what MBL has for each (karaoke K7
+    /// Y6a): a karaoke file, lyrics, a separated voice, a best score, a USDB file made for it.
+    /// Only reads what the server keeps; videos with nothing are left out.
+    pub async fn lookup_songs(&self, actor: &Actor, input: SongLookupInput) -> Result<SongLookup> {
+        Self::authorize(actor)?;
+        self.require_enabled().await?;
+        if input.urls.len() > MAX_LOOKUP {
+            return Err(Error::Validation(format!("At most {MAX_LOOKUP} addresses at a time")));
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut songs = Vec::new();
+        for url in input.urls {
+            let Some(key) = song_key_for(&url) else { continue };
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            let marks = self.marks(url, key).await?;
+            if marks.any() {
+                songs.push(marks);
+            }
+        }
+        Ok(SongLookup { songs })
+    }
+
+    async fn marks(&self, url: String, key: String) -> Result<SongMarks> {
+        let id = video_id(&key).unwrap_or_default().to_owned();
+        let song = repo::song(&self.db, &key).await?;
+        let lyrics = match &song {
+            Some(_) => repo::get_cached(&self.db, &key).await?.filter(|c| c.provider.is_some()),
+            None => None,
+        };
+        let best_score = match &song {
+            Some(_) => repo::top_scores(&self.db, &key).await?.first().map(|s| s.score),
+            None => None,
+        };
+        let notes = self.notes_from(&key).await?;
+        let karaoke_file = notes.is_some();
+        let voice_separated = match &self.stems {
+            Some(stems) => stems.song_status(&key, false).await.state == StemState::Ready,
+            None => false,
+        };
+        let usdb_file = !mbl_db::repo::usdb_videos::songs_with(&self.db, &id).await?.is_empty();
+        Ok(SongMarks {
+            url,
+            song_key: key,
+            known: song.is_some(),
+            title: song.as_ref().map(|s| s.title.clone()),
+            artist: song.and_then(|s| s.artist),
+            karaoke_file,
+            notes,
+            synced_lyrics: lyrics.as_ref().is_some_and(|l| l.synced),
+            lyrics: lyrics.is_some(),
+            voice_separated,
+            best_score,
+            usdb_file,
+        })
     }
 
     /// `<data dir>/karaoke/youtube/<video id>.txt`.

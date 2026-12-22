@@ -1,9 +1,10 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { type TranslationKey, useI18n } from "../i18n";
 import { classifyStreamingProvider } from "../utils/streamingProviders";
+import { KaraokeBadges, useSongMarks } from "./KaraokeMarks";
 import { OnlineHistory } from "./OnlineHistory";
 import { OnlinePlayer } from "./OnlinePlayer";
 import { OnlinePreview } from "./OnlinePreview";
@@ -61,25 +62,33 @@ export function OnlineSearch(
   const [selected, setSelected] = createSignal<Source>();
   const [historyVersion, setHistoryVersion] = createSignal(0);
   const [player, setPlayer] = createSignal<Source>();
-  // A page to play at once (`?play=`); the server finds its stream as for any page.
-  onMount(() => {
-    const url = props.play ? webUrl(props.play) : undefined;
-    if (!url) return;
-    setPlayer({
-      id: url,
-      url,
-      title: props.playTitle?.trim() || url,
-      kind: "page",
-      availability: "unchecked",
-      detail: "",
-      episodes: [],
-    });
-  });
+  // A page to play at once (`?play=`, also when it changes: a karaoke room's next song); the
+  // server finds its stream as for any page.
+  createEffect(
+    on(
+      () => props.play,
+      (play) => {
+        const url = play ? webUrl(play) : undefined;
+        if (!url) return;
+        setPlayer({
+          id: url,
+          url,
+          title: props.playTitle?.trim() || url,
+          kind: "page",
+          availability: "unchecked",
+          detail: "",
+          episodes: [],
+        });
+      },
+    ),
+  );
   const [preview, setPreview] = createSignal<Source>();
   const [error, setError] = createSignal("");
   const [verified, setVerified] = createSignal<Source[]>([]);
   const [verifying, setVerifying] = createSignal(false);
   const [resultsTab, setResultsTab] = createSignal<"verified" | "all">("verified");
+  // Karaoke K7 Y6a: which results MBL can sing along with, looked up after the search.
+  const songMarks = useSongMarks();
   let searchRequest: AbortController | undefined;
   let checkRequest: AbortController | undefined;
   let searchDeadline: ReturnType<typeof setTimeout> | undefined;
@@ -153,6 +162,7 @@ export function OnlineSearch(
     searchDeadline = setTimeout(() => abort.abort(), 120000);
     setSearching(true);
     setResults(undefined);
+    songMarks.reset();
     setVerified([]);
     setVerifying(false);
     setResultsTab("verified");
@@ -174,6 +184,7 @@ export function OnlineSearch(
       );
       setResults(res.data);
       setSearching(false);
+      void songMarks.lookup([...res.data.results, ...res.data.indexed].map((s) => s.url));
       await verifyCandidates(res.data, version, abort.signal);
     } catch (cause) {
       if (version === searchVersion) {
@@ -213,6 +224,7 @@ export function OnlineSearch(
         throw new Error(apiErrorMessage(res.error, t("onlineSourceError")));
       const source = res.data;
       setSelected(source);
+      void songMarks.lookup([source.url]);
       queueMicrotask(() => {
         if (version === checkVersion && !openPreview)
           detailElement?.scrollIntoView?.({ block: "nearest" });
@@ -288,6 +300,9 @@ export function OnlineSearch(
             <div style={{ color: "var(--text-muted)", "font-size": "12px", "margin-top": "2px" }}>
               {info.siteName !== info.hostname ? `${info.siteName} • ` : ""}
               {info.hostname}
+            </div>
+            <div style={{ "margin-top": "6px" }}>
+              <KaraokeBadges marks={songMarks.marksFor(source.url)} />
             </div>
           </div>
           <div style={{ display: "flex", gap: "6px", "flex-wrap": "wrap" }}>
