@@ -14,6 +14,7 @@ import { canVisualize } from "../utils/visualizer";
 import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
+import UsdbOffer, { type UsdbFile } from "./player/UsdbOffer";
 import { stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
 import UsdbKaraoke from "./UsdbKaraoke";
@@ -34,6 +35,8 @@ function languageName(code: string): string {
   }
 }
 export function OnlinePlayer(props: {
+  /** Started from this song in USDB's lists, whose file the video does not have: offered. */
+  usdbFile?: UsdbFile;
   source: Source;
   onClose: () => void;
   onSaved?: () => void;
@@ -389,7 +392,9 @@ export function OnlinePlayer(props: {
       }}
     >
       <h3>{props.source.title}</h3>
-      <p>{t("onlinePlayerHelp")}</p>
+      <Show when={!karaoke()}>
+        <p>{t("onlinePlayerHelp")}</p>
+      </Show>
       <Show when={isCasting()}>
         <div
           style={{
@@ -434,104 +439,104 @@ export function OnlinePlayer(props: {
       </Show>
       <div
         ref={stage}
-        style={{
-          position: "relative",
-          background: fullscreen() ? "#000" : undefined,
-          display: fullscreen() ? "flex" : undefined,
-          "align-items": "center",
-          "justify-content": "center",
-        }}
+        class="mbl-online-stage"
+        data-fullscreen={fullscreen() ? "" : undefined}
+        data-karaoke={karaoke() ? "" : undefined}
       >
-        <video
-          ref={media}
-          controls
-          // While karaoke is on, full screen is the stage's (video and lyrics together).
-          controlslist={karaoke() ? "nofullscreen" : undefined}
-          onDblClick={(event) => {
-            if (!karaoke()) return;
-            event.preventDefault();
-            toggleFullscreen();
-          }}
-          playsinline
-          preload="metadata"
-          style={{
-            width: "100%",
-            "max-height": fullscreen() ? "100dvh" : "60dvh",
-            background: "#000",
-          }}
-          onLoadedMetadata={() => {
-            if (disposed || !session) return;
-            if (Number.isFinite(media.duration) && session.position > 0)
-              media.currentTime = Math.min(session.position, Math.max(0, media.duration - 1));
-            clearTimeout(loadDeadline);
-            setReady(true);
-          }}
-          onPlaying={() => {
-            visual.attach();
-            followTime();
-            completed = false;
-            hasPlayed = true;
-            setPlaying(true);
-            progress();
-          }}
-          onPause={() => {
-            setTimeMs(media.currentTime * 1000);
-            setPlaying(false);
-            if (!sending) progress();
-          }}
-          onEnded={() => {
-            completed = true;
-            setPlaying(false);
-            progress(true);
-            props.onEnded?.();
-          }}
-          onSeeked={() => setTimeMs(media.currentTime * 1000)}
-          onError={() => fail(t("onlinePlayerError"))}
-        >
-          <track kind="captions" />
-          <For each={subtitles()}>
-            {(sub) => (
-              <track
-                kind="subtitles"
-                src={sub.url}
-                srclang={sub.language}
-                label={languageName(sub.language)}
-              />
+        <div class="mbl-online-screen">
+          <video
+            ref={media}
+            controls
+            // While karaoke is on, full screen is the stage's (video and lyrics together).
+            controlslist={karaoke() ? "nofullscreen" : undefined}
+            onDblClick={(event) => {
+              if (!karaoke()) return;
+              event.preventDefault();
+              toggleFullscreen();
+            }}
+            playsinline
+            preload="metadata"
+            onLoadedMetadata={() => {
+              if (disposed || !session) return;
+              if (Number.isFinite(media.duration) && session.position > 0)
+                media.currentTime = Math.min(session.position, Math.max(0, media.duration - 1));
+              clearTimeout(loadDeadline);
+              setReady(true);
+            }}
+            onPlaying={() => {
+              visual.attach();
+              followTime();
+              completed = false;
+              hasPlayed = true;
+              setPlaying(true);
+              progress();
+            }}
+            onPause={() => {
+              setTimeMs(media.currentTime * 1000);
+              setPlaying(false);
+              if (!sending) progress();
+            }}
+            onEnded={() => {
+              completed = true;
+              setPlaying(false);
+              progress(true);
+              props.onEnded?.();
+            }}
+            onSeeked={() => setTimeMs(media.currentTime * 1000)}
+            onError={() => fail(t("onlinePlayerError"))}
+          >
+            <track kind="captions" />
+            <For each={subtitles()}>
+              {(sub) => (
+                <track
+                  kind="subtitles"
+                  src={sub.url}
+                  srclang={sub.language}
+                  label={languageName(sub.language)}
+                />
+              )}
+            </For>
+          </video>
+          <visual.Overlay />
+          <Show when={song()}>
+            {(current) => (
+              <div class="mbl-online-karaoke" data-online-karaoke={karaoke() ? "on" : "off"}>
+                <div class="mbl-online-karaoke-corner">
+                  <Button type="button" variant="secondary" size="sm" onClick={toggleFullscreen}>
+                    {fullscreen() ? "Exit full screen" : "Full screen"}
+                  </Button>
+                </div>
+                <LyricsPanel
+                  itemId={0}
+                  songKey={current().key}
+                  timeMs={timeMs()}
+                  mode={karaoke() ? "karaoke" : "off"}
+                  onSeek={(seconds) => {
+                    media.currentTime = seconds;
+                  }}
+                  onAvailability={setHasLyrics}
+                  onOffset={setLyricsOffset}
+                  revision={lyricsRevision()}
+                  onExitKaraoke={() => chooseLyricsMode("inline")}
+                  clock={() => media.currentTime * 1000}
+                  playing={playing()}
+                />
+              </div>
             )}
-          </For>
-        </video>
-        <visual.Overlay />
-        <Show when={song()}>
+          </Show>
+        </div>
+        {/* Inside the stage, so the code, the singers and the winner show in full screen too. */}
+        <Show when={hostingRoom() && song()}>
           {(current) => (
-            <div
-              data-online-karaoke={karaoke() ? "on" : "off"}
-              style={{
-                position: "absolute",
-                inset: "0 0 56px 0",
-                display: karaoke() ? "flex" : "none",
-                "align-items": "flex-end",
-                "justify-content": "center",
-                "pointer-events": "none",
-                background: "linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0) 65%)",
-                color: "#fff",
-              }}
-            >
-              <LyricsPanel
-                itemId={0}
-                songKey={current().key}
-                timeMs={timeMs()}
-                mode={karaoke() ? "karaoke" : "off"}
-                onSeek={(seconds) => {
-                  media.currentTime = seconds;
-                }}
-                onAvailability={setHasLyrics}
-                onOffset={setLyricsOffset}
-                revision={lyricsRevision()}
-                onExitKaraoke={() => chooseLyricsMode("inline")}
-                clock={() => media.currentTime * 1000}
-                playing={playing()}
-              />
-            </div>
+            <KaraokeHost
+              itemId={0}
+              songKey={current().key}
+              clock={() => media.currentTime * 1000}
+              playing={playing()}
+              media={() => media}
+              onClose={() => setHostingRoom(false)}
+              onLeaveForSong={() => props.onClose()}
+            />
           )}
         </Show>
       </div>
@@ -548,6 +553,19 @@ export function OnlinePlayer(props: {
             revision={lyricsRevision()}
           />
         </div>
+      </Show>
+      <Show when={isAdmin() && props.usdbFile && song()}>
+        {(current) => (
+          <Show when={props.usdbFile}>
+            {(file) => (
+              <UsdbOffer
+                songKey={current().key}
+                file={file()}
+                onSaved={() => setLyricsRevision((n) => n + 1)}
+              />
+            )}
+          </Show>
+        )}
       </Show>
       <Show
         when={error()}
@@ -709,19 +727,6 @@ export function OnlinePlayer(props: {
       </Show>
       <Show when={stemsError() || (stems.status()?.state === "failed" && stems.status()?.error)}>
         <p role="alert">{stemsError() || stems.status()?.error}</p>
-      </Show>
-      <Show when={hostingRoom() && song()}>
-        {(current) => (
-          <KaraokeHost
-            itemId={0}
-            songKey={current().key}
-            clock={() => media.currentTime * 1000}
-            playing={playing()}
-            media={() => media}
-            onClose={() => setHostingRoom(false)}
-            onLeaveForSong={() => props.onClose()}
-          />
-        )}
       </Show>
       <Show when={lyricsOffsetError()}>
         <p role="alert">{lyricsOffsetError()}</p>

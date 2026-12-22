@@ -66,7 +66,11 @@ function VideoRequests() {
       () => player?.videoRequest(),
       (request) => {
         if (!request) return;
-        const query = new URLSearchParams({ tab: "web", play: request.url, title: request.title });
+        const query = new URLSearchParams({
+          tab: "karaoke",
+          play: request.url,
+          title: request.title,
+        });
         navigate(`/webtv?${query.toString()}`);
       },
       { defer: true },

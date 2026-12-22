@@ -4,6 +4,7 @@ import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { type TranslationKey, useI18n } from "../i18n";
 import { classifyStreamingProvider } from "../utils/streamingProviders";
+import { webUrl } from "../utils/webUrl";
 import { KaraokeBadges, useSongMarks } from "./KaraokeMarks";
 import { OnlineHistory } from "./OnlineHistory";
 import { OnlinePlayer } from "./OnlinePlayer";
@@ -31,16 +32,6 @@ const fieldStyle = {
   border: "1px solid var(--border)",
   "border-radius": "var(--radius-sm)",
 } as const;
-function webUrl(raw: string): string | undefined {
-  try {
-    const url = new URL(raw);
-    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
-      ? url.href
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 export const isOnlinePlayable = (s: Source) =>
   (s.availability === "media_detected" && !!s.mediaUrl) || s.availability === "external_player";
