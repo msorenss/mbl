@@ -53,7 +53,9 @@ sys.modules["yt_dlp"] = types.SimpleNamespace(YoutubeDL=FakeYDL)
 os.environ["MBL_PLUGIN_TOKEN"] = "test-token"
 import server  # noqa: E402
 
-server.serves = lambda url: not any(r in url for r in refused)
+real_serves_hls = server.serves_hls
+server.WAIT_SECONDS = 0
+server.serves = server.serves_hls = lambda url: not any(r in url for r in refused)
 
 
 def request(url, **extra):
@@ -69,6 +71,7 @@ class ResolveTests(unittest.TestCase):
         server._cache.clear()
         calls.clear()
         refused.clear()
+        server._worked.update(clients=None, at=0.0)
 
     def test_music_details_for_karaoke(self):
         info = {"artist": "ABBA", "track": "Waterloo", "album": "Waterloo", "duration": 166}
@@ -125,14 +128,68 @@ class ResolveTests(unittest.TestCase):
     def test_other_clients_when_youtube_refuses(self):
         refused.add("c=default")
         answer = server.handle(request("https://youtu.be/gJErXoDixAk"))["ok"]
-        self.assertTrue(all(s["url"].endswith("c=mweb") for s in answer["streams"]))
-        refused.update({"c=mweb", "c=android_vr"})
+        self.assertTrue(all(s["url"].endswith("c=web_embedded") for s in answer["streams"]))
+        refused.update({"c=web_embedded", "c=mweb", "c=android_vr"})
         server._cache.clear()
         self.assertEqual(server.handle(request("https://youtu.be/gJErXoDixAk"))["error"]["code"], "unavailable")
         refused.clear()
         server._cache.clear()
         answer = server.handle(request("https://youtu.be/RELOADVID00"))["ok"]
-        self.assertTrue(answer["streams"][0]["url"].endswith("c=mweb"), "a refused client is skipped")
+        self.assertTrue(answer["streams"][0]["url"].endswith("c=web_embedded"), "a refused client is skipped")
+
+    def test_a_lone_mp4_is_only_used_when_no_client_has_better(self):
+        mp4 = {"url": "https://x/18", "format": "mp4", "height": 360}
+        hls = {"url": "https://x/hls", "format": "hls", "height": 1080}
+        real = server.pick_streams
+        try:
+            answers = [[mp4], [hls]]
+            server.pick_streams = lambda *a: answers.pop(0)
+            answer = server.handle(request("https://youtu.be/LONEMP4VID0"))["ok"]
+            self.assertEqual(answer["streams"], [hls, mp4])
+            server.pick_streams = lambda *a: [mp4]
+            answer = server.handle(request("https://youtu.be/LONEMP4VID1"))["ok"]
+            self.assertEqual(answer["streams"], [mp4])
+        finally:
+            server.pick_streams = real
+
+    def test_the_client_that_worked_goes_first_for_a_while(self):
+        refused.add("c=default")
+        server.handle(request("https://youtu.be/REMEMBERME0"))
+        calls.clear()
+        server.handle(request("https://youtu.be/REMEMBERME1"))
+        self.assertEqual(len(calls), 1, "the refused default is not asked again")
+        self.assertEqual(server.client_order()[0], ["web_embedded"])
+        self.assertEqual(len(server.client_order()), len(server.CLIENTS))
+        server._worked["at"] -= server.REMEMBER_SECONDS + 1
+        self.assertEqual(server.client_order(), server.CLIENTS)
+
+    def test_waits_for_an_address_that_starts_working_soon(self):
+        answers = [False, False, True]
+        real = server.serves, server.RETRY_SECONDS
+        server.serves = lambda url: answers.pop(0)
+        server.WAIT_SECONDS, server.RETRY_SECONDS = 5, 0.01
+        try:
+            self.assertTrue(server.plays({"url": "https://x/v", "format": "mp4"}))
+            self.assertEqual(answers, [])
+        finally:
+            server.serves, server.RETRY_SECONDS = real
+            server.WAIT_SECONDS = 0
+
+    def test_hls_needs_its_video_too(self):
+        pages = {
+            "https://x/master": b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlist\n",
+            "https://x/list": b"#EXTM3U\n#EXTINF:5,\na.ts\n#EXTINF:5,\nb.ts\n",
+            "https://x/b.ts": b"video",
+        }
+        real = server.fetch
+        server.fetch = lambda url, first=0, length=1024: (pages[url], None)
+        try:
+            self.assertTrue(real_serves_hls("https://x/master"))
+            self.assertTrue(real_serves_hls("https://x/list"))
+            del pages["https://x/b.ts"]
+            self.assertFalse(real_serves_hls("https://x/list"))
+        finally:
+            server.fetch = real
 
     def test_subtitles_uploaded_first_then_own_automatic_captions(self):
         info = {

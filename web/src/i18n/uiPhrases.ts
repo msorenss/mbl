@@ -44954,6 +44954,31 @@ export const UI_PHRASES_22: Record<string, Row22> = {
     "Wala mapadala ang test message.",
     "Waray maipadara an test message.",
   ],
+  "Use USDB's karaoke file for this video? It gives lyrics, notes and points, for everyone on the server.":
+    [
+      "Använda USDB:s karaokefil för videon? Den ger text, toner och poäng, för alla på servern.",
+      "Die Karaoke-Datei von USDB für dieses Video verwenden? Sie bringt Text, Noten und Punkte, für alle auf dem Server.",
+      "Utiliser le fichier karaoké d'USDB pour cette vidéo ? Il apporte les paroles, les notes et les points, pour tous sur le serveur.",
+      "¿Usar el archivo de karaoke de USDB para este vídeo? Aporta letra, notas y puntos, para todos en el servidor.",
+      "Usar o ficheiro de karaoke do USDB para este vídeo? Traz letra, notas e pontos, para todos no servidor.",
+      "Usare il file karaoke di USDB per questo video? Offre testo, note e punti, per tutti sul server.",
+      "Het karaokebestand van USDB voor deze video gebruiken? Het geeft songtekst, noten en punten, voor iedereen op de server.",
+      "Użyć pliku karaoke z USDB do tego filmu? Daje tekst, nuty i punkty, dla wszystkich na serwerze.",
+      "Bu video için USDB'nin karaoke dosyası kullanılsın mı? Sunucudaki herkese şarkı sözleri, notalar ve puanlar sağlar.",
+      "Использовать файл караоке из USDB для этого видео? Он даёт текст, ноты и очки для всех на сервере.",
+      "Використати файл караоке з USDB для цього відео? Він дає текст, ноти й бали для всіх на сервері.",
+      "هل تريد استخدام ملف الكاريوكي من USDB لهذا الفيديو؟ يوفّر الكلمات والنوتات والنقاط لكل من على الخادم.",
+      "इस वीडियो के लिए USDB की कराओके फ़ाइल इस्तेमाल करें? इससे सर्वर पर सभी को बोल, सुर और अंक मिलते हैं।",
+      "为此视频使用 USDB 的卡拉OK文件吗？它为服务器上的所有人提供歌词、音符和得分。",
+      "この動画に USDB のカラオケファイルを使いますか？サーバーの全員に歌詞、音程、得点が表示されます。",
+      "이 동영상에 USDB의 노래방 파일을 사용할까요? 서버의 모든 사용자에게 가사, 음표, 점수를 제공합니다.",
+      "Gunakan berkas karaoke USDB untuk video ini? Berkas ini memberi lirik, nada, dan poin untuk semua orang di server.",
+      "Dùng tệp karaoke của USDB cho video này? Tệp cung cấp lời, nốt nhạc và điểm cho mọi người trên máy chủ.",
+      "Bruke USDBs karaokefil for denne videoen? Den gir tekst, toner og poeng, for alle på serveren.",
+      "Gamitin ang karaoke file ng USDB para sa video na ito? Nagbibigay ito ng lyrics, mga nota at puntos, para sa lahat sa server.",
+      "Gamiton ang karaoke file sa USDB para niining video? Naghatag kini og lyrics, mga nota ug puntos, para sa tanan sa server.",
+      "Gamiton an karaoke file han USDB para hini nga video? Nahatag ini hin lyrics, mga nota ngan puntos, para ha ngatanan ha server.",
+    ],
 } as unknown as Record<string, Row22>;
 
 /** Strings with values: {0}, {1}… are copied from the English text into the translation. */

@@ -24,6 +24,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ALLOWED_HOSTS = {"www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be"}
@@ -59,7 +60,26 @@ def video_url(raw):
 
 # Tried in order until one gives a stream YouTube actually serves. `None` is yt-dlp's
 # default choice; the others are fallbacks when YouTube refuses its addresses (HTTP 403).
-CLIENTS = [None, ["mweb"], ["android_vr"]]
+CLIENTS = [None, ["web_embedded"], ["mweb"], ["android_vr"]]
+
+# What YouTube refuses changes by the hour, so the choice that worked last goes first; after
+# this long the usual order gets a new chance.
+REMEMBER_SECONDS = 3600
+_worked = {"clients": None, "at": 0.0}
+
+
+def client_order():
+    """CLIENTS with the one that last gave good streams first."""
+    clients, at = _worked["clients"], _worked["at"]
+    if clients not in CLIENTS or time.time() - at > REMEMBER_SECONDS:
+        return list(CLIENTS)
+    return [clients] + [c for c in CLIENTS if c != clients]
+
+
+def remember(clients):
+    if _worked["clients"] != clients or time.time() - _worked["at"] > REMEMBER_SECONDS:
+        print(f"YouTube client in use: {(clients or ['default'])[0]}", flush=True)
+        _worked.update(clients=clients, at=time.time())
 
 
 def extract(url, clients=None):
@@ -191,14 +211,60 @@ def pick_music(info):
     return music or None
 
 
+def fetch(url, first=0, length=1024):
+    """Up to `length` bytes of `url` from `first`, and the whole size when the site says it."""
+    headers = {"Range": f"bytes={first}-{first + length - 1}", "User-Agent": "Mozilla/5.0"}
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=8) as res:
+        size = (res.headers.get("Content-Range") or "").rpartition("/")[2]
+        return res.read(length), int(size) if size.isdigit() else None
+
+
 def serves(url):
-    """Whether YouTube serves the first bytes of a stream address (it refuses some with 403)."""
-    req = urllib.request.Request(url, headers={"Range": "bytes=0-1023", "User-Agent": "Mozilla/5.0"})
+    """Whether YouTube serves a file's start and its middle (it refuses some with 403)."""
     try:
-        with urllib.request.urlopen(req, timeout=8) as res:
-            return res.status in (200, 206)
+        data, size = fetch(url)
+        if data and size and size > 4096:
+            data, _ = fetch(url, size // 2)
+        return bool(data)
     except Exception:
         return False
+
+
+def serves_hls(url):
+    """Whether YouTube serves an HLS playlist and a piece of the video in it: the playlist can
+    answer while its video is refused."""
+    try:
+        for _ in range(2):  # a list of qualities first, perhaps
+            text = fetch(url, length=2 * MAX_BODY)[0].decode("utf-8", "replace")
+            parts = [line for line in text.splitlines() if line and not line.startswith("#")]
+            if not text.startswith("#EXTM3U") or not parts:
+                return False
+            master = "#EXT-X-STREAM-INF" in text
+            url = urllib.parse.urljoin(url, parts[0 if master else len(parts) // 2])
+            if not master:
+                return bool(fetch(url)[0])
+        return False
+    except Exception:
+        return False
+
+
+# YouTube answers 403 for the first seconds after it gives out an address (yt-dlp's
+# `available_at`); most work within two. Asked again until then before calling it refused.
+WAIT_SECONDS = 5
+RETRY_SECONDS = 0.7
+
+
+def plays(stream):
+    """Whether the stream can be played, waiting a little for its address to start working."""
+    until = time.time() + WAIT_SECONDS
+    while True:
+        if stream["format"] == "hls":
+            ok = serves_hls(stream["url"])
+        else:
+            ok = serves(stream["url"]) and (not stream.get("audioUrl") or serves(stream["audioUrl"]))
+        if ok or time.time() + RETRY_SECONDS > until:
+            return ok
+        time.sleep(RETRY_SECONDS)
 
 
 def resolve(request):
@@ -219,9 +285,10 @@ def resolve(request):
             return {"ok": hit[1]}
     if not _slots.acquire(timeout=30):
         return error("rate_limited", "busy", retry_after_ms=5000)
-    info, streams, last = None, [], error("not_found", "no stream with picture and sound")
+    # `about` is the first client's answer; they all tell the same about the video.
+    about, streams, last = None, [], error("not_found", "no stream with picture and sound")
     try:
-        for clients in CLIENTS:
+        for clients in client_order():
             try:
                 info = extract(url, clients)
             except Exception as e:  # yt-dlp raises DownloadError and friends
@@ -232,25 +299,31 @@ def resolve(request):
                 # "The page needs to be reloaded" and friends: YouTube refusing this client.
                 last = error("unavailable", text[:300])
                 continue
-            streams = [
-                s for s in pick_streams(info or {}, max_height, separate_audio)
-                if serves(s["url"]) and (not s.get("audioUrl") or serves(s["audioUrl"]))
-            ]
-            if streams:
+            about = about or info
+            offered = pick_streams(info or {}, max_height, separate_audio)
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                served = [s for s, ok in zip(offered, pool.map(plays, offered)) if ok]
+            # A lone MP4 is 360p, and MBL hands its address out as it is instead of relaying
+            # it: kept for when no other client has something better.
+            if any(s.get("audioUrl") or s["format"] == "hls" for s in served):
+                remember(clients)
+                streams = (served + streams)[:3]
                 break
-            last = error("unavailable", "YouTube refused the stream addresses")
+            streams = streams or served
+            if not served:
+                last = error("unavailable", "YouTube refused the stream addresses")
     finally:
         _slots.release()
     if not streams:
         return last
     answer = {
-        "title": {"kind": "episode", "title": (info or {}).get("title")},
+        "title": {"kind": "episode", "title": (about or {}).get("title")},
         "streams": streams,
     }
-    subtitles = pick_subtitles(info or {})
+    subtitles = pick_subtitles(about or {})
     if subtitles:
         answer["subtitles"] = subtitles
-    music = pick_music(info or {})
+    music = pick_music(about or {})
     if music:
         answer["music"] = music
     with _cache_lock:

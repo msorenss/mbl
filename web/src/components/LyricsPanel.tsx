@@ -372,22 +372,7 @@ export default function LyricsPanel(props: {
             </section>
           }
         >
-          <section
-            aria-label="Lyrics"
-            data-lyrics-mode="karaoke"
-            style={{
-              "pointer-events": "auto",
-              width: "min(960px, 92vw)",
-              display: "flex",
-              "flex-direction": "column",
-              "align-items": "center",
-              "justify-content": "center",
-              gap: "20px",
-              "text-align": "center",
-              padding: "24px 16px 64px",
-              "text-shadow": "0 2px 18px rgba(0, 0, 0, 0.85)",
-            }}
-          >
+          <section aria-label="Lyrics" data-lyrics-mode="karaoke" class="mbl-karaoke-view">
             {/* Outside the per-line parts, so singing and the score survive line changes. */}
             <Show when={song()}>
               {(notes) => (
@@ -403,14 +388,7 @@ export default function LyricsPanel(props: {
               )}
             </Show>
             <Show when={current() > 0}>
-              <div
-                style={{
-                  "font-size": "clamp(18px, 2.4vw, 28px)",
-                  opacity: 0.42,
-                  "line-height": 1.35,
-                  "max-width": "100%",
-                }}
-              >
+              <div class="mbl-karaoke-line mbl-karaoke-past">
                 {renderLineContent(data().lines[current() - 1], current() - 1, true)}
               </div>
             </Show>
@@ -418,80 +396,39 @@ export default function LyricsPanel(props: {
             <Show
               when={current() >= 0}
               fallback={
-                <div
-                  class="mbl-karaoke-intro"
-                  aria-hidden="true"
-                  data-countdown={dots()}
-                  style={{
-                    "font-size": "clamp(32px, 5vw, 56px)",
-                    "letter-spacing": "0.35em",
-                    opacity: 0.8,
-                    color: "var(--accent, #f5a524)",
-                  }}
-                >
+                <div class="mbl-karaoke-intro" aria-hidden="true" data-countdown={dots()}>
                   {dots() > 0 ? "● ".repeat(dots()).trim() : "• • •"}
                 </div>
               }
             >
-              <div
-                aria-current="true"
-                style={{
-                  "font-size": "clamp(28px, 5vw, 56px)",
-                  "font-weight": 800,
-                  "line-height": 1.25,
-                  "max-width": "100%",
-                  color: "#fff",
-                }}
-              >
+              <div aria-current="true" class="mbl-karaoke-line mbl-karaoke-now">
                 {renderLineContent(data().lines[current()], current(), true)}
               </div>
             </Show>
 
             <Show when={current() >= 0 && dots() > 0}>
-              <div
-                class="mbl-karaoke-countdown"
-                aria-hidden="true"
-                data-countdown={dots()}
-                style={{
-                  "font-size": "clamp(22px, 3vw, 36px)",
-                  "letter-spacing": "0.3em",
-                  color: "var(--accent, #f5a524)",
-                }}
-              >
+              <div class="mbl-karaoke-countdown" aria-hidden="true" data-countdown={dots()}>
                 {"● ".repeat(dots()).trim()}
               </div>
             </Show>
             <Show when={current() + 1 < data().lines.length}>
-              <div
-                style={{
-                  "font-size": "clamp(20px, 2.8vw, 32px)",
-                  opacity: 0.62,
-                  "font-weight": 500,
-                  "line-height": 1.35,
-                  "max-width": "100%",
-                }}
-              >
+              <div class="mbl-karaoke-line mbl-karaoke-next">
                 {renderLineContent(data().lines[current() + 1], current() + 1, true)}
               </div>
             </Show>
 
             <Show when={current() + 2 < data().lines.length}>
-              <div
-                style={{
-                  "font-size": "clamp(16px, 2vw, 24px)",
-                  opacity: 0.34,
-                  "line-height": 1.35,
-                  "max-width": "100%",
-                }}
-              >
+              <div class="mbl-karaoke-line mbl-karaoke-later">
                 {renderLineContent(data().lines[current() + 2], current() + 2, true)}
               </div>
             </Show>
 
             <Show when={props.onExitKaraoke}>
-              <Button variant="ghost" size="sm" onClick={() => props.onExitKaraoke?.()}>
-                Exit karaoke
-              </Button>
+              <div class="mbl-karaoke-exit">
+                <Button variant="ghost" size="sm" onClick={() => props.onExitKaraoke?.()}>
+                  Exit karaoke
+                </Button>
+              </div>
             </Show>
           </section>
         </Show>

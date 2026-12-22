@@ -5,6 +5,7 @@ import type { components } from "../api/schema";
 import { usePlayer } from "../context/PlayerContext";
 import { useI18n } from "../i18n";
 import { type BadgeLabel, BadgeList, notesLabels } from "./KaraokeMarks";
+import type { UsdbFile } from "./player/UsdbOffer";
 import { Button, EmptyState, Select } from "./ui";
 
 export type ChartSong = components["schemas"]["UsdbChartSong"];
@@ -48,7 +49,10 @@ export function chartLabels(t: (s: string) => string, song: ChartSong): BadgeLab
  * an edition such as SingStar, marked with what MBL has: a track in the library, its karaoke
  * file and the video USDB names. Admins only: the server uses their USDB account.
  */
-export function UsdbCharts(props: { onSingVideo: (url: string, title: string) => void }) {
+export function UsdbCharts(props: {
+  /** `file`: the row's song, when the video does not have its karaoke file yet. */
+  onSingVideo: (url: string, title: string, file?: UsdbFile) => void;
+}) {
   const { t } = useI18n();
   const { playItem } = usePlayer();
   const [settings] = createResource(async () => {
@@ -284,7 +288,20 @@ export function UsdbCharts(props: { onSingVideo: (url: string, title: string) =>
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => props.onSingVideo(url(), name(song))}
+                          onClick={() =>
+                            props.onSingVideo(
+                              url(),
+                              name(song),
+                              song.videoHasThis
+                                ? undefined
+                                : {
+                                    id: song.id,
+                                    name: name(song),
+                                    edition: song.edition,
+                                    onSaved: () => update(song.id, { videoHasThis: true }),
+                                  },
+                            )
+                          }
                         >
                           {t("Play video")}
                         </Button>

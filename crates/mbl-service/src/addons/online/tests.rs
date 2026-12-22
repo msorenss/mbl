@@ -1054,6 +1054,9 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
     let extractor = Router::new().route(
         "/v1/call",
         post(|Json(request): Json<mbl_core::plugin_api::PluginRequest>| async move {
+            if request.input["url"] == "https://video.example.com/refused" {
+                return Json(json!({"error": {"code": "unavailable", "message": "refused"}}));
+            }
             assert_eq!(request.input["url"], "https://video.example.com/si-ep3");
             // MBL says it can combine separate video and audio when it asks for streams.
             assert_eq!(request.input["separateAudio"], true);
@@ -1115,6 +1118,23 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
         .await
         .unwrap();
     assert_eq!(playback.stream_url, "https://cdn.example.com/si-3.mp4");
+
+    // The site refuses its own video: the viewer hears that, not that the page has no media.
+    http.set("https://video.example.com/refused", 200, "text/html", b"<p>page</p>".to_vec());
+    let error = service
+        .play_episode(
+            &auth,
+            mbl_core::online::PlayOnlineEpisode {
+                provider: "web".into(),
+                url: "https://video.example.com/refused".into(),
+                stream_url: None,
+                series: None,
+            },
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("refused to play this video"), "{error}");
 }
 
 #[test]

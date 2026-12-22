@@ -103,6 +103,7 @@ it("shows USDB's list with what MBL has and acts on each song", async () => {
   expect(onSingVideo).toHaveBeenCalledWith(
     "https://www.youtube.com/watch?v=abcdefghijk",
     "Far – Away",
+    expect.objectContaining({ id: expect.any(Number) }),
   );
   expect(get).toHaveBeenCalledWith("/api/v1/karaoke/usdb/chart", {
     params: { query: { order: "views", language: undefined, edition: undefined, start: 0 } },

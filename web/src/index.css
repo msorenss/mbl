@@ -3055,6 +3055,201 @@ input[type="checkbox"].mbl-switch:disabled {
   color: var(--accent, #f5a524);
 }
 
+/* The karaoke view: the notes and the singer's controls, then the line being sung between
+   its neighbours. */
+.mbl-karaoke-view {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+  width: min(960px, 92vw);
+  padding: 24px 16px 64px;
+  text-align: center;
+  pointer-events: auto;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85);
+}
+.mbl-karaoke-line {
+  max-width: 100%;
+  line-height: 1.35;
+}
+/* Filled words are painted as a clipped background, which a text shadow would cover. */
+.mbl-karaoke-now {
+  font-size: clamp(28px, 5vw, 56px);
+  font-weight: 800;
+  line-height: 1.25;
+  color: #fff;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.9));
+}
+.mbl-karaoke-intro,
+.mbl-karaoke-countdown {
+  font-size: clamp(22px, 3vw, 36px);
+  letter-spacing: 0.3em;
+  color: var(--accent, #f5a524);
+}
+.mbl-karaoke-intro {
+  font-size: clamp(32px, 5vw, 56px);
+  opacity: 0.8;
+}
+.mbl-karaoke-past {
+  font-size: clamp(18px, 2.4vw, 28px);
+  opacity: 0.42;
+}
+.mbl-karaoke-next {
+  font-size: clamp(20px, 2.8vw, 32px);
+  font-weight: 500;
+  opacity: 0.62;
+}
+.mbl-karaoke-later {
+  font-size: clamp(16px, 2vw, 24px);
+  opacity: 0.34;
+}
+
+/* WebTV's stage: the video with karaoke over it, and the karaoke room beside it. */
+.mbl-online-stage {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+.mbl-online-stage:has(> .mbl-karaoke-host) {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.mbl-online-screen {
+  position: relative;
+  min-width: 0;
+}
+.mbl-online-screen > video {
+  display: block;
+  width: 100%;
+  max-height: 60dvh;
+  background: #000;
+}
+.mbl-online-stage[data-karaoke] .mbl-online-screen > video {
+  height: 68dvh;
+  max-height: 68dvh;
+}
+.mbl-online-stage[data-fullscreen] {
+  height: 100dvh;
+  background: #000;
+}
+.mbl-online-stage[data-fullscreen] .mbl-online-screen > video {
+  height: 100dvh;
+  max-height: 100dvh;
+}
+.mbl-online-stage > .mbl-karaoke-host {
+  position: static;
+  align-content: start;
+  width: auto;
+  max-height: 68dvh;
+  overflow-y: auto;
+}
+.mbl-online-stage[data-fullscreen] > .mbl-karaoke-host {
+  max-height: 100dvh;
+}
+/* Sizes follow the video, not the window (cqw/cqh), so everything fits over it. The video's
+   own controls stay free below. */
+.mbl-online-karaoke {
+  position: absolute;
+  inset: 0 0 64px;
+  container-type: size;
+  pointer-events: none;
+  color: #fff;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.7),
+    rgba(0, 0, 0, 0.3) 40%,
+    rgba(0, 0, 0, 0.72) 70%
+  );
+}
+.mbl-online-karaoke[data-online-karaoke="off"] {
+  display: none;
+}
+.mbl-online-karaoke-corner {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1;
+  pointer-events: auto;
+}
+.mbl-online-karaoke .mbl-karaoke-view {
+  box-sizing: border-box;
+  gap: clamp(2px, 1.4cqh, 16px);
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  padding: 2cqh 3cqw 48px;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+}
+.mbl-online-karaoke .mbl-karaoke-view button,
+.mbl-online-karaoke .mbl-karaoke-view select {
+  pointer-events: auto;
+}
+.mbl-online-karaoke .mbl-karaoke-singer {
+  width: 100%;
+  gap: 1cqh;
+  margin-bottom: auto;
+}
+.mbl-online-karaoke .mbl-karaoke-notes {
+  width: min(1100px, 100%);
+}
+.mbl-online-karaoke .mbl-karaoke-lane svg {
+  height: clamp(36px, 17cqh, 170px);
+}
+.mbl-online-karaoke .mbl-karaoke-now {
+  font-size: clamp(18px, min(5cqw, 10cqh), 84px);
+  line-height: 1.15;
+}
+.mbl-online-karaoke .mbl-karaoke-next {
+  font-size: clamp(14px, min(3cqw, 6cqh), 46px);
+  opacity: 0.85;
+}
+.mbl-online-karaoke .mbl-karaoke-past,
+.mbl-online-karaoke .mbl-karaoke-later {
+  font-size: clamp(13px, min(2.2cqw, 4.4cqh), 34px);
+  opacity: 0.6;
+}
+.mbl-online-karaoke .mbl-karaoke-intro,
+.mbl-online-karaoke .mbl-karaoke-countdown {
+  font-size: clamp(16px, 7cqh, 56px);
+  line-height: 1;
+}
+.mbl-online-karaoke .mbl-karaoke-exit {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+}
+@container (max-height: 560px) {
+  .mbl-online-karaoke .mbl-karaoke-past,
+  .mbl-online-karaoke .mbl-karaoke-later {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .mbl-online-stage:has(> .mbl-karaoke-host) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* USDB's karaoke file offered under a video started from USDB's lists. */
+.mbl-usdb-offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent, #f5a524);
+  border-radius: var(--radius-md, 8px);
+}
+.mbl-usdb-offer > div {
+  flex: 1 1 280px;
+}
+.mbl-usdb-offer p {
+  margin: 0;
+}
+
 /* Karaoke rooms: the host's panel with code, QR and leaderboard, and the joining page. */
 .mbl-karaoke-host {
   position: absolute;
@@ -3191,8 +3386,11 @@ input[type="checkbox"].mbl-switch:disabled {
   gap: 10px;
   align-items: center;
 }
-.mbl-karaoke-voices input {
+.mbl-karaoke-voices input:not(.mbl-switch) {
   flex: 1;
+}
+.mbl-karaoke-voices .mbl-switch {
+  flex: none;
 }
 .mbl-karaoke-voice-level {
   padding-inline-start: 12px;

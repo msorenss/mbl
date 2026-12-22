@@ -6,7 +6,7 @@ import { type AudioGraph, onGraphClose } from "./audioGraph";
  * audio graph in place of the song, so night mode, the visualiser and the karaoke room's
  * voices work as before:
  *
- *   song ─╳            (still playing: its clock leads, its sound is cut off)
+ *   song ─ silence → speakers   (still playing: its clock leads, at zero volume)
  *   backing ─ input → [night mode] → analyser → speakers
  */
 interface Backing {
@@ -54,9 +54,17 @@ export function setBackingTrack(graph: AudioGraph, song: HTMLMediaElement, url: 
   } catch {
     return;
   }
+  // Silenced, not cut off: an element whose audio goes nowhere stops its clock in Chrome, and
+  // the backing would jump back to the same moment for ever.
+  const silence = graph.ctx.createGain();
+  silence.gain.value = 0;
+  silence.connect(graph.ctx.destination);
   graph.source.disconnect();
+  graph.source.connect(silence);
   node.connect(graph.input);
   const follow = () => {
+    // A jump still under way: another one would start it over.
+    if (el.seeking) return;
     if (song.paused || song.ended) {
       if (!el.paused) el.pause();
       if (Math.abs(el.currentTime - song.currentTime) > SEEK_APART_S)
@@ -80,6 +88,8 @@ export function setBackingTrack(graph: AudioGraph, song: HTMLMediaElement, url: 
     el.load();
     try {
       node.disconnect();
+      graph.source.disconnect();
+      silence.disconnect();
       graph.source.connect(graph.input);
     } catch {
       // The graph is closing.
