@@ -210,4 +210,23 @@ mod tests {
                 .contains("minisign key")
         );
     }
+
+    /// A folder made by `plugins/build-repository.py`:
+    /// `MBL_PLUGIN_REPO=<folder> cargo nextest run … --run-ignored only a_built_repository`
+    #[test]
+    #[ignore = "needs a built and signed plugin repository"]
+    fn a_built_repository_is_signed_with_mbls_key() {
+        let folder = std::path::PathBuf::from(std::env::var("MBL_PLUGIN_REPO").unwrap());
+        let idx =
+            RepositoryIndex::parse(&std::fs::read(folder.join("manifest.json")).unwrap()).unwrap();
+        let own = include_str!("../../../plugins/signing.pub").lines().last().unwrap();
+        assert_eq!(idx.public_key.as_deref(), Some(own));
+        for entry in idx.plugins.iter().flat_map(|p| &p.versions) {
+            let name = entry.url.rsplit('/').next().unwrap();
+            let mut package = std::fs::read(folder.join(name)).unwrap();
+            verify(&idx, entry, &package).unwrap();
+            package.push(0);
+            assert!(verify(&idx, entry, &package).is_err());
+        }
+    }
 }
