@@ -49,6 +49,8 @@ pub enum Capability {
     Subtitles,
     #[serde(rename = "lyrics")]
     Lyrics,
+    #[serde(rename = "web.search")]
+    WebSearch,
     #[serde(rename = "online.search")]
     OnlineSearch,
     #[serde(rename = "online.resolve")]
@@ -62,7 +64,7 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 13] = [
+    pub const ALL: [Capability; 14] = [
         Self::MetadataMovie,
         Self::MetadataSeries,
         Self::MetadataEpisode,
@@ -71,6 +73,7 @@ impl Capability {
         Self::MetadataImages,
         Self::Subtitles,
         Self::Lyrics,
+        Self::WebSearch,
         Self::OnlineSearch,
         Self::OnlineResolve,
         Self::ChannelFeed,
@@ -88,6 +91,7 @@ impl Capability {
             Self::MetadataImages => "metadata.images",
             Self::Subtitles => "subtitles",
             Self::Lyrics => "lyrics",
+            Self::WebSearch => "web.search",
             Self::OnlineSearch => "online.search",
             Self::OnlineResolve => "online.resolve",
             Self::ChannelFeed => "channel.feed",
@@ -105,6 +109,7 @@ impl Capability {
             Self::MetadataRatings
                 | Self::Subtitles
                 | Self::Lyrics
+                | Self::WebSearch
                 | Self::OnlineSearch
                 | Self::OnlineResolve
         )
@@ -121,7 +126,7 @@ impl Capability {
             Self::MetadataImages => &["images"],
             Self::Subtitles => &["search", "download"],
             Self::Lyrics => &["get"],
-            Self::OnlineSearch => &["search"],
+            Self::WebSearch | Self::OnlineSearch => &["search"],
             Self::OnlineResolve => &["resolve"],
             Self::ChannelFeed => &["feeds", "items"],
             Self::Notify => &["event"],
@@ -698,6 +703,17 @@ pub struct LyricsOutput {
     pub text: String,
 }
 
+/// `web.search` → `search`: a search engine for the whole web, answered with
+/// [`OnlineSearchOutput`]. WebTV asks one engine at a time, in its own order; an engine's
+/// extra words and quotes in `query` are passed on as they are. For a plugin that only knows
+/// its own site, use `online.search`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchInput {
+    pub query: String,
+    pub limit: u32,
+}
+
 // ---------------------------------------------------------------------------
 // online.*
 // ---------------------------------------------------------------------------
@@ -990,6 +1006,7 @@ pub struct HostLog {
         SubtitleDownloadOutput,
         LyricsInput,
         LyricsOutput,
+        WebSearchInput,
         OnlineSearchInput,
         OnlineSearchOutput,
         OnlineHit,

@@ -25,6 +25,8 @@ on:
       - web/pnpm-lock.yaml
       - packaging/apt/**
       - plugins/**
+      # Built into the DuckDuckGo plugin too.
+      - crates/mbl-service/src/addons/online/duckduckgo.rs
       - .github/workflows/pages.yml
   workflow_run:
     workflows: [Release]

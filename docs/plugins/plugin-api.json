@@ -24,6 +24,7 @@
           "metadata.images",
           "subtitles",
           "lyrics",
+          "web.search",
           "online.search",
           "online.resolve",
           "channel.feed",
@@ -1396,6 +1397,24 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "WebSearchInput": {
+        "type": "object",
+        "description": "`web.search` → `search`: a search engine for the whole web, answered with\n[`OnlineSearchOutput`]. WebTV asks one engine at a time, in its own order; an engine's\nextra words and quotes in `query` are passed on as they are. For a plugin that only knows\nits own site, use `online.search`.",
+        "required": [
+          "query",
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "query": {
+            "type": "string"
           }
         }
       }

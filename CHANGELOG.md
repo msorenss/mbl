@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **WebTV's search box asks plugins:** those that know a site of their own (`online.search`) add what they find, and a plugin can be a whole search engine (`web.search`).
+- **DuckDuckGo search can be fixed between releases:** MBL's own DuckDuckGo plugin takes over from the built-in search. Once MBL's plugin repository is signed, a newer version is installed by the daily check; an administrator who removes it keeps it away.
 - **Plugins can bring lyrics** (`lyrics` capability): asked for a song, library track or YouTube video, that Karalyr and LRCLIB have no timed lyrics for, when *Lyrics online* is on. A new lyrics plugin is also asked about songs remembered as having none.
 - **Karaoke voice controls**: the TV has a volume slider per singer under Voices, and a singer's phone can choose **Hold to sing** instead of **Always on** (the default), sending its voice only while the button is held.
 
@@ -16,6 +18,7 @@ All notable changes to this project are documented here. The format is based on 
 - **The YouTube and Spotify demo sources**, which only showed sample titles, with their endpoints `GET /api/v1/plugins/{id}/channels`, `…/channels/{feedId}`, `…/items/{itemId}` and `…/stream/{itemId}`. YouTube plays through the yt-dlp plugin as before.
 
 ### Fixed
+- **WebTV's search gave up when the first engine failed:** the next one was stopped by MBL's own limit of one request a second. It now waits its turn.
 - **The WebTV player's buttons broke words in a narrow window** ("Lyri cs", "Clo se"): the row now wraps whole controls onto a second line.
 - **Voices stay on the TV through a queue**: when a karaoke room went on to the next song, a singer's voice fell silent on the TV while the phone still said it was heard. The phone now connects again by itself, and the volumes set on the TV are kept.
 - **Watch together keeps people in step**: joining a group no longer stops at "Resume playback?" (the group decides where to start), and a member the group stopped waiting for clears "catching up" once it plays in step again, so the group waits for it on the next stall.

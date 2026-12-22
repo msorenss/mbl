@@ -55,9 +55,12 @@ each source is read: a documented API seldom breaks, a web page read as HTML can
 3. MBL is still useful when it fails or is not installed;
 4. the capability is useful for more than one source.
 
-**Parts that move stay in the box.** They are shipped with MBL as bundled plugins and
-updated from the repository in between. Otherwise an upgrade would take away a working
-feature until an admin installs it, and servers without internet could never get it.
+**Parts that move stay in the box.** Otherwise an upgrade would take away a working feature
+until an admin installs it, and servers without internet could never get it. As built
+(2026-12-22), the built-in code stays as the first version and as the fallback; MBL's own
+plugin, built from the same source file, takes over when it is newer. This needs no
+WebAssembly in the release packages. The daily check installs such a plugin by itself once
+the repository is signed.
 
 ### The candidates
 
@@ -115,8 +118,7 @@ downloads and runs when an admin asks. It does not fit in WASM and is not decide
 - Additions are made within ABI 1. An older MBL refuses a manifest with a capability it does
   not know, so such a plugin must set `min_mbl`; the catalogue then offers older servers an
   older version, which is why step 1 lists those.
-- Bundled plugins add a WebAssembly build to the release workflow and about 100 kB each to
-  the packages.
+- A part that moves has one source file, built into both MBL and its plugin.
 - Signing needs a key pair. The private key belongs in the repository's secrets, and losing
   it means a new MBL release before plugins can be updated again.
 

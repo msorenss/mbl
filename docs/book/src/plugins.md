@@ -1,8 +1,8 @@
 # Writing plugins
 
 > Status: plugin **ABI 1** comes with MBL 1.5.0. MBL calls plugins for ratings
-> (`metadata.ratings`), subtitles (`subtitles`), lyrics (`lyrics`), a series' episodes in WebTV
-> (`online.search`) and playing web pages (`online.resolve`). The other
+> (`metadata.ratings`), subtitles (`subtitles`), lyrics (`lyrics`), web search (`web.search`), a series' episodes in WebTV
+> or a free search's pages (`online.search`) and playing web pages (`online.resolve`). The other
 > capabilities are defined but **not called yet**; see
 > [the table](#capabilities-and-calls) and the
 > [order of work](https://github.com/msorenss/mbl/blob/main/docs/adr/0009-what-becomes-a-plugin.md).
@@ -166,13 +166,14 @@ The server checks these rules and names the first field that breaks one:
 | `metadata.images` | `images` | `ImagesInput` → `ImagesOutput` |
 | `subtitles` | `search`, `download` | `SubtitleSearchInput` → `SubtitleSearchOutput`; `SubtitleDownloadInput` → `SubtitleDownloadOutput` |
 | `lyrics` | `get` | `LyricsInput` → `LyricsOutput` |
+| `web.search` | `search` | `WebSearchInput` → `OnlineSearchOutput` |
 | `online.search` | `search` | `OnlineSearchInput` → `OnlineSearchOutput` |
 | `online.resolve` | `resolve` | `OnlineResolveInput` → `OnlineResolveOutput` |
 | `channel.feed` | `feeds`, `items` | `{}` → `FeedsOutput`; `FeedItemsInput` → `FeedItemsOutput` |
 | `notify` | `event` | `NotifyInput` → `{}` |
 | `task` | `run` | `TaskInput` → `{}` |
 
-MBL calls `metadata.ratings`, `subtitles`, `lyrics`, `online.search` and `online.resolve`
+MBL calls `metadata.ratings`, `subtitles`, `lyrics`, `web.search`, `online.search` and `online.resolve`
 today. A plugin with only the other capabilities can be installed, but nothing
 asks it. The approval dialog marks them **Not used by MBL yet**.
 
@@ -279,6 +280,18 @@ so is `not_found` for a week; other errors are asked again next time. All lyrics
 plugins together get 12 seconds. Set `min_mbl` to the first version with this
 capability (2.12.0): older servers refuse a manifest with a capability they do
 not know.
+
+A `web.search` plugin is a search engine for the whole web. WebTV asks one
+engine at a time and goes on to the next only when one fails: SearXNG, Brave,
+DuckDuckGo, installed engines, Mwmbl. `online.search` plugins know a site of
+their own; WebTV asks all of them, for a series' episodes (`title`) and for
+what is typed in the search box (`query`), and adds what they find.
+
+`plugins/duckduckgo` takes over WebTV's built-in DuckDuckGo search, so that a
+change to DuckDuckGo's page can be answered without a new MBL. Both are built
+from the same file. Once MBL's repository is signed, a version newer than the
+built-in one is installed by the daily check without asking, with the same
+single web address; remove the plugin to keep it away.
 
 `plugins/build-repository.py <out> <base-url>` packs every WASM plugin in
 `plugins/`, signs it when `plugins/signing.pub` holds a key, keeps the five

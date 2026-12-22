@@ -37,6 +37,25 @@ const CATALOG_TTL: Duration = Duration::from_secs(600);
 /// Shown instead of a stored secret.
 pub const SECRET_PLACEHOLDER: &str = "<set>";
 
+/// A plugin of MBL's own that takes over something built in, so that part can be fixed
+/// between releases. When MBL's repository is signed and has a version newer than what is
+/// built in, the daily check installs it without asking, but only with what is listed here.
+struct Takeover {
+    id: &'static str,
+    built_in: &'static str,
+    capabilities: &'static [Capability],
+    hosts: &'static [&'static str],
+}
+
+const TAKEOVERS: &[Takeover] = &[Takeover {
+    id: crate::online::search::DUCKDUCKGO_PLUGIN,
+    built_in: "0.1.0",
+    capabilities: &[Capability::WebSearch],
+    hosts: &["html.duckduckgo.com"],
+}];
+/// Setting: the takeovers an administrator has removed, which are not installed again.
+const DECLINED: &str = "plugin_takeovers_declined";
+
 /// The key in a minisign `.pub` file: its first line that is not a comment.
 fn signing_key(file: &str) -> Option<&str> {
     file.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
@@ -254,6 +273,8 @@ pub struct PluginAdminService {
     root: Arc<RwLock<Option<PathBuf>>>,
     catalog: Arc<Mutex<BTreeMap<String, (Instant, RepositoryIndex)>>>,
     http: Arc<dyn mbl_plugins::PluginHttp>,
+    /// The key MBL's own repository must be signed with ([`SIGNING_KEY_FILE`]).
+    own_key: Option<String>,
     /// Installs, approvals and removals one at a time.
     changes: Arc<Mutex<()>>,
 }
@@ -272,6 +293,7 @@ impl PluginAdminService {
             root: Arc::new(RwLock::new(None)),
             catalog: Arc::new(Mutex::new(BTreeMap::new())),
             http,
+            own_key: signing_key(SIGNING_KEY_FILE).map(str::to_owned),
             changes: Arc::new(Mutex::new(())),
         }
     }
@@ -667,6 +689,14 @@ impl PluginAdminService {
     /// Unload and delete a plugin with its settings.
     pub async fn remove(&self, actor: &Actor, id: &str) -> Result<()> {
         actor.require_admin()?;
+        if TAKEOVERS.iter().any(|t| t.id == id) {
+            let mut declined = self.declined().await?;
+            if !declined.iter().any(|d| d == id) {
+                declined.push(id.to_owned());
+                let raw = serde_json::to_string(&declined).map_err(Error::internal)?;
+                SettingsRepo::new(self.db.clone()).set(DECLINED, &raw).await?;
+            }
+        }
         let _guard = self.changes.lock().await;
         if !id.contains('.') {
             return Err(Error::NotFound);
@@ -755,7 +785,7 @@ impl PluginAdminService {
         }
         let index =
             repository::fetch_index(self.http.as_ref(), url).await.map_err(Error::Unavailable)?;
-        check_signer(url, &index, signing_key(SIGNING_KEY_FILE))?;
+        check_signer(url, &index, self.own_key.as_deref())?;
         self.catalog.lock().await.insert(url.to_string(), (Instant::now(), index.clone()));
         Ok(index)
     }
@@ -815,7 +845,7 @@ impl PluginAdminService {
             .filter(|(_, (_, s))| s.auto_update && s.external.is_none())
             .map(|(id, _)| id)
             .collect();
-        let mut done = Vec::new();
+        let mut done = self.take_over(actor, &catalog, self.own_key.is_some()).await?;
         for entry in
             catalog.entries.into_iter().filter(|e| e.update_available && auto.contains(&e.id))
         {
@@ -830,6 +860,66 @@ impl PluginAdminService {
                     tracing::warn!(target: "mbl::plugins", plugin = %entry.id, error = %e, "automatic update failed")
                 }
             }
+        }
+        Ok(done)
+    }
+
+    async fn declined(&self) -> Result<Vec<String>> {
+        let raw = SettingsRepo::new(self.db.clone()).get(DECLINED).await?;
+        Ok(raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
+    }
+
+    /// Install MBL's own [`TAKEOVERS`] that are newer than what is built in. Nothing happens
+    /// while MBL's repository is unsigned (`signed`).
+    async fn take_over(
+        &self,
+        actor: &Actor,
+        catalog: &Catalog,
+        signed: bool,
+    ) -> Result<Vec<InstallResult>> {
+        let mut done = Vec::new();
+        if !signed {
+            return Ok(done);
+        }
+        let declined = self.declined().await?;
+        for takeover in TAKEOVERS {
+            let version = mbl_core::plugin_api::parse_version;
+            let Some(entry) = catalog.entries.iter().find(|e| {
+                e.repository == DEFAULT_REPOSITORY
+                    && e.id == takeover.id
+                    && version(&e.latest) > version(takeover.built_in)
+            }) else {
+                continue;
+            };
+            if declined.iter().any(|id| id == takeover.id)
+                || self.stored(takeover.id).await?.is_some()
+            {
+                continue;
+            }
+            let request = InstallFromRepository {
+                repository: entry.repository.clone(),
+                id: entry.id.clone(),
+                version: Some(entry.latest.clone()),
+            };
+            let mut result = match self.install(actor, request).await {
+                Ok(result) => result,
+                Err(e) => {
+                    tracing::warn!(target: "mbl::plugins", plugin = takeover.id, error = %e, "could not install");
+                    continue;
+                }
+            };
+            let expected = result.capabilities.iter().all(|c| takeover.capabilities.contains(c))
+                && result.hosts.iter().all(|h| takeover.hosts.contains(&h.as_str()))
+                && result.extracts.is_empty();
+            if expected {
+                result = self
+                    .approve(actor, takeover.id, ApprovePlugin { version: result.version })
+                    .await?;
+                let options =
+                    UpdatePluginOptions { enabled: None, auto_update: Some(true), settings: None };
+                self.update(actor, takeover.id, options).await?;
+            }
+            done.push(result);
         }
         Ok(done)
     }
@@ -1132,6 +1222,75 @@ maximum = 100
     async fn flow(service: &PluginAdminService) -> InstalledPlugin {
         let list = service.list(&admin()).await.unwrap();
         list.into_iter().find(|p| p.manifest.id == "se.example.flow").expect("listed")
+    }
+
+    /// MBL's repository with one version of its DuckDuckGo plugin that asks for `hosts`.
+    fn publish_takeover(repo: &FakeRepo, version: &str, hosts: &[&str]) {
+        use std::io::Write;
+        let manifest = format!(
+            "id = \"se.mbl.duckduckgo\"\nname = \"DuckDuckGo search\"\nversion = \"{version}\"\nabi = 1\nkind = \"wasm\"\nentry = \"p.wasm\"\ncapabilities = [\"web.search\"]\nhosts = {hosts:?}\n"
+        );
+        let mut out = std::io::Cursor::new(Vec::new());
+        let mut zip = zip::ZipWriter::new(&mut out);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, text) in [("mbl-plugin.toml", manifest.as_str()), ("p.wasm", WASM)] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        let (url, bytes) = ("https://repo.example.com/ddg.zip", out.into_inner());
+        let index = json!({"name": "MBL", "plugins": [{
+            "id": "se.mbl.duckduckgo", "name": "DuckDuckGo search",
+            "versions": [{"version": version, "abi": 1, "url": url,
+                "sha256": mbl_plugins_hex(&bytes)}]
+        }]});
+        let mut files = repo.files.lock().unwrap();
+        files.insert(url.into(), bytes);
+        files.insert(DEFAULT_REPOSITORY.into(), serde_json::to_vec(&index).unwrap());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mbls_own_plugin_takes_over_a_built_in_part() {
+        const DDG: &str = "se.mbl.duckduckgo";
+        let dir = tempfile::tempdir().unwrap();
+        let path = camino::Utf8PathBuf::from_path_buf(dir.path().join("p.db")).unwrap();
+        let db = Db::connect(&path, &mbl_db::DbOptions::default()).await.unwrap();
+        let repo = Arc::new(FakeRepo::default());
+        let host = PluginHost::new(repo.clone(), mbl_plugins::Limits::default());
+        let mut service = PluginAdminService::new(db, host, repo.clone());
+        service.own_key = None; // nothing here can sign
+        let root = dir.path().join("plugins");
+        std::fs::create_dir_all(&root).unwrap();
+        service.load(root).await;
+        let me = admin();
+        let run = async |signed: bool| {
+            let catalog = service.catalog(&me, true).await.unwrap();
+            service.take_over(&me, &catalog, signed).await.unwrap()
+        };
+
+        // The version that is built in, and an unsigned repository, change nothing.
+        publish_takeover(&repo, "0.1.0", &["html.duckduckgo.com"]);
+        assert!(run(true).await.is_empty());
+        publish_takeover(&repo, "0.2.0", &["html.duckduckgo.com"]);
+        assert!(run(false).await.is_empty());
+        assert!(service.list(&me).await.unwrap().is_empty());
+
+        // Newer and signed: installed, running and kept up to date.
+        assert_eq!(run(true).await[0].state, "active");
+        let listed = service.list(&me).await.unwrap().remove(0);
+        assert!(listed.enabled && listed.loaded && listed.auto_update);
+        assert_eq!(service.host().with_capability(Capability::WebSearch).await, [DDG]);
+        assert!(run(true).await.is_empty(), "only once");
+
+        // Removed by an administrator: it stays away.
+        service.remove(&me, DDG).await.unwrap();
+        assert!(run(true).await.is_empty());
+
+        // One that asks for more than the built-in part used waits for approval.
+        SettingsRepo::new(service.db.clone()).set(DECLINED, "[]").await.unwrap();
+        publish_takeover(&repo, "0.3.0", &["html.duckduckgo.com", "tracker.example.com"]);
+        assert_eq!(run(true).await[0].state, "needs_approval");
+        assert!(service.host().with_capability(Capability::WebSearch).await.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]
