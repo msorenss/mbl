@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.12.1] - 2026-12-22
+
 ### Added
 - **A video started from USDB's lists offers USDB's karaoke file** under the player (admins): lyrics, notes and points for everyone on the server. Nothing is saved without a press, and a file the video already has is only replaced after a second one.
 
