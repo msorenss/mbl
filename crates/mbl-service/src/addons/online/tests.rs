@@ -1119,7 +1119,7 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
 
 #[test]
 fn brave_joins_automatic_search_only_with_a_key() {
-    let names = |v: serde_json::Value| -> Vec<&'static str> {
+    let names = |v: serde_json::Value| -> Vec<String> {
         search::providers(&v).unwrap().into_iter().map(|p| p.name).collect()
     };
     assert_eq!(names(json!({})), ["SearXNG", "DuckDuckGo", "Mwmbl"]);
@@ -1215,34 +1215,17 @@ const DDG_PAGE: &str = r#"<div class="result results_links results_links_deep we
 <div class="result result--ad"><a rel="nofollow" class="result__a" href="//duckduckgo.com/y.js?ad_domain=shop.example">Buy now</a></div>
 <div class="result"><h2><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Farchive.org%2Fdetails%2FCrazyForYou_898&amp;rut=def">Crazy For You : Free Download &#x27;n Streaming</a></h2></div>"#;
 
-#[test]
-fn duckduckgo_results_are_read_without_ads() {
-    let hits = search::parse_duckduckgo(DDG_PAGE);
-    let urls: Vec<_> = hits.iter().map(|h| h.url.as_str()).collect();
-    assert_eq!(
-        urls,
-        [
-            "https://www.youtube.com/watch?v=IBZ4DpUSfFI",
-            "https://archive.org/details/CrazyForYou_898"
-        ]
-    );
-    assert_eq!(hits[0].title, "Full Episode 4 | Crazy For You - YouTube");
-    assert_eq!(hits[0].content, "ABS-CBN presents Crazy For You & more");
-    assert_eq!(hits[1].title, "Crazy For You : Free Download 'n Streaming");
-    assert_eq!(hits[1].content, "", "a snippet is not borrowed from another result");
-}
-
 /// `MBL_DDG_PAGE=page.html cargo nextest run … --run-ignored only duckduckgo_real_page`
 #[test]
 #[ignore = "needs a saved DuckDuckGo page"]
 fn duckduckgo_real_page() {
     let page = std::fs::read_to_string(std::env::var("MBL_DDG_PAGE").unwrap()).unwrap();
-    for hit in search::parse_duckduckgo(&page) {
+    for hit in duckduckgo::parse(&page) {
         println!(
             "{} | {} | {}",
             hit.url,
             hit.title,
-            hit.content.chars().take(60).collect::<String>()
+            hit.snippet.chars().take(60).collect::<String>()
         );
     }
 }
@@ -1526,4 +1509,177 @@ async fn plugin_headers_go_with_every_relayed_fetch() {
         "{sent:?}"
     );
     assert!(sent.iter().any(|(k, _)| k == "Range"), "{sent:?}");
+}
+
+/// Answers a plugin's HTTP requests with one page.
+#[derive(Debug)]
+struct OnePage(u16, String);
+#[async_trait]
+impl mbl_plugins::PluginHttp for OnePage {
+    async fn request(
+        &self,
+        request: mbl_core::plugin_api::HostHttpRequest,
+        _allowed: &[String],
+        _max: usize,
+    ) -> std::result::Result<mbl_core::plugin_api::HostHttpResponse, String> {
+        assert_eq!(request.url, "https://html.duckduckgo.com/html/?q=Crazy+for+You+watch+online");
+        Ok(mbl_core::plugin_api::HostHttpResponse {
+            status: self.0,
+            headers: Default::default(),
+            body: self.1.clone(),
+            url: request.url,
+        })
+    }
+    async fn download(&self, url: &str, _max: usize) -> std::result::Result<Vec<u8>, String> {
+        Err(url.to_owned())
+    }
+}
+
+/// The real plugin, unpacked, with a `min_mbl` this version has:
+/// `MBL_DDG_PLUGIN=<folder> cargo nextest run … --run-ignored only duckduckgo_plugin_package`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the built DuckDuckGo plugin"]
+async fn duckduckgo_plugin_package() {
+    let folder = std::path::PathBuf::from(std::env::var("MBL_DDG_PLUGIN").unwrap());
+    let ask = async |status: u16, page: &str| {
+        let http = Arc::new(OnePage(status, page.to_owned()));
+        let host = mbl_plugins::PluginHost::new(http, Default::default());
+        let id = host.load_package(&folder).await.unwrap();
+        assert_eq!(id, search::DUCKDUCKGO_PLUGIN);
+        let input = WebSearchInput { query: "Crazy for You watch online".into(), limit: 40 };
+        host.call_as::<_, OnlineSearchOutput>(
+            &id,
+            Capability::WebSearch,
+            "search",
+            json!({}),
+            &input,
+        )
+        .await
+    };
+    let hits = plugin_hits(ask(200, DDG_PAGE).await.unwrap(), 40);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].url, "https://www.youtube.com/watch?v=IBZ4DpUSfFI");
+    assert_eq!(hits[0].content, "ABS-CBN presents Crazy For You & more");
+    let refused = ask(202, "anomaly.js").await.unwrap_err().to_string();
+    assert!(refused.contains("bot check"), "{refused}");
+}
+
+#[test]
+fn search_plugins_are_placed_among_the_built_in_engines() {
+    let plugins = [
+        ("se.example.engine".to_owned(), "Example engine".to_owned()),
+        (search::DUCKDUCKGO_PLUGIN.to_owned(), "DuckDuckGo search".to_owned()),
+    ];
+    let order = |settings: serde_json::Value| -> Vec<(String, bool)> {
+        let providers = search::providers(&settings).unwrap();
+        search::with_plugins(providers, &plugins, search::automatic(&settings))
+            .into_iter()
+            .map(|p| (p.name, p.plugin.is_some()))
+            .collect()
+    };
+    let names = |list: &[(&str, bool)]| -> Vec<(String, bool)> {
+        list.iter().map(|(n, p)| ((*n).to_owned(), *p)).collect()
+    };
+    assert_eq!(
+        order(json!({})),
+        names(&[
+            ("SearXNG", false),
+            ("DuckDuckGo", true),
+            ("DuckDuckGo", false),
+            ("Example engine", true),
+            ("Mwmbl", false)
+        ])
+    );
+    // A provider the admin has chosen stays the only one, but may be MBL's own plugin.
+    assert_eq!(
+        order(json!({"searchProvider": "duckduckgo"})),
+        names(&[("DuckDuckGo", true), ("DuckDuckGo", false)])
+    );
+    assert_eq!(order(json!({"searchProvider": "mwmbl"})), names(&[("Mwmbl", false)]));
+}
+
+/// The DuckDuckGo plugin answers in place of the built-in reader; the reader steps in when the
+/// plugin cannot be used, but not when DuckDuckGo itself has refused. A site plugin's hits
+/// join the free search.
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_take_part_in_the_free_search() {
+    use axum::{Json, Router, extract::State, routing::post};
+    type Answer = Arc<StdMutex<serde_json::Value>>;
+    let engine: Answer = Arc::new(StdMutex::new(json!({"ok": {"hits": [
+        {"url": "https://engine.example.com/crazy", "title": "Crazy for You from the plugin"},
+        {"url": "http://127.0.0.1/crazy", "title": "Crazy for You at home"}
+    ]}})));
+    let router = Router::new()
+        .route(
+            "/v1/call",
+            post(|State(engine): State<Answer>, Json(call): Json<serde_json::Value>| async move {
+                Json(match call["capability"].as_str() {
+                    Some("web.search") => {
+                        assert_eq!(call["input"]["query"], "Crazy for You watch online");
+                        engine.lock().unwrap().clone()
+                    }
+                    _ => {
+                        assert_eq!(call["input"]["query"], "Crazy for You");
+                        json!({"ok": {"hits": [{"url": "https://site.example.com/crazy",
+                            "title": "Crazy for You on the site", "summary": "All episodes"}]}})
+                    }
+                })
+            }),
+        )
+        .with_state(engine.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    let (_dir, service, http, actor) = fixture().await;
+    let duckduckgo = json!({"searchProvider": "duckduckgo"});
+    service.plugins.update_config("webdrama", true, duckduckgo).await.unwrap();
+    let no_http = Arc::new(mbl_plugins::NoHttp);
+    let host = mbl_plugins::PluginHost::new(no_http.clone(), Default::default());
+    let admin = crate::plugin_admin::PluginAdminService::new(service.db.clone(), host, no_http);
+    let root = Actor { is_admin: true, ..actor.clone() };
+    for (id, name, capability) in [
+        (search::DUCKDUCKGO_PLUGIN, "DuckDuckGo search", "web.search"),
+        ("se.example.site", "Example site", "online.search"),
+    ] {
+        let manifest = format!(
+            "id = \"{id}\"\nname = \"{name}\"\nversion = \"1.0.0\"\nabi = 1\nkind = \"external\"\ncapabilities = [\"{capability}\"]\n"
+        );
+        let request = crate::plugin_admin::AddExternalPlugin {
+            manifest,
+            base_url: base_url.clone(),
+            token: "t".into(),
+        };
+        admin.add_external(&root, request).await.unwrap();
+    }
+    let service = service.with_plugin_admin(admin.clone());
+    let search = async || {
+        service.searches.lock().await.clear();
+        *service.last_search.lock().await = None;
+        service.search(&actor, "Crazy for You").await
+    };
+    let mut page = Url::parse(search::DUCKDUCKGO_URL).unwrap();
+    page.query_pairs_mut().append_pair("q", "Crazy for You watch online");
+    http.set(page.as_str(), 200, "text/html", DDG_PAGE.as_bytes().to_vec());
+
+    let found = search().await.unwrap();
+    assert_eq!(found.provider, "DuckDuckGo + Example site");
+    let mut urls: Vec<_> = found.results.iter().map(|r| r.url.as_str()).collect();
+    urls.sort_unstable();
+    assert_eq!(urls, ["https://engine.example.com/crazy", "https://site.example.com/crazy"]);
+    assert_eq!(http.calls.load(Ordering::SeqCst), 0, "the built-in reader is not asked");
+
+    // DuckDuckGo refused the plugin: asking again would be refused too.
+    *engine.lock().unwrap() = json!({"error": {"code": "unavailable", "message": "bot check"}});
+    let found = search().await.unwrap();
+    assert_eq!(found.provider, "Example site");
+    assert!(found.warning.unwrap().contains("bot check"));
+    assert_eq!(http.calls.load(Ordering::SeqCst), 0);
+
+    // The plugin itself is broken: MBL reads the page as before.
+    *engine.lock().unwrap() = json!({"neither": true});
+    let found = search().await.unwrap();
+    assert_eq!(found.provider, "DuckDuckGo + Example site");
+    assert_eq!(http.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(found.results.len(), 3);
 }

@@ -1,5 +1,6 @@
 //! Internet title discovery and bounded public-source inspection, independent of private libraries.
 mod dash;
+pub(crate) mod duckduckgo;
 mod hls;
 mod http;
 mod metadata;
@@ -17,8 +18,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mbl_core::online::{OnlineAvailability as Availability, OnlineSearchResponse, OnlineSource};
+use mbl_core::plugin_api::{
+    Capability, OnlineSearchInput, OnlineSearchOutput, PluginErrorCode, WebSearchInput,
+};
 use mbl_core::{Actor, Error, LibraryAccess, Result};
 use mbl_db::{Db, repo::online::OnlineRepo};
+use mbl_plugins::CallError;
 use reqwest::Url;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -73,6 +78,15 @@ impl BraveDocument {
             .collect()
     }
 }
+/// A plugin's hits; addresses and texts are checked like any other provider's.
+fn plugin_hits(out: OnlineSearchOutput, most: usize) -> Vec<Hit> {
+    out.hits
+        .into_iter()
+        .take(most)
+        .map(|h| Hit { url: h.url, title: h.title, content: h.summary.unwrap_or_default() })
+        .collect()
+}
+
 #[derive(Debug, Clone)]
 struct CachedSearch {
     query: String,
@@ -151,21 +165,26 @@ impl OnlineService {
             .map(fresh)
             .collect();
         personal.sort_by_key(|s| std::cmp::Reverse(search::rank(s, &query)));
-        let remote = self.remote_hits(&format!("{query} watch online"), &query, false).await;
-        let (provider, hits, warning) = match remote {
+        let web_query = format!("{query} watch online");
+        let (remote, sites) =
+            tokio::join!(self.remote_hits(&web_query, &query, false), self.site_hits(&query));
+        let (mut provider, mut hits, warning) = match remote {
             Ok((provider, hits)) => (provider, hits, None),
-            Err(error) if !personal.is_empty() => {
-                tracing::warn!(target: "mbl::online", error = %error, "remote search failed; falling back to indexed personal sources");
-                (
-                    "",
-                    Vec::new(),
-                    Some(format!(
-                        "Internet search unavailable: {error}. Showing your indexed sources."
-                    )),
-                )
+            Err(error) if !personal.is_empty() || !sites.is_empty() => {
+                tracing::warn!(target: "mbl::online", error = %error, "remote search failed; showing indexed personal sources and plugins' hits");
+                let shown = if sites.is_empty() { "your indexed sources" } else { "other sources" };
+                let warning = format!("Internet search unavailable: {error}. Showing {shown}.");
+                (String::new(), Vec::new(), Some(warning))
             }
             Err(error) => return Err(error),
         };
+        for (name, found) in sites {
+            if !provider.is_empty() {
+                provider.push_str(" + ");
+            }
+            provider.push_str(&name);
+            hits.extend(found);
+        }
         let mut seen = HashSet::new();
         let mut results = Vec::new();
         for hit in hits {
@@ -192,7 +211,7 @@ impl OnlineService {
         let indexed =
             personal.into_iter().filter(|s| !visible.contains(s.id.as_str())).take(20).collect();
         self.require_enabled().await?;
-        Ok(OnlineSearchResponse { query, provider: provider.into(), results, indexed, warning })
+        Ok(OnlineSearchResponse { query, provider, results, indexed, warning })
     }
 
     /// Hits from the first search provider that answers. `searx_query` is sent to real search
@@ -204,11 +223,22 @@ impl OnlineService {
         searx_query: &str,
         plain: &str,
         wait: bool,
-    ) -> Result<(&'static str, Vec<Hit>)> {
+    ) -> Result<(String, Vec<Hit>)> {
         let config = self.plugins.get_config("webdrama").await?;
-        let providers = search::providers(&config.settings)?;
+        let providers = search::with_plugins(
+            search::providers(&config.settings)?,
+            &self.running_plugins(Capability::WebSearch).await,
+            search::automatic(&config.settings),
+        );
         let mut last = Error::Unavailable("Internet search provider is unavailable".into());
+        // The engine a plugin has already had an answer from, which would be the same again.
+        let mut refused = String::new();
+        // Going on to the next engine waits for its turn instead of failing the whole search.
+        let mut wait = wait;
         for provider in providers {
+            if provider.plugin.is_none() && provider.name == refused {
+                continue;
+            }
             // Real search engines understand quotes and extra words; Mwmbl gets the bare title.
             let query = if provider.name != "Mwmbl" { searx_query } else { plain };
             let key = format!("{} {}", provider.url, query.to_lowercase());
@@ -223,7 +253,19 @@ impl OnlineService {
                 tracing::debug!(target: "mbl::online", query = %query, hits = hits.len(), "returning cached search results");
                 return Ok((provider.name, hits));
             }
-            match self.query_provider(&provider, query, wait).await {
+            let answer = match &provider.plugin {
+                Some(id) => match self.ask_search_plugin(id, query, wait).await {
+                    Err((error, true)) => {
+                        refused.clone_from(&provider.name);
+                        Err(error)
+                    }
+                    Err((error, false)) => Err(error),
+                    Ok(hits) => Ok(hits),
+                },
+                None => self.query_provider(&provider, query, wait).await,
+            };
+            wait |= !provider.local && !matches!(answer, Err(Error::RateLimited { .. }));
+            match answer {
                 Ok(hits) => {
                     let mut cache = self.searches.lock().await;
                     cache.push_front(CachedSearch {
@@ -236,12 +278,99 @@ impl OnlineService {
                 }
                 Err(error @ Error::RateLimited { .. }) if !provider.local => return Err(error),
                 Err(error) => {
-                    tracing::info!(target: "mbl::online", provider = provider.name, error = %error, "search provider failed; trying the next");
+                    tracing::info!(target: "mbl::online", provider = %provider.name, error = %error, "search provider failed; trying the next");
                     last = error;
                 }
             }
         }
         Err(last)
+    }
+
+    /// Public search engines get at most one request a second from this server.
+    async fn one_a_second(&self, wait: bool) -> Result<()> {
+        loop {
+            let mut gate = self.last_search.lock().await;
+            match *gate {
+                Some(last) if last.elapsed() < Duration::from_secs(1) => {
+                    if !wait {
+                        tracing::warn!(target: "mbl::online", "search rate limit reached (1s throttle)");
+                        return Err(Error::RateLimited { retry_after_secs: 1 });
+                    }
+                    let left = Duration::from_secs(1).saturating_sub(last.elapsed());
+                    drop(gate);
+                    tokio::time::sleep(left).await;
+                }
+                _ => {
+                    *gate = Some(Instant::now());
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    /// `(id, name)` of the running plugins with a capability.
+    async fn running_plugins(&self, capability: Capability) -> Vec<(String, String)> {
+        let Some(admin) = &self.plugin_admin else { return Vec::new() };
+        let status = admin.host().status().await;
+        status
+            .into_iter()
+            .filter(|p| p.manifest.capabilities.contains(&capability))
+            .map(|p| (p.manifest.id, p.manifest.name))
+            .collect()
+    }
+
+    /// Hits from a `web.search` plugin. An error says whether the engine itself answered
+    /// (`true`: a bot check, a limit) or the plugin could not be used (`false`).
+    async fn ask_search_plugin(
+        &self,
+        id: &str,
+        query: &str,
+        wait: bool,
+    ) -> std::result::Result<Vec<Hit>, (Error, bool)> {
+        let Some(admin) = &self.plugin_admin else { return Err((Error::NotFound, false)) };
+        self.one_a_second(wait).await.map_err(|e| (e, false))?;
+        let input = WebSearchInput { query: query.to_owned(), limit: 40 };
+        let settings = admin.settings_for(id).await;
+        let answer = admin
+            .host()
+            .call_as::<_, OnlineSearchOutput>(id, Capability::WebSearch, "search", settings, &input)
+            .await;
+        match answer {
+            Ok(out) => Ok(plugin_hits(out, 40)),
+            Err(CallError::Plugin(e)) if e.code == PluginErrorCode::NotFound => Ok(Vec::new()),
+            Err(CallError::Plugin(e)) => Err((Error::Unavailable(e.message), true)),
+            Err(error) => Err((Error::Unavailable(error.to_string()), false)),
+        }
+    }
+
+    /// What plugins that know a site of their own (`online.search`) find for a free search,
+    /// all asked at once. One that fails or is slow only costs its own hits.
+    async fn site_hits(&self, query: &str) -> Vec<(String, Vec<Hit>)> {
+        let Some(admin) = &self.plugin_admin else { return Vec::new() };
+        let plugins = self.running_plugins(Capability::OnlineSearch).await;
+        let input = OnlineSearchInput {
+            query: Some(query.to_owned()),
+            title: None,
+            alternative_titles: Vec::new(),
+            limit: 10,
+        };
+        let asking = plugins.into_iter().map(|(id, name)| {
+            let input = &input;
+            async move {
+                let settings = admin.settings_for(&id).await;
+                let call = admin.host().call_as::<_, OnlineSearchOutput>(
+                    &id,
+                    Capability::OnlineSearch,
+                    "search",
+                    settings,
+                    input,
+                );
+                let hits = tokio::time::timeout(Duration::from_secs(8), call).await.ok()?.ok()?;
+                let hits = plugin_hits(hits, 10);
+                (!hits.is_empty()).then_some((name, hits))
+            }
+        });
+        futures_util::future::join_all(asking).await.into_iter().flatten().collect()
     }
 
     async fn query_provider(
@@ -251,25 +380,7 @@ impl OnlineService {
         wait: bool,
     ) -> Result<Vec<Hit>> {
         if !provider.local {
-            // Public providers get at most one request a second from this server.
-            loop {
-                let mut gate = self.last_search.lock().await;
-                match *gate {
-                    Some(last) if last.elapsed() < Duration::from_secs(1) => {
-                        if !wait {
-                            tracing::warn!(target: "mbl::online", "search rate limit reached (1s throttle)");
-                            return Err(Error::RateLimited { retry_after_secs: 1 });
-                        }
-                        let left = Duration::from_secs(1).saturating_sub(last.elapsed());
-                        drop(gate);
-                        tokio::time::sleep(left).await;
-                    }
-                    _ => {
-                        *gate = Some(Instant::now());
-                        break;
-                    }
-                }
-            }
+            self.one_a_second(wait).await?;
         }
         let mut url = provider.url.clone();
         if provider.name == "SearXNG" {
@@ -282,7 +393,7 @@ impl OnlineService {
         } else {
             url.query_pairs_mut().append_pair("q", query);
         }
-        tracing::info!(target: "mbl::online", provider = provider.name, query = %query, "querying search provider");
+        tracing::info!(target: "mbl::online", provider = %provider.name, query = %query, "querying search provider");
         let started = Instant::now();
         let fetch = async {
             if provider.local {
@@ -300,56 +411,58 @@ impl OnlineService {
         let response = match tokio::time::timeout(Duration::from_secs(12), fetch).await {
             Ok(Ok(res)) => res,
             Ok(Err(e)) => {
-                tracing::warn!(target: "mbl::online", provider = provider.name, error = %e, elapsed_ms = started.elapsed().as_millis(), "search provider request failed");
+                tracing::warn!(target: "mbl::online", provider = %provider.name, error = %e, elapsed_ms = started.elapsed().as_millis(), "search provider request failed");
                 return Err(e);
             }
             Err(_) => {
-                tracing::warn!(target: "mbl::online", provider = provider.name, elapsed_ms = started.elapsed().as_millis(), "search provider request timed out");
+                tracing::warn!(target: "mbl::online", provider = %provider.name, elapsed_ms = started.elapsed().as_millis(), "search provider request timed out");
                 return Err(Error::Unavailable("Internet search timed out".into()));
             }
         };
         if response.status == 429 {
             return Err(Error::RateLimited { retry_after_secs: 60 });
         }
-        if provider.name == "DuckDuckGo" {
+        if provider.name == search::DUCKDUCKGO {
             let html = String::from_utf8_lossy(&response.body);
-            // 202 with a challenge page is DuckDuckGo's bot check.
-            if response.status != 200 || html.contains("anomaly.js") {
-                tracing::warn!(target: "mbl::online", provider = provider.name, status = response.status, "DuckDuckGo asked for a bot check");
+            if duckduckgo::asks_for_bot_check(response.status, &html) {
+                tracing::warn!(target: "mbl::online", provider = %provider.name, status = response.status, "DuckDuckGo asked for a bot check");
                 return Err(Error::Unavailable(
                     "DuckDuckGo asked for a bot check; try again later".into(),
                 ));
             }
-            let hits = search::parse_duckduckgo(&html);
-            tracing::info!(target: "mbl::online", provider = provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
+            let hits: Vec<_> = duckduckgo::parse(&html)
+                .into_iter()
+                .map(|f| Hit { url: f.url, title: f.title, content: f.snippet })
+                .collect();
+            tracing::info!(target: "mbl::online", provider = %provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
             return Ok(hits);
         }
         if provider.key.is_some() && matches!(response.status, 401 | 403 | 422) {
-            tracing::warn!(target: "mbl::online", provider = provider.name, status = response.status, "search API refused the key");
+            tracing::warn!(target: "mbl::online", provider = %provider.name, status = response.status, "search API refused the key");
             return Err(Error::Unavailable(format!(
                 "{} refused the API key (HTTP {})",
                 provider.name, response.status
             )));
         }
         if response.status != 200 {
-            tracing::warn!(target: "mbl::online", provider = provider.name, status = response.status, "search provider returned non-200 status");
+            tracing::warn!(target: "mbl::online", provider = %provider.name, status = response.status, "search provider returned non-200 status");
             return Err(Error::Unavailable("Internet search provider is unavailable".into()));
         }
         if provider.key.is_some() {
             let doc: BraveDocument = serde_json::from_slice(&response.body).map_err(|e| {
-                tracing::warn!(target: "mbl::online", provider = provider.name, error = %e, "search API returned invalid JSON");
+                tracing::warn!(target: "mbl::online", provider = %provider.name, error = %e, "search API returned invalid JSON");
                 Error::Unavailable("Search provider returned an invalid response".into())
             })?;
             let hits: Vec<_> = doc.hits().into_iter().take(40).collect();
-            tracing::info!(target: "mbl::online", provider = provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
+            tracing::info!(target: "mbl::online", provider = %provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
             return Ok(hits);
         }
         let doc: SearchDocument = serde_json::from_slice(&response.body).map_err(|e| {
-            tracing::warn!(target: "mbl::online", provider = provider.name, error = %e, "search provider returned invalid JSON response");
+            tracing::warn!(target: "mbl::online", provider = %provider.name, error = %e, "search provider returned invalid JSON response");
             Error::Unavailable("Search provider returned an invalid response".into())
         })?;
         let hits: Vec<_> = doc.results.into_iter().take(40).collect();
-        tracing::info!(target: "mbl::online", provider = provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
+        tracing::info!(target: "mbl::online", provider = %provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
         Ok(hits)
     }
 

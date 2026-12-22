@@ -12,15 +12,52 @@ pub(super) const LOCAL_SEARXNG: &str = "http://127.0.0.1:8888";
 /// are fetched without the public-address rule but never follow redirects.
 #[derive(Debug, Clone)]
 pub(super) struct Provider {
-    pub name: &'static str,
+    pub name: String,
     pub url: Url,
     pub local: bool,
     /// The Brave Search API key (sent as `X-Subscription-Token`).
     pub key: Option<String>,
+    /// The id of the `web.search` plugin to ask instead of fetching `url`.
+    pub plugin: Option<String>,
 }
 
-/// DuckDuckGo's plain HTML results page (no JavaScript), read the way SearXNG reads it.
-pub(super) const DUCKDUCKGO_URL: &str = "https://html.duckduckgo.com/html/";
+pub(super) const DUCKDUCKGO: &str = "DuckDuckGo";
+/// The plugin that takes over MBL's built-in reading of DuckDuckGo's page when it is running.
+pub(crate) const DUCKDUCKGO_PLUGIN: &str = "se.mbl.duckduckgo";
+
+/// Whether MBL picks the provider itself (the default).
+pub(super) fn automatic(settings: &serde_json::Value) -> bool {
+    settings.get("searchProvider").and_then(serde_json::Value::as_str).unwrap_or("auto") == "auto"
+}
+
+/// Adds running `web.search` plugins (`(id, name)`) to `providers`: MBL's own DuckDuckGo
+/// plugin before the built-in reader, and, when MBL picks the provider, the others before
+/// Mwmbl, whose index is small.
+pub(super) fn with_plugins(
+    providers: Vec<Provider>,
+    plugins: &[(String, String)],
+    automatic: bool,
+) -> Vec<Provider> {
+    let as_provider = |id: &str, name: &str| {
+        // Never fetched; it keeps the plugin's cached answers apart from the others'.
+        let url = Url::parse(&format!("plugin:{id}")).ok()?;
+        Some(Provider { name: name.into(), url, local: false, key: None, plugin: Some(id.into()) })
+    };
+    let mut out = Vec::new();
+    for provider in providers {
+        if provider.name == DUCKDUCKGO && plugins.iter().any(|(id, _)| id == DUCKDUCKGO_PLUGIN) {
+            out.extend(as_provider(DUCKDUCKGO_PLUGIN, DUCKDUCKGO));
+        }
+        if provider.name == "Mwmbl" && automatic {
+            let others = plugins.iter().filter(|(id, _)| id != DUCKDUCKGO_PLUGIN);
+            out.extend(others.filter_map(|(id, name)| as_provider(id, name)));
+        }
+        out.push(provider);
+    }
+    out
+}
+
+pub(super) use super::duckduckgo::SEARCH_URL as DUCKDUCKGO_URL;
 
 /// Brave's web search endpoint.
 pub(super) const BRAVE_URL: &str = "https://api.search.brave.com/res/v1/web/search";
@@ -34,10 +71,11 @@ fn brave(settings: &serde_json::Value) -> Result<Option<Provider>> {
         return Err(Error::Validation("The Brave Search API key is not valid".into()));
     }
     Ok(Some(Provider {
-        name: "Brave Search",
+        name: "Brave Search".into(),
         url: Url::parse(BRAVE_URL).map_err(Error::internal)?,
         local: false,
         key: Some(key.to_owned()),
+        plugin: None,
     }))
 }
 
@@ -46,17 +84,19 @@ fn brave(settings: &serde_json::Value) -> Result<Option<Provider>> {
 /// DuckDuckGo, then Mwmbl.
 pub(super) fn providers(settings: &serde_json::Value) -> Result<Vec<Provider>> {
     let mwmbl = Provider {
-        name: "Mwmbl",
+        name: "Mwmbl".into(),
         url: Url::parse(SEARCH_URL).map_err(Error::internal)?,
         local: false,
         key: None,
+        plugin: None,
     };
     let brave = brave(settings)?;
     let duckduckgo = Provider {
-        name: "DuckDuckGo",
+        name: DUCKDUCKGO.into(),
         url: Url::parse(DUCKDUCKGO_URL).map_err(Error::internal)?,
         local: false,
         key: None,
+        plugin: None,
     };
     let raw = settings.get("searxngUrl").and_then(serde_json::Value::as_str).unwrap_or("").trim();
     match settings.get("searchProvider").and_then(serde_json::Value::as_str).unwrap_or("auto") {
@@ -99,7 +139,7 @@ pub(super) fn searxng(raw: &str) -> Result<Provider> {
     }
     let path = format!("{}/search", url.path().trim_end_matches('/'));
     url.set_path(&path);
-    Ok(Provider { name: "SearXNG", url, local, key: None })
+    Ok(Provider { name: "SearXNG".into(), url, local, key: None, plugin: None })
 }
 
 /// Loopback, private or link-local addresses, `localhost` and `.local`/`.lan` names.
@@ -272,82 +312,4 @@ pub(super) fn info_site(url: &str) -> bool {
         .ok()
         .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
         .is_some_and(|h| INFO_HOSTS.iter().any(|d| h == *d || h.ends_with(&format!(".{d}"))))
-}
-
-/// Results from DuckDuckGo's HTML page: each `result__a` link (its real address is in the
-/// `uddg` parameter of DuckDuckGo's redirect) with the following `result__snippet`. Ads
-/// (`y.js` links) are skipped.
-pub(super) fn parse_duckduckgo(html: &str) -> Vec<super::Hit> {
-    let mut hits = Vec::new();
-    let mut rest = html;
-    while let Some(at) = rest.find("class=\"result__a\"") {
-        rest = &rest[at..];
-        let tag_end = rest.find('>').unwrap_or(rest.len());
-        let tag = &rest[..tag_end];
-        let body_end = rest[tag_end..].find("</a>").map_or(rest.len(), |i| tag_end + i);
-        let title = clean_html(rest.get(tag_end + 1..body_end).unwrap_or(""));
-        // The snippet belongs to this result when it comes before the next result.
-        let next = rest[1..].find("class=\"result__a\"").map_or(rest.len(), |i| i + 1);
-        let content = rest[..next]
-            .find("class=\"result__snippet\"")
-            .and_then(|i| {
-                let s = &rest[i..next];
-                let open = s.find('>')? + 1;
-                let close = s[open..].find("</a>").map_or(s.len(), |c| open + c);
-                Some(clean_html(&s[open..close]))
-            })
-            .unwrap_or_default();
-        if let Some(url) = attribute(tag, "href").and_then(|h| result_address(&h)) {
-            hits.push(super::Hit { url, title, content });
-        }
-        rest = &rest[next.min(rest.len())..];
-        if hits.len() >= 40 {
-            break;
-        }
-    }
-    hits
-}
-
-fn attribute(tag: &str, name: &str) -> Option<String> {
-    let start = tag.find(&format!("{name}=\""))? + name.len() + 2;
-    let end = tag[start..].find('"')? + start;
-    Some(decode_entities(&tag[start..end]))
-}
-
-/// The page a DuckDuckGo result link points to.
-fn result_address(href: &str) -> Option<String> {
-    let absolute = if href.starts_with("//") { format!("https:{href}") } else { href.to_owned() };
-    let url = Url::parse(&absolute).ok()?;
-    match url.host_str() {
-        Some("duckduckgo.com") if url.path() == "/l/" => {
-            url.query_pairs().find(|(k, _)| k == "uddg").map(|(_, v)| v.into_owned())
-        }
-        Some("duckduckgo.com") => None, // ads (`/y.js`) and DuckDuckGo's own pages
-        _ => matches!(url.scheme(), "http" | "https").then_some(absolute),
-    }
-}
-
-/// Text without tags and the common HTML entities.
-fn clean_html(fragment: &str) -> String {
-    let mut text = String::with_capacity(fragment.len());
-    let mut in_tag = false;
-    for c in fragment.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            c if !in_tag => text.push(c),
-            _ => {}
-        }
-    }
-    decode_entities(text.split_whitespace().collect::<Vec<_>>().join(" ").as_str())
-}
-
-fn decode_entities(text: &str) -> String {
-    text.replace("&quot;", "\"")
-        .replace("&#x27;", "'")
-        .replace("&#39;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
 }

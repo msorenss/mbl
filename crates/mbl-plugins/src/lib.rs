@@ -77,6 +77,30 @@ impl PluginHttp for NoHttp {
     }
 }
 
+/// Keeps small texts for WASM plugins between calls. The host has already checked the sizes of
+/// the key and the value; implementations cap what one plugin holds in all.
+#[async_trait]
+pub trait PluginStorage: std::fmt::Debug + Send + Sync {
+    async fn get(&self, plugin: &str, key: &str) -> Result<Option<String>, String>;
+    /// `None` deletes the key.
+    async fn set(&self, plugin: &str, key: &str, value: Option<&str>) -> Result<(), String>;
+}
+
+/// For hosts without a database: nothing can be saved.
+#[derive(Debug, Default)]
+pub struct NoStorage;
+
+#[async_trait]
+impl PluginStorage for NoStorage {
+    async fn get(&self, _plugin: &str, _key: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    async fn set(&self, _plugin: &str, _key: &str, _value: Option<&str>) -> Result<(), String> {
+        Err("this host keeps nothing for plugins".into())
+    }
+}
+
 /// Limits applied to every call.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -191,6 +215,7 @@ struct Loaded {
 #[derive(Clone)]
 pub struct PluginHost {
     http: Arc<dyn PluginHttp>,
+    storage: Arc<dyn PluginStorage>,
     limits: Limits,
     plugins: Arc<RwLock<BTreeMap<String, Arc<Loaded>>>>,
     counter: Arc<AtomicU64>,
@@ -214,10 +239,16 @@ impl PluginHost {
     pub fn new(http: Arc<dyn PluginHttp>, limits: Limits) -> Self {
         Self {
             http,
+            storage: Arc::new(NoStorage),
             limits,
             plugins: Arc::new(RwLock::new(BTreeMap::new())),
             counter: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub fn with_storage(mut self, storage: Arc<dyn PluginStorage>) -> Self {
+        self.storage = storage;
+        self
     }
 
     pub fn limits(&self) -> Limits {
@@ -306,7 +337,13 @@ impl PluginHost {
         }
         let bytes = read_limited(&canonical_wasm, MAX_WASM_BYTES)?;
         let sha256 = hex(&<sha2::Sha256 as sha2::Digest>::digest(&bytes));
-        let plugin = wasm::WasmPlugin::new(bytes, &manifest, self.http.clone(), self.limits)?;
+        let plugin = wasm::WasmPlugin::new(
+            bytes,
+            &manifest,
+            self.http.clone(),
+            self.storage.clone(),
+            self.limits,
+        )?;
         Ok(Loaded {
             source: PluginSource::Package { dir: canonical_dir, sha256 },
             manifest,

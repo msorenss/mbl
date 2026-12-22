@@ -4,7 +4,7 @@
 //! - M9.3: Live stream engine, tuner allocation, concurrency limit, and release
 //! - M9.4: DVR recordings, padding, status transitions, and series rules
 //! - M9.5: MCP Live TV tools (search_guide, schedule_recording, list_recordings, create_series_rule, cancel_recording)
-//! - M9.6: Streaming plugins (YouTube, Spotify, WebDrama), feeds, items, and streams
+//! - M9.6: The online source built into MBL (WebDrama)
 //! - M9.7: Virtual 24/7 continuous channels with zero-CPU playhead math
 
 #![allow(clippy::unwrap_used)]
@@ -427,61 +427,26 @@ async fn m9_streaming_plugins() {
     let list_res = app.call(Method::GET, "/api/v1/plugins", Some(&admin_token), None).await;
     assert_eq!(list_res.status, StatusCode::OK);
     let plugins = list_res.body.as_array().unwrap();
-    assert_eq!(plugins.len(), 3);
-    let yt = plugins.iter().find(|p| p["id"] == "youtube").unwrap();
-    assert_eq!(yt["name"].as_str().unwrap(), "YouTube (demo)");
+    assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins[0]["id"], "webdrama");
+    assert_eq!(plugins[0]["enabled"], false);
 
-    // 2. Get and update plugin config
-    let get_res = app.call(Method::GET, "/api/v1/plugins/youtube", Some(&admin_token), None).await;
+    // 2. Turn it on with a setting
+    let path = "/api/v1/plugins/webdrama";
+    let get_res = app.call(Method::GET, path, Some(&admin_token), None).await;
     assert_eq!(get_res.status, StatusCode::OK);
     assert!(!get_res.body["enabled"].as_bool().unwrap());
-
-    let patch_res = app
-        .call(
-            Method::PATCH,
-            "/api/v1/plugins/youtube",
-            Some(&admin_token),
-            Some(json!({
-                "enabled": true,
-                "settings": { "quality": "1080p" }
-            })),
-        )
-        .await;
+    let body = json!({ "enabled": true, "settings": { "searchProvider": "duckduckgo" } });
+    let patch_res = app.call(Method::PATCH, path, Some(&admin_token), Some(body)).await;
     assert_eq!(patch_res.status, StatusCode::OK);
-    assert_eq!(patch_res.body["settings"]["quality"].as_str().unwrap(), "1080p");
+    assert_eq!(patch_res.body["settings"]["searchProvider"], "duckduckgo");
 
-    // 3. List plugin feeds
-    let feeds_res =
-        app.call(Method::GET, "/api/v1/plugins/youtube/channels", Some(&admin_token), None).await;
-    assert_eq!(feeds_res.status, StatusCode::OK);
-    let feeds = feeds_res.body.as_array().unwrap();
-    assert!(!feeds.is_empty());
-    let feed_id = feeds[0]["id"].as_str().unwrap();
-
-    // 4. Browse feed items
-    let items_res = app
-        .call(
-            Method::GET,
-            &format!("/api/v1/plugins/youtube/channels/{feed_id}"),
-            Some(&admin_token),
-            None,
-        )
-        .await;
-    assert_eq!(items_res.status, StatusCode::OK);
-    let items = items_res.body.as_array().unwrap();
-    assert!(!items.is_empty());
-    let item_id = items[0]["id"].as_str().unwrap();
-
-    // 5. Resolve plugin stream
-    let stream_res = app
-        .call(
-            Method::GET,
-            &format!("/api/v1/plugins/youtube/stream/{item_id}"),
-            Some(&admin_token),
-            None,
-        )
-        .await;
-    assert_eq!(stream_res.status, StatusCode::SERVICE_UNAVAILABLE);
+    // 3. The sample sources of M9 are gone
+    for id in ["youtube", "spotify"] {
+        let path = format!("/api/v1/plugins/{id}");
+        let gone = app.call(Method::GET, &path, Some(&admin_token), None).await;
+        assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    }
 }
 
 #[tokio::test]

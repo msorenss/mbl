@@ -56,6 +56,8 @@ fn wat(body: &str, data: &[(u32, &str)]) -> String {
   (import "extism:host/env" "input_load_u8" (func $input_load_u8 (param i64) (result i32)))
   (import "extism:host/env" "output_set" (func $output_set (param i64 i64)))
   (import "extism:host/user" "mbl_http_request" (func $http (param i64) (result i64)))
+  (import "extism:host/user" "mbl_storage_get" (func $get (param i64) (result i64)))
+  (import "extism:host/user" "mbl_storage_set" (func $set (param i64) (result i64)))
   (import "extism:host/user" "mbl_log" (func $log (param i64)))
   (memory (export "memory") 1)
   {segments}
@@ -284,6 +286,71 @@ async fn http_requests_per_call_are_limited() {
     // The budget is per call.
     let _ = ratings(&host).await;
     assert_eq!(http.seen.lock().unwrap().len(), 4);
+}
+
+/// Keeps texts per plugin in memory.
+#[derive(Debug, Default)]
+struct FakeStorage(Mutex<BTreeMap<(String, String), String>>);
+
+#[async_trait]
+impl PluginStorage for FakeStorage {
+    async fn get(&self, plugin: &str, key: &str) -> Result<Option<String>, String> {
+        Ok(self.0.lock().unwrap().get(&(plugin.into(), key.into())).cloned())
+    }
+
+    async fn set(&self, plugin: &str, key: &str, value: Option<&str>) -> Result<(), String> {
+        let at = (plugin.to_owned(), key.to_owned());
+        match value {
+            Some(v) => self.0.lock().unwrap().insert(at, v.into()),
+            None => self.0.lock().unwrap().remove(&at),
+        };
+        Ok(())
+    }
+}
+
+/// Calls one storage function with `request` and answers with what the host said.
+async fn stored(
+    storage: &Arc<FakeStorage>,
+    function: &str,
+    request: &str,
+) -> Result<serde_json::Value, CallError> {
+    let module = wat(
+        &format!(
+            r#"(local $r i64)
+            (local.set $r (call ${function} (call $put (i32.const 1024) (i32.const {}))))
+            (call $output_set (local.get $r) (call $length (local.get $r)))"#,
+            request.len()
+        ),
+        &[(1024, request)],
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    package(tmp.path(), &module);
+    let host = PluginHost::new(Arc::new(NoHttp), limits()).with_storage(storage.clone());
+    host.load_package(tmp.path()).await.unwrap();
+    ratings(&host).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_keep_small_texts_of_their_own() {
+    let storage = Arc::new(FakeStorage::default());
+    let nothing = serde_json::json!({ "value": null });
+    assert_eq!(stored(&storage, "get", r#"{"key":"session"}"#).await.unwrap(), nothing);
+    stored(&storage, "set", r#"{"key":"session","value":"abc"}"#).await.unwrap();
+    let saved = stored(&storage, "get", r#"{"key":"session"}"#).await.unwrap();
+    assert_eq!(saved, serde_json::json!({ "value": "abc" }));
+    let owner = storage.0.lock().unwrap().keys().next().unwrap().0.clone();
+    assert_eq!(owner, "se.example.test", "saved under the plugin's own id");
+    stored(&storage, "set", r#"{"key":"session"}"#).await.unwrap();
+    assert_eq!(stored(&storage, "get", r#"{"key":"session"}"#).await.unwrap(), nothing);
+
+    let long = format!(r#"{{"key":"{}","value":"x"}}"#, "k".repeat(201));
+    for bad in [r#"{"key":"","value":"x"}"#, "nonsense", &long] {
+        match stored(&storage, "set", bad).await {
+            Err(CallError::Plugin(e)) => assert_eq!(e.code, PluginErrorCode::InvalidInput),
+            other => panic!("{bad}: {other:?}"),
+        }
+    }
+    assert!(storage.0.lock().unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -579,4 +646,33 @@ capabilities = ["online.resolve", "metadata.ratings"]
         .await
         .unwrap_err();
     assert!(matches!(err, CallError::Failed(ref w) if w.contains("timed out")), "{err:?}");
+}
+
+/// The real Discord/Telegram plugin, unpacked, with a `min_mbl` this version has:
+/// `MBL_CHAT_PLUGIN=<folder> cargo nextest run … --run-ignored only the_chat_plugin`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the built chat plugin"]
+async fn the_chat_plugin_posts_to_both_services() {
+    let folder = PathBuf::from(std::env::var("MBL_CHAT_PLUGIN").unwrap());
+    let http = Arc::new(FakeHttp::default());
+    let host = PluginHost::new(http.clone(), limits());
+    let id = host.load_package(&folder).await.unwrap();
+    let send = async |settings: serde_json::Value| {
+        let input = serde_json::json!({"event": "media.added", "payload": {"library": "Films", "count": 2}});
+        host.call(&id, Capability::Notify, "event", settings, input).await
+    };
+    assert!(matches!(send(serde_json::json!({})).await,
+        Err(CallError::Plugin(e)) if e.code == PluginErrorCode::NotConfigured));
+    let settings = serde_json::json!({
+        "discordWebhook": "https://discord.com/api/webhooks/1/abc",
+        "telegramToken": "12:ab", "telegramChat": "-100"
+    });
+    send(settings).await.unwrap();
+    let seen = http.seen.lock().unwrap();
+    let urls: Vec<&str> = seen.iter().map(|(r, _)| r.url.as_str()).collect();
+    assert_eq!(
+        urls,
+        ["https://discord.com/api/webhooks/1/abc", "https://api.telegram.org/bot12:ab/sendMessage"]
+    );
+    assert!(seen[1].0.body.as_deref().unwrap().contains("2 new titles in Films"));
 }

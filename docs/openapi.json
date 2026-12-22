@@ -11547,7 +11547,6 @@
         "tags": [
           "plugins"
         ],
-        "summary": "Switch back to the previously installed version.",
         "operationId": "rollback_plugin",
         "parameters": [
           {
@@ -11573,6 +11572,44 @@
           "403": {},
           "404": {},
           "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/{id}/test-message": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Switch back to the previously installed version.\nSend a test message through a plugin with the `notify` capability.",
+        "operationId": "send_plugin_test_message",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sent"
+          },
+          "403": {},
+          "404": {},
+          "422": {
+            "description": "Not a notification plugin"
+          },
+          "503": {
+            "description": "The plugin or its service refused; the message says why"
+          }
         },
         "security": [
           {
@@ -11658,7 +11695,7 @@
         "operationId": "list_plugins",
         "responses": {
           "200": {
-            "description": "List installed plugins and manifests",
+            "description": "The online sources built into MBL",
             "content": {
               "application/json": {
                 "schema": {
@@ -11691,7 +11728,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "Plugin identifier (e.g. youtube, spotify, webdrama)",
+            "description": "Plugin identifier (webdrama)",
             "required": true,
             "schema": {
               "type": "string"
@@ -11758,189 +11795,6 @@
           },
           "403": {
             "description": "Admin required"
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/plugins/{id}/channels": {
-      "get": {
-        "tags": [
-          "plugins"
-        ],
-        "operationId": "get_plugin_channels",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Plugin identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Available feeds/channels from plugin",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PluginChannelFeed"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/plugins/{id}/channels/{feedId}": {
-      "get": {
-        "tags": [
-          "plugins"
-        ],
-        "operationId": "get_feed_items",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Plugin identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "feedId",
-            "in": "path",
-            "description": "Feed identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Media items in feed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PluginItem"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/plugins/{id}/items/{itemId}": {
-      "get": {
-        "tags": [
-          "plugins"
-        ],
-        "operationId": "get_plugin_item",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Plugin identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "Item identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Plugin item metadata",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PluginItem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Item not found"
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/plugins/{id}/stream/{itemId}": {
-      "get": {
-        "tags": [
-          "plugins"
-        ],
-        "operationId": "resolve_plugin_stream",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Plugin identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "Item identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resolved plugin media stream URL",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PluginStreamUrlResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Stream not found"
           }
         },
         "security": [
@@ -18501,6 +18355,8 @@
           "metadata.ratings",
           "metadata.images",
           "subtitles",
+          "lyrics",
+          "web.search",
           "online.search",
           "online.resolve",
           "channel.feed",
@@ -22037,7 +21893,8 @@
           "state",
           "capabilities",
           "hosts",
-          "extracts"
+          "extracts",
+          "unusedCapabilities"
         ],
         "properties": {
           "capabilities": {
@@ -22066,6 +21923,13 @@
             "type": "string",
             "description": "`active`, or `needs_approval` when the admin must approve capabilities/hosts first."
           },
+          "unusedCapabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "description": "The ones among `capabilities` that MBL does not ask plugins for yet."
+          },
           "version": {
             "type": "string"
           }
@@ -22079,7 +21943,8 @@
           "enabled",
           "loaded",
           "settings",
-          "autoUpdate"
+          "autoUpdate",
+          "unusedCapabilities"
         ],
         "properties": {
           "approved": {
@@ -22142,6 +22007,13 @@
               "string",
               "null"
             ]
+          },
+          "unusedCapabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "description": "Capabilities of the running version that MBL does not ask plugins for yet."
           }
         }
       },
@@ -24680,7 +24552,8 @@
           "embedded",
           "ultraStar",
           "karalyr",
-          "lrclib"
+          "lrclib",
+          "plugin"
         ]
       },
       "MaintenanceReport": {
@@ -27739,7 +27612,8 @@
           "version",
           "capabilities",
           "hosts",
-          "extracts"
+          "extracts",
+          "unusedCapabilities"
         ],
         "properties": {
           "capabilities": {
@@ -27760,6 +27634,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "unusedCapabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "description": "The ones among `capabilities` that MBL does not ask plugins for yet."
           },
           "version": {
             "type": "string"
@@ -28922,34 +28803,6 @@
           "audio_source"
         ]
       },
-      "PluginChannelFeed": {
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "items"
-        ],
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PluginItem"
-            }
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
       "PluginConfig": {
         "type": "object",
         "required": [
@@ -28988,61 +28841,6 @@
       "PluginId": {
         "type": "integer",
         "format": "int64"
-      },
-      "PluginItem": {
-        "type": "object",
-        "required": [
-          "id",
-          "pluginId",
-          "title",
-          "kind"
-        ],
-        "properties": {
-          "durationMs": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "overview": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "pluginId": {
-            "type": "string"
-          },
-          "streamUrl": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "subtitles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PluginSubtitle"
-            }
-          },
-          "thumbnailUrl": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": "string"
-          }
-        }
       },
       "PluginManifest": {
         "type": "object",
@@ -29093,36 +28891,6 @@
           "url"
         ],
         "properties": {
-          "url": {
-            "type": "string"
-          }
-        }
-      },
-      "PluginStreamUrlResponse": {
-        "type": "object",
-        "required": [
-          "streamUrl"
-        ],
-        "properties": {
-          "streamUrl": {
-            "type": "string"
-          }
-        }
-      },
-      "PluginSubtitle": {
-        "type": "object",
-        "required": [
-          "language",
-          "label",
-          "url"
-        ],
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "language": {
-            "type": "string"
-          },
           "url": {
             "type": "string"
           }

@@ -1,4 +1,4 @@
-//! Turns bus events into webhook deliveries (`playback.*`, `media.added`, `library.*`).
+//! Turns bus events into webhook deliveries and calls to `notify` plugins (`playback.*`, `media.added`, `library.*`).
 
 use mbl_core::events::Event;
 use mbl_core::time::now_ms;
@@ -20,6 +20,7 @@ pub async fn run(db: Db, services: Services, stop: CancellationToken) {
             Ok(event) => {
                 for (name, payload) in payloads(&db, &event).await {
                     services.webhooks.dispatch_event(name, &payload).await;
+                    services.plugin_admin.notify(name, &payload).await;
                 }
             }
             Err(RecvError::Lagged(missed)) => {

@@ -35,6 +35,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/plugin-host/plugins/{id}/approve", post(approve_plugin))
         .route("/api/v1/plugin-host/plugins/{id}/rollback", post(rollback_plugin))
+        .route("/api/v1/plugin-host/plugins/{id}/test-message", post(send_plugin_test_message))
         .route(
             "/api/v1/plugin-host/repositories",
             get(list_plugin_repositories).put(set_plugin_repositories),
@@ -164,6 +165,22 @@ pub(crate) async fn approve_plugin(
 }
 
 /// Switch back to the previously installed version.
+/// Send a test message through a plugin with the `notify` capability.
+#[utoipa::path(post, path = "/api/v1/plugin-host/plugins/{id}/test-message", operation_id = "send_plugin_test_message", tag = "plugins",
+    params(("id" = String, Path, description = "Plugin id")),
+    responses((status = 204, description = "Sent"), (status = 403), (status = 404),
+        (status = 422, description = "Not a notification plugin"),
+        (status = 503, description = "The plugin or its service refused; the message says why")),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn send_plugin_test_message(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state.services.plugin_admin.test_notify(&auth.actor, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(post, path = "/api/v1/plugin-host/plugins/{id}/rollback", operation_id = "rollback_plugin", tag = "plugins",
     params(("id" = String, Path, description = "Plugin id")),
     responses((status = 200, body = InstallResult), (status = 403), (status = 404), (status = 422)),

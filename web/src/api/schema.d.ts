@@ -4409,8 +4409,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Switch back to the previously installed version. */
         post: operations["rollback_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/{id}/test-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch back to the previously installed version.
+         *     Send a test message through a plugin with the `notify` capability.
+         */
+        post: operations["send_plugin_test_message"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4464,70 +4483,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_plugin_config"];
-        trace?: never;
-    };
-    "/api/v1/plugins/{id}/channels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["get_plugin_channels"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/plugins/{id}/channels/{feedId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["get_feed_items"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/plugins/{id}/items/{itemId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["get_plugin_item"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/plugins/{id}/stream/{itemId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["resolve_plugin_stream"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/push": {
@@ -7112,7 +7067,7 @@ export interface components {
          * @description An extension point a plugin implements. Serialized as its dotted name.
          * @enum {string}
          */
-        Capability: "metadata.movie" | "metadata.series" | "metadata.episode" | "metadata.person" | "metadata.ratings" | "metadata.images" | "subtitles" | "online.search" | "online.resolve" | "channel.feed" | "notify" | "task";
+        Capability: "metadata.movie" | "metadata.series" | "metadata.episode" | "metadata.person" | "metadata.ratings" | "metadata.images" | "subtitles" | "lyrics" | "web.search" | "online.search" | "online.resolve" | "channel.feed" | "notify" | "task";
         Catalog: {
             entries: components["schemas"]["CatalogEntry"][];
             /** @description `(repository, error)` for repositories that could not be read. */
@@ -8150,6 +8105,8 @@ export interface components {
             id: string;
             /** @description `active`, or `needs_approval` when the admin must approve capabilities/hosts first. */
             state: string;
+            /** @description The ones among `capabilities` that MBL does not ask plugins for yet. */
+            unusedCapabilities: components["schemas"]["Capability"][];
             version: string;
         };
         /** @description One installed plugin as the admin view shows it. */
@@ -8166,6 +8123,8 @@ export interface components {
             /** @description Current settings; secrets are shown as `<set>`. */
             settings: Record<string, never>;
             sha256?: string | null;
+            /** @description Capabilities of the running version that MBL does not ask plugins for yet. */
+            unusedCapabilities: components["schemas"]["Capability"][];
         };
         /** @description Invitation to register with pre-assigned permissions. */
         InviteRow: {
@@ -8954,7 +8913,7 @@ export interface components {
             lrclibUrl: string;
         };
         /** @enum {string} */
-        LyricsSource: "sidecar" | "embedded" | "ultraStar" | "karalyr" | "lrclib";
+        LyricsSource: "sidecar" | "embedded" | "ultraStar" | "karalyr" | "lrclib" | "plugin";
         /** @description What a run did, or would do in a preview. */
         MaintenanceReport: {
             /** @description File name of the backup made (or that would be made). */
@@ -9902,6 +9861,8 @@ export interface components {
             /** @description Sites whose links the plugin wants to turn into streams. */
             extracts: string[];
             hosts: string[];
+            /** @description The ones among `capabilities` that MBL does not ask plugins for yet. */
+            unusedCapabilities: components["schemas"]["Capability"][];
             version: string;
         };
         PhotoSummary: {
@@ -10246,12 +10207,6 @@ export interface components {
         };
         /** @enum {string} */
         PluginCapability: "live_tv_channel" | "media_scraper" | "audio_source";
-        PluginChannelFeed: {
-            description?: string | null;
-            id: string;
-            items: components["schemas"]["PluginItem"][];
-            title: string;
-        };
         PluginConfig: {
             /** Format: int64 */
             createdAt: number;
@@ -10265,18 +10220,6 @@ export interface components {
         };
         /** Format: int64 */
         PluginId: number;
-        PluginItem: {
-            /** Format: int64 */
-            durationMs?: number | null;
-            id: string;
-            kind: string;
-            overview?: string | null;
-            pluginId: string;
-            streamUrl?: string | null;
-            subtitles?: components["schemas"]["PluginSubtitle"][];
-            thumbnailUrl?: string | null;
-            title: string;
-        };
         PluginManifest: {
             author: string;
             capabilities: components["schemas"]["PluginCapability"][];
@@ -10288,14 +10231,6 @@ export interface components {
             version: string;
         };
         PluginRepository: {
-            url: string;
-        };
-        PluginStreamUrlResponse: {
-            streamUrl: string;
-        };
-        PluginSubtitle: {
-            label: string;
-            language: string;
             url: string;
         };
         /** Format: int64 */
@@ -23066,6 +23001,53 @@ export interface operations {
             };
         };
     };
+    send_plugin_test_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a notification plugin */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The plugin or its service refused; the message says why */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_plugin_repositories: {
         parameters: {
             query?: never;
@@ -23135,7 +23117,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List installed plugins and manifests */
+            /** @description The online sources built into MBL */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -23158,7 +23140,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Plugin identifier (e.g. youtube, spotify, webdrama) */
+                /** @description Plugin identifier (webdrama) */
                 id: string;
             };
             cookie?: never;
@@ -23210,118 +23192,6 @@ export interface operations {
             };
             /** @description Admin required */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_plugin_channels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Plugin identifier */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Available feeds/channels from plugin */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginChannelFeed"][];
-                };
-            };
-        };
-    };
-    get_feed_items: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Plugin identifier */
-                id: string;
-                /** @description Feed identifier */
-                feedId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Media items in feed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginItem"][];
-                };
-            };
-        };
-    };
-    get_plugin_item: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Plugin identifier */
-                id: string;
-                /** @description Item identifier */
-                itemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Plugin item metadata */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginItem"];
-                };
-            };
-            /** @description Item not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    resolve_plugin_stream: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Plugin identifier */
-                id: string;
-                /** @description Item identifier */
-                itemId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Resolved plugin media stream URL */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PluginStreamUrlResponse"];
-                };
-            };
-            /** @description Stream not found */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

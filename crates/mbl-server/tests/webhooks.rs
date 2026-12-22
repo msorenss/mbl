@@ -154,3 +154,81 @@ async fn test_call_reports_receiver_status() {
         .await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
 }
+
+/// `notify` plugins get the same events; who watches what only when their setting is on.
+#[tokio::test]
+async fn notification_plugins_get_events_and_a_test_message() {
+    let (app, _db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let store = seen.clone();
+    let router = Router::new().route(
+        "/v1/call",
+        post(move |axum::Json(call): axum::Json<Value>| {
+            let store = store.clone();
+            async move {
+                let refused = call["input"]["event"] == "test" && call["settings"]["room"] != "tv";
+                store.lock().unwrap().push(call["input"].clone());
+                axum::Json(if refused {
+                    json!({ "error": { "code": "not_configured", "message": "No room chosen" } })
+                } else {
+                    json!({ "ok": {} })
+                })
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let manifest = r#"id = "se.example.chat"
+name = "Chat"
+version = "1.0.0"
+abi = 1
+kind = "external"
+capabilities = ["notify"]
+[settings]
+type = "object"
+[settings.properties.room]
+type = "string"
+[settings.properties.playbackEvents]
+type = "boolean"
+"#;
+    let body = json!({ "manifest": manifest, "baseUrl": url, "token": "t" });
+    let external = "/api/v1/plugin-host/plugins/external";
+    let added = app.call(Method::POST, external, Some(&admin), Some(body)).await;
+    assert!(added.status.is_success(), "{}", added.body);
+
+    let plugin = "/api/v1/plugin-host/plugins/se.example.chat";
+    let test = format!("{plugin}/test-message");
+    let refused = app.call(Method::POST, &test, Some(&admin), None).await;
+    assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(refused.body.to_string().contains("No room chosen"), "{}", refused.body);
+    let set = async |settings: Value| {
+        let body = json!({ "settings": settings });
+        let saved = app.call(Method::PATCH, plugin, Some(&admin), Some(body)).await;
+        assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    };
+    set(json!({ "room": "tv" })).await;
+    let sent = app.call(Method::POST, &test, Some(&admin), None).await;
+    assert_eq!(sent.status, StatusCode::NO_CONTENT, "{}", sent.body);
+    let viewer = app.create_user(&admin, "viewer").await;
+    let forbidden = app.call(Method::POST, &test, Some(&viewer), None).await;
+    assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+
+    let names = || -> Vec<String> {
+        let seen = seen.lock().unwrap();
+        seen.iter().map(|i| i["event"].as_str().unwrap().to_owned()).collect()
+    };
+    let settle = async || tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    seen.lock().unwrap().clear();
+    let payload = json!({ "library": "Films", "count": 2 });
+    services.plugin_admin.notify("playback.started", &json!({})).await;
+    services.plugin_admin.notify("media.added", &payload).await;
+    settle().await;
+    assert_eq!(names(), ["media.added"]);
+    assert_eq!(seen.lock().unwrap()[0]["payload"], payload);
+    set(json!({ "playbackEvents": true })).await;
+    services.plugin_admin.notify("playback.started", &json!({})).await;
+    settle().await;
+    assert_eq!(names(), ["media.added", "playback.started"]);
+}
