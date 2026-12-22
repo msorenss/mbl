@@ -208,7 +208,7 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
           },
           error: undefined,
           response: new Response(),
-        } as any;
+        } as never;
       }
       if (path === "/api/v1/system/health") {
         return {
@@ -239,9 +239,9 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
           },
           error: undefined,
           response: new Response(),
-        } as any;
+        } as never;
       }
-      return { data: undefined, error: undefined, response: new Response() } as any;
+      return { data: undefined, error: undefined, response: new Response() } as never;
     });
 
     const container = document.createElement("div");
