@@ -11547,7 +11547,6 @@
         "tags": [
           "plugins"
         ],
-        "summary": "Switch back to the previously installed version.",
         "operationId": "rollback_plugin",
         "parameters": [
           {
@@ -11573,6 +11572,44 @@
           "403": {},
           "404": {},
           "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/plugins/{id}/test-message": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Switch back to the previously installed version.\nSend a test message through a plugin with the `notify` capability.",
+        "operationId": "send_plugin_test_message",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plugin id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sent"
+          },
+          "403": {},
+          "404": {},
+          "422": {
+            "description": "Not a notification plugin"
+          },
+          "503": {
+            "description": "The plugin or its service refused; the message says why"
+          }
         },
         "security": [
           {
@@ -18318,6 +18355,8 @@
           "metadata.ratings",
           "metadata.images",
           "subtitles",
+          "lyrics",
+          "web.search",
           "online.search",
           "online.resolve",
           "channel.feed",
@@ -24513,7 +24552,8 @@
           "embedded",
           "ultraStar",
           "karalyr",
-          "lrclib"
+          "lrclib",
+          "plugin"
         ]
       },
       "MaintenanceReport": {

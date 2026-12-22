@@ -112,6 +112,8 @@ impl Capability {
                 | Self::WebSearch
                 | Self::OnlineSearch
                 | Self::OnlineResolve
+                | Self::Notify
+                | Self::Task
         )
     }
 
@@ -908,7 +910,9 @@ pub struct FeedItem {
     pub duration_ms: Option<u64>,
 }
 
-/// `notify` → `event`. The same event names and payloads as webhooks.
+/// `notify` → `event`. The same event names and payloads as webhooks, and `test`. `playback.*`
+/// events tell who watches what, so they are only sent to a plugin whose boolean setting
+/// `playbackEvents` is on.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NotifyInput {
@@ -918,7 +922,9 @@ pub struct NotifyInput {
     pub payload: serde_json::Value,
 }
 
-/// `task` → `run`. Answers `{}` or an error. The schedule comes from the plugin's settings.
+/// `task` → `run`. Answers `{}` or an error. MBL runs it every `everyHours` hours, a number
+/// setting of the plugin (1–720; 24 when there is none), and tries a failed run again after
+/// an hour.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskInput {
@@ -955,6 +961,26 @@ pub struct HostHttpResponse {
     pub body: String,
     /// The URL after redirects.
     pub url: String,
+}
+
+/// Input of the host functions `mbl_storage_get` (only `key`) and `mbl_storage_set`: small
+/// texts a plugin keeps between calls, such as a session or what it has already fetched.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStorageRequest {
+    /// 1–200 bytes.
+    pub key: String,
+    /// For `mbl_storage_set`: at most 256 KiB; absent or null deletes the key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+/// What `mbl_storage_get` answers in `ok`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStorageValue {
+    /// Null when nothing is saved under the key.
+    pub value: Option<String>,
 }
 
 /// Input of the host function `mbl_log`.
@@ -1025,6 +1051,8 @@ pub struct HostLog {
         TaskInput,
         HostHttpRequest,
         HostHttpResponse,
+        HostStorageRequest,
+        HostStorageValue,
         HostLog
     ))
 )]

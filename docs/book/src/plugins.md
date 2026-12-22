@@ -1,11 +1,9 @@
 # Writing plugins
 
-> Status: plugin **ABI 1** comes with MBL 1.5.0. MBL calls plugins for ratings
-> (`metadata.ratings`), subtitles (`subtitles`), lyrics (`lyrics`), web search (`web.search`), a series' episodes in WebTV
-> or a free search's pages (`online.search`) and playing web pages (`online.resolve`). The other
-> capabilities are defined but **not called yet**; see
-> [the table](#capabilities-and-calls) and the
-> [order of work](https://github.com/msorenss/mbl/blob/main/docs/adr/0009-what-becomes-a-plugin.md).
+> Status: plugin **ABI 1** comes with MBL 1.5.0. Not every capability is called
+> yet; [the table](#capabilities-and-calls) says which. The
+> [order of work](https://github.com/msorenss/mbl/blob/main/docs/adr/0009-what-becomes-a-plugin.md)
+> tells what comes next.
 
 Plugins add metadata sources, ratings, artwork, subtitles, online video sources,
 channels, notifications and scheduled tasks to MBL. The extension points are
@@ -173,9 +171,9 @@ The server checks these rules and names the first field that breaks one:
 | `notify` | `event` | `NotifyInput` → `{}` |
 | `task` | `run` | `TaskInput` → `{}` |
 
-MBL calls `metadata.ratings`, `subtitles`, `lyrics`, `web.search`, `online.search` and `online.resolve`
-today. A plugin with only the other capabilities can be installed, but nothing
-asks it. The approval dialog marks them **Not used by MBL yet**.
+MBL does not call `metadata.movie`, `metadata.series`, `metadata.episode`,
+`metadata.person`, `metadata.images` or `channel.feed` yet. A plugin with
+only these can be installed, but nothing asks it. The approval dialog marks them **Not used by MBL yet**.
 
 The full JSON Schema of every message is in
 [`docs/plugins/plugin-api.json`](https://github.com/msorenss/mbl/blob/main/docs/plugins/plugin-api.json)
@@ -236,6 +234,8 @@ return Extism memory offsets (`I64`), like any Extism host function.
 | Function | Input → output | Rules |
 |---|---|---|
 | `mbl_http_request` | `HostHttpRequest` → `{"ok": HostHttpResponse}` or `{"error": PluginError}` | `GET`, `HEAD` or `POST` to a public `https` URL on the default port. The host must be in `hosts`, and redirects are checked against the same list. DNS answers must be public addresses and are pinned for the request. At most 16 requests per call, a 1 MiB request body and a 4 MiB response. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade`, `TE` and `Proxy-*` headers are dropped, and `Set-Cookie` is not returned. A refused request gives `invalid_input`; a network failure gives `unavailable`. |
+| `mbl_storage_get` | `HostStorageRequest` → `{"ok": HostStorageValue}` or `{"error": …}` | A small text the plugin saved earlier, or `null`. (MBL 2.12.0) |
+| `mbl_storage_set` | `HostStorageRequest` → `{"ok": {}}` or `{"error": …}` | Saves a text under a key, or deletes it when `value` is left out. Keys have 1–200 bytes, values at most 256 KiB, and one plugin at most 1 MiB in all. Nobody else reads it, and it is deleted with the plugin. (MBL 2.12.0) |
 | `mbl_log` | `HostLog` → nothing | Written to MBL's log under the target `mbl::plugins` with the plugin's id. At most 100 lines per call, 1,000 characters each, without control characters. |
 
 Extism's own `http_request` is switched off. WASI is not available, so a module
@@ -293,6 +293,21 @@ from the same file. Once MBL's repository is signed, a version newer than the
 built-in one is installed by the daily check without asking, with the same
 single web address; remove the plugin to keep it away.
 
+A `notify` plugin gets the [webhook events](media-breadth.md#webhooks) `media.added`,
+`library.scan_completed`, `library.unavailable`, `movienight.scheduled` and
+`movienight.decided` with the same payloads, and `test` from **Send a test
+message**. `playback.started` and `playback.stopped` tell who watches what, so
+MBL only sends them to a plugin that has a boolean setting `playbackEvents` and
+where the administrator has turned it on. An `unavailable` answer gets one more
+try after 10 seconds.
+
+`plugins/chat-notify` sends these events to Discord and Telegram.
+
+A `task` plugin is run every `everyHours` hours (a number setting of the plugin,
+1–720, 24 when there is none), the first time a few minutes after it starts. A
+failed run is tried again after an hour. The usual limits per call apply, so a
+large job is done in pieces, with `mbl_storage_set` to remember how far it came.
+
 `plugins/build-repository.py <out> <base-url>` packs every WASM plugin in
 `plugins/`, signs it when `plugins/signing.pub` holds a key, keeps the five
 newest versions and writes the repository's `manifest.json` (the Pages workflow
@@ -319,6 +334,8 @@ packs `mbl-plugin.toml`, the `.wasm` file and `README.md` into
   after `moov`, H.264 video and AAC audio, as YouTube serves them; MBL combines
   them without re-encoding. Without `separateAudio`, offer only streams with
   picture and sound: older MBL would play a video-only stream silently.
+- **Host functions are linked by name.** A module that imports a function this MBL
+  does not have cannot be loaded; set `min_mbl` when you use a newer one.
 - **Limits per call:** 10 seconds and 64 MiB of linear memory by default. A
   call that runs out of time, or tries to grow memory past the limit, is stopped, and the plugin instance is rebuilt
   before the next call, so no state survives a failed call.

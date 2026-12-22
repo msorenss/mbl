@@ -130,5 +130,18 @@ downloads and runs when an admin asks. It does not fit in WASM and is not decide
    account per person, so by the rule it is not a plugin but an optional part of MBL. See
    [the plan](../plans/spotify.md).
 
-Step 1 is built, except that the signing key itself is still to be made by the repository's
-owner (`plugins/README.md`).
+## Built
+
+Steps 1–5 on 2026-12-22, except the signing key itself, which the repository's owner makes
+(`plugins/README.md`).
+
+- **2:** `lyrics`. No plugin for a real source yet.
+- **3:** a capability of its own, `web.search`, for engines that search the whole web, since
+  `online.search` plugins only know their own site and are all asked at once. The free search
+  asks both kinds.
+- **4:** `plugins/chat-notify` (Discord, Telegram). Who watches what is only sent when a plugin's
+  `playbackEvents` setting is on.
+- **5:** `mbl_storage_get`/`mbl_storage_set` and `task`. `Set-Cookie` is still not returned, so a
+  source that needs a signed-in session is still out of reach.
+
+Step 6 (`metadata.*`) is left until there is a source that needs it.

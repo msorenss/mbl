@@ -8,19 +8,21 @@
 mod setup;
 pub use setup::{ConnectExternalPlugin, ExternalPluginCheck};
 
-use mbl_db::repo::plugin_configs;
+use mbl_db::repo::{plugin_configs, plugin_storage};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use mbl_core::plugin_api::{Capability, PluginKind, PluginManifestV1};
+use mbl_core::plugin_api::{
+    Capability, NotifyInput, PluginErrorCode, PluginKind, PluginManifestV1, TaskInput,
+};
 use mbl_core::{Actor, Error, Result};
 use mbl_db::Db;
 
 use mbl_db::repo::settings::SettingsRepo;
 use mbl_plugins::repository::{self, RepositoryIndex};
-use mbl_plugins::{ExternalConfig, PluginHealth, PluginHost, install};
+use mbl_plugins::{CallError, ExternalConfig, PluginHealth, PluginHost, install};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, RwLock};
@@ -644,6 +646,73 @@ impl PluginAdminService {
         self.list(actor).await?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::NotFound)
     }
 
+    /// Send an event to every running `notify` plugin, in the background. Failures are logged,
+    /// and a service that is down gets a second try after 10 s, as webhooks do.
+    pub async fn notify(&self, event: &str, payload: &Value) {
+        for id in self.host.with_capability(Capability::Notify).await {
+            let settings = self.settings_for(&id).await;
+            if !wants_event(event, &settings) {
+                continue;
+            }
+            let (service, event, payload) = (self.clone(), event.to_owned(), payload.clone());
+            tokio::spawn(async move {
+                if let Err(CallError::Plugin(e)) = service.send_event(&id, &event, &payload).await
+                    && e.code == PluginErrorCode::Unavailable
+                {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    let _ = service.send_event(&id, &event, &payload).await;
+                }
+            });
+        }
+    }
+
+    async fn send_event(
+        &self,
+        id: &str,
+        event: &str,
+        payload: &Value,
+    ) -> std::result::Result<(), CallError> {
+        let input = NotifyInput { event: event.to_owned(), payload: payload.clone() };
+        let settings = self.settings_for(id).await;
+        self.host
+            .call_as::<_, Value>(id, Capability::Notify, "event", settings, &input)
+            .await
+            .map(|_| ())
+    }
+
+    /// Send a test message through one `notify` plugin now; the error says what is wrong.
+    pub async fn test_notify(&self, actor: &Actor, id: &str) -> Result<()> {
+        actor.require_admin()?;
+        let payload = json!({
+            "event": "test",
+            "timestamp": mbl_core::time::now_ms(),
+            "message": "Test notification from Media Box Lounge",
+        });
+        match self.send_event(id, "test", &payload).await {
+            Ok(()) => Ok(()),
+            Err(CallError::Plugin(e)) => Err(Error::Unavailable(e.message)),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Run the `task` of every running plugin whose time has come. Called every few minutes.
+    pub async fn run_due_tasks(&self) -> Result<()> {
+        for id in self.host.with_capability(Capability::Task).await {
+            let settings = self.settings_for(&id).await;
+            let times = plugin_storage::task_times(&self.db, &id).await?;
+            if !task_is_due(times, mbl_core::time::now_ms(), &settings) {
+                continue;
+            }
+            let input = TaskInput { last_success_ms: times.and_then(|(_, success)| success) };
+            let answer =
+                self.host.call_as::<_, Value>(&id, Capability::Task, "run", settings, &input).await;
+            // The host has logged a failure; it is tried again after an hour.
+            let now = mbl_core::time::now_ms();
+            plugin_storage::task_ran(&self.db, &id, now, answer.is_ok()).await?;
+        }
+        Ok(())
+    }
+
     /// A lyrics plugin that starts is asked about songs remembered as having no lyrics.
     async fn new_source(&self, manifest: &PluginManifestV1) -> Result<()> {
         if manifest.capabilities.contains(&Capability::Lyrics) {
@@ -705,6 +774,7 @@ impl PluginAdminService {
         if let Ok(root) = self.root().await {
             install::remove(&root, id).map_err(Error::Unavailable)?;
         }
+        plugin_storage::forget(&self.db, id).await?;
         if !plugin_configs::delete_plugin_config(&self.db, id).await? {
             return Err(Error::NotFound);
         }
@@ -925,6 +995,49 @@ impl PluginAdminService {
     }
 }
 
+const HOUR_MS: i64 = 3_600_000;
+
+/// Whether a plugin's task should run: `everyHours` after it last worked, or an hour after it
+/// failed when that is sooner. `times` is `(last try, last success)`.
+fn task_is_due(times: Option<(i64, Option<i64>)>, now: i64, settings: &Value) -> bool {
+    let Some((tried, worked)) = times else { return true };
+    let hours = settings["everyHours"].as_f64().unwrap_or(24.0).clamp(1.0, 720.0);
+    let every = (hours * HOUR_MS as f64) as i64;
+    let wait = if worked.is_some_and(|w| w >= tried) { every } else { every.min(HOUR_MS) };
+    now - tried >= wait
+}
+
+/// [`mbl_plugins::PluginStorage`] in MBL's database, at most 1 MiB per plugin.
+#[derive(Debug)]
+pub struct DbPluginStorage(pub Db);
+
+const MAX_STORED_PER_PLUGIN: i64 = 1024 * 1024;
+
+#[async_trait::async_trait]
+impl mbl_plugins::PluginStorage for DbPluginStorage {
+    async fn get(&self, plugin: &str, key: &str) -> std::result::Result<Option<String>, String> {
+        plugin_storage::get(&self.0, plugin, key).await.map_err(|_| "could not be read".into())
+    }
+
+    async fn set(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: Option<&str>,
+    ) -> std::result::Result<(), String> {
+        match plugin_storage::set(&self.0, plugin, key, value, MAX_STORED_PER_PLUGIN).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("a plugin can keep at most 1 MiB".into()),
+            Err(_) => Err("could not be saved".into()),
+        }
+    }
+}
+
+/// Whether a `notify` plugin gets an event: who watches what only when the admin has said so.
+fn wants_event(event: &str, settings: &Value) -> bool {
+    !event.starts_with("playback.") || settings["playbackEvents"] == true
+}
+
 /// Values with secrets replaced by `<set>`.
 fn masked(manifest: &PluginManifestV1, values: &Map<String, Value>) -> Value {
     let secrets = secret_keys(manifest);
@@ -1124,9 +1237,62 @@ maximum = 100
     }
 
     #[test]
+    fn tasks_run_on_the_plugins_schedule() {
+        let hour = HOUR_MS;
+        let due = |times, now, settings: Value| task_is_due(times, now, &settings);
+        assert!(due(None, 0, json!({})), "the first time at once");
+        assert!(!due(Some((0, Some(0))), 23 * hour, json!({})));
+        assert!(due(Some((0, Some(0))), 24 * hour, json!({})));
+        assert!(due(Some((0, Some(0))), 6 * hour, json!({"everyHours": 6})));
+        assert!(!due(Some((0, Some(0))), hour / 2, json!({"everyHours": 0})), "at least an hour");
+        // Failed since it last worked.
+        assert!(!due(Some((10 * hour, Some(0))), 10 * hour + 1, json!({})));
+        assert!(due(Some((10 * hour, Some(0))), 11 * hour, json!({})));
+    }
+
+    #[tokio::test]
+    async fn stored_texts_are_capped_and_go_with_the_plugin() {
+        use mbl_plugins::PluginStorage;
+        let dir = tempfile::tempdir().unwrap();
+        let path = camino::Utf8PathBuf::from_path_buf(dir.path().join("p.db")).unwrap();
+        let db = Db::connect(&path, &mbl_db::DbOptions::default()).await.unwrap();
+        let storage = DbPluginStorage(db.clone());
+        let (one, two) = ("se.example.one", "se.example.two");
+        storage.set(one, "a", Some("1")).await.unwrap();
+        storage.set(two, "a", Some("2")).await.unwrap();
+        assert_eq!(storage.get(one, "a").await.unwrap().as_deref(), Some("1"));
+        let big = "x".repeat(256 * 1024);
+        for key in ["b", "c", "d"] {
+            storage.set(one, key, Some(&big)).await.unwrap();
+        }
+        // Too much in all: refused, and the old value stays.
+        assert!(storage.set(one, "a", Some(&big)).await.is_err());
+        assert_eq!(storage.get(one, "a").await.unwrap().as_deref(), Some("1"));
+        storage.set(one, "b", Some(&big)).await.unwrap();
+        storage.set(one, "b", None).await.unwrap();
+        assert_eq!(storage.get(one, "b").await.unwrap(), None);
+
+        plugin_storage::task_ran(&db, one, 5, true).await.unwrap();
+        plugin_storage::task_ran(&db, one, 9, false).await.unwrap();
+        assert_eq!(plugin_storage::task_times(&db, one).await.unwrap(), Some((9, Some(5))));
+        plugin_storage::forget(&db, one).await.unwrap();
+        assert_eq!(storage.get(one, "a").await.unwrap(), None);
+        assert_eq!(plugin_storage::task_times(&db, one).await.unwrap(), None);
+        assert_eq!(storage.get(two, "a").await.unwrap().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn who_watches_what_is_only_sent_when_asked_for() {
+        assert!(wants_event("media.added", &json!({})));
+        assert!(!wants_event("playback.started", &json!({})));
+        assert!(!wants_event("playback.stopped", &json!({"playbackEvents": false})));
+        assert!(wants_event("playback.started", &json!({"playbackEvents": true})));
+    }
+
+    #[test]
     fn capabilities_nothing_asks_for_are_named() {
-        let all = [Capability::MetadataRatings, Capability::Notify, Capability::Task];
-        assert_eq!(not_used(&all), vec![Capability::Notify, Capability::Task]);
+        let all = [Capability::MetadataRatings, Capability::ChannelFeed, Capability::Task];
+        assert_eq!(not_used(&all), vec![Capability::ChannelFeed]);
     }
 
     #[test]

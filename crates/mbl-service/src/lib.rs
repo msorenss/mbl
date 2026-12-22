@@ -237,7 +237,8 @@ impl Services {
         let db_plugins = db.clone();
         let plugin_admin = {
             let http: Arc<dyn mbl_plugins::PluginHttp> = Arc::new(plugin_http::PublicPluginHttp);
-            let host = mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default());
+            let host = mbl_plugins::PluginHost::new(http.clone(), mbl_plugins::Limits::default())
+                .with_storage(Arc::new(plugin_admin::DbPluginStorage(db_plugins.clone())));
             plugin_admin::PluginAdminService::new(db_plugins, host, http)
         };
         let stems = stems::StemService::new(

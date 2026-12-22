@@ -73,11 +73,13 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 - **[user]** Make the plugin repository's signing key (two commands in `plugins/README.md`).
   Until then the repository is unsigned, and automatic updates rest on GitHub alone.
-- **[build]** A `lyrics` capability, asked after Karalyr and LRCLIB.
-- **[build]** WebTV's free search asks `online.search` plugins; DuckDuckGo becomes the first
-  plugin shipped with MBL and updated apart from it.
-- **[build]** Connect `notify` to the webhook events (Discord, Telegram and similar).
-- **[build]** Small storage per plugin and the `task` capability; later `metadata.*`.
+- **[try]** The plugins with the real services: Discord and Telegram, DuckDuckGo from the
+  published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
+  signing key).
+- **[build]** `metadata.images` and `metadata.*` plugins behind TMDB as a second source: large,
+  and worth it only when someone needs a source TMDB lacks. The matcher is built round TMDB's ids.
+- **[build]** A lyrics plugin for a real source. The capability is there, but which source has
+  timed lyrics and may be used this way is not looked into.
 - **[build]** A `Content-Security-Policy` for the web app (found in the study; useful without
   plugins too).
 

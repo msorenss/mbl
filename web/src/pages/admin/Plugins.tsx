@@ -210,6 +210,16 @@ export default function Plugins() {
       await loadPlugins();
     });
 
+  const testMessage = (id: string) =>
+    run(async () => {
+      const result = await client.POST("/api/v1/plugin-host/plugins/{id}/test-message", {
+        params: { path: { id } },
+      });
+      if (result.error)
+        throw new Error(apiErrorMessage(result.error, t("The test message was not sent.")));
+      setNotice(t("The test message is sent."));
+    });
+
   const remove = (p: Installed) =>
     run(async () => {
       if (!window.confirm(`Remove ${manifestOf(p).name} and its settings?`)) return;
@@ -461,6 +471,16 @@ export default function Plugins() {
                     >
                       {t("Settings")}
                     </Button>
+                    <Show when={p.loaded && m().capabilities.includes("notify")}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy()}
+                        onClick={() => testMessage(m().id)}
+                      >
+                        {t("Send a test message")}
+                      </Button>
+                    </Show>
                     <Show when={p.previousVersion}>
                       <Button
                         size="sm"

@@ -4409,8 +4409,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Switch back to the previously installed version. */
         post: operations["rollback_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/plugins/{id}/test-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch back to the previously installed version.
+         *     Send a test message through a plugin with the `notify` capability.
+         */
+        post: operations["send_plugin_test_message"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7048,7 +7067,7 @@ export interface components {
          * @description An extension point a plugin implements. Serialized as its dotted name.
          * @enum {string}
          */
-        Capability: "metadata.movie" | "metadata.series" | "metadata.episode" | "metadata.person" | "metadata.ratings" | "metadata.images" | "subtitles" | "online.search" | "online.resolve" | "channel.feed" | "notify" | "task";
+        Capability: "metadata.movie" | "metadata.series" | "metadata.episode" | "metadata.person" | "metadata.ratings" | "metadata.images" | "subtitles" | "lyrics" | "web.search" | "online.search" | "online.resolve" | "channel.feed" | "notify" | "task";
         Catalog: {
             entries: components["schemas"]["CatalogEntry"][];
             /** @description `(repository, error)` for repositories that could not be read. */
@@ -8894,7 +8913,7 @@ export interface components {
             lrclibUrl: string;
         };
         /** @enum {string} */
-        LyricsSource: "sidecar" | "embedded" | "ultraStar" | "karalyr" | "lrclib";
+        LyricsSource: "sidecar" | "embedded" | "ultraStar" | "karalyr" | "lrclib" | "plugin";
         /** @description What a run did, or would do in a preview. */
         MaintenanceReport: {
             /** @description File name of the backup made (or that would be made). */
@@ -22975,6 +22994,53 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_plugin_test_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a notification plugin */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The plugin or its service refused; the message says why */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

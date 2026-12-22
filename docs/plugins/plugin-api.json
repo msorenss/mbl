@@ -328,6 +328,39 @@
           }
         }
       },
+      "HostStorageRequest": {
+        "type": "object",
+        "description": "Input of the host functions `mbl_storage_get` (only `key`) and `mbl_storage_set`: small\ntexts a plugin keeps between calls, such as a session or what it has already fetched.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "1–200 bytes."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `mbl_storage_set`: at most 256 KiB; absent or null deletes the key."
+          }
+        }
+      },
+      "HostStorageValue": {
+        "type": "object",
+        "description": "What `mbl_storage_get` answers in `ok`.",
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when nothing is saved under the key."
+          }
+        }
+      },
       "ImageKind": {
         "type": "string",
         "enum": [
@@ -582,7 +615,7 @@
       },
       "NotifyInput": {
         "type": "object",
-        "description": "`notify` → `event`. The same event names and payloads as webhooks.",
+        "description": "`notify` → `event`. The same event names and payloads as webhooks, and `test`. `playback.*`\nevents tell who watches what, so they are only sent to a plugin whose boolean setting\n`playbackEvents` is on.",
         "required": [
           "event",
           "payload"
@@ -1310,7 +1343,7 @@
       },
       "TaskInput": {
         "type": "object",
-        "description": "`task` → `run`. Answers `{}` or an error. The schedule comes from the plugin's settings.",
+        "description": "`task` → `run`. Answers `{}` or an error. MBL runs it every `everyHours` hours, a number\nsetting of the plugin (1–720; 24 when there is none), and tries a failed run again after\nan hour.",
         "properties": {
           "lastSuccessMs": {
             "type": [
