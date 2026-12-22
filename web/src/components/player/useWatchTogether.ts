@@ -28,6 +28,8 @@ export function useWatchTogether(opts: {
   const [watchNotice, setWatchNotice] = createTimedSignal<string>("", 6000);
   let together: WatchTogether | null = null;
   let readyKey = "";
+  /** The group plan for which this member last said it has caught up. */
+  let caughtUpKey = "";
   let startKey = "";
   let startTimer: number | undefined;
   let ownSeekAt = 0;
@@ -83,6 +85,22 @@ export function useWatchTogether(opts: {
       const action = driftAction(vid.currentTime * 1000, target * 1000, vid.playbackRate, lead);
       if (action.kind === "seek") align(0, action.toMs / 1000);
       else if (action.kind === "rate") vid.playbackRate = action.rate;
+      // A member the group stopped waiting for ("catching up") says so once it is in step
+      // again, so the others see it and the group waits for it on the next pause or stall.
+      const key = groupKey(g);
+      if (
+        caughtUpKey !== key &&
+        lagging(g, opts.ref?.memberId) &&
+        vid.readyState >= 3 &&
+        Math.abs(vid.currentTime - target) <= 0.5
+      ) {
+        caughtUpKey = key;
+        together.send({
+          type: "ready",
+          itemId: g.itemId,
+          positionMs: Math.round(vid.currentTime * 1000),
+        });
+      }
     }
   };
   if (opts.ref) {
@@ -149,4 +167,9 @@ function isBuffered(vid: HTMLVideoElement, seconds: number): boolean {
     if (ranges.start(i) <= seconds && seconds < ranges.end(i) - 1) return true;
   }
   return false;
+}
+
+/** Whether the group has marked this member as catching up (not waited for). */
+export function lagging(group: WatchGroup, memberId: string | undefined): boolean {
+  return group.members.some((m) => m.id === memberId && m.lagging);
 }

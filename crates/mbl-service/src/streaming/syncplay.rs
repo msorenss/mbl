@@ -730,7 +730,11 @@ impl SyncPlayService {
                     if item_id != group.item() {
                         return Ok(());
                     }
+                    // A member marked as catching up that says it is ready again (also while
+                    // the group plays) is in step: the others are told.
+                    let mut caught_up = false;
                     if let Some(me) = group.members.iter_mut().find(|m| m.id == member) {
+                        caught_up = me.lagging || me.buffering;
                         me.ready = true;
                         me.buffering = false;
                         me.lagging = false;
@@ -739,7 +743,7 @@ impl SyncPlayService {
                     group.settle(now);
                     group.reason = "ready".into();
                     group.by = Some(name);
-                    if before != group.state || group.state == GroupState::Waiting {
+                    if before != group.state || group.state == GroupState::Waiting || caught_up {
                         group.broadcast();
                     }
                     false
@@ -1056,6 +1060,13 @@ mod tests {
         let group = state(&mut a.messages);
         assert_eq!(group.state, GroupState::Playing);
         assert!(group.members[0].lagging);
+
+        // Once in step again it says so while the group plays, and everyone is told.
+        let ready = WatchClientMessage::Ready { item_id: ItemId(12), position_ms: 1_000 };
+        service.handle(&host, &id, &created.member_id, ready).await.unwrap();
+        let group = state(&mut a.messages);
+        assert_eq!(group.state, GroupState::Playing);
+        assert!(!group.members[0].lagging);
 
         // A dropped socket marks the member as away; the host ends the group.
         drop(a);

@@ -4,7 +4,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 ---
 ## 1. Current status (quick overview)
 - Latest release: `v2.10.1` (2026-12-20; karaoke file upload, lyrics timing per track, visualiser in WebTV/Live TV, clickable karaoke buttons). Before that `v2.10.0` (2026-12-20; music pages, lyrics and karaoke with rooms, USDB and AI voice separation, Cast music). Before that `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
-- Open work: [docs/backlog.md](docs/backlog.md) is the one list (refreshed 2026-12-16: 1 next to build, 2 built but not tried, 3 waiting for the user). Older plans are in [docs/archive/](docs/archive/README.md).
+- Open work: [docs/backlog.md](docs/backlog.md) is the one list (refreshed 2026-12-22: 1 next to build, 2 built but not tried, 3 waiting for the user). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
 - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 ([plan](docs/plans/cast-device-profiles.md)); see the Cast pitfalls in §5 before changing anything there.
@@ -126,6 +126,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-22 — Watch together: joining and catching up (branch `fix/watch-together`)
+- Written 2026-12-19, never merged; rebased on main after 2.11.0. A joining player no longer stops at "Resume playback?" (`Player.tsx`: no question with a `watchGroup`), a lagging member within 0.5 s sends `ready` once per group plan (`useWatchTogether.ts`), and the server broadcasts that `ready` also while the group plays (`syncplay.rs`).
+- Pitfall: the rebase put the CHANGELOG line under the released 2.10.0 without a conflict; check where the lines land after rebasing over a release.
+- Backlog refreshed: the visualiser and karaoke items that were released are gone. Not tried on real devices.
+- Same branch: karaoke voice controls (from 2026-12-19, `feat/karaoke-voice-controls`): a volume per singer on the TV and **Hold to sing** on the phone. Changed while merging: `VoiceLevels` in `KaraokeHost.tsx` keys its rows on member ids (member objects are new at every score, which would replace a slider being dragged), and `CarriedRoom` takes the volumes to the next title.
+- Found in the browser: when the queue moved on, the new host panel had no voice connections while the phone still said "Voice on the TV". `VoiceSender.reconnect()` offers the open microphone again when the room's song changes (`KaraokeJoin.tsx`). Native apps that send voices need the same.
+- Tried in the browser pane with a silent microphone and the music muted: slider → gain, hold by pointer and keyboard, album to the next song (new connection, volumes kept). Not heard with a real voice or phone.
 
 ### 2026-12-21 — YouTube karaoke K7 Y1–Y4 and the WebTV setup guide (branch `feat/karaoke-youtube`)
 - Plan `docs/plans/karaoke.md` K7. Commits: `f59cbd55` (external extractor `online.resolve` waits 40 s), `a9ce10a2` (Y1: `youtube:<id>` songs, migration 0050, lyrics and karaoke files for videos), `be3f29e7` (Y2: lyrics and karaoke over the WebTV player), `2c922ee7` (Y3: rooms carry `songKey`, item 0; scores in `online_karaoke_scores`; Y4: USDB pages' YouTube links, migration 0051 `usdb_song_videos`, files for a video with same-video first, Find its video on track pages, `/webtv?play=`), `d3620479` (setup guide: SearXNG check, add the yt-dlp plugin from its address, plugin check).

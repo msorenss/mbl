@@ -54,6 +54,7 @@ const video = () =>
     seeking: false,
     readyState: 4,
     playbackRate: 1,
+    buffered: { length: 0, start: () => 0, end: () => 0 },
     pause: vi.fn(),
     play: vi.fn(() => Promise.resolve()),
   }) as unknown as HTMLVideoElement & { pause: ReturnType<typeof vi.fn> };
@@ -133,4 +134,37 @@ it("keeps the membership when the player is replaced by the next title", () => {
   const conn = fake.last;
   dispose();
   expect(conn?.close).toHaveBeenCalledWith(false);
+});
+
+it("says once that it has caught up when the group marked it as catching up", () => {
+  const { vid, dispose } = hook();
+  const conn = fake.last;
+  const member = (lagging: boolean) => ({
+    id: "m1",
+    name: "Me",
+    isHost: false,
+    connected: true,
+    ready: false,
+    buffering: false,
+    lagging,
+  });
+  // The group plays from 30 s since one second ago; this player is in step.
+  const playing = group({ state: "playing", positionMs: 30_000, members: [member(true)] });
+  vid.currentTime = 31;
+  fake.last?.handlers.onState(playing);
+  expect(conn?.send).toHaveBeenCalledWith(expect.objectContaining({ type: "ready", itemId: 7 }));
+  conn?.send.mockClear();
+  fake.last?.handlers.onState({ ...playing });
+  expect(conn?.send).not.toHaveBeenCalled();
+  // Not marked as catching up: nothing to say.
+  fake.last?.handlers.onState(
+    group({
+      state: "playing",
+      positionMs: 30_000,
+      at: Date.now() - 1000,
+      members: [member(false)],
+    }),
+  );
+  expect(conn?.send).not.toHaveBeenCalled();
+  dispose();
 });

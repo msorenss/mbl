@@ -54,10 +54,47 @@ export function reverbImpulse(
   return channels;
 }
 
+/** A singer's own level on the TV, from silent to twice as loud. */
+export function voiceLevel(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(2, value)) : 1;
+}
+
+/** How the phone sends its voice: always while on, or only while a button is held. */
+export type VoiceMode = "open" | "hold";
+
+const VOICE_MODE_KEY = "mbl.karaoke.voiceMode";
+
+export function savedVoiceMode(
+  storage: Pick<Storage, "getItem"> | null = safeStorage(),
+): VoiceMode {
+  return storage?.getItem(VOICE_MODE_KEY) === "hold" ? "hold" : "open";
+}
+
+export function saveVoiceMode(
+  mode: VoiceMode,
+  storage: Pick<Storage, "setItem"> | null = safeStorage(),
+) {
+  try {
+    storage?.setItem(VOICE_MODE_KEY, mode);
+  } catch {
+    // Private windows may refuse storage; the choice then lasts for the page only.
+  }
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The singer's side: the microphone to the host. */
 export class VoiceSender {
   private pc: RTCPeerConnection | null = null;
   private stream: MediaStream | null = null;
+  /** Whether the microphone's sound goes out; off sends silence on the same connection. */
+  private live = true;
 
   private readonly send: (data: VoiceSignal) => void;
 
@@ -75,9 +112,26 @@ export class VoiceSender {
       // For a voice that is heard: cancel the echo of the room, keep the level even.
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    await this.connect(this.stream);
+  }
+
+  /**
+   * Offers the voice again with the microphone already open. The host's player is made anew for
+   * each title of its queue, and the connection ends with the old one.
+   */
+  async reconnect() {
+    if (!this.pc || !this.stream) return;
+    this.pc.close();
+    await this.connect(this.stream);
+  }
+
+  private async connect(stream: MediaStream) {
     const pc = new RTCPeerConnection(RTC_CONFIG);
     this.pc = pc;
-    for (const track of this.stream.getAudioTracks()) pc.addTrack(track, this.stream);
+    for (const track of stream.getAudioTracks()) {
+      track.enabled = this.live;
+      pc.addTrack(track, stream);
+    }
     pc.onicecandidate = (event) => {
       if (event.candidate) this.send({ kind: "ice", candidate: event.candidate.toJSON() });
     };
@@ -98,6 +152,16 @@ export class VoiceSender {
     }
   }
 
+  /** Push to sing: the connection stays up and only the sound is let through or held back. */
+  setLive(live: boolean) {
+    this.live = live;
+    for (const track of this.stream?.getAudioTracks() ?? []) track.enabled = live;
+  }
+
+  get isLive() {
+    return this.live;
+  }
+
   /** Stops sending; `tell` lets the host know so it drops the voice at once. */
   stop(tell = true) {
     if (this.pc && tell) this.send({ kind: "bye" });
@@ -111,6 +175,8 @@ export class VoiceSender {
 interface Voice {
   pc: RTCPeerConnection;
   nodes: AudioNode[];
+  /** The singer's own level, before the shared Voices volume. */
+  gain: GainNode | null;
   /** Chrome plays a remote stream into Web Audio only while a media element holds it too. */
   holder: HTMLAudioElement | null;
 }
@@ -118,6 +184,8 @@ interface Voice {
 /** The host's side: every singer's voice into the audio graph. */
 export class VoiceMixer {
   private voices = new Map<string, Voice>();
+  /** Levels set per singer, kept when a phone reconnects. */
+  private levels = new Map<string, number>();
   private readonly bus: GainNode;
   private readonly reverb: ConvolverNode;
 
@@ -153,6 +221,18 @@ export class VoiceMixer {
     this.bus.gain.value = Math.max(0, Math.min(1.5, volume));
   }
 
+  /** One singer's level, 0–2 (1 = as sent). */
+  setMemberVolume(member: string, volume: number) {
+    const level = voiceLevel(volume);
+    this.levels.set(member, level);
+    const gain = this.voices.get(member)?.gain;
+    if (gain) gain.gain.value = level;
+  }
+
+  memberVolume(member: string): number {
+    return this.levels.get(member) ?? 1;
+  }
+
   members(): string[] {
     return [...this.voices.keys()];
   }
@@ -172,7 +252,7 @@ export class VoiceMixer {
     if (signal.sdp.type !== "offer") return;
     this.drop(from);
     const pc = new RTCPeerConnection(RTC_CONFIG);
-    const voice: Voice = { pc, nodes: [], holder: null };
+    const voice: Voice = { pc, nodes: [], holder: null, gain: null };
     this.voices.set(from, voice);
     pc.onicecandidate = (event) => {
       if (event.candidate) this.send(from, { kind: "ice", candidate: event.candidate.toJSON() });
@@ -186,6 +266,8 @@ export class VoiceMixer {
       voice.holder = holder;
       const source = this.ctx.createMediaStreamSource(stream);
       const gain = this.ctx.createGain();
+      gain.gain.value = this.memberVolume(from);
+      voice.gain = gain;
       source.connect(gain);
       gain.connect(this.bus);
       gain.connect(this.reverb);
@@ -203,7 +285,8 @@ export class VoiceMixer {
 
   /** Forgets voices of members who left the room. */
   keepOnly(members: readonly string[]) {
-    for (const id of this.voices.keys()) if (!members.includes(id)) this.drop(id);
+    for (const id of [...this.voices.keys()]) if (!members.includes(id)) this.drop(id);
+    for (const id of [...this.levels.keys()]) if (!members.includes(id)) this.levels.delete(id);
   }
 
   drop(member: string) {
