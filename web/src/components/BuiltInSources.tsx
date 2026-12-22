@@ -1,16 +1,15 @@
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createSignal, For, onMount } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
 import { OnlineProviderSettings } from "./OnlineProviderSettings";
-import { PluginFeedBrowser } from "./PluginFeedBrowser";
-import { Badge, Button, Dialog } from "./ui";
+import { Badge, Button } from "./ui";
 
 type PluginManifest = components["schemas"]["PluginManifest"];
 
 /**
- * The online sources built into MBL (WebDrama for WebTV and the feed demos), with WebTV's
+ * The online sources built into MBL (WebDrama for WebTV), with WebTV's
  * search settings. They used to sit on the Live TV page; installable plugins are in the
  * other tabs of the Plugins page.
  */
@@ -19,7 +18,6 @@ export default function BuiltInSources() {
   const { showToast } = useToast();
   const [plugins, setPlugins] = createSignal<PluginManifest[]>([]);
   const [busy, setBusy] = createSignal<string | null>(null);
-  const [feeds, setFeeds] = createSignal<PluginManifest | null>(null);
 
   const load = async () => {
     const res = await client.GET("/api/v1/plugins");
@@ -80,40 +78,15 @@ export default function BuiltInSources() {
                 >
                   {plugin.enabled !== false ? t("Turn off") : t("Turn on")}
                 </Button>
-                <Show
-                  when={plugin.id === "webdrama"}
-                  fallback={
-                    <Button
-                      variant="primary"
-                      disabled={plugin.enabled === false}
-                      onClick={() => setFeeds(plugin)}
-                    >
-                      {t("Browse feeds")}
-                    </Button>
-                  }
-                >
-                  <a class="mbl-button-link" href="/webtv">
-                    {t("Open WebTV")}
-                  </a>
-                </Show>
+                <a class="mbl-button-link" href="/webtv">
+                  {t("Open WebTV")}
+                </a>
               </div>
             </section>
           )}
         </For>
       </div>
       <OnlineProviderSettings />
-      <Dialog
-        open={feeds() !== null}
-        onOpenChange={(open) => {
-          if (!open) setFeeds(null);
-        }}
-        title={`${feeds()?.name ?? ""}`}
-        description={t("Select a feed to browse online streaming channels and media items.")}
-      >
-        <Show when={feeds()} keyed>
-          {(plugin) => <PluginFeedBrowser pluginId={plugin.id} />}
-        </Show>
-      </Dialog>
     </div>
   );
 }

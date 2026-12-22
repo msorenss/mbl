@@ -128,9 +128,12 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
 ### 2026-12-22 — Plugin study: ADR 0009 (branch `docs/plugin-study`, on top of `fix/watch-together`)
-- [docs/adr/0009-what-becomes-a-plugin.md](docs/adr/0009-what-becomes-a-plugin.md), status Proposed: a rule for what moves out, a verdict per integration and an order of work. Documentation only, no code changed.
+- [docs/adr/0009-what-becomes-a-plugin.md](docs/adr/0009-what-becomes-a-plugin.md), accepted by the user the same day: a rule for what moves out, a verdict per integration and an order of work.
 - Found: MBL calls only 4 of the 12 plugin capabilities (`metadata.ratings`, `subtitles`, `online.search`, `online.resolve`); MBL's own repository is unsigned and lists only the newest version; the web app has no Content-Security-Policy and keeps its token in `localStorage`, so no plugin scripts in the web app. The handbook's plugin page said nothing calls plugins; corrected.
-- Next: the user's answers to the three questions in the ADR, then step 1.
+- Step 1 built: `Capability::in_use` → `unusedCapabilities` on installed plugins, pending approvals and install results (badge in `admin/Plugins.tsx`); `plugins/signing.pub` is compiled in and `check_signer` holds MBL's own repository to it (no key yet, so unsigned as before); `build-repository.py` signs with the secret `MINISIGN_SECRET_KEY` and keeps five versions from the published index (`test_build_repository.py`, run in the lint job); the demos, their four endpoints and `PluginFeedBrowser` are gone.
+- The key must be made by the user (`plugins/README.md`): set the secret before `signing.pub` reaches `main`, or the Pages job stops. Signing with a real key and the changed Pages job have not been run.
+- Spotify ([plan](docs/plans/spotify.md)): the policy forbids lyrics, visualiser, crossfade and analysis with its music, and it needs an account per person, so it is planned as an optional part of MBL, not a plugin.
+- Next: step 2 (`lyrics` capability) or Spotify S1, as the user chooses.
 
 ### 2026-12-22 — Watch together: joining and catching up (branch `fix/watch-together`)
 - Written 2026-12-19, never merged; rebased on main after 2.11.0. A joining player no longer stops at "Resume playback?" (`Player.tsx`: no question with a `watchGroup`), a lagging member within 0.5 s sends `ready` once per group plan (`useWatchTogether.ts`), and the server broadcasts that `ready` also while the group plays (`syncplay.rs`).

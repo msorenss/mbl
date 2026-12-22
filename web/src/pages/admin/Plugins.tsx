@@ -41,6 +41,8 @@ interface ApprovalRequest {
   capabilities: string[];
   hosts: string[];
   extracts: string[];
+  /** Capabilities MBL does not ask plugins for yet. */
+  unusedCapabilities: string[];
 }
 
 const manifestOf = (p: Installed) => p.manifest as unknown as Manifest;
@@ -122,6 +124,7 @@ export default function Plugins() {
         capabilities: result.capabilities,
         hosts: result.hosts,
         extracts: result.extracts,
+        unusedCapabilities: result.unusedCapabilities,
       });
     }
     await loadPlugins();
@@ -389,6 +392,11 @@ export default function Plugins() {
                       when={p.externalUrl}
                     >{` · External service: ${p.externalUrl ?? ""}`}</Show>
                   </div>
+                  <Show when={p.unusedCapabilities.length > 0}>
+                    <div style={{ "font-size": "14px", color: "var(--text-secondary)" }}>
+                      {t("Not used by MBL yet")}: {p.unusedCapabilities.join(", ")}
+                    </div>
+                  </Show>
                   <Show when={health()?.lastError}>
                     <div
                       style={{
@@ -412,6 +420,7 @@ export default function Plugins() {
                               capabilities: pending().capabilities,
                               hosts: pending().hosts,
                               extracts: pending().extracts,
+                              unusedCapabilities: pending().unusedCapabilities,
                             })
                           }
                         >
@@ -617,6 +626,10 @@ export default function Plugins() {
                 {(c) => (
                   <li>
                     <code>{c}</code>
+                    <Show when={approval()?.unusedCapabilities.includes(c)}>
+                      {" "}
+                      <Badge variant="warning">{t("Not used by MBL yet")}</Badge>
+                    </Show>
                   </li>
                 )}
               </For>

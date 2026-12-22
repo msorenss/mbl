@@ -27,6 +27,7 @@ jobs:
       - run: cargo xtask tokens --check
       - run: cargo xtask plugin-schema
       - run: cargo xtask mcp-parity
+      - run: python3 -m unittest discover -s plugins -p test_build_repository.py
       - uses: EmbarkStudios/cargo-deny-action@v2
 
   test-linux:

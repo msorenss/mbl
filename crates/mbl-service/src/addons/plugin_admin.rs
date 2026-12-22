@@ -30,9 +30,36 @@ const REPOSITORIES: &str = "plugin_repositories";
 /// MBL's own repository (the plugins in the project's `plugins/` folder, built and published
 /// with the GitHub Pages site). Listed until an administrator changes the repository list.
 pub const DEFAULT_REPOSITORY: &str = "https://msorenss.github.io/mbl/plugins/manifest.json";
+/// MBL's own signing key (a minisign `.pub` file). While the file holds no key, the repository
+/// is unsigned; once it does, [`DEFAULT_REPOSITORY`] must be signed with exactly that key.
+const SIGNING_KEY_FILE: &str = include_str!("../../../../plugins/signing.pub");
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 /// Shown instead of a stored secret.
 pub const SECRET_PLACEHOLDER: &str = "<set>";
+
+/// The key in a minisign `.pub` file: its first line that is not a comment.
+fn signing_key(file: &str) -> Option<&str> {
+    file.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
+}
+
+/// Hold a repository to the key MBL was built with, whatever its index says: someone who can
+/// change the published files could otherwise leave the key out or put in their own.
+fn check_signer(url: &str, index: &RepositoryIndex, own_key: Option<&str>) -> Result<()> {
+    match own_key {
+        Some(key)
+            if url == DEFAULT_REPOSITORY
+                && index.public_key.as_deref().map(str::trim) != Some(key) =>
+        {
+            Err(Error::Unavailable("MBL's plugin repository is not signed with MBL's key".into()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The capabilities MBL does not ask plugins for yet (see [`Capability::in_use`]).
+fn not_used(capabilities: &[Capability]) -> Vec<Capability> {
+    capabilities.iter().copied().filter(|c| !c.in_use()).collect()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -110,6 +137,8 @@ pub struct InstalledPlugin {
     pub health: Option<PluginHealth>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
+    /// Capabilities of the running version that MBL does not ask plugins for yet.
+    pub unused_capabilities: Vec<Capability>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -120,6 +149,8 @@ pub struct PendingApproval {
     pub hosts: Vec<String>,
     /// Sites whose links the plugin wants to turn into streams.
     pub extracts: Vec<String>,
+    /// The ones among `capabilities` that MBL does not ask plugins for yet.
+    pub unused_capabilities: Vec<Capability>,
 }
 
 /// What an install or update did.
@@ -134,6 +165,8 @@ pub struct InstallResult {
     pub hosts: Vec<String>,
     /// Sites whose links the plugin turns into streams.
     pub extracts: Vec<String>,
+    /// The ones among `capabilities` that MBL does not ask plugins for yet.
+    pub unused_capabilities: Vec<Capability>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -374,6 +407,7 @@ impl PluginAdminService {
                 })
                 .filter(|m| !stored.approved.as_ref().is_some_and(|a| a.covers(m)))
                 .map(|m| PendingApproval {
+                    unused_capabilities: not_used(&m.capabilities),
                     version: m.version,
                     capabilities: m.capabilities,
                     hosts: m.hosts,
@@ -396,6 +430,7 @@ impl PluginAdminService {
                 auto_update: stored.auto_update,
                 loaded: status.is_some(),
                 health: status.map(|s| s.health.clone()),
+                unused_capabilities: not_used(&manifest.capabilities),
                 manifest,
                 enabled,
                 pending,
@@ -470,6 +505,7 @@ impl PluginAdminService {
             capabilities: manifest.capabilities.clone(),
             hosts: manifest.hosts.clone(),
             extracts: manifest.extracts.clone(),
+            unused_capabilities: not_used(&manifest.capabilities),
         };
         if stored.approved.as_ref().is_some_and(|a| a.covers(&manifest)) {
             stored.approved = Some(Approval::of(&manifest));
@@ -526,6 +562,7 @@ impl PluginAdminService {
         stored.approved = Some(Approval::of(&manifest));
         self.activate(&root, &manifest, true, &stored).await?;
         Ok(InstallResult {
+            unused_capabilities: not_used(&manifest.capabilities),
             id: manifest.id,
             version: manifest.version,
             state: "active".into(),
@@ -605,6 +642,7 @@ impl PluginAdminService {
         stored.approved = Some(Approval::of(&manifest));
         self.activate(&root, &manifest, enabled, &stored).await?;
         Ok(InstallResult {
+            unused_capabilities: not_used(&manifest.capabilities),
             id: manifest.id,
             version: manifest.version,
             state: "active".into(),
@@ -704,6 +742,7 @@ impl PluginAdminService {
         }
         let index =
             repository::fetch_index(self.http.as_ref(), url).await.map_err(Error::Unavailable)?;
+        check_signer(url, &index, signing_key(SIGNING_KEY_FILE))?;
         self.catalog.lock().await.insert(url.to_string(), (Instant::now(), index.clone()));
         Ok(index)
     }
@@ -952,6 +991,39 @@ maximum = 100
             merge_settings(&m, &Map::new(), obj(json!({"region": "eu"}))).is_err(),
             "apiKey required"
         );
+    }
+
+    #[test]
+    fn mbls_own_repository_must_carry_mbls_key() {
+        const KEY: &str = "RWTmpY9aJ5iRo1LL94LjjHR8+h+7MaJeMKV5Q5DJWzd5UyA+Vm5PDmG5";
+        const OTHER: &str = "RWTmpY9aJ5iRo04pcyUYuCq1lAjyG/YEVQepJ4rGqKES54S/X99Y/AwR";
+        let file = format!("untrusted comment: minisign public key\n{KEY}\n");
+        assert_eq!(signing_key(&file), Some(KEY));
+        assert_eq!(signing_key("untrusted comment: no key yet\n"), None);
+        // Whatever the file in the tree holds, it is either no key or a usable one.
+        let index = |key: Option<&str>| {
+            RepositoryIndex::parse(
+                &serde_json::to_vec(&json!({"name": "x", "publicKey": key, "plugins": []}))
+                    .unwrap(),
+            )
+        };
+        assert!(index(signing_key(SIGNING_KEY_FILE)).is_ok());
+
+        let (signed, other, unsigned) =
+            (index(Some(KEY)).unwrap(), index(Some(OTHER)).unwrap(), index(None).unwrap());
+        assert!(check_signer(DEFAULT_REPOSITORY, &signed, Some(KEY)).is_ok());
+        assert!(check_signer(DEFAULT_REPOSITORY, &other, Some(KEY)).is_err());
+        assert!(check_signer(DEFAULT_REPOSITORY, &unsigned, Some(KEY)).is_err());
+        assert!(check_signer(DEFAULT_REPOSITORY, &unsigned, None).is_ok());
+        // Other people's repositories sign with their own key, or not at all.
+        assert!(check_signer("https://example.com/manifest.json", &other, Some(KEY)).is_ok());
+        assert!(check_signer("https://example.com/manifest.json", &unsigned, Some(KEY)).is_ok());
+    }
+
+    #[test]
+    fn capabilities_nothing_asks_for_are_named() {
+        let all = [Capability::MetadataRatings, Capability::Notify, Capability::Task];
+        assert_eq!(not_used(&all), vec![Capability::Notify, Capability::Task]);
     }
 
     #[test]

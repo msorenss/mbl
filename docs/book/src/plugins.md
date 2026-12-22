@@ -74,6 +74,8 @@ A repository is one JSON file at an `https` address:
 }
 ```
 
+- List older versions too, each with its `minMbl`: MBL offers the newest one it
+  can run.
 - `sha256` is always checked against the downloaded file.
 - `publicKey` is optional. When it is set, every version must have a
   [minisign](https://jedisct1.github.io/minisign/) signature made with that key
@@ -171,7 +173,7 @@ The server checks these rules and names the first field that breaks one:
 
 MBL calls `metadata.ratings`, `subtitles`, `online.search` and `online.resolve`
 today. A plugin with only the other capabilities can be installed, but nothing
-asks it.
+asks it. The approval dialog marks them **Not used by MBL yet**.
 
 The full JSON Schema of every message is in
 [`docs/plugins/plugin-api.json`](https://github.com/msorenss/mbl/blob/main/docs/plugins/plugin-api.json)
@@ -269,8 +271,9 @@ episodes in the library and is asked next to OpenSubtitles; MBL saves its
 `srt` or `vtt` file as an `.srt` next to the video.
 
 `plugins/build-repository.py <out> <base-url>` packs every WASM plugin in
-`plugins/` and writes the repository's `manifest.json` (the Pages workflow
-runs it).
+`plugins/`, signs it when `plugins/signing.pub` holds a key, keeps the five
+newest versions and writes the repository's `manifest.json` (the Pages workflow
+runs it; see `plugins/README.md`).
 
 `plugins/ytdlp-extractor` is an external plugin in Python: `POST /v1/call` with
 the Bearer token, `online.resolve` only, `extracts` for YouTube, a Dockerfile

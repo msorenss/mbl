@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 - **Karaoke voice controls**: the TV has a volume slider per singer under Voices, and a singer's phone can choose **Hold to sing** instead of **Always on** (the default), sending its voice only while the button is held.
 
+### Changed
+- **Plugins say what MBL uses:** the approval dialog and the installed list mark capabilities that MBL does not ask plugins for yet (today it asks for ratings, subtitles, online search and playing web pages).
+- **MBL's plugin repository keeps the five newest versions** of each plugin, so an older MBL still finds one it can run, and is ready to be signed: once MBL is built with a signing key, it refuses its own repository without a valid signature.
+
+### Removed
+- **The YouTube and Spotify demo sources**, which only showed sample titles, with their endpoints `GET /api/v1/plugins/{id}/channels`, `…/channels/{feedId}`, `…/items/{itemId}` and `…/stream/{itemId}`. YouTube plays through the yt-dlp plugin as before.
+
 ### Fixed
 - **The WebTV player's buttons broke words in a narrow window** ("Lyri cs", "Clo se"): the row now wraps whole controls onto a second line.
 - **Voices stay on the TV through a queue**: when a karaoke room went on to the next song, a singer's voice fell silent on the TV while the phone still said it was heard. The phone now connects again by itself, and the volumes set on the TV are kept.

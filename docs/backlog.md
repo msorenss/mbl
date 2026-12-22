@@ -68,11 +68,11 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
     streams, no results) instead of only "unavailable". Goes with the one-click item above,
     which removes most of the YouTube steps when it is built.
 
-The study is done: [ADR 0009](adr/0009-what-becomes-a-plugin.md) (proposed 2026-12-22; waits
-for the user's answers to its three questions). In its order:
+What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md)
+(2026-12-22). What is left of its order of work:
 
-- **[build]** Plugin repository: sign it, list older versions, show in the install view which
-  capabilities MBL uses, remove the YouTube and Spotify demo sources.
+- **[user]** Make the plugin repository's signing key (two commands in `plugins/README.md`).
+  Until then the repository is unsigned, and automatic updates rest on GitHub alone.
 - **[build]** A `lyrics` capability, asked after Karalyr and LRCLIB.
 - **[build]** WebTV's free search asks `online.search` plugins; DuckDuckGo becomes the first
   plugin shipped with MBL and updated apart from it.
@@ -80,6 +80,11 @@ for the user's answers to its three questions). In its order:
 - **[build]** Small storage per plugin and the `task` capability; later `metadata.*`.
 - **[build]** A `Content-Security-Policy` for the web app (found in the study; useful without
   plugins too).
+
+- **[build]** Spotify ([plan](plans/spotify.md)): connect an account and make MBL playlists from
+  one's Spotify playlists, then a remote for Spotify Connect. Spotify's rules forbid lyrics,
+  karaoke, the visualiser and crossfade with its music. Needs the user's own Spotify app
+  (client ID), Premium and HTTPS.
 
 ### Library, sign-in and packaging
 

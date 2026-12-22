@@ -17,6 +17,8 @@ COPY crates/ ./crates/
 COPY xtask/ ./xtask/
 COPY packaging/ ./packaging/
 COPY docs/ ./docs/
+# The plugin repository's public key is compiled in (plugin_admin.rs).
+COPY plugins/signing.pub ./plugins/signing.pub
 COPY --from=web-builder /app/web/dist ./web/dist
 ENV SQLX_OFFLINE=true
 RUN cargo build --release -p mbl-server

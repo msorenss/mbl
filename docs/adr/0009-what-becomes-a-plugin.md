@@ -1,6 +1,6 @@
 # 0009. What becomes a plugin, and what stays in MBL
 
-- Status: Proposed (study asked for by the user 2026-12-16, written 2026-12-22)
+- Status: Accepted by the user 2026-12-22 (study asked for 2026-12-16)
 - Date: 2026-12-22
 
 ## Context
@@ -9,7 +9,7 @@ Plugins (ABI 1, since 1.5.0) are updated from a repository, apart from MBL's rel
 question is which built-in parts should move there, and what the plugin API lacks for it.
 This was checked against the code at 2.11.0.
 
-### What the plugin system does today
+### What the plugin system did at 2.11.0
 
 - **Four of the twelve capabilities are called:** `metadata.ratings`, `subtitles`,
   `online.search` and `online.resolve`. MBL never calls `metadata.movie`, `metadata.series`,
@@ -46,7 +46,7 @@ that has needed repeated work because the site makes access hard, and it is alre
 No changelog entry shows another provider breaking. The choice below therefore rests on how
 each source is read: a documented API seldom breaks, a web page read as HTML can break any day.
 
-## Decision (proposed)
+## Decision
 
 **A part moves out only when all four hold:**
 
@@ -120,9 +120,13 @@ downloads and runs when an admin asks. It does not fit in WASM and is not decide
 - Signing needs a key pair. The private key belongs in the repository's secrets, and losing
   it means a new MBL release before plugins can be updated again.
 
-## Questions for the user
+## The user's answers (2026-12-22)
 
-1. Is the rule right, that parts move only when they read pages that change without notice?
-2. Should bundled plugins update automatically from the start, or only when an admin says so?
-   Proposal: automatically, once the repository is signed, since that is the point of moving them.
-3. May the two demo sources (YouTube and Spotify with sample data) be removed?
+1. The rule holds: parts move only when they read pages that change without notice.
+2. Bundled plugins update automatically, once the repository is signed.
+3. The demo sources are removed. The user wants a real Spotify integration instead; it needs an
+   account per person, so by the rule it is not a plugin but an optional part of MBL. See
+   [the plan](../plans/spotify.md).
+
+Step 1 is built, except that the signing key itself is still to be made by the repository's
+owner (`plugins/README.md`).

@@ -92,6 +92,16 @@ impl Capability {
         }
     }
 
+    /// Whether MBL asks plugins for this today. The others are part of the ABI but nothing
+    /// calls them yet; the admin view says so before a plugin is approved. Turn one on here
+    /// together with the code that calls it.
+    pub fn in_use(self) -> bool {
+        matches!(
+            self,
+            Self::MetadataRatings | Self::Subtitles | Self::OnlineSearch | Self::OnlineResolve
+        )
+    }
+
     /// The calls a plugin with this capability must answer.
     pub fn calls(self) -> &'static [&'static str] {
         match self {
