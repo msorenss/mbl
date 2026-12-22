@@ -30,7 +30,10 @@ YouTube refuses some stream addresses (HTTP 403), more often after many
 requests from one address, unless the request carries a PO token. The compose
 file therefore also runs `bgutil-ytdlp-pot-provider` (container `mbl-ytdlp-pot`,
 not reachable from outside), which makes PO tokens for yt-dlp. The extractor
-checks each address before handing it to MBL and tries other YouTube clients;
+fetches a piece of each stream before handing it to MBL (waiting up to five
+seconds, since YouTube refuses new addresses at first), tries other YouTube
+clients, and starts with the one that worked last (for an hour; the container's
+log says which: `YouTube client in use: web_embedded`);
 episodes that still fail show an error instead of a broken player.
 
 YouTube's stream addresses are tied to the address that asked for them. Run the

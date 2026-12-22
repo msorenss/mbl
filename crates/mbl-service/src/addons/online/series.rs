@@ -563,6 +563,7 @@ impl OnlineService {
             .unwrap_or_default();
         // Extractor plugins for the page's site (for example yt-dlp for YouTube), only when
         // nothing before them played.
+        let mut refused = false;
         if let Some(admin) = &self.plugin_admin {
             for id in admin.host().extractors_for(&host).await {
                 if id == request.provider {
@@ -614,6 +615,15 @@ impl OnlineService {
                     Ok(_) => {}
                     Err(error) => {
                         tracing::info!(target: "mbl::online", plugin = %id, error = %error, "extractor could not resolve the page");
+                        refused |= matches!(
+                            &error,
+                            // Paused: it was refused several times in a row.
+                            mbl_plugins::CallError::Paused { .. }
+                        ) || matches!(
+                            &error,
+                            mbl_plugins::CallError::Plugin(e)
+                                if e.code == mbl_core::plugin_api::PluginErrorCode::Unavailable
+                        );
                     }
                 }
             }
@@ -635,6 +645,12 @@ impl OnlineService {
             return Err(Error::Unavailable(format!(
                 "This site only plays on its own website ({why})"
             )));
+        }
+        // The extractor knows the site; "nothing playable on the page" would hide its answer.
+        if refused {
+            return Err(Error::Unavailable(
+                "The site refused to play this video right now. Try again in a while, or choose another video.".into(),
+            ));
         }
         Err(last)
     }
