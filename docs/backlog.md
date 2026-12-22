@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-16 after release 2.9.0. This is the one list of open work: what to
+Refreshed 2026-12-22 after release 2.11.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -18,68 +18,22 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Music and sound
 
-- **[build] A visualiser for every player, not only music** (the user, 2026-12-16). The web
-  visualiser (2.9.0, `components/player/MusicVisualizer.tsx`, `utils/visualizer.ts`,
-  `utils/audioGraph.ts`) draws only in the music player's audio view. Make it one layer any
-  player can use:
-  - WebTV (`OnlinePlayer`): YouTube and other online sources, for music videos and audio-only
-    streams. Web Audio only hears sources it may read: streams MBL relays (combined YouTube
-    HLS, online HLS) work; a direct cross-origin MP4 without CORS gives silence, so the
-    visualiser must then stay off (or the stream go through the relay).
-  - Live TV radio and audiobooks.
-  - For video, an optional ambient mode: a soft glow round the picture or in the black bars,
-    driven by the sound (and perhaps the picture's edge colours), off by default.
-  - The same choice everywhere (one setting), TV mode included.
-  - Native apps: phone, TV and the Quest music room are planned in MBL-Android
-    `docs/plans/music-visualizer.md` (MBL-Android#20).
-- **[build] Karaoke mode** (the user, 2026-12-16). MBL already reads synced lyrics (`.lrc`
-  sidecars and embedded tags, `catalog/lyrics.rs`; the player's `LyricsPanel`). A karaoke
-  mode would add:
-  - a full-screen lyrics view with large lines, the current line lit word by word when the
-    file has word times (enhanced LRC `<mm:ss.xx>`), otherwise line by line; the next line
-    shown below; works with the remote in TV mode and on Cast as a receiver view;
-  - quieter vocals: first a quick phase-cancelling "vocal cut" in the shared audio graph (the
-    centre of a stereo mix; works on many studio mixes, not on mono or wide vocals), later
-    real stem separation on the server (an ONNX model through `mbl-ai`, on a GPU or the
-    Windows server, cached per track; far too slow for the Pi's CPU), with a vocal level
-    slider;
-  - lyrics for tracks without any: an online lyrics source (for example LRCLIB, free and
-    synced) — a candidate for a plugin, see the study below;
-  - **phones as microphones** (the user, 2026-12-16): karaoke runs on the TV (TV mode, the
-    Pi's `cage` kiosk or a Cast receiver) and each singer uses their own phone as the mic,
-    like a party game. A phone joins the TV's karaoke room by scanning a QR code on the TV
-    (the Quick Connect / Watch together pattern: room code, signed-in or guest join like
-    movie night), opens a page with a big **Sing** button, the lyrics and a volume, and sends
-    its microphone to the TV:
-    - transport: WebRTC audio (Opus, about 100–200 ms on a home network), with MBL's server
-      only passing the offers/answers over the existing WebSocket; the TV's browser mixes
-      every phone into the shared audio graph next to the music, with a gain and a light
-      reverb per singer. A plain WebSocket PCM stream is the fallback, with more delay;
-    - several singers at once (duets), each with a name and a colour on the TV;
-    - phones need a secure page for the microphone (`getUserMedia` only works over HTTPS or
-      on localhost), so the room link uses the server's HTTPS address (local CA, Let's
-      Encrypt or Tailscale) and the page says so when it cannot;
-    - echo: the TV's speakers reach the phone's mic; use the browser's echo cancellation and
-      noise suppression on the phone, keep the mic close, and mute a phone that is not
-      singing (push to sing);
-    - **any device in the session can be a mic** (the user, 2026-12-16): a phone, a tablet,
-      a laptop, the MBL-Android app (native audio, lower delay) or MBL Quest (the headset's
-      own mic is close to the mouth, so little echo; in the headset the singer sees the
-      lyrics on a stage or, in passthrough, the real room and TV);
-    - **karaoke battle:** singers or teams take turns or sing the same song, the TV shows
-      each singer's pitch line and a live score, and a winner at the end. Scoring needs the
-      song's melody: from UltraStar `.txt` files (notes and syllables, a common karaoke
-      format; a library could hold them next to the audio) or from the vocal stem's pitch.
-      To be fair, each device's delay is measured when it joins (a click played on the TV
-      and heard by its mic) and taken off before scoring, and levels are normalised so a
-      loud phone does not win;
-    - not over the internet in the first version (the delay is too long to sing in time);
-  - later: a score per singer (pitch from the mic against the vocal stem), recordings to
-    keep or share.
+- **[build] Ambient mode for video**, off by default: a soft glow round the picture or in the
+  black bars, driven by the sound (and perhaps the picture's edge colours). The visualiser
+  itself is in every web player since 2.10.1 (music, audiobooks, WebTV, Live TV).
+- **[build] Karaoke, what is left** (K1–K6 are released; [the plan](plans/karaoke.md)):
+  - a volume per singer on the TV and an optional hold-to-sing button: built 2026-12-19 on the
+    local branch `feat/karaoke-voice-controls`, not merged (conflicts in the CHANGELOG, the
+    handbook and the translations);
+  - each device's delay measured when it joins (today **Mic delay** is set by hand);
+  - teams, and recordings to keep or share.
 - **[build] Karaoke on YouTube videos** (the user, 2026-12-20): the karaoke logic (lyrics,
   pitch bars, scores, rooms, follow mode, USDB, timing, voice separation) for videos played
   through the yt-dlp plugin. Plan K7 in `docs/plans/karaoke.md` (Y1–Y5, about a week and a
   half for the web). First check whether USDB files name the YouTube video in `#VIDEO`.
+- **[try]** Karaoke rooms with several real phones and voices at once (points, voices in the
+  TV's speakers, echo), and karaoke files from the real USDB.
+- **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.
 
@@ -166,7 +120,7 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 - 3D and 180°/360° video (2.8.0) with real files and in MBL Quest; checked on the Pi only
   with made-up files (squeeze to half, subtitles per eye).
 - Watch together on two or three real devices at once (phone, TV mode, Cast) and over the
-  internet.
+  internet (joining and catching up fixed 2026-12-22 after a test with two web players).
 - TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi with a CEC
   remote, and `mbl-tv` on Windows (Edge). (Tried in Chromium 2026-12-10.)
 - The command chain to physical players and browsers that sleep for a long time.
