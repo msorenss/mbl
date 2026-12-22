@@ -132,8 +132,7 @@ downloads and runs when an admin asks. It does not fit in WASM and is not decide
 
 ## Built
 
-Steps 1–5 on 2026-12-22, except the signing key itself, which the repository's owner makes
-(`plugins/README.md`).
+Steps 1–5 on 2026-12-22. The signing key was made the same day (`plugins/README.md`).
 
 - **2:** `lyrics`. No plugin for a real source yet.
 - **3:** a capability of its own, `web.search`, for engines that search the whole web, since
