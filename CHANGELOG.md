@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-22
+
 ### Added
 - **Karaoke history and top lists (karaoke step Y6d).** The Karaoke tab in WebTV has **History**, the songs sung in the karaoke rooms you were in, by room and evening, with who sang and their score, and **Sing** to sing one again. It also has **Top lists** for this week, this month or all time: the best singers by average score, the most sung songs and your own best songs. Guests count under their name (`/api/v1/karaoke/history`, `/api/v1/karaoke/top`).
 - **Karaoke lists and a song queue in the karaoke room (karaoke step Y6c).** **My lists** in the Karaoke tab holds lists for an evening, with library tracks and YouTube videos mixed. Add songs with **Add to list** in the song book, sing them, move them and take them off. In a karaoke room, phones signed in to an account see the room's song queue, add songs from the song book (**Add a song**) or a whole list, and can take off their own. The host can move and remove songs and plays the next one with **Play next**. The room follows the song from the music player to WebTV and back (`/api/v1/karaoke/lists`, socket messages `addSong`, `addList`, `removeSong`, `moveSong`).
