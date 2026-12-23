@@ -401,7 +401,7 @@ Found while building Y1–Y5 and testing them on the Windows server (v2.11.0).
 | Y7a | Switch in Administration (7), small faults (9), check Chromecast and duets (10, 11) (**done 2026-12-23**) | ½ day |
 | Y7b | Automatic timing (1) (**done 2026-12-23**) | 1–2 days |
 | Y7c | Clearer YouTube errors and cookies in the plugin (4) (**done 2026-12-23**) | 1 day |
-| Y7d | Skip non-music parts (2) and karaoke versions (3) | 1–2 days |
+| Y7d | Skip non-music parts (2) and karaoke versions (3) (**done 2026-12-23**) | 1–2 days |
 | Y7e | Clean-up (5), separate ahead of time (6), mic calibration (8) | 1–2 days |
 
 Y7a, Y7b and Y7c give the most for the least; Y7b also needs Y5's separated voice.
@@ -421,6 +421,17 @@ when the file is replaced, and with `POST …/lyrics/offset`. On three real song
 was found within 80 ms and the wrong one always refused. It also showed that the melody's times
 drifted (`hop` was rounded): fixed, and old results are corrected as they are read. Left: the
 same for library tracks with a karaoke file and separated vocals.
+
+**Y7c built 2026-12-23**: `PluginError.reason` says why a site does not play a video and MBL words
+it for the viewer. The plugin uses `cookies/cookies.txt` only for videos that ask for a sign-in.
+Reasons tested against YouTube; signing in with real cookies is not tested.
+
+**Y7d built 2026-12-23**: an instrumental has no voice, so Y7b's way does not work for it.
+`mbl_analysis::music_match` compares the chords of the two recordings instead, in any key, up to
+±180 s. Against 18 real karaoke versions of three songs, 14 were placed (one a semitone lower, five
+against a video with 2.5 minutes of film first), 4 were refused (another speed or arrangement), and
+none matched another song. A version is recognised by its title (`online_songs.version_of`); the
+sound is read once and not kept.
 
 **Risks**
 

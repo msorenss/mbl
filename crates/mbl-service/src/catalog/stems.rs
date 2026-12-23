@@ -525,6 +525,31 @@ impl StemService {
         Ok(self.song_dir(key).await?.join(BACKING))
     }
 
+    /// The notes heard in a video's music, to compare it with another recording (Y7d): from its
+    /// backing track when it is separated, else from `audio`, which is read once and not kept.
+    pub async fn song_music(
+        &self,
+        key: &str,
+        audio: Option<SongAudio>,
+    ) -> Result<Vec<mbl_analysis::music_match::Chroma>> {
+        let input = match audio {
+            Some(audio) => Input::Url(audio),
+            None => Input::File(self.song_backing(key).await?),
+        };
+        let (left, right) = decode(self.stream.ffmpeg_bin(), &input).await?;
+        tokio::task::spawn_blocking(move || {
+            let step = (SAMPLE_RATE / mbl_analysis::music_match::RATE) as usize;
+            let mono: Vec<f32> = left
+                .chunks(step)
+                .zip(right.chunks(step))
+                .map(|(l, r)| (l.iter().sum::<f32>() + r.iter().sum::<f32>()) / (2 * step) as f32)
+                .collect();
+            mbl_analysis::music_match::chroma(&mono)
+        })
+        .await
+        .map_err(Error::internal)
+    }
+
     /// Separate a video now (what the job does).
     pub async fn run_song(&self, key: &str, audio: SongAudio, cancelled: Cancelled) -> Result<()> {
         let outcome = async {

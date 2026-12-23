@@ -18,6 +18,7 @@ POT_PROVIDER_URL (a bgutil PO-token provider, optional), COOKIES_FILE (default
 /cookies/cookies.txt: an account's cookies in Netscape format, optional). The cookies are only
 used for a video YouTube asks a sign-in for; they never leave this container except to YouTube.
 """
+import hashlib
 import hmac
 import json
 import os
@@ -294,6 +295,35 @@ def pick_music(info):
     return music or None
 
 
+SPONSORBLOCK = "https://sponsor.ajay.app/api/skipSegments/"
+
+
+def pick_skips(info):
+    """The parts of a music video that are not music (a scene, speech), which viewers have
+    marked in SponsorBlock. Asked with the first characters of the video id's hash, so the site
+    does not learn which video it is. Empty when there are none or it does not answer."""
+    vid = str(info.get("id") or "")
+    if not vid or not (info.get("track") or "Music" in (info.get("categories") or [])):
+        return []
+    length = info.get("duration") or 86400
+    query = urllib.parse.urlencode({"service": "YouTube", "category": "music_offtopic", "actionType": "skip"})
+    prefix = hashlib.sha256(vid.encode()).hexdigest()[:4]
+    try:
+        videos = ask_json(f"{SPONSORBLOCK}{prefix}?{query}")
+        parts = [s["segment"] for v in videos if v.get("videoID") == vid for s in v["segments"]]
+        return [{"startMs": round(a * 1000), "endMs": round(b * 1000)}
+                # One that ends after the video was marked on an earlier cut of it.
+                for a, b in sorted(parts) if 0 <= a and b - a >= 1 and b <= length + 2][:20]
+    except Exception:  # 404: nothing marked for any video with this prefix
+        return []
+
+
+def ask_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "mbl-ytdlp"})
+    with urllib.request.urlopen(req, timeout=4) as res:
+        return json.loads(res.read(4 * MAX_BODY))
+
+
 def fetch(url, first=0, length=1024):
     """Up to `length` bytes of `url` from `first`, and the whole size when the site says it."""
     headers = {"Range": f"bytes={first}-{first + length - 1}", "User-Agent": "Mozilla/5.0"}
@@ -360,7 +390,8 @@ def resolve(request):
     except (TypeError, ValueError):
         max_height = 1080
     separate_audio = bool((request.get("input") or {}).get("separateAudio"))
-    key = (url, max_height, separate_audio)
+    skip = settings.get("skipNonMusic") is not False
+    key = (url, max_height, separate_audio, skip)
     ttl = int(os.environ.get("CACHE_SECONDS", "1800"))
     with _cache_lock:
         hit = _cache.get(key)
@@ -430,6 +461,9 @@ def resolve(request):
     music = pick_music(about or {})
     if music:
         answer["music"] = music
+    parts = pick_skips(about or {}) if skip else []
+    if parts:
+        answer["skip"] = parts
     with _cache_lock:
         if len(_cache) > 512:
             _cache.clear()

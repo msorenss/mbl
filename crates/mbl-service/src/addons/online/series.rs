@@ -512,6 +512,7 @@ impl OnlineService {
         // What the provider said the page is, for the song (karaoke K7).
         let mut music: Option<mbl_core::plugin_api::OnlineMusic> = None;
         let mut page_title: Option<String> = None;
+        let mut skip: Vec<mbl_core::plugin_api::SkipSegment> = Vec::new();
         // Subtitles the provider's page offers (P5), with the headers its streams need.
         let mut subtitles: Vec<mbl_core::plugin_api::OnlineSubtitle> = Vec::new();
         let mut subtitle_headers: Vec<(&'static str, String)> = Vec::new();
@@ -539,6 +540,7 @@ impl OnlineService {
             {
                 restriction = page.restriction.clone();
                 music = page.music;
+                skip = page.skip;
                 page_title = page.title.and_then(|t| t.title);
                 subtitles = page.subtitles;
                 if let Some(first) = page.streams.first() {
@@ -552,6 +554,7 @@ impl OnlineService {
             self.start_first(auth, &request.url, candidates, &mut last).await
         {
             self.attach_subtitles(&mut playback, &subtitles, &subtitle_headers).await;
+            playback.skip = skippable(skip);
             self.note_series(auth, &request).await;
             self.note_song(&mut playback, &request.url, music.as_ref(), page_title.as_deref())
                 .await;
@@ -596,12 +599,14 @@ impl OnlineService {
                             page.subtitles
                         };
                         let music = page.music.or(music.clone());
+                        let page_skip = page.skip;
                         let title = page.title.and_then(|t| t.title).or(page_title.clone());
                         let streams = page.streams.into_iter().map(candidate).take(3).collect();
                         if let Some(mut playback) =
                             self.start_first(auth, &request.url, streams, &mut last).await
                         {
                             self.attach_subtitles(&mut playback, &offered, &headers).await;
+                            playback.skip = skippable(page_skip);
                             self.note_series(auth, &request).await;
                             self.note_song(
                                 &mut playback,
@@ -743,6 +748,16 @@ fn candidate(s: mbl_core::plugin_api::StreamCandidate) -> Candidate {
 }
 
 /// MBL's page reader result in the resolver's shape.
+/// The parts worth skipping: a second or longer, in order.
+fn skippable(
+    mut parts: Vec<mbl_core::plugin_api::SkipSegment>,
+) -> Vec<mbl_core::plugin_api::SkipSegment> {
+    parts.retain(|p| p.end_ms >= p.start_ms.saturating_add(1_000));
+    parts.sort_by_key(|p| p.start_ms);
+    parts.truncate(20);
+    parts
+}
+
 /// What the viewer hears for an extractor's reason, and what helps.
 fn why_not_played(reason: &str) -> Option<&'static str> {
     Some(match reason {
@@ -813,5 +828,6 @@ fn resolve_from_source(source: &OnlineSource) -> OnlineResolveOutput {
         restriction: matches!(source.availability, Availability::Restricted)
             .then(|| source.detail.clone()),
         music: None,
+        skip: Vec::new(),
     }
 }

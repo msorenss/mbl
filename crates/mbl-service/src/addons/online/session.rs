@@ -278,6 +278,7 @@ impl OnlineService {
             expires_at: expires,
             subtitles: Vec::new(),
             song: None,
+            skip: Vec::new(),
         })
     }
     pub async fn online_manifest(

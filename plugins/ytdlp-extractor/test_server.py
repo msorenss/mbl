@@ -100,6 +100,25 @@ class ResolveTests(unittest.TestCase):
         answer = server.handle(request("https://youtu.be/gJErXoDixAk"))["ok"]
         self.assertNotIn("music", answer)
 
+    def test_parts_without_music(self):
+        asked = []
+
+        def answer(url):
+            asked.append(url)
+            return [{"videoID": "other", "segments": [{"segment": [1, 9]}]},
+                    {"videoID": "gJErXoDixAk", "segments": [{"segment": [200, 210.5]}, {"segment": [0, 23.25]}, {"segment": [5, 5.5]}, {"segment": [212, 300]}]}]
+
+        real, server.ask_json = server.ask_json, answer
+        try:
+            info = {"id": "gJErXoDixAk", "categories": ["Music"], "duration": 215}
+            self.assertEqual(server.pick_skips(info),
+                             [{"startMs": 0, "endMs": 23250}, {"startMs": 200000, "endMs": 210500}])
+            self.assertNotIn("gJErXoDixAk", asked[0])
+            self.assertEqual(server.pick_skips({"id": "gJErXoDixAk", "categories": ["News"]}), [])
+            self.assertEqual(len(asked), 1)
+        finally:
+            server.ask_json = real
+
     def test_video_addresses(self):
         canon = "https://www.youtube.com/watch?v=gJErXoDixAk"
         for raw in [canon, "https://youtu.be/gJErXoDixAk", "https://m.youtube.com/watch?v=gJErXoDixAk&t=3",

@@ -53,6 +53,15 @@ export function OnlineSearch(
   const [selected, setSelected] = createSignal<Source>();
   const [historyVersion, setHistoryVersion] = createSignal(0);
   const [player, setPlayer] = createSignal<Source>();
+  const pageSource = (url: string, title: string): Source => ({
+    id: url,
+    url,
+    title,
+    kind: "page",
+    availability: "unchecked",
+    detail: "",
+    episodes: [],
+  });
   // A page to play at once (`?play=`, also when it changes: a karaoke room's next song); the
   // server finds its stream as for any page.
   createEffect(
@@ -61,15 +70,7 @@ export function OnlineSearch(
       (play) => {
         const url = play ? webUrl(play) : undefined;
         if (!url) return;
-        setPlayer({
-          id: url,
-          url,
-          title: props.playTitle?.trim() || url,
-          kind: "page",
-          availability: "unchecked",
-          detail: "",
-          episodes: [],
-        });
+        setPlayer(pageSource(url, props.playTitle?.trim() || url));
       },
     ),
   );
@@ -479,6 +480,7 @@ export function OnlineSearch(
               source={source}
               onClose={() => setPlayer(undefined)}
               onSaved={() => setHistoryVersion((v) => v + 1)}
+              onPlay={(url, title) => setPlayer(pageSource(url, title))}
             />
           </div>
         )}

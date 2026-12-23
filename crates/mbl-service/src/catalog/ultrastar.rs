@@ -76,6 +76,17 @@ pub struct KaraokeSong {
     pub from_vocals: bool,
 }
 
+impl KaraokeSong {
+    /// Moves every note `semitones` up, for music played in another key.
+    pub(crate) fn transpose(&mut self, semitones: i32) {
+        for note in self.voices.iter_mut().flat_map(|v| &mut v.lines).flat_map(|l| &mut l.notes) {
+            note.pitch += semitones;
+        }
+        self.min_pitch += semitones;
+        self.max_pitch += semitones;
+    }
+}
+
 /// The parsed file, before it is tied to an item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UltraStar {

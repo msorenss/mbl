@@ -9,7 +9,7 @@ use mbl_core::ItemId;
 use mbl_core::online::{OnlinePlayback, OnlineSong};
 use mbl_core::plugin_api::OnlineMusic;
 use mbl_db::repo::lyrics::TrackLookupMeta;
-use mbl_db::repo::online_songs::{self as repo, TimingSource};
+use mbl_db::repo::online_songs::{self as repo, Timing, TimingSource};
 
 use super::*;
 use crate::lyrics::{LyricsResponse, LyricsSource, SongRef};
@@ -210,6 +210,7 @@ pub fn song_for(
         artist,
         album: music.album.as_deref().and_then(short),
         duration_ms,
+        version_of: None,
     })
 }
 
@@ -236,7 +237,13 @@ impl OnlineService {
         music: Option<&OnlineMusic>,
         title: Option<&str>,
     ) {
-        let Some(song) = song_for(page, music, title) else { return };
+        let Some(mut song) = song_for(page, music, title) else { return };
+        if let Some(title) = title {
+            song.version_of = self.original_of(&song.key, title).await.unwrap_or_else(|error| {
+                tracing::warn!(target: "mbl::online", %error, "could not look for the original song");
+                None
+            });
+        }
         if let Err(error) = repo::save_song(&self.db, &song, mbl_core::time::now_ms()).await {
             tracing::warn!(target: "mbl::online", %error, "could not remember the online song");
             return;
@@ -257,6 +264,23 @@ impl OnlineService {
     pub async fn song_lyrics(&self, actor: &Actor, key: &str) -> Result<LyricsResponse> {
         let song = self.song(actor, key).await?;
         let file = self.karaoke_file(&song.key).await;
+        if file.is_none()
+            && let Some(original) = &song.version_of
+            && repo::song(&self.db, original).await?.is_some()
+        {
+            let mut lyrics = Box::pin(self.song_lyrics(actor, original)).await?;
+            let (timing, pending) = self.version_timing(&song.key, original).await?;
+            lyrics.song_key = Some(song.key);
+            lyrics.offset_ms = 0;
+            lyrics.offset_auto = false;
+            if lyrics.synced {
+                crate::lyrics::shift_lines(&mut lyrics.lines, timing.offset_ms);
+                lyrics.offset_ms = timing.offset_ms;
+                lyrics.offset_auto = timing.source == TimingSource::Auto;
+                lyrics.timing_pending = pending;
+            }
+            return Ok(lyrics);
+        }
         let (offset, offset_auto) = self.timing(&song.key, file.as_ref()).await?;
         let (synced, source, mut lines) = match file {
             Some(file) if !file.lyric_lines().is_empty() => {
@@ -294,6 +318,7 @@ impl OnlineService {
             lines,
             offset_ms,
             offset_auto: offset_auto && synced,
+            timing_pending: false,
         })
     }
 
@@ -304,14 +329,15 @@ impl OnlineService {
         key: &str,
         file: Option<&crate::ultrastar::UltraStar>,
     ) -> Result<(i64, bool)> {
-        if let Some((offset, source)) = repo::timing(&self.db, key).await? {
-            return Ok((offset, source == TimingSource::Auto));
+        if let Some(timing) = repo::timing(&self.db, key).await? {
+            return Ok((timing.offset_ms, timing.source == TimingSource::Auto));
         }
         let (Some(file), Some(stems)) = (file, &self.stems) else { return Ok((0, false)) };
         let Some(voice) = stems.song_notes(key).await else { return Ok((0, false)) };
         let found = find_timing(file, voice).await?;
         let source = if found.is_some() { TimingSource::Auto } else { TimingSource::NotFound };
-        repo::set_timing(&self.db, key, found.unwrap_or(0), source).await?;
+        let timing = Timing { offset_ms: found.unwrap_or(0), transpose: 0, source };
+        repo::set_timing(&self.db, key, timing).await?;
         tracing::info!(target: "mbl::lyrics", song = %key, offset_ms = ?found, "looked for the lyrics timing");
         Ok((found.unwrap_or(0), found.is_some()))
     }
@@ -320,7 +346,23 @@ impl OnlineService {
     pub async fn find_song_offset(&self, actor: &Actor, key: &str) -> Result<i64> {
         actor.require_admin()?;
         let song = self.song(actor, key).await?;
-        let file = self.karaoke_file(&song.key).await.ok_or_else(|| {
+        let file = self.karaoke_file(&song.key).await;
+        if file.is_none()
+            && let Some(original) = &song.version_of
+        {
+            let old = repo::timing(&self.db, &song.key).await?;
+            let Some(found) = self.line_up(&song.key, original).await? else {
+                if let Some(old) = old {
+                    repo::set_timing(&self.db, &song.key, old).await?;
+                }
+                return Err(Error::Validation(
+                    "The music in this video does not follow the original's, or is played at another speed. Set the timing by hand, or choose another version."
+                        .into(),
+                ));
+            };
+            return Ok(found.shift_ms);
+        }
+        let file = file.ok_or_else(|| {
             Error::Validation("The video needs a karaoke file first, from USDB or uploaded".into())
         })?;
         let voice = match &self.stems {
@@ -334,7 +376,8 @@ impl OnlineService {
                     .into(),
             )
         })?;
-        repo::set_timing(&self.db, &song.key, found, TimingSource::Auto).await?;
+        let timing = Timing { offset_ms: found, transpose: 0, source: TimingSource::Auto };
+        repo::set_timing(&self.db, &song.key, timing).await?;
         Ok(found)
     }
 
@@ -352,11 +395,12 @@ impl OnlineService {
         let (Some(file), Some(voice)) = (self.karaoke_file(key).await, voice) else {
             return Ok(());
         };
-        match (find_timing(&file, voice).await?, old) {
-            (Some(found), _) => repo::set_timing(&self.db, key, found, TimingSource::Auto).await,
-            (None, Some((_, TimingSource::Admin))) => Ok(()),
-            (None, _) => repo::set_timing(&self.db, key, 0, TimingSource::NotFound).await,
-        }
+        let (offset_ms, source) = match find_timing(&file, voice).await? {
+            Some(found) => (found, TimingSource::Auto),
+            None if old.is_some_and(|t| t.source == TimingSource::Admin) => return Ok(()),
+            None => (0, TimingSource::NotFound),
+        };
+        repo::set_timing(&self.db, key, Timing { offset_ms, transpose: 0, source }).await
     }
 
     /// Voice separation for videos (karaoke K7 Y5).
@@ -400,7 +444,7 @@ impl OnlineService {
     }
 
     /// Where the video's sound is, from the extractor plugin for its site.
-    async fn song_audio(&self, key: &str) -> Result<SongAudio> {
+    pub(super) async fn song_audio(&self, key: &str) -> Result<SongAudio> {
         use mbl_core::plugin_api::{Capability, OnlineResolveInput, OnlineResolveOutput};
         let id = video_id(key).ok_or(Error::NotFound)?;
         let page = format!("https://www.youtube.com/watch?v={id}");
@@ -455,6 +499,16 @@ impl OnlineService {
     pub async fn song_karaoke(&self, actor: &Actor, key: &str) -> Result<KaraokeSong> {
         let song = self.song(actor, key).await?;
         let Some(file) = self.karaoke_file(&song.key).await else {
+            if let Some(original) = &song.version_of
+                && repo::song(&self.db, original).await?.is_some()
+            {
+                let mut notes = Box::pin(self.song_karaoke(actor, original)).await?;
+                let (timing, _) = self.version_timing(&song.key, original).await?;
+                crate::lyrics::move_song(&mut notes, timing.offset_ms);
+                notes.transpose(timing.transpose);
+                notes.song_key = Some(song.key);
+                return Ok(notes);
+            }
             let notes = match &self.stems {
                 Some(stems) => stems.song_notes(&song.key).await.ok_or(Error::NotFound)?,
                 None => return Err(Error::NotFound),
@@ -480,9 +534,16 @@ impl OnlineService {
     /// Sets the song's lyrics shift (admins).
     pub async fn set_song_offset(&self, actor: &Actor, key: &str, offset_ms: i64) -> Result<i64> {
         actor.require_admin()?;
-        crate::lyrics::check_offset(offset_ms)?;
         let song = self.song(actor, key).await?;
-        repo::set_timing(&self.db, &song.key, offset_ms, TimingSource::Admin).await?;
+        let max = match song.version_of {
+            Some(_) => super::versions::MAX_SHIFT_MS,
+            None => crate::lyrics::MAX_LYRICS_OFFSET_MS,
+        };
+        crate::lyrics::check_offset_within(offset_ms, max)?;
+        // The key a karaoke version is played in stays as it was found.
+        let transpose = repo::timing(&self.db, &song.key).await?.map_or(0, |t| t.transpose);
+        let timing = Timing { offset_ms, transpose, source: TimingSource::Admin };
+        repo::set_timing(&self.db, &song.key, timing).await?;
         tracing::info!(target: "mbl::lyrics", song = %song.key, offset_ms, "lyrics timing changed");
         Ok(offset_ms)
     }

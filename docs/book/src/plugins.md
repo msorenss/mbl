@@ -220,6 +220,9 @@ The error codes are:
 For `rate_limited` and `unavailable`, `retryAfterMs` tells MBL how long to wait
 before calling again.
 
+For a music video, an `online.resolve` answer may carry `skip`, a list of
+`{ "startMs", "endMs" }` parts that are not music, which MBL's player skips.
+
 An `online.resolve` plugin may add a `reason` when the site itself does not play the
 video, and MBL then tells the viewer why: `signIn`, `ageLimit`, `cookiesRejected`,
 `busy`, `private`, `membersOnly`, `region`, `notStarted` or `removed`. Use `not_found`

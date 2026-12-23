@@ -209,6 +209,8 @@ export default function LyricsPanel(props: {
   revision?: number;
   /** The track's lyrics shift as the server applied it, and whether MBL found it itself. */
   onOffset?: (offsetMs: number, found: boolean) => void;
+  /** MBL is lining a karaoke version up with the original: fetch again in a while. */
+  onPending?: () => void;
   /** A song played from a site (`youtube:<id>`, karaoke K7): read its lyrics instead of the item's. */
   songKey?: string;
 }) {
@@ -239,6 +241,7 @@ export default function LyricsPanel(props: {
     const data = lyrics();
     props.onAvailability?.(Boolean(data && data.lines.length > 0));
     props.onOffset?.(data?.offsetMs ?? 0, data?.offsetAuto === true);
+    if (data?.timingPending) props.onPending?.();
   });
   // Notes (pitch bars), only fetched for karaoke and only when the lyrics came from an
   // UltraStar file or the vocals were separated, so other tracks cost no extra request. A room

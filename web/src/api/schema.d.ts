@@ -4201,7 +4201,7 @@ export interface paths {
         get?: never;
         /**
          * Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs
-         *     from the record's (admin only; within ±30 s).
+         *     from the record's (admin only; within ±30 s, or ±180 s for a karaoke version).
          */
         put: operations["set_online_song_lyrics_offset"];
         /**
@@ -4210,6 +4210,26 @@ export interface paths {
          *     time a video has both; 422 when one is missing or nothing fits.
          */
         post: operations["find_online_song_lyrics_offset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Karaoke versions of the song on YouTube, found with WebTV's search (karaoke K7 Y7d). One that
+         *     is played borrows this song's lyrics and karaoke file, lined up by the music.
+         */
+        get: operations["find_online_song_versions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8979,6 +8999,11 @@ export interface components {
             title: string;
             url?: string | null;
         };
+        /** @description A video to sing to instead of the song's own. */
+        KaraokeVersion: {
+            title: string;
+            url: string;
+        };
         KaraokeVoice: {
             lines: components["schemas"]["KaraokeLine"][];
             /** @description The singer's name in a duet (`#P1:`), when the file gives one. */
@@ -9310,6 +9335,8 @@ export interface components {
             source: components["schemas"]["LyricsSource"];
             /** @description True when every line has a `startMs` (LRC timestamps were present). */
             synced: boolean;
+            /** @description MBL is comparing a karaoke version with the original: ask again in a few seconds. */
+            timingPending?: boolean;
         };
         /** @description Admin settings for optional online lyrics lookup (Karalyr → LRCLIB). */
         LyricsSettings: {
@@ -10039,6 +10066,8 @@ export interface components {
             id: string;
             /** Format: double */
             position: number;
+            /** @description Parts of a music video that are not music (a scene, speech), for the player to skip. */
+            skip?: components["schemas"]["SkipSegment"][];
             song?: components["schemas"]["OnlineSong"] | null;
             streamUrl: string;
             /** @description Subtitles the site offers (from a plugin), as WebVTT served by MBL. */
@@ -10155,6 +10184,8 @@ export interface components {
              *     and additions such as "(Official Video)".
              */
             title: string;
+            /** @description A karaoke version: the video of the same song whose lyrics and notes it borrows. */
+            versionOf?: string | null;
         };
         OnlineSource: {
             availability: components["schemas"]["OnlineAvailability"];
@@ -11268,6 +11299,13 @@ export interface components {
             title: string;
             /** Format: int64 */
             tmdbId?: number | null;
+        };
+        /** @description A part of a video, in milliseconds from its start. */
+        SkipSegment: {
+            /** Format: int64 */
+            endMs: number;
+            /** Format: int64 */
+            startMs: number;
         };
         /** @description Rules for a smart list. Every rule that is set must hold; lists in a rule mean "any of". */
         SmartRules: {
@@ -22931,6 +22969,57 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    find_online_song_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeVersion"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

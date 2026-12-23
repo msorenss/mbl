@@ -10870,7 +10870,7 @@
         "tags": [
           "online"
         ],
-        "summary": "Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs\nfrom the record's (admin only; within ±30 s).",
+        "summary": "Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs\nfrom the record's (admin only; within ±30 s, or ±180 s for a karaoke version).",
         "operationId": "set_online_song_lyrics_offset",
         "parameters": [
           {
@@ -10941,6 +10941,49 @@
           "403": {},
           "404": {},
           "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/versions": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Karaoke versions of the song on YouTube, found with WebTV's search (karaoke K7 Y7d). One that\nis played borrows this song's lyrics and karaoke file, lined up by the music.",
+        "operationId": "find_online_song_versions",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeVersion"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "422": {},
+          "503": {}
         },
         "security": [
           {
@@ -24731,6 +24774,22 @@
           }
         }
       },
+      "KaraokeVersion": {
+        "type": "object",
+        "description": "A video to sing to instead of the song's own.",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "KaraokeVoice": {
         "type": "object",
         "required": [
@@ -25719,6 +25778,10 @@
           "synced": {
             "type": "boolean",
             "description": "True when every line has a `startMs` (LRC timestamps were present)."
+          },
+          "timingPending": {
+            "type": "boolean",
+            "description": "MBL is comparing a karaoke version with the original: ask again in a few seconds."
           }
         }
       },
@@ -27948,6 +28011,13 @@
             "type": "number",
             "format": "double"
           },
+          "skip": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkipSegment"
+            },
+            "description": "Parts of a music video that are not music (a scene, speech), for the player to skip."
+          },
           "song": {
             "oneOf": [
               {
@@ -28347,6 +28417,13 @@
           "title": {
             "type": "string",
             "description": "The song's title: the extractor's track name, or the video title without the artist\nand additions such as \"(Official Video)\"."
+          },
+          "versionOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A karaoke version: the video of the same song whose lyrics and notes it borrows."
           }
         }
       },
@@ -32149,6 +32226,26 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "SkipSegment": {
+        "type": "object",
+        "description": "A part of a video, in milliseconds from its start.",
+        "required": [
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

@@ -10,10 +10,12 @@ import { setBackingTrack } from "../utils/backingTrack";
 import { castManager } from "../utils/cast";
 import { canCast } from "../utils/hostApp";
 import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
+import { partToSkip, setSkipsNonMusic, skipsNonMusic } from "../utils/skipNonMusic";
 import { canVisualize } from "../utils/visualizer";
 import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
+import KaraokeVersions from "./player/KaraokeVersions";
 import UsdbOffer, { type UsdbFile } from "./player/UsdbOffer";
 import { stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
@@ -44,6 +46,8 @@ export function OnlinePlayer(props: {
   start?: (signal: AbortSignal) => Promise<Session>;
   /** Called after playback reached the end, for example to play the next episode. */
   onEnded?: () => void;
+  /** Plays another video in place of this one (a karaoke version of the song). */
+  onPlay?: (url: string, title: string) => void;
 }) {
   const { t } = useI18n();
   const [error, setError] = createSignal("");
@@ -73,6 +77,19 @@ export function OnlinePlayer(props: {
   // A room the previous song's player handed over (a karaoke room's song queue) stays open.
   const [hostingRoom, setHostingRoom] = createSignal(carriedRoom() !== null);
   const [timeMs, setTimeMs] = createSignal(0);
+  // Parts of a music video that are not music (karaoke K7 Y7d), each skipped once: going back
+  // to one plays it.
+  const [parts, setParts] = createSignal<NonNullable<Session["skip"]>>([]);
+  const [skipping, setSkipping] = createSignal(skipsNonMusic());
+  const skipped = new Set<number>();
+  const skipPart = () => {
+    if (!skipping() || isCasting() || media.seeking) return;
+    const part = partToSkip(parts(), media.currentTime * 1000, skipped);
+    if (!part) return;
+    skipped.add(part.startMs);
+    const end = Number.isFinite(media.duration) ? media.duration : part.endMs / 1000;
+    media.currentTime = Math.min(part.endMs / 1000, end);
+  };
   let frame = 0;
   const followTime = () => {
     cancelAnimationFrame(frame);
@@ -89,6 +106,14 @@ export function OnlinePlayer(props: {
   const [findingTiming, setFindingTiming] = createSignal(false);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
   const [lyricsOffsetError, setLyricsOffsetError] = createSignal("");
+  // A karaoke version's timing is found in the background: ask again, for two minutes at most.
+  let timingChecks = 0;
+  let timingCheck: ReturnType<typeof setTimeout> | undefined;
+  const checkTiming = () => {
+    clearTimeout(timingCheck);
+    if (timingChecks++ < 40) timingCheck = setTimeout(() => setLyricsRevision((n) => n + 1), 3000);
+  };
+  onCleanup(() => clearTimeout(timingCheck));
   const changeLyricsOffset = async (offsetMs: number) => {
     const key = song()?.key;
     if (!key) return;
@@ -309,6 +334,7 @@ export function OnlinePlayer(props: {
       }
       setSubtitles(session.subtitles ?? []);
       setSong(session.song ?? null);
+      setParts(session.skip ?? []);
       console.info(
         `[OnlinePlayer] Session started: id=${session.id}, HLS=${session.hls}, resumePos=${session.position}s`,
       );
@@ -504,6 +530,7 @@ export function OnlinePlayer(props: {
               progress(true);
               props.onEnded?.();
             }}
+            onTimeUpdate={skipPart}
             onSeeked={() => setTimeMs(media.currentTime * 1000)}
             onError={() => fail(t("onlinePlayerError"))}
           >
@@ -541,6 +568,7 @@ export function OnlinePlayer(props: {
                     setLyricsOffset(ms);
                     setTimingFound(found);
                   }}
+                  onPending={checkTiming}
                   revision={lyricsRevision()}
                   onExitKaraoke={() => chooseLyricsMode("inline")}
                   clock={() => media.currentTime * 1000}
@@ -662,7 +690,7 @@ export function OnlinePlayer(props: {
                 });
               }}
             >
-              <Show when={stems.ready()}>
+              <Show when={stems.ready() || song()?.versionOf}>
                 <option value="auto">Find automatically</option>
               </Show>
               <For each={lyricsOffsetChoices(lyricsOffset())}>
@@ -699,11 +727,35 @@ export function OnlinePlayer(props: {
         <Button type="button" variant="secondary" onClick={toggleFullscreen}>
           {fullscreen() ? "Exit full screen" : "Full screen"}
         </Button>
+        <Show when={parts().length > 0 && !isCasting()}>
+          <label style={{ display: "inline-flex", gap: "6px", "align-items": "center" }}>
+            <input
+              type="checkbox"
+              checked={skipping()}
+              onChange={(event) => {
+                setSkipping(event.currentTarget.checked);
+                setSkipsNonMusic(event.currentTarget.checked);
+              }}
+            />
+            Skip parts without music
+          </label>
+        </Show>
         <visual.Picker id="online-visualizer" />
         <Button type="button" onClick={props.onClose}>
           {t("close")}
         </Button>
       </div>
+      <Show when={song()?.versionOf}>
+        <p class="mbl-help">Karaoke version: the lyrics and notes come from the original song.</p>
+      </Show>
+      <Show when={props.onPlay && song()?.artist && !song()?.versionOf ? song() : null}>
+        {(current) => (
+          <KaraokeVersions
+            songKey={current().key}
+            onPlay={(url, title) => props.onPlay?.(url, title)}
+          />
+        )}
+      </Show>
       <Show when={isAdmin() && song()}>
         {(current) => (
           <div

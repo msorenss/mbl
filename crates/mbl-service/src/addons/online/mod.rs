@@ -12,6 +12,7 @@ pub mod setup;
 pub mod songs;
 #[cfg(test)]
 mod tests;
+pub mod versions;
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -110,6 +111,8 @@ pub struct OnlineService {
     seasons: Arc<Mutex<series::SeasonCache>>,
     /// Voice separation for videos (karaoke K7 Y5).
     stems: Option<crate::stems::StemService>,
+    /// Karaoke versions being compared with their original (Y7d).
+    matching: versions::Matching,
 }
 
 impl OnlineService {
@@ -128,6 +131,7 @@ impl OnlineService {
             plugin_admin: None,
             seasons: Arc::new(Mutex::new(Default::default())),
             stems: None,
+            matching: Default::default(),
         }
     }
 

@@ -18,3 +18,9 @@ type = "integer"
 title = "Highest picture height"
 description = "Streams taller than this are skipped (for example 720 on a Raspberry Pi)."
 default = 1080
+
+[settings.properties.skipNonMusic]
+type = "boolean"
+title = "Skip parts without music"
+description = "Asks SponsorBlock which parts of a music video are a scene or speech, so MBL can skip them. The site does not learn which video it is."
+default = true

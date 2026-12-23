@@ -23,6 +23,10 @@ MBL never downloads or starts yt-dlp. You build and run this container yourself.
      probably not away.
 
   MBL verifies each before playing. MBL 1.5.0 gets only the last two.
+- For music videos, says which parts are not music (a scene, speech), so MBL 2.13 and
+  later can skip them. They come from [SponsorBlock](https://sponsor.ajay.app/)
+  (data licensed CC BY-NC-SA 4.0), which gets the first four characters of the video
+  id's hash, not the video. Turn it off with the plugin setting **Skip parts without music**.
 - Never downloads videos, keeps answers for 30 minutes, runs at most two
   extractions at a time and needs the token on every call.
 
