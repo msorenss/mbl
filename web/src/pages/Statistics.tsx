@@ -38,6 +38,51 @@ export function fillDays(
   return out;
 }
 
+/** The most watched from the library and from WebTV in one list; only the library's have a page. */
+export function mostWatched(stats: Pick<Stats, "topTitles" | "topOnline">) {
+  return [
+    ...stats.topTitles.map((s) => ({ ...s, itemId: s.itemId as number | undefined, from: "" })),
+    ...stats.topOnline.map((s) => ({
+      ...s,
+      title: s.parentTitle ? `${s.parentTitle} · ${s.title}` : s.title,
+      itemId: undefined,
+      from: s.site,
+    })),
+  ]
+    .sort((a, b) => b.plays - a.plays || b.playedMs - a.playedMs)
+    .slice(0, 15);
+}
+
+/** The latest plays from the library and from WebTV, newest first. */
+export function latestPlays(stats: Pick<Stats, "recent" | "recentOnline">) {
+  return [
+    ...stats.recent.map((p) => ({ ...p, itemId: p.itemId as number | undefined, from: "" })),
+    ...stats.recentOnline.map((p) => ({ ...p, itemId: undefined, from: p.site })),
+  ]
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, 50);
+}
+
+/** A title: a link for what is in the library, else its name and the site it came from. */
+function Title(props: { name: string; itemId?: number; from: string }) {
+  return (
+    <Show
+      when={props.itemId !== undefined}
+      fallback={
+        <>
+          <span translate="no">{props.name}</span>
+          <span class="mbl-muted" translate="no">
+            {" "}
+            ({props.from || "WebTV"})
+          </span>
+        </>
+      }
+    >
+      <A href={`/item/${props.itemId}`}>{props.name}</A>
+    </Show>
+  );
+}
+
 const METHOD_NAMES: Record<string, string> = {
   directPlay: "Direct play",
   directStream: "Direct stream",
@@ -298,8 +343,8 @@ export default function Statistics() {
               <div class="mbl-card-grid">
                 <Ranked
                   title={t("Most watched")}
-                  rows={s().topTitles.map((title) => ({
-                    name: <A href={`/item/${title.itemId}`}>{title.title}</A>,
+                  rows={mostWatched(s()).map((title) => ({
+                    name: <Title name={title.title} itemId={title.itemId} from={title.from} />,
                     plays: title.plays,
                     note: hours(title.playedMs),
                   }))}
@@ -338,13 +383,15 @@ export default function Statistics() {
                     </tr>
                   </thead>
                   <tbody>
-                    <For each={s().recent}>
+                    <For each={latestPlays(s())}>
                       {(p) => (
                         <tr>
                           <td class="mbl-table-title" data-label={t("Title")}>
-                            <A href={`/item/${p.itemId}`}>
-                              {p.parentTitle ? `${p.parentTitle} · ${p.title}` : p.title}
-                            </A>
+                            <Title
+                              name={p.parentTitle ? `${p.parentTitle} · ${p.title}` : p.title}
+                              itemId={p.itemId}
+                              from={p.from}
+                            />
                           </td>
                           <Show when={!s().userId}>
                             <td data-label={t("User")}>{p.userName}</td>

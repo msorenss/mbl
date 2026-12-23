@@ -4,6 +4,7 @@ use mbl_core::{
     SessionId, UserId,
     online::{OnlinePlayback, OnlineProgress},
 };
+use mbl_db::repo::online::OnlinePlay;
 use mbl_db::repo::sessions::SessionsRepo;
 
 #[derive(Debug, Clone)]
@@ -20,6 +21,10 @@ pub(super) struct Session {
     subtitles: Vec<(String, Arc<String>)>,
     expires: i64,
     active: Instant,
+    /// What the statistics page is told about this playback.
+    play: OnlinePlay,
+    /// When the player last reported, and where it was: what has played since then.
+    reported: (Instant, f64),
 }
 /// How many videos may play at once, for an account and for the whole server.
 const MAX_PER_ACCOUNT: usize = 4;
@@ -41,6 +46,25 @@ fn room_for(
         return Ok(());
     };
     Err(Error::Unavailable(why.into()))
+}
+
+/// How much was played between two reports: how far the position moved, but never more than
+/// the time that passed, so that a jump ahead does not count as watched.
+fn played_between(passed: Duration, moved: f64) -> i64 {
+    Duration::try_from_secs_f64(moved.max(0.0)).unwrap_or(passed).min(passed).as_millis() as i64
+}
+
+const MAX_PLAY_TITLE: usize = 300;
+
+fn short(text: &str) -> String {
+    text.trim().chars().take(MAX_PLAY_TITLE).collect()
+}
+
+/// The site of an address without `www.`, e.g. `youtube.com`.
+fn site(url: &str) -> String {
+    let host = Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
+    let host = host.unwrap_or_default();
+    host.strip_prefix("www.").unwrap_or(&host).to_owned()
 }
 
 impl OnlineService {
@@ -267,9 +291,25 @@ impl OnlineService {
             if is_hls { format!("/api/v1/online/playback/{id}/index.m3u8") } else { direct };
         let mut sessions = self.sessions.lock().await;
         room_for(&mut sessions, auth.actor.user_id)?;
+        let play = OnlinePlay {
+            source_id: checked.id.clone(),
+            kind: "video",
+            title: short(&checked.title),
+            parent_title: None,
+            site: site(&checked.url),
+            started_at: mbl_core::time::now_ms(),
+            played_ms: 0,
+            duration_ms: 0,
+            // The browser fetches a single file itself; the rest goes through MBL unchanged.
+            method: if is_hls { "directStream" } else { "directPlay" },
+            device: None,
+            network: None,
+        };
         sessions.insert(
             id.clone(),
             Session {
+                play,
+                reported: (Instant::now(), position),
                 owner: auth.actor.user_id,
                 login: auth.session_id,
                 identity: hash,
@@ -466,7 +506,56 @@ impl OnlineService {
         } else {
             progress.position.min(duration)
         };
-        self.repo.progress(session.owner, &session.source, position, duration).await
+        self.repo.progress(session.owner, &session.source, position, duration).await?;
+        self.count_play(id, progress.position, duration).await;
+        Ok(())
+    }
+
+    /// Adds what has played since the last report to the statistics (best effort).
+    async fn count_play(&self, id: &str, position: f64, duration: f64) {
+        let (owner, play) = {
+            let mut sessions = self.sessions.lock().await;
+            let Some(session) = sessions.get_mut(id) else { return };
+            let (at, from) = std::mem::replace(&mut session.reported, (Instant::now(), position));
+            session.play.played_ms += played_between(at.elapsed(), position - from);
+            session.play.duration_ms = (duration * 1000.0) as i64;
+            (session.owner, session.play.clone())
+        };
+        if let Err(error) = self.repo.record_play(owner, &play).await {
+            tracing::warn!(target: "mbl::online", %error, "could not count the playback");
+        }
+    }
+
+    /// Where a playback is watched, for the statistics page; `network` is `lan`, `tailnet` or
+    /// `wan`.
+    pub async fn note_device(&self, id: &str, device: Option<String>, network: &'static str) {
+        if let Some(session) = self.sessions.lock().await.get_mut(id) {
+            session.play.device = device;
+            session.play.network = Some(network);
+        }
+    }
+
+    /// What a playback is called on the statistics page: the episode, the song or the video.
+    pub(super) async fn name_play(
+        &self,
+        playback: &OnlinePlayback,
+        series: Option<&mbl_core::online::OnlineSeriesProgress>,
+        page_title: Option<&str>,
+    ) {
+        let (kind, title, parent) = if let Some(s) = series.filter(|s| !s.title.trim().is_empty()) {
+            ("episode", format!("S{:02}E{:02}", s.season, s.episode), Some(s.title.as_str()))
+        } else if let Some(song) = &playback.song {
+            ("song", song.title.clone(), song.artist.as_deref())
+        } else if let Some(title) = page_title.filter(|t| !t.trim().is_empty()) {
+            ("video", title.to_owned(), None)
+        } else {
+            return;
+        };
+        if let Some(session) = self.sessions.lock().await.get_mut(&playback.id) {
+            session.play.kind = kind;
+            session.play.title = short(&title);
+            session.play.parent_title = parent.map(short);
+        }
     }
     pub async fn stop_online(&self, auth: &Authenticated, id: &str) -> Result<()> {
         self.owned(auth, id).await?;
@@ -513,6 +602,25 @@ pub(super) fn srt_to_vtt(srt: &str) -> String {
 
 #[cfg(test)]
 mod subtitle_tests {
+    use super::{played_between, site};
+    use std::time::Duration;
+
+    #[test]
+    fn a_jump_or_a_pause_does_not_count_as_watched() {
+        let ten = Duration::from_secs(10);
+        assert_eq!(played_between(ten, 10.0), 10_000);
+        assert_eq!(played_between(ten, 600.0), 10_000, "a jump ahead");
+        assert_eq!(played_between(ten, 4.0), 4_000, "paused for a while");
+        assert_eq!(played_between(ten, 0.0), 0);
+        assert_eq!(played_between(ten, -300.0), 0, "a jump back");
+    }
+
+    #[test]
+    fn a_site_is_its_host_without_www() {
+        assert_eq!(site("https://www.YouTube.com/watch?v=x"), "youtube.com");
+        assert_eq!(site("nonsense"), "");
+    }
+
     #[test]
     fn srt_becomes_vtt() {
         let vtt = super::srt_to_vtt("\u{feff}1\n00:00:01,500 --> 00:00:03,000\nHi, there\n");

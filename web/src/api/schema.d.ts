@@ -11926,7 +11926,15 @@ export interface components {
             perWeekday: number[];
             /** @description Why plays were converted (reason codes such as `videoCodec`, `bitrate`). */
             reasons: components["schemas"]["StatsCount"][];
+            /** @description The library's latest plays; those in WebTV are in `recentOnline`. */
             recent: components["schemas"]["StatsPlay"][];
+            recentOnline: components["schemas"]["StatsOnlinePlay"][];
+            /**
+             * @description The most played in WebTV. The totals, days, users, devices, methods and networks count
+             *     the library and WebTV together.
+             */
+            topOnline: components["schemas"]["StatsOnlineTitle"][];
+            /** @description The library's titles; those from WebTV are in `topOnline`. */
             topTitles: components["schemas"]["StatsTitle"][];
             /** @description Empty when the numbers are for one user. */
             topUsers: components["schemas"]["StatsUser"][];
@@ -11948,6 +11956,43 @@ export interface components {
             playedMs: number;
             /** Format: int64 */
             plays: number;
+        };
+        StatsOnlinePlay: {
+            device?: string | null;
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            method: string;
+            network?: string | null;
+            /** @description The song's artist or the episode's series. */
+            parentTitle?: string | null;
+            /** Format: int64 */
+            playedMs: number;
+            site: string;
+            /** Format: int64 */
+            startedAt: number;
+            title: string;
+            userId: components["schemas"]["UserId"];
+            userName: string;
+        };
+        /** @description A video, a song or a series played in WebTV; it has no item in the library. */
+        StatsOnlineTitle: {
+            /** @description `video`, `song` or `episode` (a series: its episodes counted together). */
+            kind: string;
+            /** @description The song's artist, when known. */
+            parentTitle?: string | null;
+            /** Format: int64 */
+            playedMs: number;
+            /** Format: int64 */
+            plays: number;
+            /** @description Where it was played from, e.g. `youtube.com`. */
+            site: string;
+            title: string;
+            /**
+             * Format: int64
+             * @description How many different people played it.
+             */
+            users: number;
         };
         StatsPlay: {
             device?: string | null;

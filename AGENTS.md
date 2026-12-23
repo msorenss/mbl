@@ -140,6 +140,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - `play_episode` tried the next stream, and then the page, after the session limit refused the first, so the viewer read the page's error. `room_for` (session.rs) now decides, asked before the extractor and again before a fallback's error is shown.
 - A session without `DELETE` still counts for 90 seconds.
 
+### 2026-12-23 — WebTV in the statistics (branch `fix/webtv-statistics`)
+- `online_plays` (migration 0060) has one row per WebTV playback, written at each progress report by `OnlineService::count_play`; `repo::stats` counts it with `watch_history` through `PLAYS`. `online_watch` could not be used: it keeps one position per page.
+- Played time is how far the position moved, at most the time that passed (`played_between`), so jumps and pauses do not count.
+- `topTitles` and `recent` stay the library's, since clients expect `itemId`; WebTV is in `topOnline` and `recentOnline`, merged in `Statistics.tsx`. The page's address is not stored, only its site.
+
 ### 2026-12-23 — `main` merged into `feat/spotify`
 - The server now runs on its own 8 MB thread (`winservice.rs`): a debug build overflowed Windows' 1 MB main thread at start, seen only by `tests/restart.rs` (a 45 s timeout; the message is in the server's own output).
 - Karaoke lists made from Spotify are separated ahead of time like other lists (`create_with_songs` calls `prepare`; no test of its own).

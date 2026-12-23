@@ -715,6 +715,14 @@ async fn real_hls_relay_is_login_bound_and_resume_survives_session_recreation() 
         .await
         .unwrap();
     assert_eq!(service.online_history(&actor).await.unwrap()[0].position, 0.0);
+    // Both playbacks are in the statistics; a report without playing did not count.
+    let stats = crate::stats::StatsService::new(service.db.clone());
+    let stats = stats.get(&actor, &Default::default()).await.unwrap();
+    assert_eq!((stats.totals.plays, stats.totals.titles), (2, 1));
+    let top = &stats.top_online[0];
+    assert_eq!((top.site.as_str(), top.kind.as_str(), top.plays), ("example.org", "video", 2));
+    assert_eq!(stats.recent_online[0].method, "directStream");
+    assert!(stats.top_titles.is_empty() && stats.recent.is_empty());
     mbl_db::repo::access::update_user_permissions(
         &service.db,
         actor.user_id,

@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Fixed
+- **The statistics page left out WebTV:** videos, songs and series played in WebTV (YouTube too) now count in the plays, time watched, days, people, devices and playback methods, and are listed among the most watched and the latest plays with their site. Administrators see everyone's, as for the library. Counted from this version on; earlier WebTV plays were not kept. In `/api/v1/stats` they are in `topOnline` and `recentOnline`; `topTitles` and `recent` are the library's, as before.
+- **The Quest app has its own name in the statistics,** MBL for Quest, from its version 0.1.14.
 - **Nine MCP tools that answer with a list now work in clients that check the answer**: `list_users`, `list_backups`, `list_installed_plugins`, `list_workers`, `list_remote_nodes`, `list_recordings`, `search_guide`, `get_online_history` and `find_online_series`. The list is now under a name of its own with a `count` (such as `{"users": [...], "count": 2}`), as in the other tools; a client that read the bare list has to follow.
 - **YouTube and other WebTV videos stopped starting when an account played two already,** with "No supported playable source was verified". An account can now play four at once (the server still 16), and a fifth says why it does not start, before the site is asked for anything. Over the API the answer to `POST /api/v1/online/playback` is then 503 with that text, not 429.
 

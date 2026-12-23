@@ -227,6 +227,14 @@ async fn get_statistics(
         p.title = untrusted_title(&p.title);
         p.parent_title = p.parent_title.as_deref().map(untrusted_title);
     }
+    for t in &mut stats.top_online {
+        t.title = untrusted_title(&t.title);
+        t.parent_title = t.parent_title.as_deref().map(untrusted_title);
+    }
+    for p in &mut stats.recent_online {
+        p.title = untrusted_title(&p.title);
+        p.parent_title = p.parent_title.as_deref().map(untrusted_title);
+    }
     let summary = format!(
         "{} play(s), {} h watched in the last {} day(s)",
         stats.totals.plays,

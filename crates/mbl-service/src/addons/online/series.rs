@@ -560,6 +560,7 @@ impl OnlineService {
             self.note_series(auth, &request).await;
             self.note_song(&mut playback, &request.url, music.as_ref(), page_title.as_deref())
                 .await;
+            self.name_play(&playback, request.series.as_ref(), page_title.as_deref()).await;
             return Ok(playback);
         }
         let host = Url::parse(&request.url)
@@ -617,6 +618,8 @@ impl OnlineService {
                                 title.as_deref(),
                             )
                             .await;
+                            self.name_play(&playback, request.series.as_ref(), title.as_deref())
+                                .await;
                             return Ok(playback);
                         }
                     }
@@ -650,6 +653,7 @@ impl OnlineService {
             .await
         {
             self.note_series(auth, &request).await;
+            self.name_play(&playback, request.series.as_ref(), page_title.as_deref()).await;
             return Ok(playback);
         }
         // Another playback took the last place meanwhile: that is why, not the site.
