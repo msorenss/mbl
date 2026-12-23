@@ -95,15 +95,20 @@ pub fn verify(
         return Err("the package does not match its SHA-256 checksum".into());
     }
     if let Some(key) = &index.public_key {
-        let key = minisign_verify::PublicKey::from_base64(key.trim())
-            .map_err(|_| "the repository's public key is not a minisign key".to_string())?;
         let text = entry.signature.as_deref().ok_or("the package is not signed")?;
-        let signature = minisign_verify::Signature::decode(text)
-            .map_err(|_| "the package signature cannot be read".to_string())?;
-        key.verify(package, &signature, false)
-            .map_err(|_| "the package signature is not valid for this repository".to_string())?;
+        verify_signature(key, package, text)?;
     }
     Ok(())
+}
+
+/// Check `bytes` against a minisign signature (the text of its `.minisig` file).
+pub fn verify_signature(key: &str, bytes: &[u8], signature: &str) -> Result<(), String> {
+    let key = minisign_verify::PublicKey::from_base64(key.trim())
+        .map_err(|_| "the repository's public key is not a minisign key".to_string())?;
+    let signature = minisign_verify::Signature::decode(signature)
+        .map_err(|_| "the package signature cannot be read".to_string())?;
+    key.verify(bytes, &signature, false)
+        .map_err(|_| "the package signature is not valid for this repository".to_string())
 }
 
 /// Fetch and parse a repository index.

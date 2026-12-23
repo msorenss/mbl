@@ -344,6 +344,28 @@ class HttpTests(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/healthz") as res:
             self.assertEqual(res.read(), b"ok")
 
+    def test_the_check_says_what_does_not_start(self):
+        """MBL asks this before it uses new versions."""
+        def ask(deno):
+            with tempfile.TemporaryDirectory() as folder:
+                if deno:
+                    with open(os.path.join(folder, "deno"), "w") as f:
+                        f.write("#!/bin/sh\necho 'deno 2.9.10 (stable)'\n")
+                    os.chmod(f.name, 0o755)
+                path = os.environ["PATH"]
+                os.environ["PATH"] = folder if not deno else folder + os.pathsep + path
+                version = types.ModuleType("yt_dlp.version")
+                version.__version__ = "2026.12.12"
+                sys.modules["yt_dlp.version"] = version
+                try:
+                    return server.handle({"abi": 1, "capability": "setup.check"})
+                finally:
+                    os.environ["PATH"] = path
+                    del sys.modules["yt_dlp.version"]
+        self.assertIn("Deno does not start", ask(False)["error"]["message"])
+        if os.name != "nt":
+            self.assertEqual(ask(True), {"ok": {"ytDlp": "2026.12.12", "deno": "2.9.10"}})
+
 
 if __name__ == "__main__":
     unittest.main()

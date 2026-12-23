@@ -708,6 +708,26 @@ path = "/api/v1/plugin-host/repositories"
 reason = "Which repositories code is installed from is an admin trust decision made in the web app."
 
 [[exclusions]]
+path = "/api/v1/plugin-host/youtube"
+reason = "Whether YouTube's programs run, and removing them; installing and running programs on the server is the admin's own decision in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/youtube/enable"
+reason = "Downloads and runs programs on the server, which only the admin decides in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/youtube/update"
+reason = "Downloads and runs programs on the server, which only the admin decides in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/youtube/disable"
+reason = "Goes with turning it on in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/youtube/cookies"
+reason = "An account's sign-in cookies; the admin chooses the file in the web app and they are never given out."
+
+[[exclusions]]
 path = "/api/v1/online/series/play"
 reason = "Starts a browser playback session for the viewer's own player; agents use get_online_season to find sources."
 

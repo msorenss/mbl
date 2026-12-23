@@ -16,13 +16,18 @@ Configuration (environment): MBL_PLUGIN_TOKEN (required), PORT (default 8790),
 BIND (default 0.0.0.0, the container's own interface), CACHE_SECONDS (default 1800),
 POT_PROVIDER_URL (a bgutil PO-token provider, optional), COOKIES_FILE (default
 /cookies/cookies.txt: an account's cookies in Netscape format, optional). The cookies are only
-used for a video YouTube asks a sign-in for; they never leave this container except to YouTube.
+used for a video YouTube asks a sign-in for; they never leave this machine except to YouTube.
+
+MBL can also run this file itself, without a container (Administration → Plugins → Enable
+YouTube). It then sets YTDLP_PATH (yt-dlp's own zip file, imported from there), PORT=0 (any free
+port, told in the first line written) and STOP_WITH_STDIN=1 (end when MBL does).
 """
 import hashlib
 import hmac
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -35,6 +40,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ALLOWED_HOSTS = {"www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be"}
 MAX_BODY = 1024 * 1024
 HERE = os.path.dirname(os.path.abspath(__file__))
+if os.environ.get("YTDLP_PATH"):
+    sys.path.insert(0, os.environ["YTDLP_PATH"])
 
 _cache = {}
 _cache_lock = threading.Lock()
@@ -480,9 +487,27 @@ def error(code, message, retry_after_ms=None, reason=None):
     return {"error": e}
 
 
+def self_check():
+    """Whether yt-dlp and its JavaScript runtime start: MBL asks before it uses new versions."""
+    try:
+        from yt_dlp.version import __version__ as version
+        import yt_dlp  # noqa: F401  (all of it, so the first video does not wait for this)
+    except Exception as e:
+        return error("not_configured", f"yt-dlp does not start: {e}"[:300])
+    try:
+        said = subprocess.run(
+            ["deno", "--version"], capture_output=True, text=True, timeout=30, check=True
+        ).stdout.split()
+        return {"ok": {"ytDlp": version, "deno": said[1]}}
+    except Exception as e:
+        return error("not_configured", f"Deno does not start: {e}"[:300])
+
+
 def handle(request):
     if request.get("abi") != 1:
         return error("unsupported", "plugin ABI 1 only")
+    if request.get("capability") == "setup.check":
+        return self_check()
     if request.get("capability") == "online.resolve" and request.get("call") == "resolve":
         return resolve(request)
     return error("unsupported", "only online.resolve is implemented")
@@ -530,13 +555,22 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
 
 
+def stop_with_stdin():
+    """Ends the program when MBL, which holds the other end, is gone (even if it was killed)."""
+    while sys.stdin.buffer.read(1024):
+        pass
+    os._exit(0)
+
+
 def main():
     if not os.environ.get("MBL_PLUGIN_TOKEN"):
         sys.exit("Set MBL_PLUGIN_TOKEN (the same token you enter in MBL).")
     port = int(os.environ.get("PORT", "8790"))
     bind = os.environ.get("BIND", "0.0.0.0")
     server = ThreadingHTTPServer((bind, port), Handler)
-    print(f"mbl-ytdlp listening on {bind}:{port}", flush=True)
+    print(f"mbl-ytdlp listening on {bind}:{server.server_address[1]}", flush=True)
+    if os.environ.get("STOP_WITH_STDIN"):
+        threading.Thread(target=stop_with_stdin, daemon=True).start()
     server.serve_forever()
 
 

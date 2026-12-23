@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use utoipa::ToSchema;
 
+use crate::installer::tar_program;
+
 const PROGRAM_RELEASE: &str = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2";
 const VOICE_BASE: &str = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0";
 /// Longest text read aloud at once.
@@ -465,21 +467,6 @@ impl VoiceService {
         }
         Ok(wav)
     }
-}
-
-/// The `tar` that unpacks the download. On Windows that is the system's own bsdtar
-/// (`System32\\tar.exe`, Windows 10 1803 and later), which reads zip archives; a GNU tar from Git
-/// or MSYS earlier on `PATH` cannot.
-fn tar_program() -> std::path::PathBuf {
-    if cfg!(windows) {
-        let system = std::env::var_os("SystemRoot")
-            .map(|root| Path::new(&root).join("System32").join("tar.exe"))
-            .filter(|p| p.is_file());
-        if let Some(tar) = system {
-            return tar;
-        }
-    }
-    std::path::PathBuf::from("tar")
 }
 
 /// A request error with its causes ("error sending request" alone says nothing about DNS, TLS

@@ -5,6 +5,7 @@
 //! `{"approved": {version, capabilities, hosts}, "values": {...}, "external": {...},
 //! "autoUpdate": bool}`.
 
+mod managed;
 mod setup;
 pub use setup::{ConnectExternalPlugin, ExternalPluginCheck};
 
@@ -122,6 +123,10 @@ struct Stored {
     external: Option<StoredExternal>,
     #[serde(default)]
     auto_update: bool,
+    /// MBL runs the service itself ([`crate::youtube`]). `external` is then what the
+    /// administrator had before, kept for when that ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    managed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,6 +158,8 @@ pub struct InstalledPlugin {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_url: Option<String>,
     pub auto_update: bool,
+    /// MBL runs this plugin's service itself (YouTube without a container).
+    pub managed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<Object>)]
     pub health: Option<PluginHealth>,
@@ -326,7 +333,7 @@ impl PluginAdminService {
         let mut report = self.host.load_installed(&root, &accept).await;
         for (id, (enabled, s)) in &stored {
             let Some(external) = &s.external else { continue };
-            if !enabled {
+            if !enabled || s.managed {
                 continue;
             }
             match self.register_external(external).await {
@@ -405,6 +412,7 @@ impl PluginAdminService {
             });
             let manifest = match (status, &stored.external, &plugin_dir, &active) {
                 (Some(s), _, _, _) => s.manifest.clone(),
+                _ if stored.managed => managed::manifest()?,
                 (None, Some(ext), _, _) => match PluginManifestV1::from_toml(&ext.manifest) {
                     Ok(m) => m,
                     Err(_) => continue,
@@ -449,7 +457,12 @@ impl PluginAdminService {
             });
             out.push(InstalledPlugin {
                 settings: masked(&manifest, &stored.values),
-                external_url: stored.external.as_ref().map(|e| e.base_url.clone()),
+                external_url: stored
+                    .external
+                    .as_ref()
+                    .filter(|_| !stored.managed)
+                    .map(|e| e.base_url.clone()),
+                managed: stored.managed,
                 approved: stored.approved.clone(),
                 auto_update: stored.auto_update,
                 loaded: status.is_some(),
@@ -615,6 +628,9 @@ impl PluginAdminService {
             stored.auto_update = auto;
         }
         if let Some(on) = request.enabled {
+            if stored.managed {
+                return Err(managed::refused());
+            }
             if on && !enabled {
                 self.new_source(&manifest).await?;
             }
@@ -624,7 +640,9 @@ impl PluginAdminService {
             enabled = on;
         }
         self.save(id, &manifest.name, enabled, &stored).await?;
-        if enabled {
+        if stored.managed {
+            // Its service is started and stopped by `YoutubeService`.
+        } else if enabled {
             match &stored.external {
                 Some(external) => {
                     self.register_external(external).await.map_err(Error::Validation)?
@@ -722,6 +740,9 @@ impl PluginAdminService {
     }
 
     async fn current_manifest(&self, id: &str, stored: &Stored) -> Result<PluginManifestV1> {
+        if stored.managed {
+            return managed::manifest();
+        }
         if let Some(ext) = &stored.external {
             return PluginManifestV1::from_toml(&ext.manifest);
         }
@@ -770,6 +791,9 @@ impl PluginAdminService {
         if !id.contains('.') {
             return Err(Error::NotFound);
         }
+        if self.stored(id).await?.is_some_and(|(_, s)| s.managed) {
+            return Err(managed::refused());
+        }
         self.host.unload(id).await;
         if let Ok(root) = self.root().await {
             install::remove(&root, id).map_err(Error::Unavailable)?;
@@ -792,6 +816,9 @@ impl PluginAdminService {
         let manifest = PluginManifestV1::from_toml(&request.manifest)?;
         if manifest.kind != PluginKind::External {
             return Err(Error::Validation("The manifest must have kind = \"external\"".into()));
+        }
+        if self.stored(&manifest.id).await?.is_some_and(|(_, s)| s.managed) {
+            return Err(managed::refused());
         }
         let external = StoredExternal {
             base_url: request.base_url.trim().to_string(),

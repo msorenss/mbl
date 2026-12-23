@@ -5,7 +5,12 @@ using [yt-dlp](https://github.com/yt-dlp/yt-dlp). With it, the official YouTube
 episodes that **Official YouTube channels** finds get a **Play** button in
 WebTV → By series instead of "Open on the site".
 
-MBL never downloads or starts yt-dlp. You build and run this container yourself.
+There are two ways to run it:
+
+- **In MBL, without Docker:** **Administration → Plugins → Enable YouTube**. MBL downloads
+  yt-dlp, Python and Deno (the versions in `programs.json`) and runs `server.py` itself.
+- **In this container**, which you build and run yourself, as below. It is more shut in and has
+  the source of PO tokens; the way in MBL has none.
 
 ## What it does
 
@@ -41,6 +46,9 @@ log says which: `YouTube client in use: web_embedded`);
 episodes that still fail show an error instead of a broken player.
 
 ### When YouTube asks for a sign-in
+
+(Without the container, choose the file under **Videos that need a sign-in…** in MBL instead of
+step 3.)
 
 YouTube refuses some videos without an account: those with an age limit, and any
 video when it suspects a robot ("Sign in to confirm you're not a bot"). MBL says so

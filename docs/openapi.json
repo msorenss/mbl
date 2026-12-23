@@ -12351,6 +12351,190 @@
         ]
       }
     },
+    "/api/v1/plugin-host/youtube": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "YouTube without a container: whether it is on, its versions and what is being fetched.",
+        "operationId": "youtube_status",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "path",
+            "description": "Ask MBL's plugin repository for newer versions first.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoutubeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "502": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Turn YouTube off and remove its programs and cookies from the computer.",
+        "operationId": "remove_youtube",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoutubeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/youtube/cookies": {
+      "put": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Save an account's cookies (a browser's `cookies.txt` export) for videos YouTube asks a\nsign-in for; an empty body removes them. They are never given out again.",
+        "operationId": "set_youtube_cookies",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoutubeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/youtube/disable": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Turn YouTube off and keep its programs. A container the admin added before is used again.",
+        "operationId": "disable_youtube",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoutubeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/youtube/enable": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Turn YouTube on: MBL fetches Python, yt-dlp and Deno, checks them and runs them itself.\nAnswers at once; the progress is in the status.",
+        "operationId": "enable_youtube",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoutubeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/youtube/update": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Change to newer versions of YouTube's programs. The ones in use run until the new ones have\nbeen tried.",
+        "operationId": "update_youtube",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoutubeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/plugins": {
       "get": {
         "tags": [
@@ -23174,6 +23358,7 @@
           "loaded",
           "settings",
           "autoUpdate",
+          "managed",
           "unusedCapabilities"
         ],
         "properties": {
@@ -23207,6 +23392,10 @@
           },
           "loaded": {
             "type": "boolean"
+          },
+          "managed": {
+            "type": "boolean",
+            "description": "MBL runs this plugin's service itself (YouTube without a container)."
           },
           "manifest": {
             "type": "object"
@@ -39289,6 +39478,120 @@
             "format": "float"
           },
           "state": {
+            "type": "string"
+          }
+        }
+      },
+      "YoutubeState": {
+        "type": "string",
+        "enum": [
+          "off",
+          "downloading",
+          "starting",
+          "running",
+          "failed"
+        ]
+      },
+      "YoutubeStatus": {
+        "type": "object",
+        "required": [
+          "supported",
+          "state",
+          "enabled",
+          "receivedBytes",
+          "downloadBytes",
+          "hasContainer",
+          "hasCookies",
+          "directory"
+        ],
+        "properties": {
+          "directory": {
+            "type": "string"
+          },
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What turning it on (or the update) downloads, in bytes.",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Turned on by an administrator."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong last, in plain words."
+          },
+          "hasContainer": {
+            "type": "boolean",
+            "description": "The administrator has the plugin in a container; it is used while this is off."
+          },
+          "hasCookies": {
+            "type": "boolean",
+            "description": "An account's cookies are saved for videos YouTube asks a sign-in for."
+          },
+          "installed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/YoutubeVersions",
+                "description": "The versions on this computer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastFailure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What YouTube or yt-dlp said, when the latest videos failed."
+          },
+          "receivedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/YoutubeState"
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "MBL can run the programs on this kind of computer."
+          },
+          "update": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/YoutubeVersions",
+                "description": "Newer versions, when there are any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "YoutubeVersions": {
+        "type": "object",
+        "description": "The versions of the programs.",
+        "required": [
+          "ytDlp",
+          "python",
+          "deno"
+        ],
+        "properties": {
+          "deno": {
+            "type": "string"
+          },
+          "python": {
+            "type": "string"
+          },
+          "ytDlp": {
             "type": "string"
           }
         }

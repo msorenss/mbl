@@ -1,4 +1,5 @@
-# MBL plugin: yt-dlp extractor. Build and run it yourself; MBL never downloads or starts it.
+# MBL plugin: yt-dlp extractor, as a container you build and run yourself. (MBL can also run it
+# without Docker: Administration -> Plugins -> Enable YouTube.)
 #   docker compose up -d --build        (see README.md)
 # yt-dlp needs a JavaScript runtime for YouTube; Deno is copied from its official image.
 ARG DENO_IMAGE=denoland/deno:bin
