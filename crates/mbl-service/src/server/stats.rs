@@ -123,6 +123,8 @@ pub fn device_from_user_agent(ua: &str) -> Option<String> {
     if has("MBLAndroid") || has("se.mbl.android") {
         return Some(if has("Android TV") || has("AFT") {
             "MBL for Android TV".into()
+        } else if has("Quest") {
+            "MBL for Quest".into()
         } else {
             "MBL for Android".into()
         });
@@ -193,5 +195,18 @@ mod tests {
         );
         assert_eq!(d("curl/8.5.0").as_deref(), Some("curl"));
         assert_eq!(d("  "), None);
+    }
+
+    #[test]
+    fn mbls_own_apps_have_their_own_names() {
+        for (ua, name) in [
+            ("MBLAndroid/0.4.8 (Android 16)", "MBL for Android"),
+            ("MBLAndroid/0.4.8 (Android TV; Android 14)", "MBL for Android TV"),
+            ("MBLAndroid/0.1.14 (Quest; Android 14)", "MBL for Quest"),
+            // An older app on a Quest does not say which app it is.
+            ("Dalvik/2.1.0 (Linux; U; Android 14; Quest 3 Build/X)", "Android"),
+        ] {
+            assert_eq!(d(ua).as_deref(), Some(name), "{ua}");
+        }
     }
 }
