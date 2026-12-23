@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **A switch for voice separation in YouTube videos** under Administration → AI → Engines & models (karaoke step Y7a). It could only be turned on in the player, and off only through the API.
+
+### Fixed
+- **Duets showed only the first singer's words** in the lyrics and the karaoke view; now every singer's lines are there, and lines marked for both singers (`P3` in UltraStar files) belong to both.
+- The SearXNG check's lines ran together for screen readers.
+
 ## [2.12.1] - 2026-12-22
 
 ### Added

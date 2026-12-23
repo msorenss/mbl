@@ -242,3 +242,29 @@ it("edits the scene question and what the model is told", async () => {
   expect(document.body.textContent).toContain("Tell the model the title, year, genres and plot");
   expect(document.body.textContent).toContain("Also the characters and who plays them");
 });
+
+it("turns voice separation for videos on and off", async () => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
+    path === "/api/v1/karaoke/video-stems"
+      ? { data: { enabled: true, engineInstalled: false }, response: new Response() }
+      : path === "/api/v1/hw/ai/vision-models"
+        ? { data: vision(), response: new Response() }
+        : { data: status(), response: new Response() }) as never);
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: { enabled: false, engineInstalled: false },
+    response: new Response(),
+  } as never);
+  dispose = render(() => createComponent(AiEngines, {}), document.body);
+  await tick();
+  await tick();
+  expect(document.body.textContent).toContain("Voice separation is not installed yet");
+  const toggle = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find((b) =>
+      (b.closest("label") ?? b.parentElement)?.textContent?.includes("Separate the voice"),
+    );
+  expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+  toggle()?.click();
+  await tick();
+  expect(put).toHaveBeenCalledWith("/api/v1/karaoke/video-stems", { body: { enabled: false } });
+  expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+});

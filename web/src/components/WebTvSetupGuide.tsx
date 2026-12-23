@@ -252,19 +252,19 @@ export default function WebTvSetupGuide() {
           {(check) => (
             <div role="status" style={{ display: "grid", gap: "4px" }}>
               <Show when={check().ok}>
-                <span style={{ color: "var(--success)" }}>
+                <div style={{ color: "var(--success)" }}>
                   {`Works: ${check().results} results in ${check().elapsedMs} ms.`}
-                </span>
+                </div>
               </Show>
               <Show when={check().problem}>
-                <span style={{ color: check().ok ? undefined : "var(--danger)" }}>
+                <div style={{ color: check().ok ? undefined : "var(--danger)" }}>
                   {check().problem}
-                </span>
+                </div>
               </Show>
               <Show when={check().slowEngines.length > 0}>
-                <small style={{ color: "var(--text-secondary)" }}>
+                <div style={{ color: "var(--text-secondary)", "font-size": "smaller" }}>
                   {t("Engines that did not answer:")} {check().slowEngines.join(", ")}
-                </small>
+                </div>
               </Show>
             </div>
           )}

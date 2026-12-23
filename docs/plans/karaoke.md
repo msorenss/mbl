@@ -398,13 +398,21 @@ Found while building Y1–Y5 and testing them on the Windows server (v2.11.0).
 
 | Step | What | Effort |
 |---|---|---|
-| Y7a | Switch in Administration (7), small faults (9), check Chromecast and duets (10, 11) | ½ day |
+| Y7a | Switch in Administration (7), small faults (9), check Chromecast and duets (10, 11) (**done 2026-12-23**) | ½ day |
 | Y7b | Automatic timing (1) | 1–2 days |
 | Y7c | Clearer YouTube errors and cookies in the plugin (4) | 1 day |
 | Y7d | Skip non-music parts (2) and karaoke versions (3) | 1–2 days |
 | Y7e | Clean-up (5), separate ahead of time (6), mic calibration (8) | 1–2 days |
 
 Y7a, Y7b and Y7c give the most for the least; Y7b also needs Y5's separated voice.
+
+**Y7a built 2026-12-23** (branch `feat/karaoke-y7`): the switch is under Administration → AI →
+Engines & models. Duets: notes and points work for videos as for tracks (same parser), but the
+words came from the first singer only and `P3` (both sing) was read as the first singer; both
+fixed in `catalog/ultrastar.rs`. Chromecast, from the code (not tried on a device): the receiver
+shows **no** lyrics over a video, since `OnlinePlayer.handleCast` sends no text track. A way in:
+the song's lyrics as a WebVTT address, given to the cast as a selected subtitle.
+
 **Risks**
 
 - Online lyrics are found only when the title can be read as artist and title.
