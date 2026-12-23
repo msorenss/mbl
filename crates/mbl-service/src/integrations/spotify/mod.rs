@@ -37,10 +37,12 @@ use crate::song_book::SongBookService;
 use matching::{Shelf, Wanted};
 pub use player::{
     SpotifyCommand, SpotifyControls, SpotifyDevice, SpotifyNowPlaying, SpotifyPlayerState,
+    SpotifyPlayerToken,
 };
 use reqwest::Method;
 
 const KEY_CLIENT_ID: &str = "spotify_client_id";
+const KEY_BROWSER_PLAYER: &str = "spotify_browser_player";
 /// Test servers' addresses; there is no API for them.
 const KEY_ACCOUNTS_URL: &str = "spotify_accounts_url";
 const KEY_API_URL: &str = "spotify_api_url";
@@ -51,6 +53,9 @@ const API_URL: &str = "https://api.spotify.com/v1";
 pub const CALLBACK_PATH: &str = "/api/v1/spotify/callback";
 /// Ties a sign-in to the browser that started it.
 pub const STATE_COOKIE: &str = "mbl_spotify";
+const SCOPE_PLAY_HERE: &str = "streaming";
+/// What Spotify's own player in the browser asks for besides `SCOPES`.
+const BROWSER_SCOPES: &str = "streaming user-read-email user-read-private";
 const SCOPE_CONTROL: &str = "user-modify-playback-state";
 const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read \
      user-read-playback-state user-modify-playback-state";
@@ -80,6 +85,9 @@ pub struct SpotifySettings {
     pub redirect_uri: String,
     /// Spotify accepts the address: https, or 127.0.0.1 with a port.
     pub address_ok: bool,
+    /// People may play in the browser with Spotify's own player, whose script then runs in MBL's
+    /// page. Off until an administrator turns it on.
+    pub browser_player: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
@@ -87,6 +95,9 @@ pub struct SpotifySettings {
 pub struct UpdateSpotifySettings {
     /// The app's client ID; empty removes it. A change disconnects everyone.
     pub client_id: String,
+    /// Let people play in the browser; left out, it stays as it is.
+    #[serde(default)]
+    pub browser_player: Option<bool>,
 }
 
 /// One person's Spotify connection.
@@ -103,6 +114,10 @@ pub struct SpotifyStatus {
     pub ends_at: Option<i64>,
     /// The person let MBL see and control what Spotify plays; if not, they connect again.
     pub can_control: bool,
+    /// The administrator lets people play in the browser.
+    pub browser_player: bool,
+    /// The person approved it too; if not, they connect again.
+    pub can_play_here: bool,
     pub redirect_uri: String,
     pub address_ok: bool,
 }
@@ -401,7 +416,12 @@ impl SpotifyService {
             client_id: self.stored(KEY_CLIENT_ID).await?.unwrap_or_default(),
             redirect_uri: format!("{base}{CALLBACK_PATH}"),
             address_ok: address_ok(base),
+            browser_player: self.browser_player().await?,
         })
+    }
+
+    async fn browser_player(&self) -> Result<bool> {
+        Ok(self.stored(KEY_BROWSER_PLAYER).await?.as_deref() == Some("true"))
     }
 
     pub async fn update_settings(
@@ -417,12 +437,18 @@ impl SpotifyService {
                 "A Spotify client ID has 32 letters and digits; copy it from the app's page".into(),
             ));
         }
+        let settings = SettingsRepo::new(self.db.clone());
+        // Removing the app turns the browser player off, too.
+        if new.is_empty() || update.browser_player == Some(false) {
+            settings.delete(KEY_BROWSER_PLAYER).await?;
+        } else if update.browser_player == Some(true) {
+            settings.set(KEY_BROWSER_PLAYER, "true").await?;
+        }
         if self.stored(KEY_CLIENT_ID).await?.unwrap_or_default() != new {
             // Sign-ins belong to the app they were made for.
             repo::delete_all(&self.db).await?;
             self.memory.pending.lock().unwrap_or_else(|e| e.into_inner()).clear();
             self.memory.read.lock().unwrap_or_else(|e| e.into_inner()).clear();
-            let settings = SettingsRepo::new(self.db.clone());
             if new.is_empty() {
                 settings.delete(KEY_CLIENT_ID).await?;
             } else {
@@ -435,10 +461,14 @@ impl SpotifyService {
     pub async fn status(&self, actor: &Actor, base: &str) -> Result<SpotifyStatus> {
         let available = !actor.is_managed && self.app().await?.is_some();
         let account = if available { repo::account(&self.db, actor.user_id).await? } else { None };
+        let browser_player = available && self.browser_player().await?;
         Ok(SpotifyStatus {
             available,
             connected: account.is_some(),
             ends_at: account.as_ref().map(|a| a.authorized_at + SIGN_IN_LASTS_MS),
+            browser_player,
+            can_play_here: browser_player
+                && account.as_ref().is_some_and(|a| has_scope(&a.scopes, SCOPE_PLAY_HERE)),
             can_control: account.as_ref().is_some_and(|a| has_scope(&a.scopes, SCOPE_CONTROL)),
             name: account.and_then(|a| a.display_name),
             redirect_uri: format!("{base}{CALLBACK_PATH}"),
@@ -458,12 +488,17 @@ impl SpotifyService {
         let (state, verifier) = (random(24)?, random(48)?);
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         let redirect_uri = format!("{base}{CALLBACK_PATH}");
+        let scopes = if self.browser_player().await? {
+            format!("{SCOPES} {BROWSER_SCOPES}")
+        } else {
+            SCOPES.to_owned()
+        };
         let query = form(&[
             ("client_id", &app.client_id),
             ("response_type", "code"),
             ("redirect_uri", &redirect_uri),
             ("state", &state),
-            ("scope", SCOPES),
+            ("scope", &scopes),
             ("code_challenge_method", "S256"),
             ("code_challenge", &challenge),
         ])?;
@@ -483,7 +518,7 @@ impl SpotifyService {
                 client_id: app.client_id,
                 verifier,
                 redirect_uri,
-                scopes: SCOPES.to_owned(),
+                scopes,
                 created: now,
             },
         );

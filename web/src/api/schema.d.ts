@@ -6428,6 +6428,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/spotify/player/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Access to Spotify for its own player in my browser, where an administrator allows it. */
+        post: operations["spotify_player_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/spotify/playlists": {
         parameters: {
             query?: never;
@@ -11675,6 +11692,15 @@ export interface components {
             /** Format: int64 */
             progressMs: number;
         };
+        /** @description The caller's access to Spotify for Spotify's own player in their browser. */
+        SpotifyPlayerToken: {
+            /**
+             * Format: int64
+             * @description It works until then (ms); the player asks for a new one.
+             */
+            expiresAt: number;
+            token: string;
+        };
         /** @description One of the person's playlists, or their saved songs (`id` is `saved`). */
         SpotifyPlaylist: {
             id: string;
@@ -11706,6 +11732,11 @@ export interface components {
         SpotifySettings: {
             /** @description Spotify accepts the address: https, or 127.0.0.1 with a port. */
             addressOk: boolean;
+            /**
+             * @description People may play in the browser with Spotify's own player, whose script then runs in MBL's
+             *     page. Off until an administrator turns it on.
+             */
+            browserPlayer: boolean;
             clientId: string;
             /** @description The address to register as redirect URI in the Spotify app. */
             redirectUri: string;
@@ -11726,8 +11757,12 @@ export interface components {
             addressOk: boolean;
             /** @description An administrator entered a Spotify app, and this profile may use it. */
             available: boolean;
+            /** @description The administrator lets people play in the browser. */
+            browserPlayer: boolean;
             /** @description The person let MBL see and control what Spotify plays; if not, they connect again. */
             canControl: boolean;
+            /** @description The person approved it too; if not, they connect again. */
+            canPlayHere: boolean;
             connected: boolean;
             /**
              * Format: int64
@@ -12641,6 +12676,8 @@ export interface components {
             status: string;
         };
         UpdateSpotifySettings: {
+            /** @description Let people play in the browser; left out, it stays as it is. */
+            browserPlayer?: boolean | null;
             /** @description The app's client ID; empty removes it. A change disconnects everyone. */
             clientId: string;
         };
@@ -28591,6 +28628,38 @@ export interface operations {
                 content?: never;
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    spotify_player_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpotifyPlayerToken"];
+                };
+            };
+            /** @description Turned off, or not approved on Spotify */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

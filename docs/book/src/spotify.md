@@ -14,7 +14,8 @@ a song everything works: lyrics, karaoke, visualiser and radio.
    `http://127.0.0.1:<port>` on the server itself). See [HTTPS, TLS & Certificates](tls-certificates.md).
 2. In MBL, open **Server settings → Integrations → Spotify** and copy the **Redirect URI**.
 3. On [Spotify's developer page](https://developer.spotify.com/dashboard), create an app: any name
-   without "Spotify" in it, **Web API**, and the redirect URI from step 2. The app's owner needs
+   without "Spotify" in it, **Web API** (and **Web Playback SDK** if people shall be able to play in
+   the browser), and the redirect URI from step 2. The app's owner needs
    Spotify Premium.
 4. In the app's **User Management**, add each person who will connect: the name and email of their
    Spotify account. Spotify allows five at most for an app like this.
@@ -53,6 +54,23 @@ linked from **Remote control**.
   other programs, and on some the volume can only be set on the device.
 - The progress bar only shows; to move within a song, use Spotify.
 
+## Play in the browser
+
+An administrator can turn on **Let people play Spotify in the browser** under **Server settings →
+Integrations → Spotify**. The Spotify page then has **Play in this browser**, which makes the
+browser one more device named *MBL*. People who connected earlier press **Connect Spotify** once
+more.
+
+It is off from the start for a reason: the sound comes through Spotify's own program, which then
+runs inside MBL's page and could also reach that person's sign-in to MBL. It is loaded only when
+someone presses the button. Leave it off if you would rather use Spotify's app and the remote.
+
+- It needs Spotify Premium, MBL over https and a browser that can play protected music, such as
+  Chrome, Edge, Firefox or Safari.
+- The music plays until you leave the page or press **Stop playing here**. It pauses when MBL
+  plays something else.
+- Lyrics, karaoke and the visualiser do not work with it, by Spotify's rules.
+
 ## Good to know
 
 - Some playlists are closed to other programs, such as those Spotify makes for you. Copy the songs
@@ -71,4 +89,5 @@ linked from **Remote control**.
 | Spotify says *INVALID_CLIENT: Invalid redirect URI* | The redirect URI in the app differs from the one MBL shows |
 | Open MBL at this address to connect | MBL has a public address; connect from there |
 | Spotify is not open anywhere | Start Spotify on the phone, computer or speaker, then choose it in the list |
+| Spotify's player could not be loaded | An ad blocker or a filter in the network stops `sdk.scdn.co` |
 | Too many requests | Spotify limits how often an app may ask; wait and try again |

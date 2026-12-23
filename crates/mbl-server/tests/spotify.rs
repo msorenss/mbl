@@ -553,3 +553,46 @@ async fn the_remote_shows_and_controls_what_spotify_plays() {
         assert_eq!(press(json!({ "action": "next" })).await.status, answer, "{reason}");
     }
 }
+
+#[tokio::test]
+async fn spotifys_player_in_the_browser_is_the_administrators_choice() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    let (base, fake) = spawn_spotify().await;
+    setting(&db, "spotify_accounts_url", &base).await;
+    setting(&db, "spotify_api_url", &format!("{base}/v1")).await;
+    let system = "/api/v1/system/spotify";
+    let me = "/api/v1/users/me/spotify";
+    let token = "/api/v1/users/me/spotify/player/token";
+    let connect = async || {
+        let (state, cookie) = start(&app, &fake, &anna).await;
+        come_back(&app, &format!("code=good&state={state}"), Some(&cookie)).await;
+    };
+
+    // Off from the start: Spotify is not asked for it, and no token leaves the server.
+    let set = |body: Value| ask(&app, Method::PUT, system, &admin, Some(body));
+    let saved = set(json!({ "clientId": CLIENT })).await;
+    assert_eq!(saved.body["browserPlayer"], false);
+    connect().await;
+    let status = ask(&app, Method::GET, me, &anna, None).await.body;
+    assert_eq!((&status["browserPlayer"], &status["canPlayHere"]), (&json!(false), &json!(false)));
+    assert_eq!(ask(&app, Method::POST, token, &anna, None).await.status, StatusCode::CONFLICT);
+
+    // Turned on, a person approves it on Spotify first.
+    let saved = set(json!({ "clientId": CLIENT, "browserPlayer": true })).await;
+    assert_eq!(saved.body["browserPlayer"], true);
+    let status = ask(&app, Method::GET, me, &anna, None).await.body;
+    assert_eq!((&status["connected"], &status["canPlayHere"]), (&json!(true), &json!(false)));
+    assert_eq!(ask(&app, Method::POST, token, &anna, None).await.status, StatusCode::CONFLICT);
+    connect().await;
+    assert_eq!(ask(&app, Method::GET, me, &anna, None).await.body["canPlayHere"], true);
+    let given = ask(&app, Method::POST, token, &anna, None).await;
+    assert_eq!(given.status, StatusCode::OK, "{}", given.body);
+    assert_eq!(given.body["token"], fake.lock().unwrap().access);
+    assert!(given.body["expiresAt"].as_i64().unwrap() > 0);
+
+    // Saving without the choice keeps it; removing the app turns it off again.
+    assert_eq!(set(json!({ "clientId": CLIENT })).await.body["browserPlayer"], true);
+    assert_eq!(set(json!({ "clientId": "" })).await.body["browserPlayer"], false);
+}

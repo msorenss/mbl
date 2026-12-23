@@ -7,8 +7,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_service::spotify::{
     CALLBACK_PATH, ImportSpotifyPlaylist, STATE_COOKIE, SpotifyCommand, SpotifyDevice,
-    SpotifyImported, SpotifyOutcome, SpotifyPlayerState, SpotifyPlaylist, SpotifyPlaylistDetail,
-    SpotifySettings, SpotifyStatus, StartedSpotify, UpdateSpotifySettings,
+    SpotifyImported, SpotifyOutcome, SpotifyPlayerState, SpotifyPlayerToken, SpotifyPlaylist,
+    SpotifyPlaylistDetail, SpotifySettings, SpotifyStatus, StartedSpotify, UpdateSpotifySettings,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/users/me/spotify/playlists/{id}", get(spotify_playlist))
         .route("/api/v1/users/me/spotify/playlists/{id}/import", post(import_spotify_playlist))
         .route("/api/v1/users/me/spotify/player", get(spotify_player).post(control_spotify))
+        .route("/api/v1/users/me/spotify/player/token", post(spotify_player_token))
         .route("/api/v1/users/me/spotify/player/devices", get(spotify_devices))
         .route(CALLBACK_PATH, get(spotify_callback))
 }
@@ -218,4 +219,16 @@ pub(crate) async fn spotify_devices(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<SpotifyDevice>>, ApiError> {
     Ok(Json(state.services.spotify.devices(&auth.actor).await?))
+}
+
+/// Access to Spotify for its own player in my browser, where an administrator allows it.
+#[utoipa::path(post, path = "/api/v1/users/me/spotify/player/token", operation_id = "spotify_player_token", tag = "music",
+    responses((status = 200, body = SpotifyPlayerToken), (status = 409, description = "Turned off, or not approved on Spotify"),
+        (status = 503)), security(("bearer_auth" = [])))]
+pub(crate) async fn spotify_player_token(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<impl IntoResponse, ApiError> {
+    let token = state.services.spotify.player_token(&auth.actor).await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(token)))
 }

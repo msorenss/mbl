@@ -1,7 +1,7 @@
 # Spotify in MBL: what is possible, and a plan
 
 The user, 2026-12-22, when the M9 demo source was removed: "vi vill ha en riktig spotify plugin
-åtminstone". S1 and S2 are built (2026-12-23, see *Status*). Spotify's rules below were read on 2026-12-22 (the policy in its
+åtminstone". S1–S3 are built (2026-12-23, see *Status*). Spotify's rules below were read on 2026-12-22 (the policy in its
 version effective 2027-01-07); how they apply to MBL is our reading, not legal advice.
 
 ## What Spotify allows
@@ -85,9 +85,26 @@ web `SpotifyRemote.tsx` and `utils/spotifyRemote.ts` on the Spotify page, a link
 - Spotify's reasons `PREMIUM_REQUIRED` and `NO_ACTIVE_DEVICE` are known from older documentation;
   a refusal without them gets a general text.
 
+S3, 2026-12-23. `utils/spotifyPlayer.ts` (Spotify's Web Playback SDK), `SpotifyHere.tsx`,
+`POST /api/v1/users/me/spotify/player/token`, setting `spotify_browser_player`.
+
+- The SDK is a script from Spotify that must run in MBL's own page: a sandboxed frame has no
+  protected playback. There it could read the session token in `localStorage`, the reason
+  [ADR 0009](../adr/0009-what-becomes-a-plugin.md) allows no plugin scripts. So it is a choice for
+  the administrator, off from the start and explained at the switch, and the script is fetched only
+  when a person presses *Play in this browser*.
+- The scopes `streaming user-read-email user-read-private` are asked for only when it is on; who
+  connected before connects again. The browser gets the person's own one-hour Spotify token
+  (`no-store`), never the renewal token.
+- The player is one more device for the remote and lives while the Spotify page is open. It pauses
+  when MBL's own player opens or anything else on the page makes a sound (III.7).
+- Needs a secure address (https or this computer) and a browser with protected playback.
+
 Open:
 
-- Not tried against the real Spotify.
+- Not tried against the real Spotify with an account. The player's real script was loaded once
+  (2026-12-23) with a made-up token, in a browser without protected playback: it started and said
+  so. Sound has not been heard; the rest was tried with a stand-in.
 - The design guidelines want Spotify's logo by its content; MBL writes the name and links to each
   song. The logo is a file to download from Spotify under its own terms.
 - The terms ask for encryption at rest; MBL's database, with this sign-in as with Trakt's, is

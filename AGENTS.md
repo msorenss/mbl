@@ -127,6 +127,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-23 — Spotify S3: Spotify's own player in the browser (branch `feat/spotify`)
+- `web/src/utils/spotifyPlayer.ts` loads Spotify's Web Playback SDK on a press and makes the browser one more device for the remote (`SpotifyHere.tsx`); `POST /api/v1/users/me/spotify/player/token` gives it the person's one-hour token (`no-store`). It pauses when `usePlayer().activeItem()` is set or another unmuted media element plays, and ends with the page.
+- The script runs in MBL's page and could read the session token in `localStorage` (compare ADR 0009), so the setting `spotify_browser_player` is off from the start, explained at the switch, and removing the app turns it off. Its scopes are asked for only when it is on (`canPlayHere`).
+- Tests use stand-ins for Spotify and its script. The real script was loaded with a made-up token in the browser pane, which has no protected playback: `connect()` fails, `initialization_error` comes just after and only the first time (hence `unable` and `REASON_MS`), and the script itself throws a harmless "Script error.". Not tried: the real player with sound (needs the user's Spotify app, Premium and https), phones.
+
 ### 2026-12-23 — Spotify S2: a remote for Spotify Connect (branch `feat/spotify`)
 - `mbl-service::spotify::player` (state, devices, one command per press) on top of a shared `call`/`call_as` (one renewal, short 429 waits, `content-length: 0` on commands without a body). Migration **0057** stores the approved scopes; `SpotifyStatus.canControl` is false for people who connected before, who press Connect once more. MCP exclusions: Spotify's terms keep it from AI.
 - Web `utils/spotifyRemote.ts` (reads every 5 s while the page is in view, just after a song ends and 0.6 s after a press; a `turn` counter drops late answers) and `components/SpotifyRemote.tsx`; `SpotifyPageLink` on Collections and Remote. No seeking: Spotify's design rules.

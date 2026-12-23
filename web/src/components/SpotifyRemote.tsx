@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
 import { useI18n } from "../i18n";
 import type { SpotifyRemoteControl } from "../utils/spotifyRemote";
 import { formatClock } from "../utils/time";
@@ -9,7 +9,10 @@ import { Button, Row, Stack } from "./ui";
  * Spotify's design rules shape it: its own cover uncropped, a link back, and a progress bar
  * that only shows.
  */
-export default function SpotifyRemote(props: { remote: SpotifyRemoteControl }) {
+export default function SpotifyRemote(props: {
+  remote: SpotifyRemoteControl;
+  children?: JSX.Element;
+}) {
   const { t } = useI18n();
   const remote = () => props.remote;
   const state = () => remote().state();
@@ -185,6 +188,7 @@ export default function SpotifyRemote(props: { remote: SpotifyRemoteControl }) {
             Open Spotify
           </a>
         </Row>
+        {props.children}
         <Show when={remote().error()}>
           <p role="alert" style={{ margin: 0 }}>
             {t(remote().error())}

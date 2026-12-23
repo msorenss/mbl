@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use super::{App, SAVED, SCOPE_CONTROL, SpotifyService, answer, form, has_scope, link, text};
+use super::{
+    App, SAVED, SCOPE_CONTROL, SCOPE_PLAY_HERE, SpotifyService, answer, form, has_scope, link, text,
+};
 use mbl_db::repo::spotify as repo;
 
 /// A phone, computer, speaker or TV with Spotify.
@@ -101,6 +103,15 @@ pub enum SpotifyCommand {
         #[serde(default)]
         device_id: Option<String>,
     },
+}
+
+/// The caller's access to Spotify for Spotify's own player in their browser.
+#[derive(Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpotifyPlayerToken {
+    pub token: String,
+    /// It works until then (ms); the player asks for a new one.
+    pub expires_at: i64,
 }
 
 fn device(value: &Value) -> Option<SpotifyDevice> {
@@ -215,6 +226,21 @@ impl SpotifyService {
             .as_array()
             .map(|d| d.iter().filter_map(device).collect())
             .unwrap_or_default())
+    }
+
+    /// For Spotify's own player in the caller's browser, where an administrator allows it.
+    pub async fn player_token(&self, actor: &Actor) -> Result<SpotifyPlayerToken> {
+        let app = self.require_app(actor).await?;
+        if !self.browser_player().await? {
+            return Err(Error::Conflict(
+                "Playing Spotify in the browser is turned off on this server".into(),
+            ));
+        }
+        let account = self.signed_in(&app, actor.user_id, None).await?;
+        if !has_scope(&account.scopes, SCOPE_PLAY_HERE) {
+            return Err(Error::Conflict("Connect Spotify again to play in this browser".into()));
+        }
+        Ok(SpotifyPlayerToken { token: account.access_token, expires_at: account.expires_at })
     }
 
     pub async fn command(&self, actor: &Actor, command: SpotifyCommand) -> Result<()> {

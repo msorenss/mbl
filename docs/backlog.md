@@ -83,9 +83,10 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[build]** A `Content-Security-Policy` for the web app (found in the study; useful without
   plugins too).
 
-- **[user]** Spotify S1 and S2 ([plan](plans/spotify.md)): playlists and karaoke lists from one's
-  Spotify playlists, and the remote for Spotify, are built and tried only against a fake. Needs the
-  user's own Spotify app (client ID, Premium for its owner) and MBL over https.
+- **[user]** Spotify S1–S3 ([plan](plans/spotify.md)): playlists and karaoke lists from one's
+  Spotify playlists, the remote for Spotify and playing in the browser are built and tried only
+  against a fake. Needs the user's own Spotify app (client ID, Premium for its owner) and MBL over
+  https.
 
 ### Library, sign-in and packaging
 

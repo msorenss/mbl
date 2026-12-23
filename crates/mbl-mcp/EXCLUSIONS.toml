@@ -796,6 +796,10 @@ path = "/api/v1/users/me/spotify/player"
 reason = "Spotify's terms do not allow an AI assistant to control it or to read what plays."
 
 [[exclusions]]
+path = "/api/v1/users/me/spotify/player/token"
+reason = "A person's access to Spotify, only for Spotify's player in their own browser."
+
+[[exclusions]]
 path = "/api/v1/users/me/spotify/player/devices"
 reason = "Part of the Spotify remote, which its terms keep from AI."
 

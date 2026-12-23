@@ -25,12 +25,12 @@ export default function SpotifySettings() {
     if (res?.data) show(res.data);
     else setError("Could not load Spotify settings.");
   });
-  const save = async (id: string) => {
+  const save = async (id: string, browserPlayer?: boolean) => {
     setBusy(true);
     setError("");
     setNotice("");
     const res = await client
-      .PUT("/api/v1/system/spotify", { body: { clientId: id.trim() } })
+      .PUT("/api/v1/system/spotify", { body: { clientId: id.trim(), browserPlayer } })
       .catch(() => undefined);
     setBusy(false);
     if (!res?.data) {
@@ -118,6 +118,31 @@ export default function SpotifySettings() {
                   </Show>
                 </Row>
               </form>
+              <Show when={s().clientId}>
+                <Stack gap={1}>
+                  <label style={{ display: "flex", gap: "10px", "align-items": "center" }}>
+                    <input
+                      type="checkbox"
+                      class="mbl-switch"
+                      checked={s().browserPlayer}
+                      disabled={busy()}
+                      onChange={(e) => {
+                        const box = e.currentTarget;
+                        void save(s().clientId, box.checked).then(() => {
+                          // What the server says, also when it could not be saved.
+                          box.checked = s().browserPlayer;
+                        });
+                      }}
+                    />
+                    <span>Let people play Spotify in the browser</span>
+                  </label>
+                  <small style={{ color: "var(--text-muted)" }}>
+                    Spotify's own program then runs inside MBL's page, where it could also reach the
+                    person's sign-in to MBL. It is loaded only when someone presses Play in this
+                    browser. People connect Spotify once more, and it needs Premium.
+                  </small>
+                </Stack>
+              </Show>
             </>
           )}
         </Show>

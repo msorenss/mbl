@@ -16513,6 +16513,35 @@
         ]
       }
     },
+    "/api/v1/users/me/spotify/player/token": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Access to Spotify for its own player in my browser, where an administrator allows it.",
+        "operationId": "spotify_player_token",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifyPlayerToken"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Turned off, or not approved on Spotify"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/users/me/spotify/playlists": {
       "get": {
         "tags": [
@@ -33241,6 +33270,24 @@
           }
         }
       },
+      "SpotifyPlayerToken": {
+        "type": "object",
+        "description": "The caller's access to Spotify for Spotify's own player in their browser.",
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "It works until then (ms); the player asks for a new one."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "SpotifyPlaylist": {
         "type": "object",
         "description": "One of the person's playlists, or their saved songs (`id` is `saved`).",
@@ -33329,12 +33376,17 @@
         "required": [
           "clientId",
           "redirectUri",
-          "addressOk"
+          "addressOk",
+          "browserPlayer"
         ],
         "properties": {
           "addressOk": {
             "type": "boolean",
             "description": "Spotify accepts the address: https, or 127.0.0.1 with a port."
+          },
+          "browserPlayer": {
+            "type": "boolean",
+            "description": "People may play in the browser with Spotify's own player, whose script then runs in MBL's\npage. Off until an administrator turns it on."
           },
           "clientId": {
             "type": "string"
@@ -33410,6 +33462,8 @@
           "available",
           "connected",
           "canControl",
+          "browserPlayer",
+          "canPlayHere",
           "redirectUri",
           "addressOk"
         ],
@@ -33421,9 +33475,17 @@
             "type": "boolean",
             "description": "An administrator entered a Spotify app, and this profile may use it."
           },
+          "browserPlayer": {
+            "type": "boolean",
+            "description": "The administrator lets people play in the browser."
+          },
           "canControl": {
             "type": "boolean",
             "description": "The person let MBL see and control what Spotify plays; if not, they connect again."
+          },
+          "canPlayHere": {
+            "type": "boolean",
+            "description": "The person approved it too; if not, they connect again."
           },
           "connected": {
             "type": "boolean"
@@ -36420,6 +36482,13 @@
           "clientId"
         ],
         "properties": {
+          "browserPlayer": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Let people play in the browser; left out, it stays as it is."
+          },
           "clientId": {
             "type": "string",
             "description": "The app's client ID; empty removes it. A change disconnects everyone."

@@ -3,6 +3,7 @@ import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
+import SpotifyHere from "../components/SpotifyHere";
 import SpotifyRemote from "../components/SpotifyRemote";
 import { Button, EmptyState, PageHeader, Row, Stack, StatusPill } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -188,7 +189,16 @@ export default function Spotify() {
                     </section>
                   }
                 >
-                  <SpotifyRemote remote={remote} />
+                  <SpotifyRemote remote={remote}>
+                    <Show when={s().browserPlayer}>
+                      <SpotifyHere
+                        remote={remote}
+                        allowed={s().canPlayHere}
+                        busy={busy()}
+                        onConnect={connect}
+                      />
+                    </Show>
+                  </SpotifyRemote>
                 </Show>
               </div>
               <Show
