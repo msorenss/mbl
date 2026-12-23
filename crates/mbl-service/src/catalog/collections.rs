@@ -351,6 +351,23 @@ impl PlaylistService {
         playlists::add_item_to_playlist(&self.db, id, item_id).await
     }
 
+    /// A new private playlist with these items, in order; items the caller may not open are
+    /// left out.
+    pub async fn create_with_items(
+        &self,
+        actor: &Actor,
+        name: &str,
+        items: &[ItemId],
+    ) -> Result<PlaylistRow> {
+        let visible: std::collections::HashSet<ItemId> =
+            visible_ids(&self.db, actor, items).await?.into_iter().collect();
+        let items: Vec<ItemId> = items.iter().copied().filter(|i| visible.contains(i)).collect();
+        let id =
+            playlists::create_playlist(&self.db, actor.user_id, name, false, false, None).await?;
+        playlists::add_items_to_playlist(&self.db, id, &items).await?;
+        self.get_playlist(actor, id).await?.ok_or(Error::NotFound)
+    }
+
     pub async fn remove_item(&self, actor: &Actor, id: PlaylistId, item_id: ItemId) -> Result<()> {
         let pl = playlists::get_playlist(&self.db, id).await?.ok_or(Error::NotFound)?;
         if !actor.is_admin && actor.user_id != pl.user_id {

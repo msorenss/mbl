@@ -1,5 +1,5 @@
 import { A, useSearchParams } from "@solidjs/router";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createResource, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import {
@@ -45,10 +45,17 @@ export function moved<T>(list: T[], index: number, by: -1 | 1): T[] {
 export default function Collections() {
   const { user } = useAuth();
   const player = usePlayer();
-  // `?open=<id>` opens a collection, e.g. from a title page.
+  // Offered once an administrator has set Spotify up.
+  const [spotify] = createResource(async () => {
+    const res = await client.GET("/api/v1/users/me/spotify").catch(() => undefined);
+    return res?.data?.available === true;
+  });
+  // `?open=<id>` opens a collection, e.g. from a title page; `?playlist=<id>` a playlist.
   const [params] = useSearchParams();
   let opened = false;
-  const [kind, setKind] = createSignal<"collections" | "playlists">("collections");
+  const [kind, setKind] = createSignal<"collections" | "playlists">(
+    params.playlist ? "playlists" : "collections",
+  );
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [selected, setSelected] = createSignal<Entry | null>(null);
   const [ids, setIds] = createSignal<number[]>([]);
@@ -87,9 +94,8 @@ export default function Collections() {
         : await client.GET("/api/v1/playlists");
     if (result.error || !result.data) throw new Error();
     if (kind() === current) setEntries(result.data);
-    const open = Number(params.open);
-    const entry =
-      current === "collections" && !opened ? result.data.find((e) => e.id === open) : undefined;
+    const open = Number(current === "collections" ? params.open : params.playlist);
+    const entry = opened ? undefined : result.data.find((e) => e.id === open);
     if (entry) {
       opened = true;
       void showEntry(entry);
@@ -275,6 +281,11 @@ export default function Collections() {
           </select>
         </label>
       </div>
+      <Show when={kind() === "playlists" && spotify()}>
+        <A href="/spotify" style={{ color: "var(--accent)" }}>
+          From Spotify
+        </A>
+      </Show>
       <Show when={error()}>
         <p role="alert">{error()}</p>
       </Show>

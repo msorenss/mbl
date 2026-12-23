@@ -45,6 +45,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::requests::router())
         .merge(routes::subtitles::router())
         .merge(routes::ratings::router())
+        .merge(routes::spotify::router())
         .merge(routes::trakt::router())
         .merge(routes::rating_accounts::router())
         .merge(routes::email::router())

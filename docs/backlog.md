@@ -83,10 +83,11 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[build]** A `Content-Security-Policy` for the web app (found in the study; useful without
   plugins too).
 
-- **[build]** Spotify ([plan](plans/spotify.md)): connect an account and make MBL playlists from
-  one's Spotify playlists, then a remote for Spotify Connect. Spotify's rules forbid lyrics,
-  karaoke, the visualiser and crossfade with its music. Needs the user's own Spotify app
-  (client ID), Premium and HTTPS.
+- **[user]** Spotify S1 ([plan](plans/spotify.md)): playlists and karaoke lists from one's
+  Spotify playlists are built, tried only against a fake. Needs the user's own Spotify app
+  (client ID, Premium for its owner) and MBL over https.
+- **[build]** Spotify S2: a remote for Spotify Connect (what plays, play/pause, next, volume,
+  device). Spotify's rules forbid lyrics, karaoke, the visualiser and crossfade with its music.
 
 ### Library, sign-in and packaging
 

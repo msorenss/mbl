@@ -13207,6 +13207,54 @@
         ]
       }
     },
+    "/api/v1/spotify/callback": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Where Spotify sends the browser back (public). Redirects into the web app.",
+        "operationId": "spotify_callback",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "error",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "303": {}
+        },
+        "security": []
+      }
+    },
     "/api/v1/stats": {
       "get": {
         "tags": [
@@ -15331,6 +15379,67 @@
         "security": []
       }
     },
+    "/api/v1/system/spotify": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The server's Spotify app (administrators).",
+        "operationId": "get_spotify_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifySettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Save or remove the Spotify app's client ID (administrators). A change disconnects everyone.",
+        "operationId": "update_spotify_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSpotifySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifySettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/system/tls": {
       "get": {
         "tags": [
@@ -16245,6 +16354,190 @@
           "400": {},
           "401": {}
         }
+      }
+    },
+    "/api/v1/users/me/spotify": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "My Spotify connection.",
+        "operationId": "spotify_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifyStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Disconnect my Spotify account and delete what MBL keeps about it.",
+        "operationId": "disconnect_spotify",
+        "responses": {
+          "204": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/spotify/connect": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Start connecting my Spotify account: the address to open, and a short state cookie.",
+        "operationId": "connect_spotify",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedSpotify"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/spotify/playlists": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "My saved songs and playlists on Spotify.",
+        "operationId": "spotify_playlists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpotifyPlaylist"
+                  }
+                }
+              }
+            }
+          },
+          "409": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/spotify/playlists/{id}": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "The songs of one of my Spotify playlists, and which of them MBL has to play or to sing.",
+        "operationId": "spotify_playlist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Spotify's playlist id, or `saved`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifyPlaylistDetail"
+                }
+              }
+            }
+          },
+          "409": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/spotify/playlists/{id}/import": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Make an MBL playlist or karaoke list of the songs MBL has from a Spotify playlist.",
+        "operationId": "import_spotify_playlist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSpotifyPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifyImported"
+                }
+              }
+            }
+          },
+          "409": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/users/me/tmdb": {
@@ -22451,6 +22744,25 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ImportSpotifyPlaylist": {
+        "type": "object",
+        "required": [
+          "target",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "otherVersions": {
+            "type": "boolean",
+            "description": "Take another version (live, longer) when MBL does not have the same recording."
+          },
+          "target": {
+            "$ref": "#/components/schemas/SpotifyImportTarget"
           }
         }
       },
@@ -32482,6 +32794,319 @@
           }
         }
       },
+      "SpotifyImportTarget": {
+        "type": "string",
+        "enum": [
+          "playlist",
+          "karaokeList"
+        ]
+      },
+      "SpotifyImported": {
+        "type": "object",
+        "required": [
+          "target",
+          "id",
+          "name",
+          "added",
+          "leftOut"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The new playlist or karaoke list."
+          },
+          "leftOut": {
+            "type": "integer",
+            "description": "Songs of the playlist that are not in the new list.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SpotifyImportTarget"
+          }
+        }
+      },
+      "SpotifyKaraokeMatch": {
+        "type": "object",
+        "description": "The song in MBL's karaoke song book: a track or a video.",
+        "required": [
+          "title",
+          "notes",
+          "same"
+        ],
+        "properties": {
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "notes": {
+            "type": "boolean",
+            "description": "It has notes and gives points; otherwise only timed lyrics."
+          },
+          "same": {
+            "type": "boolean"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SpotifyPlaylist": {
+        "type": "object",
+        "description": "One of the person's playlists, or their saved songs (`id` is `saved`).",
+        "required": [
+          "id",
+          "name",
+          "songs",
+          "readable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its cover, on Spotify's servers."
+          },
+          "name": {
+            "type": "string",
+            "description": "Empty for the saved songs."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "Spotify lets apps read the songs only of playlists the person made or shares in."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The playlist on Spotify."
+          }
+        }
+      },
+      "SpotifyPlaylistDetail": {
+        "type": "object",
+        "description": "A playlist's songs and which of them MBL has.",
+        "required": [
+          "id",
+          "name",
+          "songs",
+          "total",
+          "sweeping"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpotifySong"
+            }
+          },
+          "sweeping": {
+            "type": "boolean",
+            "description": "MBL is still looking through the music folders for karaoke files."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Songs in the playlist on Spotify; more than `songs` when it is longer than MBL reads."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SpotifySettings": {
+        "type": "object",
+        "description": "The server's Spotify app, for administrators.",
+        "required": [
+          "clientId",
+          "redirectUri",
+          "addressOk"
+        ],
+        "properties": {
+          "addressOk": {
+            "type": "boolean",
+            "description": "Spotify accepts the address: https, or 127.0.0.1 with a port."
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "type": "string",
+            "description": "The address to register as redirect URI in the Spotify app."
+          }
+        }
+      },
+      "SpotifySong": {
+        "type": "object",
+        "required": [
+          "title",
+          "artists"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "karaoke": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpotifyKaraokeMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "track": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpotifyTrackMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The song on Spotify."
+          }
+        }
+      },
+      "SpotifyStatus": {
+        "type": "object",
+        "description": "One person's Spotify connection.",
+        "required": [
+          "available",
+          "connected",
+          "redirectUri",
+          "addressOk"
+        ],
+        "properties": {
+          "addressOk": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "An administrator entered a Spotify app, and this profile may use it."
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "endsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When Spotify ends the sign-in and it has to be made again (ms)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirectUri": {
+            "type": "string"
+          }
+        }
+      },
+      "SpotifyTrackMatch": {
+        "type": "object",
+        "description": "The song in MBL's own music.",
+        "required": [
+          "itemId",
+          "title",
+          "same"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "same": {
+            "type": "boolean",
+            "description": "The same recording as far as can be told; otherwise another version (live, longer)."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "StartOidcRequest": {
         "type": "object",
         "properties": {
@@ -32514,6 +33139,18 @@
           "url": {
             "type": "string",
             "description": "Send the browser here."
+          }
+        }
+      },
+      "StartedSpotify": {
+        "type": "object",
+        "description": "Where to send the browser to approve the connection.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -35400,6 +36037,18 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "UpdateSpotifySettings": {
+        "type": "object",
+        "required": [
+          "clientId"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "description": "The app's client ID; empty removes it. A change disconnects everyone."
           }
         }
       },

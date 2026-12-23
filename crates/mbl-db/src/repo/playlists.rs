@@ -156,6 +156,33 @@ pub async fn add_item_to_playlist(db: &Db, playlist_id: PlaylistId, item_id: Ite
     Ok(())
 }
 
+/// Adds items at the end of a playlist, in order, all or none.
+pub async fn add_items_to_playlist(
+    db: &Db,
+    playlist_id: PlaylistId,
+    items: &[ItemId],
+) -> Result<()> {
+    let mut tx = db.write.begin().await?;
+    let last: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(sort_order), 0) FROM playlist_items WHERE playlist_id = ?",
+    )
+    .bind(playlist_id.0)
+    .fetch_one(&mut *tx)
+    .await?;
+    for (n, item) in items.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO playlist_items (playlist_id, item_id, sort_order) VALUES (?, ?, ?)",
+        )
+        .bind(playlist_id.0)
+        .bind(item.0)
+        .bind(last + 1 + n as i64)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn remove_item_from_playlist(
     db: &Db,
     playlist_id: PlaylistId,

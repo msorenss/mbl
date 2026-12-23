@@ -21,6 +21,7 @@ const Libraries = lazy(() => import("./pages/Libraries"));
 const LibraryDetail = lazy(() => import("./pages/LibraryDetail"));
 const Search = lazy(() => import("./pages/Search"));
 const Collections = lazy(() => import("./pages/Collections"));
+const Spotify = lazy(() => import("./pages/Spotify"));
 const Requests = lazy(() => import("./pages/Requests"));
 const Statistics = lazy(() => import("./pages/Statistics"));
 const Account = lazy(() => import("./pages/Account"));
@@ -119,6 +120,7 @@ export function App() {
                 <Route path="/livetv" component={LiveTv} />
                 <Route path="/webtv" component={WebTv} />
                 <Route path="/collections" component={Collections} />
+                <Route path="/spotify" component={Spotify} />
                 <Route path="/account" component={Account} />
                 <Route path="/connect" component={Connect} />
                 <Route path="/remote" component={Remote} />

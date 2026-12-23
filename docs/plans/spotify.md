@@ -1,7 +1,7 @@
 # Spotify in MBL: what is possible, and a plan
 
 The user, 2026-12-22, when the M9 demo source was removed: "vi vill ha en riktig spotify plugin
-åtminstone". Not started. Spotify's rules below were read on 2026-12-22 (the policy in its
+åtminstone". S1 is built (2026-12-23, see *Status*). Spotify's rules below were read on 2026-12-22 (the policy in its
 version effective 2027-01-07); how they apply to MBL is our reading, not legal advice.
 
 ## What Spotify allows
@@ -48,8 +48,37 @@ S1 first: it gives something Spotify's own app does not, and the policy explicit
 move their own playlists' details (III.9). In the music MBL has itself, everything works: lyrics,
 karaoke, visualiser and radio. S3 last, if at all: Spotify's app already does it better.
 
-## Before building
+## Karaoke
 
-- The user's own Spotify app (client ID) and a Premium account to try it with.
-- An HTTPS address for the server.
-- Read the Developer Terms in full; only the policy was read for this plan.
+The user, 2026-12-23: "Fundera på om vi kan få med karaoke via spotify också". Not over Spotify's
+own sound: lyrics (III.5), pictures in time with the music (III.6) and games (III.2) are all
+ruled out. What is possible, and part of S1, is to let a Spotify playlist choose the songs: MBL
+finds them in its own song book (tracks with a karaoke file, timed lyrics or a separated voice,
+and videos someone played) and makes a karaoke list, which a karaoke room can queue. MBL does not
+search USDB or YouTube for the missing songs by itself, since that would send Spotify's content
+to others (Developer Terms IV.2); a person can search for a title there as before.
+
+## Status
+
+S1, 2026-12-23. `mbl_service::spotify` (`matching.rs` recognises songs), `routes/spotify.rs`,
+`repo::spotify` + migration 0056, web `pages/Spotify.tsx` and `SpotifySettings.tsx`, handbook
+`spotify.md`.
+
+- Sign-in: Authorization Code with PKCE, no secret, read-only scopes, state bound to the user and
+  the browser. The sign-in ends 180 days after approval, renewed or not.
+- The API as of February 2026: `/playlists/{id}/items` with `item` (the old `track` is still
+  read). Playlists of others give no songs. 429 is waited for up to 5 s.
+- The Developer Terms (version of 2026-12-08, read in summary) allow no stored copy of Spotify's
+  content and want a person's data deleted within five days of disconnecting: only the sign-in is
+  stored, songs are in memory for five minutes, and disconnecting deletes both at once.
+- Not given to MCP or the assistant (exclusions).
+
+Open:
+
+- Not tried against the real Spotify.
+- The design guidelines want Spotify's logo by its content; MBL writes the name and links to each
+  song. The logo is a file to download from Spotify under its own terms.
+- The terms ask for encryption at rest; MBL's database, with this sign-in as with Trakt's, is
+  protected by file permissions only.
+- The terms want a privacy policy and an agreement shown to users. The page says what is read and
+  kept; whoever registers the app is the one Spotify holds to the terms.
