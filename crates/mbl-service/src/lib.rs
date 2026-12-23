@@ -200,14 +200,16 @@ pub struct Services {
 }
 
 impl Services {
+    /// `stream` is already set up (encoder, cache folder): every service keeps its own copy, so
+    /// one set up later would not reach them.
     pub fn new(
         db: Db,
         jobs: mbl_jobs::JobQueue,
         images: mbl_images::ImageStore,
         events: mbl_core::events::EventBus,
+        stream: StreamService,
     ) -> Self {
         let auth = AuthService::new(db.clone());
-        let stream = StreamService::new(db.clone());
         let watch = WatchService::new(db.clone(), events.clone());
         let hw = HwService::new(db.clone(), stream.clone());
         let playback =
@@ -267,7 +269,6 @@ impl Services {
         let items = ItemService::new(db.clone())
             .with_ratings(ratings.clone())
             .with_plugin_admin(plugin_admin.clone());
-        let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         Self {
             friends: friends::FriendService::new(db.clone(), auth.clone()),
             oidc: oidc::OidcService::new(db.clone(), auth.clone()),
@@ -352,7 +353,9 @@ impl Services {
             deletion: deletion::DeletionService::new(db_missing.clone()).with_arr(arr_for_deletion),
             stats: stats::StatsService::new(db_missing.clone()),
             jellyfin: jellyfin::JellyfinService::new(db_missing.clone()),
-            maintenance: maintenance::MaintenanceService::new(db_missing).with_cache_dir(cache_dir),
+            // Not given the cache folder: the sweep it was made for has never run on a server
+            // (docs/backlog.md), and it removes files.
+            maintenance: maintenance::MaintenanceService::new(db_missing),
             speech: speech::SpeechService::new(),
             voices: voices::VoiceService::new(db_hailo.clone()),
             hailo_ollama: hailo_ollama::HailoOllamaService::new(db_hailo.clone()),

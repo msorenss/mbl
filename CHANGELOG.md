@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format is based on 
 - **A switch for voice separation in YouTube videos** under Administration → AI → Engines & models (karaoke step Y7a). It could only be turned on in the player, and off only through the API.
 
 ### Fixed
+- **Moved subtitles show their new times at once:** when MBL moved a downloaded subtitle to where people speak, it cleared the wrong cache folder, so players could keep the old times. Subtitle search, voice separation, music and books now also use the server's own cache folder and the FFmpeg you have set.
 - **Notes from a separated voice came later and later through the song**, 0.4 s after three minutes, so singers were scored at the wrong time. Songs already separated are put right without separating them again.
 - **Duets showed only the first singer's words** in the lyrics and the karaoke view; now every singer's lines are there, and lines marked for both singers (`P3` in UltraStar files) belong to both.
 - The SearXNG check's lines ran together for screen readers.

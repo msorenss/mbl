@@ -23,6 +23,9 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   itself is in every web player since 2.10.1 (music, audiobooks, WebTV, Live TV).
 - **[build] Karaoke, what is left** ([the plan](plans/karaoke.md); K7 for YouTube videos is
   built up to Y7): teams, and recordings to keep or share.
+- **[decide] The cache clean-up in database maintenance** (in the CHANGELOG since `850dffbb`) has
+  never run on a server: `MaintenanceService` was not told the cache folder. Turn it on with
+  `with_cache_dir` in `mbl-service/src/lib.rs` once the user agrees, as it removes files.
 - **[try]** Karaoke step Y7: **Measure** beside **Mic delay** with real microphones, voices
   separated ahead of time with real YouTube videos, and the yt-dlp plugin's `cookies.txt`.
 - **[try]** Karaoke rooms with several real phones and voices at once (points, voices in the

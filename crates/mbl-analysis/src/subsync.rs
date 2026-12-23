@@ -288,7 +288,8 @@ impl Alignment {
 const SCALES: [f64; 5] = [1.0, 25.0 / 23.976, 23.976 / 25.0, 24.0 / 23.976, 23.976 / 24.0];
 
 /// The shift (up to `max_offset_ms` either way) and speed that put most of the subtitles' time
-/// on speech. `cues` are (start, end) in milliseconds. `None` without speech or cues.
+/// on speech; the smallest shift when several fit as well (regular talk, or a sound that ends
+/// early). `cues` are (start, end) in milliseconds. `None` without speech or cues.
 pub fn align_to_speech(
     speech: &[bool],
     cues: &[(i64, i64)],
@@ -318,13 +319,13 @@ pub fn align_to_speech(
     let unshifted_score = covered(1.0, 0);
     let mut best = Alignment { offset_ms: 0, scale: 1.0, score: unshifted_score, unshifted_score };
     for scale in SCALES {
-        let mut offset = -max_offset_ms;
-        while offset <= max_offset_ms {
-            let score = covered(scale, offset);
-            if score > best.score + 1e-9 {
-                best = Alignment { offset_ms: offset, scale, score, unshifted_score };
+        for step in 0..=max_offset_ms / FRAME_MS {
+            for offset in [-step * FRAME_MS, step * FRAME_MS] {
+                let score = covered(scale, offset);
+                if score > best.score + 1e-9 {
+                    best = Alignment { offset_ms: offset, scale, score, unshifted_score };
+                }
             }
-            offset += FRAME_MS;
         }
     }
     Some(best)
@@ -375,6 +376,19 @@ mod tests {
         // Subtitles that already fit are left alone.
         let right = align_to_speech(&speech, &spoken, 15_000).unwrap();
         assert!(!right.is_improvement(), "{right:?}");
+    }
+
+    #[test]
+    fn the_smallest_shift_wins_when_several_fit() {
+        // Someone speaks from 2 to 4 s of every 6 s, but only half the film's sound is known:
+        // moving the subtitles 2, 8, 14 s … back puts just as many of them on speech.
+        let speech: Vec<bool> = (0..30_000 / FRAME_MS)
+            .map(|f| (2_000..4_000).contains(&(f * FRAME_MS % 6_000)))
+            .collect();
+        let late: Vec<(i64, i64)> =
+            (0..10).map(|i| (i * 6_000 + 4_000, i * 6_000 + 6_000)).collect();
+        let found = align_to_speech(&speech, &late, 30_000).unwrap();
+        assert_eq!((found.offset_ms, found.scale), (-2_000, 1.0), "{found:?}");
     }
 
     #[test]
