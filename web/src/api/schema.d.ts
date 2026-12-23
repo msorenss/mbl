@@ -6393,6 +6393,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/spotify/player": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What Spotify plays for me, on any device. */
+        get: operations["spotify_player"];
+        put?: never;
+        /** One press on the Spotify remote (needs Spotify Premium). */
+        post: operations["control_spotify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/spotify/player/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My devices with Spotify open. */
+        get: operations["spotify_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/spotify/playlists": {
         parameters: {
             query?: never;
@@ -11538,6 +11573,62 @@ export interface components {
             showTitle: string;
             spoilerProtectedUnwatchedExcluded: number;
         };
+        /** @description One press on the remote. */
+        SpotifyCommand: {
+            /** @enum {string} */
+            action: "play";
+        } | {
+            /** @enum {string} */
+            action: "pause";
+        } | {
+            /** @enum {string} */
+            action: "next";
+        } | {
+            /** @enum {string} */
+            action: "previous";
+        } | {
+            /** @enum {string} */
+            action: "volume";
+            /**
+             * Format: int32
+             * @description 0–100.
+             */
+            percent: number;
+        } | {
+            /** @enum {string} */
+            action: "transfer";
+            deviceId: string;
+            /** @description Start playing there; otherwise it goes on as it was. */
+            play?: boolean;
+        } | {
+            /** @enum {string} */
+            action: "playlist";
+            deviceId?: string | null;
+            playlistId: string;
+        };
+        /** @description Which buttons Spotify accepts right now. */
+        SpotifyControls: {
+            next: boolean;
+            pause: boolean;
+            play: boolean;
+            previous: boolean;
+        };
+        /** @description A phone, computer, speaker or TV with Spotify. */
+        SpotifyDevice: {
+            active: boolean;
+            /** @description Missing for a device that cannot be chosen. */
+            id?: string | null;
+            /** @description Spotify's word for what it is, such as `smartphone` or `speaker`. */
+            kind: string;
+            name: string;
+            /** @description It takes no commands from other apps. */
+            restricted: boolean;
+            /**
+             * Format: int64
+             * @description 0–100; missing when the volume cannot be set from here.
+             */
+            volume?: number | null;
+        };
         /** @enum {string} */
         SpotifyImportTarget: "playlist" | "karaokeList";
         SpotifyImported: {
@@ -11562,6 +11653,28 @@ export interface components {
             songKey?: string | null;
             title: string;
         };
+        /** @description The song or podcast episode that plays. */
+        SpotifyNowPlaying: {
+            album?: string | null;
+            /** @description The artists, or the podcast. */
+            by: string[];
+            /** Format: int64 */
+            durationMs?: number | null;
+            /** @description The cover, on Spotify's servers. */
+            image?: string | null;
+            title: string;
+            /** @description It on Spotify. */
+            url?: string | null;
+        };
+        /** @description What Spotify plays for the person; without a device nothing does. */
+        SpotifyPlayerState: {
+            controls: components["schemas"]["SpotifyControls"];
+            device?: components["schemas"]["SpotifyDevice"] | null;
+            item?: components["schemas"]["SpotifyNowPlaying"] | null;
+            playing: boolean;
+            /** Format: int64 */
+            progressMs: number;
+        };
         /** @description One of the person's playlists, or their saved songs (`id` is `saved`). */
         SpotifyPlaylist: {
             id: string;
@@ -11570,8 +11683,6 @@ export interface components {
             /** @description Empty for the saved songs. */
             name: string;
             owner?: string | null;
-            /** @description Spotify lets apps read the songs only of playlists the person made or shares in. */
-            readable: boolean;
             /** Format: int64 */
             songs: number;
             /** @description The playlist on Spotify. */
@@ -11615,6 +11726,8 @@ export interface components {
             addressOk: boolean;
             /** @description An administrator entered a Spotify app, and this profile may use it. */
             available: boolean;
+            /** @description The person let MBL see and control what Spotify plays; if not, they connect again. */
+            canControl: boolean;
             connected: boolean;
             /**
              * Format: int64
@@ -28364,6 +28477,126 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    spotify_player: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpotifyPlayerState"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    control_spotify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpotifyCommand"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing to control, or not allowed right now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    spotify_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpotifyDevice"][];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

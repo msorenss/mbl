@@ -1,9 +1,11 @@
-//! A person's own Spotify playlists as a source for MBL's own lists (docs/plans/spotify.md, S1).
+//! A person's own Spotify playlists as a source for MBL's own lists, and a remote for what they
+//! play on Spotify (docs/plans/spotify.md).
 //!
 //! An administrator enters the client ID of an app registered with Spotify; each person then
 //! connects their own account (Authorization Code with PKCE, so there is no client secret).
 //! MBL reads the names of the songs in a playlist, finds them among its own music and in the
-//! karaoke song book, and makes a playlist or a karaoke list of what it has.
+//! karaoke song book, and makes a playlist or a karaoke list of what it has. The remote is in
+//! `player`.
 //!
 //! What Spotify's terms ask for shapes this: only the sign-in is stored, and it is deleted when
 //! the person disconnects. Playlists and songs stay in memory for a few minutes. MBL gets no
@@ -11,6 +13,7 @@
 //! with its data, and gives none of it to the assistant or to MCP.
 
 mod matching;
+mod player;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -32,6 +35,10 @@ use crate::collections::PlaylistService;
 use crate::karaoke_lists::{KaraokeListService, KaraokeSongRef};
 use crate::song_book::SongBookService;
 use matching::{Shelf, Wanted};
+pub use player::{
+    SpotifyCommand, SpotifyControls, SpotifyDevice, SpotifyNowPlaying, SpotifyPlayerState,
+};
+use reqwest::Method;
 
 const KEY_CLIENT_ID: &str = "spotify_client_id";
 /// Test servers' addresses; there is no API for them.
@@ -44,7 +51,9 @@ const API_URL: &str = "https://api.spotify.com/v1";
 pub const CALLBACK_PATH: &str = "/api/v1/spotify/callback";
 /// Ties a sign-in to the browser that started it.
 pub const STATE_COOKIE: &str = "mbl_spotify";
-const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read";
+const SCOPE_CONTROL: &str = "user-modify-playback-state";
+const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read \
+     user-read-playback-state user-modify-playback-state";
 
 /// The id of the person's saved songs among their playlists.
 const SAVED: &str = "saved";
@@ -92,6 +101,8 @@ pub struct SpotifyStatus {
     /// When Spotify ends the sign-in and it has to be made again (ms).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ends_at: Option<i64>,
+    /// The person let MBL see and control what Spotify plays; if not, they connect again.
+    pub can_control: bool,
     pub redirect_uri: String,
     pub address_ok: bool,
 }
@@ -121,8 +132,6 @@ pub struct SpotifyPlaylist {
     /// Its cover, on Spotify's servers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
-    /// Spotify lets apps read the songs only of playlists the person made or shares in.
-    pub readable: bool,
 }
 
 /// The song in MBL's own music.
@@ -227,6 +236,7 @@ struct Pending {
     client_id: String,
     verifier: String,
     redirect_uri: String,
+    scopes: String,
     created: i64,
 }
 
@@ -329,6 +339,10 @@ fn read_song(entry: &Value) -> Option<ReadSong> {
     })
 }
 
+fn has_scope(scopes: &str, scope: &str) -> bool {
+    scopes.split_whitespace().any(|s| s == scope)
+}
+
 fn clean_name(name: &str) -> Result<String> {
     let name: String = name.chars().filter(|c| !c.is_control()).collect();
     let name: String = name.trim().chars().take(MAX_NAME).collect();
@@ -425,6 +439,7 @@ impl SpotifyService {
             available,
             connected: account.is_some(),
             ends_at: account.as_ref().map(|a| a.authorized_at + SIGN_IN_LASTS_MS),
+            can_control: account.as_ref().is_some_and(|a| has_scope(&a.scopes, SCOPE_CONTROL)),
             name: account.and_then(|a| a.display_name),
             redirect_uri: format!("{base}{CALLBACK_PATH}"),
             address_ok: address_ok(base),
@@ -468,6 +483,7 @@ impl SpotifyService {
                 client_id: app.client_id,
                 verifier,
                 redirect_uri,
+                scopes: SCOPES.to_owned(),
                 created: now,
             },
         );
@@ -534,7 +550,8 @@ impl SpotifyService {
             return Err(Error::External(format!("Spotify answered HTTP {status} for a sign-in")));
         };
         // An app in development mode refuses people its owner has not listed (403).
-        let me = self.get(&app, "/me", &access).await?;
+        let (status, me) = self.call(&app, Method::GET, "/me", &access, None).await?;
+        let me = answer(status, me)?;
         repo::save_account(
             &self.db,
             &SpotifyAccount {
@@ -546,6 +563,7 @@ impl SpotifyService {
                 refresh_token: refresh,
                 expires_at: now + body["expires_in"].as_i64().unwrap_or(3600) * 1000,
                 authorized_at: now,
+                scopes: text(&body["scope"]).unwrap_or_else(|| pending.scopes.clone()),
             },
         )
         .await?;
@@ -630,59 +648,77 @@ impl SpotifyService {
         Ok(SpotifyAccount { access_token: access, refresh_token: refresh, expires_at, ..account })
     }
 
-    /// One read from Spotify. `Unauthorized` when the token is refused.
-    async fn get(&self, app: &App, path: &str, token: &str) -> Result<Value> {
+    /// One request to Spotify's API: the status and the answer (null when there is none).
+    /// `Unauthorized` when the token is refused; a short wait Spotify asks for is taken.
+    async fn call(
+        &self,
+        app: &App,
+        method: Method,
+        path: &str,
+        token: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value)> {
         let mut tries = 0;
         loop {
-            let mut response = self
-                .http
-                .get(format!("{}{path}", app.api))
-                .bearer_auth(token)
+            let mut request =
+                self.http.request(method.clone(), format!("{}{path}", app.api)).bearer_auth(token);
+            if let Some(body) = body {
+                request = request.json(body);
+            } else if method != Method::GET {
+                // Spotify wants a length also when there is nothing to send.
+                request = request.header("content-length", "0").body("");
+            }
+            let mut response = request
                 .send()
                 .await
                 .map_err(|_| Error::External("Spotify did not answer".into()))?;
-            let wait = response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.parse::<u64>().ok())
-                .unwrap_or(1);
-            match response.status().as_u16() {
-                200 => {
-                    let mut body = Vec::new();
-                    while let Some(chunk) = response
-                        .chunk()
-                        .await
-                        .map_err(|_| Error::External("Spotify stopped answering".into()))?
-                    {
-                        if body.len() + chunk.len() > MAX_BODY {
-                            return Err(Error::External("Spotify sent too much data".into()));
-                        }
-                        body.extend_from_slice(&chunk);
-                    }
-                    return serde_json::from_slice(&body)
-                        .map_err(|_| Error::External("Spotify sent an unreadable answer".into()));
-                }
-                401 => return Err(Error::Unauthorized),
-                403 => return Err(Error::Forbidden),
-                404 => return Err(Error::NotFound),
-                429 if wait <= SHORT_WAIT_SECS && tries < 3 => {
-                    tries += 1;
-                    tokio::time::sleep(Duration::from_secs(wait)).await;
-                }
-                429 => return Err(Error::RateLimited { retry_after_secs: wait }),
-                status => return Err(Error::External(format!("Spotify answered HTTP {status}"))),
+            let status = response.status().as_u16();
+            if status == 401 {
+                return Err(Error::Unauthorized);
             }
+            if status == 429 {
+                let wait = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(1);
+                if wait > SHORT_WAIT_SECS || tries >= 3 {
+                    return Err(Error::RateLimited { retry_after_secs: wait });
+                }
+                tries += 1;
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                continue;
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|_| Error::External("Spotify stopped answering".into()))?
+            {
+                if bytes.len() + chunk.len() > MAX_BODY {
+                    return Err(Error::External("Spotify sent too much data".into()));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            return Ok((status, serde_json::from_slice(&bytes).unwrap_or(Value::Null)));
         }
     }
 
-    /// A read as the caller; a refused token is renewed once.
-    async fn read(&self, app: &App, user: UserId, path: &str) -> Result<Value> {
+    /// A request as the caller; a refused token is renewed once.
+    async fn call_as(
+        &self,
+        app: &App,
+        user: UserId,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value)> {
         let account = self.signed_in(app, user, None).await?;
-        match self.get(app, path, &account.access_token).await {
+        match self.call(app, method.clone(), path, &account.access_token, body).await {
             Err(Error::Unauthorized) => {
                 let renewed = self.signed_in(app, user, Some(&account.access_token)).await?;
-                match self.get(app, path, &renewed.access_token).await {
+                match self.call(app, method, path, &renewed.access_token, body).await {
                     // Never the caller's own MBL session that is refused.
                     Err(Error::Unauthorized) => {
                         Err(Error::External("Spotify refused the sign-in; connect again".into()))
@@ -692,6 +728,11 @@ impl SpotifyService {
             }
             other => other,
         }
+    }
+
+    async fn read(&self, app: &App, user: UserId, path: &str) -> Result<Value> {
+        let (status, body) = self.call_as(app, user, Method::GET, path, None).await?;
+        answer(status, body)
     }
 
     /// Every entry of a paged list up to `max`, and how many there are.
@@ -724,7 +765,6 @@ impl SpotifyService {
     pub async fn playlists(&self, actor: &Actor) -> Result<Vec<SpotifyPlaylist>> {
         let app = self.require_app(actor).await?;
         let user = actor.user_id;
-        let me = self.signed_in(&app, user, None).await?.spotify_id;
         let saved = self.read(&app, user, "/me/tracks?limit=1").await?;
         let (lists, _) = self.pages(&app, user, "/me/playlists", 50, MAX_PLAYLISTS).await?;
         let mut out = vec![SpotifyPlaylist {
@@ -734,7 +774,6 @@ impl SpotifyService {
             owner: None,
             url: Some("https://open.spotify.com/collection/tracks".into()),
             image: None,
-            readable: true,
         }];
         out.extend(lists.iter().filter_map(|p| {
             Some(SpotifyPlaylist {
@@ -744,8 +783,6 @@ impl SpotifyService {
                 owner: text(&p["owner"]["display_name"]),
                 url: link(&p["external_urls"]["spotify"]),
                 image: link(&p["images"][0]["url"]),
-                readable: p["owner"]["id"].as_str() == Some(me.as_str())
-                    || p["collaborative"].as_bool() == Some(true),
             })
         }));
         Ok(out)
@@ -911,7 +948,18 @@ impl SpotifyService {
     }
 }
 
-/// Spotify hides the songs of other people's playlists from apps.
+/// The answer to a read.
+fn answer(status: u16, body: Value) -> Result<Value> {
+    match status {
+        200 if body.is_null() => Err(Error::External("Spotify sent an unreadable answer".into())),
+        200 => Ok(body),
+        403 => Err(Error::Forbidden),
+        404 => Err(Error::NotFound),
+        status => Err(Error::External(format!("Spotify answered HTTP {status}"))),
+    }
+}
+
+/// Spotify hides the songs of some playlists from apps.
 fn not_readable(error: Error) -> Error {
     match error {
         Error::Forbidden | Error::NotFound => Error::Validation(

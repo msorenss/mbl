@@ -1,4 +1,4 @@
-//! A person's Spotify playlists made into MBL's own lists (see `mbl_service::spotify`).
+//! A person's Spotify playlists made into MBL's own lists, and a remote for Spotify (see `mbl_service::spotify`).
 
 use axum::extract::{Path, Query, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
@@ -6,9 +6,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_service::spotify::{
-    CALLBACK_PATH, ImportSpotifyPlaylist, STATE_COOKIE, SpotifyImported, SpotifyOutcome,
-    SpotifyPlaylist, SpotifyPlaylistDetail, SpotifySettings, SpotifyStatus, StartedSpotify,
-    UpdateSpotifySettings,
+    CALLBACK_PATH, ImportSpotifyPlaylist, STATE_COOKIE, SpotifyCommand, SpotifyDevice,
+    SpotifyImported, SpotifyOutcome, SpotifyPlayerState, SpotifyPlaylist, SpotifyPlaylistDetail,
+    SpotifySettings, SpotifyStatus, StartedSpotify, UpdateSpotifySettings,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -25,6 +25,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/users/me/spotify/playlists", get(spotify_playlists))
         .route("/api/v1/users/me/spotify/playlists/{id}", get(spotify_playlist))
         .route("/api/v1/users/me/spotify/playlists/{id}/import", post(import_spotify_playlist))
+        .route("/api/v1/users/me/spotify/player", get(spotify_player).post(control_spotify))
+        .route("/api/v1/users/me/spotify/player/devices", get(spotify_devices))
         .route(CALLBACK_PATH, get(spotify_callback))
 }
 
@@ -182,4 +184,38 @@ pub(crate) async fn import_spotify_playlist(
     Json(body): Json<ImportSpotifyPlaylist>,
 ) -> Result<Json<SpotifyImported>, ApiError> {
     Ok(Json(state.services.spotify.import(&auth.actor, &id, body).await?))
+}
+
+/// What Spotify plays for me, on any device.
+#[utoipa::path(get, path = "/api/v1/users/me/spotify/player", operation_id = "spotify_player", tag = "music",
+    responses((status = 200, body = SpotifyPlayerState), (status = 409), (status = 429), (status = 503)), security(("bearer_auth" = [])))]
+pub(crate) async fn spotify_player(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<SpotifyPlayerState>, ApiError> {
+    Ok(Json(state.services.spotify.player(&auth.actor).await?))
+}
+
+/// One press on the Spotify remote (needs Spotify Premium).
+#[utoipa::path(post, path = "/api/v1/users/me/spotify/player", operation_id = "control_spotify", tag = "music",
+    request_body = SpotifyCommand,
+    responses((status = 204), (status = 409, description = "Nothing to control, or not allowed right now"),
+        (status = 422), (status = 429), (status = 503)), security(("bearer_auth" = [])))]
+pub(crate) async fn control_spotify(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Json(body): Json<SpotifyCommand>,
+) -> Result<StatusCode, ApiError> {
+    state.services.spotify.command(&auth.actor, body).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// My devices with Spotify open.
+#[utoipa::path(get, path = "/api/v1/users/me/spotify/player/devices", operation_id = "spotify_devices", tag = "music",
+    responses((status = 200, body = Vec<SpotifyDevice>), (status = 409), (status = 429), (status = 503)), security(("bearer_auth" = [])))]
+pub(crate) async fn spotify_devices(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<SpotifyDevice>>, ApiError> {
+    Ok(Json(state.services.spotify.devices(&auth.actor).await?))
 }

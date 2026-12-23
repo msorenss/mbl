@@ -1,5 +1,5 @@
 import { A, useSearchParams } from "@solidjs/router";
-import { createEffect, createResource, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import {
@@ -8,6 +8,7 @@ import {
   type SmartRules,
   SmartRulesEditor,
 } from "../components/SmartRulesEditor";
+import SpotifyPageLink from "../components/SpotifyPageLink";
 import { Button, Row } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { type PlayRequest, usePlayer } from "../context/PlayerContext";
@@ -45,11 +46,6 @@ export function moved<T>(list: T[], index: number, by: -1 | 1): T[] {
 export default function Collections() {
   const { user } = useAuth();
   const player = usePlayer();
-  // Offered once an administrator has set Spotify up.
-  const [spotify] = createResource(async () => {
-    const res = await client.GET("/api/v1/users/me/spotify").catch(() => undefined);
-    return res?.data?.available === true;
-  });
   // `?open=<id>` opens a collection, e.g. from a title page; `?playlist=<id>` a playlist.
   const [params] = useSearchParams();
   let opened = false;
@@ -281,10 +277,8 @@ export default function Collections() {
           </select>
         </label>
       </div>
-      <Show when={kind() === "playlists" && spotify()}>
-        <A href="/spotify" style={{ color: "var(--accent)" }}>
-          From Spotify
-        </A>
+      <Show when={kind() === "playlists"}>
+        <SpotifyPageLink>From Spotify</SpotifyPageLink>
       </Show>
       <Show when={error()}>
         <p role="alert">{error()}</p>

@@ -3,8 +3,10 @@ import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
+import SpotifyRemote from "../components/SpotifyRemote";
 import { Button, EmptyState, PageHeader, Row, Stack, StatusPill } from "../components/ui";
 import { useI18n } from "../i18n";
+import { createSpotifyRemote } from "../utils/spotifyRemote";
 
 type Status = components["schemas"]["SpotifyStatus"];
 type Playlist = components["schemas"]["SpotifyPlaylist"];
@@ -74,6 +76,7 @@ export default function Spotify() {
       return (res?.data ?? []) as Playlist[];
     },
   );
+  const remote = createSpotifyRemote(() => !!status()?.connected && !!status()?.canControl);
   const listId = () => (typeof params.list === "string" && status()?.connected ? params.list : "");
   const [detail] = createResource(
     () => listId() || undefined,
@@ -131,7 +134,7 @@ export default function Spotify() {
   return (
     <div class="mbl-page">
       <PageHeader
-        title="From Spotify"
+        title="Spotify"
         intro="Make playlists and karaoke lists in MBL from your playlists on Spotify."
         actions={
           <Show when={status()?.connected}>
@@ -167,6 +170,27 @@ export default function Spotify() {
               when={s().connected}
               fallback={<ConnectCard status={s()} busy={busy()} onConnect={connect} />}
             >
+              <div style={{ "margin-bottom": "var(--space-4)" }}>
+                <Show
+                  when={s().canControl}
+                  fallback={
+                    <section class="mbl-card-section">
+                      <Stack gap={3}>
+                        <p style={{ margin: 0 }}>
+                          Connect Spotify again to let MBL control what it plays
+                        </p>
+                        <Row>
+                          <Button disabled={busy() || !s().addressOk} onClick={connect}>
+                            Connect Spotify
+                          </Button>
+                        </Row>
+                      </Stack>
+                    </section>
+                  }
+                >
+                  <SpotifyRemote remote={remote} />
+                </Show>
+              </div>
               <Show
                 when={listId()}
                 fallback={
@@ -200,6 +224,11 @@ export default function Spotify() {
                       otherVersions={otherVersions()}
                       onOtherVersions={setOtherVersions}
                       onMake={(target) => void make(target, nameOf(d()))}
+                      onPlay={
+                        s().canControl && d().id !== "saved"
+                          ? () => void remote.send({ action: "playlist", playlistId: d().id })
+                          : undefined
+                      }
                     />
                   )}
                 </Show>
@@ -219,12 +248,12 @@ function ConnectCard(props: { status: Status; busy: boolean; onConnect: () => vo
       <Stack gap={3}>
         <p style={{ margin: 0 }}>
           MBL compares the songs in your playlists with its own music and makes a playlist or a
-          karaoke list of the ones it has. The sound always comes from MBL, never from Spotify.
+          karaoke list of the ones it has. You can also see and control what Spotify plays.
         </p>
         <p class="mbl-help" style={{ margin: 0 }}>
-          MBL may only read your playlists and liked songs. It stores the sign-in and your Spotify
-          name, keeps the songs in memory for a few minutes and sends them nowhere. Disconnecting
-          deletes it all.
+          MBL may read your playlists and liked songs, and see and control what Spotify plays. It
+          stores the sign-in and your Spotify name, keeps the songs in memory for a few minutes and
+          sends them nowhere. Disconnecting deletes it all.
         </p>
         <Show
           when={props.status.addressOk}
@@ -306,18 +335,9 @@ function PlaylistTable(props: {
                     <Show when={list.url}>
                       <SpotifyLink url={list.url ?? ""} />
                     </Show>
-                    <Show
-                      when={list.readable}
-                      fallback={
-                        <small style={{ color: "var(--text-muted)" }}>
-                          Someone else's: Spotify hides the songs
-                        </small>
-                      }
-                    >
-                      <Button size="sm" onClick={() => props.onOpen(list.id)}>
-                        Open
-                      </Button>
-                    </Show>
+                    <Button size="sm" onClick={() => props.onOpen(list.id)}>
+                      Open
+                    </Button>
                   </Row>
                 </td>
               </tr>
@@ -345,6 +365,8 @@ function PlaylistSongs(props: {
   otherVersions: boolean;
   onOtherVersions: (on: boolean) => void;
   onMake: (target: Target) => void;
+  /** Play it on Spotify, where that can be controlled. */
+  onPlay?: () => void;
 }) {
   const { t } = useI18n();
   const [missingOnly, setMissingOnly] = createSignal(false);
@@ -394,6 +416,11 @@ function PlaylistSongs(props: {
           >
             Make a karaoke list
           </Button>
+          <Show when={props.onPlay}>
+            <Button variant="secondary" disabled={props.busy} onClick={() => props.onPlay?.()}>
+              Play on Spotify
+            </Button>
+          </Show>
         </Row>
         <Show when={props.made}>
           {(list) => (

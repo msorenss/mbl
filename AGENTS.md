@@ -127,13 +127,20 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-23 — Spotify S2: a remote for Spotify Connect (branch `feat/spotify`)
+- `mbl-service::spotify::player` (state, devices, one command per press) on top of a shared `call`/`call_as` (one renewal, short 429 waits, `content-length: 0` on commands without a body). Migration **0057** stores the approved scopes; `SpotifyStatus.canControl` is false for people who connected before, who press Connect once more. MCP exclusions: Spotify's terms keep it from AI.
+- Web `utils/spotifyRemote.ts` (reads every 5 s while the page is in view, just after a song ends and 0.6 s after a press; a `turn` counter drops late answers) and `components/SpotifyRemote.tsx`; `SpotifyPageLink` on Collections and Remote. No seeking: Spotify's design rules.
+- S1's `readable` is gone: since December 2026 apps may read other people's playlists, and a refusal explains itself.
+- Pitfall in Solid tests: `<X remote={make()} />` calls `make()` at every read of the property (here an endless loop until Node ran out of memory); make it outside the JSX.
+- Tried in the browser against a stand-in Spotify: device choice, play, next, playlist, a refusal without Premium, Swedish, phone width. Not tried: the real Spotify.
+
 ### 2026-12-23 — Spotify S1: playlists and karaoke lists from Spotify (branch `feat/spotify`)
 - Plan and status: [docs/plans/spotify.md](docs/plans/spotify.md). `mbl-service::spotify` (integrations): settings `spotify_client_id` (test addresses `spotify_accounts_url`, `spotify_api_url`), PKCE sign-in with cookie `mbl_spotify`, callback `/api/v1/spotify/callback` → `/spotify?problem=<key>`, one renewal at a time, `invalid_grant` deletes the account row; a changed client ID deletes all. Migration **0056** `spotify_accounts` holds only the sign-in: never store playlists or songs (Spotify's terms).
 - `matching.rs`: `Shelf` keyed by a folded title without additions; live/remix words or > 7 s apart = another version; "Various Artists" needs ≤ 3 s. Used for library tracks (`repo::spotify::library_tracks`) and `SongBookService::book`.
 - `PlaylistService::create_with_items`, `KaraokeListService::create_with_songs`; `Services` now shares one `SongBookService` (its sweep state). Web `/spotify`, `/collections?playlist=<id>`; song names carry `translate="no"`.
 - Karaoke over Spotify's own sound is not allowed by its policy; the karaoke list plays MBL's songs.
 - `coverage.test.ts` does not see texts containing ";", component props such as `intro`/`text`, or texts passed to helpers: check those by hand (17 were missing here).
-- Tried in the browser against a stand-in Spotify on localhost with made-up songs: settings, connect, both kinds of list, Swedish, phone width, disconnect. Not tried: the real Spotify (needs the user's app and https). Next: that, then S2 (Connect remote).
+- Tried in the browser against a stand-in Spotify on localhost with made-up songs: settings, connect, both kinds of list, Swedish, phone width, disconnect. Not tried: the real Spotify (needs the user's app and https).
 
 ### 2026-12-22 — Plugin study: ADR 0009 (branch `docs/plugin-study`, on top of `fix/watch-together`)
 - [docs/adr/0009-what-becomes-a-plugin.md](docs/adr/0009-what-becomes-a-plugin.md), accepted by the user the same day: a rule for what moves out, a verdict per integration and an order of work.

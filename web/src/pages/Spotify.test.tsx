@@ -49,6 +49,7 @@ function answer(status: object, rest: Record<string, unknown> = {}) {
         ? {
             available: true,
             connected: false,
+            canControl: false,
             addressOk: true,
             redirectUri: `${window.location.origin}/api/v1/spotify/callback`,
             ...status,

@@ -36,6 +36,14 @@ struct Fake {
     /// Answer the next read with 429 and a second to wait.
     busy: bool,
     reads: Vec<String>,
+    /// The commands for the player, as `METHOD path?query body`.
+    commands: Vec<String>,
+    /// Why commands are refused: a status and Spotify's reason.
+    refuse: Option<(u16, &'static str)>,
+    /// Spotify is open on a speaker.
+    open: bool,
+    /// The approval gives only the playlists.
+    read_only: bool,
 }
 type Shared = Arc<Mutex<Fake>>;
 
@@ -64,9 +72,12 @@ async fn token(State(fake): State<Shared>, body: String) -> Response {
     fake.issued += 1;
     fake.access = format!("access-{}", fake.issued);
     fake.refresh = format!("refresh-{}", fake.issued);
-    axum::Json(json!({ "access_token": fake.access, "token_type": "Bearer", "expires_in": 3600,
-        "refresh_token": fake.refresh }))
-    .into_response()
+    let mut answer = json!({ "access_token": fake.access, "token_type": "Bearer",
+        "expires_in": 3600, "refresh_token": fake.refresh });
+    if fake.read_only {
+        answer["scope"] = json!("playlist-read-private user-library-read");
+    }
+    axum::Json(answer).into_response()
 }
 
 fn track(title: &str, artists: &[&str], ms: i64) -> Value {
@@ -88,6 +99,11 @@ fn party() -> Vec<Value> {
     songs.extend((0..55).map(|n| track(&format!("Filler {n}"), &["Else"], 60_000)));
     songs.push(track("Sung Song", &["Nobody"], 5_000));
     songs.into_iter().map(|s| json!({ "added_at": "2026-01-01T00:00:00Z", "item": s })).collect()
+}
+
+fn speaker() -> Value {
+    json!({ "id": "abc123", "name": "Kitchen", "type": "Speaker", "is_active": true,
+        "is_restricted": false, "volume_percent": 40, "supports_volume": true })
 }
 
 fn page(all: &[Value], query: &HashMap<String, String>) -> Value {
@@ -132,6 +148,14 @@ async fn api(
         "playlists/party1" => json!({ "name": "Party",
             "external_urls": { "spotify": "https://open.spotify.com/playlist/party1" } }),
         "playlists/party1/items" => page(&party(), &query),
+        "me/player" if !fake.open => return StatusCode::NO_CONTENT.into_response(),
+        "me/player" => json!({ "is_playing": true, "progress_ms": 5_000,
+            "currently_playing_type": "track", "device": speaker(),
+            "item": track("Blue Door", &["Nobody"], 200_000),
+            "actions": { "disallows": { "resuming": true, "skipping_prev": true } } }),
+        "me/player/devices" => {
+            json!({ "devices": if fake.open { vec![speaker()] } else { vec![] } })
+        }
         "playlists/hits" => json!({ "name": "Hits" }),
         "playlists/hits/items" => return StatusCode::FORBIDDEN.into_response(),
         _ => return StatusCode::NOT_FOUND.into_response(),
@@ -139,11 +163,35 @@ async fn api(
     axum::Json(answer).into_response()
 }
 
+/// The player's commands; one without a body must still say how long it is.
+async fn command(
+    State(fake): State<Shared>,
+    method: Method,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
+    let mut fake = fake.lock().unwrap();
+    if headers[header::AUTHORIZATION] != format!("Bearer {}", fake.access) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if !headers.contains_key(header::CONTENT_LENGTH) {
+        return StatusCode::LENGTH_REQUIRED.into_response();
+    }
+    if let Some((status, reason)) = fake.refuse {
+        let error = json!({ "error": { "status": status, "message": "no", "reason": reason } });
+        return (StatusCode::from_u16(status).unwrap(), axum::Json(error)).into_response();
+    }
+    let path = uri.path_and_query().unwrap().as_str().trim_start_matches("/v1").to_owned();
+    fake.commands.push(format!("{method} {path} {body}").trim_end().to_owned());
+    StatusCode::NO_CONTENT.into_response()
+}
+
 async fn spawn_spotify() -> (String, Shared) {
     let fake: Shared = Arc::default();
     let router = Router::new()
         .route("/api/token", post(token))
-        .route("/v1/{*path}", get(api))
+        .route("/v1/{*path}", get(api).put(command).post(command))
         .with_state(fake.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -186,7 +234,9 @@ async fn start(app: &TestApp, fake: &Shared, token: &str) -> (String, String) {
     let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
     assert_eq!(url.path(), "/authorize");
     assert_eq!(query["code_challenge_method"], "S256");
-    assert!(!query["scope"].contains("modify"));
+    assert!(
+        !query["scope"].contains("playlist-modify") && !query["scope"].contains("library-modify")
+    );
     fake.lock().unwrap().challenge = query["code_challenge"].clone();
     let cookie = res.headers[header::SET_COOKIE].to_str().unwrap();
     assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax"), "{cookie}");
@@ -323,8 +373,7 @@ async fn a_playlist_becomes_an_mbl_playlist_and_a_karaoke_list() {
     assert_eq!(lists.body[0]["id"], "saved");
     assert_eq!(lists.body[0]["songs"], 1);
     assert_eq!((&lists.body[1]["name"], &lists.body[1]["songs"]), (&json!("Party"), &json!(61)));
-    assert_eq!(lists.body[1]["readable"], true);
-    assert_eq!((&lists.body[2]["readable"], &lists.body[2]["songs"]), (&json!(false), &json!(50)));
+    assert_eq!(lists.body[2]["songs"], 50);
     let res = ask(&app, Method::GET, &format!("{me}/playlists/hits"), &anna, None).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
 
@@ -412,4 +461,95 @@ async fn a_playlist_becomes_an_mbl_playlist_and_a_karaoke_list() {
     ask(&app, Method::PUT, system, &admin, set("")).await;
     let status = ask(&app, Method::GET, me, &bert, None).await.body;
     assert_eq!((&status["available"], &status["connected"]), (&json!(false), &json!(false)));
+}
+
+#[tokio::test]
+async fn the_remote_shows_and_controls_what_spotify_plays() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    let (base, fake) = spawn_spotify().await;
+    setting(&db, "spotify_client_id", CLIENT).await;
+    setting(&db, "spotify_accounts_url", &base).await;
+    setting(&db, "spotify_api_url", &format!("{base}/v1")).await;
+    let me = "/api/v1/users/me/spotify";
+    let player = "/api/v1/users/me/spotify/player";
+    let press = |body: Value| ask(&app, Method::POST, player, &anna, Some(body));
+
+    assert_eq!(ask(&app, Method::GET, player, &anna, None).await.status, StatusCode::CONFLICT);
+    // An approval without the player asks for a new one; nothing is sent.
+    fake.lock().unwrap().read_only = true;
+    let (state, cookie) = start(&app, &fake, &anna).await;
+    come_back(&app, &format!("code=good&state={state}"), Some(&cookie)).await;
+    assert_eq!(ask(&app, Method::GET, me, &anna, None).await.body["canControl"], false);
+    assert_eq!(press(json!({ "action": "pause" })).await.status, StatusCode::CONFLICT);
+    fake.lock().unwrap().read_only = false;
+    let (state, cookie) = start(&app, &fake, &anna).await;
+    come_back(&app, &format!("code=good&state={state}"), Some(&cookie)).await;
+    assert_eq!(ask(&app, Method::GET, me, &anna, None).await.body["canControl"], true);
+
+    // Spotify is not open anywhere, then it plays on a speaker.
+    let idle = ask(&app, Method::GET, player, &anna, None).await;
+    assert_eq!(idle.status, StatusCode::OK, "{}", idle.body);
+    assert_eq!(idle.body["playing"], false);
+    assert!(idle.body.get("device").is_none() && idle.body.get("item").is_none());
+    fake.lock().unwrap().open = true;
+    let now = ask(&app, Method::GET, player, &anna, None).await.body;
+    assert_eq!(
+        (&now["item"]["title"], &now["item"]["by"]),
+        (&json!("Blue Door"), &json!(["Nobody"]))
+    );
+    assert_eq!((&now["device"]["name"], &now["device"]["volume"]), (&json!("Kitchen"), &json!(40)));
+    assert_eq!(
+        (&now["controls"]["pause"], &now["controls"]["previous"]),
+        (&json!(true), &json!(false))
+    );
+    let devices = ask(&app, Method::GET, &format!("{player}/devices"), &anna, None).await.body;
+    assert_eq!(devices[0]["id"], "abc123");
+
+    // Each press is one command; a refused token is renewed on the way.
+    fake.lock().unwrap().access = "taken away".into();
+    for body in [
+        json!({ "action": "pause" }),
+        json!({ "action": "play" }),
+        json!({ "action": "next" }),
+        json!({ "action": "previous" }),
+        json!({ "action": "volume", "percent": 55 }),
+        json!({ "action": "transfer", "deviceId": "abc123", "play": true }),
+        json!({ "action": "playlist", "playlistId": "party1", "deviceId": "abc123" }),
+    ] {
+        let res = press(body.clone()).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{body}: {}", res.body);
+    }
+    assert_eq!(
+        std::mem::take(&mut fake.lock().unwrap().commands),
+        [
+            "PUT /me/player/pause",
+            "PUT /me/player/play",
+            "POST /me/player/next",
+            "POST /me/player/previous",
+            "PUT /me/player/volume?volume_percent=55",
+            r#"PUT /me/player {"device_ids":["abc123"],"play":true}"#,
+            r#"PUT /me/player/play?device_id=abc123 {"context_uri":"spotify:playlist:party1"}"#,
+        ]
+    );
+
+    // Odd values never reach Spotify, and its refusals are explained.
+    for body in [
+        json!({ "action": "volume", "percent": 101 }),
+        json!({ "action": "transfer", "deviceId": "a/../b" }),
+        json!({ "action": "playlist", "playlistId": "saved" }),
+    ] {
+        assert_eq!(press(body).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    assert!(fake.lock().unwrap().commands.is_empty());
+    for (status, reason, answer) in [
+        (403, "PREMIUM_REQUIRED", StatusCode::UNPROCESSABLE_ENTITY),
+        (403, "UNKNOWN", StatusCode::CONFLICT),
+        (404, "NO_ACTIVE_DEVICE", StatusCode::CONFLICT),
+        (502, "", StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        fake.lock().unwrap().refuse = Some((status, reason));
+        assert_eq!(press(json!({ "action": "next" })).await.status, answer, "{reason}");
+    }
 }

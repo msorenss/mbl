@@ -51,8 +51,8 @@ export default function SpotifySettings() {
           </Badge>
         </h2>
         <p style={{ margin: 0, color: "var(--text-secondary)" }}>
-          People connect their own Spotify account and make playlists and karaoke lists of the songs
-          MBL has. MBL never plays sound from Spotify.
+          People connect their own Spotify account to make playlists and karaoke lists of the songs
+          MBL has, and to control what Spotify plays.
         </p>
         <Show when={settings()}>
           {(s) => (

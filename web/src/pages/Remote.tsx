@@ -1,6 +1,7 @@
 import { createSignal, For, lazy, onCleanup, onMount, Show, Suspense } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import SpotifyPageLink from "../components/SpotifyPageLink";
 import { Button } from "../components/ui";
 import { createTimedSignal } from "../utils/timedSignal";
 
@@ -120,6 +121,9 @@ export default function Remote() {
       <p style={{ color: "var(--color-text-muted)" }}>
         Control MBL playing on your other devices: browsers, Chromecast and TV apps signed in to
         your account.
+      </p>
+      <p>
+        <SpotifyPageLink>Control Spotify</SpotifyPageLink>
       </p>
       <ReadCommentsAloud />
       {/* Keyed by player ID: the list is replaced on every refresh, the watchers must live on. */}

@@ -16423,6 +16423,96 @@
         ]
       }
     },
+    "/api/v1/users/me/spotify/player": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "What Spotify plays for me, on any device.",
+        "operationId": "spotify_player",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifyPlayerState"
+                }
+              }
+            }
+          },
+          "409": {},
+          "429": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "One press on the Spotify remote (needs Spotify Premium).",
+        "operationId": "control_spotify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpotifyCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "description": "Nothing to control, or not allowed right now"
+          },
+          "422": {},
+          "429": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/spotify/player/devices": {
+      "get": {
+        "tags": [
+          "music"
+        ],
+        "summary": "My devices with Spotify open.",
+        "operationId": "spotify_devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpotifyDevice"
+                  }
+                }
+              }
+            }
+          },
+          "409": {},
+          "429": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/users/me/spotify/playlists": {
       "get": {
         "tags": [
@@ -32794,6 +32884,202 @@
           }
         }
       },
+      "SpotifyCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Go on playing.",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "play"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "pause"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "next"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "previous"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "percent",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "volume"
+                ]
+              },
+              "percent": {
+                "type": "integer",
+                "format": "int32",
+                "description": "0–100.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Move the sound to another device.",
+            "required": [
+              "deviceId",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "transfer"
+                ]
+              },
+              "deviceId": {
+                "type": "string"
+              },
+              "play": {
+                "type": "boolean",
+                "description": "Start playing there; otherwise it goes on as it was."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Play one of the person's playlists, on the device or on the active one.",
+            "required": [
+              "playlistId",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "playlist"
+                ]
+              },
+              "deviceId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "playlistId": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "One press on the remote."
+      },
+      "SpotifyControls": {
+        "type": "object",
+        "description": "Which buttons Spotify accepts right now.",
+        "required": [
+          "play",
+          "pause",
+          "next",
+          "previous"
+        ],
+        "properties": {
+          "next": {
+            "type": "boolean"
+          },
+          "pause": {
+            "type": "boolean"
+          },
+          "play": {
+            "type": "boolean"
+          },
+          "previous": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SpotifyDevice": {
+        "type": "object",
+        "description": "A phone, computer, speaker or TV with Spotify.",
+        "required": [
+          "name",
+          "kind",
+          "active",
+          "restricted"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Missing for a device that cannot be chosen."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Spotify's word for what it is, such as `smartphone` or `speaker`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "restricted": {
+            "type": "boolean",
+            "description": "It takes no commands from other apps."
+          },
+          "volume": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "0–100; missing when the volume cannot be set from here."
+          }
+        }
+      },
       "SpotifyImportTarget": {
         "type": "string",
         "enum": [
@@ -32867,14 +33153,101 @@
           }
         }
       },
+      "SpotifyNowPlaying": {
+        "type": "object",
+        "description": "The song or podcast episode that plays.",
+        "required": [
+          "title",
+          "by"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The artists, or the podcast."
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cover, on Spotify's servers."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "It on Spotify."
+          }
+        }
+      },
+      "SpotifyPlayerState": {
+        "type": "object",
+        "description": "What Spotify plays for the person; without a device nothing does.",
+        "required": [
+          "playing",
+          "progressMs",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/SpotifyControls"
+          },
+          "device": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpotifyDevice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpotifyNowPlaying"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "progressMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SpotifyPlaylist": {
         "type": "object",
         "description": "One of the person's playlists, or their saved songs (`id` is `saved`).",
         "required": [
           "id",
           "name",
-          "songs",
-          "readable"
+          "songs"
         ],
         "properties": {
           "id": {
@@ -32896,10 +33269,6 @@
               "string",
               "null"
             ]
-          },
-          "readable": {
-            "type": "boolean",
-            "description": "Spotify lets apps read the songs only of playlists the person made or shares in."
           },
           "songs": {
             "type": "integer",
@@ -33040,6 +33409,7 @@
         "required": [
           "available",
           "connected",
+          "canControl",
           "redirectUri",
           "addressOk"
         ],
@@ -33050,6 +33420,10 @@
           "available": {
             "type": "boolean",
             "description": "An administrator entered a Spotify app, and this profile may use it."
+          },
+          "canControl": {
+            "type": "boolean",
+            "description": "The person let MBL see and control what Spotify plays; if not, they connect again."
           },
           "connected": {
             "type": "boolean"

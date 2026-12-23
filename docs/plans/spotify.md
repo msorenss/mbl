@@ -1,7 +1,7 @@
 # Spotify in MBL: what is possible, and a plan
 
 The user, 2026-12-22, when the M9 demo source was removed: "vi vill ha en riktig spotify plugin
-åtminstone". S1 is built (2026-12-23, see *Status*). Spotify's rules below were read on 2026-12-22 (the policy in its
+åtminstone". S1 and S2 are built (2026-12-23, see *Status*). Spotify's rules below were read on 2026-12-22 (the policy in its
 version effective 2027-01-07); how they apply to MBL is our reading, not legal advice.
 
 ## What Spotify allows
@@ -64,14 +64,26 @@ S1, 2026-12-23. `mbl_service::spotify` (`matching.rs` recognises songs), `routes
 `repo::spotify` + migration 0056, web `pages/Spotify.tsx` and `SpotifySettings.tsx`, handbook
 `spotify.md`.
 
-- Sign-in: Authorization Code with PKCE, no secret, read-only scopes, state bound to the user and
-  the browser. The sign-in ends 180 days after approval, renewed or not.
+- Sign-in: Authorization Code with PKCE, no secret, state bound to the user and the browser. The sign-in ends 180 days after approval, renewed or not.
 - The API as of February 2026: `/playlists/{id}/items` with `item` (the old `track` is still
-  read). Playlists of others give no songs. 429 is waited for up to 5 s.
+  read). 429 is waited for up to 5 s.
 - The Developer Terms (version of 2026-12-08, read in summary) allow no stored copy of Spotify's
   content and want a person's data deleted within five days of disconnecting: only the sign-in is
   stored, songs are in memory for five minutes, and disconnecting deletes both at once.
 - Not given to MCP or the assistant (exclusions).
+- Since Spotify's December 2026 change apps may read other people's playlists too, so every
+  playlist can be opened; one Spotify still refuses says so.
+
+S2, 2026-12-23. `spotify/player.rs`, `GET/POST /api/v1/users/me/spotify/player`, `GET …/devices`,
+web `SpotifyRemote.tsx` and `utils/spotifyRemote.ts` on the Spotify page, a link from Remote.
+
+- Two more scopes (`user-read-playback-state`, `user-modify-playback-state`). What a person
+  approved is stored (migration 0057); one who connected before is asked to connect again.
+- What plays is read every five seconds and just after a song ends, only while the page is in
+  view, and once a minute after a 429. Nothing of it is stored.
+- No seeking: the design guidelines want the progress bar only to show. No shuffle or queue.
+- Spotify's reasons `PREMIUM_REQUIRED` and `NO_ACTIVE_DEVICE` are known from older documentation;
+  a refusal without them gets a general text.
 
 Open:
 

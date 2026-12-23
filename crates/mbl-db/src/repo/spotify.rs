@@ -16,6 +16,8 @@ pub struct SpotifyAccount {
     pub refresh_token: String,
     pub expires_at: i64,
     pub authorized_at: i64,
+    /// What the person approved, space-separated.
+    pub scopes: String,
 }
 
 impl std::fmt::Debug for SpotifyAccount {
@@ -27,7 +29,7 @@ impl std::fmt::Debug for SpotifyAccount {
 pub async fn account(db: &Db, user: UserId) -> Result<Option<SpotifyAccount>> {
     Ok(sqlx::query_as(
         "SELECT user_id, spotify_id, display_name, access_token, refresh_token, expires_at,
-                authorized_at
+                authorized_at, scopes
          FROM spotify_accounts WHERE user_id = ?",
     )
     .bind(user)
@@ -38,11 +40,11 @@ pub async fn account(db: &Db, user: UserId) -> Result<Option<SpotifyAccount>> {
 pub async fn save_account(db: &Db, a: &SpotifyAccount) -> Result<()> {
     sqlx::query(
         "INSERT INTO spotify_accounts (user_id, spotify_id, display_name, access_token,
-            refresh_token, expires_at, authorized_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+            refresh_token, expires_at, authorized_at, scopes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET spotify_id = excluded.spotify_id,
             display_name = excluded.display_name, access_token = excluded.access_token,
             refresh_token = excluded.refresh_token, expires_at = excluded.expires_at,
-            authorized_at = excluded.authorized_at",
+            authorized_at = excluded.authorized_at, scopes = excluded.scopes",
     )
     .bind(a.user_id)
     .bind(&a.spotify_id)
@@ -51,6 +53,7 @@ pub async fn save_account(db: &Db, a: &SpotifyAccount) -> Result<()> {
     .bind(&a.refresh_token)
     .bind(a.expires_at)
     .bind(a.authorized_at)
+    .bind(&a.scopes)
     .execute(&db.write)
     .await?;
     Ok(())
