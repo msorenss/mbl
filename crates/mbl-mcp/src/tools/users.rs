@@ -260,7 +260,7 @@ async fn list_users(caller: &Caller, services: &Services) -> Result<CallToolResu
                 }));
             }
             let summary = format!("Retrieved {} users", detailed.len());
-            Ok(CallToolResult::structured(&detailed, summary))
+            Ok(CallToolResult::list("users", &detailed, summary))
         }
         Err(e) => Ok(service_error_to_tool_result(e)),
     }

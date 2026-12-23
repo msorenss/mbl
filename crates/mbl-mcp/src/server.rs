@@ -195,13 +195,23 @@ pub struct CallToolResult {
 }
 
 impl CallToolResult {
+    /// An answer with data. MCP wants an object here, and clients refuse anything else, so
+    /// other values are put under `result`; use [`Self::list`] for lists.
     pub fn structured<T: Serialize>(data: &T, summary: impl Into<String>) -> Self {
-        let value = serde_json::to_value(data).unwrap_or(Value::Null);
+        let value = match serde_json::to_value(data).unwrap_or(Value::Null) {
+            object @ Value::Object(_) => object,
+            other => serde_json::json!({ "result": other }),
+        };
         Self {
             content: vec![ContentBlock::text(summary)],
             structured_content: Some(value),
             is_error: false,
         }
+    }
+
+    /// A list under a name of its own, with how many there are.
+    pub fn list<T: Serialize>(key: &str, items: &[T], summary: impl Into<String>) -> Self {
+        Self::structured(&serde_json::json!({ key: items, "count": items.len() }), summary)
     }
 
     pub fn error(message: impl Into<String>) -> Self {
@@ -744,5 +754,23 @@ impl ServerHandler for MblMcp {
         } else {
             Vec::new()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn structured_content_is_always_an_object() {
+        let list = CallToolResult::list("users", &["a", "b"], "2 users");
+        assert_eq!(
+            list.structured_content,
+            Some(serde_json::json!({ "users": ["a", "b"], "count": 2 }))
+        );
+        let bare = CallToolResult::structured(&vec![1, 2], "numbers");
+        assert_eq!(bare.structured_content, Some(serde_json::json!({ "result": [1, 2] })));
+        let object = CallToolResult::structured(&serde_json::json!({ "ok": true }), "done");
+        assert_eq!(object.structured_content, Some(serde_json::json!({ "ok": true })));
     }
 }

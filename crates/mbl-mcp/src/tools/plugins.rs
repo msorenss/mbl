@@ -98,7 +98,7 @@ pub async fn execute(
         "list_installed_plugins" => {
             let list = admin.list(&caller.actor).await.map_err(crate::server::map_service_error)?;
             let summary = format!("{} installed plugins", list.len());
-            Ok(CallToolResult::structured(&list, summary))
+            Ok(CallToolResult::list("plugins", &list, summary))
         }
         "plugin_catalog" => {
             let catalog = admin
