@@ -3,6 +3,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
+import { setBuiltInSource } from "../utils/builtInSources";
 import { OnlineProviderSettings } from "./OnlineProviderSettings";
 import { Badge, Button } from "./ui";
 
@@ -27,20 +28,11 @@ export default function BuiltInSources() {
 
   onMount(() => void load());
 
-  // The settings are read first and sent back, so turning a source off keeps them.
   const toggle = async (plugin: PluginManifest) => {
     setBusy(plugin.id);
     try {
-      const current = await client.GET("/api/v1/plugins/{id}", {
-        params: { path: { id: plugin.id } },
-      });
-      if (!current.data) throw new Error("Request failed");
       const enabled = plugin.enabled === false;
-      const result = await client.PATCH("/api/v1/plugins/{id}", {
-        params: { path: { id: plugin.id } },
-        body: { enabled, settings: current.data.settings ?? {} },
-      });
-      if (result.error) throw new Error("Request failed");
+      await setBuiltInSource(plugin.id, enabled);
       showToast({
         title: plugin.name,
         message: enabled ? t("Turned on") : t("Turned off"),

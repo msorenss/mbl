@@ -5,6 +5,7 @@ import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import PluginUpdate from "./PluginUpdate";
 import { Button, SegmentedControl } from "./ui";
+import YoutubeCard from "./YoutubeCard";
 
 type SearxngCheck = components["schemas"]["SearxngCheck"];
 type PluginCheck = components["schemas"]["ExternalPluginCheck"];
@@ -163,10 +164,13 @@ export default function WebTvSetupGuide() {
 
   const [installed, { refetch }] = createResource(async () => {
     const res = await client.GET("/api/v1/plugin-host/plugins");
-    return (res.data ?? []).some(
+    const plugin = (res.data ?? []).find(
       (p) => (p.manifest as unknown as { id: string }).id === YTDLP_PLUGIN,
     );
+    return plugin ? { managed: plugin.managed } : null;
   });
+  /** The admin's own container, not the programs MBL runs. */
+  const container = () => installed() && !installed()?.managed;
 
   const testSearx = async () => {
     setBusy("searx");
@@ -219,7 +223,7 @@ export default function WebTvSetupGuide() {
         <h3 style={{ margin: "0 0 4px" }}>{t("Setup guide")}</h3>
         <p class="mbl-help" style={{ margin: 0 }}>
           {t(
-            "WebTV searches the web with SearXNG and plays YouTube with the yt-dlp plugin. Both run in Docker on the machine MBL runs on: run the commands there, in a terminal.",
+            "WebTV searches the web with SearXNG, which runs in Docker on the machine MBL runs on: run the commands there, in a terminal. YouTube needs no Docker: turn it on in step 3.",
           )}
         </p>
         <p class="mbl-help" style={{ margin: "8px 0 0" }}>
@@ -298,74 +302,82 @@ export default function WebTvSetupGuide() {
 
       <div style={card}>
         <strong>{t("3. YouTube (yt-dlp plugin)")}</strong>
-        <Show when={installed()}>
-          <span style={{ color: "var(--success)" }}>{t("The plugin is added to MBL.")}</span>
-          <PluginUpdate />
-        </Show>
-        <Command text={ytdlpCommands(platform(), token())} />
-        <small style={{ color: "var(--text-secondary)" }}>
-          {t(
-            "The token in these commands is the plugin's password: MBL gets it when you add the plugin. Don't share it.",
-          )}{" "}
-          <Button size="sm" variant="ghost" onClick={() => setToken(randomSecret())}>
-            {t("New token")}
-          </Button>
-        </small>
-        <small style={{ color: "var(--text-secondary)" }}>
-          {t(
-            "Optional: YouTube asks for a sign-in for some videos. Save an account's cookies as cookies/cookies.txt in the plugin's folder and the plugin uses them for those videos only. MBL never sees them. Use an account made for this, because YouTube may limit it.",
-          )}{" "}
-          <a
-            href="https://github.com/msorenss/mbl/tree/main/plugins/ytdlp-extractor#when-youtube-asks-for-a-sign-in"
-            target="_blank"
-            rel="noreferrer"
-          >
-            {t("How to export cookies")}
-          </a>
-        </small>
-        <label style={{ display: "grid", gap: "4px", "font-size": "13px" }}>
-          <span>{t("Plugin address")}</span>
-          <input
-            value={address()}
-            onInput={(e) => setAddress(e.currentTarget.value)}
-            style={{
-              padding: "8px 10px",
-              "border-radius": "var(--radius-md)",
-              border: "1px solid var(--border)",
-              background: "var(--bg-base)",
-              color: "var(--text-primary)",
-            }}
-          />
-        </label>
-        <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
-          <Button size="sm" disabled={busy() === "add"} onClick={() => void addPlugin()}>
-            {busy() === "add" ? t("Adding…") : t("Add to MBL")}
-          </Button>
-          <Show when={installed()}>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy() === "plugin"}
-              onClick={() => void testPlugin()}
-            >
-              {busy() === "plugin" ? t("Testing…") : t("Test the plugin")}
-            </Button>
-          </Show>
-        </div>
-        <Show when={notice()}>
-          <span role="status" style={{ color: "var(--success)" }}>
-            {notice()}
-          </span>
-        </Show>
-        <Show when={plugin()}>
-          {(check) => (
-            <span
-              role="status"
-              style={{ color: check().problem ? "var(--danger)" : "var(--success)" }}
-            >
-              {check().problem ?? t("The plugin answers and takes MBL's token.")}
-            </span>
-          )}
+        <YoutubeCard onChanged={() => void refetch()} />
+        <Show when={!installed()?.managed}>
+          <details open={Boolean(container())}>
+            <summary>{t("In a container instead (Docker)…")}</summary>
+            <div style={{ display: "grid", gap: "10px", "margin-top": "10px" }}>
+              <Show when={container()}>
+                <span style={{ color: "var(--success)" }}>{t("The plugin is added to MBL.")}</span>
+                <PluginUpdate />
+              </Show>
+              <Command text={ytdlpCommands(platform(), token())} />
+              <small style={{ color: "var(--text-secondary)" }}>
+                {t(
+                  "The token in these commands is the plugin's password: MBL gets it when you add the plugin. Don't share it.",
+                )}{" "}
+                <Button size="sm" variant="ghost" onClick={() => setToken(randomSecret())}>
+                  {t("New token")}
+                </Button>
+              </small>
+              <small style={{ color: "var(--text-secondary)" }}>
+                {t(
+                  "Optional: YouTube asks for a sign-in for some videos. Save an account's cookies as cookies/cookies.txt in the plugin's folder and the plugin uses them for those videos only. MBL never sees them. Use an account made for this, because YouTube may limit it.",
+                )}{" "}
+                <a
+                  href="https://github.com/msorenss/mbl/tree/main/plugins/ytdlp-extractor#when-youtube-asks-for-a-sign-in"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("How to export cookies")}
+                </a>
+              </small>
+              <label style={{ display: "grid", gap: "4px", "font-size": "13px" }}>
+                <span>{t("Plugin address")}</span>
+                <input
+                  value={address()}
+                  onInput={(e) => setAddress(e.currentTarget.value)}
+                  style={{
+                    padding: "8px 10px",
+                    "border-radius": "var(--radius-md)",
+                    border: "1px solid var(--border)",
+                    background: "var(--bg-base)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+              </label>
+              <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+                <Button size="sm" disabled={busy() === "add"} onClick={() => void addPlugin()}>
+                  {busy() === "add" ? t("Adding…") : t("Add to MBL")}
+                </Button>
+                <Show when={container()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy() === "plugin"}
+                    onClick={() => void testPlugin()}
+                  >
+                    {busy() === "plugin" ? t("Testing…") : t("Test the plugin")}
+                  </Button>
+                </Show>
+              </div>
+              <Show when={notice()}>
+                <span role="status" style={{ color: "var(--success)" }}>
+                  {notice()}
+                </span>
+              </Show>
+              <Show when={plugin()}>
+                {(check) => (
+                  <span
+                    role="status"
+                    style={{ color: check().problem ? "var(--danger)" : "var(--success)" }}
+                  >
+                    {check().problem ?? t("The plugin answers and takes MBL's token.")}
+                  </span>
+                )}
+              </Show>
+            </div>
+          </details>
         </Show>
       </div>
     </section>

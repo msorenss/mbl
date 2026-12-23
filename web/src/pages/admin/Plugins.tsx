@@ -7,6 +7,7 @@ import PluginSettingsForm from "../../components/PluginSettingsForm";
 import PluginUpdate from "../../components/PluginUpdate";
 import { Badge, Button, Dialog, Row, SegmentedControl, Switch } from "../../components/ui";
 import WebTvSetupGuide, { YTDLP_PLUGIN } from "../../components/WebTvSetupGuide";
+import YoutubeCard from "../../components/YoutubeCard";
 import { useI18n } from "../../i18n";
 
 type Installed = components["schemas"]["InstalledPlugin"];
@@ -298,6 +299,7 @@ export default function Plugins() {
           aria-label={t("Installed")}
           style={{ display: "grid", gap: "12px" }}
         >
+          <YoutubeCard onChanged={() => void run(loadPlugins)} />
           <Row gap={2} wrap>
             <Button variant="secondary" disabled={busy()} onClick={() => fileInput?.click()}>
               {t("Install from file…")}
@@ -402,6 +404,10 @@ export default function Plugins() {
                     <Show
                       when={p.externalUrl}
                     >{` · External service: ${p.externalUrl ?? ""}`}</Show>
+                    <Show when={p.managed}>
+                      {" · "}
+                      {t("Run by MBL: turn it on and off under YouTube above.")}
+                    </Show>
                   </div>
                   <Show when={p.unusedCapabilities.length > 0}>
                     <div style={{ "font-size": "14px", color: "var(--text-secondary)" }}>
@@ -451,7 +457,7 @@ export default function Plugins() {
                       "align-items": "center",
                     }}
                   >
-                    <Show when={p.approved}>
+                    <Show when={p.approved && !p.managed}>
                       <Switch
                         label={t("On")}
                         checked={p.enabled}
@@ -495,9 +501,16 @@ export default function Plugins() {
                         {`Back to ${p.previousVersion ?? ""}`}
                       </Button>
                     </Show>
-                    <Button size="sm" variant="danger" disabled={busy()} onClick={() => remove(p)}>
-                      {t("Remove")}
-                    </Button>
+                    <Show when={!p.managed}>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={busy()}
+                        onClick={() => remove(p)}
+                      >
+                        {t("Remove")}
+                      </Button>
+                    </Show>
                   </div>
                 </article>
               );
