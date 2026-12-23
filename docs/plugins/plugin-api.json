@@ -894,6 +894,13 @@
             "type": "string",
             "description": "Shown to the admin; never to viewers."
           },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`online.resolve`: why the site does not play this video, for a message the viewer can\nuse: `signIn`, `ageLimit`, `cookiesRejected`, `busy`, `private`, `membersOnly`,\n`region`, `notStarted` or `removed`. Others are ignored."
+          },
           "retryAfterMs": {
             "type": [
               "integer",

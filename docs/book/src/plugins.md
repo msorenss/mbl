@@ -220,6 +220,11 @@ The error codes are:
 For `rate_limited` and `unavailable`, `retryAfterMs` tells MBL how long to wait
 before calling again.
 
+An `online.resolve` plugin may add a `reason` when the site itself does not play the
+video, and MBL then tells the viewer why: `signIn`, `ageLimit`, `cookiesRejected`,
+`busy`, `private`, `membersOnly`, `region`, `notStarted` or `removed`. Use `not_found`
+for what is true of that one video, so that it does not pause the plugin.
+
 - **WASM plugins** export one function, `mbl_call`. Its input is the request
   JSON and its output is the response JSON.
 - **External plugins** answer `POST {base}/v1/call` with the response JSON.

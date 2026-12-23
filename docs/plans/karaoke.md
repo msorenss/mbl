@@ -400,7 +400,7 @@ Found while building Y1–Y5 and testing them on the Windows server (v2.11.0).
 |---|---|---|
 | Y7a | Switch in Administration (7), small faults (9), check Chromecast and duets (10, 11) (**done 2026-12-23**) | ½ day |
 | Y7b | Automatic timing (1) (**done 2026-12-23**) | 1–2 days |
-| Y7c | Clearer YouTube errors and cookies in the plugin (4) | 1 day |
+| Y7c | Clearer YouTube errors and cookies in the plugin (4) (**done 2026-12-23**) | 1 day |
 | Y7d | Skip non-music parts (2) and karaoke versions (3) | 1–2 days |
 | Y7e | Clean-up (5), separate ahead of time (6), mic calibration (8) | 1–2 days |
 

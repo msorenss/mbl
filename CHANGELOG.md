@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Karaoke timing found automatically (karaoke step Y7b):** when a video has both a karaoke file and a separated voice, MBL matches the file's notes with the voice and moves the lyrics and notes into place, so files made for another recording fit the video. **Timing** still moves them by hand, and **Find automatically** there asks MBL again. When nothing clearly fits, MBL leaves the timing alone.
+- **Why a YouTube video does not play (karaoke step Y7c):** MBL says whether the video is private, removed, has an age limit, is not available in your country or needs a sign-in, and what helps. Needs yt-dlp plugin 0.5.0.
+- **Cookies for the yt-dlp plugin (optional):** put an account's `cookies.txt` in the plugin's `cookies` folder, and it signs in for the videos YouTube asks that for, and only those. MBL never sees the file.
 - **A switch for voice separation in YouTube videos** under Administration → AI → Engines & models (karaoke step Y7a). It could only be turned on in the player, and off only through the API.
 
 ### Fixed

@@ -387,6 +387,11 @@ pub struct PluginError {
     /// For `rate_limited`/`unavailable`: how long MBL should wait before calling again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_after_ms: Option<u64>,
+    /// `online.resolve`: why the site does not play this video, for a message the viewer can
+    /// use: `signIn`, `ageLimit`, `cookiesRejected`, `busy`, `private`, `membersOnly`,
+    /// `region`, `notStarted` or `removed`. Others are ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

@@ -14,12 +14,16 @@ before playing.
 
 Configuration (environment): MBL_PLUGIN_TOKEN (required), PORT (default 8790),
 BIND (default 0.0.0.0, the container's own interface), CACHE_SECONDS (default 1800),
-POT_PROVIDER_URL (a bgutil PO-token provider, optional).
+POT_PROVIDER_URL (a bgutil PO-token provider, optional), COOKIES_FILE (default
+/cookies/cookies.txt: an account's cookies in Netscape format, optional). The cookies are only
+used for a video YouTube asks a sign-in for; they never leave this container except to YouTube.
 """
 import hmac
 import json
 import os
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -82,11 +86,90 @@ def remember(clients):
         _worked.update(clients=clients, at=time.time())
 
 
-def extract(url, clients=None):
-    """yt-dlp's info for one video, without downloading it."""
+def cookies_file():
+    """The admin's cookies file, or None when there is none."""
+    path = os.environ.get("COOKIES_FILE", "/cookies/cookies.txt")
+    return path if path and os.path.isfile(path) else None
+
+
+class Warnings:
+    """yt-dlp's warnings, kept: it only warns when an account's cookies no longer work."""
+
+    def __init__(self):
+        self.lines = []
+
+    def debug(self, message):
+        pass
+
+    info = debug
+
+    def warning(self, message):
+        self.lines.append(str(message))
+
+    error = warning
+
+
+# What yt-dlp says, in lower case, and the reason MBL gets (it words them for the viewer).
+# The first match counts.
+REASONS = [
+    ("cookies are no longer valid", "cookiesRejected"),
+    ("rate-limited", "busy"),
+    ("not a bot", "signIn"),
+    ("confirm your age", "ageLimit"),
+    ("age-restricted", "ageLimit"),
+    ("inappropriate for some users", "ageLimit"),
+    ("private video", "private"),
+    ("members-only", "membersOnly"),
+    ("available to this channel's members", "membersOnly"),
+    ("in your country", "region"),
+    ("premieres in", "notStarted"),
+    ("live event will begin", "notStarted"),
+    ("video unavailable", "removed"),
+    ("video is unavailable", "removed"),
+    ("has been removed", "removed"),
+    ("account associated with this video has been terminated", "removed"),
+    ("please sign in", "signIn"),
+]
+# Reasons that hold for every client and account: no use trying the others.
+FINAL = {"private", "membersOnly", "region", "notStarted", "removed"}
+# Reasons an account's cookies can help with.
+SIGNED_IN = {"signIn", "ageLimit"}
+
+
+def reason_of(text):
+    text = text.lower().replace("\u2019", "'")
+    return next((reason for words, reason in REASONS if words in text), None)
+
+
+def extract(url, clients=None, cookies=None):
+    """yt-dlp's info for one video, without downloading it. With `cookies` (a file), signed in;
+    raises when YouTube no longer takes them."""
+    if not cookies:
+        return run_ytdlp(url, clients)
+    # yt-dlp writes the file back when it is done: it gets a copy of its own.
+    handle, copy = tempfile.mkstemp(prefix="cookies-")
+    os.close(handle)
+    try:
+        shutil.copyfile(cookies, copy)
+        warnings = Warnings()
+        info = run_ytdlp(url, clients, {"cookiefile": copy, "logger": warnings})
+        rejected = [w for w in warnings.lines if reason_of(w) == "cookiesRejected"]
+        if rejected and not (info or {}).get("formats"):
+            raise RuntimeError(rejected[0])
+        return info
+    except Exception as e:
+        if any(reason_of(w) == "cookiesRejected" for w in warnings.lines):
+            raise RuntimeError("cookies are no longer valid") from e
+        raise
+    finally:
+        os.unlink(copy)
+
+
+def run_ytdlp(url, clients=None, more=None):
     import yt_dlp  # imported lazily so tests can provide a stand-in
 
     options = {
+        **(more or {}),
         "quiet": True,
         "no_warnings": True,
         "skip_download": True,
@@ -287,17 +370,37 @@ def resolve(request):
         return error("rate_limited", "busy", retry_after_ms=5000)
     # `about` is the first client's answer; they all tell the same about the video.
     about, streams, last = None, [], error("not_found", "no stream with picture and sound")
+    # Without the account first: YouTube may limit an account that is used a lot.
+    tries = [(clients, None) for clients in client_order()]
+    asked = None  # the sign-in YouTube wanted
     try:
-        for clients in client_order():
+        while tries:
+            clients, cookies = tries.pop(0)
             try:
-                info = extract(url, clients)
+                info = extract(url, clients, cookies)
             except Exception as e:  # yt-dlp raises DownloadError and friends
                 text = str(e)
-                gone = ("video unavailable", "private video", "removed", "not available in your country")
-                if any(w in text.lower() for w in gone):
-                    return error("not_found", text[:300])
+                reason = reason_of(text)
+                if reason == "removed" and clients == ["web_embedded"]:
+                    # Also what this client says when the owner turned embedding off.
+                    reason = None
+                if reason in FINAL:
+                    return error("not_found", text[:300], reason=reason)
+                if reason in SIGNED_IN and not cookies and not asked:
+                    asked = error(
+                        # An age limit is the video's own, not a failure of the plugin.
+                        "not_found" if reason == "ageLimit" else "unavailable",
+                        text[:300],
+                        reason=reason,
+                    )
+                    if cookies_file():
+                        # yt-dlp picks the clients that can sign in.
+                        tries.insert(0, (None, cookies_file()))
                 # "The page needs to be reloaded" and friends: YouTube refusing this client.
-                last = error("unavailable", text[:300])
+                last = error("unavailable", text[:300], reason=reason)
+                if reason == "cookiesRejected":
+                    print("YouTube no longer accepts cookies.txt: export it again", flush=True)
+                    asked = last
                 continue
             about = about or info
             offered = pick_streams(info or {}, max_height, separate_audio)
@@ -306,7 +409,8 @@ def resolve(request):
             # A lone MP4 is 360p, and MBL hands its address out as it is instead of relaying
             # it: kept for when no other client has something better.
             if any(s.get("audioUrl") or s["format"] == "hls" for s in served):
-                remember(clients)
+                if not cookies:
+                    remember(clients)
                 streams = (served + streams)[:3]
                 break
             streams = streams or served
@@ -315,7 +419,7 @@ def resolve(request):
     finally:
         _slots.release()
     if not streams:
-        return last
+        return asked or last
     answer = {
         "title": {"kind": "episode", "title": (about or {}).get("title")},
         "streams": streams,
@@ -333,8 +437,10 @@ def resolve(request):
     return {"ok": answer}
 
 
-def error(code, message, retry_after_ms=None):
+def error(code, message, retry_after_ms=None, reason=None):
     e = {"code": code, "message": message}
+    if reason:
+        e["reason"] = reason
     if retry_after_ms:
         e["retryAfterMs"] = retry_after_ms
     return {"error": e}

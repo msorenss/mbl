@@ -1057,6 +1057,10 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
             if request.input["url"] == "https://video.example.com/refused" {
                 return Json(json!({"error": {"code": "unavailable", "message": "refused"}}));
             }
+            if request.input["url"] == "https://video.example.com/age" {
+                return Json(json!({"error":
+                    {"code": "not_found", "message": "raw text", "reason": "ageLimit"}}));
+            }
             assert_eq!(request.input["url"], "https://video.example.com/si-ep3");
             // MBL says it can combine separate video and audio when it asks for streams.
             assert_eq!(request.input["separateAudio"], true);
@@ -1119,22 +1123,21 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
         .unwrap();
     assert_eq!(playback.stream_url, "https://cdn.example.com/si-3.mp4");
 
-    // The site refuses its own video: the viewer hears that, not that the page has no media.
-    http.set("https://video.example.com/refused", 200, "text/html", b"<p>page</p>".to_vec());
-    let error = service
-        .play_episode(
-            &auth,
-            mbl_core::online::PlayOnlineEpisode {
-                provider: "web".into(),
-                url: "https://video.example.com/refused".into(),
-                stream_url: None,
-                series: None,
-            },
-        )
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("refused to play this video"), "{error}");
+    // The site refuses its own video: the viewer hears that, and why when the extractor knows,
+    // not that the page has no media.
+    for (path, expected) in [("refused", "refused to play this video"), ("age", "an age limit")] {
+        let url = format!("https://video.example.com/{path}");
+        http.set(&url, 200, "text/html", b"<p>page</p>".to_vec());
+        let request = mbl_core::online::PlayOnlineEpisode {
+            provider: "web".into(),
+            url,
+            stream_url: None,
+            series: None,
+        };
+        let error = service.play_episode(&auth, request).await.unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+        assert!(!error.contains("raw text"), "{error}");
+    }
 }
 
 #[test]

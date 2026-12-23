@@ -36,6 +36,26 @@ clients, and starts with the one that worked last (for an hour; the container's
 log says which: `YouTube client in use: web_embedded`);
 episodes that still fail show an error instead of a broken player.
 
+### When YouTube asks for a sign-in
+
+YouTube refuses some videos without an account: those with an age limit, and any
+video when it suspects a robot ("Sign in to confirm you're not a bot"). MBL says so
+when it happens. You can give the plugin an account's cookies:
+
+1. Use an account made for this, not your own: YouTube may limit or close an account
+   that is used this way, and the file works like its password.
+2. Sign in to YouTube in a private browser window, open
+   `https://www.youtube.com/robots.txt` in the same tab, export the cookies for
+   `youtube.com` as `cookies.txt` (Netscape format) with a browser extension you
+   trust, then close the window so that YouTube does not renew them.
+3. Save the file as `cookies/cookies.txt` next to `docker-compose.yml`. On Linux the
+   container's user must be able to read it: `chmod 644 cookies/cookies.txt`.
+
+No restart is needed. The cookies are used only for videos that ask for a sign-in,
+stay in this folder and are sent to YouTube alone; MBL never sees them. When YouTube no
+longer takes them, MBL says so and you export them again. Delete the file to stop using
+the account. If you added the plugin before 0.5.0, get the new `docker-compose.yml` too.
+
 YouTube's stream addresses are tied to the address that asked for them. Run the
 container on the same machine (or network) as MBL.
 

@@ -564,6 +564,7 @@ impl OnlineService {
         // Extractor plugins for the page's site (for example yt-dlp for YouTube), only when
         // nothing before them played.
         let mut refused = false;
+        let mut why_not = None;
         if let Some(admin) = &self.plugin_admin {
             for id in admin.host().extractors_for(&host).await {
                 if id == request.provider {
@@ -615,6 +616,9 @@ impl OnlineService {
                     Ok(_) => {}
                     Err(error) => {
                         tracing::info!(target: "mbl::online", plugin = %id, error = %error, "extractor could not resolve the page");
+                        if let mbl_plugins::CallError::Plugin(e) = &error {
+                            why_not = why_not.or(e.reason.as_deref().and_then(why_not_played));
+                        }
                         refused |= matches!(
                             &error,
                             // Paused: it was refused several times in a row.
@@ -647,6 +651,9 @@ impl OnlineService {
             )));
         }
         // The extractor knows the site; "nothing playable on the page" would hide its answer.
+        if let Some(why) = why_not {
+            return Err(Error::Unavailable(why.into()));
+        }
         if refused {
             return Err(Error::Unavailable(
                 "The site refused to play this video right now. Try again in a while, or choose another video.".into(),
@@ -736,6 +743,30 @@ fn candidate(s: mbl_core::plugin_api::StreamCandidate) -> Candidate {
 }
 
 /// MBL's page reader result in the resolver's shape.
+/// What the viewer hears for an extractor's reason, and what helps.
+fn why_not_played(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "signIn" => {
+            "The site asks this server to sign in before it plays more videos. Try again in a while. An administrator can give the plugin an account's cookies: see the setup guide under Plugins."
+        }
+        "ageLimit" => {
+            "This video has an age limit, so the site only plays it signed in. Choose another video, or ask an administrator to give the plugin an account's cookies."
+        }
+        "cookiesRejected" => {
+            "The site no longer accepts the plugin's cookies. An administrator needs to export cookies.txt again."
+        }
+        "busy" => {
+            "The site is limiting this server because of many requests. Try again in an hour."
+        }
+        "private" => "This video is private. Choose another video.",
+        "membersOnly" => "This video is only for the channel's members. Choose another video.",
+        "region" => "This video is not available in the server's country. Choose another video.",
+        "notStarted" => "This video has not started yet. Try again when it has.",
+        "removed" => "This video is no longer available. Choose another video.",
+        _ => return None,
+    })
+}
+
 fn resolve_from_source(source: &OnlineSource) -> OnlineResolveOutput {
     let kind = match source.kind.as_str() {
         "episode" => TitleKind::Episode,

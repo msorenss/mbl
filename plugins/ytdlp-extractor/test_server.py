@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 import threading
 import types
 import unittest
@@ -25,6 +26,7 @@ calls = []
 
 
 refused = set()
+signed_in = []
 
 
 class FakeYDL:
@@ -41,7 +43,22 @@ class FakeYDL:
         calls.append((url, download, self.options))
         if url.endswith("PRIVATEVID0"):
             raise RuntimeError("ERROR: [youtube] PRIVATEVID0: Private video")
+        cookies = self.options.get("cookiefile")
+        if cookies:
+            with open(cookies) as f:
+                signed_in.append(f.read())
+            with open(cookies, "a") as f:  # as yt-dlp does when it is done
+                f.write("changed")
+            if "old" in signed_in[-1]:
+                self.options["logger"].warning(
+                    "[youtube] The provided YouTube account cookies are no longer valid. They have")
+        elif url.endswith("AGELIMIT000"):
+            raise RuntimeError("ERROR: [youtube] AGELIMIT000: Sign in to confirm your age. This video may be inappropriate for some users.")
+        if url.endswith("ROBOTCHECK0") and not (cookies and "old" not in signed_in[-1]):
+            raise RuntimeError("ERROR: [youtube] ROBOTCHECK0: Sign in to confirm you\u2019re not a bot. Use --cookies")
         clients = (self.options.get("extractor_args") or {}).get("youtube", {}).get("player_client")
+        if url.endswith("NOEMBEDDING") and clients in (None, ["web_embedded"]):
+            raise RuntimeError("Video unavailable" if clients else "The page needs to be reloaded.")
         if url.endswith("RELOADVID00") and not clients:
             raise RuntimeError("ERROR: [youtube] RELOADVID00: The page needs to be reloaded.")
         tag = (clients or ["default"])[0]
@@ -215,7 +232,61 @@ class ResolveTests(unittest.TestCase):
     def test_errors(self):
         self.assertEqual(server.handle(request("https://example.com/x"))["error"]["code"], "invalid_input")
         self.assertEqual(server.handle(request("https://youtu.be/PRIVATEVID0"))["error"]["code"], "not_found")
+        self.assertEqual(server.handle(request("https://youtu.be/PRIVATEVID0"))["error"]["reason"], "private")
         self.assertEqual(server.handle(dict(request("https://youtu.be/gJErXoDixAk"), call="search"))["error"]["code"], "unsupported")
+
+
+class CookieTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "cookies.txt")
+        os.environ["COOKIES_FILE"] = self.path
+        server._cache.clear()
+        signed_in.clear()
+
+    def tearDown(self):
+        del os.environ["COOKIES_FILE"]
+        self.dir.cleanup()
+
+    def write(self, text):
+        with open(self.path, "w") as f:
+            f.write(text)
+
+    def test_a_sign_in_without_cookies_is_told_apart(self):
+        robot = server.handle(request("https://youtu.be/ROBOTCHECK0"))["error"]
+        self.assertEqual((robot["code"], robot["reason"]), ("unavailable", "signIn"))
+        age = server.handle(request("https://youtu.be/AGELIMIT000"))["error"]
+        self.assertEqual((age["code"], age["reason"]), ("not_found", "ageLimit"))
+
+    def test_cookies_only_where_a_sign_in_is_asked_for(self):
+        self.write("good")
+        self.assertIn("ok", server.handle(request("https://youtu.be/gJErXoDixAk")))
+        self.assertEqual(signed_in, [])
+        self.assertIn("ok", server.handle(request("https://youtu.be/AGELIMIT000")))
+        self.assertIn("ok", server.handle(request("https://youtu.be/ROBOTCHECK0")))
+        self.assertEqual(signed_in, ["good", "good"])
+        with open(self.path) as f:
+            self.assertEqual(f.read(), "good", "the admin's file is left as it was")
+
+    def test_cookies_youtube_no_longer_takes(self):
+        self.write("old")
+        answer = server.handle(request("https://youtu.be/ROBOTCHECK0"))["error"]
+        self.assertEqual(answer["reason"], "cookiesRejected")
+
+    def test_embedding_turned_off_is_not_a_removed_video(self):
+        self.assertIn("ok", server.handle(request("https://youtu.be/NOEMBEDDING")))
+
+    def test_reasons(self):
+        for text, reason in [
+            ("Video unavailable. The uploader has not made this video available in your country", "region"),
+            ("Video unavailable. This video has been removed by the uploader", "removed"),
+            ("Join this channel to get access to members-only content like this video", "membersOnly"),
+            ("This video is unavailable", "removed"),
+            ("Premieres in 3 hours", "notStarted"),
+            ("The current session has been rate-limited by YouTube for up to an hour", "busy"),
+            ("The page needs to be reloaded.", None),
+        ]:
+            self.assertEqual(server.reason_of(text), reason, text)
 
 
 class HttpTests(unittest.TestCase):

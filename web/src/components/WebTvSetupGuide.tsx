@@ -59,13 +59,13 @@ export function ytdlpCommands(platform: Platform, token: string): string {
   const base = `${RAW}/plugins/ytdlp-extractor`;
   if (platform === "windows")
     return [
-      "New-Item -ItemType Directory -Force $HOME\\mbl-ytdlp | Out-Null; Set-Location $HOME\\mbl-ytdlp",
+      "New-Item -ItemType Directory -Force $HOME\\mbl-ytdlp\\cookies | Out-Null; Set-Location $HOME\\mbl-ytdlp",
       `foreach ($f in ${YTDLP_FILES.map((f) => `"${f}"`).join(",")}) { curl.exe -fsSLO "${base}/$f" }`,
       `"MBL_PLUGIN_TOKEN=${token}" | Set-Content -Encoding ascii .env`,
       "docker compose up -d --build",
     ].join("\n");
   return [
-    "mkdir -p ~/mbl-ytdlp && cd ~/mbl-ytdlp",
+    "mkdir -p ~/mbl-ytdlp/cookies && cd ~/mbl-ytdlp",
     `for f in ${YTDLP_FILES.join(" ")}; do curl -fsSLO "${base}/$f"; done`,
     `echo "MBL_PLUGIN_TOKEN=${token}" > .env`,
     "docker compose up -d --build",
@@ -284,6 +284,18 @@ export default function WebTvSetupGuide() {
           <Button size="sm" variant="ghost" onClick={() => setToken(randomSecret())}>
             {t("New token")}
           </Button>
+        </small>
+        <small style={{ color: "var(--text-secondary)" }}>
+          {t(
+            "Optional: YouTube asks for a sign-in for some videos. Save an account's cookies as cookies/cookies.txt in the plugin's folder and the plugin uses them for those videos only. MBL never sees them. Use an account made for this, because YouTube may limit it.",
+          )}{" "}
+          <a
+            href="https://github.com/msorenss/mbl/tree/main/plugins/ytdlp-extractor#when-youtube-asks-for-a-sign-in"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("How to export cookies")}
+          </a>
         </small>
         <label style={{ display: "grid", gap: "4px", "font-size": "13px" }}>
           <span>{t("Plugin address")}</span>
