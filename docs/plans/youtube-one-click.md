@@ -1,6 +1,6 @@
 # YouTube with one click, without Docker
 
-**Status:** planned 2026-12-23, waits for the user's go. Branch `feat/youtube-one-click`.
+**Status:** built 2026-12-23 on branch `feat/youtube-one-click`; left: Windows, see *Tried*.
 
 Today YouTube needs two containers, a token made by hand and a plugin registered by hand.
 The goal: **Administration → Plugins → Enable YouTube**, on the Pi and on Windows. Off until
@@ -30,12 +30,24 @@ an administrator turns it on. The container stays supported.
   the container is in use, the button says that it takes over; **Turn off** gives the container
   back.
 - **Updates without a new MBL.** YouTube changes often. The versions and checksums are a small
-  file in MBL's plugin repository, signed with the key that signs the plugins; the list compiled
+  file (`youtube-programs.json`) in MBL's plugin repository, signed with the key that signs the plugins; the list compiled
   into MBL is used until a newer signed one is found. An **Update** button, no silent update.
-  The new version is tried on `/healthz` before the old one is removed.
+  The new versions are started and must load yt-dlp and Deno before the old ones are removed;
+  each version has a folder of its own, named after its checksum.
 - **No PO-token source** in the one-click version. When YouTube refuses its streams, the page says
   so and points to the container, which has one.
 - **Off** stops the process; **Remove** also deletes the files.
+
+## Tried
+
+On the Pi 5 with a throwaway server beside the real one, 2026-12-23: from the press to running
+took 8.5 s. MBL then played the start, 60 % and the end of three videos (1080p, 1080p, 720p, with
+sound); a lookup took 9–14 s on the busy Pi. The program was back 5 s after it was killed, and
+nothing was left running when the server was killed. Turning off and removing left no files.
+
+Not tried: Windows, above all as the installed service with its own account; the published list
+(it is published when the branch reaches `main`; until then MBL uses the one compiled in); cookies
+from a real account.
 
 ## Limits
 

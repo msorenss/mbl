@@ -24873,12 +24873,12 @@ export interface operations {
     };
     youtube_status: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Ask MBL's plugin repository for newer versions first. */
-                refresh: boolean;
+                refresh?: boolean;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

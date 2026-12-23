@@ -208,8 +208,9 @@ player. Add the **yt-dlp extractor** to play them in MBL.
 ### Playing YouTube links: the yt-dlp extractor
 
 `plugins/ytdlp-extractor` is an external plugin: a small service with
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) in a container that you build and run
-yourself (MBL never downloads or starts it). Its manifest declares
+[yt-dlp](https://github.com/yt-dlp/yt-dlp). **Administration → Plugins → Enable YouTube**
+downloads and runs it ([more](plugins.md#youtube)), or you run it yourself in a
+container. Its manifest declares
 `extracts = ["www.youtube.com", "youtu.be", …]`, so any YouTube link, whichever
 provider found it, gets **Play**. When you press it, MBL asks the extractor for
 streams, verifies them like any other source and relays them through the server.
@@ -219,7 +220,7 @@ keyframes and builds each segment when the player asks for it, fetching only
 those bytes and copying picture and sound into one MPEG-TS segment with FFmpeg
 (nothing is re-encoded, and FFmpeg only reads local files). Seeking and resume
 work as for any HLS source. Otherwise muxed HLS, then a 360p MP4 that the browser
-plays straight from YouTube. See the plugin's README for the three
+plays straight from YouTube. See the plugin's README for the container's three
 install steps. YouTube's stream addresses are tied to the address that fetched
 them, so run the container on the same machine or network as MBL.
 

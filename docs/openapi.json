@@ -12361,9 +12361,9 @@
         "parameters": [
           {
             "name": "refresh",
-            "in": "path",
+            "in": "query",
             "description": "Ask MBL's plugin repository for newer versions first.",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "boolean"
             }

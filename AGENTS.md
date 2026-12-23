@@ -131,6 +131,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - The user's decision for all of MBL: karaoke, video and audio, is a main category in every client. In the web it is `/karaoke` (`pages/Karaoke.tsx`); a room is `/karaoke/<code>` (`KaraokeJoin.tsx`). `/webtv?tab=karaoke` redirects.
 - **Rooms → Choose a song** sets a wish (`wishForRoom` in `utils/karaokeRoom.ts`) that the next player takes when it is made, and hosts a room. The server needed no change: the song book leaves videos out when WebTV is off or not allowed.
 
+### 2026-12-23 — YouTube without Docker (branch `feat/youtube-one-click`)
+- Plan, what was tried and what was not: [docs/plans/youtube-one-click.md](docs/plans/youtube-one-click.md). No migration; the state is the setting `youtube_managed` and `<data>/youtube/current.json`.
+- `mbl-service::addons::youtube`: `programs.rs` (the list `plugins/ytdlp-extractor/programs.json`, compiled in; download, checksum, unpacking into folders named by checksum), `process.rs` (runs the container's own `server.py`), `mod.rs` (`YoutubeService`: on, update, off, remove, restart with longer waits, daily look for a newer signed list). `plugin_admin/managed.rs` puts the program in the place of the administrator's container and back. `installer.rs` holds the download and unpack parts the AI and voice installers also use.
+- Web: `YoutubeCard.tsx` on **Installed** and in the setup guide, where the container steps are now folded in. It also offers to turn WebTV on: a new server has it off, and then nothing plays.
+- New versions: `plugins/update-programs.py`, try it, merge; the Pages job signs and publishes `youtube-programs.json` and refuses a changed list without a higher `revision`. A change to `server.py` needs a new MBL.
+- Pitfalls: `tokio`'s `Child::wait` closes the child's stdin, which the program takes as MBL being gone, so the pipe is held outside the `Child`; while a download runs, files that are done no longer count as missing, so its total is kept apart.
+
 ### 2026-12-23 — MCP lists in objects (branch `fix/mcp-list-results`)
 - Found after 2.13.0 was installed on the Pi: nine tools answered with a bare list, which clients that check the schema refuse. `CallToolResult::list(name, items, summary)` puts it under a name with `count`; `structured` puts any other bare value under `result`. Test: `m8.rs` calls seven of them; `search_guide` is in `m9.rs`, `find_online_series` (needs TMDB) is not called.
 

@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-22 after release 2.11.0. This is the one list of open work: what to
+Refreshed 2026-12-23 after release 2.13.1. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -36,11 +36,6 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Plugins
 
-- **[build] YouTube support with one click, without Docker** (the user, 2026-12-21: "kan vi
-  inte bara lägga till den som en standardplugin?"). Studied 2026-12-23, plan in
-  [plans/youtube-one-click.md](plans/youtube-one-click.md): MBL downloads Python, yt-dlp and Deno
-  at pinned versions when an admin asks, and runs the plugin's `server.py` itself, on the Pi and
-  Windows. No PO-token source in this version; the container stays supported and has one.
 - **[built 2026-12-21, branch `feat/karaoke-youtube`; left: a resolve of a known video in the
   plugin test, and YouTube refusing streams told plainly]** **Setup guides in the app for SearXNG
   and the YouTube plugin** (the user,
@@ -63,8 +58,8 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md)
 (2026-12-22). What is left of its order of work:
 
-- **[user]** The plugin repository's signing key is made (2026-12-22); the secret
-  `MINISIGN_SECRET_KEY` must be set on GitHub, and the key file kept somewhere safe.
+- **[user]** Keep a copy of the plugin repository's signing key (`~/mbl-plugin-signing.key` on the
+  Pi) somewhere safe: without it no plugin and no YouTube update can be published.
 - **[try]** The plugins with the real services: Discord and Telegram, DuckDuckGo from the
   published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
   signing key).
@@ -146,6 +141,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Windows server
 
+- **YouTube without Docker** (2026-12-23, [plan](plans/youtube-one-click.md)): turn it on in the
+  installed server, whose service has an account of its own, play a video, restart the service and
+  remove it. Tried on the Pi only.
 - AI next to NVENC transcoding (W5 of the [plan](plans/windows-ai-parity.md)): frame →
   sentence time, objects per frame, 60 s of speech and GPU memory while transcoding (AI
   should pause while every encoder slot is busy).
