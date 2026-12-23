@@ -21,13 +21,13 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 - **[build] Ambient mode for video**, off by default: a soft glow round the picture or in the
   black bars, driven by the sound (and perhaps the picture's edge colours). The visualiser
   itself is in every web player since 2.10.1 (music, audiobooks, WebTV, Live TV).
-- **[build] Karaoke, what is left** (K1–K6 are released; [the plan](plans/karaoke.md)):
-  - each device's delay measured when it joins (today **Mic delay** is set by hand);
-  - teams, and recordings to keep or share.
-- **[build] Karaoke on YouTube videos** (the user, 2026-12-20): the karaoke logic (lyrics,
-  pitch bars, scores, rooms, follow mode, USDB, timing, voice separation) for videos played
-  through the yt-dlp plugin. Plan K7 in `docs/plans/karaoke.md` (Y1–Y5, about a week and a
-  half for the web). First check whether USDB files name the YouTube video in `#VIDEO`.
+- **[build] Karaoke, what is left** ([the plan](plans/karaoke.md); K7 for YouTube videos is
+  built up to Y7): teams, and recordings to keep or share.
+- **[decide] The cache clean-up in database maintenance** (in the CHANGELOG since `850dffbb`) has
+  never run on a server: `MaintenanceService` was not told the cache folder. Turn it on with
+  `with_cache_dir` in `mbl-service/src/lib.rs` once the user agrees, as it removes files.
+- **[try]** Karaoke step Y7: **Measure** beside **Mic delay** with real microphones, voices
+  separated ahead of time with real YouTube videos, and the yt-dlp plugin's `cookies.txt`.
 - **[try]** Karaoke rooms with several real phones and voices at once (points, voices in the
   TV's speakers, echo), and karaoke files from the real USDB.
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).

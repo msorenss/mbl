@@ -19,6 +19,8 @@ COPY packaging/ ./packaging/
 COPY docs/ ./docs/
 # The plugin repository's public key is compiled in (plugin_admin.rs).
 COPY plugins/signing.pub ./plugins/signing.pub
+# The newest version of the yt-dlp plugin MBL knows (plugin_admin/setup.rs).
+COPY plugins/ytdlp-extractor/mbl-plugin.toml ./plugins/ytdlp-extractor/mbl-plugin.toml
 COPY --from=web-builder /app/web/dist ./web/dist
 ENV SQLX_OFFLINE=true
 RUN cargo build --release -p mbl-server

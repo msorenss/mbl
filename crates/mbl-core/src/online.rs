@@ -67,6 +67,9 @@ pub struct OnlinePlayback {
     /// karaoke notes and timing are read with its key under `/api/v1/online/songs/{key}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub song: Option<OnlineSong>,
+    /// Parts of a music video that are not music (a scene, speech), for the player to skip.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip: Vec<crate::plugin_api::SkipSegment>,
 }
 
 /// A song played from a site rather than the library, for lyrics and karaoke (plan K7).
@@ -82,6 +85,9 @@ pub struct OnlineSong {
     pub album: Option<String>,
     /// The video's length (often longer than the record's).
     pub duration_ms: Option<u64>,
+    /// A karaoke version: the video of the same song whose lyrics and notes it borrows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_of: Option<String>,
 }
 
 /// A subtitle track for an online playback session.

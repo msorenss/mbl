@@ -512,6 +512,7 @@ impl OnlineService {
         // What the provider said the page is, for the song (karaoke K7).
         let mut music: Option<mbl_core::plugin_api::OnlineMusic> = None;
         let mut page_title: Option<String> = None;
+        let mut skip: Vec<mbl_core::plugin_api::SkipSegment> = Vec::new();
         // Subtitles the provider's page offers (P5), with the headers its streams need.
         let mut subtitles: Vec<mbl_core::plugin_api::OnlineSubtitle> = Vec::new();
         let mut subtitle_headers: Vec<(&'static str, String)> = Vec::new();
@@ -539,6 +540,7 @@ impl OnlineService {
             {
                 restriction = page.restriction.clone();
                 music = page.music;
+                skip = page.skip;
                 page_title = page.title.and_then(|t| t.title);
                 subtitles = page.subtitles;
                 if let Some(first) = page.streams.first() {
@@ -552,6 +554,7 @@ impl OnlineService {
             self.start_first(auth, &request.url, candidates, &mut last).await
         {
             self.attach_subtitles(&mut playback, &subtitles, &subtitle_headers).await;
+            playback.skip = skippable(skip);
             self.note_series(auth, &request).await;
             self.note_song(&mut playback, &request.url, music.as_ref(), page_title.as_deref())
                 .await;
@@ -564,6 +567,7 @@ impl OnlineService {
         // Extractor plugins for the page's site (for example yt-dlp for YouTube), only when
         // nothing before them played.
         let mut refused = false;
+        let mut why_not = None;
         if let Some(admin) = &self.plugin_admin {
             for id in admin.host().extractors_for(&host).await {
                 if id == request.provider {
@@ -595,12 +599,14 @@ impl OnlineService {
                             page.subtitles
                         };
                         let music = page.music.or(music.clone());
+                        let page_skip = page.skip;
                         let title = page.title.and_then(|t| t.title).or(page_title.clone());
                         let streams = page.streams.into_iter().map(candidate).take(3).collect();
                         if let Some(mut playback) =
                             self.start_first(auth, &request.url, streams, &mut last).await
                         {
                             self.attach_subtitles(&mut playback, &offered, &headers).await;
+                            playback.skip = skippable(page_skip);
                             self.note_series(auth, &request).await;
                             self.note_song(
                                 &mut playback,
@@ -615,6 +621,9 @@ impl OnlineService {
                     Ok(_) => {}
                     Err(error) => {
                         tracing::info!(target: "mbl::online", plugin = %id, error = %error, "extractor could not resolve the page");
+                        if let mbl_plugins::CallError::Plugin(e) = &error {
+                            why_not = why_not.or(e.reason.as_deref().and_then(why_not_played));
+                        }
                         refused |= matches!(
                             &error,
                             // Paused: it was refused several times in a row.
@@ -647,6 +656,9 @@ impl OnlineService {
             )));
         }
         // The extractor knows the site; "nothing playable on the page" would hide its answer.
+        if let Some(why) = why_not {
+            return Err(Error::Unavailable(why.into()));
+        }
         if refused {
             return Err(Error::Unavailable(
                 "The site refused to play this video right now. Try again in a while, or choose another video.".into(),
@@ -736,6 +748,40 @@ fn candidate(s: mbl_core::plugin_api::StreamCandidate) -> Candidate {
 }
 
 /// MBL's page reader result in the resolver's shape.
+/// The parts worth skipping: a second or longer, in order.
+fn skippable(
+    mut parts: Vec<mbl_core::plugin_api::SkipSegment>,
+) -> Vec<mbl_core::plugin_api::SkipSegment> {
+    parts.retain(|p| p.end_ms >= p.start_ms.saturating_add(1_000));
+    parts.sort_by_key(|p| p.start_ms);
+    parts.truncate(20);
+    parts
+}
+
+/// What the viewer hears for an extractor's reason, and what helps.
+fn why_not_played(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "signIn" => {
+            "The site asks this server to sign in before it plays more videos. Try again in a while. An administrator can give the plugin an account's cookies: see the setup guide under Plugins."
+        }
+        "ageLimit" => {
+            "This video has an age limit, so the site only plays it signed in. Choose another video, or ask an administrator to give the plugin an account's cookies."
+        }
+        "cookiesRejected" => {
+            "The site no longer accepts the plugin's cookies. An administrator needs to export cookies.txt again."
+        }
+        "busy" => {
+            "The site is limiting this server because of many requests. Try again in an hour."
+        }
+        "private" => "This video is private. Choose another video.",
+        "membersOnly" => "This video is only for the channel's members. Choose another video.",
+        "region" => "This video is not available in the server's country. Choose another video.",
+        "notStarted" => "This video has not started yet. Try again when it has.",
+        "removed" => "This video is no longer available. Choose another video.",
+        _ => return None,
+    })
+}
+
 fn resolve_from_source(source: &OnlineSource) -> OnlineResolveOutput {
     let kind = match source.kind.as_str() {
         "episode" => TitleKind::Episode,
@@ -782,5 +828,6 @@ fn resolve_from_source(source: &OnlineSource) -> OnlineResolveOutput {
         restriction: matches!(source.availability, Availability::Restricted)
             .then(|| source.detail.clone()),
         music: None,
+        skip: Vec::new(),
     }
 }

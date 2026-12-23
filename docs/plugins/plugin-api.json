@@ -783,6 +783,13 @@
             ],
             "description": "Set when the page needs sign-in, payment, DRM or a region; MBL then offers a link."
           },
+          "skip": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkipSegment"
+            },
+            "description": "For a music video: parts that are not music (a scene, speech), which MBL's player skips."
+          },
           "streams": {
             "type": "array",
             "items": {
@@ -893,6 +900,13 @@
           "message": {
             "type": "string",
             "description": "Shown to the admin; never to viewers."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`online.resolve`: why the site does not play this video, for a message the viewer can\nuse: `signIn`, `ageLimit`, `cookiesRejected`, `busy`, `private`, `membersOnly`,\n`region`, `notStarted` or `removed`. Others are ignored."
           },
           "retryAfterMs": {
             "type": [
@@ -1181,6 +1195,26 @@
               "null"
             ],
             "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SkipSegment": {
+        "type": "object",
+        "description": "A part of a video, in milliseconds from its start.",
+        "required": [
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
             "minimum": 0
           }
         }

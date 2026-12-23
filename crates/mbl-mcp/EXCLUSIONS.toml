@@ -276,6 +276,10 @@ path = "/api/v1/online/songs/{key}/karaoke/scores"
 reason = "High scores shown on the karaoke winner screen of a WebTV video."
 
 [[exclusions]]
+path = "/api/v1/online/songs/{key}/versions"
+reason = "Karaoke videos offered in the WebTV player; a person picks one to sing."
+
+[[exclusions]]
 path = "/api/v1/online/songs/{key}/lyrics/offset"
 reason = "An admin's timing adjustment made by ear while the video plays."
 
@@ -1138,6 +1142,14 @@ reason = "Voice separation for a video in the WebTV player (admin starts it, the
 [[exclusions]]
 path = "/api/v1/online/songs/{key}/karaoke/backing"
 reason = "An audio file the WebTV player streams."
+
+[[exclusions]]
+path = "/api/v1/karaoke/video-stems/videos"
+reason = "An admin's clean-up list of separated videos in Administration; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/karaoke/video-stems/videos/{key}"
+reason = "An admin's clean-up list of separated videos in Administration; no assistant use."
 
 [[exclusions]]
 path = "/api/v1/karaoke/video-stems"

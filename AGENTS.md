@@ -127,6 +127,16 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-23 — Karaoke on YouTube, step Y7 (branch `feat/karaoke-y7`, one commit per part)
+- Y7a the switch for separating videos and both singers' words; Y7b automatic timing from the separated voice (`melody::find_shift`, migration 0056); Y7c reasons for videos that do not play and `cookies/cookies.txt` (yt-dlp plugin **0.5.0**, new `docker-compose.yml`); Y7d karaoke versions and skipped non-music parts (`music_match.rs`, `online/versions.rs`, migration 0057); Y7e a size limit and a list for separated videos (`stems/library.rs`), separation ahead of time (`online/ahead.rs`, off by default) and **Measure** for the mic delay (`utils/micDelay.ts`).
+- Pitfalls: the backing notes drifted 0.4 s in three minutes (stored version 1 is corrected when read); a stems job must be marked as queued before it is enqueued, or a quick one looks queued for ever.
+- `POST …/plugins/{id}/check` compares the running yt-dlp plugin with the `mbl-plugin.toml` compiled into MBL (`plugin_admin/setup.rs`) and takes over a new manifest when it asks for nothing more; raise the version in that file with every change to the plugin.
+- Not tried: a real microphone, cookies from a real sign-in, separation ahead against real YouTube.
+
+### 2026-12-23 — `main` merged into `feat/spotify`
+- The server now runs on its own 8 MB thread (`winservice.rs`): a debug build overflowed Windows' 1 MB main thread at start, seen only by `tests/restart.rs` (a 45 s timeout; the message is in the server's own output).
+- Karaoke lists made from Spotify are separated ahead of time like other lists (`create_with_songs` calls `prepare`; no test of its own).
+
 ### 2026-12-23 — Spotify S3: Spotify's own player in the browser (branch `feat/spotify`)
 - `web/src/utils/spotifyPlayer.ts` loads Spotify's Web Playback SDK on a press and makes the browser one more device for the remote (`SpotifyHere.tsx`); `POST /api/v1/users/me/spotify/player/token` gives it the person's one-hour token (`no-store`). It pauses when `usePlayer().activeItem()` is set or another unmuted media element plays, and ends with the page.
 - The script runs in MBL's page and could read the session token in `localStorage` (compare ADR 0009), so the setting `spotify_browser_player` is off from the start, explained at the switch, and removing the app turns it off. Its scopes are asked for only when it is on (`canPlayHere`).

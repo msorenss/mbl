@@ -219,3 +219,43 @@ it("uses Hls.js with the local authenticated relay when native HLS is unavailabl
   await tick();
   expect(hlsMock.destroy).toHaveBeenCalled();
 });
+
+it("skips what is not music once and offers the song's karaoke versions", async () => {
+  vi.mocked(client.POST).mockResolvedValue({
+    data: {
+      ...playback,
+      position: 0,
+      skip: [{ startMs: 0, endMs: 23000 }],
+      song: { key: "youtube:Sj_9CiNkkn4", title: "Waterloo", artist: "ABBA" },
+    },
+    response: new Response(),
+  } as never);
+  const version = { url: "https://www.youtube.com/watch?v=wphW2H4ucg4", title: "Waterloo Karaoke" };
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) => ({
+    data: path.endsWith("/versions") ? [version] : undefined,
+    response: new Response(),
+  })) as never);
+  const onPlay = vi.fn();
+  dispose = render(
+    () => createComponent(OnlinePlayer, { source, onClose: () => {}, onPlay }),
+    document.body,
+  );
+  await tick();
+  const video = document.querySelector("video")!;
+  Object.defineProperty(video, "duration", { value: 120, configurable: true });
+  video.dispatchEvent(new Event("loadedmetadata"));
+  video.currentTime = 0.2;
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(video.currentTime).toBe(23);
+  video.currentTime = 2;
+  video.dispatchEvent(new Event("timeupdate"));
+  expect(video.currentTime).toBe(2);
+  expect(document.body.textContent).toContain("Skip parts without music");
+
+  const press = (text: string) =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!.click();
+  press("Karaoke versions");
+  await tick();
+  press("Waterloo Karaoke");
+  expect(onPlay).toHaveBeenCalledWith(version.url, version.title);
+});
