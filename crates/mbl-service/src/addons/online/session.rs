@@ -26,6 +26,27 @@ pub(super) struct Session {
     /// When the player last reported, and where it was: what has played since then.
     reported: (Instant, f64),
 }
+/// How many videos may play at once, for an account and for the whole server.
+const MAX_PER_ACCOUNT: usize = 4;
+const MAX_SESSIONS: usize = 16;
+
+/// Forgets playbacks nobody watches any more, and says why when there is no room for another.
+fn room_for(
+    sessions: &mut std::collections::HashMap<String, Session>,
+    owner: UserId,
+) -> Result<()> {
+    sessions.retain(|_, s| {
+        s.expires > mbl_core::time::now_ms() && s.active.elapsed() < Duration::from_secs(90)
+    });
+    let why = if sessions.values().filter(|s| s.owner == owner).count() >= MAX_PER_ACCOUNT {
+        "This account is already playing four WebTV videos. Stop one of them, or try again in two minutes."
+    } else if sessions.len() >= MAX_SESSIONS {
+        "The server is already playing as many WebTV videos as it can. Try again in a while."
+    } else {
+        return Ok(());
+    };
+    Err(Error::Unavailable(why.into()))
+}
 
 /// How much was played between two reports: how far the position moved, but never more than
 /// the time that passed, so that a jump ahead does not count as watched.
@@ -47,6 +68,11 @@ fn site(url: &str) -> String {
 }
 
 impl OnlineService {
+    /// Whether the viewer may start another video now.
+    pub(super) async fn has_room(&self, auth: &Authenticated) -> Result<()> {
+        room_for(&mut *self.sessions.lock().await, auth.actor.user_id)
+    }
+
     async fn login_identity(&self, auth: &Authenticated) -> Result<Vec<u8>> {
         Self::authorize(&auth.actor)?;
         let actor = mbl_db::repo::access::actor_for_user(&self.db, auth.actor.user_id)
@@ -264,14 +290,7 @@ impl OnlineService {
         let stream_url =
             if is_hls { format!("/api/v1/online/playback/{id}/index.m3u8") } else { direct };
         let mut sessions = self.sessions.lock().await;
-        sessions.retain(|_, s| {
-            s.expires > mbl_core::time::now_ms() && s.active.elapsed() < Duration::from_secs(90)
-        });
-        if sessions.len() >= 16
-            || sessions.values().filter(|s| s.owner == auth.actor.user_id).count() >= 2
-        {
-            return Err(Error::RateLimited { retry_after_secs: 10 });
-        }
+        room_for(&mut sessions, auth.actor.user_id)?;
         let play = OnlinePlay {
             source_id: checked.id.clone(),
             kind: "video",
