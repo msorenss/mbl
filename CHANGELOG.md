@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+- **Karaoke has its own place in the menu.** The song book (tracks from the library and videos together), your lists, history, top lists and USDB's lists have moved from a tab in WebTV to a page of their own, which also joins a karaoke room by its code or opens one with the song you choose. On phones it is in the bottom bar, and Live TV has moved to **More**. Old links still work, and the menu can be rearranged as before.
+
 ## [2.13.1] - 2026-12-23
 
 ### Fixed

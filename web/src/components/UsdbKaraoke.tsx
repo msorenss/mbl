@@ -8,10 +8,10 @@ type UsdbSong = components["schemas"]["UsdbSong"];
 /** A search result, with the YouTube videos its USDB page links to once they are known. */
 type Found = { song: UsdbSong; videos?: string[]; sameVideo?: boolean };
 
-/** WebTV playing a YouTube video, with the song's name as the title. */
+/** The Karaoke page playing a YouTube video, with the song's name as the title. */
 export function webTvLink(videoId: string, title: string): string {
   const play = `https://www.youtube.com/watch?v=${videoId}`;
-  return `/webtv?${new URLSearchParams({ play, title }).toString()}`;
+  return `/karaoke?${new URLSearchParams({ play, title }).toString()}`;
 }
 
 const fieldStyle = {

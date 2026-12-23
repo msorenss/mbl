@@ -3371,6 +3371,41 @@ input[type="checkbox"].mbl-switch:disabled {
   margin-top: 10vh;
   text-align: center;
 }
+.mbl-karaoke-rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
+}
+.mbl-karaoke-rooms > section {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.mbl-karaoke-rooms h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.mbl-karaoke-rooms p {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+}
+.mbl-karaoke-rooms form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mbl-karaoke-rooms input {
+  width: 9ch;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-size: 20px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
 .mbl-karaoke-app-link {
   font-weight: 600;
 }

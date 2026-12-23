@@ -1,19 +1,13 @@
-import { createComponent, createSignal } from "solid-js";
+import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import WebTv from "./WebTv";
 
-type Params = Record<string, string | undefined>;
 const setParams = vi.hoisted(() => vi.fn());
 const address = vi.hoisted(() => ({ params: {} as Record<string, string | undefined> }));
-vi.mock("@solidjs/router", () => ({ useSearchParams: () => [address.params, setParams] }));
-
-vi.mock("../components/OnlinePlayer", () => ({
-  OnlinePlayer: (props: { source: { title: string }; onClose: () => void }) => (
-    <button type="button" data-testid="player" onClick={() => props.onClose()}>
-      {props.source.title}
-    </button>
-  ),
+vi.mock("@solidjs/router", () => ({
+  useSearchParams: () => [address.params, setParams],
+  Navigate: (props: { href: string }) => <a href={props.href}>moved</a>,
 }));
 
 vi.mock("../context/AuthContext", () => ({
@@ -27,17 +21,6 @@ vi.mock("../context/ThemeContext", () => ({
 vi.mock("../components/OnlineSearch", () => ({
   OnlineSearch: (props: { admin?: boolean }) => (
     <div data-testid="online-search">OnlineSearch embedded admin={String(props.admin)}</div>
-  ),
-}));
-
-vi.mock("../components/KaraokeBook", () => ({
-  KaraokeBook: (props: { onSingVideo: (url: string, title: string) => void }) => (
-    <div data-testid="karaoke-book">
-      <input data-testid="filter" />
-      <button type="button" onClick={() => props.onSingVideo("https://example.org/v", "A – B")}>
-        Play video
-      </button>
-    </div>
   ),
 }));
 
@@ -67,40 +50,21 @@ it("opens on series search and switches to the web search", () => {
   );
 });
 
-it("has a tab of its own for karaoke, kept in the address", () => {
+it("sends old karaoke links to the Karaoke page, with their list or video", () => {
+  address.params = { tab: "karaoke", list: "lists" };
   dispose = render(() => createComponent(WebTv, {}), document.body);
-  const tab = [...document.querySelectorAll("button")].find((b) => b.textContent === "Karaoke");
-  tab?.click();
-  expect(document.querySelector('[data-testid="karaoke-book"]')).not.toBeNull();
-  expect(document.querySelector('[data-testid="online-series"]')).toBeNull();
-  expect(setParams).toHaveBeenLastCalledWith({
-    tab: "karaoke",
-    play: undefined,
-    title: undefined,
+  expect(document.querySelector("a")?.getAttribute("href")).toBe("/karaoke?list=lists");
+  expect(document.querySelector("h1")).toBeNull();
+  dispose();
+  address.params = { tab: "karaoke", play: "https://example.org/v?a=1", title: "A – B" };
+  dispose = render(() => createComponent(WebTv, {}), document.body);
+  const url = new URL(
+    document.querySelector("a")?.getAttribute("href") ?? "",
+    "https://mbl.example",
+  );
+  expect(url.pathname).toBe("/karaoke");
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    play: "https://example.org/v?a=1",
+    title: "A – B",
   });
-});
-
-it("plays a karaoke video in its tab and returns to the same list when it closes", () => {
-  const [params, change] = createSignal<Params>({ tab: "karaoke" });
-  address.params = new Proxy({}, { get: (_, key) => params()[String(key)] });
-  setParams.mockImplementation((next: Params) => change({ ...params(), ...next }));
-  dispose = render(() => createComponent(WebTv, {}), document.body);
-  const book = document.querySelector('[data-testid="karaoke-book"]') as HTMLElement;
-  const filter = document.querySelector('[data-testid="filter"]') as HTMLInputElement;
-  filter.value = "abba";
-  const button = book.querySelector("button") as HTMLButtonElement;
-  button.focus();
-  button.click();
-
-  const player = document.querySelector('[data-testid="player"]') as HTMLButtonElement;
-  expect(player.textContent).toBe("A – B");
-  expect(document.querySelector('[data-testid="online-search"]')).toBeNull();
-  expect(book.closest<HTMLElement>('[style*="display: none"]')).not.toBeNull();
-
-  player.click();
-  expect(document.querySelector('[data-testid="player"]')).toBeNull();
-  expect(document.querySelector('[data-testid="filter"]')).toBe(filter);
-  expect(filter.value).toBe("abba");
-  expect(book.closest('[style*="display: none"]')).toBeNull();
-  expect(document.activeElement).toBe(button);
 });

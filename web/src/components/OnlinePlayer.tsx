@@ -9,6 +9,7 @@ import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGr
 import { setBackingTrack } from "../utils/backingTrack";
 import { castManager } from "../utils/cast";
 import { canCast } from "../utils/hostApp";
+import { takeRoomWish } from "../utils/karaokeRoom";
 import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
 import { partToSkip, setSkipsNonMusic, skipsNonMusic } from "../utils/skipNonMusic";
 import { canVisualize } from "../utils/visualizer";
@@ -75,7 +76,7 @@ export function OnlinePlayer(props: {
   const karaoke = () => song() !== null && hasLyrics() && lyricsMode() === "karaoke";
   // A karaoke room for the video: phones join with its code and sing along (K7 Y3).
   // A room the previous song's player handed over (a karaoke room's song queue) stays open.
-  const [hostingRoom, setHostingRoom] = createSignal(carriedRoom() !== null);
+  const [hostingRoom, setHostingRoom] = createSignal(takeRoomWish() || carriedRoom() !== null);
   const [timeMs, setTimeMs] = createSignal(0);
   // Parts of a music video that are not music (karaoke K7 Y7d), each skipped once: going back
   // to one plays it.

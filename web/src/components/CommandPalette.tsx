@@ -160,6 +160,13 @@ export function CommandPalette(props: CommandPaletteProps) {
         run: () => navigate("/livetv"),
       },
       {
+        id: "nav-karaoke",
+        category: t("browse"),
+        label: t("Karaoke"),
+        icon: <AppIcon name="karaoke" size={16} />,
+        run: () => navigate("/karaoke"),
+      },
+      {
         id: "nav-webtv",
         category: t("browse"),
         label: t("webtv"),

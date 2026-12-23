@@ -39,6 +39,7 @@ import {
   takeFadeIn,
 } from "../utils/crossfade";
 import type { createHlsRecovery } from "../utils/hlsRecovery";
+import { takeRoomWish } from "../utils/karaokeRoom";
 import { startLocalRemote } from "../utils/localRemote";
 import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
 import {
@@ -341,7 +342,7 @@ export function Player(props: PlayerProps) {
   const inKaraoke = () => isAudioOnly() && hasLyrics() && lyricsMode() === "karaoke";
   // A karaoke room hosted by this player: phones join with its code and sing along.
   // A room the previous title of the queue handed over stays open for this one.
-  const [hostingRoom, setHostingRoom] = createSignal(carriedRoom() !== null);
+  const [hostingRoom, setHostingRoom] = createSignal(takeRoomWish() || carriedRoom() !== null);
   /** The room was opened to follow the song on other devices, not for karaoke. */
   const [followRoom, setFollowRoom] = createSignal(carriedRoom()?.follow ?? false);
   const maybeCrossfade = (video: HTMLMediaElement) => {

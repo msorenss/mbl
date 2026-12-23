@@ -67,6 +67,24 @@ export function leaderboard(members: readonly KaraokeMember[]): KaraokeMember[] 
   );
 }
 
+let roomWish = 0;
+
+/** The next player to open also opens a karaoke room (chosen on the Karaoke page). */
+export function wishForRoom() {
+  roomWish = Date.now();
+}
+
+export function forgetRoomWish() {
+  roomWish = 0;
+}
+
+/** Whether this player is the one to open the room; asked once, when it is made. */
+export function takeRoomWish(): boolean {
+  const wished = roomWish > 0 && Date.now() - roomWish < 10_000;
+  roomWish = 0;
+  return wished;
+}
+
 /** The link a phone opens to join (the QR code holds it). */
 export function joinLink(code: string, origin = window.location.origin, mode?: JoinMode): string {
   // /sing/ sends people with an account on to /karaoke/ and lets guests in where allowed.

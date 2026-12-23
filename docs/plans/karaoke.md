@@ -275,6 +275,8 @@ routes for it; the apps follow once it is there (MBL-Android `docs/plans/karaoke
 | Y6d | History and top lists (4, 5), web: in the Karaoke tab | 1–2 days |
 | Y6e | USDB's own lists (most viewed, best rated, by language), marked with what MBL has, in the Karaoke tab | 1 day |
 
+**Moved (decided 2026-12-23):** karaoke is a main category of its own in every client. In the web it is `/karaoke` with the same `?list=` and `?play=`, plus `?list=rooms`; `/webtv?tab=karaoke` redirects there. What follows is how it was first built.
+
 **Where it lives (decided 2026-12-21):** a third tab in WebTV, **Karaoke**, beside **By series** and **Web search** (`/webtv?tab=karaoke`), so singing is never mistaken for looking for a show. The song book, history, top lists and USDB's lists are its sections.
 
 **Y6e, USDB's lists:** `?link=list` sorted by `views` or `rating` (and a language), no artist or title, 50 a page with `start=`; kept a few hours so USDB is asked rarely (one request a second at most, the admin's own account). Each row is marked like Y6a (in the library by artist and title, the video USDB names, a karaoke file MBL has) with **Sing** where MBL has the audio or a video. USDB brings no audio, so a song with neither can only be found, not sung.

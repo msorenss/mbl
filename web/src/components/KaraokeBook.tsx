@@ -46,12 +46,14 @@ function sorted(songs: BookSong[], sort: Sort): BookSong[] {
 }
 
 /**
- * Karaoke K7 Y6b: the Karaoke tab in WebTV. Every song that can be sung, the library's tracks
+ * Karaoke K7 Y6b: the song book on the Karaoke page. Every song that can be sung, the library's tracks
  * and videos someone played, with where its notes come from (USDB, SingStar or another
  * edition, an upload, the separated voice), searched and sorted here.
  */
 export function KaraokeBook(props: {
   admin?: boolean;
+  /** Called just before a song starts. */
+  onSing?: () => void;
   /** Plays a video in WebTV's player. */
   onSingVideo: (url: string, title: string) => void;
 }) {
@@ -102,6 +104,7 @@ export function KaraokeBook(props: {
   // Karaoke K7 Y6c: the account's lists, for "Add to list" on each song.
   const [lists, { refetch: refetchLists }] = createResource(loadLists);
   const sing = (song: BookSong) => {
+    props.onSing?.();
     if (song.kind === "track" && song.itemId != null) {
       playItem({
         itemId: song.itemId,

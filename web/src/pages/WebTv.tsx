@@ -1,36 +1,46 @@
-import { useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from "solid-js";
-import { KaraokeBook } from "../components/KaraokeBook";
-import { KaraokeLists } from "../components/KaraokeLists";
-import { KaraokeHistory, KaraokeTop } from "../components/KaraokeStats";
-import { OnlinePlayer } from "../components/OnlinePlayer";
+import { Navigate, useSearchParams } from "@solidjs/router";
+import { createEffect, createSignal, Match, on, Show, Switch } from "solid-js";
 import { OnlineSearch } from "../components/OnlineSearch";
 import { OnlineSeries, type OpenSeries } from "../components/OnlineSeries";
-import type { UsdbFile } from "../components/player/UsdbOffer";
-import { UsdbCharts } from "../components/UsdbCharts";
 import { Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
-import { webUrl } from "../utils/webUrl";
+
+/** Karaoke was a tab here until 2.13.1: old links open its own page, with the same list or video. */
+function karaokeLink(params: Record<string, unknown>): string {
+  const query = new URLSearchParams();
+  for (const key of ["list", "play", "title"]) {
+    const value = params[key];
+    if (typeof value === "string") query.set(key, value);
+  }
+  return query.size > 0 ? `/karaoke?${query.toString()}` : "/karaoke";
+}
 
 export function WebTv() {
+  const [params] = useSearchParams();
+  return (
+    <Show when={params.tab === "karaoke"} fallback={<WebTvPage />}>
+      <Navigate href={karaokeLink(params)} />
+    </Show>
+  );
+}
+
+function WebTvPage() {
   const { user } = useAuth();
   const { t } = useI18n();
   // `?tmdb=<id>&season=<n>&episode=<n>&title=<name>` opens a show, e.g. from Home;
-  // `?play=<address>&title=<name>` plays a page, e.g. a karaoke file's video from USDB;
-  // `?tab=karaoke` (or `web`) opens that tab, and plays the page there.
+  // `?play=<address>&title=<name>` plays a page; `?tab=web` opens the web search.
   const [params, setParams] = useSearchParams();
   const play = () => (typeof params.play === "string" ? params.play : undefined);
-  type Mode = "series" | "web" | "karaoke";
-  const initial = (): Mode =>
-    params.tab === "karaoke" ? "karaoke" : play() || params.tab === "web" ? "web" : "series";
+  type Mode = "series" | "web";
+  const initial = (): Mode => (play() || params.tab === "web" ? "web" : "series");
   const [mode, setMode] = createSignal<Mode>(initial());
-  // A page to play, asked for while WebTV is open (a karaoke room's next song): in its tab.
+  // A page to play, asked for while WebTV is open.
   createEffect(
     on(
       play,
       (address) => {
-        if (address) setMode(params.tab === "karaoke" ? "karaoke" : "web");
+        if (address) setMode("web");
       },
       { defer: true },
     ),
@@ -41,57 +51,8 @@ export function WebTv() {
       tab: next === "series" ? undefined : next,
       play: undefined,
       title: undefined,
-      list: undefined,
     });
   };
-  // The Karaoke tab shows the song book, the account's karaoke lists (`?list=lists`), what
-  // was sung (`?list=history`), top lists (`?list=top`) or (admins) USDB's lists (`?list=usdb`).
-  type Shelf = "book" | "lists" | "history" | "top" | "usdb";
-  const shelves: readonly Shelf[] = ["lists", "history", "top", "usdb"];
-  const [shelf, setShelf] = createSignal<Shelf>(shelves.find((s) => s === params.list) ?? "book");
-  const chooseShelf = (next: Shelf) => {
-    setShelf(next);
-    setParams({ list: next === "book" ? undefined : next });
-  };
-  // A video from the Karaoke tab plays in that tab. The list it was chosen from stays behind it
-  // with its filters and songs, so closing the video (or going back) returns to the same place.
-  const readVideo = () => {
-    const address = play();
-    const url = mode() === "karaoke" && address ? webUrl(address) : undefined;
-    if (!url) return undefined;
-    const title = typeof params.title === "string" ? params.title.trim() : "";
-    return {
-      id: url,
-      url,
-      title: title || url,
-      kind: "page",
-      availability: "unchecked" as const,
-      detail: "",
-      episodes: [],
-    };
-  };
-  // The same address is the same player: a change elsewhere must not start it over.
-  const karaokeVideo = createMemo(readVideo, undefined, { equals: (a, b) => a?.url === b?.url });
-  let chosen: HTMLElement | null = null;
-  const [usdbFile, setUsdbFile] = createSignal<{ url: string; file: UsdbFile }>();
-  const singVideo = (url: string, title: string, file?: UsdbFile) => {
-    setUsdbFile(file && { url, file });
-    chosen = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setParams({ tab: "karaoke", play: url, title });
-  };
-  const closeVideo = () => setParams({ play: undefined, title: undefined }, { replace: true });
-  createEffect(
-    on(
-      karaokeVideo,
-      (video) => {
-        if (video || !chosen?.isConnected) return;
-        chosen.focus({ preventScroll: true });
-        chosen.scrollIntoView?.({ block: "center" });
-        chosen = null;
-      },
-      { defer: true },
-    ),
-  );
   const open = (): OpenSeries | undefined => {
     const tmdbId = Number(params.tmdb);
     const season = Number(params.season);
@@ -142,7 +103,6 @@ export function WebTv() {
           options={[
             { value: "series", label: t("By series") },
             { value: "web", label: t("Web search") },
-            { value: "karaoke", label: t("Karaoke") },
           ]}
         />
       </div>
@@ -157,49 +117,6 @@ export function WebTv() {
             play={play()}
             playTitle={typeof params.title === "string" ? params.title : undefined}
           />
-        </Match>
-        <Match when={mode() === "karaoke"}>
-          <Show when={karaokeVideo()} keyed>
-            {(video) => (
-              <OnlinePlayer
-                source={video}
-                usdbFile={usdbFile()?.url === video.url ? usdbFile()?.file : undefined}
-                onClose={closeVideo}
-                onPlay={(url, title) => setParams({ tab: "karaoke", play: url, title })}
-              />
-            )}
-          </Show>
-          <div style={{ display: karaokeVideo() ? "none" : undefined }}>
-            <div style={{ "margin-bottom": "14px" }}>
-              <SegmentedControl
-                size="sm"
-                ariaLabel={t("Karaoke")}
-                value={shelf()}
-                onChange={chooseShelf}
-                options={[
-                  { value: "book", label: t("Song book") },
-                  { value: "lists", label: t("My lists") },
-                  { value: "history", label: t("History") },
-                  { value: "top", label: t("Top lists") },
-                  ...(user()?.isAdmin ? [{ value: "usdb" as const, label: t("USDB lists") }] : []),
-                ]}
-              />
-            </div>
-            <Switch fallback={<KaraokeBook admin={user()?.isAdmin} onSingVideo={singVideo} />}>
-              <Match when={shelf() === "lists"}>
-                <KaraokeLists onSingVideo={singVideo} />
-              </Match>
-              <Match when={shelf() === "history"}>
-                <KaraokeHistory onSingVideo={singVideo} />
-              </Match>
-              <Match when={shelf() === "top"}>
-                <KaraokeTop onSingVideo={singVideo} />
-              </Match>
-              <Match when={user()?.isAdmin && shelf() === "usdb"}>
-                <UsdbCharts onSingVideo={singVideo} />
-              </Match>
-            </Switch>
-          </div>
         </Match>
       </Switch>
     </div>
