@@ -127,6 +127,10 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)
+- The user's decision for all of MBL: karaoke, video and audio, is a main category in every client. In the web it is `/karaoke` (`pages/Karaoke.tsx`); a room is `/karaoke/<code>` (`KaraokeJoin.tsx`). `/webtv?tab=karaoke` redirects.
+- **Rooms → Choose a song** sets a wish (`wishForRoom` in `utils/karaokeRoom.ts`) that the next player takes when it is made, and hosts a room. The server needed no change: the song book leaves videos out when WebTV is off or not allowed.
+
 ### 2026-12-23 — MCP lists in objects (branch `fix/mcp-list-results`)
 - Found after 2.13.0 was installed on the Pi: nine tools answered with a bare list, which clients that check the schema refuse. `CallToolResult::list(name, items, summary)` puts it under a name with `count`; `structured` puts any other bare value under `result`. Test: `m8.rs` calls seven of them; `search_guide` is in `m9.rs`, `find_online_series` (needs TMDB) is not called.
 

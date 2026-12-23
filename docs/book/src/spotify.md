@@ -32,7 +32,7 @@ redirect URI in the Spotify app too; it must be exactly the same.
    version of it, or lacks it, and whether it can be sung: **Karaoke** has notes and gives points,
    **Lyrics only** has timed lyrics.
 3. Press **Make a playlist** or **Make a karaoke list**. The karaoke list takes library tracks and
-   videos from the song book, is found in **WebTV → Karaoke**, and can be put in a karaoke room's
+   videos from the song book, is found in **Karaoke → My lists**, and can be put in a karaoke room's
    queue (at most 200 songs).
 
 Songs are recognised by title, artist and length. Remasters and guest singers are looked past;

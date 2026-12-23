@@ -57,7 +57,7 @@ const AssistantChat = lazy(() => import("./AssistantChat"));
 const NavEditor = lazy(() => import("./NavEditor"));
 const MovieNightNotices = lazy(() => import("./MovieNightNotices"));
 
-/** Opens WebTV for a video the player asked for (a karaoke room's next song is a video). */
+/** Opens the Karaoke page for a video the player asked for (a karaoke room's next song is a video). */
 function VideoRequests() {
   const player = useOptionalPlayer();
   const navigate = useNavigate();
@@ -67,11 +67,10 @@ function VideoRequests() {
       (request) => {
         if (!request) return;
         const query = new URLSearchParams({
-          tab: "karaoke",
           play: request.url,
           title: request.title,
         });
-        navigate(`/webtv?${query.toString()}`);
+        navigate(`/karaoke?${query.toString()}`);
       },
       { defer: true },
     ),
@@ -299,6 +298,8 @@ export function Layout(props: { children?: JSX.Element }) {
     { href: "/", icon: "home", label: () => t("home") },
     { href: "/libraries", icon: "libraries", label: () => t("libraries") },
     { href: "/search", icon: "search", label: () => t("search") },
+    // Fourth, so that it has a place in the phone's bottom bar.
+    { href: "/karaoke", icon: "karaoke", label: () => t("Karaoke") },
     { href: "/livetv", icon: "livetv", label: () => t("liveTv") },
     { href: "/webtv", icon: "webtv", label: () => t("webtv") },
   ];
@@ -434,7 +435,9 @@ export function Layout(props: { children?: JSX.Element }) {
 
   const isMoreRouteActive = () =>
     personalLinks.some((l) => isNavActive(l.href)) ||
-    isNavActive("/webtv") ||
+    visible(browseLinks)
+      .slice(4)
+      .some((l) => isNavActive(l.href)) ||
     isNavActive("/profiles") ||
     adminLinks.some((l) => isNavActive(l.href));
 

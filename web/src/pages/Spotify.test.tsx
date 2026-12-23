@@ -120,5 +120,5 @@ it("makes a karaoke list of what MBL has", async () => {
   });
   const status = document.querySelector('[role="status"]');
   expect(status?.textContent).toContain("Made a list with 1 songs; 3 left out.");
-  expect(status?.querySelector("a")?.getAttribute("href")).toContain("tab=karaoke");
+  expect(status?.querySelector("a")?.getAttribute("href")).toBe("/karaoke?list=lists");
 });

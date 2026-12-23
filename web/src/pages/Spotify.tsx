@@ -440,7 +440,7 @@ function PlaylistSongs(props: {
                 href={
                   list().target === "playlist"
                     ? `/collections?playlist=${list().id}`
-                    : "/webtv?tab=karaoke&list=lists"
+                    : "/karaoke?list=lists"
                 }
               >
                 Open
