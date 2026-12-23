@@ -269,7 +269,7 @@ async fn untar(archive: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 impl Programs {
     /// A list whose files are on a test server: `(contents, address)` for yt-dlp, Python, Deno.
     pub(super) fn for_test(revision: u64, files: [(&[u8], String); 3]) -> Self {
