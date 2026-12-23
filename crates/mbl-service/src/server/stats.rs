@@ -120,6 +120,9 @@ pub fn device_from_user_agent(ua: &str) -> Option<String> {
     if has("MBLWindows") {
         return Some("MBL for Windows".into());
     }
+    if has("MBLSteamVR") {
+        return Some("MBL VR".into());
+    }
     if has("MBLAndroid") || has("se.mbl.android") {
         return Some(if has("Android TV") || has("AFT") {
             "MBL for Android TV".into()
@@ -203,6 +206,7 @@ mod tests {
             ("MBLAndroid/0.4.8 (Android 16)", "MBL for Android"),
             ("MBLAndroid/0.4.8 (Android TV; Android 14)", "MBL for Android TV"),
             ("MBLAndroid/0.1.14 (Quest; Android 14)", "MBL for Quest"),
+            ("MBLSteamVR/0.1", "MBL VR"),
             // An older app on a Quest does not say which app it is.
             ("Dalvik/2.1.0 (Linux; U; Android 14; Quest 3 Build/X)", "Android"),
         ] {
