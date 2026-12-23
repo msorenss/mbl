@@ -132,7 +132,7 @@ pub async fn execute(
                 services.workers.list_workers(&caller.actor).await.map_err(map_service_error)?;
 
             let summary = format!("Found {} registered transcode worker(s)", workers.len());
-            Ok(CallToolResult::structured(&workers, summary))
+            Ok(CallToolResult::list("workers", &workers, summary))
         }
         "wake_worker" => {
             let worker_id = args
@@ -216,7 +216,7 @@ pub async fn execute(
                 services.nodes.list_nodes(&caller.actor).await.map_err(map_service_error)?;
 
             let summary = format!("Found {} registered remote storage node(s)", nodes.len());
-            Ok(CallToolResult::structured(&nodes, summary))
+            Ok(CallToolResult::list("nodes", &nodes, summary))
         }
         _ => Err(JsonRpcError::method_not_found(tool_name)),
     }

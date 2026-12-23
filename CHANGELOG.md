@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **Nine MCP tools that answer with a list now work in clients that check the answer**: `list_users`, `list_backups`, `list_installed_plugins`, `list_workers`, `list_remote_nodes`, `list_recordings`, `search_guide`, `get_online_history` and `find_online_series`. The list is now under a name of its own with a `count` (such as `{"users": [...], "count": 2}`), as in the other tools; a client that read the bare list has to follow.
+
 ## [2.13.0] - 2026-12-23
 
 ### Added

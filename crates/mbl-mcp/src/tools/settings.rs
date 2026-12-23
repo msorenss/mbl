@@ -332,7 +332,7 @@ async fn list_backups(
         )
         .collect();
     let summary = format!("Found {} database backups", list.len());
-    Ok(CallToolResult::structured(&list, summary))
+    Ok(CallToolResult::list("backups", &list, summary))
 }
 
 async fn run_maintenance(

@@ -237,7 +237,7 @@ async fn search_guide(
         .map_err(map_service_error)?;
 
     let summary = format!("Found {} guide program(s) matching '{query}'", programs.len());
-    Ok(CallToolResult::structured(&programs, summary))
+    Ok(CallToolResult::list("programs", &programs, summary))
 }
 
 async fn list_recordings(
@@ -253,7 +253,7 @@ async fn list_recordings(
         .map_err(map_service_error)?;
 
     let summary = format!("Found {} recording(s)", recordings.len());
-    Ok(CallToolResult::structured(&recordings, summary))
+    Ok(CallToolResult::list("recordings", &recordings, summary))
 }
 
 async fn schedule_recording(

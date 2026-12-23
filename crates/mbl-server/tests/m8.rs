@@ -341,7 +341,7 @@ async fn m8_remote_node_federation_and_handover() {
 
 #[tokio::test]
 async fn m8_mcp_tools_workers_and_nodes() {
-    let (app, db, _services) = TestApp::new_with_services().await;
+    let (app, db, services) = TestApp::new_with_services().await;
     let admin_session = app.setup_admin().await;
 
     // Mint admin token
@@ -375,6 +375,24 @@ async fn m8_mcp_tools_workers_and_nodes() {
     // 3. Tool: list_remote_nodes
     let list_nodes = client.call_tool("list_remote_nodes", json!({})).await.unwrap();
     assert!(!list_nodes.is_error);
+
+    // WebTV on, or the history is refused.
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    // Clients refuse an answer whose structured content is not an object, so lists have a name.
+    for (tool, key) in [
+        ("list_workers", "workers"),
+        ("list_remote_nodes", "nodes"),
+        ("list_users", "users"),
+        ("list_backups", "backups"),
+        ("list_installed_plugins", "plugins"),
+        ("list_recordings", "recordings"),
+        ("get_online_history", "history"),
+    ] {
+        let answer = client.call_tool(tool, json!({})).await.unwrap();
+        let data = answer.structured_content.unwrap();
+        let items = data[key].as_array().unwrap_or_else(|| panic!("{tool}: {data}"));
+        assert_eq!(data["count"], items.len(), "{tool}");
+    }
 
     // 4. Create library & item, then test create_optimized_versions with dry_run
     let media_dir = app.media_dir("MoviesOpt");

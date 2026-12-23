@@ -33,7 +33,7 @@ pub async fn execute(
             .online
             .online_history(&caller.actor)
             .await
-            .map(|rows| CallToolResult::structured(&rows, "Personal online viewing history"))
+            .map(|rows| CallToolResult::list("history", &rows, "Personal online viewing history"))
             .map_err(|error| match error {
                 mbl_core::Error::Forbidden | mbl_core::Error::Unauthorized => {
                     JsonRpcError::forbidden("Online history is unavailable for this profile")
@@ -48,7 +48,7 @@ pub async fn execute(
                 .and_then(Value::as_str)
                 .ok_or_else(|| JsonRpcError::invalid_params("query is required"))?;
             services.online.find_series(&caller.actor, query).await.map(|hits| {
-                CallToolResult::structured(&hits, format!("{} shows on TMDB", hits.len()))
+                CallToolResult::list("series", &hits, format!("{} shows on TMDB", hits.len()))
             })
         } else {
             let tmdb_id = args

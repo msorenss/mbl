@@ -503,7 +503,7 @@ async fn m9_mcp_livetv_tools() {
     let search_res =
         client.call_tool("search_guide", json!({ "query": "Bäst i test" })).await.unwrap();
     assert!(!search_res.is_error);
-    let progs = search_res.structured_content.as_ref().unwrap().as_array().unwrap();
+    let progs = search_res.structured_content.as_ref().unwrap()["programs"].as_array().unwrap();
     assert_eq!(progs.len(), 1);
     assert_eq!(progs[0]["title"].as_str().unwrap(), "Bäst i test");
 
@@ -547,7 +547,7 @@ async fn m9_mcp_livetv_tools() {
     let list_tool =
         client.call_tool("list_recordings", json!({ "status": "scheduled" })).await.unwrap();
     assert!(!list_tool.is_error);
-    let recs = list_tool.structured_content.as_ref().unwrap().as_array().unwrap();
+    let recs = list_tool.structured_content.as_ref().unwrap()["recordings"].as_array().unwrap();
     assert_eq!(recs.len(), 1);
 
     // 5. Tool: create_series_rule
