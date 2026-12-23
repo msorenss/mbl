@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-23
+
 ### Added
 - **YouTube without Docker:** **Administration → Plugins → Enable YouTube** downloads yt-dlp, Python and Deno (about 70 MB, checked against listed checksums) and runs them beside MBL, on Linux (64-bit ARM and x86) and Windows. **Update** appears when a signed list has newer versions, an account's `cookies.txt` can be added for videos that need a sign-in, and **Remove** deletes everything. The container still works and takes over again when you turn this off; it is more shut in and can make the tokens YouTube sometimes asks for (`/api/v1/plugin-host/youtube`; handbook *Plugins*).
 
