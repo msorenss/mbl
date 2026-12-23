@@ -114,7 +114,7 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 **Code structure**
 - Routes (`mbl-api`) and MCP tools (`mbl-mcp`) call `Services` only, never `mbl_db` repositories or SQL: access rules (libraries, age limits, admin) live in the service, so a new route cannot forget them. Taking `mbl_db` types as DTOs is fine. What is left: settings-only admin routes (`routes/tls.rs`, `routes/system.rs`) and the job queue reads in MCP.
 - `mbl-service` is grouped in folders (`accounts`, `catalog`, `streaming`, `integrations`, `ai`, `tv`, `addons`, `server`); `lib.rs` re-exports every module at its flat path (`mbl_service::trakt`), so new code may use either.
-- MCP tools: one function per tool; `execute` only dispatches. Read required arguments with `tools::required_str`/`required_i64`.
+- MCP tools: one function per tool; `execute` only dispatches. Read required arguments with `tools::required_str`/`required_i64`. A list is answered with `CallToolResult::list(name, …)`: MCP clients refuse structured content that is not an object.
 
 **Hailo NPU**
 - HailoRT 5.x has no multi-process service; every process is a client of `hailort_server` on the board and each connection takes DMA channels. MBL releases sessions when idle so Frigate keeps working; never hold them.
@@ -126,6 +126,9 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-23 — MCP lists in objects (branch `fix/mcp-list-results`)
+- Found after 2.13.0 was installed on the Pi: nine tools answered with a bare list, which clients that check the schema refuse. `CallToolResult::list(name, items, summary)` puts it under a name with `count`; `structured` puts any other bare value under `result`. Test: `m8.rs` calls seven of them; `search_guide` is in `m9.rs`, `find_online_series` (needs TMDB) is not called.
 
 ### 2026-12-23 — Karaoke on YouTube, step Y7 (branch `feat/karaoke-y7`, one commit per part)
 - Y7a the switch for separating videos and both singers' words; Y7b automatic timing from the separated voice (`melody::find_shift`, migration 0056); Y7c reasons for videos that do not play and `cookies/cookies.txt` (yt-dlp plugin **0.5.0**, new `docker-compose.yml`); Y7d karaoke versions and skipped non-music parts (`music_match.rs`, `online/versions.rs`, migration 0057); Y7e a size limit and a list for separated videos (`stems/library.rs`), separation ahead of time (`online/ahead.rs`, off by default) and **Measure** for the mic delay (`utils/micDelay.ts`).

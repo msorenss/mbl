@@ -718,7 +718,7 @@ async fn m6_15_and_16_mcp_mutations_and_tools() {
     let res = client.call_tool("list_users", json!({})).await.unwrap();
     assert!(!res.is_error);
     let users = res.structured_content.unwrap();
-    assert_eq!(users.as_array().unwrap().len(), 1);
+    assert_eq!(users["users"].as_array().unwrap().len(), 1);
 
     // 2. Create user: dry_run preview
     let res = client
@@ -737,7 +737,7 @@ async fn m6_15_and_16_mcp_mutations_and_tools() {
 
     // Verify user was NOT created in DB
     let res = client.call_tool("list_users", json!({})).await.unwrap();
-    assert_eq!(res.structured_content.unwrap().as_array().unwrap().len(), 1);
+    assert_eq!(res.structured_content.unwrap()["count"], 1);
 
     // 3. Create user: execute
     let res = client
