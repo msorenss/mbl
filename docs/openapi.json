@@ -10911,6 +10911,42 @@
             "bearer_auth": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Finds the shift by matching the notes of the video's karaoke file with its separated voice,\nand uses it in place of the one that is set (admin only). MBL does this by itself the first\ntime a video has both; 422 when one is missing or nothing fits.",
+        "operationId": "find_online_song_lyrics_offset",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsOffset"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/people/{id}/photo": {
@@ -25660,6 +25696,10 @@
             "items": {
               "$ref": "#/components/schemas/LyricLine"
             }
+          },
+          "offsetAuto": {
+            "type": "boolean",
+            "description": "The shift was found by MBL (the karaoke file matched with the separated voice), not set\nby an admin."
           },
           "offsetMs": {
             "type": "integer",

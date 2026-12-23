@@ -4204,7 +4204,12 @@ export interface paths {
          *     from the record's (admin only; within ±30 s).
          */
         put: operations["set_online_song_lyrics_offset"];
-        post?: never;
+        /**
+         * Finds the shift by matching the notes of the video's karaoke file with its separated voice,
+         *     and uses it in place of the one that is set (admin only). MBL does this by itself the first
+         *     time a video has both; 422 when one is missing or nothing fits.
+         */
+        post: operations["find_online_song_lyrics_offset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9289,6 +9294,11 @@ export interface components {
             /** @description The track; 0 for a song played from a site (see `songKey`). */
             itemId: components["schemas"]["ItemId"];
             lines: components["schemas"]["LyricLine"][];
+            /**
+             * @description The shift was found by MBL (the karaoke file matched with the separated voice), not set
+             *     by an admin.
+             */
+            offsetAuto?: boolean;
             /**
              * Format: int64
              * @description The track's lyrics shift in milliseconds, already applied to every time above
@@ -22860,6 +22870,45 @@ export interface operations {
                 "application/json": components["schemas"]["LyricsOffset"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsOffset"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    find_online_song_lyrics_offset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

@@ -102,33 +102,50 @@ pub async fn forget_cached(db: &Db, key: &str) -> Result<()> {
     Ok(())
 }
 
-/// The song's lyrics shift in milliseconds (0 when none is set).
-pub async fn timing_offset(db: &Db, key: &str) -> Result<i64> {
-    let row: Option<(i64,)> =
-        sqlx::query_as("SELECT offset_ms FROM online_lyrics_timing WHERE song_key = ?")
+/// Who set a song's lyrics shift.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimingSource {
+    Admin,
+    /// Found by matching the karaoke file with the separated voice.
+    Auto,
+    /// Looked for, but nothing fitted; the shift is 0.
+    NotFound,
+}
+
+/// The song's lyrics shift in milliseconds and who set it; `None` when nobody has.
+pub async fn timing(db: &Db, key: &str) -> Result<Option<(i64, TimingSource)>> {
+    let row: Option<(i64, String)> =
+        sqlx::query_as("SELECT offset_ms, source FROM online_lyrics_timing WHERE song_key = ?")
             .bind(key)
             .fetch_optional(&db.read)
             .await?;
-    Ok(row.map_or(0, |(ms,)| ms))
+    Ok(row.map(|(ms, source)| {
+        let source = match source.as_str() {
+            "auto" => TimingSource::Auto,
+            "none" => TimingSource::NotFound,
+            _ => TimingSource::Admin,
+        };
+        (ms, source)
+    }))
 }
 
-/// Stores the song's lyrics shift; 0 removes it.
-pub async fn set_timing_offset(db: &Db, key: &str, offset_ms: i64) -> Result<()> {
-    if offset_ms == 0 {
-        sqlx::query("DELETE FROM online_lyrics_timing WHERE song_key = ?")
-            .bind(key)
-            .execute(&db.write)
-            .await?;
-    } else {
-        sqlx::query(
-            "INSERT INTO online_lyrics_timing (song_key, offset_ms) VALUES (?, ?) \
-             ON CONFLICT(song_key) DO UPDATE SET offset_ms = excluded.offset_ms",
-        )
-        .bind(key)
-        .bind(offset_ms)
-        .execute(&db.write)
-        .await?;
-    }
+/// Stores the song's lyrics shift.
+pub async fn set_timing(db: &Db, key: &str, offset_ms: i64, source: TimingSource) -> Result<()> {
+    let source = match source {
+        TimingSource::Admin => "admin",
+        TimingSource::Auto => "auto",
+        TimingSource::NotFound => "none",
+    };
+    sqlx::query(
+        "INSERT INTO online_lyrics_timing (song_key, offset_ms, source) VALUES (?, ?, ?) \
+         ON CONFLICT(song_key) DO UPDATE SET offset_ms = excluded.offset_ms, \
+         source = excluded.source",
+    )
+    .bind(key)
+    .bind(offset_ms)
+    .bind(source)
+    .execute(&db.write)
+    .await?;
     Ok(())
 }
 

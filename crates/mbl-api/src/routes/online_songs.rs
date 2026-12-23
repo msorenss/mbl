@@ -17,7 +17,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/online/songs/lookup", post(lookup_online_songs))
         .route("/api/v1/online/songs/{key}", get(online_song))
         .route("/api/v1/online/songs/{key}/lyrics", get(online_song_lyrics))
-        .route("/api/v1/online/songs/{key}/lyrics/offset", put(set_online_song_offset))
+        .route(
+            "/api/v1/online/songs/{key}/lyrics/offset",
+            put(set_online_song_offset).post(find_online_song_offset),
+        )
         .route("/api/v1/online/songs/{key}/karaoke", get(online_song_karaoke))
         .route("/api/v1/online/songs/{key}/karaoke/scores", get(online_song_high_scores))
         .route(
@@ -168,6 +171,22 @@ pub(crate) async fn set_online_song_offset(
 ) -> Result<Json<LyricsOffset>, ApiError> {
     let offset_ms =
         state.services.online.set_song_offset(&auth.actor, &key, body.offset_ms).await?;
+    Ok(Json(LyricsOffset { offset_ms }))
+}
+
+/// Finds the shift by matching the notes of the video's karaoke file with its separated voice,
+/// and uses it in place of the one that is set (admin only). MBL does this by itself the first
+/// time a video has both; 422 when one is missing or nothing fits.
+#[utoipa::path(post, path = "/api/v1/online/songs/{key}/lyrics/offset", operation_id = "find_online_song_lyrics_offset", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = LyricsOffset), (status = 403), (status = 404), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn find_online_song_offset(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<LyricsOffset>, ApiError> {
+    let offset_ms = state.services.online.find_song_offset(&auth.actor, &key).await?;
     Ok(Json(LyricsOffset { offset_ms }))
 }
 

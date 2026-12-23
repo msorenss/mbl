@@ -5,9 +5,11 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Karaoke timing found automatically (karaoke step Y7b):** when a video has both a karaoke file and a separated voice, MBL matches the file's notes with the voice and moves the lyrics and notes into place, so files made for another recording fit the video. **Timing** still moves them by hand, and **Find automatically** there asks MBL again. When nothing clearly fits, MBL leaves the timing alone.
 - **A switch for voice separation in YouTube videos** under Administration → AI → Engines & models (karaoke step Y7a). It could only be turned on in the player, and off only through the API.
 
 ### Fixed
+- **Notes from a separated voice came later and later through the song**, 0.4 s after three minutes, so singers were scored at the wrong time. Songs already separated are put right without separating them again.
 - **Duets showed only the first singer's words** in the lyrics and the karaoke view; now every singer's lines are there, and lines marked for both singers (`P3` in UltraStar files) belong to both.
 - The SearXNG check's lines ran together for screen readers.
 

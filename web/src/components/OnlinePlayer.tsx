@@ -85,6 +85,8 @@ export function OnlinePlayer(props: {
   const auth = useOptionalAuth();
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  const [timingFound, setTimingFound] = createSignal(false);
+  const [findingTiming, setFindingTiming] = createSignal(false);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
   const [lyricsOffsetError, setLyricsOffsetError] = createSignal("");
   const changeLyricsOffset = async (offsetMs: number) => {
@@ -101,6 +103,26 @@ export function OnlinePlayer(props: {
     }
     setLyricsOffset(result.data.offsetMs);
     setLyricsRevision((n) => n + 1);
+  };
+  /** The server matches the karaoke file's notes with the separated voice (karaoke K7 Y7b). */
+  const findLyricsOffset = async () => {
+    const key = song()?.key;
+    if (!key) return;
+    setLyricsOffsetError("");
+    setFindingTiming(true);
+    try {
+      const result = await client.POST("/api/v1/online/songs/{key}/lyrics/offset", {
+        params: { path: { key } },
+      });
+      if (!result.data) {
+        setLyricsOffsetError(apiErrorMessage(result.error, "Could not find the timing."));
+        return;
+      }
+      setLyricsOffset(result.data.offsetMs);
+      setLyricsRevision((n) => n + 1);
+    } finally {
+      setFindingTiming(false);
+    }
   };
   // The video's voice apart from its backing (karaoke K7 Y5): notes to sing for points, and
   // "Vocals: Backing track", which plays the backing in place of the video's sound.
@@ -515,7 +537,10 @@ export function OnlinePlayer(props: {
                     media.currentTime = seconds;
                   }}
                   onAvailability={setHasLyrics}
-                  onOffset={setLyricsOffset}
+                  onOffset={(ms, found) => {
+                    setLyricsOffset(ms);
+                    setTimingFound(found);
+                  }}
                   revision={lyricsRevision()}
                   onExitKaraoke={() => chooseLyricsMode("inline")}
                   clock={() => media.currentTime * 1000}
@@ -625,17 +650,28 @@ export function OnlinePlayer(props: {
             <select
               aria-label="Lyrics timing"
               value={lyricsOffset()}
+              disabled={findingTiming()}
               onChange={(event) => {
                 const select = event.currentTarget;
-                void changeLyricsOffset(Number(select.value)).finally(() => {
+                const change =
+                  select.value === "auto"
+                    ? findLyricsOffset()
+                    : changeLyricsOffset(Number(select.value));
+                void change.finally(() => {
                   select.value = String(lyricsOffset());
                 });
               }}
             >
+              <Show when={stems.ready()}>
+                <option value="auto">Find automatically</option>
+              </Show>
               <For each={lyricsOffsetChoices(lyricsOffset())}>
                 {(ms) => <option value={ms}>{lyricsOffsetLabel(ms)}</option>}
               </For>
             </select>
+            <Show when={timingFound()}>
+              <small style={{ color: "var(--text-secondary)" }}>Timing found automatically</small>
+            </Show>
           </label>
         </Show>
         <Show when={song() && hasLyrics()}>

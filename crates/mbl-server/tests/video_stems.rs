@@ -127,3 +127,81 @@ async fn a_video_is_separated_only_when_turned_on_and_then_sings_from_its_voice(
     assert_eq!(again.status, StatusCode::ACCEPTED, "{}", again.body);
     assert_eq!(again.body["state"], "ready");
 }
+
+/// Karaoke K7 Y7b: a karaoke file made for another recording is moved onto the video's own
+/// voice, once, and an admin's own setting is never overruled by that.
+#[tokio::test]
+async fn a_karaoke_files_timing_is_found_from_the_separated_voice() {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    sqlx::query("INSERT INTO online_songs (key, title, updated_at) VALUES (?, 'Song', 1)")
+        .bind(KEY)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    // One beat is 100 ms. A tune with no two bars alike.
+    let tune: Vec<(u64, u64, i32)> =
+        (0..90u64).map(|i| (i * 6 + i * i % 5, 4, (i * i * 7 % 13) as i32)).collect();
+    let file = |shift: u64| {
+        let notes: String = tune.iter().map(|(b, l, p)| format!(": {b} {l} {p} la\n")).collect();
+        format!("#TITLE:Song\n#ARTIST:X\n#BPM:150\n#GAP:{}\n{notes}E\n", 1_000 + shift)
+    };
+    let upload = format!("/api/v1/online/songs/{KEY}/karaoke/file");
+    let lyrics = format!("/api/v1/online/songs/{KEY}/lyrics");
+    let offset = format!("{lyrics}/offset");
+    let save = async |text: String, query: &str| {
+        let request = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri(format!("{upload}{query}"))
+            .header("authorization", format!("Bearer {admin}"))
+            .header("content-type", "text/plain")
+            .body(axum::body::Body::from(text))
+            .unwrap();
+        app.send(request).await.status
+    };
+    assert_eq!(save(file(0), "").await, StatusCode::OK);
+    let before = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!((&before.body["offsetMs"], &before.body["offsetAuto"]), (&json!(0), &json!(false)));
+    let too_early = app.call(Method::POST, &offset, Some(&admin), None).await;
+    assert_eq!(too_early.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(too_early.body.to_string().contains("Separate"), "{}", too_early.body);
+
+    // The voice in the video comes 4.2 s after the file's notes.
+    let db_file = mbl_db::repo::maintenance::db_file(&db).await.unwrap().unwrap();
+    let dir = std::path::Path::new(&db_file).parent().unwrap().join("stems/youtube/Sj_9CiNkkn4");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("backing.m4a"), b"not really aac").unwrap();
+    let voice: Vec<_> = tune
+        .iter()
+        .map(|(b, l, p)| json!({ "startMs": 5_200 + b * 100, "durationMs": l * 100, "midi": p + 60 }))
+        .collect();
+    let stored = json!({ "version": 2, "path": KEY, "size": 0, "modifiedMs": 0,
+        "engine": "stand-in", "notes": voice });
+    std::fs::write(dir.join("melody.json"), stored.to_string()).unwrap();
+
+    let found = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!(found.body["offsetMs"], 4_200, "{}", found.body);
+    assert_eq!(found.body["offsetAuto"], true);
+    assert_eq!(found.body["lines"][0]["startMs"], 5_200);
+    let notes = app
+        .call(Method::GET, &format!("/api/v1/online/songs/{KEY}/karaoke"), Some(&anna), None)
+        .await;
+    assert_eq!(notes.body["voices"][0]["lines"][0]["startMs"], 5_200, "{}", notes.body);
+
+    // An admin's own setting stays, "on time" too, until they ask MBL again.
+    let set = app.call(Method::PUT, &offset, Some(&admin), Some(json!({"offsetMs": 0}))).await;
+    assert_eq!(set.status, StatusCode::OK);
+    let kept = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!((&kept.body["offsetMs"], &kept.body["offsetAuto"]), (&json!(0), &json!(false)));
+    let refused = app.call(Method::POST, &offset, Some(&anna), None).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let again = app.call(Method::POST, &offset, Some(&admin), None).await;
+    assert_eq!(again.body["offsetMs"], 4_200, "{}", again.body);
+
+    // Another file gets its own timing.
+    assert_eq!(save(file(3_000), "?replace=true").await, StatusCode::OK);
+    let other = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!(other.body["offsetMs"], 1_200, "{}", other.body);
+}

@@ -84,6 +84,10 @@ pub struct LyricsResponse {
     /// (positive: the words come later).
     #[serde(default)]
     pub offset_ms: i64,
+    /// The shift was found by MBL (the karaoke file matched with the separated voice), not set
+    /// by an admin.
+    #[serde(default)]
+    pub offset_auto: bool,
 }
 
 /// The largest lyrics shift an admin may set, either way.
@@ -317,6 +321,7 @@ async fn lyrics_from_sources(
                     source: LyricsSource::UltraStar,
                     lines,
                     offset_ms: 0,
+                    offset_auto: false,
                 });
             }
         }
@@ -332,6 +337,7 @@ async fn lyrics_from_sources(
                     source: LyricsSource::Sidecar,
                     lines,
                     offset_ms: 0,
+                    offset_auto: false,
                 });
             }
         }
@@ -346,12 +352,21 @@ async fn lyrics_from_sources(
             source: LyricsSource::Embedded,
             lines,
             offset_ms: 0,
+            offset_auto: false,
         });
     }
 
     let (synced, source, lines) =
         online_lyrics(db, plugins, SongRef::Item(id), || cache::track_lookup_meta(db, id)).await?;
-    Ok(LyricsResponse { item_id: id, song_key: None, synced, source, lines, offset_ms: 0 })
+    Ok(LyricsResponse {
+        item_id: id,
+        song_key: None,
+        synced,
+        source,
+        lines,
+        offset_ms: 0,
+        offset_auto: false,
+    })
 }
 
 /// A song whose lyrics are cached: a library track or a song played from a site.

@@ -122,6 +122,21 @@ impl UltraStar {
         lines
     }
 
+    /// The notes with a pitch, of every singer, for matching them with a recording.
+    pub fn sung_notes(&self) -> Vec<mbl_analysis::melody::MelodyNote> {
+        self.voices
+            .iter()
+            .flat_map(|v| &v.lines)
+            .flat_map(|l| &l.notes)
+            .filter(|n| matches!(n.kind, NoteKind::Normal | NoteKind::Golden))
+            .map(|n| mbl_analysis::melody::MelodyNote {
+                start_ms: n.start_ms,
+                duration_ms: n.duration_ms,
+                midi: n.pitch.saturating_add(60),
+            })
+            .collect()
+    }
+
     pub fn song(&self, item_id: mbl_core::ItemId) -> KaraokeSong {
         let pitches = || {
             self.voices

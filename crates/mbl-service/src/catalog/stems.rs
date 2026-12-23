@@ -34,7 +34,7 @@ use crate::stream::StreamService;
 use crate::ultrastar::{KaraokeLine, KaraokeNote, KaraokeSong, KaraokeVoice, NoteKind};
 
 /// Bumped when the stored result changes shape or meaning.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// Longer tracks are refused (memory: about 1.5 GB of samples at this length).
 const MAX_SECONDS: usize = 15 * 60;
 const BACKING: &str = "backing.m4a";
@@ -118,6 +118,19 @@ struct Stored {
     modified_ms: i64,
     engine: String,
     notes: Vec<MelodyNote>,
+}
+
+impl Stored {
+    /// Reads `melody.json`. Version 1 had the notes' times drifting by 0.4 s in three minutes;
+    /// they are put right here, so nothing has to be separated again.
+    fn read(text: &str) -> Option<Self> {
+        let mut stored: Stored = serde_json::from_str(text).ok()?;
+        if stored.version == 1 {
+            mbl_analysis::melody::undo_drift(&mut stored.notes);
+            stored.version = VERSION;
+        }
+        (stored.version == VERSION).then_some(stored)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -239,9 +252,8 @@ impl StemService {
     async fn stored(&self, item: ItemId, source: &Source) -> Option<Stored> {
         let dir = self.dir(item).await.ok()?;
         let text = tokio::fs::read_to_string(dir.join(MELODY)).await.ok()?;
-        let stored: Stored = serde_json::from_str(&text).ok()?;
-        let fresh = stored.version == VERSION
-            && Path::new(&stored.path) == source.path
+        let stored = Stored::read(&text)?;
+        let fresh = Path::new(&stored.path) == source.path
             && stored.size == source.size
             && stored.modified_ms == source.modified_ms;
         (fresh && tokio::fs::metadata(dir.join(BACKING)).await.is_ok_and(|m| m.is_file()))
@@ -382,9 +394,8 @@ impl StemService {
     async fn stored_song(&self, key: &str) -> Option<Stored> {
         let dir = self.song_dir(key).await.ok()?;
         let text = tokio::fs::read_to_string(dir.join(MELODY)).await.ok()?;
-        let stored: Stored = serde_json::from_str(&text).ok()?;
-        (stored.version == VERSION
-            && stored.path == key
+        let stored = Stored::read(&text)?;
+        (stored.path == key
             && tokio::fs::metadata(dir.join(BACKING)).await.is_ok_and(|m| m.is_file()))
         .then_some(stored)
     }
