@@ -21465,11 +21465,24 @@
         "required": [
           "address",
           "reachable",
-          "tokenAccepted"
+          "tokenAccepted",
+          "updateAvailable",
+          "manifestChanged"
         ],
         "properties": {
           "address": {
             "type": "string"
+          },
+          "latestVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest version this MBL knows, for a plugin of MBL's own."
+          },
+          "manifestChanged": {
+            "type": "boolean",
+            "description": "The service had been updated, and MBL took over its new version and settings."
           },
           "problem": {
             "type": [
@@ -21483,6 +21496,17 @@
           },
           "tokenAccepted": {
             "type": "boolean"
+          },
+          "updateAvailable": {
+            "type": "boolean",
+            "description": "The service is older than `latest_version`: its container is to be updated."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version the service says it is."
           }
         }
       },

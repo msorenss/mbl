@@ -8065,10 +8065,18 @@ export interface components {
         /** @description Whether an external plugin's service answers, and takes MBL's token. */
         ExternalPluginCheck: {
             address: string;
+            /** @description The newest version this MBL knows, for a plugin of MBL's own. */
+            latestVersion?: string | null;
+            /** @description The service had been updated, and MBL took over its new version and settings. */
+            manifestChanged: boolean;
             /** @description What is wrong, in plain words. */
             problem?: string | null;
             reachable: boolean;
             tokenAccepted: boolean;
+            /** @description The service is older than `latest_version`: its container is to be updated. */
+            updateAvailable: boolean;
+            /** @description The version the service says it is. */
+            version?: string | null;
         };
         /** @description A local extra (an item of kind `extra`) that can be played like any title. */
         ExtraLink: {

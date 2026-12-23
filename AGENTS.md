@@ -130,6 +130,7 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ### 2026-12-23 — Karaoke on YouTube, step Y7 (branch `feat/karaoke-y7`, one commit per part)
 - Y7a the switch for separating videos and both singers' words; Y7b automatic timing from the separated voice (`melody::find_shift`, migration 0056); Y7c reasons for videos that do not play and `cookies/cookies.txt` (yt-dlp plugin **0.5.0**, new `docker-compose.yml`); Y7d karaoke versions and skipped non-music parts (`music_match.rs`, `online/versions.rs`, migration 0057); Y7e a size limit and a list for separated videos (`stems/library.rs`), separation ahead of time (`online/ahead.rs`, off by default) and **Measure** for the mic delay (`utils/micDelay.ts`).
 - Pitfalls: the backing notes drifted 0.4 s in three minutes (stored version 1 is corrected when read); a stems job must be marked as queued before it is enqueued, or a quick one looks queued for ever.
+- `POST …/plugins/{id}/check` compares the running yt-dlp plugin with the `mbl-plugin.toml` compiled into MBL (`plugin_admin/setup.rs`) and takes over a new manifest when it asks for nothing more; raise the version in that file with every change to the plugin.
 - Not tried: a real microphone, cookies from a real sign-in, separation ahead against real YouTube.
 
 ### 2026-12-22 — Plugin study: ADR 0009 (branch `docs/plugin-study`, on top of `fix/watch-together`)

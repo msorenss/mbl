@@ -80,7 +80,10 @@ Then in MBL: **Administration → Plugins → Add external plugin**
 Approve it. YouTube links found by any provider now show **Play**.
 
 Update yt-dlp now and then, because YouTube changes often:
-`docker compose build --pull && docker compose up -d`.
+`docker compose build --pull --no-cache && docker compose up -d`.
+
+A new MBL does not update this container. When MBL knows a newer version of the plugin,
+**Administration → Plugins** says so and gives the commands; the token and cookies are kept.
 
 ## Develop
 

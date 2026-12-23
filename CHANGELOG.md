@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Karaoke timing found automatically (karaoke step Y7b):** when a video has both a karaoke file and a separated voice, MBL matches the file's notes with the voice and moves the lyrics and notes into place, so files made for another recording fit the video. **Timing** still moves them by hand, and **Find automatically** there asks MBL again. When nothing clearly fits, MBL leaves the timing alone.
+- **MBL tells when the YouTube plugin is old:** it runs in its own container, so a new MBL does not update it. **Administration → Plugins** now shows when a newer version exists, with commands to copy that keep the token and cookies.
 - **Separate videos ahead of time (karaoke step Y7e, off by default):** when an administrator turns it on under **AI → Engines & models**, videos added to a karaoke list or a room's song queue get their voice separated before their turn, one at a time.
 - **A limit for separated videos:** 10 GB unless you change it. When it is full, the videos played longest ago are removed; they can be separated again. Administrators see each video's size and when it was last played, and can **Remove** it.
 - **Measure the mic delay:** **Measure** beside **Mic delay** plays a few clicks, listens for them and saves the delay on that device. Nothing is recorded.

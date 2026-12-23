@@ -3,6 +3,7 @@ import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
+import PluginUpdate from "./PluginUpdate";
 import { Button, SegmentedControl } from "./ui";
 
 type SearxngCheck = components["schemas"]["SearxngCheck"];
@@ -72,6 +73,30 @@ export function ytdlpCommands(platform: Platform, token: string): string {
   ].join("\n");
 }
 
+/**
+ * Commands that update the yt-dlp extractor where it was set up: Docker knows its folder. The
+ * token (.env) and the cookies stay. Built without the cache, or yt-dlp itself stays old.
+ */
+export function ytdlpUpdateCommands(platform: Platform): string {
+  const base = `${RAW}/plugins/ytdlp-extractor`;
+  const label = "com.docker.compose.project.working_dir";
+  if (platform === "windows")
+    return [
+      `$dir = (docker inspect mbl-ytdlp | ConvertFrom-Json).Config.Labels.'${label}'`,
+      "if ($dir) {",
+      "  Set-Location $dir; New-Item -ItemType Directory -Force cookies | Out-Null",
+      `  foreach ($f in ${YTDLP_FILES.map((f) => `"${f}"`).join(",")}) { curl.exe -fsSLO "${base}/$f" }`,
+      "  docker compose build --pull --no-cache; if ($?) { docker compose up -d }",
+      "}",
+    ].join("\n");
+  return [
+    `dir=$(docker inspect mbl-ytdlp --format '{{index .Config.Labels "${label}"}}') &&`,
+    'cd "$dir" && mkdir -p cookies &&',
+    `for f in ${YTDLP_FILES.join(" ")}; do curl -fsSLO "${base}/$f"; done &&`,
+    "docker compose build --pull --no-cache && docker compose up -d",
+  ].join("\n");
+}
+
 const card = {
   display: "grid",
   gap: "10px",
@@ -81,7 +106,7 @@ const card = {
 } as const;
 
 /** A command block with a Copy button. */
-function Command(props: { text: string }) {
+export function Command(props: { text: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = createSignal(false);
   const copy = async () => {
@@ -275,6 +300,7 @@ export default function WebTvSetupGuide() {
         <strong>{t("3. YouTube (yt-dlp plugin)")}</strong>
         <Show when={installed()}>
           <span style={{ color: "var(--success)" }}>{t("The plugin is added to MBL.")}</span>
+          <PluginUpdate />
         </Show>
         <Command text={ytdlpCommands(platform(), token())} />
         <small style={{ color: "var(--text-secondary)" }}>
