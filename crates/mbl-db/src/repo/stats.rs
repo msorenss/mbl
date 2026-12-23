@@ -1,5 +1,6 @@
-//! Playback statistics from `watch_history` (the statistics page). Imported history
-//! (`method = 'import'`) is left out: it has no real devices, times or methods.
+//! Playback statistics (the statistics page) from `watch_history`, for the library, and
+//! `online_plays`, for WebTV. Imported history (`method = 'import'`) is left out: it has no
+//! real devices, times or methods.
 
 use mbl_core::{ItemId, Result, UserId};
 use serde::Serialize;
@@ -22,6 +23,13 @@ pub struct StatsRange {
 /// stop (at most the title's length).
 const PLAYED: &str = "COALESCE(h.played_ms, MAX(0, MIN(COALESCE(h.stopped_at, h.started_at) - h.started_at, \
      COALESCE(h.duration_ms, COALESCE(h.stopped_at, h.started_at) - h.started_at))))";
+
+/// Every play, from the library and from WebTV.
+const PLAYS: &str = "(SELECT user_id, 'i' || item_id AS title_key, started_at, stopped_at, method, \
+     COALESCE(device, client) AS device, network, played_ms, duration_ms FROM watch_history \
+     UNION ALL \
+     SELECT user_id, 'o' || source_id, started_at, stopped_at, method, device, network, played_ms, \
+     duration_ms FROM online_plays)";
 
 const WHERE: &str = "h.started_at >= ?1 AND COALESCE(h.method, '') != 'import' \
      AND (?2 IS NULL OR h.user_id = ?2)";
@@ -94,6 +102,41 @@ pub struct StatsPlay {
     pub network: Option<String>,
 }
 
+/// A video, a song or a series played in WebTV; it has no item in the library.
+#[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsOnlineTitle {
+    pub title: String,
+    /// The song's artist, when known.
+    pub parent_title: Option<String>,
+    /// `video`, `song` or `episode` (a series: its episodes counted together).
+    pub kind: String,
+    /// Where it was played from, e.g. `youtube.com`.
+    pub site: String,
+    pub plays: i64,
+    pub played_ms: i64,
+    /// How many different people played it.
+    pub users: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsOnlinePlay {
+    pub id: i64,
+    pub user_id: UserId,
+    pub user_name: String,
+    pub title: String,
+    /// The song's artist or the episode's series.
+    pub parent_title: Option<String>,
+    pub kind: String,
+    pub site: String,
+    pub started_at: i64,
+    pub played_ms: i64,
+    pub method: String,
+    pub device: Option<String>,
+    pub network: Option<String>,
+}
+
 fn count_rows(rows: Vec<(Option<String>, i64, i64)>, fallback: &str) -> Vec<StatsCount> {
     rows.into_iter()
         .map(|(key, plays, played_ms)| StatsCount {
@@ -111,8 +154,8 @@ fn user_bind(range: &StatsRange) -> Option<i64> {
 pub async fn totals(db: &Db, range: &StatsRange) -> Result<StatsTotals> {
     let (plays, played_ms, titles, users): (i64, Option<i64>, i64, i64) =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT COUNT(*), SUM({PLAYED}), COUNT(DISTINCT h.item_id), COUNT(DISTINCT h.user_id)
-         FROM watch_history h WHERE {WHERE}"
+            "SELECT COUNT(*), SUM({PLAYED}), COUNT(DISTINCT h.title_key), COUNT(DISTINCT h.user_id)
+         FROM {PLAYS} h WHERE {WHERE}"
         )))
         .bind(range.since_ms)
         .bind(user_bind(range))
@@ -124,7 +167,7 @@ pub async fn totals(db: &Db, range: &StatsRange) -> Result<StatsTotals> {
 pub async fn by_day(db: &Db, range: &StatsRange) -> Result<Vec<StatsDay>> {
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT date(h.started_at / 1000 + ?3 * 60, 'unixepoch') AS day, COUNT(*), SUM({PLAYED})
-         FROM watch_history h WHERE {WHERE} GROUP BY day ORDER BY day"
+         FROM {PLAYS} h WHERE {WHERE} GROUP BY day ORDER BY day"
     )))
     .bind(range.since_ms)
     .bind(user_bind(range))
@@ -139,7 +182,7 @@ pub async fn by_hour(db: &Db, range: &StatsRange) -> Result<Vec<i64>> {
     let rows: Vec<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT CAST(strftime('%H', h.started_at / 1000 + ?3 * 60, 'unixepoch') AS INTEGER) AS hr,
                 COUNT(*)
-         FROM watch_history h WHERE {WHERE} GROUP BY hr"
+         FROM {PLAYS} h WHERE {WHERE} GROUP BY hr"
     )))
     .bind(range.since_ms)
     .bind(user_bind(range))
@@ -160,7 +203,7 @@ pub async fn by_weekday(db: &Db, range: &StatsRange) -> Result<Vec<i64>> {
     let rows: Vec<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT CAST(strftime('%w', h.started_at / 1000 + ?3 * 60, 'unixepoch') AS INTEGER) AS wd,
                 COUNT(*)
-         FROM watch_history h WHERE {WHERE} GROUP BY wd"
+         FROM {PLAYS} h WHERE {WHERE} GROUP BY wd"
     )))
     .bind(range.since_ms)
     .bind(user_bind(range))
@@ -216,7 +259,7 @@ pub async fn top_titles(db: &Db, range: &StatsRange, limit: u32) -> Result<Vec<S
 pub async fn top_users(db: &Db, range: &StatsRange) -> Result<Vec<StatsUser>> {
     let rows: Vec<(i64, String, i64, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT h.user_id, u.display_name, COUNT(*) AS plays, SUM({PLAYED}), MAX(h.started_at)
-         FROM watch_history h JOIN users u ON u.id = h.user_id
+         FROM {PLAYS} h JOIN users u ON u.id = h.user_id
          WHERE {WHERE} GROUP BY h.user_id ORDER BY plays DESC, u.display_name"
     )))
     .bind(range.since_ms)
@@ -235,14 +278,14 @@ pub async fn top_users(db: &Db, range: &StatsRange) -> Result<Vec<StatsUser>> {
         .collect())
 }
 
-/// Plays grouped by a column of `watch_history` (`device`, `method`, `network`).
+/// Plays grouped by a column of [`PLAYS`] (`device`, `method`, `network`).
 async fn grouped(
     db: &Db,
     range: &StatsRange,
     expr: &str,
 ) -> Result<Vec<(Option<String>, i64, i64)>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {expr} AS k, COUNT(*) AS plays, SUM({PLAYED}) FROM watch_history h
+        "SELECT {expr} AS k, COUNT(*) AS plays, SUM({PLAYED}) FROM {PLAYS} h
          WHERE {WHERE} GROUP BY k ORDER BY plays DESC LIMIT 20"
     )))
     .bind(range.since_ms)
@@ -253,7 +296,7 @@ async fn grouped(
 
 /// By device (or, for older plays, the playback profile).
 pub async fn by_device(db: &Db, range: &StatsRange) -> Result<Vec<StatsCount>> {
-    Ok(count_rows(grouped(db, range, "COALESCE(h.device, h.client)").await?, "unknown"))
+    Ok(count_rows(grouped(db, range, "h.device").await?, "unknown"))
 }
 
 /// By method: `directPlay`, `directStream` or `transcode`.
@@ -330,4 +373,45 @@ pub async fn recent(db: &Db, range: &StatsRange, limit: u32) -> Result<Vec<Stats
             network: r.11,
         })
         .collect())
+}
+
+/// The most played in WebTV: episodes count for their series, others by page.
+pub async fn top_online(db: &Db, range: &StatsRange, limit: u32) -> Result<Vec<StatsOnlineTitle>> {
+    // SQLite takes the bare columns from the row with MAX(started_at): the latest title.
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT CASE WHEN kind = 'episode' THEN parent_title ELSE title END AS title,
+                CASE WHEN kind = 'episode' THEN NULL ELSE parent_title END AS parent_title,
+                kind, site, plays, played_ms, users
+         FROM (SELECT h.kind, h.title, h.parent_title, h.site, COUNT(*) AS plays,
+                      SUM(h.played_ms) AS played_ms, COUNT(DISTINCT h.user_id) AS users,
+                      MAX(h.started_at)
+               FROM online_plays h WHERE {WHERE}
+               GROUP BY CASE WHEN h.kind = 'episode' THEN 'e' || h.parent_title
+                             ELSE 'p' || h.source_id END)
+         ORDER BY plays DESC, played_ms DESC, title LIMIT ?3"
+    )))
+    .bind(range.since_ms)
+    .bind(user_bind(range))
+    .bind(i64::from(limit))
+    .fetch_all(&db.read)
+    .await?)
+}
+
+/// The latest plays in WebTV, newest first.
+pub async fn recent_online(
+    db: &Db,
+    range: &StatsRange,
+    limit: u32,
+) -> Result<Vec<StatsOnlinePlay>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT h.id, h.user_id, u.display_name AS user_name, h.title, h.parent_title, h.kind,
+                h.site, h.started_at, h.played_ms, h.method, h.device, h.network
+         FROM online_plays h JOIN users u ON u.id = h.user_id
+         WHERE {WHERE} ORDER BY h.started_at DESC, h.id DESC LIMIT ?3"
+    )))
+    .bind(range.since_ms)
+    .bind(user_bind(range))
+    .bind(i64::from(limit))
+    .fetch_all(&db.read)
+    .await?)
 }

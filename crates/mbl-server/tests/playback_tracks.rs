@@ -26,20 +26,23 @@ async fn playlist(services: &mbl_service::Services, response: &Value) -> std::pa
         )
     });
     let path = session.dir.join("0/ffmpeg.m3u8").into_std_path_buf();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    let text = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            if tokio::fs::read_to_string(&path)
-                .await
-                .is_ok_and(|text| text.contains("#EXT-X-ENDLIST"))
+            if let Ok(text) = tokio::fs::read_to_string(&path).await
+                && text.contains("#EXT-X-ENDLIST")
             {
-                break;
+                break text;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
     .unwrap();
-    path
+    // A copy beside the segments: ffmpeg may replace its own list once more, and Windows then
+    // refuses whoever opens it at that moment.
+    let copy = path.with_file_name("finished.m3u8");
+    tokio::fs::write(&copy, text).await.unwrap();
+    copy
 }
 async fn stop(app: &TestApp, admin: &str, response: &Value) {
     app.call(

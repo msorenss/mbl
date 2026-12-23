@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { orderOptions } from "../components/EpisodeOrderPicker";
 import { backdropVideos, themeSongs } from "../components/ThemeMedia";
-import { fillDays, hours } from "./Statistics";
+import { fillDays, hours, latestPlays, mostWatched } from "./Statistics";
 
 describe("statistics helpers", () => {
   it("formats watch time", () => {
@@ -20,6 +20,38 @@ describe("statistics helpers", () => {
       ["2026-12-08", 0],
       ["2026-12-09", 3],
       ["2026-12-10", 0],
+    ]);
+  });
+});
+
+describe("the library and WebTV in one list", () => {
+  const film = { itemId: 7, title: "A Film", kind: "movie", playedMs: 100, users: 1 };
+  const video = { title: "Waterloo", kind: "song", site: "youtube.com", playedMs: 50, users: 1 };
+
+  it("ranks the most watched together", () => {
+    const rows = mostWatched({
+      topTitles: [{ ...film, plays: 2 }],
+      topOnline: [
+        { ...video, parentTitle: "ABBA", plays: 5 },
+        { ...video, title: "A Drama", plays: 2 },
+      ],
+    });
+    expect(rows.map((r) => [r.title, r.itemId, r.from])).toEqual([
+      ["ABBA · Waterloo", undefined, "youtube.com"],
+      ["A Film", 7, ""],
+      ["A Drama", undefined, "youtube.com"],
+    ]);
+  });
+
+  it("lists the latest plays together, newest first", () => {
+    const play = { userId: 1, userName: "admin", playedMs: 1 };
+    const rows = latestPlays({
+      recent: [{ ...film, ...play, id: 1, startedAt: 10 }],
+      recentOnline: [{ ...video, ...play, id: 1, startedAt: 20, method: "directStream" }],
+    });
+    expect(rows.map((r) => [r.title, r.itemId])).toEqual([
+      ["Waterloo", undefined],
+      ["A Film", 7],
     ]);
   });
 });

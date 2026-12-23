@@ -3,6 +3,24 @@ use mbl_core::{Error, Result, UserId};
 
 use crate::Db;
 
+/// One playback in WebTV, for the statistics page (`online_plays`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnlinePlay {
+    pub source_id: String,
+    /// `video`, `song` or `episode`.
+    pub kind: &'static str,
+    pub title: String,
+    pub parent_title: Option<String>,
+    pub site: String,
+    /// With the user, what tells one playback from another.
+    pub started_at: i64,
+    pub played_ms: i64,
+    pub duration_ms: i64,
+    pub method: &'static str,
+    pub device: Option<String>,
+    pub network: Option<&'static str>,
+}
+
 #[derive(Debug, Clone)]
 pub struct OnlineRepo {
     db: Db,
@@ -187,5 +205,34 @@ impl OnlineRepo {
                 .execute(&self.db.write)
                 .await?;
         Ok(done.rows_affected() > 0)
+    }
+}
+
+impl OnlineRepo {
+    /// Records a playback, or how far it has come since the last time.
+    pub async fn record_play(&self, user: UserId, play: &OnlinePlay) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO online_plays (user_id, source_id, kind, title, parent_title, site, \
+             started_at, stopped_at, played_ms, duration_ms, method, device, network) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(user_id, started_at) DO UPDATE SET stopped_at = excluded.stopped_at, \
+             played_ms = excluded.played_ms, duration_ms = excluded.duration_ms",
+        )
+        .bind(user)
+        .bind(&play.source_id)
+        .bind(play.kind)
+        .bind(&play.title)
+        .bind(&play.parent_title)
+        .bind(&play.site)
+        .bind(play.started_at)
+        .bind(mbl_core::time::now_ms())
+        .bind(play.played_ms)
+        .bind(play.duration_ms)
+        .bind(play.method)
+        .bind(&play.device)
+        .bind(play.network)
+        .execute(&self.db.write)
+        .await?;
+        Ok(())
     }
 }
