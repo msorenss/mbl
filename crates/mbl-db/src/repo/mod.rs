@@ -51,6 +51,7 @@ pub mod sessions;
 pub mod settings;
 pub mod smart;
 pub mod sonic;
+pub mod spotify;
 pub mod stats;
 pub mod subsonic;
 pub mod tracks;

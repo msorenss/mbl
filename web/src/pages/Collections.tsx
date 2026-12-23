@@ -8,6 +8,7 @@ import {
   type SmartRules,
   SmartRulesEditor,
 } from "../components/SmartRulesEditor";
+import SpotifyPageLink from "../components/SpotifyPageLink";
 import { Button, Row } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { type PlayRequest, usePlayer } from "../context/PlayerContext";
@@ -45,10 +46,12 @@ export function moved<T>(list: T[], index: number, by: -1 | 1): T[] {
 export default function Collections() {
   const { user } = useAuth();
   const player = usePlayer();
-  // `?open=<id>` opens a collection, e.g. from a title page.
+  // `?open=<id>` opens a collection, e.g. from a title page; `?playlist=<id>` a playlist.
   const [params] = useSearchParams();
   let opened = false;
-  const [kind, setKind] = createSignal<"collections" | "playlists">("collections");
+  const [kind, setKind] = createSignal<"collections" | "playlists">(
+    params.playlist ? "playlists" : "collections",
+  );
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [selected, setSelected] = createSignal<Entry | null>(null);
   const [ids, setIds] = createSignal<number[]>([]);
@@ -87,9 +90,8 @@ export default function Collections() {
         : await client.GET("/api/v1/playlists");
     if (result.error || !result.data) throw new Error();
     if (kind() === current) setEntries(result.data);
-    const open = Number(params.open);
-    const entry =
-      current === "collections" && !opened ? result.data.find((e) => e.id === open) : undefined;
+    const open = Number(current === "collections" ? params.open : params.playlist);
+    const entry = opened ? undefined : result.data.find((e) => e.id === open);
     if (entry) {
       opened = true;
       void showEntry(entry);
@@ -275,6 +277,9 @@ export default function Collections() {
           </select>
         </label>
       </div>
+      <Show when={kind() === "playlists"}>
+        <SpotifyPageLink>From Spotify</SpotifyPageLink>
+      </Show>
       <Show when={error()}>
         <p role="alert">{error()}</p>
       </Show>

@@ -46,6 +46,7 @@ pub mod ratings;
 pub mod remote;
 pub mod requests;
 pub mod speech;
+pub mod spotify;
 pub mod stats;
 pub mod stems;
 pub mod stream;

@@ -85,8 +85,25 @@ pub fn encode_utf16_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Run the MBL server on a multi-threaded Tokio runtime until `shutdown` resolves.
+/// The stack of the thread that starts and serves MBL: what Linux gives a main thread. Windows
+/// gives 1 MB, which starting all the services outgrew in a debug build.
+const SERVER_STACK: usize = 8 * 1024 * 1024;
+
+/// Run the MBL server until `shutdown` resolves, on a thread of its own with [`SERVER_STACK`].
 pub fn run_server_blocking<F>(overrides: CliOverrides, shutdown: F) -> anyhow::Result<()>
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    std::thread::Builder::new()
+        .name("mbl-main".into())
+        .stack_size(SERVER_STACK)
+        .spawn(move || run_on_this_thread(overrides, shutdown))?
+        .join()
+        .map_err(|_| anyhow::anyhow!("the server's main thread panicked"))?
+}
+
+/// Run the server on a multi-threaded Tokio runtime.
+fn run_on_this_thread<F>(overrides: CliOverrides, shutdown: F) -> anyhow::Result<()>
 where
     F: Future<Output = ()> + Send + 'static,
 {

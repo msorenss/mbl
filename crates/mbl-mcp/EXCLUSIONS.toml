@@ -768,6 +768,46 @@ path = "/api/v1/users/me/trakt/sync"
 reason = "Sync runs hourly on its own; the person can start it on the Account page."
 
 [[exclusions]]
+path = "/api/v1/system/spotify"
+reason = "The server's Spotify app is set up by an administrator in the web app."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify"
+reason = "A person's own Spotify connection, managed in the web app."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify/connect"
+reason = "Connecting a Spotify account needs the person in a browser on spotify.com."
+
+[[exclusions]]
+path = "/api/v1/spotify/callback"
+reason = "Where Spotify sends the browser back after the person approved the connection."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify/playlists"
+reason = "Spotify's terms do not allow its content to be given to AI."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify/playlists/{id}"
+reason = "Spotify's terms do not allow its content to be given to AI."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify/playlists/{id}/import"
+reason = "Works on Spotify content, which its terms keep from AI; the lists it makes are ordinary MBL lists."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify/player"
+reason = "Spotify's terms do not allow an AI assistant to control it or to read what plays."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify/player/token"
+reason = "A person's access to Spotify, only for Spotify's player in their own browser."
+
+[[exclusions]]
+path = "/api/v1/users/me/spotify/player/devices"
+reason = "Part of the Spotify remote, which its terms keep from AI."
+
+[[exclusions]]
 path = "/api/v1/items/{id}/deletion"
 reason = "Deleting media files from disk is irreversible and stays with an admin in the web app, after a preview they confirm themselves."
 

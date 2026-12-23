@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Playlists from Spotify.** Connect your own Spotify account and MBL compares your playlists and liked songs with its own music, shows what it has and lacks, and makes an MBL playlist or a karaoke list of them. The sound always comes from MBL: Spotify's rules allow no lyrics or karaoke over its music. Off until an administrator enters the client ID of the household's own Spotify app (Server settings → Integrations); it needs MBL over https. MBL stores only the sign-in (`/api/v1/users/me/spotify`, `/api/v1/system/spotify`; handbook *Spotify*).
+- **A remote for Spotify.** The Spotify page shows what plays on your Spotify account and on which device, with play, pause, previous, next, volume and choice of device (Spotify Connect), and starts one of your playlists there. It needs Spotify Premium; the sound goes from Spotify to the device, never through MBL (`/api/v1/users/me/spotify/player`).
+- **Play Spotify in the browser** with Spotify's own player, as one more device for the remote. An administrator turns it on (Server settings → Integrations → Spotify); it is off from the start, since Spotify's program then runs inside MBL's page. It needs Premium and https, pauses when MBL plays something else and ends when you leave the page (`/api/v1/users/me/spotify/player/token`).
 - **Karaoke timing found automatically (karaoke step Y7b):** when a video has both a karaoke file and a separated voice, MBL matches the file's notes with the voice and moves the lyrics and notes into place, so files made for another recording fit the video. **Timing** still moves them by hand, and **Find automatically** there asks MBL again. When nothing clearly fits, MBL leaves the timing alone.
 - **MBL tells when the YouTube plugin is old:** it runs in its own container, so a new MBL does not update it. **Administration → Plugins** now shows when a newer version exists, with commands to copy that keep the token and cookies.
 - **Separate videos ahead of time (karaoke step Y7e, off by default):** when an administrator turns it on under **AI → Engines & models**, videos added to a karaoke list or a room's song queue get their voice separated before their turn, one at a time.
@@ -17,6 +20,7 @@ All notable changes to this project are documented here. The format is based on 
 - **A switch for voice separation in YouTube videos** under Administration → AI → Engines & models (karaoke step Y7a). It could only be turned on in the player, and off only through the API.
 
 ### Fixed
+- **The server runs on a larger stack on Windows** (8 MB, as on Linux): starting it had come close to Windows' limit of 1 MB, and a debug build crashed at start.
 - **Moved subtitles show their new times at once:** when MBL moved a downloaded subtitle to where people speak, it cleared the wrong cache folder, so players could keep the old times. Subtitle search, voice separation, music and books now also use the server's own cache folder and the FFmpeg you have set.
 - **Notes from a separated voice came later and later through the song**, 0.4 s after three minutes, so singers were scored at the wrong time. Songs already separated are put right without separating them again.
 - **Duets showed only the first singer's words** in the lyrics and the karaoke view; now every singer's lines are there, and lines marked for both singers (`P3` in UltraStar files) belong to both.

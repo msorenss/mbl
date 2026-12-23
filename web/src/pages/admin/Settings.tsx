@@ -10,6 +10,7 @@ import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
 import RatingsSettings from "../../components/RatingsSettings";
 import { RestartServerControl } from "../../components/RestartServerControl";
 import SettingsSections from "../../components/SettingsSections";
+import SpotifySettings from "../../components/SpotifySettings";
 import SsoSettings from "../../components/SsoSettings";
 import StorageCheck from "../../components/StorageCheck";
 import TraktSettings from "../../components/TraktSettings";
@@ -686,7 +687,8 @@ export default function Settings() {
           id: "integrations",
           label: "Integrations",
           icon: "plugins",
-          description: "Home Assistant, webhooks and the download services that fetch requests.",
+          description:
+            "Home Assistant, Spotify, webhooks and the download services that fetch requests.",
           content: () => (
             <>
               {links([
@@ -706,6 +708,7 @@ export default function Settings() {
               {failedToLoad()}
               {mqttCard()}
               <JellyfinSettings />
+              <SpotifySettings />
               <WebhookSettings />
               <ArrSettings />
               <StorageCheck />

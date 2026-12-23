@@ -166,6 +166,39 @@ impl KaraokeListService {
         self.get(actor, id).await
     }
 
+    /// A new list with these songs, in order, up to [`MAX_SONGS`]; songs the caller may not
+    /// sing are left out.
+    pub async fn create_with_songs(
+        &self,
+        actor: &Actor,
+        name: &str,
+        songs: &[KaraokeSongRef],
+    ) -> Result<KaraokeListDetail> {
+        let mut checked = Vec::new();
+        for song in songs {
+            if checked.len() == MAX_SONGS {
+                break;
+            }
+            match self.check_song(actor, song).await {
+                Ok(song) => checked.push(song),
+                Err(Error::NotFound | Error::Forbidden) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let list = self.create(actor, KaraokeListInput { name: name.to_owned() }).await?.list;
+        self.prepare(&checked);
+        for song in checked {
+            let new = NewSong {
+                item_id: song.item_id,
+                song_key: song.song_key,
+                title: song.title,
+                artist: song.artist,
+            };
+            repo::add(&self.db, list.id, &new, mbl_core::time::now_ms()).await?;
+        }
+        self.get(actor, list.id).await
+    }
+
     /// One of the caller's lists with its songs.
     pub async fn get(&self, actor: &Actor, id: i64) -> Result<KaraokeListDetail> {
         let list = repo::list(&self.db, actor.user_id, id).await?.ok_or(Error::NotFound)?;

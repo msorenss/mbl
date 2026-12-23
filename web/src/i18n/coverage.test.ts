@@ -14,6 +14,7 @@ const KEEP_ENGLISH = new Set([
   "themoviedb.org ↗",
   "Brave Search API",
   "Trakt",
+  "Spotify",
   "Authelia",
   "Authentik",
   "Google",

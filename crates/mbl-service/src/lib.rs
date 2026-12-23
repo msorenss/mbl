@@ -24,7 +24,7 @@ pub use catalog::{
     song_book, stems, subtitle_search, ultrastar, usdb,
 };
 pub use integrations::{
-    arr, dlna, linked_servers, mdblist_sync, push, tmdb_account, trakt, webhooks,
+    arr, dlna, linked_servers, mdblist_sync, push, spotify, tmdb_account, trakt, webhooks,
 };
 use server::validate;
 pub use server::{
@@ -137,6 +137,7 @@ pub struct Services {
     pub email: email::EmailService,
     pub push: push::PushService,
     pub trakt: trakt::TraktService,
+    pub spotify: spotify::SpotifyService,
     pub tmdb_account: tmdb_account::TmdbAccountService,
     pub mdblist_sync: mdblist_sync::MdbListSyncService,
     pub imdb_episodes: imdb_episodes::ImdbEpisodeRatings,
@@ -269,7 +270,15 @@ impl Services {
         let items = ItemService::new(db.clone())
             .with_ratings(ratings.clone())
             .with_plugin_admin(plugin_admin.clone());
+        let song_book = song_book::SongBookService::new(db.clone(), online.clone(), stems.clone());
+        let karaoke_lists = karaoke_lists::KaraokeListService::new(db.clone(), online.clone());
         Self {
+            spotify: spotify::SpotifyService::new(
+                db.clone(),
+                playlists.clone(),
+                song_book.clone(),
+                karaoke_lists.clone(),
+            ),
             friends: friends::FriendService::new(db.clone(), auth.clone()),
             oidc: oidc::OidcService::new(db.clone(), auth.clone()),
             auth,
@@ -280,8 +289,8 @@ impl Services {
             books: books::BookService::new(db.clone(), stream.clone()),
             usdb: usdb::UsdbService::new(db.clone()),
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
-            song_book: song_book::SongBookService::new(db.clone(), online.clone(), stems.clone()),
-            karaoke_lists: karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
+            song_book,
+            karaoke_lists,
             karaoke_history: karaoke_history::KaraokeHistoryService::new(
                 db.clone(),
                 karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),

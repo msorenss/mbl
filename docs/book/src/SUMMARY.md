@@ -24,6 +24,7 @@
 - [Live TV, EPG & DVR](live-tv-dvr.md)
 - [WebDrama: internet discovery & source checks](online-discovery.md)
 - [Music, Photos & Media Breadth](media-breadth.md)
+- [Spotify](spotify.md)
 - [Audiobooks, books and comics](books-and-audiobooks.md)
 - [Watch together](watch-together.md)
 - [Chromecast & Remote Playback](chromecast.md)
