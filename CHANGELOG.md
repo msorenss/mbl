@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **The statistics page left out WebTV:** videos, songs and series played in WebTV (YouTube too) now count in the plays, time watched, days, people, devices and playback methods, and are listed among the most watched and the latest plays with their site. Administrators see everyone's, as for the library. Counted from this version on; earlier WebTV plays were not kept. In `/api/v1/stats` they are in `topOnline` and `recentOnline`; `topTitles` and `recent` are the library's, as before.
+
 ## [2.13.0] - 2026-12-23
 
 ### Added

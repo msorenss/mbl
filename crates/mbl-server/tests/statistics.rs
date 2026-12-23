@@ -86,3 +86,70 @@ async fn plays_are_counted_per_user_device_and_method() {
     let other = app.call(Method::GET, "/api/v1/stats?userId=1", Some(&guest), None).await;
     assert_eq!(other.status, StatusCode::FORBIDDEN, "{}", other.body);
 }
+
+/// What was played in WebTV counts together with the library, and is listed on its own.
+#[tokio::test]
+async fn webtv_counts_with_the_library() {
+    use mbl_db::repo::online::{OnlinePlay, OnlineRepo};
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let fixture = common::seed_playback_fixtures(&app, &db, &admin).await;
+    let guest = app.create_user(&admin, "guest").await;
+    play(&app, &admin, fixture.movie_id, "Mozilla/5.0 (Windows NT 10.0) Firefox/140.0").await;
+
+    let repo = OnlineRepo::new(db.clone());
+    let now = mbl_core::time::now_ms();
+    let song = OnlinePlay {
+        source_id: "abc".into(),
+        kind: "song",
+        title: "Waterloo".into(),
+        parent_title: Some("ABBA".into()),
+        site: "youtube.com".into(),
+        started_at: now - 60_000,
+        played_ms: 10_000,
+        duration_ms: 160_000,
+        method: "directStream",
+        device: Some("Firefox on Windows".into()),
+        network: Some("lan"),
+    };
+    let (one, two) = (mbl_core::UserId(1), mbl_core::UserId(2));
+    repo.record_play(one, &song).await.unwrap();
+    // The same playback a little later is still one play.
+    repo.record_play(one, &OnlinePlay { played_ms: 30_000, ..song.clone() }).await.unwrap();
+    repo.record_play(two, &song).await.unwrap();
+    for (n, id) in ["e1", "e2", "e3"].into_iter().enumerate() {
+        let episode = OnlinePlay {
+            source_id: id.into(),
+            kind: "episode",
+            title: format!("S01E0{}", n + 1),
+            parent_title: Some("A Drama".into()),
+            started_at: now - 50_000 + n as i64,
+            ..song.clone()
+        };
+        repo.record_play(two, &episode).await.unwrap();
+    }
+
+    let all = app.call(Method::GET, "/api/v1/stats?days=7", Some(&admin), None).await.body;
+    assert_eq!((&all["totals"]["plays"], &all["totals"]["titles"]), (&json!(6), &json!(5)));
+    assert_eq!(all["totals"]["users"], 2);
+    assert_eq!(all["topUsers"][0]["name"], "guest");
+    let day_plays: i64 =
+        all["perDay"].as_array().unwrap().iter().map(|d| d["plays"].as_i64().unwrap()).sum();
+    assert_eq!(day_plays, 6);
+    assert_eq!(keys(&all["devices"]), ["Firefox on Windows"]);
+    // A series is one title; a song keeps its artist.
+    let top = &all["topOnline"];
+    assert_eq!((&top[0]["title"], &top[0]["plays"]), (&json!("A Drama"), &json!(3)));
+    assert_eq!((&top[1]["title"], &top[1]["parentTitle"]), (&json!("Waterloo"), &json!("ABBA")));
+    assert_eq!((&top[1]["plays"], &top[1]["users"]), (&json!(2), &json!(2)));
+    assert_eq!(top[1]["playedMs"], 40_000);
+    // The library's own lists have only what is in the library.
+    assert_eq!(all["topTitles"].as_array().unwrap().len(), 1);
+    assert_eq!(all["recent"].as_array().unwrap().len(), 1);
+    assert_eq!(all["recentOnline"][0]["title"], "S01E03");
+
+    // A member sees only their own.
+    let mine = app.call(Method::GET, "/api/v1/stats", Some(&guest), None).await.body;
+    assert_eq!(mine["totals"]["plays"], 4);
+    assert!(mine["recentOnline"].as_array().unwrap().iter().all(|p| p["userName"] == "guest"));
+}

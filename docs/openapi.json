@@ -33865,12 +33865,14 @@
           "perHour",
           "perWeekday",
           "topTitles",
+          "topOnline",
           "topUsers",
           "devices",
           "methods",
           "reasons",
           "networks",
-          "recent"
+          "recent",
+          "recentOnline"
         ],
         "properties": {
           "days": {
@@ -33931,13 +33933,28 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StatsPlay"
+            },
+            "description": "The library's latest plays; those in WebTV are in `recentOnline`."
+          },
+          "recentOnline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsOnlinePlay"
             }
+          },
+          "topOnline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsOnlineTitle"
+            },
+            "description": "The most played in WebTV. The totals, days, users, devices, methods and networks count\nthe library and WebTV together."
           },
           "topTitles": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StatsTitle"
-            }
+            },
+            "description": "The library's titles; those from WebTV are in `topOnline`."
           },
           "topUsers": {
             "type": "array",
@@ -34003,6 +34020,116 @@
           "plays": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "StatsOnlinePlay": {
+        "type": "object",
+        "required": [
+          "id",
+          "userId",
+          "userName",
+          "title",
+          "kind",
+          "site",
+          "startedAt",
+          "playedMs",
+          "method"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The song's artist or the episode's series."
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "site": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "userName": {
+            "type": "string"
+          }
+        }
+      },
+      "StatsOnlineTitle": {
+        "type": "object",
+        "description": "A video, a song or a series played in WebTV; it has no item in the library.",
+        "required": [
+          "title",
+          "kind",
+          "site",
+          "plays",
+          "playedMs",
+          "users"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`video`, `song` or `episode` (a series: its episodes counted together)."
+          },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The song's artist, when known."
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "site": {
+            "type": "string",
+            "description": "Where it was played from, e.g. `youtube.com`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many different people played it."
           }
         }
       },

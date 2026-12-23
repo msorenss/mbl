@@ -4,7 +4,8 @@ use mbl_core::time::now_ms;
 use mbl_core::{Actor, Error, Result, UserId};
 use mbl_db::Db;
 use mbl_db::repo::stats::{
-    self, StatsCount, StatsDay, StatsPlay, StatsRange, StatsTitle, StatsTotals, StatsUser,
+    self, StatsCount, StatsDay, StatsOnlinePlay, StatsOnlineTitle, StatsPlay, StatsRange,
+    StatsTitle, StatsTotals, StatsUser,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -37,7 +38,11 @@ pub struct Statistics {
     pub per_hour: Vec<i64>,
     /// Plays per day of the week, Monday first.
     pub per_weekday: Vec<i64>,
+    /// The library's titles; those from WebTV are in `topOnline`.
     pub top_titles: Vec<StatsTitle>,
+    /// The most played in WebTV. The totals, days, users, devices, methods and networks count
+    /// the library and WebTV together.
+    pub top_online: Vec<StatsOnlineTitle>,
     /// Empty when the numbers are for one user.
     pub top_users: Vec<StatsUser>,
     pub devices: Vec<StatsCount>,
@@ -47,7 +52,9 @@ pub struct Statistics {
     pub reasons: Vec<StatsCount>,
     /// `lan`, `tailnet`, `wan`.
     pub networks: Vec<StatsCount>,
+    /// The library's latest plays; those in WebTV are in `recentOnline`.
     pub recent: Vec<StatsPlay>,
+    pub recent_online: Vec<StatsOnlinePlay>,
 }
 
 #[derive(Debug, Clone)]
@@ -83,6 +90,7 @@ impl StatsService {
             per_hour: stats::by_hour(db, &range).await?,
             per_weekday: stats::by_weekday(db, &range).await?,
             top_titles: stats::top_titles(db, &range, 15).await?,
+            top_online: stats::top_online(db, &range, 15).await?,
             top_users: if user.is_some() {
                 Vec::new()
             } else {
@@ -93,6 +101,7 @@ impl StatsService {
             reasons: stats::by_reason(db, &range).await?,
             networks: stats::by_network(db, &range).await?,
             recent: stats::recent(db, &range, 50).await?,
+            recent_online: stats::recent_online(db, &range, 50).await?,
         })
     }
 }

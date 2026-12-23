@@ -8,7 +8,10 @@ use mbl_core::online::{OnlineSearchResponse, OnlineSource};
 use serde::Deserialize;
 use utoipa::ToSchema;
 
-use crate::{ApiError, AppState, extract::AuthUser};
+use crate::{
+    ApiError, AppState,
+    extract::{AuthUser, ClientNetwork},
+};
 
 #[derive(Deserialize)]
 pub struct SearchQuery {
@@ -25,6 +28,25 @@ pub struct InspectOnlineSourceRequest {
 pub struct OnlineStreamQuery {
     /// Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers.
     pub token: Option<String>,
+}
+
+/// Tells the statistics page which device and network a playback is watched on.
+async fn note_device(
+    state: &AppState,
+    id: &str,
+    network: ClientNetwork,
+    headers: &axum::http::HeaderMap,
+) {
+    let device = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .and_then(mbl_service::stats::device_from_user_agent);
+    let network = match network.0 {
+        mbl_remote::NetworkClass::Wan => "wan",
+        mbl_remote::NetworkClass::Tailnet => "tailnet",
+        mbl_remote::NetworkClass::Lan => "lan",
+    };
+    state.services.online.note_device(id, device, network).await;
 }
 
 pub fn router() -> Router<AppState> {
@@ -144,6 +166,8 @@ pub async fn inspect_online_source(
 pub async fn start_online(
     AuthUser(auth): AuthUser,
     State(state): State<AppState>,
+    network: ClientNetwork,
+    headers: axum::http::HeaderMap,
     Json(request): Json<InspectOnlineSourceRequest>,
 ) -> Result<Json<mbl_core::online::OnlinePlayback>, ApiError> {
     tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, url = %request.url, "WebTV playback session requested");
@@ -157,6 +181,7 @@ pub async fn start_online(
                 position = playback.position,
                 "WebTV playback session started"
             );
+            note_device(&state, &playback.id, network, &headers).await;
             Ok(Json(playback))
         }
         Err(e) => {
@@ -355,9 +380,13 @@ pub async fn online_series_season(
 pub async fn play_online_episode(
     AuthUser(auth): AuthUser,
     State(state): State<AppState>,
+    network: ClientNetwork,
+    headers: axum::http::HeaderMap,
     Json(request): Json<mbl_core::online::PlayOnlineEpisode>,
 ) -> Result<Json<mbl_core::online::OnlinePlayback>, ApiError> {
-    Ok(Json(state.services.online.play_episode(&auth, request).await?))
+    let playback = state.services.online.play_episode(&auth, request).await?;
+    note_device(&state, &playback.id, network, &headers).await;
+    Ok(Json(playback))
 }
 
 /// Shows the viewer watched in WebTV "By series", latest first (the "Online series" row on Home).
