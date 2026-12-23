@@ -61,7 +61,7 @@ to others (Developer Terms IV.2); a person can search for a title there as befor
 ## Status
 
 S1, 2026-12-23. `mbl_service::spotify` (`matching.rs` recognises songs), `routes/spotify.rs`,
-`repo::spotify` + migration 0056, web `pages/Spotify.tsx` and `SpotifySettings.tsx`, handbook
+`repo::spotify` + migration 0058, web `pages/Spotify.tsx` and `SpotifySettings.tsx`, handbook
 `spotify.md`.
 
 - Sign-in: Authorization Code with PKCE, no secret, state bound to the user and the browser. The sign-in ends 180 days after approval, renewed or not.
@@ -78,7 +78,7 @@ S2, 2026-12-23. `spotify/player.rs`, `GET/POST /api/v1/users/me/spotify/player`,
 web `SpotifyRemote.tsx` and `utils/spotifyRemote.ts` on the Spotify page, a link from Remote.
 
 - Two more scopes (`user-read-playback-state`, `user-modify-playback-state`). What a person
-  approved is stored (migration 0057); one who connected before is asked to connect again.
+  approved is stored (migration 0059); one who connected before is asked to connect again.
 - What plays is read every five seconds and just after a song ends, only while the page is in
   view, and once a minute after a 429. Nothing of it is stored.
 - No seeking: the design guidelines want the progress bar only to show. No shuffle or queue.
