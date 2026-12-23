@@ -8,7 +8,6 @@
 //! Everything is downloaded only when an administrator presses **Install**, with the size shown,
 //! as for the NPU models.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,8 +16,9 @@ use mbl_core::{Actor, Error, Result};
 use mbl_db::Db;
 use mbl_db::repo::settings::SettingsRepo;
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
 use utoipa::ToSchema;
+
+use crate::installer::{self, sha256_file, unzip};
 
 const OLLAMA_URL: &str = "ai_ollama_url";
 const OLLAMA_MODEL: &str = "ai_ollama_model";
@@ -324,67 +324,6 @@ fn pick_whisper_asset(names: &[String]) -> Option<(String, bool)> {
     })
     .map(|n| (n, false))
     .or_else(|| find(&|l| l.contains("blas") && !l.contains("cublas")).map(|n| (n, false)))
-}
-
-/// Unpack the files of `zip` whose path ends with one of `wanted` into `dir` (flat), or every
-/// file when `wanted` is empty (keeping folders). Paths that leave `dir` are skipped.
-fn unzip(zip: &Path, dir: &Path, wanted: &[&str]) -> Result<usize> {
-    let file = std::fs::File::open(zip).map_err(Error::internal)?;
-    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(|e| Error::External(format!("The download is not a zip archive: {e}")))?;
-    std::fs::create_dir_all(dir).map_err(Error::internal)?;
-    let mut count = 0;
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| Error::External(e.to_string()))?;
-        if entry.is_dir() {
-            continue;
-        }
-        let Some(inner) = entry.enclosed_name() else { continue };
-        let name = inner.to_string_lossy().replace('\\', "/");
-        let target = if wanted.is_empty() {
-            dir.join(&inner)
-        } else {
-            let Some(want) = wanted.iter().find(|w| name.ends_with(*w)) else { continue };
-            dir.join(want.rsplit('/').next().unwrap_or(want))
-        };
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent).map_err(Error::internal)?;
-        }
-        let mut out = std::fs::File::create(&target).map_err(Error::internal)?;
-        let mut buf = Vec::new();
-        entry.read_to_end(&mut buf).map_err(Error::internal)?;
-        std::io::Write::write_all(&mut out, &buf).map_err(Error::internal)?;
-        #[cfg(unix)]
-        if entry.unix_mode().is_some_and(|m| m & 0o111 != 0) {
-            use std::os::unix::fs::PermissionsExt;
-            if let Err(e) =
-                std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
-            {
-                tracing::warn!(target: "mbl::ai", file = %target.display(), error = %e, "could not mark an unpacked program as executable");
-            }
-        }
-        count += 1;
-    }
-    Ok(count)
-}
-
-/// Length and SHA-256 (hex) of a file.
-fn sha256_file(path: &Path) -> Result<(u64, String)> {
-    use sha2::Digest;
-    let mut file = std::fs::File::open(path).map_err(Error::internal)?;
-    let mut hasher = sha2::Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    let mut len = 0u64;
-    loop {
-        let n = file.read(&mut buf).map_err(Error::internal)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-        len += n as u64;
-    }
-    let digest = hasher.finalize();
-    Ok((len, digest.iter().map(|b| format!("{b:02x}")).collect()))
 }
 
 impl AiEngineService {
@@ -1109,53 +1048,17 @@ impl AiEngineService {
         }
     }
 
-    /// Download `url` to `target` through a `.part` file, recording progress.
+    /// Download `url` to `target`, recording progress.
     async fn fetch(&self, url: &str, target: &Path) -> Result<()> {
-        if let Some(dir) = target.parent() {
-            tokio::fs::create_dir_all(dir).await.map_err(Error::internal)?;
-        }
-        let mut part = target.as_os_str().to_owned();
-        part.push(".part");
-        let part = PathBuf::from(part);
-        let mut resp = self.http.get(url).send().await.map_err(|e| {
-            Error::External(format!("The download server did not answer: {}", e.without_url()))
-        })?;
-        if !resp.status().is_success() {
-            return Err(Error::External(format!("The download server answered {}", resp.status())));
-        }
-        let total = resp.content_length();
-        if let Ok(mut lock) = self.download.lock()
-            && let Some(d) = lock.as_mut()
-        {
-            d.received_bytes = 0;
-            d.total_bytes = total.or(d.total_bytes);
-        }
-        let mut out = tokio::fs::File::create(&part).await.map_err(Error::internal)?;
-        let mut received: u64 = 0;
-        loop {
-            let chunk = tokio::time::timeout(Duration::from_secs(60), resp.chunk())
-                .await
-                .map_err(|_| Error::External("The download stalled".into()))?
-                .map_err(|e| {
-                    Error::External(format!("The download broke off: {}", e.without_url()))
-                })?;
-            let Some(chunk) = chunk else { break };
-            out.write_all(&chunk).await.map_err(Error::internal)?;
-            received += chunk.len() as u64;
+        installer::fetch(&self.http, url, target, None, &|received, total| {
             if let Ok(mut lock) = self.download.lock()
                 && let Some(d) = lock.as_mut()
             {
                 d.received_bytes = received;
+                d.total_bytes = total.or(d.total_bytes);
             }
-        }
-        out.flush().await.map_err(Error::internal)?;
-        drop(out);
-        if total.is_some_and(|t| t != received) {
-            let _ = tokio::fs::remove_file(&part).await;
-            return Err(Error::External("The download is incomplete".into()));
-        }
-        tokio::fs::rename(&part, target).await.map_err(Error::internal)?;
-        Ok(())
+        })
+        .await
     }
 
     /// Remove an installed component.
@@ -1249,34 +1152,6 @@ mod tests {
         for id in AiComponentId::ALL {
             assert_eq!(AiComponentId::parse(id.as_str()).ok(), Some(id));
         }
-    }
-
-    #[test]
-    fn unzip_takes_wanted_files_flat_and_skips_escapes() {
-        let dir = tempfile::tempdir().unwrap();
-        let zip_path = dir.path().join("a.zip");
-        {
-            let mut w = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
-            let opts = zip::write::SimpleFileOptions::default();
-            for (name, body) in [
-                ("runtimes/win-x64/native/onnxruntime.dll", "dll"),
-                ("runtimes/linux-x64/native/libonnxruntime.so", "so"),
-                ("Release/whisper-cli.exe", "exe"),
-            ] {
-                w.start_file(name, opts).unwrap();
-                std::io::Write::write_all(&mut w, body.as_bytes()).unwrap();
-            }
-            w.finish().unwrap();
-        }
-        let flat = dir.path().join("flat");
-        assert_eq!(
-            unzip(&zip_path, &flat, &["runtimes/win-x64/native/onnxruntime.dll"]).unwrap(),
-            1
-        );
-        assert_eq!(std::fs::read_to_string(flat.join("onnxruntime.dll")).unwrap(), "dll");
-        let all = dir.path().join("all");
-        assert_eq!(unzip(&zip_path, &all, &[]).unwrap(), 3);
-        assert!(all.join("Release/whisper-cli.exe").is_file());
     }
 
     #[test]

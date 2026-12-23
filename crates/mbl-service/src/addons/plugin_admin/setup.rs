@@ -11,9 +11,10 @@ use mbl_core::plugin_api::PluginManifestV1;
 
 use super::{AddExternalPlugin, InstalledPlugin, PluginAdminService};
 
-/// The yt-dlp extractor as this MBL knows it. MBL never starts or updates it (the admin runs its
-/// container), so an old one is only told about.
-const YTDLP_MANIFEST: &str = include_str!("../../../../../plugins/ytdlp-extractor/mbl-plugin.toml");
+/// The yt-dlp extractor as this MBL knows it. An old one in a container the admin runs is only
+/// told about; one that MBL runs itself is always this version.
+pub(super) const YTDLP_MANIFEST: &str =
+    include_str!("../../../../../plugins/ytdlp-extractor/mbl-plugin.toml");
 
 /// An external plugin service to add: its address and the token it was started with.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -131,6 +132,19 @@ impl PluginAdminService {
     pub async fn check_external(&self, actor: &Actor, id: &str) -> Result<ExternalPluginCheck> {
         actor.require_admin()?;
         let (enabled, mut stored) = self.stored(id).await?.ok_or(Error::NotFound)?;
+        if stored.managed {
+            let running = self.host().status().await.iter().any(|s| s.manifest.id == id);
+            return Ok(ExternalPluginCheck {
+                address: String::new(),
+                reachable: running,
+                token_accepted: running,
+                problem: (!running).then(|| "The YouTube program is not running.".into()),
+                version: latest_version(id),
+                latest_version: latest_version(id),
+                update_available: false,
+                manifest_changed: false,
+            });
+        }
         let mut external = stored.external.take().ok_or_else(|| {
             Error::Validation("This plugin is not a service MBL calls (kind = \"external\")".into())
         })?;

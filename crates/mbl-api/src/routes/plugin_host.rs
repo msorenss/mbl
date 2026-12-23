@@ -5,12 +5,13 @@
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use mbl_service::plugin_admin::{
     AddExternalPlugin, ApprovePlugin, Catalog, ConnectExternalPlugin, ExternalPluginCheck,
     InstallFromRepository, InstallResult, InstalledPlugin, PluginRepository, UpdatePluginOptions,
 };
+use mbl_service::youtube::YoutubeStatus;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -41,6 +42,11 @@ pub fn router() -> Router<AppState> {
             get(list_plugin_repositories).put(set_plugin_repositories),
         )
         .route("/api/v1/plugin-host/catalog", get(plugin_catalog))
+        .route("/api/v1/plugin-host/youtube", get(youtube_status).delete(remove_youtube))
+        .route("/api/v1/plugin-host/youtube/enable", post(enable_youtube))
+        .route("/api/v1/plugin-host/youtube/update", post(update_youtube))
+        .route("/api/v1/plugin-host/youtube/disable", post(disable_youtube))
+        .route("/api/v1/plugin-host/youtube/cookies", put(set_youtube_cookies))
 }
 
 #[utoipa::path(get, path = "/api/v1/plugin-host/plugins", operation_id = "list_installed_plugins", tag = "plugins",
@@ -235,4 +241,90 @@ pub(crate) async fn plugin_catalog(
     Query(query): Query<CatalogQuery>,
 ) -> Result<Json<Catalog>, ApiError> {
     Ok(Json(state.services.plugin_admin.catalog(&auth.actor, query.refresh).await?))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct YoutubeQuery {
+    /// Ask MBL's plugin repository for newer versions first.
+    #[serde(default)]
+    refresh: bool,
+}
+
+/// YouTube without a container: whether it is on, its versions and what is being fetched.
+#[utoipa::path(get, path = "/api/v1/plugin-host/youtube", operation_id = "youtube_status", tag = "plugins",
+    params(YoutubeQuery),
+    responses((status = 200, body = YoutubeStatus), (status = 403), (status = 502), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn youtube_status(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<YoutubeQuery>,
+) -> Result<Json<YoutubeStatus>, ApiError> {
+    if query.refresh {
+        state.services.youtube.look_for_updates().await?;
+    }
+    Ok(Json(state.services.youtube.status(&auth.actor).await?))
+}
+
+/// Turn YouTube on: MBL fetches Python, yt-dlp and Deno, checks them and runs them itself.
+/// Answers at once; the progress is in the status.
+#[utoipa::path(post, path = "/api/v1/plugin-host/youtube/enable", operation_id = "enable_youtube", tag = "plugins",
+    responses((status = 200, body = YoutubeStatus), (status = 403), (status = 409), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn enable_youtube(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<YoutubeStatus>, ApiError> {
+    state.services.youtube.enable(&auth.actor).await?;
+    Ok(Json(state.services.youtube.status(&auth.actor).await?))
+}
+
+/// Change to newer versions of YouTube's programs. The ones in use run until the new ones have
+/// been tried.
+#[utoipa::path(post, path = "/api/v1/plugin-host/youtube/update", operation_id = "update_youtube", tag = "plugins",
+    responses((status = 200, body = YoutubeStatus), (status = 403), (status = 409), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn update_youtube(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<YoutubeStatus>, ApiError> {
+    state.services.youtube.update(&auth.actor).await?;
+    Ok(Json(state.services.youtube.status(&auth.actor).await?))
+}
+
+/// Turn YouTube off and keep its programs. A container the admin added before is used again.
+#[utoipa::path(post, path = "/api/v1/plugin-host/youtube/disable", operation_id = "disable_youtube", tag = "plugins",
+    responses((status = 200, body = YoutubeStatus), (status = 403), (status = 409)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn disable_youtube(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<YoutubeStatus>, ApiError> {
+    Ok(Json(state.services.youtube.disable(&auth.actor, false).await?))
+}
+
+/// Turn YouTube off and remove its programs and cookies from the computer.
+#[utoipa::path(delete, path = "/api/v1/plugin-host/youtube", operation_id = "remove_youtube", tag = "plugins",
+    responses((status = 200, body = YoutubeStatus), (status = 403), (status = 409)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn remove_youtube(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<YoutubeStatus>, ApiError> {
+    Ok(Json(state.services.youtube.disable(&auth.actor, true).await?))
+}
+
+/// Save an account's cookies (a browser's `cookies.txt` export) for videos YouTube asks a
+/// sign-in for; an empty body removes them. They are never given out again.
+#[utoipa::path(put, path = "/api/v1/plugin-host/youtube/cookies", operation_id = "set_youtube_cookies", tag = "plugins",
+    request_body(content = String, content_type = "text/plain"),
+    responses((status = 200, body = YoutubeStatus), (status = 403), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn set_youtube_cookies(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    body: String,
+) -> Result<Json<YoutubeStatus>, ApiError> {
+    Ok(Json(state.services.youtube.set_cookies(&auth.actor, &body).await?))
 }

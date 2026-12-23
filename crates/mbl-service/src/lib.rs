@@ -7,6 +7,7 @@ pub mod accounts;
 pub mod addons;
 pub mod ai;
 pub mod catalog;
+mod installer;
 pub mod integrations;
 pub mod server;
 pub mod streaming;
@@ -14,7 +15,7 @@ pub mod tv;
 
 // The modules keep their flat paths (`mbl_service::trakt`, `crate::playback`) for callers.
 pub use accounts::{auth, email, friends, oidc, password, qr, users};
-pub use addons::{online, plugin_admin, plugin_http, plugins};
+pub use addons::{online, plugin_admin, plugin_http, plugins, youtube};
 pub use ai::{
     ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
 };
@@ -197,6 +198,7 @@ pub struct Services {
     pub linked_servers: linked_servers::LinkedServerService,
     /// Installed plugins (ABI 1). Loaded by [`Services::load_plugins`] at start.
     pub plugin_admin: plugin_admin::PluginAdminService,
+    pub youtube: youtube::YoutubeService,
     pub restart: Option<Arc<tokio::sync::Notify>>,
 }
 
@@ -250,6 +252,7 @@ impl Services {
                 .with_storage(Arc::new(plugin_admin::DbPluginStorage(db_plugins.clone())));
             plugin_admin::PluginAdminService::new(db_plugins, host, http)
         };
+        let youtube = youtube::YoutubeService::new(db.clone(), plugin_admin.clone());
         let stems = stems::StemService::new(
             db.clone(),
             stream.clone(),
@@ -373,6 +376,7 @@ impl Services {
             hailo_models: hailo_models::HailoModelService::new(db_hailo),
             metadata,
             plugin_admin: plugin_admin.clone(),
+            youtube,
             restart: None,
         }
     }

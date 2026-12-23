@@ -41,7 +41,34 @@ Open **Administration → Plugins**.
 
 External plugins are added under **Add an external plugin…** with their manifest,
 address and token, or through `POST /api/v1/plugin-host/plugins/external`. For
-YouTube, the setup guide under **Online sources** needs only the address.
+YouTube you need none of this: see below.
+
+### YouTube
+
+**Enable YouTube** on the **Installed** page (and in the setup guide under **Online
+sources**) lets WebTV play YouTube without Docker, on Linux (64-bit ARM and x86) and
+Windows. MBL then:
+
+1. downloads yt-dlp, Python and Deno from their makers (about 70 MB, to `youtube` in the
+   data folder; nothing is installed in the system), and uses them only when their
+   checksums are the listed ones;
+2. runs them itself, reachable only from this computer, starts them again if they stop and
+   ends them when MBL ends.
+
+- **Updates:** YouTube changes often, so newer versions come without a new MBL. The list of
+  versions is signed with MBL's plugin key and looked for once a day. **Update** appears when
+  there is something new; nothing is updated by itself. If the new versions do not start, the
+  old ones stay in use.
+- **Videos that need a sign-in…** takes an account's `cookies.txt`. How to export one, and why
+  it should not be your own account:
+  [the plugin's README](https://github.com/msorenss/mbl/tree/main/plugins/ytdlp-extractor#when-youtube-asks-for-a-sign-in).
+- **Turn off** stops the programs; **Remove** deletes them and the cookies.
+- **The container still works**, and takes over again when you turn this off. It has two
+  advantages: it is more shut in (the programs MBL runs have MBL's own rights), and it can make
+  the proof-of-origin tokens YouTube sometimes asks for. Use it if YouTube keeps refusing videos.
+
+REST: `GET`/`DELETE /api/v1/plugin-host/youtube`, `POST …/youtube/enable`, `…/update` and
+`…/disable`, `PUT …/youtube/cookies` (administrators only).
 
 ## Publishing a repository
 
@@ -323,7 +350,8 @@ runs it; see `plugins/README.md`).
 
 `plugins/ytdlp-extractor` is an external plugin in Python: `POST /v1/call` with
 the Bearer token, `online.resolve` only, `extracts` for YouTube, a Dockerfile
-and tests with a stand-in for yt-dlp.
+and tests with a stand-in for yt-dlp. MBL also runs the same program itself, without the
+container, when YouTube is turned on in the app.
 
 `plugins/package.sh <folder>` builds a plugin for `wasm32-unknown-unknown` and
 packs `mbl-plugin.toml`, the `.wasm` file and `README.md` into

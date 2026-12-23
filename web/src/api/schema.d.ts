@@ -4719,6 +4719,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugin-host/youtube": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** YouTube without a container: whether it is on, its versions and what is being fetched. */
+        get: operations["youtube_status"];
+        put?: never;
+        post?: never;
+        /** Turn YouTube off and remove its programs and cookies from the computer. */
+        delete: operations["remove_youtube"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/youtube/cookies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save an account's cookies (a browser's `cookies.txt` export) for videos YouTube asks a
+         *     sign-in for; an empty body removes them. They are never given out again.
+         */
+        put: operations["set_youtube_cookies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/youtube/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn YouTube off and keep its programs. A container the admin added before is used again. */
+        post: operations["disable_youtube"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/youtube/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn YouTube on: MBL fetches Python, yt-dlp and Deno, checks them and runs them itself.
+         *     Answers at once; the progress is in the status.
+         */
+        post: operations["enable_youtube"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/youtube/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change to newer versions of YouTube's programs. The ones in use run until the new ones have
+         *     been tried.
+         */
+        post: operations["update_youtube"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins": {
         parameters: {
             query?: never;
@@ -8606,6 +8701,8 @@ export interface components {
             externalUrl?: string | null;
             health?: Record<string, never> | null;
             loaded: boolean;
+            /** @description MBL runs this plugin's service itself (YouTube without a container). */
+            managed: boolean;
             manifest: Record<string, never>;
             pending?: components["schemas"]["PendingApproval"] | null;
             previousVersion?: string | null;
@@ -13562,6 +13659,39 @@ export interface components {
             /** Format: float */
             gpuUsagePercent?: number | null;
             state: string;
+        };
+        /** @enum {string} */
+        YoutubeState: "off" | "downloading" | "starting" | "running" | "failed";
+        YoutubeStatus: {
+            directory: string;
+            /**
+             * Format: int64
+             * @description What turning it on (or the update) downloads, in bytes.
+             */
+            downloadBytes: number;
+            /** @description Turned on by an administrator. */
+            enabled: boolean;
+            /** @description What went wrong last, in plain words. */
+            error?: string | null;
+            /** @description The administrator has the plugin in a container; it is used while this is off. */
+            hasContainer: boolean;
+            /** @description An account's cookies are saved for videos YouTube asks a sign-in for. */
+            hasCookies: boolean;
+            installed?: components["schemas"]["YoutubeVersions"] | null;
+            /** @description What YouTube or yt-dlp said, when the latest videos failed. */
+            lastFailure?: string | null;
+            /** Format: int64 */
+            receivedBytes: number;
+            state: components["schemas"]["YoutubeState"];
+            /** @description MBL can run the programs on this kind of computer. */
+            supported: boolean;
+            update?: components["schemas"]["YoutubeVersions"] | null;
+        };
+        /** @description The versions of the programs. */
+        YoutubeVersions: {
+            deno: string;
+            python: string;
+            ytDlp: string;
         };
     };
     responses: never;
@@ -24728,6 +24858,217 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    youtube_status: {
+        parameters: {
+            query?: {
+                /** @description Ask MBL's plugin repository for newer versions first. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_youtube: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_youtube_cookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disable_youtube: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    enable_youtube: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_youtube: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

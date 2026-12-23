@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-22 after release 2.11.0. This is the one list of open work: what to
+Refreshed 2026-12-23 after release 2.13.1. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -36,19 +36,6 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Plugins
 
-- **[build] YouTube support with one click, without Docker** (the user, 2026-12-21: "kan vi
-  inte bara lägga till den som en standardplugin?"). Today YouTube needs the user to build
-  and run two containers (`mbl-ytdlp`, `mbl-ytdlp-pot`) and to register the plugin with a
-  token by hand. Instead, **Administration → Plugins → Enable YouTube** downloads yt-dlp and
-  Deno at pinned versions (SHA-256 checked, like Piper voices and HTDemucs on the AI page),
-  plus a PO-token source, and MBL runs them itself as a local extractor with a token it makes.
-  Same on the Pi and Windows; an **Update** button because YouTube changes often. Still off
-  until an admin turns it on (YouTube's terms forbid downloading). This is step 3 of the
-  rustypipe outcome in `docs/archive/plugins-and-webdrama.md` §7 and changes its rule "MBL
-  never downloads or starts yt-dlp" to "only when an admin asks". To check first: yt-dlp's
-  standalone builds for Linux ARM64 and Windows, whether the bgutil PO-token provider runs
-  in its script mode under Deno (no Node), and how a running server updates them safely. The
-  external container stays supported.
 - **[built 2026-12-21, branch `feat/karaoke-youtube`; left: a resolve of a known video in the
   plugin test, and YouTube refusing streams told plainly]** **Setup guides in the app for SearXNG
   and the YouTube plugin** (the user,
@@ -71,8 +58,8 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md)
 (2026-12-22). What is left of its order of work:
 
-- **[user]** The plugin repository's signing key is made (2026-12-22); the secret
-  `MINISIGN_SECRET_KEY` must be set on GitHub, and the key file kept somewhere safe.
+- **[user]** Keep a copy of the plugin repository's signing key (`~/mbl-plugin-signing.key` on the
+  Pi) somewhere safe: without it no plugin and no YouTube update can be published.
 - **[try]** The plugins with the real services: Discord and Telegram, DuckDuckGo from the
   published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
   signing key).
@@ -154,6 +141,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Windows server
 
+- **YouTube without Docker** (2026-12-23, [plan](plans/youtube-one-click.md)): turn it on in the
+  installed server, whose service has an account of its own, play a video, restart the service and
+  remove it. Tried on the Pi only.
 - AI next to NVENC transcoding (W5 of the [plan](plans/windows-ai-parity.md)): frame →
   sentence time, objects per frame, 60 s of speech and GPU memory while transcoding (AI
   should pause while every encoder slot is busy).

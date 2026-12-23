@@ -9,6 +9,19 @@ Raise `version` in `mbl-plugin.toml` for every change, and set `min_mbl` when th
 something new in MBL. The five newest versions stay in the repository, so an older MBL still
 finds one it can run.
 
+## YouTube's programs
+
+`ytdlp-extractor/programs.json` lists the yt-dlp, Python and Deno that MBL downloads when YouTube
+is turned on. The Pages workflow publishes it as `youtube-programs.json` with its signature, and
+servers offer the update within a day. When yt-dlp has a new release:
+
+```bash
+plugins/update-programs.py
+```
+
+Try it on a server built from the branch before it is merged. A change to `server.py` itself needs
+a new MBL, since it is compiled in.
+
 ## Signing
 
 `signing.pub` is the public key MBL is built with (made 2026-12-22, ID D7769D64A1A9E687). MBL
