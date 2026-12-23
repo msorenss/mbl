@@ -12,7 +12,11 @@ without it, so an unsigned index is never published over a signed one. Needs min
 Older versions: the published index is read first and the KEEP newest versions of each plugin
 stay, so an older MBL still finds one it can run. With a key, only versions that carry its
 valid signature are kept. External plugins (containers) are left
-out: they are run by the administrator and added under Plugins → Add an external plugin."""
+out: they are run by the administrator and added under Plugins → Add an external plugin.
+
+YouTube without a container: the list of the programs MBL downloads for it
+(ytdlp-extractor/programs.json) is published as youtube-programs.json with its signature, so a
+newer yt-dlp reaches servers without a new MBL. update-programs.py writes the list."""
 import hashlib
 import json
 import os
@@ -116,6 +120,21 @@ def main() -> None:
         build(out, base, key, secret)
 
 
+def publish_programs(out: pathlib.Path, base: str, key: str | None, secret: pathlib.Path, get) -> None:
+    """The signed list of YouTube programs. MBL takes no unsigned one, so without a key there is
+    nothing to publish. A changed list must have a higher revision, or no server would take it."""
+    if not key:
+        return
+    listed = (ROOT / "ytdlp-extractor" / "programs.json").read_bytes()
+    name = "youtube-programs.json"
+    published = get(f"{base}/{name}")
+    if published is not None and json.loads(published) != json.loads(listed):
+        if json.loads(listed)["revision"] <= json.loads(published)["revision"]:
+            raise SystemExit("programs.json changed without a higher revision")
+    (out / name).write_bytes(listed)
+    sign(out / name, secret)
+
+
 def build(out: pathlib.Path, base: str, key: str | None, secret: pathlib.Path) -> None:
     plugins = []
     for folder in sorted(p for p in ROOT.iterdir() if (p / "mbl-plugin.toml").is_file()):
@@ -147,6 +166,7 @@ def build(out: pathlib.Path, base: str, key: str | None, secret: pathlib.Path) -
             }
         )
     keep_older(plugins, out, base, key, fetch)
+    publish_programs(out, base, key, secret, fetch)
     index = {"name": "MBL plugins", "plugins": plugins}
     if key:
         index["publicKey"] = key
