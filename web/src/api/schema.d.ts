@@ -2665,10 +2665,44 @@ export interface paths {
          *     as it fetches a video's sound once), and whether the engine is installed.
          */
         get: operations["get_video_stems_setting"];
-        /** Turn voice separation for videos on or off (admins). */
+        /** Change voice separation for videos: on or off, ahead of time, and the size limit (admins). */
         put: operations["set_video_stems_setting"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/video-stems/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The separated videos with their size and when they were last played (admins). */
+        get: operations["list_separated_videos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/video-stems/videos/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a video's backing track and notes (admins); it can be separated again. */
+        delete: operations["remove_separated_video"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4201,9 +4235,34 @@ export interface paths {
         get?: never;
         /**
          * Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs
-         *     from the record's (admin only; within ±30 s).
+         *     from the record's (admin only; within ±30 s, or ±180 s for a karaoke version).
          */
         put: operations["set_online_song_lyrics_offset"];
+        /**
+         * Finds the shift by matching the notes of the video's karaoke file with its separated voice,
+         *     and uses it in place of the one that is set (admin only). MBL does this by itself the first
+         *     time a video has both; 422 when one is missing or nothing fits.
+         */
+        post: operations["find_online_song_lyrics_offset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Karaoke versions of the song on YouTube, found with WebTV's search (karaoke K7 Y7d). One that
+         *     is played borrows this song's lyrics and karaoke file, lined up by the music.
+         */
+        get: operations["find_online_song_versions"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -8006,10 +8065,18 @@ export interface components {
         /** @description Whether an external plugin's service answers, and takes MBL's token. */
         ExternalPluginCheck: {
             address: string;
+            /** @description The newest version this MBL knows, for a plugin of MBL's own. */
+            latestVersion?: string | null;
+            /** @description The service had been updated, and MBL took over its new version and settings. */
+            manifestChanged: boolean;
             /** @description What is wrong, in plain words. */
             problem?: string | null;
             reachable: boolean;
             tokenAccepted: boolean;
+            /** @description The service is older than `latest_version`: its container is to be updated. */
+            updateAvailable: boolean;
+            /** @description The version the service says it is. */
+            version?: string | null;
         };
         /** @description A local extra (an item of kind `extra`) that can be played like any title. */
         ExtraLink: {
@@ -8974,6 +9041,11 @@ export interface components {
             title: string;
             url?: string | null;
         };
+        /** @description A video to sing to instead of the song's own. */
+        KaraokeVersion: {
+            title: string;
+            url: string;
+        };
         KaraokeVoice: {
             lines: components["schemas"]["KaraokeLine"][];
             /** @description The singer's name in a duet (`#P1:`), when the file gives one. */
@@ -9290,6 +9362,11 @@ export interface components {
             itemId: components["schemas"]["ItemId"];
             lines: components["schemas"]["LyricLine"][];
             /**
+             * @description The shift was found by MBL (the karaoke file matched with the separated voice), not set
+             *     by an admin.
+             */
+            offsetAuto?: boolean;
+            /**
              * Format: int64
              * @description The track's lyrics shift in milliseconds, already applied to every time above
              *     (positive: the words come later).
@@ -9300,6 +9377,8 @@ export interface components {
             source: components["schemas"]["LyricsSource"];
             /** @description True when every line has a `startMs` (LRC timestamps were present). */
             synced: boolean;
+            /** @description MBL is comparing a karaoke version with the original: ask again in a few seconds. */
+            timingPending?: boolean;
         };
         /** @description Admin settings for optional online lyrics lookup (Karalyr → LRCLIB). */
         LyricsSettings: {
@@ -10029,6 +10108,8 @@ export interface components {
             id: string;
             /** Format: double */
             position: number;
+            /** @description Parts of a music video that are not music (a scene, speech), for the player to skip. */
+            skip?: components["schemas"]["SkipSegment"][];
             song?: components["schemas"]["OnlineSong"] | null;
             streamUrl: string;
             /** @description Subtitles the site offers (from a plugin), as WebVTT served by MBL. */
@@ -10145,6 +10226,8 @@ export interface components {
              *     and additions such as "(Official Video)".
              */
             title: string;
+            /** @description A karaoke version: the video of the same song whose lyrics and notes it borrows. */
+            versionOf?: string | null;
         };
         OnlineSource: {
             availability: components["schemas"]["OnlineAvailability"];
@@ -11146,6 +11229,26 @@ export interface components {
             /** Format: int64 */
             timestampMs: number;
         };
+        /** @description A separated video. */
+        SeparatedVideo: {
+            artist?: string | null;
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description When someone last played it (or when it was separated).
+             */
+            lastPlayedAtMs: number;
+            /** @description `youtube:<video id>`. */
+            songKey: string;
+            title?: string | null;
+        };
+        /** @description The separated videos, the longest unplayed last. */
+        SeparatedVideos: {
+            /** Format: int64 */
+            totalBytes: number;
+            videos: components["schemas"]["SeparatedVideo"][];
+        };
         /** @description Addresses a client may use to reach this server, plus the local CA fingerprint for pinning. */
         ServerEndpoints: {
             /** @description Lower-case hex SHA-256 of the MBL Local CA certificate (DER), if one exists. */
@@ -11258,6 +11361,13 @@ export interface components {
             title: string;
             /** Format: int64 */
             tmdbId?: number | null;
+        };
+        /** @description A part of a video, in milliseconds from its start. */
+        SkipSegment: {
+            /** Format: int64 */
+            endMs: number;
+            /** Format: int64 */
+            startMs: number;
         };
         /** @description Rules for a smart list. Every rule that is set must hold; lists in a rule mean "any of". */
         SmartRules: {
@@ -12376,6 +12486,13 @@ export interface components {
             isAdmin?: boolean | null;
             password?: string | null;
         };
+        /** @description A change to voice separation for videos; what is left out stays as it is. */
+        UpdateVideoStems: {
+            ahead?: boolean | null;
+            enabled?: boolean | null;
+            /** Format: int32 */
+            limitGb?: number | null;
+        };
         UpdateWebhookStateRequest: {
             enabled: boolean;
         };
@@ -12605,9 +12722,16 @@ export interface components {
         VersionId: number;
         /** @description Whether admins may separate the voice of videos, and whether the engine is there. */
         VideoStemsSetting: {
+            /** @description Videos added to a karaoke list or a room's song queue are separated before their turn. */
+            ahead: boolean;
             enabled: boolean;
             /** @description HTDemucs and ONNX Runtime are installed on the server (read only). */
             engineInstalled?: boolean;
+            /**
+             * Format: int32
+             * @description What separated videos may take in GB (0: no limit); those played longest ago go first.
+             */
+            limitGb: number;
         };
         ViewerMessageRequest: {
             /** @description 1–500 characters. */
@@ -18833,7 +18957,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VideoStemsSetting"];
+                "application/json": components["schemas"]["UpdateVideoStems"];
             };
         };
         responses: {
@@ -18846,6 +18970,69 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_separated_videos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeparatedVideos"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_separated_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `youtube:<video id>` */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22882,6 +23069,96 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    find_online_song_lyrics_offset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsOffset"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    find_online_song_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeVersion"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

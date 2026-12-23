@@ -84,6 +84,13 @@ pub struct LyricsResponse {
     /// (positive: the words come later).
     #[serde(default)]
     pub offset_ms: i64,
+    /// The shift was found by MBL (the karaoke file matched with the separated voice), not set
+    /// by an admin.
+    #[serde(default)]
+    pub offset_auto: bool,
+    /// MBL is comparing a karaoke version with the original: ask again in a few seconds.
+    #[serde(default)]
+    pub timing_pending: bool,
 }
 
 /// The largest lyrics shift an admin may set, either way.
@@ -105,11 +112,12 @@ pub(crate) async fn set_offset(db: &Db, actor: &Actor, id: ItemId, offset_ms: i6
 
 /// Checks a lyrics shift an admin wants to set.
 pub(crate) fn check_offset(offset_ms: i64) -> Result<()> {
-    if offset_ms.abs() > MAX_LYRICS_OFFSET_MS {
-        return Err(Error::Validation(format!(
-            "The shift must be within ±{} s",
-            MAX_LYRICS_OFFSET_MS / 1000
-        )));
+    check_offset_within(offset_ms, MAX_LYRICS_OFFSET_MS)
+}
+
+pub(crate) fn check_offset_within(offset_ms: i64, max_ms: i64) -> Result<()> {
+    if offset_ms.abs() > max_ms {
+        return Err(Error::Validation(format!("The shift must be within ±{} s", max_ms / 1000)));
     }
     Ok(())
 }
@@ -130,7 +138,14 @@ pub(crate) fn shift_lines(lines: &mut [LyricLine], by: i64) {
 /// Moves a song's notes by the track's shift. A melody taken from the recording's own voice
 /// already matches it and is left alone.
 pub(crate) fn shift_song(song: &mut crate::ultrastar::KaraokeSong, by: i64) {
-    if by == 0 || song.from_vocals {
+    if !song.from_vocals {
+        move_song(song, by);
+    }
+}
+
+/// Moves every time in the song, whatever its notes came from.
+pub(crate) fn move_song(song: &mut crate::ultrastar::KaraokeSong, by: i64) {
+    if by == 0 {
         return;
     }
     for line in song.voices.iter_mut().flat_map(|v| &mut v.lines) {
@@ -317,6 +332,8 @@ async fn lyrics_from_sources(
                     source: LyricsSource::UltraStar,
                     lines,
                     offset_ms: 0,
+                    offset_auto: false,
+                    timing_pending: false,
                 });
             }
         }
@@ -332,6 +349,8 @@ async fn lyrics_from_sources(
                     source: LyricsSource::Sidecar,
                     lines,
                     offset_ms: 0,
+                    offset_auto: false,
+                    timing_pending: false,
                 });
             }
         }
@@ -346,12 +365,23 @@ async fn lyrics_from_sources(
             source: LyricsSource::Embedded,
             lines,
             offset_ms: 0,
+            offset_auto: false,
+            timing_pending: false,
         });
     }
 
     let (synced, source, lines) =
         online_lyrics(db, plugins, SongRef::Item(id), || cache::track_lookup_meta(db, id)).await?;
-    Ok(LyricsResponse { item_id: id, song_key: None, synced, source, lines, offset_ms: 0 })
+    Ok(LyricsResponse {
+        item_id: id,
+        song_key: None,
+        synced,
+        source,
+        lines,
+        offset_ms: 0,
+        offset_auto: false,
+        timing_pending: false,
+    })
 }
 
 /// A song whose lyrics are cached: a library track or a song played from a site.

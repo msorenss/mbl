@@ -28,11 +28,12 @@ impl AppState {
         jobs: mbl_jobs::JobQueue,
         images: mbl_images::ImageStore,
         events: mbl_core::events::EventBus,
+        stream: mbl_service::StreamService,
         info: ServerInfo,
         secure_cookies: bool,
     ) -> Self {
         Self {
-            services: Services::new(db.clone(), jobs, images, events),
+            services: Services::new(db.clone(), jobs, images, events, stream),
             db,
             info: Arc::new(info),
             login_limiter: Arc::new(LoginLimiter::default()),

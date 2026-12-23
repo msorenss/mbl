@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Karaoke timing found automatically (karaoke step Y7b):** when a video has both a karaoke file and a separated voice, MBL matches the file's notes with the voice and moves the lyrics and notes into place, so files made for another recording fit the video. **Timing** still moves them by hand, and **Find automatically** there asks MBL again. When nothing clearly fits, MBL leaves the timing alone.
+- **MBL tells when the YouTube plugin is old:** it runs in its own container, so a new MBL does not update it. **Administration → Plugins** now shows when a newer version exists, with commands to copy that keep the token and cookies.
+- **Separate videos ahead of time (karaoke step Y7e, off by default):** when an administrator turns it on under **AI → Engines & models**, videos added to a karaoke list or a room's song queue get their voice separated before their turn, one at a time.
+- **A limit for separated videos:** 10 GB unless you change it. When it is full, the videos played longest ago are removed; they can be separated again. Administrators see each video's size and when it was last played, and can **Remove** it.
+- **Measure the mic delay:** **Measure** beside **Mic delay** plays a few clicks, listens for them and saves the delay on that device. Nothing is recorded.
+- **Karaoke versions (karaoke step Y7d):** **Karaoke versions** under a song's video finds instrumental videos of it. They use the original's lyrics and karaoke file, and MBL compares the music of the two to put the words and notes in the right place, also when the version is played in another key. Comparing needs voice separation for videos turned on; otherwise set **Timing** by hand.
+- **Skip parts without music:** scenes and speech in music videos are skipped, once each, with SponsorBlock's marks. Turn it off under the video or in the plugin's settings. Needs yt-dlp plugin 0.5.0.
+- **Why a YouTube video does not play (karaoke step Y7c):** MBL says whether the video is private, removed, has an age limit, is not available in your country or needs a sign-in, and what helps. Needs yt-dlp plugin 0.5.0.
+- **Cookies for the yt-dlp plugin (optional):** put an account's `cookies.txt` in the plugin's `cookies` folder, and it signs in for the videos YouTube asks that for, and only those. MBL never sees the file.
+- **A switch for voice separation in YouTube videos** under Administration → AI → Engines & models (karaoke step Y7a). It could only be turned on in the player, and off only through the API.
+
+### Fixed
+- **Moved subtitles show their new times at once:** when MBL moved a downloaded subtitle to where people speak, it cleared the wrong cache folder, so players could keep the old times. Subtitle search, voice separation, music and books now also use the server's own cache folder and the FFmpeg you have set.
+- **Notes from a separated voice came later and later through the song**, 0.4 s after three minutes, so singers were scored at the wrong time. Songs already separated are put right without separating them again.
+- **Duets showed only the first singer's words** in the lyrics and the karaoke view; now every singer's lines are there, and lines marked for both singers (`P3` in UltraStar files) belong to both.
+- The SearXNG check's lines ran together for screen readers.
+
 ## [2.12.1] - 2026-12-22
 
 ### Added

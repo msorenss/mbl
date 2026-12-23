@@ -387,6 +387,11 @@ pub struct PluginError {
     /// For `rate_limited`/`unavailable`: how long MBL should wait before calling again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_after_ms: Option<u64>,
+    /// `online.resolve`: why the site does not play this video, for a message the viewer can
+    /// use: `signIn`, `ageLimit`, `cookiesRejected`, `busy`, `private`, `membersOnly`,
+    /// `region`, `notStarted` or `removed`. Others are ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -790,6 +795,17 @@ pub struct OnlineResolveOutput {
     /// karaoke files (MBL 2.11 and later; older MBL ignores it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music: Option<OnlineMusic>,
+    /// For a music video: parts that are not music (a scene, speech), which MBL's player skips.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip: Vec<SkipSegment>,
+}
+
+/// A part of a video, in milliseconds from its start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkipSegment {
+    pub start_ms: u64,
+    pub end_ms: u64,
 }
 
 /// The song in a music video, as the site describes it.

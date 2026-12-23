@@ -29,12 +29,15 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use utoipa::ToSchema;
 
+mod library;
+pub use library::{SeparatedVideo, SeparatedVideos, UpdateVideoStems};
+
 use crate::ai_engines::AiEngineService;
 use crate::stream::StreamService;
 use crate::ultrastar::{KaraokeLine, KaraokeNote, KaraokeSong, KaraokeVoice, NoteKind};
 
 /// Bumped when the stored result changes shape or meaning.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// Longer tracks are refused (memory: about 1.5 GB of samples at this length).
 const MAX_SECONDS: usize = 15 * 60;
 const BACKING: &str = "backing.m4a";
@@ -53,6 +56,10 @@ pub struct VideoStemsSetting {
     /// HTDemucs and ONNX Runtime are installed on the server (read only).
     #[serde(default)]
     pub engine_installed: bool,
+    /// Videos added to a karaoke list or a room's song queue are separated before their turn.
+    pub ahead: bool,
+    /// What separated videos may take in GB (0: no limit); those played longest ago go first.
+    pub limit_gb: u32,
 }
 
 /// Where a video's sound is fetched from: an address the extractor plugin gave, with the
@@ -118,6 +125,19 @@ struct Stored {
     modified_ms: i64,
     engine: String,
     notes: Vec<MelodyNote>,
+}
+
+impl Stored {
+    /// Reads `melody.json`. Version 1 had the notes' times drifting by 0.4 s in three minutes;
+    /// they are put right here, so nothing has to be separated again.
+    fn read(text: &str) -> Option<Self> {
+        let mut stored: Stored = serde_json::from_str(text).ok()?;
+        if stored.version == 1 {
+            mbl_analysis::melody::undo_drift(&mut stored.notes);
+            stored.version = VERSION;
+        }
+        (stored.version == VERSION).then_some(stored)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -239,9 +259,8 @@ impl StemService {
     async fn stored(&self, item: ItemId, source: &Source) -> Option<Stored> {
         let dir = self.dir(item).await.ok()?;
         let text = tokio::fs::read_to_string(dir.join(MELODY)).await.ok()?;
-        let stored: Stored = serde_json::from_str(&text).ok()?;
-        let fresh = stored.version == VERSION
-            && Path::new(&stored.path) == source.path
+        let stored = Stored::read(&text)?;
+        let fresh = Path::new(&stored.path) == source.path
             && stored.size == source.size
             && stored.modified_ms == source.modified_ms;
         (fresh && tokio::fs::metadata(dir.join(BACKING)).await.is_ok_and(|m| m.is_file()))
@@ -382,32 +401,10 @@ impl StemService {
     async fn stored_song(&self, key: &str) -> Option<Stored> {
         let dir = self.song_dir(key).await.ok()?;
         let text = tokio::fs::read_to_string(dir.join(MELODY)).await.ok()?;
-        let stored: Stored = serde_json::from_str(&text).ok()?;
-        (stored.version == VERSION
-            && stored.path == key
+        let stored = Stored::read(&text)?;
+        (stored.path == key
             && tokio::fs::metadata(dir.join(BACKING)).await.is_ok_and(|m| m.is_file()))
         .then_some(stored)
-    }
-
-    /// Whether admins may separate videos' voices (off unless turned on).
-    pub async fn video_stems(&self) -> VideoStemsSetting {
-        let enabled = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
-            .get(VIDEO_STEMS)
-            .await
-            .ok()
-            .flatten()
-            .is_some_and(|v| v == "true");
-        VideoStemsSetting { enabled, engine_installed: self.engine_installed().await }
-    }
-
-    /// Turns voice separation for videos on or off (admins).
-    pub async fn set_video_stems(&self, actor: &Actor, enabled: bool) -> Result<VideoStemsSetting> {
-        actor.require_admin()?;
-        mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
-            .set(VIDEO_STEMS, if enabled { "true" } else { "false" })
-            .await?;
-        tracing::info!(target: "mbl::ai", enabled, "voice separation for videos changed");
-        Ok(self.video_stems().await)
     }
 
     /// The tracks and videos with a separation on disk (the song book, Y6b). Only looks for the
@@ -493,13 +490,19 @@ impl StemService {
             return Ok(status);
         }
         let jobs = self.jobs.as_ref().ok_or_else(|| Error::Unavailable("no job queue".into()))?;
-        jobs.enqueue(
-            kinds::KARAOKE_STEMS,
-            &serde_json::json!({ "songKey": key, "audio": audio }),
-            Priority::Normal,
-        )
-        .await?;
+        // Before the job exists: a quick one could end first and then look queued for ever.
         self.set_work(key, Some(Work::Queued));
+        if let Err(error) = jobs
+            .enqueue(
+                kinds::KARAOKE_STEMS,
+                &serde_json::json!({ "songKey": key, "audio": audio }),
+                Priority::Normal,
+            )
+            .await
+        {
+            self.set_work(key, None);
+            return Err(error);
+        }
         Ok(self.song_status(key, true).await)
     }
 
@@ -512,6 +515,31 @@ impl StemService {
     pub async fn song_backing(&self, key: &str) -> Result<PathBuf> {
         self.stored_song(key).await.ok_or(Error::NotFound)?;
         Ok(self.song_dir(key).await?.join(BACKING))
+    }
+
+    /// The notes heard in a video's music, to compare it with another recording (Y7d): from its
+    /// backing track when it is separated, else from `audio`, which is read once and not kept.
+    pub async fn song_music(
+        &self,
+        key: &str,
+        audio: Option<SongAudio>,
+    ) -> Result<Vec<mbl_analysis::music_match::Chroma>> {
+        let input = match audio {
+            Some(audio) => Input::Url(audio),
+            None => Input::File(self.song_backing(key).await?),
+        };
+        let (left, right) = decode(self.stream.ffmpeg_bin(), &input).await?;
+        tokio::task::spawn_blocking(move || {
+            let step = (SAMPLE_RATE / mbl_analysis::music_match::RATE) as usize;
+            let mono: Vec<f32> = left
+                .chunks(step)
+                .zip(right.chunks(step))
+                .map(|(l, r)| (l.iter().sum::<f32>() + r.iter().sum::<f32>()) / (2 * step) as f32)
+                .collect();
+            mbl_analysis::music_match::chroma(&mono)
+        })
+        .await
+        .map_err(Error::internal)
     }
 
     /// Separate a video now (what the job does).
@@ -529,7 +557,11 @@ impl StemService {
                 notes: Vec::new(),
             };
             let dir = self.song_dir(key).await?;
-            self.separate_into(key, dir, Input::Url(audio), stored, cancelled).await
+            self.separate_into(key, dir, Input::Url(audio), stored, cancelled).await?;
+            if let Err(error) = self.keep_within_limit(key).await {
+                tracing::warn!(target: "mbl::ai", %error, "could not clean up separated videos");
+            }
+            Ok(())
         }
         .await;
         self.finish(key, &outcome);

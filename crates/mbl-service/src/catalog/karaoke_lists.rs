@@ -120,6 +120,11 @@ impl KaraokeListService {
         Self { db, online }
     }
 
+    /// Songs that will be sung soon: their voices are separated first, when that is turned on.
+    pub fn prepare(&self, songs: &[CheckedSong]) {
+        self.online.separate_ahead(songs.iter().filter_map(|s| s.song_key.clone()).collect());
+    }
+
     /// A track or video the caller may sing, with its title and artist.
     pub async fn check_song(&self, actor: &Actor, song: &KaraokeSongRef) -> Result<CheckedSong> {
         match (&song.item_id, &song.song_key) {
@@ -219,6 +224,7 @@ impl KaraokeListService {
             artist: song.artist,
         };
         repo::add(&self.db, id, &new, mbl_core::time::now_ms()).await?;
+        self.online.separate_ahead(new.song_key.into_iter().collect());
         self.get(actor, id).await
     }
 

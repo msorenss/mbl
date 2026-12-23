@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import SeparatedVideos from "./SeparatedVideos";
 import { Badge, Button, Row, Switch } from "./ui";
 
 type Status = components["schemas"]["AiEnginesStatus"];
@@ -9,6 +10,7 @@ type OllamaModel = components["schemas"]["OllamaModelInfo"];
 type Job = components["schemas"]["AiJob"];
 type Vision = components["schemas"]["VisionModels"];
 type VisionModel = components["schemas"]["VisionModel"];
+type VideoStems = components["schemas"]["VideoStemsSetting"];
 type Fit = components["schemas"]["VramFit"];
 
 const label = {
@@ -68,6 +70,7 @@ export default function AiEngines() {
   const [prompt, setPrompt] = createSignal("");
   const [models, setModels] = createSignal<OllamaModel[]>([]);
   const [vision, setVision] = createSignal<Vision | null>(null);
+  const [videoStems, setVideoStems] = createSignal<VideoStems | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pulling = false;
 
@@ -112,8 +115,25 @@ export default function AiEngines() {
       setError("Could not load the AI engines.");
     }
   };
-  onMount(() => void load().then(loadVision));
+  onMount(() => {
+    void load().then(loadVision);
+    void client
+      .GET("/api/v1/karaoke/video-stems")
+      .then((r) => setVideoStems(r.data ?? null))
+      .catch(() => {});
+  });
   onCleanup(() => clearTimeout(timer));
+
+  const changeVideoStems = async (body: components["schemas"]["UpdateVideoStems"]) => {
+    setError("");
+    try {
+      const result = await client.PUT("/api/v1/karaoke/video-stems", { body });
+      if (!result.data) throw new Error(reason(result.error, "Could not save the AI settings."));
+      setVideoStems(result.data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the AI settings.");
+    }
+  };
 
   const save = async (body: components["schemas"]["UpdateAiSettings"]) => {
     setBusy(true);
@@ -271,6 +291,90 @@ export default function AiEngines() {
               <p role="alert" style={{ color: "var(--danger)", "font-size": "13px" }}>
                 {`Last problem: ${s().lastError}`}
               </p>
+            </Show>
+
+            <Show when={videoStems()}>
+              {(setting) => (
+                <div style={{ "margin-bottom": "16px" }}>
+                  <h3 style={{ "font-size": "15px", margin: "0 0 8px" }}>Karaoke on videos</h3>
+                  <Switch
+                    checked={setting().enabled}
+                    onChange={(on: boolean) => void changeVideoStems({ enabled: on })}
+                    label="Separate the voice in YouTube videos"
+                  />
+                  <p
+                    style={{
+                      margin: "8px 0 0",
+                      "font-size": "13px",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    MBL fetches a video's sound once and keeps a backing track and the notes of the
+                    voice. Administrators start it from the player.
+                  </p>
+                  <Show when={!setting().engineInstalled}>
+                    <p style={{ margin: "8px 0 0", "font-size": "13px" }}>
+                      Voice separation is not installed yet: install it below.
+                    </p>
+                  </Show>
+                  <Show when={setting().enabled}>
+                    <div style={{ "margin-top": "12px" }}>
+                      <Switch
+                        checked={setting().ahead}
+                        onChange={(on: boolean) => void changeVideoStems({ ahead: on })}
+                        label="Separate ahead of time"
+                      />
+                    </div>
+                    <p
+                      style={{
+                        margin: "8px 0 0",
+                        "font-size": "13px",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      Videos that anyone adds to a karaoke list or a room's song queue are separated
+                      before their turn, one at a time.
+                    </p>
+                  </Show>
+                  <label
+                    style={{
+                      display: "flex",
+                      gap: "8px",
+                      "align-items": "center",
+                      "margin-top": "12px",
+                      "font-size": "13px",
+                    }}
+                  >
+                    <span>Space for separated videos</span>
+                    <select
+                      value={setting().limitGb}
+                      onChange={(event) =>
+                        void changeVideoStems({ limitGb: Number(event.currentTarget.value) })
+                      }
+                    >
+                      <For
+                        each={Array.from(new Set([1, 2, 5, 10, 20, 50, 100, setting().limitGb]))
+                          .filter((gb) => gb > 0)
+                          .sort((a, b) => a - b)}
+                      >
+                        {(gb) => <option value={gb}>{`${gb} GB`}</option>}
+                      </For>
+                      <option value={0}>No limit</option>
+                    </select>
+                  </label>
+                  <p
+                    style={{
+                      margin: "4px 0 0",
+                      "font-size": "13px",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    When it is full, the videos played longest ago are removed. They can be
+                    separated again.
+                  </p>
+                  <SeparatedVideos limitGb={setting().limitGb} />
+                </div>
+              )}
             </Show>
 
             <h3 style={{ "font-size": "15px", margin: "0 0 8px" }}>Scene question</h3>

@@ -127,3 +127,233 @@ async fn a_video_is_separated_only_when_turned_on_and_then_sings_from_its_voice(
     assert_eq!(again.status, StatusCode::ACCEPTED, "{}", again.body);
     assert_eq!(again.body["state"], "ready");
 }
+
+/// Karaoke K7 Y7b: a karaoke file made for another recording is moved onto the video's own
+/// voice, once, and an admin's own setting is never overruled by that.
+#[tokio::test]
+async fn a_karaoke_files_timing_is_found_from_the_separated_voice() {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    sqlx::query("INSERT INTO online_songs (key, title, updated_at) VALUES (?, 'Song', 1)")
+        .bind(KEY)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    // One beat is 100 ms. A tune with no two bars alike.
+    let tune: Vec<(u64, u64, i32)> =
+        (0..90u64).map(|i| (i * 6 + i * i % 5, 4, (i * i * 7 % 13) as i32)).collect();
+    let file = |shift: u64| {
+        let notes: String = tune.iter().map(|(b, l, p)| format!(": {b} {l} {p} la\n")).collect();
+        format!("#TITLE:Song\n#ARTIST:X\n#BPM:150\n#GAP:{}\n{notes}E\n", 1_000 + shift)
+    };
+    let upload = format!("/api/v1/online/songs/{KEY}/karaoke/file");
+    let lyrics = format!("/api/v1/online/songs/{KEY}/lyrics");
+    let offset = format!("{lyrics}/offset");
+    let save = async |text: String, query: &str| {
+        let request = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri(format!("{upload}{query}"))
+            .header("authorization", format!("Bearer {admin}"))
+            .header("content-type", "text/plain")
+            .body(axum::body::Body::from(text))
+            .unwrap();
+        app.send(request).await.status
+    };
+    assert_eq!(save(file(0), "").await, StatusCode::OK);
+    let before = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!((&before.body["offsetMs"], &before.body["offsetAuto"]), (&json!(0), &json!(false)));
+    let too_early = app.call(Method::POST, &offset, Some(&admin), None).await;
+    assert_eq!(too_early.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(too_early.body.to_string().contains("Separate"), "{}", too_early.body);
+
+    // The voice in the video comes 4.2 s after the file's notes.
+    let db_file = mbl_db::repo::maintenance::db_file(&db).await.unwrap().unwrap();
+    let dir = std::path::Path::new(&db_file).parent().unwrap().join("stems/youtube/Sj_9CiNkkn4");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("backing.m4a"), b"not really aac").unwrap();
+    let voice: Vec<_> = tune
+        .iter()
+        .map(|(b, l, p)| json!({ "startMs": 5_200 + b * 100, "durationMs": l * 100, "midi": p + 60 }))
+        .collect();
+    let stored = json!({ "version": 2, "path": KEY, "size": 0, "modifiedMs": 0,
+        "engine": "stand-in", "notes": voice });
+    std::fs::write(dir.join("melody.json"), stored.to_string()).unwrap();
+
+    let found = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!(found.body["offsetMs"], 4_200, "{}", found.body);
+    assert_eq!(found.body["offsetAuto"], true);
+    assert_eq!(found.body["lines"][0]["startMs"], 5_200);
+    let notes = app
+        .call(Method::GET, &format!("/api/v1/online/songs/{KEY}/karaoke"), Some(&anna), None)
+        .await;
+    assert_eq!(notes.body["voices"][0]["lines"][0]["startMs"], 5_200, "{}", notes.body);
+
+    // An admin's own setting stays, "on time" too, until they ask MBL again.
+    let set = app.call(Method::PUT, &offset, Some(&admin), Some(json!({"offsetMs": 0}))).await;
+    assert_eq!(set.status, StatusCode::OK);
+    let kept = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!((&kept.body["offsetMs"], &kept.body["offsetAuto"]), (&json!(0), &json!(false)));
+    let refused = app.call(Method::POST, &offset, Some(&anna), None).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let again = app.call(Method::POST, &offset, Some(&admin), None).await;
+    assert_eq!(again.body["offsetMs"], 4_200, "{}", again.body);
+
+    // Another file gets its own timing.
+    assert_eq!(save(file(3_000), "?replace=true").await, StatusCode::OK);
+    let other = app.call(Method::GET, &lyrics, Some(&anna), None).await;
+    assert_eq!(other.body["offsetMs"], 1_200, "{}", other.body);
+}
+
+/// A tune of chords as an M4A file, `lead` seconds in and `up` semitones higher.
+fn write_music(path: &std::path::Path, lead: f32, up: i32) {
+    const RATE: f32 = 11_025.0;
+    let mut state = 7u32;
+    let mut sound = vec![0u8; (lead * RATE) as usize * 4];
+    for _ in 0..90 {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let root = 48 + ((state >> 16) % 12) as i32 + up;
+        let third = if state >> 28 & 1 == 0 { 3 } else { 4 };
+        for i in 0..(0.5 * RATE) as usize {
+            let t = i as f32 / RATE;
+            let sum: f32 = [root, root + third, root + 7]
+                .iter()
+                .map(|n| {
+                    let hz = 440.0 * ((*n as f32 - 69.0) / 12.0).exp2();
+                    (std::f32::consts::TAU * hz * t).sin()
+                })
+                .sum();
+            sound.extend_from_slice(&(sum * 0.2).to_le_bytes());
+        }
+    }
+    let raw = path.with_extension("raw");
+    std::fs::write(&raw, sound).unwrap();
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "f32le", "-ar", "11025", "-ac", "1", "-i"])
+        .arg(&raw)
+        .args(["-ar", "44100", "-ac", "2", "-c:a", "aac"])
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+/// Karaoke K7 Y7d: an instrumental version borrows the original's karaoke file, moved and
+/// transposed to where its music is.
+#[tokio::test]
+async fn a_karaoke_version_borrows_the_originals_notes_where_its_music_is() {
+    const VERSION: &str = "youtube:wphW2H4ucg4";
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    for (key, title, of) in
+        [(KEY, "Waterloo", None), (VERSION, "Waterloo (Karaoke Version)", Some(KEY))]
+    {
+        sqlx::query(
+            "INSERT INTO online_songs (key, title, artist, version_of, updated_at)
+             VALUES (?, ?, 'ABBA', ?, 1)",
+        )
+        .bind(key)
+        .bind(title)
+        .bind(of)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    }
+    let file = "#TITLE:Waterloo\n#ARTIST:ABBA\n#BPM:300\n#GAP:1000\n: 0 4 5 My\n: 4 4 7  my\nE\n";
+    let request = axum::http::Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/online/songs/{KEY}/karaoke/file"))
+        .header("authorization", format!("Bearer {admin}"))
+        .header("content-type", "text/plain")
+        .body(axum::body::Body::from(file))
+        .unwrap();
+    assert_eq!(app.send(request).await.status, StatusCode::OK);
+
+    // Without the sound of both, the words come as they are.
+    let lyrics = format!("/api/v1/online/songs/{VERSION}/lyrics");
+    let plain = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(plain.body["lines"][0]["startMs"], 1_000, "{}", plain.body);
+    assert_eq!(plain.body["timingPending"], false);
+
+    let db_file = mbl_db::repo::maintenance::db_file(&db).await.unwrap().unwrap();
+    let stems = std::path::Path::new(&db_file).parent().unwrap().join("stems/youtube");
+    for (key, lead, up) in [(KEY, 0.0, 0), (VERSION, 4.0, -1)] {
+        let dir = stems.join(key.trim_start_matches("youtube:"));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_music(&dir.join("backing.m4a"), lead, up);
+        let stored = json!({ "version": 2, "path": key, "size": 0, "modifiedMs": 0,
+            "engine": "stand-in", "notes": [] });
+        std::fs::write(dir.join("melody.json"), stored.to_string()).unwrap();
+    }
+    let mut found = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(found.body["timingPending"], true, "looked for in the background");
+    for _ in 0..600 {
+        if found.body["timingPending"] == false {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        found = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    }
+    assert_eq!(found.body["offsetAuto"], true, "{}", found.body);
+    let offset = found.body["offsetMs"].as_i64().unwrap();
+    assert!((3_900..=4_100).contains(&offset), "{offset}");
+    assert_eq!(found.body["lines"][0]["startMs"], 1_000 + offset);
+    assert_eq!(found.body["songKey"], VERSION);
+    let notes = app
+        .call(Method::GET, &format!("/api/v1/online/songs/{VERSION}/karaoke"), Some(&admin), None)
+        .await;
+    let first = &notes.body["voices"][0]["lines"][0]["notes"][0];
+    assert_eq!(first["startMs"], 1_000 + offset, "{}", notes.body);
+    assert_eq!(first["pitch"], 4, "a semitone lower, as the version is played");
+}
+
+/// Karaoke K7 Y7e: admins see what separated videos take, remove them and set a limit; a
+/// change to one setting leaves the others.
+#[tokio::test]
+async fn separated_videos_are_listed_and_removed() {
+    let (app, db, _services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    sqlx::query(
+        "INSERT INTO online_songs (key, title, artist, updated_at)
+         VALUES (?, 'Waterloo', 'ABBA', 4000000000000)",
+    )
+    .bind(KEY)
+    .execute(&db.write)
+    .await
+    .unwrap();
+    let db_file = mbl_db::repo::maintenance::db_file(&db).await.unwrap().unwrap();
+    let dir = std::path::Path::new(&db_file).parent().unwrap().join("stems/youtube/Sj_9CiNkkn4");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("backing.m4a"), [0; 1000]).unwrap();
+    std::fs::write(dir.join("melody.json"), [0; 24]).unwrap();
+
+    let list = "/api/v1/karaoke/video-stems/videos";
+    let one = format!("{list}/{KEY}");
+    assert_eq!(app.call(Method::GET, list, Some(&anna), None).await.status, StatusCode::FORBIDDEN);
+    let found = app.call(Method::GET, list, Some(&admin), None).await;
+    assert_eq!(found.body["totalBytes"], 1_024, "{}", found.body);
+    assert_eq!(found.body["videos"][0]["artist"], "ABBA");
+    assert_eq!(found.body["videos"][0]["lastPlayedAtMs"], 4_000_000_000_000_i64);
+
+    let setting = "/api/v1/karaoke/video-stems";
+    let put = async |body| app.call(Method::PUT, setting, Some(&admin), Some(body)).await;
+    let on = put(json!({ "enabled": true, "ahead": true })).await;
+    assert_eq!((&on.body["ahead"], &on.body["limitGb"]), (&json!(true), &json!(10)));
+    let limit = put(json!({ "limitGb": 5 })).await;
+    assert_eq!(limit.body["enabled"], true, "{}", limit.body);
+    assert_eq!((&limit.body["ahead"], &limit.body["limitGb"]), (&json!(true), &json!(5)));
+
+    let refused = app.call(Method::DELETE, &one, Some(&anna), None).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let gone = app.call(Method::DELETE, &one, Some(&admin), None).await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+    assert!(!dir.exists());
+    let again = app.call(Method::DELETE, &one, Some(&admin), None).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    let odd = format!("{list}/youtube:..%2F..%2Fx");
+    let odd = app.call(Method::DELETE, &odd, Some(&admin), None).await;
+    assert_eq!(odd.status, StatusCode::NOT_FOUND);
+}

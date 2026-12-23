@@ -7,7 +7,13 @@ use mbl_core::{Actor, Error, Result};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use mbl_core::plugin_api::PluginManifestV1;
+
 use super::{AddExternalPlugin, InstalledPlugin, PluginAdminService};
+
+/// The yt-dlp extractor as this MBL knows it. MBL never starts or updates it (the admin runs its
+/// container), so an old one is only told about.
+const YTDLP_MANIFEST: &str = include_str!("../../../../../plugins/ytdlp-extractor/mbl-plugin.toml");
 
 /// An external plugin service to add: its address and the token it was started with.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -26,6 +32,25 @@ pub struct ExternalPluginCheck {
     pub token_accepted: bool,
     /// What is wrong, in plain words.
     pub problem: Option<String>,
+    /// The version the service says it is.
+    pub version: Option<String>,
+    /// The newest version this MBL knows, for a plugin of MBL's own.
+    pub latest_version: Option<String>,
+    /// The service is older than `latest_version`: its container is to be updated.
+    pub update_available: bool,
+    /// The service had been updated, and MBL took over its new version and settings.
+    pub manifest_changed: bool,
+}
+
+/// The newest version MBL knows of its own external plugins.
+fn latest_version(id: &str) -> Option<String> {
+    let known = PluginManifestV1::from_toml(YTDLP_MANIFEST).ok()?;
+    (known.id == id).then_some(known.version)
+}
+
+fn is_older(version: &str, latest: &str) -> bool {
+    let key = |v: &str| -> Vec<u64> { v.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
+    key(version) < key(latest)
 }
 
 const MAX_MANIFEST_BYTES: usize = 64 * 1024;
@@ -91,24 +116,7 @@ impl PluginAdminService {
         }
         let url = base(&request.base_url)?;
         let address = url.as_str().trim_end_matches('/').to_owned();
-        let response = client()?
-            .get(join(&url, "/v1/manifest")?)
-            .send()
-            .await
-            .map_err(|_| Error::External(not_running(&address)))?;
-        if !response.status().is_success() {
-            return Err(Error::External(format!(
-                "{address} answered HTTP {} instead of a plugin manifest. Is it MBL's extractor?",
-                response.status().as_u16()
-            )));
-        }
-        let body = response.bytes().await.map_err(|_| Error::External(not_running(&address)))?;
-        if body.len() > MAX_MANIFEST_BYTES {
-            return Err(Error::External(format!("{address} sent a manifest that is too large.")));
-        }
-        let manifest = String::from_utf8(body.to_vec()).map_err(|_| {
-            Error::External(format!("{address} sent something that is not a plugin manifest."))
-        })?;
+        let manifest = fetch_manifest(&url).await?;
         let added = self
             .add_external(actor, AddExternalPlugin { manifest, base_url: address.clone(), token })
             .await?;
@@ -122,17 +130,73 @@ impl PluginAdminService {
     /// Checks that an added external plugin's service answers and takes its token.
     pub async fn check_external(&self, actor: &Actor, id: &str) -> Result<ExternalPluginCheck> {
         actor.require_admin()?;
-        let (_, stored) = self.stored(id).await?.ok_or(Error::NotFound)?;
-        let external = stored.external.ok_or_else(|| {
+        let (enabled, mut stored) = self.stored(id).await?.ok_or(Error::NotFound)?;
+        let mut external = stored.external.take().ok_or_else(|| {
             Error::Validation("This plugin is not a service MBL calls (kind = \"external\")".into())
         })?;
-        Ok(check(&external.base_url, &external.token).await)
+        let mut out = check(&external.base_url, &external.token).await;
+        if !out.token_accepted {
+            return Ok(out);
+        }
+        // An older service may not tell its manifest: then its version stays unknown.
+        let Ok(text) = fetch_manifest(&base(&external.base_url)?).await else { return Ok(out) };
+        let Ok(manifest) = PluginManifestV1::from_toml(&text) else { return Ok(out) };
+        if manifest.id != id {
+            return Ok(out);
+        }
+        out.latest_version = latest_version(id);
+        out.update_available =
+            out.latest_version.as_deref().is_some_and(|latest| is_older(&manifest.version, latest));
+        out.version = Some(manifest.version.clone());
+        if text == external.manifest {
+            return Ok(out);
+        }
+        if !stored.approved.as_ref().is_some_and(|approved| approved.covers(&manifest)) {
+            out.problem = Some(
+                "The service was updated and asks for more than you approved. Add the plugin \
+                 again to approve it."
+                    .into(),
+            );
+            return Ok(out);
+        }
+        // What was approved stays as it is: the new manifest asks for no more.
+        external.manifest = text;
+        if enabled {
+            self.register_external(&external).await.map_err(Error::Validation)?;
+        }
+        stored.external = Some(external);
+        self.save(id, &manifest.name, enabled, &stored).await?;
+        out.manifest_changed = true;
+        Ok(out)
     }
 
     async fn token_of(&self, id: &str) -> Result<String> {
         let (_, stored) = self.stored(id).await?.ok_or(Error::NotFound)?;
         Ok(stored.external.map(|e| e.token).unwrap_or_default())
     }
+}
+
+/// The service's own `mbl-plugin.toml`.
+async fn fetch_manifest(url: &reqwest::Url) -> Result<String> {
+    let address = url.as_str().trim_end_matches('/');
+    let response = client()?
+        .get(join(url, "/v1/manifest")?)
+        .send()
+        .await
+        .map_err(|_| Error::External(not_running(address)))?;
+    if !response.status().is_success() {
+        return Err(Error::External(format!(
+            "{address} answered HTTP {} instead of a plugin manifest. Is it MBL's extractor?",
+            response.status().as_u16()
+        )));
+    }
+    let body = response.bytes().await.map_err(|_| Error::External(not_running(address)))?;
+    if body.len() > MAX_MANIFEST_BYTES {
+        return Err(Error::External(format!("{address} sent a manifest that is too large.")));
+    }
+    String::from_utf8(body.to_vec()).map_err(|_| {
+        Error::External(format!("{address} sent something that is not a plugin manifest."))
+    })
 }
 
 /// `/healthz`, then a call with the token: a 401 means the token differs from the service's.
@@ -142,6 +206,10 @@ async fn check(address: &str, token: &str) -> ExternalPluginCheck {
         reachable: false,
         token_accepted: false,
         problem: None,
+        version: None,
+        latest_version: None,
+        update_available: false,
+        manifest_changed: false,
     };
     let (Ok(client), Ok(url)) = (client(), base(address)) else {
         out.problem = Some(format!("{address} is not a valid address."));
@@ -204,6 +272,16 @@ mod tests {
             join(&base("http://127.0.0.1:8790/").unwrap(), "/v1/manifest").unwrap().as_str(),
             "http://127.0.0.1:8790/v1/manifest"
         );
+    }
+
+    #[test]
+    fn an_old_extractor_is_noticed() {
+        let latest = latest_version("se.mbl.ytdlp").unwrap();
+        assert!(is_older("0.4.0", &latest));
+        assert!(!is_older(&latest, &latest));
+        assert!(is_older("0.9.0", "0.10.0"));
+        assert!(!is_older("1.0.0", "0.10.0"));
+        assert_eq!(latest_version("com.example.other"), None);
     }
 
     #[tokio::test]

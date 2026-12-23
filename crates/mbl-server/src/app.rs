@@ -168,13 +168,21 @@ pub(crate) async fn build_runtime(
         config.server.public_url.clone(),
     );
     let secure_cookies = config.server.public_url.starts_with("https://");
-    let mut state =
-        AppState::new(db.clone(), runner.queue(), images, events.clone(), info, secure_cookies);
+    let stream = mbl_service::StreamService::new(db.clone())
+        .with_hls(hls_manager)
+        .with_cache_dir(paths.cache.as_std_path());
+    let mut state = AppState::new(
+        db.clone(),
+        runner.queue(),
+        images,
+        events.clone(),
+        stream,
+        info,
+        secure_cookies,
+    );
     state.recent_logs = recent_logs;
     state.services.restart = restart;
     let stop = state.stop.clone();
-    state.services.stream =
-        state.services.stream.with_hls(hls_manager).with_cache_dir(paths.cache.as_std_path());
     state.services.workers = workers.with_dispatcher(dispatcher);
     state.services.nodes = state.services.nodes.clone().with_scanner(node_scanner);
     state.services.online = state.services.online.with_tools(tools.clone());

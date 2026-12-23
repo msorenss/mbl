@@ -16,8 +16,12 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/online/songs/lookup", post(lookup_online_songs))
         .route("/api/v1/online/songs/{key}", get(online_song))
+        .route("/api/v1/online/songs/{key}/versions", get(online_song_versions))
         .route("/api/v1/online/songs/{key}/lyrics", get(online_song_lyrics))
-        .route("/api/v1/online/songs/{key}/lyrics/offset", put(set_online_song_offset))
+        .route(
+            "/api/v1/online/songs/{key}/lyrics/offset",
+            put(set_online_song_offset).post(find_online_song_offset),
+        )
         .route("/api/v1/online/songs/{key}/karaoke", get(online_song_karaoke))
         .route("/api/v1/online/songs/{key}/karaoke/scores", get(online_song_high_scores))
         .route(
@@ -113,6 +117,20 @@ pub(crate) async fn online_song(
     Ok(Json(state.services.online.song(&auth.actor, &key).await?))
 }
 
+/// Karaoke versions of the song on YouTube, found with WebTV's search (karaoke K7 Y7d). One that
+/// is played borrows this song's lyrics and karaoke file, lined up by the music.
+#[utoipa::path(get, path = "/api/v1/online/songs/{key}/versions", operation_id = "find_online_song_versions", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = Vec<mbl_service::online::versions::KaraokeVersion>), (status = 401), (status = 403), (status = 404), (status = 422), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn online_song_versions(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<Vec<mbl_service::online::versions::KaraokeVersion>>, ApiError> {
+    Ok(Json(state.services.online.karaoke_versions(&auth.actor, &key).await?))
+}
+
 /// The song's lyrics: the karaoke file's syllables, else online lyrics when they are turned on
 /// (Karalyr, then LRCLIB), with the song's timing shift applied. `itemId` is 0.
 #[utoipa::path(get, path = "/api/v1/online/songs/{key}/lyrics", operation_id = "get_online_song_lyrics", tag = "online",
@@ -154,7 +172,7 @@ pub(crate) async fn online_song_high_scores(
 }
 
 /// Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs
-/// from the record's (admin only; within ±30 s).
+/// from the record's (admin only; within ±30 s, or ±180 s for a karaoke version).
 #[utoipa::path(put, path = "/api/v1/online/songs/{key}/lyrics/offset", operation_id = "set_online_song_lyrics_offset", tag = "online",
     params(("key" = String, Path)),
     request_body = LyricsOffset,
@@ -168,6 +186,22 @@ pub(crate) async fn set_online_song_offset(
 ) -> Result<Json<LyricsOffset>, ApiError> {
     let offset_ms =
         state.services.online.set_song_offset(&auth.actor, &key, body.offset_ms).await?;
+    Ok(Json(LyricsOffset { offset_ms }))
+}
+
+/// Finds the shift by matching the notes of the video's karaoke file with its separated voice,
+/// and uses it in place of the one that is set (admin only). MBL does this by itself the first
+/// time a video has both; 422 when one is missing or nothing fits.
+#[utoipa::path(post, path = "/api/v1/online/songs/{key}/lyrics/offset", operation_id = "find_online_song_lyrics_offset", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, body = LyricsOffset), (status = 403), (status = 404), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn find_online_song_offset(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<LyricsOffset>, ApiError> {
+    let offset_ms = state.services.online.find_song_offset(&auth.actor, &key).await?;
     Ok(Json(LyricsOffset { offset_ms }))
 }
 

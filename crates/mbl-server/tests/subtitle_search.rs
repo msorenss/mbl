@@ -265,6 +265,9 @@ async fn a_downloaded_subtitle_timed_for_another_release_is_moved_to_the_speech(
         assert!((start - expected).abs() <= 200, "cue {i} at {start}, expected {expected}");
     }
     assert!(std::fs::read_to_string(&saved).unwrap().contains("Rad 9"));
+    // The speech map is in this server's own cache, not in a folder all servers share.
+    let map = format!("data/cache/subtitles/{}.speech", seeded.movie_part_id);
+    assert!(app.dir.path().join(&map).is_file(), "{map}");
 
     // Players get the new times.
     let res = app

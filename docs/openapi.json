@@ -6332,13 +6332,13 @@
         "tags": [
           "browse"
         ],
-        "summary": "Turn voice separation for videos on or off (admins).",
+        "summary": "Change voice separation for videos: on or off, ahead of time, and the size limit (admins).",
         "operationId": "set_video_stems_setting",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VideoStemsSetting"
+                "$ref": "#/components/schemas/UpdateVideoStems"
               }
             }
           },
@@ -6355,6 +6355,53 @@
             }
           },
           "403": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/video-stems/videos": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The separated videos with their size and when they were last played (admins).",
+        "operationId": "list_separated_videos",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeparatedVideos"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/video-stems/videos/{key}": {
+      "delete": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Remove a video's backing track and notes (admins); it can be separated again.",
+        "operationId": "remove_separated_video",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "`youtube:<video id>`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {}
         }
       }
     },
@@ -10870,7 +10917,7 @@
         "tags": [
           "online"
         ],
-        "summary": "Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs\nfrom the record's (admin only; within ±30 s).",
+        "summary": "Shifts the song's lyrics and karaoke notes for everyone, for a video whose intro differs\nfrom the record's (admin only; within ±30 s, or ±180 s for a karaoke version).",
         "operationId": "set_online_song_lyrics_offset",
         "parameters": [
           {
@@ -10905,6 +10952,85 @@
           "403": {},
           "404": {},
           "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Finds the shift by matching the notes of the video's karaoke file with its separated voice,\nand uses it in place of the one that is set (admin only). MBL does this by itself the first\ntime a video has both; 422 when one is missing or nothing fits.",
+        "operationId": "find_online_song_lyrics_offset",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsOffset"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/songs/{key}/versions": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Karaoke versions of the song on YouTube, found with WebTV's search (karaoke K7 Y7d). One that\nis played borrows this song's lyrics and karaoke file, lined up by the music.",
+        "operationId": "find_online_song_versions",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeVersion"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "422": {},
+          "503": {}
         },
         "security": [
           {
@@ -21339,11 +21465,24 @@
         "required": [
           "address",
           "reachable",
-          "tokenAccepted"
+          "tokenAccepted",
+          "updateAvailable",
+          "manifestChanged"
         ],
         "properties": {
           "address": {
             "type": "string"
+          },
+          "latestVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest version this MBL knows, for a plugin of MBL's own."
+          },
+          "manifestChanged": {
+            "type": "boolean",
+            "description": "The service had been updated, and MBL took over its new version and settings."
           },
           "problem": {
             "type": [
@@ -21357,6 +21496,17 @@
           },
           "tokenAccepted": {
             "type": "boolean"
+          },
+          "updateAvailable": {
+            "type": "boolean",
+            "description": "The service is older than `latest_version`: its container is to be updated."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version the service says it is."
           }
         }
       },
@@ -24695,6 +24845,22 @@
           }
         }
       },
+      "KaraokeVersion": {
+        "type": "object",
+        "description": "A video to sing to instead of the song's own.",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "KaraokeVoice": {
         "type": "object",
         "required": [
@@ -25661,6 +25827,10 @@
               "$ref": "#/components/schemas/LyricLine"
             }
           },
+          "offsetAuto": {
+            "type": "boolean",
+            "description": "The shift was found by MBL (the karaoke file matched with the separated voice), not set\nby an admin."
+          },
           "offsetMs": {
             "type": "integer",
             "format": "int64",
@@ -25679,6 +25849,10 @@
           "synced": {
             "type": "boolean",
             "description": "True when every line has a `startMs` (LRC timestamps were present)."
+          },
+          "timingPending": {
+            "type": "boolean",
+            "description": "MBL is comparing a karaoke version with the original: ask again in a few seconds."
           }
         }
       },
@@ -27908,6 +28082,13 @@
             "type": "number",
             "format": "double"
           },
+          "skip": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkipSegment"
+            },
+            "description": "Parts of a music video that are not music (a scene, speech), for the player to skip."
+          },
           "song": {
             "oneOf": [
               {
@@ -28307,6 +28488,13 @@
           "title": {
             "type": "string",
             "description": "The song's title: the extractor's track name, or the video title without the artist\nand additions such as \"(Official Video)\"."
+          },
+          "versionOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A karaoke version: the video of the same song whose lyrics and notes it borrows."
           }
         }
       },
@@ -31727,6 +31915,64 @@
           }
         }
       },
+      "SeparatedVideo": {
+        "type": "object",
+        "description": "A separated video.",
+        "required": [
+          "songKey",
+          "bytes",
+          "lastPlayedAtMs"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "lastPlayedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When someone last played it (or when it was separated)."
+          },
+          "songKey": {
+            "type": "string",
+            "description": "`youtube:<video id>`."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SeparatedVideos": {
+        "type": "object",
+        "description": "The separated videos, the longest unplayed last.",
+        "required": [
+          "totalBytes",
+          "videos"
+        ],
+        "properties": {
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "videos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeparatedVideo"
+            }
+          }
+        }
+      },
       "ServerEndpoints": {
         "type": "object",
         "description": "Addresses a client may use to reach this server, plus the local CA fingerprint for pinning.",
@@ -32109,6 +32355,26 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "SkipSegment": {
+        "type": "object",
+        "description": "A part of a video, in milliseconds from its start.",
+        "required": [
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -35759,6 +36025,32 @@
           }
         }
       },
+      "UpdateVideoStems": {
+        "type": "object",
+        "description": "A change to voice separation for videos; what is left out stays as it is.",
+        "properties": {
+          "ahead": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "limitGb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "UpdateWebhookStateRequest": {
         "type": "object",
         "required": [
@@ -36370,15 +36662,27 @@
         "type": "object",
         "description": "Whether admins may separate the voice of videos, and whether the engine is there.",
         "required": [
-          "enabled"
+          "enabled",
+          "ahead",
+          "limitGb"
         ],
         "properties": {
+          "ahead": {
+            "type": "boolean",
+            "description": "Videos added to a karaoke list or a room's song queue are separated before their turn."
+          },
           "enabled": {
             "type": "boolean"
           },
           "engineInstalled": {
             "type": "boolean",
             "description": "HTDemucs and ONNX Runtime are installed on the server (read only)."
+          },
+          "limitGb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What separated videos may take in GB (0: no limit); those played longest ago go first.",
+            "minimum": 0
           }
         }
       },

@@ -182,7 +182,7 @@ fn respond<T: serde::Serialize>(
         Ok(value) => PluginResponse { ok: Some(serde_json::to_value(value)?), error: None },
         Err((code, message)) => PluginResponse {
             ok: None,
-            error: Some(PluginError { code, message, retry_after_ms: None }),
+            error: Some(PluginError { code, message, retry_after_ms: None, reason: None }),
         },
     };
     let handle = plugin.memory_new(serde_json::to_vec(&answer)?)?;

@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { KaraokeScorer, rating } from "../../utils/karaokeScore";
+import { measureMicDelay } from "../../utils/micDelay";
 import { detectPitch, hzToMidi } from "../../utils/pitch";
 import { Button } from "../ui";
 import KaraokeNotes, { type KaraokeSong, type SungPitch } from "./KaraokeNotes";
@@ -60,6 +61,8 @@ export default function KaraokeSinger(props: {
   const [score, setScore] = createSignal(0);
   const [trail, setTrail] = createSignal<SungPitch[]>([]);
   const [delay, setDelay] = createSignal(storedDelay());
+  const [measuring, setMeasuring] = createSignal(false);
+  const [measured, setMeasured] = createSignal("");
   let scorer = new KaraokeScorer(voice());
 
   const lastEnd = createMemo(() =>
@@ -147,6 +150,33 @@ export default function KaraokeSinger(props: {
     frame = requestAnimationFrame(tick);
   };
 
+  const measure = async () => {
+    setProblem(null);
+    setMeasured("");
+    const secure = window.isSecureContext;
+    if (!secure || !navigator.mediaDevices?.getUserMedia) {
+      setProblem(micProblem(null, secure));
+      return;
+    }
+    setMeasuring(true);
+    try {
+      const ms = await measureMicDelay();
+      if (ms === null) {
+        setProblem(
+          "The clicks were not heard. Pause the song, turn the sound up and hold the microphone near the speakers.",
+        );
+        return;
+      }
+      setDelay(ms);
+      storeDelay(ms);
+      setMeasured("The mic delay is measured and saved on this device.");
+    } catch (error) {
+      setProblem(micProblem(error, true));
+    } finally {
+      setMeasuring(false);
+    }
+  };
+
   const chooseVoice = (index: number) => {
     setVoiceIndex(index);
     if (singing()) props.onSinging?.(true, index);
@@ -197,12 +227,29 @@ export default function KaraokeSinger(props: {
               storeDelay(ms);
             }}
           >
-            <For each={[-200, -100, 0, 50, 100, 150, 200, 300, 400, 600]}>
+            <For
+              each={Array.from(
+                new Set([-200, -100, 0, 50, 100, 150, 200, 300, 400, 600, delay()]),
+              ).sort((a, b) => a - b)}
+            >
               {(ms) => <option value={ms}>{`${ms > 0 ? "+" : ""}${ms} ms`}</option>}
             </For>
           </select>
         </label>
+        {/* In a room the music comes from the host's speakers, not from this device. */}
+        <Show when={!props.remoteSound && !singing()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={measuring()}
+            title="MBL plays a few clicks through the speakers and listens for them. Nothing is recorded."
+            onClick={() => void measure()}
+          >
+            {measuring() ? "Listening…" : "Measure"}
+          </Button>
+        </Show>
       </div>
+      <Show when={measured()}>{(text) => <p role="status">{text()}</p>}</Show>
       <Show when={problem()}>{(text) => <p class="mbl-karaoke-problem">{text()}</p>}</Show>
       <Show when={finished()}>
         <div class="mbl-karaoke-result" role="status">

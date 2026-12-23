@@ -165,6 +165,7 @@ export function WebTv() {
                 source={video}
                 usdbFile={usdbFile()?.url === video.url ? usdbFile()?.file : undefined}
                 onClose={closeVideo}
+                onPlay={(url, title) => setParams({ tab: "karaoke", play: url, title })}
               />
             )}
           </Show>

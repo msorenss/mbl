@@ -89,18 +89,21 @@ pub fn pitch_track(samples: &[f32], rate: u32) -> Vec<Option<f32>> {
     let rate = rate as f32 / step as f32;
     let low: Vec<f32> =
         samples.chunks(step).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
-    let hop = (rate / 100.0).round() as usize;
+    let hop = rate / 100.0;
     let max_lag = ((rate / LOWEST_HZ) as usize).min(WINDOW - 64);
     let min_lag = ((rate / HIGHEST_HZ) as usize).max(2);
-    if low.len() < WINDOW || hop == 0 {
+    if low.len() < WINDOW || hop < 1.0 {
         return Vec::new();
     }
-    let frames = (low.len() - WINDOW) / hop + 1;
+    let frames = ((low.len() - WINDOW) as f32 / hop) as usize + 1;
+    // The nearest sample to every 10 ms: a rounded hop (110 for 110.25) would let the times
+    // drift by 0.4 s over three minutes.
+    let window = |f: usize| {
+        let start = ((f as f64 * f64::from(hop)).round() as usize).min(low.len() - WINDOW);
+        &low[start..start + WINDOW]
+    };
     let rms: Vec<f32> = (0..frames)
-        .map(|f| {
-            let w = &low[f * hop..f * hop + WINDOW];
-            (w.iter().map(|v| v * v).sum::<f32>() / WINDOW as f32).sqrt()
-        })
+        .map(|f| (window(f).iter().map(|v| v * v).sum::<f32>() / WINDOW as f32).sqrt())
         .collect();
     // Quiet windows are breaths and bleed from the backing: under a tenth of the loud singing.
     let mut sorted = rms.clone();
@@ -113,7 +116,7 @@ pub fn pitch_track(samples: &[f32], rate: u32) -> Vec<Option<f32>> {
             if rms[f] < gate {
                 return None;
             }
-            let hz = yin(&low[f * hop..f * hop + WINDOW], max_lag, min_lag, &mut diff)?;
+            let hz = yin(window(f), max_lag, min_lag, &mut diff)?;
             Some(69.0 + 12.0 * (hz / 440.0).log2())
         })
         .collect();
@@ -183,9 +186,144 @@ pub fn melody(samples: &[f32], rate: u32) -> Vec<MelodyNote> {
     notes_from_pitch(&pitch_track(samples, rate))
 }
 
+/// Times written before the pitch was followed every 10 ms exactly: windows were 110 samples
+/// apart at 11 025 Hz but counted as 10 ms.
+pub fn undo_drift(notes: &mut [MelodyNote]) {
+    let exact = |ms: u64| (ms as f64 * 110.0 / 110.25).round() as u64;
+    for note in notes {
+        note.start_ms = exact(note.start_ms);
+        note.duration_ms = exact(note.duration_ms);
+    }
+}
+
+/// Step of the search in [`find_shift`].
+const SHIFT_FRAME_MS: i64 = 20;
+/// The share of the file's notes that must be sung in the recording, and how much better than
+/// any other shift the best one must be. Three real songs gave 0.48–0.73 and at least 2.1
+/// times the next best; files for other songs 0.16 at most.
+const SHIFT_MIN_SCORE: f64 = 0.25;
+const SHIFT_MIN_LEAD: f64 = 1.4;
+/// Too little to tell from: less than this much sung.
+const SHIFT_MIN_SUNG_MS: i64 = 5_000;
+/// Closer than this the file fits as it is: singers are seldom nearer the beat.
+const SHIFT_FITS_MS: i64 = 100;
+
+/// How much later (ms, negative: earlier) the notes of a karaoke file must come to lie on the
+/// voice in a recording, up to `max_ms` either way. Pitches are compared without octaves, and
+/// the recording may be in another key. `None` when no shift clearly fits (another song, a
+/// remix).
+pub fn find_shift(file: &[MelodyNote], voice: &[MelodyNote], max_ms: i64) -> Option<i64> {
+    let end = file.iter().chain(voice).map(|n| n.start_ms + n.duration_ms).max()?;
+    // Files come from people: a wild time must not ask for gigabytes.
+    let frames = (end.min(3_600_000) as i64 / SHIFT_FRAME_MS + 1) as usize;
+    let lay_out = |notes: &[MelodyNote]| {
+        let mut out = vec![-1i32; frames];
+        for note in notes {
+            let from = (note.start_ms as i64 / SHIFT_FRAME_MS) as usize;
+            let to = ((note.start_ms + note.duration_ms) as i64 / SHIFT_FRAME_MS) as usize;
+            for frame in out.iter_mut().take(to).skip(from) {
+                *frame = note.midi.rem_euclid(12);
+            }
+        }
+        out
+    };
+    let voice = lay_out(voice);
+    let sung: Vec<(i64, i32)> = lay_out(file)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, pitch)| *pitch >= 0)
+        .map(|(at, pitch)| (at as i64, pitch))
+        .collect();
+    if (sung.len() as i64) * SHIFT_FRAME_MS < SHIFT_MIN_SUNG_MS {
+        return None;
+    }
+    let steps = max_ms / SHIFT_FRAME_MS;
+    let scores: Vec<(i64, f64)> = (-steps..=steps)
+        .map(|shift| {
+            // How often the voice is each number of semitones above the file.
+            let mut above = [0u32; 12];
+            for (at, pitch) in &sung {
+                if let Ok(at) = usize::try_from(at + shift)
+                    && let Some(&heard) = voice.get(at)
+                    && heard >= 0
+                {
+                    above[(heard - pitch).rem_euclid(12) as usize] += 1;
+                }
+            }
+            // The best key; a semitone beside it counts half (a voice slides into its notes).
+            let best = (0..12)
+                .map(|k| 2 * above[k] + above[(k + 1) % 12] + above[(k + 11) % 12])
+                .max()
+                .unwrap_or(0);
+            (shift * SHIFT_FRAME_MS, f64::from(best) / 2.0 / sung.len() as f64)
+        })
+        .collect();
+    let (shift, score) = scores.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    let next = scores
+        .iter()
+        .filter(|(other, _)| (other - shift).abs() > 1_000)
+        .map(|(_, score)| *score)
+        .fold(0.0, f64::max);
+    if score < SHIFT_MIN_SCORE || score < next * SHIFT_MIN_LEAD {
+        return None;
+    }
+    Some(if shift.abs() < SHIFT_FITS_MS { 0 } else { shift })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A made-up tune: notes of uneven length and pitch from a small generator.
+    fn tune(seed: u64, count: usize) -> Vec<MelodyNote> {
+        let mut state = seed;
+        let mut next = |below: u64| {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888);
+            (state >> 33) % below
+        };
+        let mut at = 12_000;
+        (0..count)
+            .map(|_| {
+                let note = MelodyNote {
+                    start_ms: at,
+                    duration_ms: 200 + next(500),
+                    midi: 55 + next(14) as i32,
+                };
+                at += note.duration_ms + next(400);
+                note
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_file_for_another_recording_is_moved_onto_the_voice() {
+        let file = tune(7, 120);
+        // The video starts 7.3 s later, sung an octave and two semitones up, every fifth note
+        // missed.
+        let voice: Vec<MelodyNote> = file
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % 5 != 0)
+            .map(|(_, n)| MelodyNote { start_ms: n.start_ms + 7_300, midi: n.midi + 14, ..*n })
+            .collect();
+        assert_eq!(find_shift(&file, &voice, 30_000), Some(7_300));
+        assert_eq!(find_shift(&voice, &file, 30_000), Some(-7_300));
+        assert_eq!(find_shift(&file, &file, 30_000), Some(0));
+        assert_eq!(find_shift(&file, &tune(99, 120), 30_000), None, "another song");
+        assert_eq!(find_shift(&file[..5], &voice, 30_000), None, "too little to tell");
+        assert_eq!(find_shift(&file, &[], 30_000), None);
+    }
+
+    #[test]
+    fn times_do_not_drift_through_a_long_song() {
+        let audio = sung(&[(1.0, 1.5, 220.0), (118.0, 118.5, 330.0)], 44_100, 120.0);
+        let notes = melody(&audio, 44_100);
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(notes[1].start_ms.abs_diff(118_000) <= 60, "{notes:?}");
+        let mut old = vec![MelodyNote { start_ms: 180_409, duration_ms: 500, midi: 60 }];
+        undo_drift(&mut old);
+        assert_eq!((old[0].start_ms, old[0].duration_ms), (180_000, 499));
+    }
 
     /// `(start s, end s, Hz)` tones (with a little overtone) in silence.
     fn sung(parts: &[(f32, f32, f32)], rate: u32, total: f32) -> Vec<f32> {

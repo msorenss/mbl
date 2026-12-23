@@ -6,7 +6,7 @@ FROM ${DENO_IMAGE} AS deno
 
 FROM python:3.12-slim
 COPY --from=deno /deno /usr/local/bin/deno
-# Rebuild the image now and then (docker compose build --pull) to get a current yt-dlp;
+# Rebuild the image now and then (docker compose build --pull --no-cache) to get a current yt-dlp;
 # YouTube changes often.
 # bgutil-ytdlp-pot-provider lets yt-dlp ask the pot-provider container for PO tokens.
 RUN pip install --no-cache-dir --upgrade "yt-dlp[default]" bgutil-ytdlp-pot-provider \

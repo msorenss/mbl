@@ -4,8 +4,9 @@ import { apiErrorMessage } from "../../api/errors";
 import type { components } from "../../api/schema";
 import BuiltInSources from "../../components/BuiltInSources";
 import PluginSettingsForm from "../../components/PluginSettingsForm";
+import PluginUpdate from "../../components/PluginUpdate";
 import { Badge, Button, Dialog, Row, SegmentedControl, Switch } from "../../components/ui";
-import WebTvSetupGuide from "../../components/WebTvSetupGuide";
+import WebTvSetupGuide, { YTDLP_PLUGIN } from "../../components/WebTvSetupGuide";
 import { useI18n } from "../../i18n";
 
 type Installed = components["schemas"]["InstalledPlugin"];
@@ -416,6 +417,9 @@ export default function Plugins() {
                     >
                       {`Last error: ${health()?.lastError ?? ""}`}
                     </div>
+                  </Show>
+                  <Show when={m().id === YTDLP_PLUGIN && p.externalUrl}>
+                    <PluginUpdate onChanged={() => void run(loadPlugins)} />
                   </Show>
                   <Show when={p.pending}>
                     {(pending) => (

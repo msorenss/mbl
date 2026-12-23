@@ -5,7 +5,7 @@
 //! Format: header lines `#KEY:value` (`#BPM`, `#GAP` in ms, `#RELATIVE`, `#MP3`/`#AUDIO`,
 //! `#P1`/`#DUETSINGERP1` names), then notes `<kind> <beat> <length> <pitch> <syllable>` with kind
 //! `:` normal, `*` golden, `F` freestyle, `R` rap, `G` golden rap; `- <beat> [<next>]` ends a line;
-//! `P1`/`P2` switch singer in duets; `E` ends the song. A beat lasts `60 / (BPM × 4)` seconds.
+//! `P1`/`P2` switch singer in duets (`P3`: both sing); `E` ends the song. A beat lasts `60 / (BPM × 4)` seconds.
 
 use std::path::Path;
 
@@ -76,6 +76,17 @@ pub struct KaraokeSong {
     pub from_vocals: bool,
 }
 
+impl KaraokeSong {
+    /// Moves every note `semitones` up, for music played in another key.
+    pub(crate) fn transpose(&mut self, semitones: i32) {
+        for note in self.voices.iter_mut().flat_map(|v| &mut v.lines).flat_map(|l| &mut l.notes) {
+            note.pitch += semitones;
+        }
+        self.min_pitch += semitones;
+        self.max_pitch += semitones;
+    }
+}
+
 /// The parsed file, before it is tied to an item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UltraStar {
@@ -86,12 +97,14 @@ pub struct UltraStar {
 }
 
 impl UltraStar {
-    /// The first voice as word-timed lyrics (each syllable a "word").
+    /// The song as word-timed lyrics (each syllable a "word"): every singer's lines in the
+    /// order they are sung, once where a duet's singers sing the same line together.
     pub fn lyric_lines(&self) -> Vec<LyricLine> {
-        let Some(voice) = self.voices.first() else { return Vec::new() };
-        voice
-            .lines
-            .iter()
+        let mut sung: Vec<&KaraokeLine> = self.voices.iter().flat_map(|v| &v.lines).collect();
+        sung.sort_by_key(|line| line.start_ms);
+        let mut lines: Vec<LyricLine> = Vec::new();
+        for line in sung
+            .into_iter()
             .map(|line| LyricLine {
                 start_ms: Some(line.start_ms),
                 text: line
@@ -108,6 +121,30 @@ impl UltraStar {
                     .collect(),
             })
             .filter(|line| !line.text.is_empty())
+        {
+            let together = lines.iter().rev().take(2).any(|before| {
+                before.text.eq_ignore_ascii_case(&line.text)
+                    && line.start_ms.unwrap_or(0).abs_diff(before.start_ms.unwrap_or(0)) < 500
+            });
+            if !together {
+                lines.push(line);
+            }
+        }
+        lines
+    }
+
+    /// The notes with a pitch, of every singer, for matching them with a recording.
+    pub fn sung_notes(&self) -> Vec<mbl_analysis::melody::MelodyNote> {
+        self.voices
+            .iter()
+            .flat_map(|v| &v.lines)
+            .flat_map(|l| &l.notes)
+            .filter(|n| matches!(n.kind, NoteKind::Normal | NoteKind::Golden))
+            .map(|n| mbl_analysis::melody::MelodyNote {
+                start_ms: n.start_ms,
+                duration_ms: n.duration_ms,
+                midi: n.pitch.saturating_add(60),
+            })
             .collect()
     }
 
@@ -151,18 +188,24 @@ pub fn parse(text: &str) -> Option<UltraStar> {
     let mut names: [Option<String>; 2] = [None, None];
 
     let mut voices: Vec<Vec<KaraokeLine>> = vec![Vec::new()];
-    let mut voice = 0usize;
+    // Who sings: the first singer, the second, or both.
+    let mut singers: &[usize] = &[0];
     let mut current: Vec<KaraokeNote> = Vec::new();
     let mut line_base = 0.0; // beats, for #RELATIVE files
     let mut notes = 0usize;
 
-    let flush = |current: &mut Vec<KaraokeNote>, lines: &mut Vec<KaraokeLine>| {
+    let flush = |current: &mut Vec<KaraokeNote>,
+                 voices: &mut [Vec<KaraokeLine>],
+                 singers: &[usize]| {
         if current.is_empty() {
             return;
         }
         let start_ms = current[0].start_ms;
         let end_ms = current.iter().map(|n| n.start_ms + n.duration_ms).max().unwrap_or(start_ms);
-        lines.push(KaraokeLine { start_ms, end_ms, notes: std::mem::take(current) });
+        let line = KaraokeLine { start_ms, end_ms, notes: std::mem::take(current) };
+        for &singer in singers {
+            voices[singer].push(line.clone());
+        }
     };
 
     for raw in text.trim_start_matches('\u{feff}').lines() {
@@ -198,15 +241,19 @@ pub fn parse(text: &str) -> Option<UltraStar> {
         match tag {
             'E' => break,
             'P' => {
-                flush(&mut current, &mut voices[voice]);
-                voice = if trimmed[1..].trim().starts_with('2') { 1 } else { 0 };
-                if voices.len() <= voice {
-                    voices.resize_with(voice + 1, Vec::new);
+                flush(&mut current, &mut voices, singers);
+                singers = match trimmed[1..].trim().chars().next() {
+                    Some('2') => &[1],
+                    Some('3') => &[0, 1],
+                    _ => &[0],
+                };
+                if singers.contains(&1) && voices.len() < 2 {
+                    voices.push(Vec::new());
                 }
                 line_base = 0.0;
             }
             '-' => {
-                flush(&mut current, &mut voices[voice]);
+                flush(&mut current, &mut voices, singers);
                 let mut fields = trimmed[1..].split_whitespace().filter_map(number);
                 if relative {
                     let first = fields.next().unwrap_or(0.0);
@@ -248,7 +295,7 @@ pub fn parse(text: &str) -> Option<UltraStar> {
             _ => {}
         }
     }
-    flush(&mut current, &mut voices[voice]);
+    flush(&mut current, &mut voices, singers);
     if notes == 0 {
         return None;
     }
@@ -325,6 +372,17 @@ mod tests {
         // Second line of P1 starts 8 beats in: 8 × 60000 / 482 ≈ 996 ms.
         assert_eq!(song.voices[0].lines[1].start_ms, 996);
         assert_eq!(song.voices[1].lines[0].start_ms, 249);
+    }
+
+    #[test]
+    fn a_duets_lyrics_have_both_singers_and_shared_lines_once() {
+        let text = "#BPM:240\n#GAP:0\nP 1\n: 0 4 0 Ann sings\n- 8\nP 2\n: 32 4 2 Bo sings\n- 40\nP 3\n: 64 4 4 Both sing\nE";
+        let song = parse(text).expect("parses");
+        let first: Vec<_> = song.voices.iter().map(|v| v.lines.len()).collect();
+        assert_eq!(first, [2, 2], "the shared line belongs to both singers");
+        assert_eq!(song.voices[0].lines[1], song.voices[1].lines[1]);
+        let texts: Vec<_> = song.lyric_lines().into_iter().map(|l| l.text).collect();
+        assert_eq!(texts, ["Ann sings", "Bo sings", "Both sing"]);
     }
 
     #[test]
