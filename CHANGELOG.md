@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-23
+
 ### Added
 - **Playlists from Spotify.** Connect your own Spotify account and MBL compares your playlists and liked songs with its own music, shows what it has and lacks, and makes an MBL playlist or a karaoke list of them. The sound always comes from MBL: Spotify's rules allow no lyrics or karaoke over its music. Off until an administrator enters the client ID of the household's own Spotify app (Server settings → Integrations); it needs MBL over https. MBL stores only the sign-in (`/api/v1/users/me/spotify`, `/api/v1/system/spotify`; handbook *Spotify*).
 - **A remote for Spotify.** The Spotify page shows what plays on your Spotify account and on which device, with play, pause, previous, next, volume and choice of device (Spotify Connect), and starts one of your playlists there. It needs Spotify Premium; the sound goes from Spotify to the device, never through MBL (`/api/v1/users/me/spotify/player`).

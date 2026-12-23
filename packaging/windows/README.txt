@@ -1,4 +1,4 @@
-MBL Media Server for Windows (v2.12.1)
+MBL Media Server for Windows (v2.13.0)
 =====================================
 
 Welcome to MBL! MBL is a high-performance, lightweight personal media server.
