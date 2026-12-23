@@ -136,6 +136,10 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - `POST …/plugins/{id}/check` compares the running yt-dlp plugin with the `mbl-plugin.toml` compiled into MBL (`plugin_admin/setup.rs`) and takes over a new manifest when it asks for nothing more; raise the version in that file with every change to the plugin.
 - Not tried: a real microphone, cookies from a real sign-in, separation ahead against real YouTube.
 
+### 2026-12-23 — WebTV's limit per account (branch `fix/webtv-session-limit`)
+- `play_episode` tried the next stream, and then the page, after the session limit refused the first, so the viewer read the page's error. `room_for` (session.rs) now decides, asked before the extractor and again before a fallback's error is shown.
+- A session without `DELETE` still counts for 90 seconds.
+
 ### 2026-12-23 — `main` merged into `feat/spotify`
 - The server now runs on its own 8 MB thread (`winservice.rs`): a debug build overflowed Windows' 1 MB main thread at start, seen only by `tests/restart.rs` (a 45 s timeout; the message is in the server's own output).
 - Karaoke lists made from Spotify are separated ahead of time like other lists (`create_with_songs` calls `prepare`; no test of its own).

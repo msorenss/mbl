@@ -958,6 +958,32 @@ async fn playing_an_episode_uses_the_provider_stream_after_verification() {
     assert!(service.forget_series(&actor, 4242).await.is_err());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fifth_video_on_one_account_says_why_it_does_not_start() {
+    let (_dir, service, http, actor) = series_fixture().await;
+    let auth = login(&service, &actor, 9).await;
+    http.set("https://cdn.example.com/si-1x1.mp4", 200, "video/mp4", clip());
+    let request = || mbl_core::online::PlayOnlineEpisode {
+        provider: "se.example.site".into(),
+        url: "https://site.example.com/si/1x1".into(),
+        stream_url: None,
+        series: None,
+    };
+    let mut playing = Vec::new();
+    for _ in 0..4 {
+        playing.push(service.play_episode(&auth, request()).await.unwrap().id);
+    }
+    let asked = http.calls.load(Ordering::SeqCst);
+    match service.play_episode(&auth, request()).await {
+        Err(Error::Unavailable(why)) => assert!(why.contains("already playing four"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(http.calls.load(Ordering::SeqCst), asked, "the site is not asked");
+    // Stopping one makes room again.
+    service.stop_online(&auth, &playing[0]).await.unwrap();
+    service.play_episode(&auth, request()).await.unwrap();
+}
+
 #[test]
 fn search_titles_name_episodes_and_info_sites_are_skipped() {
     assert_eq!(search::episode_in_title("Full Episode 3 | Crazy For You"), Some((None, 3)));

@@ -505,6 +505,8 @@ impl OnlineService {
     ) -> Result<OnlinePlayback> {
         Self::authorize(&auth.actor)?;
         self.require_enabled().await?;
+        // Before the site is asked for anything.
+        self.has_room(auth).await?;
         // (stream, separate audio, request headers), best first.
         let mut candidates: Vec<Candidate> =
             request.stream_url.iter().map(|url| (url.clone(), None, Vec::new())).collect();
@@ -650,6 +652,8 @@ impl OnlineService {
             self.note_series(auth, &request).await;
             return Ok(playback);
         }
+        // Another playback took the last place meanwhile: that is why, not the site.
+        self.has_room(auth).await?;
         if let Some(why) = restriction {
             return Err(Error::Unavailable(format!(
                 "This site only plays on its own website ({why})"

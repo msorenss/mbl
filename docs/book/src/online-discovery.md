@@ -243,7 +243,7 @@ access. The client clears buffered media on failed heartbeats or fatal playback
 errors. Heartbeats run every ten seconds, including while paused.
 
 Limits: 512 KiB playlists, 2,048 resources, 8,192 playlist lines, 16 MiB per
-complete segment/init response, two player sessions per account, 16 globally and
+complete segment/init response, four player sessions per account, 16 globally and
 four simultaneous segment transfers. Preparation has a 45-second deadline after
 source inspection. Sessions expire after four hours or 90 seconds of inactivity;
 stale entries are pruned on access/start. No media archive or background download

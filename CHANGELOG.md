@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 - **Nine MCP tools that answer with a list now work in clients that check the answer**: `list_users`, `list_backups`, `list_installed_plugins`, `list_workers`, `list_remote_nodes`, `list_recordings`, `search_guide`, `get_online_history` and `find_online_series`. The list is now under a name of its own with a `count` (such as `{"users": [...], "count": 2}`), as in the other tools; a client that read the bare list has to follow.
+- **YouTube and other WebTV videos stopped starting when an account played two already,** with "No supported playable source was verified". An account can now play four at once (the server still 16), and a fifth says why it does not start, before the site is asked for anything. Over the API the answer to `POST /api/v1/online/playback` is then 503 with that text, not 429.
 
 ## [2.13.0] - 2026-12-23
 
