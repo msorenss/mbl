@@ -127,6 +127,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-23 — Karaoke on YouTube, step Y7 (branch `feat/karaoke-y7`, one commit per part)
+- Y7a the switch for separating videos and both singers' words; Y7b automatic timing from the separated voice (`melody::find_shift`, migration 0056); Y7c reasons for videos that do not play and `cookies/cookies.txt` (yt-dlp plugin **0.5.0**, new `docker-compose.yml`); Y7d karaoke versions and skipped non-music parts (`music_match.rs`, `online/versions.rs`, migration 0057); Y7e a size limit and a list for separated videos (`stems/library.rs`), separation ahead of time (`online/ahead.rs`, off by default) and **Measure** for the mic delay (`utils/micDelay.ts`).
+- Pitfalls: the backing notes drifted 0.4 s in three minutes (stored version 1 is corrected when read); a stems job must be marked as queued before it is enqueued, or a quick one looks queued for ever.
+- Not tried: a real microphone, cookies from a real sign-in, separation ahead against real YouTube.
+
 ### 2026-12-22 — Plugin study: ADR 0009 (branch `docs/plugin-study`, on top of `fix/watch-together`)
 - [docs/adr/0009-what-becomes-a-plugin.md](docs/adr/0009-what-becomes-a-plugin.md), accepted by the user the same day: a rule for what moves out, a verdict per integration and an order of work.
 - Found: MBL calls only 4 of the 12 plugin capabilities (`metadata.ratings`, `subtitles`, `online.search`, `online.resolve`); MBL's own repository is unsigned and lists only the newest version; the web app has no Content-Security-Policy and keeps its token in `localStorage`, so no plugin scripts in the web app. The handbook's plugin page said nothing calls plugins; corrected.

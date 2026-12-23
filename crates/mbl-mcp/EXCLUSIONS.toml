@@ -1104,6 +1104,14 @@ path = "/api/v1/online/songs/{key}/karaoke/backing"
 reason = "An audio file the WebTV player streams."
 
 [[exclusions]]
+path = "/api/v1/karaoke/video-stems/videos"
+reason = "An admin's clean-up list of separated videos in Administration; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/karaoke/video-stems/videos/{key}"
+reason = "An admin's clean-up list of separated videos in Administration; no assistant use."
+
+[[exclusions]]
 path = "/api/v1/karaoke/video-stems"
 reason = "An admin switch in the WebTV player (voice separation for videos); no assistant use."
 

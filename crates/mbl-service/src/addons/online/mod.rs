@@ -1,4 +1,5 @@
 //! Internet title discovery and bounded public-source inspection, independent of private libraries.
+mod ahead;
 mod dash;
 pub(crate) mod duckduckgo;
 mod hls;
@@ -113,6 +114,8 @@ pub struct OnlineService {
     stems: Option<crate::stems::StemService>,
     /// Karaoke versions being compared with their original (Y7d).
     matching: versions::Matching,
+    /// Videos waiting to be separated before their turn (Y7e).
+    ahead: ahead::Ahead,
 }
 
 impl OnlineService {
@@ -132,6 +135,7 @@ impl OnlineService {
             seasons: Arc::new(Mutex::new(Default::default())),
             stems: None,
             matching: Default::default(),
+            ahead: Default::default(),
         }
     }
 

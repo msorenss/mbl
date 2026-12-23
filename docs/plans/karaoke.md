@@ -402,7 +402,7 @@ Found while building Y1–Y5 and testing them on the Windows server (v2.11.0).
 | Y7b | Automatic timing (1) (**done 2026-12-23**) | 1–2 days |
 | Y7c | Clearer YouTube errors and cookies in the plugin (4) (**done 2026-12-23**) | 1 day |
 | Y7d | Skip non-music parts (2) and karaoke versions (3) (**done 2026-12-23**) | 1–2 days |
-| Y7e | Clean-up (5), separate ahead of time (6), mic calibration (8) | 1–2 days |
+| Y7e | Clean-up (5), separate ahead of time (6), mic calibration (8) (**done 2026-12-23**) | 1–2 days |
 
 Y7a, Y7b and Y7c give the most for the least; Y7b also needs Y5's separated voice.
 
@@ -432,6 +432,13 @@ Reasons tested against YouTube; signing in with real cookies is not tested.
 against a video with 2.5 minutes of film first), 4 were refused (another speed or arrangement), and
 none matched another song. A version is recognised by its title (`online_songs.version_of`); the
 sound is read once and not kept.
+
+**Y7e built 2026-12-23**: `stems/library.rs` keeps separated videos within a limit (10 GB by default,
+least recently played first; "last played" is `online_songs.updated_at`), and
+`online/ahead.rs` separates queued videos one at a time (off by default, because any member can
+add songs). The waiting videos are kept in memory only and are forgotten at a restart. **Measure**
+finds the mic delay from clicks; it is hidden for room guests, whose music comes from another
+device. Not tested yet: a real microphone, and separating ahead against real YouTube.
 
 **Risks**
 

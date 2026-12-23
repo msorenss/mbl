@@ -2665,10 +2665,44 @@ export interface paths {
          *     as it fetches a video's sound once), and whether the engine is installed.
          */
         get: operations["get_video_stems_setting"];
-        /** Turn voice separation for videos on or off (admins). */
+        /** Change voice separation for videos: on or off, ahead of time, and the size limit (admins). */
         put: operations["set_video_stems_setting"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/video-stems/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The separated videos with their size and when they were last played (admins). */
+        get: operations["list_separated_videos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/video-stems/videos/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a video's backing track and notes (admins); it can be separated again. */
+        delete: operations["remove_separated_video"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11187,6 +11221,26 @@ export interface components {
             /** Format: int64 */
             timestampMs: number;
         };
+        /** @description A separated video. */
+        SeparatedVideo: {
+            artist?: string | null;
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description When someone last played it (or when it was separated).
+             */
+            lastPlayedAtMs: number;
+            /** @description `youtube:<video id>`. */
+            songKey: string;
+            title?: string | null;
+        };
+        /** @description The separated videos, the longest unplayed last. */
+        SeparatedVideos: {
+            /** Format: int64 */
+            totalBytes: number;
+            videos: components["schemas"]["SeparatedVideo"][];
+        };
         /** @description Addresses a client may use to reach this server, plus the local CA fingerprint for pinning. */
         ServerEndpoints: {
             /** @description Lower-case hex SHA-256 of the MBL Local CA certificate (DER), if one exists. */
@@ -12424,6 +12478,13 @@ export interface components {
             isAdmin?: boolean | null;
             password?: string | null;
         };
+        /** @description A change to voice separation for videos; what is left out stays as it is. */
+        UpdateVideoStems: {
+            ahead?: boolean | null;
+            enabled?: boolean | null;
+            /** Format: int32 */
+            limitGb?: number | null;
+        };
         UpdateWebhookStateRequest: {
             enabled: boolean;
         };
@@ -12653,9 +12714,16 @@ export interface components {
         VersionId: number;
         /** @description Whether admins may separate the voice of videos, and whether the engine is there. */
         VideoStemsSetting: {
+            /** @description Videos added to a karaoke list or a room's song queue are separated before their turn. */
+            ahead: boolean;
             enabled: boolean;
             /** @description HTDemucs and ONNX Runtime are installed on the server (read only). */
             engineInstalled?: boolean;
+            /**
+             * Format: int32
+             * @description What separated videos may take in GB (0: no limit); those played longest ago go first.
+             */
+            limitGb: number;
         };
         ViewerMessageRequest: {
             /** @description 1–500 characters. */
@@ -18881,7 +18949,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VideoStemsSetting"];
+                "application/json": components["schemas"]["UpdateVideoStems"];
             };
         };
         responses: {
@@ -18894,6 +18962,69 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_separated_videos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeparatedVideos"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_separated_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `youtube:<video id>` */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

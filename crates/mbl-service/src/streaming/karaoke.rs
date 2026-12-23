@@ -935,6 +935,7 @@ impl KaraokeService {
             Pick::Song(song) => vec![lists.check_song(actor, &song).await?],
             Pick::List(id) => lists.songs_to_sing(actor, id).await?,
         };
+        let coming = songs.clone();
         let mut rooms = self.lock()?;
         let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
         let name = Self::check_member(room, caller, member)?.name.clone();
@@ -960,6 +961,8 @@ impl KaraokeService {
         }
         room.touched_at = now_ms();
         room.broadcast();
+        drop(rooms);
+        lists.prepare(&coming);
         Ok(())
     }
 

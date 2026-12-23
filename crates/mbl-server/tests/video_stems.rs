@@ -308,3 +308,52 @@ async fn a_karaoke_version_borrows_the_originals_notes_where_its_music_is() {
     assert_eq!(first["startMs"], 1_000 + offset, "{}", notes.body);
     assert_eq!(first["pitch"], 4, "a semitone lower, as the version is played");
 }
+
+/// Karaoke K7 Y7e: admins see what separated videos take, remove them and set a limit; a
+/// change to one setting leaves the others.
+#[tokio::test]
+async fn separated_videos_are_listed_and_removed() {
+    let (app, db, _services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    sqlx::query(
+        "INSERT INTO online_songs (key, title, artist, updated_at)
+         VALUES (?, 'Waterloo', 'ABBA', 4000000000000)",
+    )
+    .bind(KEY)
+    .execute(&db.write)
+    .await
+    .unwrap();
+    let db_file = mbl_db::repo::maintenance::db_file(&db).await.unwrap().unwrap();
+    let dir = std::path::Path::new(&db_file).parent().unwrap().join("stems/youtube/Sj_9CiNkkn4");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("backing.m4a"), [0; 1000]).unwrap();
+    std::fs::write(dir.join("melody.json"), [0; 24]).unwrap();
+
+    let list = "/api/v1/karaoke/video-stems/videos";
+    let one = format!("{list}/{KEY}");
+    assert_eq!(app.call(Method::GET, list, Some(&anna), None).await.status, StatusCode::FORBIDDEN);
+    let found = app.call(Method::GET, list, Some(&admin), None).await;
+    assert_eq!(found.body["totalBytes"], 1_024, "{}", found.body);
+    assert_eq!(found.body["videos"][0]["artist"], "ABBA");
+    assert_eq!(found.body["videos"][0]["lastPlayedAtMs"], 4_000_000_000_000_i64);
+
+    let setting = "/api/v1/karaoke/video-stems";
+    let put = async |body| app.call(Method::PUT, setting, Some(&admin), Some(body)).await;
+    let on = put(json!({ "enabled": true, "ahead": true })).await;
+    assert_eq!((&on.body["ahead"], &on.body["limitGb"]), (&json!(true), &json!(10)));
+    let limit = put(json!({ "limitGb": 5 })).await;
+    assert_eq!(limit.body["enabled"], true, "{}", limit.body);
+    assert_eq!((&limit.body["ahead"], &limit.body["limitGb"]), (&json!(true), &json!(5)));
+
+    let refused = app.call(Method::DELETE, &one, Some(&anna), None).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let gone = app.call(Method::DELETE, &one, Some(&admin), None).await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+    assert!(!dir.exists());
+    let again = app.call(Method::DELETE, &one, Some(&admin), None).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    let odd = format!("{list}/youtube:..%2F..%2Fx");
+    let odd = app.call(Method::DELETE, &odd, Some(&admin), None).await;
+    assert_eq!(odd.status, StatusCode::NOT_FOUND);
+}

@@ -29,6 +29,9 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use utoipa::ToSchema;
 
+mod library;
+pub use library::{SeparatedVideo, SeparatedVideos, UpdateVideoStems};
+
 use crate::ai_engines::AiEngineService;
 use crate::stream::StreamService;
 use crate::ultrastar::{KaraokeLine, KaraokeNote, KaraokeSong, KaraokeVoice, NoteKind};
@@ -53,6 +56,10 @@ pub struct VideoStemsSetting {
     /// HTDemucs and ONNX Runtime are installed on the server (read only).
     #[serde(default)]
     pub engine_installed: bool,
+    /// Videos added to a karaoke list or a room's song queue are separated before their turn.
+    pub ahead: bool,
+    /// What separated videos may take in GB (0: no limit); those played longest ago go first.
+    pub limit_gb: u32,
 }
 
 /// Where a video's sound is fetched from: an address the extractor plugin gave, with the
@@ -400,27 +407,6 @@ impl StemService {
         .then_some(stored)
     }
 
-    /// Whether admins may separate videos' voices (off unless turned on).
-    pub async fn video_stems(&self) -> VideoStemsSetting {
-        let enabled = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
-            .get(VIDEO_STEMS)
-            .await
-            .ok()
-            .flatten()
-            .is_some_and(|v| v == "true");
-        VideoStemsSetting { enabled, engine_installed: self.engine_installed().await }
-    }
-
-    /// Turns voice separation for videos on or off (admins).
-    pub async fn set_video_stems(&self, actor: &Actor, enabled: bool) -> Result<VideoStemsSetting> {
-        actor.require_admin()?;
-        mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
-            .set(VIDEO_STEMS, if enabled { "true" } else { "false" })
-            .await?;
-        tracing::info!(target: "mbl::ai", enabled, "voice separation for videos changed");
-        Ok(self.video_stems().await)
-    }
-
     /// The tracks and videos with a separation on disk (the song book, Y6b). Only looks for the
     /// backing file; [`Self::status`] also checks it is for the track's file as it is now.
     pub async fn separated(
@@ -504,13 +490,19 @@ impl StemService {
             return Ok(status);
         }
         let jobs = self.jobs.as_ref().ok_or_else(|| Error::Unavailable("no job queue".into()))?;
-        jobs.enqueue(
-            kinds::KARAOKE_STEMS,
-            &serde_json::json!({ "songKey": key, "audio": audio }),
-            Priority::Normal,
-        )
-        .await?;
+        // Before the job exists: a quick one could end first and then look queued for ever.
         self.set_work(key, Some(Work::Queued));
+        if let Err(error) = jobs
+            .enqueue(
+                kinds::KARAOKE_STEMS,
+                &serde_json::json!({ "songKey": key, "audio": audio }),
+                Priority::Normal,
+            )
+            .await
+        {
+            self.set_work(key, None);
+            return Err(error);
+        }
         Ok(self.song_status(key, true).await)
     }
 
@@ -565,7 +557,11 @@ impl StemService {
                 notes: Vec::new(),
             };
             let dir = self.song_dir(key).await?;
-            self.separate_into(key, dir, Input::Url(audio), stored, cancelled).await
+            self.separate_into(key, dir, Input::Url(audio), stored, cancelled).await?;
+            if let Err(error) = self.keep_within_limit(key).await {
+                tracing::warn!(target: "mbl::ai", %error, "could not clean up separated videos");
+            }
+            Ok(())
         }
         .await;
         self.finish(key, &outcome);

@@ -6,7 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
 use mbl_core::ItemId;
-use mbl_service::stems::{StemStatus, VideoStemsSetting};
+use mbl_service::stems::{SeparatedVideos, StemStatus, UpdateVideoStems, VideoStemsSetting};
 
 use crate::extract::{AdminUser, AuthUser};
 use crate::{ApiError, AppState};
@@ -16,6 +16,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/items/{id}/karaoke/stems", get(status).post(request))
         .route("/api/v1/items/{id}/karaoke/backing", get(backing).head(backing))
         .route("/api/v1/karaoke/video-stems", get(video_stems).put(set_video_stems))
+        .route("/api/v1/karaoke/video-stems/videos", get(separated_videos))
+        .route(
+            "/api/v1/karaoke/video-stems/videos/{key}",
+            axum::routing::delete(remove_separated_video),
+        )
 }
 
 /// Whether the track's vocals have been separated, are on their way, or can be.
@@ -54,16 +59,39 @@ pub(crate) async fn video_stems(
     Json(state.services.stems.video_stems().await)
 }
 
-/// Turn voice separation for videos on or off (admins).
+/// The separated videos with their size and when they were last played (admins).
+#[utoipa::path(get, path = "/api/v1/karaoke/video-stems/videos", operation_id = "list_separated_videos", tag = "browse",
+    responses((status = 200, body = SeparatedVideos), (status = 403)))]
+pub(crate) async fn separated_videos(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<SeparatedVideos>, ApiError> {
+    Ok(Json(state.services.stems.separated_videos(&auth.actor).await?))
+}
+
+/// Remove a video's backing track and notes (admins); it can be separated again.
+#[utoipa::path(delete, path = "/api/v1/karaoke/video-stems/videos/{key}", operation_id = "remove_separated_video", tag = "browse",
+    params(("key" = String, Path, description = "`youtube:<video id>`")),
+    responses((status = 204), (status = 403), (status = 404), (status = 409)))]
+pub(crate) async fn remove_separated_video(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(key): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state.services.stems.remove_video(&auth.actor, &key).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Change voice separation for videos: on or off, ahead of time, and the size limit (admins).
 #[utoipa::path(put, path = "/api/v1/karaoke/video-stems", operation_id = "set_video_stems_setting", tag = "browse",
-    request_body = VideoStemsSetting,
+    request_body = UpdateVideoStems,
     responses((status = 200, body = VideoStemsSetting), (status = 403)))]
 pub(crate) async fn set_video_stems(
     State(state): State<AppState>,
     AdminUser(auth): AdminUser,
-    Json(body): Json<VideoStemsSetting>,
+    Json(body): Json<UpdateVideoStems>,
 ) -> Result<Json<VideoStemsSetting>, ApiError> {
-    Ok(Json(state.services.stems.set_video_stems(&auth.actor, body.enabled).await?))
+    Ok(Json(state.services.stems.set_video_stems(&auth.actor, body).await?))
 }
 
 /// The backing track (the song without its singer, AAC in MP4) with `Range` support.

@@ -78,6 +78,14 @@ pub async fn song(db: &Db, key: &str) -> Result<Option<OnlineSong>> {
     Ok(row.map(read))
 }
 
+/// When someone last played the song (Unix ms).
+pub async fn last_played(db: &Db, key: &str) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar("SELECT updated_at FROM online_songs WHERE key = ?")
+        .bind(key)
+        .fetch_optional(&db.read)
+        .await?)
+}
+
 /// The song's cached online lyrics, if any.
 pub async fn get_cached(db: &Db, key: &str) -> Result<Option<CachedLyrics>> {
     let row: Option<(Option<String>, i64, String, i64)> = sqlx::query_as(
