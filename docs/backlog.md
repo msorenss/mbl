@@ -37,18 +37,10 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 ### Plugins
 
 - **[build] YouTube support with one click, without Docker** (the user, 2026-12-21: "kan vi
-  inte bara lägga till den som en standardplugin?"). Today YouTube needs the user to build
-  and run two containers (`mbl-ytdlp`, `mbl-ytdlp-pot`) and to register the plugin with a
-  token by hand. Instead, **Administration → Plugins → Enable YouTube** downloads yt-dlp and
-  Deno at pinned versions (SHA-256 checked, like Piper voices and HTDemucs on the AI page),
-  plus a PO-token source, and MBL runs them itself as a local extractor with a token it makes.
-  Same on the Pi and Windows; an **Update** button because YouTube changes often. Still off
-  until an admin turns it on (YouTube's terms forbid downloading). This is step 3 of the
-  rustypipe outcome in `docs/archive/plugins-and-webdrama.md` §7 and changes its rule "MBL
-  never downloads or starts yt-dlp" to "only when an admin asks". To check first: yt-dlp's
-  standalone builds for Linux ARM64 and Windows, whether the bgutil PO-token provider runs
-  in its script mode under Deno (no Node), and how a running server updates them safely. The
-  external container stays supported.
+  inte bara lägga till den som en standardplugin?"). Studied 2026-12-23, plan in
+  [plans/youtube-one-click.md](plans/youtube-one-click.md): MBL downloads Python, yt-dlp and Deno
+  at pinned versions when an admin asks, and runs the plugin's `server.py` itself, on the Pi and
+  Windows. No PO-token source in this version; the container stays supported and has one.
 - **[built 2026-12-21, branch `feat/karaoke-youtube`; left: a resolve of a known video in the
   plugin test, and YouTube refusing streams told plainly]** **Setup guides in the app for SearXNG
   and the YouTube plugin** (the user,
