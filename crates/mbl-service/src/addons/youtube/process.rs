@@ -2,6 +2,10 @@
 //!
 //! It answers on `127.0.0.1` only, on a free port, to a token made for each start. It gets none
 //! of MBL's environment, and ends when MBL does: it holds the other end of its standard input.
+//!
+//! MBL's Windows service is LocalSystem, which may do anything. There the program is started
+//! through `mbl-server run-limited`, with LocalService's rights (`mbl_platform::limited`). When
+//! that fails the program does not start: it never runs as LocalSystem instead.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -68,6 +72,26 @@ pub(super) fn no_window(command: &mut Command) {
     let _ = command;
 }
 
+/// The command that starts Python: with fewer rights than MBL's where MBL has all of them.
+async fn python(paths: &Paths, base: &Path, tmp: &Path) -> Result<Command> {
+    #[cfg(windows)]
+    if mbl_platform::limited::is_local_system() {
+        use mbl_platform::limited::{SUBCOMMAND, confine};
+        let (folder, writable) = (base.to_owned(), tmp.to_owned());
+        tokio::task::spawn_blocking(move || confine(&folder, &writable))
+            .await
+            .map_err(Error::internal)?
+            .map_err(|e| {
+                Error::Unavailable(format!("The program's rights could not be limited: {e}"))
+            })?;
+        let mut command = Command::new(std::env::current_exe().map_err(Error::internal)?);
+        command.args([SUBCOMMAND, "--"]).arg(&paths.python);
+        return Ok(command);
+    }
+    let _ = (base, tmp);
+    Ok(Command::new(&paths.python))
+}
+
 impl Process {
     /// Starts the program and waits until it, yt-dlp and Deno have shown that they work.
     pub(super) async fn start(paths: &Paths, base: &Path, cookies: &Path) -> Result<Self> {
@@ -84,7 +108,7 @@ impl Process {
         tokio::fs::write(&script, SERVER).await.map_err(Error::internal)?;
         tokio::fs::write(app.join("mbl-plugin.toml"), MANIFEST).await.map_err(Error::internal)?;
 
-        let mut command = Command::new(&paths.python);
+        let mut command = python(paths, base, &tmp).await?;
         // -I: no modules from the current folder, the user's folder or PYTHON* variables.
         command.args(["-I", "-B", "-u", "-X", "utf8"]).arg(&script).env_clear();
         for name in PASSED_ON {

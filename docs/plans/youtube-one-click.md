@@ -51,8 +51,9 @@ from a real account.
 
 ## Limits
 
-- The process has the MBL service's own rights (on Linux those of the `mbl` user under systemd's
-  limits), where the container has fewer. The page says so.
+- On Linux the process has the rights of the `mbl` user under systemd's limits, where the
+  container has fewer. On Windows it had LocalSystem's; since 2026-12-24 LocalService's, without
+  privileges (`mbl_platform::limited`).
 - Other machines than Linux ARM64/x64 and Windows x64 get the container guide as today.
 - YouTube's terms forbid downloading; MBL only plays, and an administrator chooses to turn it on.
 

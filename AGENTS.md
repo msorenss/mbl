@@ -148,6 +148,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - A whole check may take 5 s (`TOTAL_TIMEOUT`), and a refusal is never held past the seventh second: the Android apps up to 0.4.10 stop waiting after 8.
 - Not tried: a real directory.
 
+### 2026-12-24 — The YouTube program with fewer rights on Windows (branch `feat/youtube-limited`)
+- Only when MBL is LocalSystem: `process.rs` calls `limited::confine` and starts Python through the hidden `mbl-server run-limited -- …`, which takes a LocalService token, removes every privilege and ties the program to a job that ends with it. Never a fallback to LocalSystem.
+- `mbl-server service install` gives the group Users Modify on `C:\ProgramData\MBL` with `icacls /T`, and LocalService is in Users. So LocalService is denied by name. Without `SeChangeNotifyPrivilege` a denied folder closes all below it, so only the data folder's direct children get an entry and the cache's files are not touched.
+- That grant itself is left as it is: any user of the computer can still read and change MBL's data on Windows.
+
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)
 - The user's decision for all of MBL: karaoke, video and audio, is a main category in every client. In the web it is `/karaoke` (`pages/Karaoke.tsx`); a room is `/karaoke/<code>` (`KaraokeJoin.tsx`). `/webtv?tab=karaoke` redirects.
 - **Rooms → Choose a song** sets a wish (`wishForRoom` in `utils/karaokeRoom.ts`) that the next player takes when it is made, and hosts a room. The server needed no change: the song book leaves videos out when WebTV is off or not allowed.

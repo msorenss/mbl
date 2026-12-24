@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Security
 - **The web app only runs MBL's own scripts,** with two exceptions it needs: Google's Cast sender and Spotify's player. A `Content-Security-Policy` makes the browser refuse scripts, plugins and frames from anywhere else, so text from outside, such as a title or a plot, cannot run code in the page.
+- **The YouTube programs no longer have the Windows service's rights.** The service may do anything on the computer, and Python, yt-dlp and Deno ran with the same rights. They now run as LocalService without privileges: they can read their own folder and write to a temporary one, and are shut out of MBL's database, backups and settings. Only administrators can change the programs. If the rights cannot be limited, YouTube does not start and its card says why.
 
 ### Fixed
 - **The book reader's own colours, margins and text size** now also apply to books whose pages MBL shuts in.
