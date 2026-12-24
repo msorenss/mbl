@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-23 after release 2.13.1. This is the one list of open work: what to
+Refreshed 2026-12-24 for release 3.0.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -18,11 +18,6 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Music and sound
 
-- **[build] Ambient mode for video**, off by default: a soft glow round the picture or in the
-  black bars, driven by the sound (and perhaps the picture's edge colours). The visualiser
-  itself is in every web player since 2.10.1 (music, audiobooks, WebTV, Live TV).
-- **[build] Karaoke, what is left** ([the plan](plans/karaoke.md); K7 for YouTube videos is
-  built up to Y7): teams, and recordings to keep or share.
 - **[decide] The cache clean-up in database maintenance** (in the CHANGELOG since `850dffbb`) has
   never run on a server: `MaintenanceService` was not told the cache folder. Turn it on with
   `with_cache_dir` in `mbl-service/src/lib.rs` once the user agrees, as it removes files.
@@ -63,14 +58,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[try]** The plugins with the real services: Discord and Telegram, DuckDuckGo from the
   published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
   signing key).
-- **[build] The YouTube program with fewer rights on Windows** (the user put it off, 2026-12-24).
-  The installed service runs as LocalSystem, and the Python program with yt-dlp and Deno most
-  likely inherits that, though it reads content from the internet and only needs the network,
-  its programs (read) and its `tmp` and cookies. Start it with a restricted token or another
-  account, or run the whole service as one with fewer rights (which also touches the media
-  folders and the data folder of existing installations). On Linux it already has the `mbl`
-  user's rights. Starting point: `mbl-service/src/addons/youtube/process.rs`. Try it as the
-  installed service: play, seek, restart the service, update, turn off.
 - **[build]** `metadata.images` and `metadata.*` plugins behind TMDB as a second source: large,
   and worth it only when someone needs a source TMDB lacks. The matcher is built round TMDB's ids.
 - **[build]** A lyrics plugin for a real source. The capability is there, but which source has
@@ -83,6 +70,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
+- **[decide] The group Users on Windows** may read and change everything in `C:\ProgramData\MBL`:
+  `mbl-server service install` gives it that. Take it away, also on existing installations?
+- **[decide] Sign someone else out everywhere:** an administrator has no button for it.
 - **[study] Teletext subtitles on Windows** (3.0): Gyan's *essentials* FFmpeg, which the Windows
   packages ship, has no `libzvbi`. Look for a build that has it, and what it adds to the MSI.
 - **[build]** The Android apps' other texts in `design/android/`: about 280 of the 728 in
@@ -100,6 +90,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Playback and devices
 
+- Karaoke recordings (3.0) with a real microphone, with and without the music, and teams on
+  several phones.
 - Live TV recordings (3.0) from a real channel: ad breaks found, teletext and closed captions
   read, a channel with FLAC or WebVTT saved as Matroska, the size limit on a full archive.
   Tried with made-up broadcasts only.
@@ -130,6 +122,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 - The Jellyfin-compatible API with the real apps against the Pi (Infuse, Swiftfin,
   Findroid, Streamyfin; phase J4 of [the plan](plans/jellyfin-api.md)).
+- Sign-in through a real LDAP directory (3.0; OpenLDAP, lldap, FreeIPA, Authentik, Active
+  Directory; tested only against one of its own).
 - Single sign-on with a real provider (Authentik, Authelia, Keycloak, Pocket ID, Google,
   Microsoft; tested only against a fake).
 - Tailscale Funnel against a real tailnet with the funnel attribute.
@@ -150,6 +144,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **YouTube without Docker** (2026-12-23, [plan](plans/youtube-one-click.md)): on in the
   installed server (which runs as LocalSystem) since 2026-12-24 with no errors in the log. Left:
   play a video, restart the service and play again, turn it off and remove it.
+- SearXNG and YouTube together in the **installed** 3.0 service (tried with a test server running as
+  SYSTEM). SearXNG's real programs on Linux and the Pi.
 - AI next to NVENC transcoding (W5 of the [plan](plans/windows-ai-parity.md)): frame →
   sentence time, objects per frame, 60 s of speech and GPU memory while transcoding (AI
   should pause while every encoder slot is busy).
