@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Ambient light:** the players can fill the black around a video with a soft glow in the colours of the picture, and let it follow the sound. Choose it in the player's settings, under a WebTV or live video, or in the list in TV mode. It is off until you choose it, is remembered per device, and does not follow the sound when the system asks for reduced motion.
 - **Karaoke in TV mode:** the web's TV mode has a Karaoke screen for a remote or a game controller, with the song book (search with letters on the screen), your lists, history and top lists. **Open a room** opens a karaoke room with the next song you choose. Videos fill the screen: OK pauses, left and right seek, and up or down lists what else there is, such as the room, its next song, singing for points and the backing track. Songs from the library have the same choices there.
 
 ### Fixed

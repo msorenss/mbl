@@ -2,6 +2,7 @@ import Hls from "hls.js";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createHlsRecovery, hlsLoadPolicy } from "../utils/hlsRecovery";
 import { canVisualize } from "../utils/visualizer";
+import { useAmbient } from "./player/Ambient";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
 import { Button, Row } from "./ui";
 
@@ -22,6 +23,11 @@ export default function LiveStreamPlayer(props: {
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
   // The music visualiser over the picture (radio channels), for MBL's own relay only.
+  const ambient = useAmbient(
+    () => video,
+    () => true,
+    () => canVisualize(props.url),
+  );
   const visual = useVideoVisualizer(
     () => video,
     () => canVisualize(props.url),
@@ -103,6 +109,7 @@ export default function LiveStreamPlayer(props: {
         <p role="status">{notice()}</p>
       </Show>
       <div style={{ position: "relative" }}>
+        <ambient.Backdrop />
         {/* biome-ignore lint/a11y/useMediaCaption: live source may provide captions in-band */}
         <video
           ref={video}
@@ -112,7 +119,10 @@ export default function LiveStreamPlayer(props: {
           onPlay={() => {
             wantsPlay = true;
           }}
-          onPlaying={() => visual.attach()}
+          onPlaying={() => {
+            visual.attach();
+            ambient.attach();
+          }}
           onPause={() => {
             wantsPlay = false;
           }}
@@ -131,6 +141,7 @@ export default function LiveStreamPlayer(props: {
       <Row gap={2}>
         <Button onClick={props.onClose}>Close live player</Button>
         <visual.Picker id="live-visualizer" />
+        <ambient.Picker id="live-ambient" />
       </Row>
     </section>
   );

@@ -20,6 +20,7 @@ import type { components } from "../api/schema";
 import { useOptionalAuth } from "../context/AuthContext";
 import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
+import { AMBIENT_LABELS } from "../utils/ambient";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { lowerCap, StallWatch } from "../utils/autoQuality";
 import { setBackingTrack } from "../utils/backingTrack";
@@ -76,6 +77,7 @@ import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
+import { useAmbient } from "./player/Ambient";
 import { createHls } from "./player/createHls";
 import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/KaraokeHost";
 import { MusicVisualizer } from "./player/MusicVisualizer";
@@ -280,6 +282,11 @@ export function Player(props: PlayerProps) {
     wakeAudioGraph(graph);
     setAnalyser(graph?.analyser ?? null);
   };
+  const ambient = useAmbient(
+    () => videoRef,
+    () => !isAudioOnly() && !isCasting() && !minimized(),
+    () => true,
+  );
   // Karaoke's "quieter vocals": a centre cut in the shared audio graph (`utils/vocalCut`), or
   // the backing track HTDemucs separated on the server (`utils/backingTrack`).
   const stems = useStems(() => (isAudioOnly() ? mediaItemId() : null));
@@ -1786,6 +1793,13 @@ export function Player(props: PlayerProps) {
           label: VISUALIZER_LABELS[style],
           selected: style === visualizer(),
         });
+    for (const [index, mode] of (ambient.allowed() ? ambient.modes() : []).entries())
+      rows.push({
+        kind: "ambient",
+        index,
+        label: AMBIENT_LABELS[mode],
+        selected: mode === ambient.mode(),
+      });
     if (isAudioOnly() && hasLyrics()) {
       for (const [index, mode] of LYRICS_MODES.entries())
         rows.push({
@@ -1819,6 +1833,7 @@ export function Player(props: PlayerProps) {
     if (!row || row.selected) return;
     if (row.kind === "action") tvButtons()[row.index]?.click();
     else if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
+    else if (row.kind === "ambient") ambient.choose(ambient.modes()[row.index]);
     else if (row.kind === "lyrics") chooseLyricsMode(LYRICS_MODES[row.index]);
     else if (row.kind === "vocals") chooseVocals(vocalLevels(stems.ready())[row.index]);
     else void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
@@ -2298,6 +2313,7 @@ export function Player(props: PlayerProps) {
           {controlNotice()}
         </p>
       </Show>
+      <ambient.Backdrop />
       {/* Main Video Element */}
       {/* biome-ignore lint/a11y/useMediaCaption: dynamic subtitle tracks loaded conditionally */}
       <video
@@ -2337,6 +2353,7 @@ export function Player(props: PlayerProps) {
             setIsPlaying(true);
             if (nightMode()) nightAudio.resume();
             attachVisualizer();
+            ambient.attach();
             applyVocals();
           }
         }}
@@ -3246,6 +3263,7 @@ export function Player(props: PlayerProps) {
                     </For>
                   </select>
                 </Show>
+                <ambient.Picker id="player-ambient" />
                 <Show when={isAudioOnly() && hasLyrics()}>
                   <label for="player-lyrics-mode">Lyrics</label>
                   <select

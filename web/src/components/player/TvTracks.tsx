@@ -1,7 +1,7 @@
 import { createEffect, For, Show } from "solid-js";
 
 export type TvTrackRow = {
-  kind: "action" | "audio" | "subtitle" | "visualizer" | "lyrics" | "vocals";
+  kind: "action" | "audio" | "subtitle" | "visualizer" | "lyrics" | "vocals" | "ambient";
   index: number;
   label: string;
   selected: boolean;
@@ -55,7 +55,9 @@ export function TvTracks(props: { rows: TvTrackRow[]; focused: number }) {
                         ? "Lyrics"
                         : row.kind === "vocals"
                           ? "Vocals"
-                          : "Subtitles"}
+                          : row.kind === "ambient"
+                            ? "Ambient light"
+                            : "Subtitles"}
               </div>
             </Show>
             <div

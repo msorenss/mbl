@@ -1067,7 +1067,14 @@ describe("TV mode track list", () => {
     const options = () => [...container.querySelectorAll<HTMLElement>(".mbl-tv-track")];
     key("ArrowDown");
     await tick();
-    expect(options().map((o) => o.textContent)).toEqual(["✓ Off", "Svenska"]);
+    expect(options().map((o) => o.textContent)).toEqual([
+      "✓ Off",
+      "Svenska",
+      // Ambient light, after the subtitles.
+      "✓ Off",
+      "Soft glow",
+      "Glow that follows the sound",
+    ]);
     expect(options()[0].classList.contains("focused")).toBe(true);
     key("ArrowDown");
     await tick();

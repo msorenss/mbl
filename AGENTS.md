@@ -127,6 +127,9 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-24 — Ambient light (branch `feat/ambient`)
+- `player/Ambient.tsx` (`useAmbient`) for all three players: `Backdrop` goes right before the `<video>`, a 32×18 canvas drawn ten times a second and blurred by CSS. Following the sound uses the shared audio graph, so only for MBL's own streams. Black bars that are part of the film itself stay black.
+
 ### 2026-12-24 — Karaoke in TV mode (branch `feat/tv-karaoke`)
 - `/tv/karaoke` (`tv/TvKaraoke.tsx`). A video plays in `OnlinePlayer` with `tv`: full screen, karaoke at once, keys taken in the capture phase so the page under it does not move.
 - A button inside a player that a remote should reach gets `data-tv-action` (`"last"` for closing the room); `tvActions` in `player/TvTracks.tsx` lists them for up/down in both players.

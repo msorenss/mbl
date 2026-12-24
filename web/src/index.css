@@ -3107,6 +3107,27 @@ input[type="checkbox"].mbl-switch:disabled {
 }
 
 /* WebTV's stage: the video with karaoke over it, and the karaoke room beside it. */
+/* Ambient light: a tiny copy of the picture, stretched and blurred behind the video. */
+.mbl-ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #000;
+}
+.mbl-ambient > canvas {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  filter: blur(36px) saturate(1.5);
+  transition: opacity 0.15s linear;
+}
+/* In front of the glow, and without the black that would hide it. */
+video.mbl-ambient-video {
+  position: relative;
+  background: transparent !important;
+}
 .mbl-online-stage {
   position: relative;
   display: grid;
@@ -3161,6 +3182,10 @@ input[type="checkbox"].mbl-switch:disabled {
     rgba(0, 0, 0, 0.3) 40%,
     rgba(0, 0, 0, 0.72) 70%
   );
+}
+/* The shade goes on behind the controls: its edge would show against ambient light. */
+.mbl-ambient ~ .mbl-online-karaoke {
+  box-shadow: 0 64px rgba(0, 0, 0, 0.72);
 }
 .mbl-online-karaoke[data-online-karaoke="off"] {
   display: none;
