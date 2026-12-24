@@ -3,6 +3,7 @@
 //! Generates:
 //! - `web/src/styles/tokens.css` (CSS Custom Properties for all themes, accents, and scales)
 //! - `crates/mbl-ui-kit/ui/theme.slint` (Slint `global Theme` definitions for TV/Desktop UI)
+//! - `design/android/MblTokens.kt` (Compose colours and sizes, which MBL-Android copies)
 
 use std::fmt::Write as _;
 
@@ -41,6 +42,7 @@ const EASING_KEYS: &[&str] = &["standard", "decelerate", "accelerate"];
 pub struct GeneratedTokens {
     pub css: String,
     pub slint: String,
+    pub kotlin: String,
 }
 
 pub fn run(root: &Utf8Path, check: bool) -> Result<()> {
@@ -52,28 +54,22 @@ pub fn run(root: &Utf8Path, check: bool) -> Result<()> {
 
     let generated = generate_from_value(&json)?;
 
-    let css_path = root.join("web/src/styles/tokens.css");
-    let slint_path = root.join("crates/mbl-ui-kit/ui/theme.slint");
-
-    if check {
-        check_file(&css_path, &generated.css)?;
-        check_file(&slint_path, &generated.slint)?;
-        eprintln!("design tokens are up to date ({css_path}, {slint_path})");
-        return Ok(());
+    let files = [
+        (root.join("web/src/styles/tokens.css"), generated.css),
+        (root.join("crates/mbl-ui-kit/ui/theme.slint"), generated.slint),
+        (root.join("design/android/MblTokens.kt"), generated.kotlin),
+    ];
+    for (path, text) in &files {
+        if check {
+            check_file(path, text)?;
+        } else {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(path, text).with_context(|| format!("failed to write {path}"))?;
+        }
+        eprintln!("{} {path}", if check { "up to date:" } else { "wrote" });
     }
-
-    if let Some(parent) = css_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    if let Some(parent) = slint_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(&css_path, &generated.css)
-        .with_context(|| format!("failed to write {css_path}"))?;
-    std::fs::write(&slint_path, &generated.slint)
-        .with_context(|| format!("failed to write {slint_path}"))?;
-
-    eprintln!("wrote {css_path} and {slint_path}");
     Ok(())
 }
 
@@ -88,7 +84,8 @@ fn check_file(path: &Utf8Path, expected: &str) -> Result<()> {
 pub fn generate_from_value(root: &Value) -> Result<GeneratedTokens> {
     let css = generate_css(root)?;
     let slint = generate_slint(root)?;
-    Ok(GeneratedTokens { css, slint })
+    let kotlin = generate_kotlin(root)?;
+    Ok(GeneratedTokens { css, slint, kotlin })
 }
 
 fn token_val<'a>(root: &'a Value, path: &[&str]) -> Result<&'a str> {
@@ -314,6 +311,122 @@ fn generate_slint(root: &Value) -> Result<String> {
     Ok(out)
 }
 
+/// `bg-surface-hover` → `BgSurfaceHover`, `2xl` → `2xl` (always used after a word).
+fn pascal(name: &str) -> String {
+    name.split('-')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+        })
+        .collect()
+}
+
+/// `#rrggbb` or `rgba(r, g, b, a)` as Compose's `0xAARRGGBB`.
+fn argb(value: &str) -> Result<String> {
+    if let Some(hex) = value.strip_prefix('#')
+        && hex.len() == 6
+        && hex.chars().all(|c| c.is_ascii_hexdigit())
+    {
+        return Ok(format!("0xFF{}", hex.to_uppercase()));
+    }
+    let parts: Vec<&str> = value
+        .strip_prefix("rgba(")
+        .and_then(|v| v.strip_suffix(')'))
+        .with_context(|| format!("not a colour: {value}"))?
+        .split(',')
+        .map(str::trim)
+        .collect();
+    let [r, g, b, a] = parts[..] else { bail!("not a colour: {value}") };
+    let alpha = (a.parse::<f64>()? * 255.0).round();
+    if !(0.0..=255.0).contains(&alpha) {
+        bail!("not a colour: {value}");
+    }
+    let (r, g, b): (u8, u8, u8) = (r.parse()?, g.parse()?, b.parse()?);
+    Ok(format!("0x{:02X}{r:02X}{g:02X}{b:02X}", alpha as u8))
+}
+
+/// The number in `12px`, `150ms` or `1.2`.
+fn number<'a>(value: &'a str, unit: &str) -> Result<&'a str> {
+    let number = value.strip_suffix(unit).with_context(|| format!("not in {unit}: {value}"))?;
+    number.parse::<f64>().with_context(|| format!("not a number: {value}"))?;
+    Ok(number)
+}
+
+/// The same names as MBL-Android's own generator made, so the file takes its place there.
+fn generate_kotlin(root: &Value) -> Result<String> {
+    let mut out = String::from(SLINT_HEADER);
+    out.push_str(
+        "package se.mbl.android.core.designsystem\n\n\
+         import androidx.compose.animation.core.CubicBezierEasing\n\
+         import androidx.compose.ui.graphics.Color\n\
+         import androidx.compose.ui.unit.dp\n\
+         import androidx.compose.ui.unit.sp\n\n\
+         object MblTokens {\n",
+    );
+    for theme in THEME_NAMES {
+        for key in THEME_COLOR_KEYS {
+            let value = argb(token_val(root, &["color", "theme", theme, key])?)?;
+            let _ = writeln!(out, "    val Theme{}{} = Color({value})", pascal(theme), pascal(key));
+        }
+    }
+    for (group, names, variants) in [
+        ("accent", ACCENT_NAMES, &["base", "hover", "light", "on"][..]),
+        ("semantic", SEMANTIC_NAMES, &["base", "hover", "light"][..]),
+    ] {
+        for name in names {
+            for variant in variants {
+                let value = argb(token_val(root, &["color", group, name, variant])?)?;
+                let _ = writeln!(
+                    out,
+                    "    val {}{}{} = Color({value})",
+                    pascal(group),
+                    pascal(name),
+                    pascal(variant)
+                );
+            }
+        }
+    }
+    out.push('\n');
+    for key in FONT_SIZE_KEYS {
+        let value = number(token_val(root, &["typography", "fontSize", key])?, "px")?;
+        let _ = writeln!(out, "    val FontSize{} = {value}.sp", pascal(key));
+    }
+    for key in FONT_WEIGHT_KEYS {
+        let value = number(token_val(root, &["typography", "fontWeight", key])?, "")?;
+        let _ = writeln!(out, "    const val FontWeight{} = {value}", pascal(key));
+    }
+    for key in LINE_HEIGHT_KEYS {
+        let value = number(token_val(root, &["typography", "lineHeight", key])?, "")?;
+        let _ = writeln!(out, "    const val LineHeight{} = {value}f", pascal(key));
+    }
+    for key in SPACING_KEYS {
+        let value = number(token_val(root, &["spacing", key])?, "px")?;
+        let _ = writeln!(out, "    val Space{key} = {value}.dp");
+    }
+    for key in RADIUS_KEYS {
+        let value = number(token_val(root, &["radius", key])?, "px")?;
+        let _ = writeln!(out, "    val Radius{} = {value}.dp", pascal(key));
+    }
+    for key in DURATION_KEYS {
+        let value = number(token_val(root, &["motion", "duration", key])?, "ms")?;
+        let _ = writeln!(out, "    const val Duration{}Ms = {value}", pascal(key));
+    }
+    for key in EASING_KEYS {
+        let value = token_val(root, &["motion", "easing", key])?;
+        let points: Vec<String> = value
+            .strip_prefix("cubic-bezier(")
+            .and_then(|v| v.strip_suffix(')'))
+            .with_context(|| format!("not a cubic-bezier: {value}"))?
+            .split(',')
+            .map(|p| number(p.trim(), "").map(|n| format!("{n}f")))
+            .collect::<Result<_>>()?;
+        let _ =
+            writeln!(out, "    val Ease{} = CubicBezierEasing({})", pascal(key), points.join(", "));
+    }
+    out.push_str("}\n");
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +452,26 @@ mod tests {
         assert_ne!(baseline.slint, updated.slint);
         assert!(updated.css.contains("--bg-base: #112233;"));
         assert!(updated.slint.contains("bg-base: #112233,"));
+    }
+
+    #[test]
+    fn kotlin_has_colours_and_sizes_compose_can_use() {
+        let kotlin = generate_from_value(&load_repo_tokens()).unwrap().kotlin;
+        for line in [
+            "package se.mbl.android.core.designsystem",
+            "    val ThemeDarkBgBase = Color(0xFF0C0E14)",
+            "    val ThemeHighContrastTextMuted = Color(0xFFD4D4D8)",
+            "    val AccentAmberLight = Color(0x29F59E0B)",
+            "    val AccentIndigoOn = Color(0xFFFFFFFF)",
+            "    val FontSize2xl = 28.sp",
+            "    val FontSizeTvBody = 24.sp",
+            "    val Space4 = 16.dp",
+            "    val EaseStandard = CubicBezierEasing(0.2f, 0f, 0f, 1f)",
+        ] {
+            assert!(kotlin.lines().any(|l| l == line), "{line} is missing");
+        }
+        assert!(argb("rgba(1, 2, 3, 2)").is_err());
+        assert!(argb("red").is_err());
     }
 
     #[test]

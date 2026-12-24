@@ -11,6 +11,8 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
+    "design:export": "node scripts/design-export.mjs",
+    "design:check": "node scripts/design-export.mjs --check",
     "bundle:check": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {

@@ -30,6 +30,7 @@ web-check:
         fi
         pnpm -C web lint
         pnpm -C web test
+        pnpm -C web design:check
         pnpm -C web build
         pnpm -C web run bundle:check
     fi

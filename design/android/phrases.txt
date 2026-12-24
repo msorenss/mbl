@@ -1,0 +1,396 @@
+# English texts of the web app that the Android apps show too, one a line.
+# node web/scripts/design-export.mjs writes their translations beside this file.
+# "= " before a text says that most languages use the English word.
+Accent color
+Amber
+Appearance
+Authentication code (if enabled)
+Back
+Back to library
+Browse contents
+Cancel
+Cancel download
+Close player
+Comment now
+Comments off
+Comments on
+Dark
+Diagnostics
+Download 720p
+Download original
+Emerald
+High contrast
+Home
+Language
+Libraries
+Light
+Password
+Pause
+Pause TV
+Play
+Play next episode
+Profile PIN
+Refresh players
+Refresh profiles
+Remove local copy
+Replies only
+Resume
+Resume playback
+Resume TV
+Retry
+Search
+Search titles
+Settings
+Sign in
+Sign out
+Test connection
+Username
+Watched
+Who's watching?
+# From the apps, 2026-12-24: texts the web app has too.
+A karaoke file is already next to this track.
+Add
+Add a karaoke list
+Add a song
+Add to list
+= Album
+Albums
+All lists
+All songs
+All time
+Always on
+Any language
+Approve
+Artist
+Artist and title
+Artists
+Assistant
+Audio
+Audio and subtitles
+Auto
+Automatic
+Background
+Backing track
+Best on this song
+Best rated
+Best score
+Best singers
+Brilliant
+Cancelled
+Cast & crew
+Close
+Close room
+Collection
+Collections
+Collections & playlists
+Connected
+Continue
+Continue Watching
+Could not find the timing.
+Could not move the lyrics.
+Could not reach the server.
+Could not read USDB's list.
+Could not read the song book.
+Could not read the top lists.
+Could not save the karaoke file.
+Could not search for karaoke versions.
+Create
+Cyan
+Decline
+Delete
+Dimmed
+Disconnect
+Done
+Edition, e.g. SingStar
+Episode
+Episodes
+= Extra
+Extra large
+Extras
+= Film
+Find automatically
+Find video
+Font
+From the folder
+From the library
+Golden notes
+Good
+Great
+High
+History
+Hold to sing
+Home network
+Idle
+In your library
+Join
+Karaoke file
+Karaoke file from USDB
+Karaoke room
+Karaoke version: the lyrics and notes come from the original song.
+Karaoke versions
+Keep it
+Keep practising
+Large
+Latest
+Leave
+Leave the queue
+Listen
+Live TV
+Loading…
+Look through the music folders again
+Low
+Lyrics
+Made for this video
+Mark as watched
+Mark available
+Media requests
+Medium
+Mic delay
+Monospace
+More
+Most sung
+Most viewed
+Movie
+Movies
+Music
+My best songs
+My karaoke songs
+My lists
+Name
+New list
+Next
+Next singer
+No device is waiting with that code. Codes expire after 10 minutes.
+No karaoke versions were found.
+No songs found on USDB.
+None
+Not bad
+Notes from the voice
+Now
+Off
+Only the text file is fetched (notes and lyrics). The music must be your own.
+Open
+Original
+Parts
+Paused
+People
+Photo
+Play now
+Playing
+Playlists
+Previous
+Public address
+Quality
+Recently sung
+Record
+Recordings
+Refresh
+Remove
+Rename
+Replace it
+Requests
+Room
+Room code
+Rose
+= Sans serif
+Save
+Search the song book
+Searching…
+Season
+Seasons
+Send
+Separate the voice (AI)
+Separating the voice…
+Serif
+Servers
+Show list
+Show more
+Shuffle
+Sign in a device
+Signing in…
+Sing
+Sing next
+Size
+Skip credits
+Skip intro
+Skip parts without music
+Small
+Solid
+Song book
+Songs
+Start over
+Stop
+Stop singing
+Submit request
+Subtitle
+Subtitles
+Synced lyrics
+TV Show
+That code has already been used.
+The microphone could not be started.
+The server request failed. Try again.
+Theme
+This month
+This room is full.
+This week
+Timing found automatically
+Title
+Too many tries. Wait a minute and try again.
+Top lists
+Trailer
+Try again
+Try separating the voice again
+Turn on and separate the voice
+USDB has a file
+USDB lists
+Up Next
+Up next
+Uploaded
+Use
+Use USDB's karaoke file for this video? It gives lyrics, notes and points, for everyone on the server.
+Use this file
+= Video
+Videos
+Videos without the singer. They use this song's lyrics and notes.
+View
+Violet
+Visualiser
+Voices
+Volume
+Waiting for the song to start…
+White
+With notes
+Yellow
+forced
+off
+on
+parts
+paused
+playing
+🎤 Hold to sing
+🎤 Singing…
+🔊 Sing on the TV
+🔊 Voice on the TV — stop
+Skip ads
+# From the apps, 2026-12-24: texts the web app lacks are translated in own-phrases.json.
+Connecting…
+Connect to your server
+Server URL
+Connect
+Could not connect. Check the server address and network.
+Sign-in failed. Check the account, code and server.
+Sign in with another device
+Reset
+Accent colour
+Picture
+Watch together
+Profiles
+Switch server
+No titles here yet.
+Play all
+Next page
+Series
+Next episode
+Playback finished.
+Playback failed.
+Subtitles and sync
+Subtitles off
+Earlier
+Later
+Lyrics: on
+Lyrics: off
+Picture in picture
+Play next episode automatically
+Continue on this device
+Account
+= OK
+Wait
+Microphone
+Leaderboard
+New high score!
+Open room
+Scan the code to join and sing.
+Your name
+Joining…
+The room was closed.
+You left the room.
+This song has no lyrics.
+No room has that code. Check the code on the TV.
+My volume on the TV
+🎤 Sing for points
+The microphone was not allowed. Allow it for MBL in the phone's settings.
+No songs match.
+Song queue
+This list is empty.
+That did not work. Try again.
+Still signed in
+Screen size
+If parts of the app are outside the screen, make it smaller until all four edges show.
+Sing along
+The last room has closed.
+Guests: allowed
+Guests: not allowed
+Echo: on
+Echo: off
+Guests can sing without an account. Phones need HTTPS to use the microphone.
+Leave the song?
+Choose another song, keep the room
+Go on with this song
+Close the room for everyone
+This connection is unencrypted. Your password and session are sent over the local network.
+Could not load this library.
+Could not separate the voice.
+Tell me about what I am watching.
+What is happening in this scene?
+Together ✓
+Ask AI about the picture
+Ask AI
+Hide tracks
+No room has that code, or the host does not let guests in (Guests in the TV's karaoke room window).
+Could not join the room. Check your connection.
+Start a karaoke room on the TV (Karaoke room in the music player's bar), then scan its code or enter the code it shows.
+That QR code is not a karaoke room's.
+This device cannot scan codes; enter the code instead.
+📷 Scan the TV's code
+🔊 Connecting to the TV…
+The TV was about to howl, so the voice is turned down a little. Hold the phone closer to your mouth and further from the TV.
+The voice could not reach the TV. The phone and the TV must be on the same network.
+Turn this on to be heard through the TV's speakers. Points alone do not send your voice.
+Your voice plays through the TV's speakers. Use headphones or keep the phone away from the speakers to avoid echo.
+Delete list
+Playing in the cinema. Press B there to come back.
+Watch in cinema
+Hide subtitle look and sync
+Subtitle look, sync and search
+Hide playback details
+Playback details
+Buffered
+Dropped frames
+Direct play: the file as it is
+Repackaged by the server, picture unchanged
+Converted by the server for this device
+Downloaded video on this device
+This server has no song book yet.
+Looking through the music folders…
+Nothing to sing yet. Songs with a karaoke file or lyrics show up here.
+Could not start the look.
+Add a USDB account under Server settings → Libraries & metadata to see USDB's lists.
+USDB names no video for this song.
+Could not add it.
+Could not read your lists.
+No lists yet. Add songs from the song book with Add to list.
+You have no karaoke lists. Make one in WebTV → Karaoke.
+Could not read the history.
+This server keeps no karaoke history yet.
+No songs sung yet. Songs sung to the end in a karaoke room show up here.
+This server has no top lists yet.
+Nobody has sung yet.
+You have not scored on a song yet.
+Starting…
+Play video
+Could not ask USDB.
+Ads skipped
+Auto-skip ads: off
+Auto-skip ads: on
+Go back into a break to see it. Not used when you watch together.
+Skip ads automatically

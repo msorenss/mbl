@@ -1,0 +1,7 @@
+<!-- Written by web/scripts/design-export.mjs. Do not edit. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 3a9 9 0 1 0 0 18c1.3 0 2.2-.9 2.2-2.1 0-.5-.2-1-.5-1.4-.3-.3-.4-.8-.4-1.2 0-1.1.9-2 2-2H17a4 4 0 0 0 4-4c0-4.1-4-7.3-9-7.3z"/>
+  <circle cx="8" cy="10" r="1.1" fill="currentColor" stroke="none"/>
+  <circle cx="11.5" cy="7.5" r="1.1" fill="currentColor" stroke="none"/>
+  <circle cx="15.5" cy="9.5" r="1.1" fill="currentColor" stroke="none"/>
+</svg>

@@ -183,6 +183,7 @@ jobs:
       - run: pnpm -C web install --frozen-lockfile
       - run: pnpm -C web lint
       - run: pnpm -C web test
+      - run: pnpm -C web design:check
       - run: pnpm -C web build
       - uses: actions/upload-artifact@v4
         with:
