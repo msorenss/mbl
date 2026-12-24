@@ -192,7 +192,7 @@ export default function KaraokeSinger(props: {
         <Show
           when={singing()}
           fallback={
-            <Button variant="primary" size="sm" onClick={() => void start()}>
+            <Button variant="primary" size="sm" data-tv-action="" onClick={() => void start()}>
               🎤 Sing for points
             </Button>
           }
@@ -200,7 +200,7 @@ export default function KaraokeSinger(props: {
           <strong class="mbl-karaoke-score" aria-live="off">
             {score().toLocaleString()}
           </strong>
-          <Button variant="ghost" size="sm" onClick={stop}>
+          <Button variant="ghost" size="sm" data-tv-action="" onClick={stop}>
             Stop singing
           </Button>
         </Show>

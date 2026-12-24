@@ -50,7 +50,7 @@ export function TvShell(props: { children?: JSX.Element }) {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
-  const { activeItem } = usePlayer();
+  const { activeItem, videoRequest } = usePlayer();
   const [libraries, setLibraries] = createSignal<Library[]>([]);
   let main: HTMLElement | undefined;
   let frame: HTMLDivElement | undefined;
@@ -104,6 +104,21 @@ export function TvShell(props: { children?: JSX.Element }) {
         } else {
           screenReady();
         }
+      },
+      { defer: true },
+    ),
+  );
+
+  // A karaoke room's next song is a video: the Karaoke screen plays it.
+  createEffect(
+    on(
+      videoRequest,
+      (request) => {
+        if (!request) return;
+        const query = new URLSearchParams({ play: request.url, title: request.title });
+        navigate(`/tv/karaoke?${query.toString()}`, {
+          replace: location.pathname === "/tv/karaoke",
+        });
       },
       { defer: true },
     ),
@@ -193,6 +208,15 @@ export function TvShell(props: { children?: JSX.Element }) {
               </A>
             )}
           </For>
+          <A
+            href="/tv/karaoke"
+            class="tv-tab"
+            classList={{ active: isActive("/tv/karaoke") }}
+            data-tv-focus
+            data-tv-key="tab-karaoke"
+          >
+            {t("Karaoke")}
+          </A>
           <A
             href="/tv/search"
             class="tv-tab"

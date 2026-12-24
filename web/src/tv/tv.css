@@ -367,3 +367,87 @@
   border: none;
   padding: 0;
 }
+
+/* Karaoke */
+.tv-karaoke > .tv-actions {
+  margin-bottom: calc(var(--tv-unit) * 0.9);
+}
+.tv-songs {
+  display: grid;
+  gap: calc(var(--tv-unit) * 0.5);
+  justify-items: start;
+  padding: calc(var(--tv-unit) * 0.3);
+}
+.tv-song {
+  display: grid;
+  gap: 0.15em;
+  width: 100%;
+  padding: 0.55em 0.9em;
+  border: none;
+  border-radius: calc(var(--tv-unit) * 0.5);
+  background: var(--bg-card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tv-song:disabled {
+  opacity: 0.5;
+}
+.tv-song .title {
+  font-weight: 650;
+}
+.tv-song .meta {
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+.tv-singers {
+  margin: 0;
+  padding-left: 1.6em;
+  line-height: 1.6;
+}
+
+/* A video in TV mode: only the picture, the lyrics, the room and errors. */
+.mbl-online-tv {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #000;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+.mbl-online-tv > * {
+  display: none !important;
+}
+.mbl-online-tv > .mbl-online-stage {
+  display: grid !important;
+}
+.mbl-online-tv > .mbl-tv-tracks {
+  display: block !important;
+}
+.mbl-online-tv > .mbl-tv-video-bar {
+  display: flex !important;
+}
+.mbl-online-tv > [role="alert"] {
+  display: block !important;
+  position: absolute;
+  inset: auto 10vw 12vh;
+  margin: 0;
+  color: #fff;
+  text-align: center;
+}
+.mbl-online-tv .mbl-online-karaoke-corner,
+.mbl-online-tv .mbl-karaoke-exit {
+  display: none;
+}
+.mbl-tv-video-bar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  justify-content: space-between;
+  gap: 2em;
+  padding: 0.9em var(--tv-pad);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+}

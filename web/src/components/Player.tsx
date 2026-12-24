@@ -82,7 +82,7 @@ import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
 import { StillWatching } from "./player/StillWatching";
-import { type TvTrackRow, TvTracks } from "./player/TvTracks";
+import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import { UpNext } from "./player/UpNext";
 import { useNightAudio } from "./player/useNightAudio";
 import { useSleepGuard } from "./player/useSleepGuard";
@@ -1750,6 +1750,7 @@ export function Player(props: PlayerProps) {
   const [tvTracks, setTvTracks] = createSignal(false);
   const [tvTrackIndex, setTvTrackIndex] = createSignal(0);
   const isTvMode = () => document.documentElement.classList.contains("tv-mode");
+  const [tvButtons, setTvButtons] = createSignal<HTMLButtonElement[]>([]);
   const tvTrackRows = (): TvTrackRow[] => {
     const audio = playbackData()?.audioTracks ?? [];
     const rows: TvTrackRow[] =
@@ -1761,6 +1762,7 @@ export function Player(props: PlayerProps) {
             selected: track.index === selectedAudioIndex(),
           }))
         : [];
+    rows.unshift(...tvActionRows(tvButtons()));
     // Music seldom has subtitles; then the list shows only the visualiser.
     if (!isAudioOnly() || subtitleChoices().length > 0)
       rows.push({
@@ -1803,17 +1805,20 @@ export function Player(props: PlayerProps) {
     return rows;
   };
   const openTvTracks = () => {
+    setTvButtons(tvActions(playerContainerRef));
     const rows = tvTrackRows();
     const kind = isAudioOnly() ? "visualizer" : "subtitle";
     const current = rows.findIndex((r) => r.kind === kind && r.selected);
-    setTvTrackIndex(Math.max(0, current));
+    // In karaoke its own actions come first: a room, the next song, singing for points.
+    setTvTrackIndex(firstTvRow(tvButtons(), current));
     setTvTracks(true);
   };
   const chooseTvTrack = () => {
     const row = tvTrackRows()[tvTrackIndex()];
     setTvTracks(false);
     if (!row || row.selected) return;
-    if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
+    if (row.kind === "action") tvButtons()[row.index]?.click();
+    else if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
     else if (row.kind === "lyrics") chooseLyricsMode(LYRICS_MODES[row.index]);
     else if (row.kind === "vocals") chooseVocals(vocalLevels(stems.ready())[row.index]);
     else void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
@@ -2605,6 +2610,7 @@ export function Player(props: PlayerProps) {
                   variant="ghost"
                   size="sm"
                   title="Let phones join, follow the lyrics and sing for points"
+                  data-tv-action=""
                   onClick={() => {
                     setFollowRoom(false);
                     setHostingRoom(true);
