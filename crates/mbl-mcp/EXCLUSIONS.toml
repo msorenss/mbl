@@ -1226,3 +1226,19 @@ reason = "An administrator's size limit for the archive, which can remove record
 [[exclusions]]
 path = "/api/v1/livetv/recordings/{id}/keep"
 reason = "A person's mark on a recording they want to keep, set from the recordings page."
+
+[[exclusions]]
+path = "/api/v1/system/ldap"
+reason = "Sign-in settings with a service account's password; set up by a person."
+
+[[exclusions]]
+path = "/api/v1/system/ldap/test"
+reason = "Takes a person's password to try a sign-in; passwords belong to an admin, not to an agent."
+
+[[exclusions]]
+path = "/api/v1/system/ldap/accounts"
+reason = "Which accounts sign in through the directory, for the admin's sign-in settings; not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/system/ldap/accounts/{id}"
+reason = "Decides which password opens an account; an admin does that by hand."

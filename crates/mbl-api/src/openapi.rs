@@ -10,11 +10,11 @@ use utoipa::{Modify, OpenApi};
 use crate::AppState;
 use crate::routes::{
     ai_engines, assistant, auth, books, collections, companion, deletion, downloads, email, events,
-    friends, hailo_models, hw, images, import, intelligence, invites, items, karaoke, libraries,
-    linked_servers, livetv, maintenance, matchmaker, mcp, media_audio, metadata, missing, music,
-    nodes, oauth, oidc, online, online_songs, photos, playback, players, playlists, plugin_host,
-    plugins, push, qr, rating_accounts, ratings, remote, requests, speech, spotify, stats, stems,
-    stream, subtitles, syncplay, system, tls, trakt, usdb, users, webhooks, workers,
+    friends, hailo_models, hw, images, import, intelligence, invites, items, karaoke, ldap,
+    libraries, linked_servers, livetv, maintenance, matchmaker, mcp, media_audio, metadata,
+    missing, music, nodes, oauth, oidc, online, online_songs, photos, playback, players, playlists,
+    plugin_host, plugins, push, qr, rating_accounts, ratings, remote, requests, speech, spotify,
+    stats, stems, stream, subtitles, syncplay, system, tls, trakt, usdb, users, webhooks, workers,
 };
 
 #[derive(OpenApi)]
@@ -70,6 +70,7 @@ use crate::routes::{
         books::continue_reading, books::manifest, books::page, books::file, books::resource, books::get_progress, books::save_progress,
         music::radio, music::mixes, music::mix, music::status, music::analyze,
         friends::accept_friend, friends::friend_sign_in_code, friends::redeem_friend_code, friends::friend_leaves, friends::list_friends, friends::remove_friend, friends::friend_servers, friends::add_friend_server, friends::open_friend_server, friends::remove_friend_server,
+        ldap::settings, ldap::save, ldap::remove, ldap::test, ldap::accounts, ldap::link, ldap::unlink,
         oidc::login_options, oidc::start, oidc::callback, oidc::redeem, oidc::linked, oidc::unlink, oidc::settings, oidc::save, oidc::test,
         players::list_players, players::register_player, players::unregister_player, players::connect_player, players::send_player_command,
         companion::join_companion_session, companion::send_companion_reaction, companion::get_companion_context, companion::get_companion_reactions, companion::set_companion_mode, companion::post_viewer_message, companion::request_companion_comment, companion::wait_for_companion_events, companion::companion_frame, companion::companion_receiver_token, linked_servers::list_linked_servers, linked_servers::add_linked_server, linked_servers::remove_linked_server, linked_servers::my_linked_servers, linked_servers::linked_continue_watching, linked_servers::set_my_linked_token, linked_servers::remove_my_linked_token, linked_servers::start_linked_cast, linked_servers::linked_cast_progress, linked_servers::linked_server_overview, linked_servers::linked_server_names, linked_servers::search_linked_server, linked_servers::command_linked_player, linked_servers::play_on_linked_player, linked_servers::linked_player_comments, players::player_comments, companion::receiver_reactions, companion::receiver_speech, assistant::get_assistant_settings, assistant::update_assistant_settings, assistant::test_assistant_connection, assistant::list_assistant_models, assistant::assistant_status, assistant::list_conversations, assistant::get_conversation, assistant::delete_conversation, assistant::assistant_chat,
@@ -237,6 +238,7 @@ use crate::routes::{
         mbl_service::books::BookManifest, mbl_service::books::ReadingProgress, mbl_service::books::SaveReadingProgress, mbl_service::books::ReadingItem, mbl_books::BookFormat, mbl_books::TocEntry, mbl_books::SpineItem,
         mbl_service::music::MusicList, mbl_service::music::MixInfo, mbl_service::music::MusicAnalysisStatus, music::AnalysisQueued,
         mbl_service::friends::AcceptFriendRequest, mbl_service::friends::AcceptFriendResponse, mbl_service::friends::FriendTokenRequest, mbl_service::friends::FriendSignInCode, mbl_service::friends::RedeemFriendCodeRequest, mbl_service::friends::Friend, mbl_service::friends::FriendServer, mbl_service::friends::AddFriendServerRequest, mbl_service::friends::OpenFriendServer, friends::FriendSession,
+        mbl_service::ldap::LdapSettings, mbl_service::ldap::LdapProblem, mbl_service::ldap::TestLdapRequest, mbl_service::ldap::LdapTestResult, mbl_service::ldap::LdapTestPerson, mbl_service::ldap::LdapAccount, mbl_service::ldap::LinkLdapAccountRequest,
         mbl_service::oidc::OidcProvider, mbl_service::oidc::OidcSettings, mbl_service::oidc::OidcLoginOption, mbl_service::oidc::StartOidcRequest, mbl_service::oidc::StartedOidc, mbl_service::oidc::RedeemOidcRequest, mbl_service::oidc::OidcTestResult, mbl_service::oidc::LinkedIdentity, oidc::OidcSession, oidc::TestOidcRequest,
         mbl_service::PlayerCommand,
         mbl_service::LiveSessionContext, mbl_service::SceneAnalysis,

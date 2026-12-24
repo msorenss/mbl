@@ -139,6 +139,15 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - `/tv/karaoke` (`tv/TvKaraoke.tsx`). A video plays in `OnlinePlayer` with `tv`: full screen, karaoke at once, keys taken in the capture phase so the page under it does not move.
 - A button inside a player that a remote should reach gets `data-tv-action` (`"last"` for closing the room); `tvActions` in `player/TvTracks.tsx` lists them for up/down in both players.
 
+### 2026-12-24 — Sign-in through LDAP (branch `claude/feat-3-0-ldap-af164b`, part 7 of [the 3.0 plan](docs/plans/mbl-3.0.md))
+- `mbl-service::ldap` (`accounts/ldap/`): `ber.rs`, `names.rs` (escaping, DNs, filters), `client.rs` (LDAPS/StartTLS with rustls, time and size limits, no referrals), `mod.rs` (`LdapService`). Migration 0061 `ldap_identities`; settings in the key `ldap`; routes `/api/v1/system/ldap…` (MCP exclusions). Web `LdapSettings.tsx`; handbook `ldap.md`. No client needs a change: `login_explained` and `subsonic_actor` share `AuthService::check_password`.
+- The `ldap3` crate was not used: it panics on malformed answers (`expect`, `panic!` in its protocol code), and release builds have `panic = "abort"`, so a broken directory could have stopped the server; it also reads answers of any size.
+- Groups are searched only after the right password, on a new connection: trouble with them would else show which names exist.
+- Rules: MBL's own password first, then the directory for *every* failure (also mistyped local passwords), and failures end on a whole second, so nothing tells whether a name exists. A tied account is never checked against its stored hash while the directory is on. Same name without a tie = refused. Everything that asks for the password again goes through `LdapService::own_password_ok`; everything that sets one calls `check_password_is_here`: do the same in new code.
+- Pitfall in Solid: a component of one's own named `Switch` compiles to Solid's `Switch` and draws nothing.
+- A whole check may take 5 s (`TOTAL_TIMEOUT`), and a refusal is never held past the seventh second: the Android apps up to 0.4.10 stop waiting after 8.
+- Not tried: a real directory.
+
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)
 - The user's decision for all of MBL: karaoke, video and audio, is a main category in every client. In the web it is `/karaoke` (`pages/Karaoke.tsx`); a room is `/karaoke/<code>` (`KaraokeJoin.tsx`). `/webtv?tab=karaoke` redirects.
 - **Rooms → Choose a song** sets a wish (`wishForRoom` in `utils/karaokeRoom.ts`) that the next player takes when it is made, and hosts a room. The server needed no change: the song book leaves videos out when WebTV is off or not allowed.

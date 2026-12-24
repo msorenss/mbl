@@ -83,7 +83,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- **[build]** Sign-in through LDAP (Jellyfin has it through a plugin; a plugin candidate too).
 - **[build]** The Android apps' other texts in `design/android/`: about 280 of the 728 in
   MBL-Android's `clients/android/tools/ui-texts.tsv` (branch `android/3.0-skip-ads`) are not in
   the web app nor in `own-phrases.json`; the apps show English for them. Also a few the web

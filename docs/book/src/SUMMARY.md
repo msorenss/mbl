@@ -44,6 +44,7 @@
 # Administration & Operations
 - [Users and profiles](users.md)
 - [Single sign-on (OIDC)](sso.md)
+- [Sign-in through LDAP](ldap.md)
 - [Statistics](statistics.md)
 - [Migrating from Plex & Jellyfin](migration.md)
 - [Backups & Disaster Recovery](backups.md)

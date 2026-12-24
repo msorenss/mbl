@@ -14,7 +14,7 @@ pub mod streaming;
 pub mod tv;
 
 // The modules keep their flat paths (`mbl_service::trakt`, `crate::playback`) for callers.
-pub use accounts::{auth, email, friends, oidc, password, qr, users};
+pub use accounts::{auth, email, friends, ldap, oidc, password, qr, users};
 pub use addons::{online, plugin_admin, plugin_http, plugins, youtube};
 pub use ai::{
     ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
@@ -171,6 +171,7 @@ pub struct Services {
     pub karaoke_history: karaoke_history::KaraokeHistoryService,
     pub friends: friends::FriendService,
     pub oidc: oidc::OidcService,
+    pub ldap: ldap::LdapService,
     pub companion: CompanionService,
     pub webhooks: WebhookService,
     pub requests: MediaRequestService,
@@ -285,6 +286,7 @@ impl Services {
             ),
             friends: friends::FriendService::new(db.clone(), auth.clone()),
             oidc: oidc::OidcService::new(db.clone(), auth.clone()),
+            ldap: ldap::LdapService::new(db.clone()),
             auth,
             users: UserService::new(db.clone()),
             libraries: LibraryService::new(db.clone(), jobs.clone()),

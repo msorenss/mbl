@@ -18,6 +18,7 @@ pub mod intelligence;
 pub mod invites;
 pub mod items;
 pub mod karaoke;
+pub mod ldap;
 pub mod libraries;
 pub mod linked_servers;
 pub mod livetv;

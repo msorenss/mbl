@@ -10,6 +10,7 @@ use mbl_db::repo::users::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::ldap::LdapService;
 use crate::{blocking, validate};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -150,6 +151,33 @@ pub struct UserService {
     db: Db,
     users: UsersRepo,
     sessions: SessionsRepo,
+}
+
+/// What following the administrator groups of a sign-in provider did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AdminChange {
+    None,
+    Changed,
+    /// Should no longer be an administrator, but is the last one.
+    LastAdminKept,
+}
+
+/// Gives or takes the administrator role as the groups at a sign-in provider (single sign-on
+/// or LDAP) say, but never takes it from the last administrator.
+pub(crate) async fn follow_admin_groups(
+    users: &UsersRepo,
+    user: UserId,
+    want: bool,
+) -> Result<AdminChange> {
+    let current = users.get(user).await?.ok_or(Error::NotFound)?;
+    if current.is_admin == want {
+        return Ok(AdminChange::None);
+    }
+    if !want && users.count_admins().await? <= 1 {
+        return Ok(AdminChange::LastAdminKept);
+    }
+    users.update_admin(user, want).await?;
+    Ok(AdminChange::Changed)
 }
 
 /// How a user signs in, for the admin's user list.
@@ -401,6 +429,7 @@ impl UserService {
             .map(|d| validate::display_name(Some(d), &target.username))
             .transpose()?;
         if let Some(p) = &patch.password {
+            LdapService::new(self.db.clone()).check_password_is_here(id).await?;
             validate::password(p)?;
         }
 
@@ -458,11 +487,7 @@ impl UserService {
             return Err(Error::Forbidden);
         }
         let user = self.users.get(actor.user_id).await?.ok_or(Error::NotFound)?;
-        let (_, hash) =
-            self.users.get_credentials(&user.username).await?.ok_or(Error::Unauthorized)?;
-        let candidate = password.to_owned();
-        let ok = blocking(move || Ok(mbl_auth::verify_password(&candidate, &hash))).await?;
-        if !ok {
+        if !LdapService::new(self.db.clone()).own_password_ok(user.id, password).await? {
             return Err(Error::Unauthorized);
         }
         if user.is_admin && self.users.count_admins().await? <= 1 {
