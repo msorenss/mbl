@@ -127,6 +127,10 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-24 — Karaoke in TV mode (branch `feat/tv-karaoke`)
+- `/tv/karaoke` (`tv/TvKaraoke.tsx`). A video plays in `OnlinePlayer` with `tv`: full screen, karaoke at once, keys taken in the capture phase so the page under it does not move.
+- A button inside a player that a remote should reach gets `data-tv-action` (`"last"` for closing the room); `tvActions` in `player/TvTracks.tsx` lists them for up/down in both players.
+
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)
 - The user's decision for all of MBL: karaoke, video and audio, is a main category in every client. In the web it is `/karaoke` (`pages/Karaoke.tsx`); a room is `/karaoke/<code>` (`KaraokeJoin.tsx`). `/webtv?tab=karaoke` redirects.
 - **Rooms → Choose a song** sets a wish (`wishForRoom` in `utils/karaokeRoom.ts`) that the next player takes when it is made, and hosts a room. The server needed no change: the song book leaves videos out when WebTV is off or not allowed.

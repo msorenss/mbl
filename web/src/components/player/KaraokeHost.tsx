@@ -411,7 +411,7 @@ export default function KaraokeHost(props: {
     >
       <header>
         <strong>{props.follow ? "Follow on another device" : "Karaoke room"}</strong>
-        <Button variant="ghost" size="sm" onClick={() => props.onClose()}>
+        <Button variant="ghost" size="sm" data-tv-action="last" onClick={() => props.onClose()}>
           Close room
         </Button>
       </header>
@@ -448,7 +448,7 @@ export default function KaraokeHost(props: {
             />
             <Show when={(r().songs ?? []).find((s) => !isPlaying(s))}>
               {(next) => (
-                <Button size="sm" onClick={() => playSong(next())}>
+                <Button size="sm" data-tv-action="" onClick={() => playSong(next())}>
                   {`Play next: ${songName(next())}`}
                 </Button>
               )}
@@ -458,6 +458,7 @@ export default function KaraokeHost(props: {
               <Button
                 variant="secondary"
                 size="sm"
+                data-tv-action=""
                 onClick={() => link?.send({ type: "nextSinger" })}
               >
                 Next singer

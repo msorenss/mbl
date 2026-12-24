@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Karaoke in TV mode:** the web's TV mode has a Karaoke screen for a remote or a game controller, with the song book (search with letters on the screen), your lists, history and top lists. **Open a room** opens a karaoke room with the next song you choose. Videos fill the screen: OK pauses, left and right seek, and up or down lists what else there is, such as the room, its next song, singing for points and the backing track. Songs from the library have the same choices there.
+
+### Fixed
+- **Notices in the Windows app:** the account page offered to turn them on although the app always refuses them. It now says that they cannot be shown there.
+
 ## [2.14.0] - 2026-12-23
 
 ### Added
