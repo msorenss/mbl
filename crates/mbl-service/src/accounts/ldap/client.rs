@@ -5,6 +5,7 @@
 //! from the directory, or from someone in between on an unencrypted connection, would stop
 //! the whole server. This client limits how much it reads and never follows referrals.
 
+use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -20,6 +21,8 @@ use super::ber::{
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long one of a name's addresses is alone before the next is tried as well.
+const NEXT_ADDRESS: Duration = Duration::from_millis(250);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(4);
 /// Largest single message, and most that is read for one search.
 const MAX_MESSAGE: usize = 1024 * 1024;
@@ -184,6 +187,32 @@ fn tls_failure(error: &std::io::Error, host: &str) -> Failure {
     }
 }
 
+/// Connects to the first of a name's addresses that answers, without waiting for each in turn: a
+/// directory's name can stand for several servers, and Windows takes two seconds to say that
+/// nothing listens at `localhost`'s IPv6 address.
+async fn connect_to_any(
+    addresses: impl IntoIterator<Item = SocketAddr>,
+) -> std::io::Result<TcpStream> {
+    let mut attempts = tokio::task::JoinSet::new();
+    let mut start = tokio::time::Instant::now();
+    for address in addresses {
+        attempts.spawn(async move {
+            tokio::time::sleep_until(start).await;
+            TcpStream::connect(address).await
+        });
+        start += NEXT_ADDRESS;
+    }
+    let mut error = std::io::Error::other("the name has no address");
+    // The other attempts end when `attempts` is dropped.
+    while let Some(attempt) = attempts.join_next().await {
+        match attempt.map_err(std::io::Error::other).flatten() {
+            Ok(stream) => return Ok(stream),
+            Err(e) => error = e,
+        }
+    }
+    Err(error)
+}
+
 async fn encrypt(stream: TcpStream, address: &Address, ca_pem: &str) -> Result<Box<dyn Stream>> {
     let name = ServerName::try_from(address.host.clone())
         .map_err(|_| Failure::Certificate(format!("{} is not a server name", address.host)))?;
@@ -197,7 +226,10 @@ async fn encrypt(stream: TcpStream, address: &Address, ca_pem: &str) -> Result<B
 
 impl Connection {
     pub async fn open(address: &Address, ca_pem: &str) -> Result<Self> {
-        let connecting = TcpStream::connect((address.host.as_str(), address.port));
+        let connecting = async {
+            let found = tokio::net::lookup_host((address.host.as_str(), address.port)).await?;
+            connect_to_any(found).await
+        };
         let stream = timeout(CONNECT_TIMEOUT, connecting)
             .await
             .map_err(|_| Failure::Timeout)?
@@ -419,6 +451,24 @@ mod tests {
         for cut in 0..raw.len() {
             assert!(entry(&raw[..cut]).is_err(), "{cut}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_address_that_does_not_answer_holds_up_no_other() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let good = listener.local_addr().unwrap();
+        let closed = {
+            let other = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            other.local_addr().unwrap()
+        };
+        // Reserved for documentation: nobody answers there, or the network says so at once.
+        let silent: SocketAddr = "192.0.2.1:389".parse().unwrap();
+        let since = std::time::Instant::now();
+        let stream = connect_to_any([silent, closed, good]).await.unwrap();
+        assert_eq!(stream.peer_addr().unwrap(), good);
+        assert!(since.elapsed() < Duration::from_secs(2), "{:?}", since.elapsed());
+        assert!(connect_to_any([closed]).await.is_err());
+        assert!(connect_to_any([]).await.is_err());
     }
 
     #[tokio::test]

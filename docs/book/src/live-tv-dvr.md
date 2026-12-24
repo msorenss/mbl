@@ -103,7 +103,8 @@ Subtitles sent as **teletext** (common in Europe) and **closed captions** inside
 next to it, so every player can show them without encoding the picture. That happens in the
 background, waits while someone is watching, and can take a few minutes for a long recording.
 Only the teletext pages the channel names as subtitles are read. It needs an FFmpeg with
-`libzvbi`, as in Debian's and most Linux packages; without it, teletext is left out. Checked
+`libzvbi`, as in Debian's and most Linux packages; without it, teletext is left out. The FFmpeg
+that comes with MBL for **Windows** does not have it, so there only closed captions are read. Checked
 with hand-made broadcasts only, not yet with a real channel.
 
 ## Ad breaks

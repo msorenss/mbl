@@ -586,6 +586,14 @@ async fn sound_that_mpeg_ts_cannot_hold_is_recorded_as_matroska() {
 
 #[tokio::test]
 async fn teletext_and_closed_captions_become_subtitles_and_ads_become_markers() {
+    // The FFmpeg that MBL ships on Windows has no teletext decoder: closed captions still work.
+    let decoders = tokio::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-decoders"])
+        .output()
+        .await
+        .unwrap();
+    let has_teletext = String::from_utf8_lossy(&decoders.stdout).contains("libzvbi_teletextdec");
+    assert!(has_teletext || cfg!(windows), "this FFmpeg cannot read teletext");
     let source = source(Media::Captions).await;
     let (app, db, services, admin, row) = capture(&source, 120).await;
     assert_eq!(row.status, "partial", "{:?}", row.error_message);
@@ -594,10 +602,14 @@ async fn teletext_and_closed_captions_become_subtitles_and_ads_become_markers() 
     assert!(recordings::unprocessed(&db, 5).await.unwrap().is_empty());
 
     let file = |n: u8| app.recordings_dir().join(format!("{}.captions{n}.srt", row.id));
-    let teletext = std::fs::read_to_string(file(0)).unwrap();
-    assert!(teletext.contains("Hello from teletext"), "{teletext}");
-    assert!(teletext.contains("Second line here"), "{teletext}");
-    assert!(!teletext.contains("NEWS PAGE"), "only the subtitle page: {teletext}");
+    if has_teletext {
+        let teletext = std::fs::read_to_string(file(0)).unwrap();
+        assert!(teletext.contains("Hello from teletext"), "{teletext}");
+        assert!(teletext.contains("Second line here"), "{teletext}");
+        assert!(!teletext.contains("NEWS PAGE"), "only the subtitle page: {teletext}");
+    } else {
+        assert!(!file(0).exists());
+    }
     let closed = std::fs::read_to_string(file(1)).unwrap();
     assert!(closed.contains("\nHello from captions\n"), "{closed}");
     assert!(!closed.contains("<font"), "{closed}");
@@ -621,8 +633,11 @@ async fn teletext_and_closed_captions_become_subtitles_and_ads_become_markers() 
         .await;
     assert_eq!(play.status, StatusCode::OK, "{}", play.body);
     let options = play.body["subtitleOptions"].as_array().unwrap();
-    assert_eq!(options.len(), 2, "the teletext stream itself is not offered: {options:?}");
-    assert_eq!(options[0]["language"], "swe");
+    let count = if has_teletext { 2 } else { 1 };
+    assert_eq!(options.len(), count, "the teletext stream itself is not offered: {options:?}");
+    if has_teletext {
+        assert_eq!(options[0]["language"], "swe");
+    }
     let ads: Vec<_> =
         play.body["markers"].as_array().unwrap().iter().filter(|m| m["kind"] == "ad").collect();
     assert_eq!(ads.len(), 1);
