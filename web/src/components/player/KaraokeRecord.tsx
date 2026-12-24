@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createResource, createSignal, on, onCleanup, Show } from "solid-js";
 import client from "../../api/client";
 import { audioGraph, wakeAudioGraph } from "../../utils/audioGraph";
 import {
@@ -12,7 +12,13 @@ import { clockText } from "../../utils/karaokeRoom";
 import { Button } from "../ui";
 import { micProblem } from "./KaraokeSinger";
 
-type Taken = Recording & { startMs: number; withMusic: boolean; score?: number };
+type Taken = Recording & {
+  itemId: number;
+  songKey?: string;
+  startMs: number;
+  withMusic: boolean;
+  score?: number;
+};
 
 /**
  * Records the singer when they ask for it, and only then: the voice, with the music when it
@@ -43,17 +49,15 @@ export default function KaraokeRecord(props: {
   const [problem, setProblem] = createSignal("");
   /** What could not be sent yet; it stays here until it is saved or dropped. */
   const [unsaved, setUnsaved] = createSignal<Taken | null>(null);
-  let startMs = 0;
-  let mixed = false;
   let gone = false;
-  // The song when recording began: it is saved under that one if the player moves on.
-  let song: { itemId: number; songKey?: string } = { itemId: 0 };
+  // What was sung when recording began: it is saved under that song if the player moves on.
+  let began: Pick<Taken, "itemId" | "songKey" | "startMs" | "withMusic"> | undefined;
 
   const save = async (taken: Taken) => {
     setStatus("saving");
     setProblem("");
     setUnsaved(taken);
-    const refused = await saveRecording({ ...song, ...taken });
+    const refused = await saveRecording(taken);
     if (refused) {
       setStatus("idle");
       setProblem(refused);
@@ -80,9 +84,12 @@ export default function KaraokeRecord(props: {
         void made.stop();
         return;
       }
-      song = { itemId: props.itemId, songKey: props.songKey };
-      startMs = Math.max(0, Math.round(props.clock()));
-      mixed = graph !== null;
+      began = {
+        itemId: props.itemId,
+        songKey: props.songKey,
+        startMs: Math.max(0, Math.round(props.clock())),
+        withMusic: graph !== null,
+      };
       setLengthMs(0);
       setRecorder(made);
       setStatus("idle");
@@ -94,17 +101,25 @@ export default function KaraokeRecord(props: {
 
   const stop = async () => {
     const made = recorder();
-    if (!made) return;
+    if (!made || !began) return;
+    const song = began;
     setRecorder(null);
     const score = props.score || undefined;
     const taken = await made.stop();
-    if (taken.sound.size > 0 && taken.durationMs > 1000)
-      await save({ ...taken, startMs, withMusic: mixed, score });
+    if (taken.sound.size > 0 && taken.durationMs > 1000) await save({ ...taken, ...song, score });
   };
 
   createEffect(() => {
     recorder()?.setPlaying(props.playing !== false);
   });
+  // In a room the next song comes into the same view: the recording ends with its own song.
+  createEffect(
+    on(
+      () => `${props.songKey ?? ""}|${props.itemId}`,
+      () => void stop(),
+      { defer: true },
+    ),
+  );
   const timer = window.setInterval(() => {
     const made = recorder();
     if (!made) return;

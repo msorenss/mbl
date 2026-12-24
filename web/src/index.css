@@ -3106,7 +3106,6 @@ input[type="checkbox"].mbl-switch:disabled {
   opacity: 0.34;
 }
 
-/* WebTV's stage: the video with karaoke over it, and the karaoke room beside it. */
 /* Ambient light: a tiny copy of the picture, stretched and blurred behind the video. */
 .mbl-ambient {
   position: absolute;
@@ -3128,6 +3127,7 @@ video.mbl-ambient-video {
   position: relative;
   background: transparent !important;
 }
+/* WebTV's stage: the video with karaoke over it, and the karaoke room beside it. */
 .mbl-online-stage {
   position: relative;
   display: grid;

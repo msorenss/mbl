@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import client from "../../api/client";
 import { musicDelay, recordingType } from "../../utils/karaokeRecorder";
+import LyricsPanel from "../LyricsPanel";
 import KaraokeRecord from "./KaraokeRecord";
 
 /** A browser's recorder that hands over what it "heard" when it stops. */
@@ -128,6 +129,47 @@ it("saves what was sung when the player goes on to the next song", async () => {
   await flush();
   expect(track.stop).toHaveBeenCalled();
   expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("saves under its own song when a room goes on to the next one in the same view", async () => {
+  const lines = [
+    { startMs: 0, text: "la" },
+    { startMs: 5000, text: "lo" },
+  ];
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) => {
+    if (path.includes("lyrics")) return { data: { synced: true, source: "lrc", lines } };
+    if (path.includes("recordings")) return { data: { maxBytes: 1000 } };
+    return { data: undefined };
+  }) as never);
+  const settle = async () => {
+    for (let n = 0; n < 8; n++) await flush();
+  };
+  const [item, setItem] = createSignal(7);
+  const [clock, setClock] = createSignal(3000);
+  show(() => (
+    <LyricsPanel
+      itemId={item()}
+      timeMs={clock()}
+      mode="karaoke"
+      clock={clock}
+      playing
+      remoteSound
+    />
+  ));
+  await settle();
+  button("Record")?.click();
+  await settle();
+  now = 9000;
+  setClock(0);
+  setItem(8);
+  await settle();
+  expect(track.stop).toHaveBeenCalled();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect((post.mock.calls[0] as never[])[1]).toMatchObject({
+    params: { query: { itemId: 7, startMs: 3000, durationMs: 9000 } },
+  });
+  // The next song can be recorded too.
+  expect(button("Record")).toBeDefined();
 });
 
 it("is not offered when recordings are off or the browser cannot record", async () => {

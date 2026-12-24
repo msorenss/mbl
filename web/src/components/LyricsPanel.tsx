@@ -390,6 +390,7 @@ export default function LyricsPanel(props: {
                   clock={props.clock}
                   playing={props.playing}
                   remoteSound={props.remoteSound}
+                  subject={subject()}
                   onSinging={props.onSinging}
                   onScore={(points) => {
                     setScore(points);

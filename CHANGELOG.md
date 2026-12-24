@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format is based on 
 - **The book reader's own colours, margins and text size** now also apply to books whose pages MBL shuts in.
 - **Half-translated texts.** About thirty texts in the web app were partly in English in the other languages, such as "Watch together" in the menu; they are now translated in all of them.
 - **The frame round the chosen title in TV mode** was cut off at the left edge of the rows, and a little above and below posters. It is now whole everywhere.
+- **Points in a karaoke room** could go on counting against the last song's notes when the next song began while someone sang. They now start over with each song.
 - **Notices in the Windows app:** the account page offered to turn them on although the app always refuses them. It now says that they cannot be shown there.
 
 ## [2.14.0] - 2026-12-23
