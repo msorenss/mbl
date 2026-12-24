@@ -4719,6 +4719,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugin-host/searxng": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SearXNG without a container: whether it is on, its versions and what is being fetched. */
+        get: operations["searxng_status"];
+        put?: never;
+        post?: never;
+        /** Turn SearXNG off and remove its programs from the computer. */
+        delete: operations["remove_searxng"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/searxng/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn SearXNG off and keep its programs. Another SearXNG in the search settings is used again. */
+        post: operations["disable_searxng"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/searxng/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn SearXNG on: MBL fetches Python, SearXNG and its packages, checks them and runs SearXNG
+         *     itself for WebTV's web search.
+         *     Answers at once; the progress is in the status.
+         */
+        post: operations["enable_searxng"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugin-host/searxng/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change to a newer SearXNG. The one in use runs until the new one has been tried. */
+        post: operations["update_searxng"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugin-host/youtube": {
         parameters: {
             query?: never;
@@ -11481,7 +11554,7 @@ export interface components {
         };
         /** @description What a test search through SearXNG showed. */
         SearxngCheck: {
-            /** @description The address tested (the saved one, or SearXNG's usual local address). */
+            /** @description The address tested (the SearXNG MBL runs, the saved one, or SearXNG's usual local address). */
             address: string;
             /** Format: int64 */
             elapsedMs: number;
@@ -11492,6 +11565,36 @@ export interface components {
             results: number;
             /** @description Search engines SearXNG gave up on, with its reason ("timeout", "access denied"…). */
             slowEngines: string[];
+        };
+        /** @enum {string} */
+        SearxngState: "off" | "downloading" | "starting" | "running" | "failed";
+        SearxngStatus: {
+            /** @description WebTV's search settings let SearXNG be asked: not when another engine is chosen. */
+            chosen: boolean;
+            directory: string;
+            /**
+             * Format: int64
+             * @description What turning it on (or the update) downloads, in bytes.
+             */
+            downloadBytes: number;
+            /** @description Turned on by an administrator. */
+            enabled: boolean;
+            /** @description What went wrong last, in plain words. */
+            error?: string | null;
+            /** @description WebTV's search settings have the address of another SearXNG; it is used while this is off. */
+            hasOther: boolean;
+            installed?: components["schemas"]["SearxngVersions"] | null;
+            /** Format: int64 */
+            receivedBytes: number;
+            state: components["schemas"]["SearxngState"];
+            /** @description MBL can run the programs on this kind of computer. */
+            supported: boolean;
+            update?: components["schemas"]["SearxngVersions"] | null;
+        };
+        /** @description The versions of the programs. */
+        SearxngVersions: {
+            python: string;
+            searxng: string;
         };
         SendReactionRequest: {
             botName: string;
@@ -24858,6 +24961,182 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    searxng_status: {
+        parameters: {
+            query?: {
+                /** @description Ask MBL's plugin repository for newer versions first. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearxngStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_searxng: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearxngStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disable_searxng: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearxngStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    enable_searxng: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearxngStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_searxng: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearxngStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

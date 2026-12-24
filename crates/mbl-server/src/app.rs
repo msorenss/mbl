@@ -305,6 +305,7 @@ impl Server {
         self.services.load_plugins(self.paths.data.join("plugins").as_std_path()).await;
         let plugin_admin = self.services.plugin_admin.clone();
         let youtube = self.services.youtube.clone();
+        let searxng = self.services.searxng.clone();
         let plugin_stop = stop.clone();
         let plugin_updates = tokio::spawn(async move {
             // Scheduled tasks every five minutes; updates daily, the first time after ten.
@@ -329,6 +330,7 @@ impl Server {
                     content_rating_ceiling: None,
                 };
                 youtube.daily().await;
+                searxng.daily().await;
                 match plugin_admin.auto_update(&system).await {
                     Ok(done) if !done.is_empty() => {
                         tracing::info!(target: "mbl::plugins", updated = done.len(), "plugin updates installed");
@@ -430,6 +432,8 @@ impl Server {
         {
             let youtube = self.services.youtube.clone();
             tokio::spawn(async move { youtube.resume().await });
+            let searxng = self.services.searxng.clone();
+            tokio::spawn(async move { searxng.resume().await });
         }
 
         let companion = tokio::spawn(mbl_mcp::companion_bot::run(

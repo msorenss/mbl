@@ -19,8 +19,9 @@ use serde::Serialize;
 use tokio::sync::{OwnedMutexGuard, watch};
 use utoipa::ToSchema;
 
+use crate::addons::local_process::{self, Process};
+use crate::addons::local_programs;
 use crate::plugin_admin::PluginAdminService;
-use process::Process;
 use programs::{Paths, Programs};
 
 /// Setting: MBL runs the YouTube program.
@@ -232,7 +233,7 @@ impl YoutubeService {
         let (state, error, received_bytes, total) =
             self.with(|s| (s.state, s.error.clone(), s.received, s.total));
         Ok(YoutubeStatus {
-            supported: programs::platform().is_some(),
+            supported: local_programs::platform().is_some(),
             state,
             enabled: self.enabled().await?,
             error,
@@ -264,7 +265,7 @@ impl YoutubeService {
     /// [`Self::status`].
     pub async fn enable(&self, actor: &Actor) -> Result<()> {
         actor.require_admin()?;
-        if programs::platform().is_none() {
+        if local_programs::platform().is_none() {
             return Err(Error::Validation(
                 "MBL cannot run YouTube's programs on this kind of computer. Use the container \
                  in the setup guide."
@@ -337,9 +338,9 @@ impl YoutubeService {
                 .await?;
             self.with(|s| s.state = YoutubeState::Starting);
             if self.running.lock().await.is_none() {
-                let _ = tokio::fs::remove_dir_all(process::temporary(base)).await;
+                let _ = tokio::fs::remove_dir_all(local_process::temporary(base)).await;
             }
-            let process = Process::start(&paths, base, &base.join(COOKIES)).await?;
+            let process = process::start(&paths, base, &base.join(COOKIES)).await?;
             Ok::<_, Error>((paths, process))
         }
         .await;
@@ -389,7 +390,7 @@ impl YoutubeService {
                 None => {
                     self.with(|s| s.state = YoutubeState::Starting);
                     tokio::select! {
-                        started = Process::start(&paths, &base, &cookies) => started,
+                        started = process::start(&paths, &base, &cookies) => started,
                         _ = stopped.changed() => return,
                     }
                 }
@@ -468,7 +469,7 @@ impl YoutubeService {
             self.set(YoutubeState::Failed, Some(why.into()));
             return;
         };
-        let _ = tokio::fs::remove_dir_all(process::temporary(&base)).await;
+        let _ = tokio::fs::remove_dir_all(local_process::temporary(&base)).await;
         self.supervise(paths, &base, None).await;
     }
 

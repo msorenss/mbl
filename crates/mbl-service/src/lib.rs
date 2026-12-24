@@ -15,7 +15,7 @@ pub mod tv;
 
 // The modules keep their flat paths (`mbl_service::trakt`, `crate::playback`) for callers.
 pub use accounts::{auth, email, friends, oidc, password, qr, users};
-pub use addons::{online, plugin_admin, plugin_http, plugins, youtube};
+pub use addons::{online, plugin_admin, plugin_http, plugins, searxng, youtube};
 pub use ai::{
     ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
 };
@@ -199,6 +199,7 @@ pub struct Services {
     /// Installed plugins (ABI 1). Loaded by [`Services::load_plugins`] at start.
     pub plugin_admin: plugin_admin::PluginAdminService,
     pub youtube: youtube::YoutubeService,
+    pub searxng: searxng::SearxngService,
     pub restart: Option<Arc<tokio::sync::Notify>>,
 }
 
@@ -253,6 +254,7 @@ impl Services {
             plugin_admin::PluginAdminService::new(db_plugins, host, http)
         };
         let youtube = youtube::YoutubeService::new(db.clone(), plugin_admin.clone());
+        let searxng = searxng::SearxngService::new(db.clone(), plugin_admin.clone());
         let stems = stems::StemService::new(
             db.clone(),
             stream.clone(),
@@ -262,6 +264,7 @@ impl Services {
         .with_plugin_admin(plugin_admin.clone());
         let online = OnlineService::new(db.clone())
             .with_plugin_admin(plugin_admin.clone())
+            .with_searxng(searxng.own())
             .with_stems(stems.clone());
         let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone())
             .with_plugin_admin(plugin_admin.clone());
@@ -377,6 +380,7 @@ impl Services {
             metadata,
             plugin_admin: plugin_admin.clone(),
             youtube,
+            searxng,
             restart: None,
         }
     }

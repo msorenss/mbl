@@ -1,0 +1,18 @@
+# SearXNG as MBL runs it without a container: answers in JSON to MBL alone, so without a limiter.
+# The secret key comes from the environment.
+use_default_settings: true
+general:
+  enable_metrics: false
+server:
+  limiter: false
+  image_proxy: false
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json
+outgoing:
+  # MBL waits 12 seconds at most.
+  request_timeout: 4.0
+  max_request_timeout: 6.0

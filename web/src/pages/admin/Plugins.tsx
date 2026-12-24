@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 import BuiltInSources from "../../components/BuiltInSources";
 import PluginSettingsForm from "../../components/PluginSettingsForm";
 import PluginUpdate from "../../components/PluginUpdate";
+import SearxngCard from "../../components/SearxngCard";
 import { Badge, Button, Dialog, Row, SegmentedControl, Switch } from "../../components/ui";
 import WebTvSetupGuide, { YTDLP_PLUGIN } from "../../components/WebTvSetupGuide";
 import YoutubeCard from "../../components/YoutubeCard";
@@ -300,6 +301,7 @@ export default function Plugins() {
           style={{ display: "grid", gap: "12px" }}
         >
           <YoutubeCard onChanged={() => void run(loadPlugins)} />
+          <SearxngCard />
           <Row gap={2} wrap>
             <Button variant="secondary" disabled={busy()} onClick={() => fileInput?.click()}>
               {t("Install from file…")}
