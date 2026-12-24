@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **Notices in the Windows app:** the account page offered to turn them on although the app always refuses them. It now says that they cannot be shown there.
+
 ## [2.14.0] - 2026-12-23
 
 ### Added

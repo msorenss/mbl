@@ -1,8 +1,11 @@
 import client from "../api/client";
+import { isWindowsApp } from "./hostApp";
 
 /** Why notices cannot be turned on in this browser, or null when they can. */
 export function pushProblem(): string | null {
   if (typeof window === "undefined") return "Not available here.";
+  // WebView2 has every interface for notices but always refuses the permission.
+  if (isWindowsApp()) return "This browser cannot show notices from websites.";
   if (!window.isSecureContext) return "Notices need MBL to be opened over HTTPS.";
   const ua = navigator.userAgent;
   const ios =
