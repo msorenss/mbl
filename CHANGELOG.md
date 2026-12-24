@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Skip ads in recordings.** MBL looks through finished Live TV recordings for ad breaks, and the player shows **Skip ads** in them, or skips them by itself when you choose that in the player's settings. It works on channels that cut to black between adverts, cuts nothing out of the file and can be turned off (handbook *Live TV*).
+- **Teletext subtitles and closed captions in recordings** become ordinary subtitles after the recording, so every player can show them. Channels with formats MPEG-TS cannot hold, such as FLAC sound, are saved as Matroska instead of losing them.
+- **A size limit for all recordings** under **Administration → Live TV & DVR → Recordings**: when it is reached, watched and then the oldest recordings are removed, or new ones wait. **Keep** on a recording protects it (`/api/v1/livetv/recordings/settings`, `/api/v1/livetv/recordings/{id}/keep`).
+- **One design for the Android apps:** the colours, sizes, icons and translations the web app uses are now written out for them under `design/`, and CI checks that they follow the web.
+
+### Security
+- **The web app only runs MBL's own scripts,** with two exceptions it needs: Google's Cast sender and Spotify's player. A `Content-Security-Policy` makes the browser refuse scripts, plugins and frames from anywhere else, so text from outside, such as a title or a plot, cannot run code in the page.
+
+### Fixed
+- **The book reader's own colours, margins and text size** now also apply to books whose pages MBL shuts in.
+- **Half-translated texts.** About thirty texts in the web app were partly in English in the other languages, such as "Watch together" in the menu; they are now translated in all of them.
+
 ## [2.14.0] - 2026-12-23
 
 ### Added

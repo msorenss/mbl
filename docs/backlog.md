@@ -75,8 +75,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   and worth it only when someone needs a source TMDB lacks. The matcher is built round TMDB's ids.
 - **[build]** A lyrics plugin for a real source. The capability is there, but which source has
   timed lyrics and may be used this way is not looked into.
-- **[build]** A `Content-Security-Policy` for the web app (found in the study; useful without
-  plugins too).
 
 - **[user]** Spotify S1–S3 ([plan](plans/spotify.md)): playlists and karaoke lists from one's
   Spotify playlists, the remote for Spotify and playing in the browser are built and tried only
@@ -86,17 +84,13 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 ### Library, sign-in and packaging
 
 - **[build]** Sign-in through LDAP (Jellyfin has it through a plugin; a plugin candidate too).
-- **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,
-  teletext/CEA captions, a quota for the whole archive.
-- **[build]** DVR: detect and skip commercials in recordings (Plex has it; Jellyfin
-  through a plugin).
+- **[build]** The Android apps' other texts in `design/android/`: about 280 of the 728 in
+  MBL-Android's `clients/android/tools/ui-texts.tsv` (branch `android/3.0-skip-ads`) are not in
+  the web app nor in `own-phrases.json`; the apps show English for them. Also a few the web
+  app puts together word by word, such as "No TV channels available.".
 - **[build]** Server packages for NAS systems (Synology, QNAP, an Unraid template, a TrueNAS
   app) and possibly macOS; today there are Linux debs/tarballs, the APT repository, the
   Windows MSI and Docker.
-- **[build]** One design for the Android apps, step D0 of
-  [the design plan](plans/android-design-system.md): `cargo xtask tokens` also writes
-  `MblTokens.kt`, the icons exported to `design/icons/`, and a `strings.xml` exporter for
-  the 22 languages, all checked in CI.
 - **[build]** A server-side 3D/360° override per title for files without metadata or name
   tags (only if the Quest app's own per-device override is not enough; MBL-Android
   `docs/plans/quest-server-work.md`).
@@ -105,6 +99,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Playback and devices
 
+- Live TV recordings (3.0) from a real channel: ad breaks found, teletext and closed captions
+  read, a channel with FLAC or WebVTT saved as Matroska, the size limit on a full archive.
+  Tried with made-up broadcasts only.
 - 3D and 180°/360° video (2.8.0) with real files and in MBL Quest; checked on the Pi only
   with made-up files (squeeze to half, subtitles per eye).
 - Watch together on two or three real devices at once (phone, TV mode, Cast) and over the

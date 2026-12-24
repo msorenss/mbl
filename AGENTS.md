@@ -127,6 +127,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-24 — MBL 3.0, parts 2, 6 and 8 (branch `feat/3.0`)
+- Plan, who builds what and what was not tried: [docs/plans/mbl-3.0.md](docs/plans/mbl-3.0.md). Migration **0063** (`recordings.keep`, `processed_at`).
+- Part 2: `PAGE_POLICY` in `mbl-server/src/web.rs`. A new outside script or frame must be added there. No `frame-ancestors` (Home Assistant shows MBL in a frame) and no `upgrade-insecure-requests` (MBL is often on plain http at home).
+- Part 6: job `DVR_EXTRAS` (`tv/dvr_extras.rs`) runs after a recording: teletext and CEA-608 to SRT beside the file, then ad breaks (`mbl-analysis::ads`, black and silent gaps) as `ad` markers. `tv/dvr_archive.rs` keeps the size limit. The recorder starts over as Matroska when FFmpeg warns "is muxed as a private data stream".
+- Part 8: `design/android` and `design/icons` are generated (`cargo xtask tokens`, `pnpm design:export`; CI checks both). A text only the apps have is listed in `phrases.txt` and translated in `own-phrases.json`.
+- Pitfalls: ffprobe says `closed_captions: 0` for CEA-608 in frame side data; teletext page numbers are in the stream's extradata; plain phrases belong in `UI_PHRASES_22`, not `UI_PATTERNS_22`; a pattern such as "Watch {0}" also takes "Watch together", so `coverage.test.ts` now fails on English words left in a translation.
+- On the Pi, `cargo nextest -p mbl-server` links all of its about 70 test programs: name them with `--test`.
+
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)
 - The user's decision for all of MBL: karaoke, video and audio, is a main category in every client. In the web it is `/karaoke` (`pages/Karaoke.tsx`); a room is `/karaoke/<code>` (`KaraokeJoin.tsx`). `/webtv?tab=karaoke` redirects.
 - **Rooms → Choose a song** sets a wish (`wishForRoom` in `utils/karaokeRoom.ts`) that the next player takes when it is made, and hosts a room. The server needed no change: the song book leaves videos out when WebTV is off or not allowed.
