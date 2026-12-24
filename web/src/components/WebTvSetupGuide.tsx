@@ -4,6 +4,7 @@ import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import PluginUpdate from "./PluginUpdate";
+import SearxngCard from "./SearxngCard";
 import { Button, SegmentedControl } from "./ui";
 import YoutubeCard from "./YoutubeCard";
 
@@ -223,7 +224,7 @@ export default function WebTvSetupGuide() {
         <h3 style={{ margin: "0 0 4px" }}>{t("Setup guide")}</h3>
         <p class="mbl-help" style={{ margin: 0 }}>
           {t(
-            "WebTV searches the web with SearXNG, which runs in Docker on the machine MBL runs on: run the commands there, in a terminal. YouTube needs no Docker: turn it on in step 3.",
+            "WebTV searches the web with SearXNG and plays YouTube with yt-dlp. MBL can run both itself: turn them on here. Docker is only for running them in containers instead, with the commands on the machine MBL runs on.",
           )}
         </p>
         <p class="mbl-help" style={{ margin: "8px 0 0" }}>
@@ -232,16 +233,6 @@ export default function WebTvSetupGuide() {
           )}
         </p>
       </div>
-      <SegmentedControl
-        ariaLabel={t("Operating system")}
-        value={platform()}
-        onChange={setPlatform}
-        options={[
-          { value: "windows", label: "Windows" },
-          { value: "mac", label: "macOS" },
-          { value: "linux", label: "Linux" },
-        ]}
-      />
       <Show when={error()}>
         <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
           {error()}
@@ -249,29 +240,14 @@ export default function WebTvSetupGuide() {
       </Show>
 
       <div style={card}>
-        <strong>{t("1. Docker")}</strong>
-        <Show
-          when={dockerCommand(platform())}
-          fallback={
-            <span>
-              {t("Install Docker Desktop and start it:")}{" "}
-              <a
-                href="https://www.docker.com/products/docker-desktop/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                docker.com
-              </a>
-            </span>
-          }
-        >
-          {(command) => <Command text={command()} />}
-        </Show>
-      </div>
-
-      <div style={card}>
-        <strong>{t("2. Internet search (SearXNG)")}</strong>
-        <Command text={searxngCommands(platform(), secret)} />
+        <strong>{t("1. Internet search (SearXNG)")}</strong>
+        <SearxngCard onChanged={() => setSearx(undefined)} />
+        <details>
+          <summary>{t("In a container instead (Docker)…")}</summary>
+          <div style={{ "margin-top": "10px" }}>
+            <Command text={searxngCommands(platform(), secret)} />
+          </div>
+        </details>
         <div>
           <Button size="sm" disabled={busy() === "searx"} onClick={() => void testSearx()}>
             {busy() === "searx" ? t("Testing…") : t("Test SearXNG")}
@@ -301,7 +277,7 @@ export default function WebTvSetupGuide() {
       </div>
 
       <div style={card}>
-        <strong>{t("3. YouTube (yt-dlp plugin)")}</strong>
+        <strong>{t("2. YouTube (yt-dlp plugin)")}</strong>
         <YoutubeCard onChanged={() => void refetch()} />
         <Show when={!installed()?.managed}>
           <details open={Boolean(container())}>
@@ -378,6 +354,37 @@ export default function WebTvSetupGuide() {
               </Show>
             </div>
           </details>
+        </Show>
+      </div>
+
+      <div style={card}>
+        <strong>{t("3. Docker (only for the containers)")}</strong>
+        <SegmentedControl
+          ariaLabel={t("Operating system")}
+          value={platform()}
+          onChange={setPlatform}
+          options={[
+            { value: "windows", label: "Windows" },
+            { value: "mac", label: "macOS" },
+            { value: "linux", label: "Linux" },
+          ]}
+        />
+        <Show
+          when={dockerCommand(platform())}
+          fallback={
+            <span>
+              {t("Install Docker Desktop and start it:")}{" "}
+              <a
+                href="https://www.docker.com/products/docker-desktop/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                docker.com
+              </a>
+            </span>
+          }
+        >
+          {(command) => <Command text={command()} />}
         </Show>
       </div>
     </section>

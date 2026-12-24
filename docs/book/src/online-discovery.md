@@ -148,7 +148,7 @@ Administrators can open **Search settings** inside the WebDrama dialog and choos
 
 **Automatic** tries SearXNG, then Brave Search when a key is saved, then DuckDuckGo,
 then search engines from installed plugins, then Mwmbl. Without any setup that means DuckDuckGo, which finds episodes well for
-occasional searches. If you search a lot, run SearXNG (see `packaging/searxng/`): it
+occasional searches. If you search a lot, turn SearXNG on (see below): it
 spreads searches over many engines and is the dependable free choice.
 
 ### Brave Search API
@@ -169,6 +169,31 @@ instances disable it. See
 [SearXNG's search API](https://docs.searxng.org/dev/search_api.html).
 
 ### SearXNG on the server
+
+**Administration → Plugins → Enable SearXNG** (on **Installed**, and in the setup guide under
+**Online sources**) needs no Docker, on Linux (64-bit ARM and x86) and Windows. MBL then:
+
+1. downloads SearXNG from GitHub, its Python packages from PyPI and Python (54 MB in all on
+   Windows, 71–77 MB on Linux, to `searxng` in the data folder; nothing is installed in the
+   system), and uses them only when their checksums are the listed ones;
+2. runs SearXNG itself (about 100 MB of memory), starts it again if it stops and ends it when MBL
+   ends. It answers only searches from MBL on this computer, at an address with a secret that is
+   new at every start, so it cannot be opened in a browser.
+
+- With **Automatic** or **SearXNG** as the search provider MBL uses it at once. An address you had
+  entered rests while it is on and is used again when you turn it off.
+- **Updates:** the search engines change often. The list of versions is signed with MBL's plugin
+  key and looked for once a day. **Update** appears when there is something new; nothing is updated
+  by itself. If the new version does not start, the old one stays in use.
+- **Turn off** stops it; **Remove** deletes the files.
+- What it may do on the computer is the same as for [YouTube's programs](plugins.md#youtube).
+- Search engines at times refuse a server that asks a lot. SearXNG then leaves them out for a
+  while and uses the others; **Test SearXNG** in the setup guide shows which.
+
+REST: `GET`/`DELETE /api/v1/plugin-host/searxng`, `POST …/searxng/enable`, `…/update` and
+`…/disable` (administrators only).
+
+#### In a container instead
 
 `packaging/searxng/` has a Docker Compose file for a SearXNG that listens only on
 `127.0.0.1:8888`, with JSON enabled and at most 256 MB of memory:

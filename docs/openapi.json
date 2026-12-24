@@ -12799,6 +12799,153 @@
         ]
       }
     },
+    "/api/v1/plugin-host/searxng": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "SearXNG without a container: whether it is on, its versions and what is being fetched.",
+        "operationId": "searxng_status",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "description": "Ask MBL's plugin repository for newer versions first.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearxngStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "502": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Turn SearXNG off and remove its programs from the computer.",
+        "operationId": "remove_searxng",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearxngStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/searxng/disable": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Turn SearXNG off and keep its programs. Another SearXNG in the search settings is used again.",
+        "operationId": "disable_searxng",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearxngStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/searxng/enable": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Turn SearXNG on: MBL fetches Python, SearXNG and its packages, checks them and runs SearXNG\nitself for WebTV's web search.\nAnswers at once; the progress is in the status.",
+        "operationId": "enable_searxng",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearxngStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/plugin-host/searxng/update": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Change to a newer SearXNG. The one in use runs until the new one has been tried.",
+        "operationId": "update_searxng",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearxngStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/plugin-host/youtube": {
       "get": {
         "tags": [
@@ -33729,7 +33876,7 @@
         "properties": {
           "address": {
             "type": "string",
-            "description": "The address tested (the saved one, or SearXNG's usual local address)."
+            "description": "The address tested (the SearXNG MBL runs, the saved one, or SearXNG's usual local address)."
           },
           "elapsedMs": {
             "type": "integer",
@@ -33757,6 +33904,109 @@
               "type": "string"
             },
             "description": "Search engines SearXNG gave up on, with its reason (\"timeout\", \"access denied\"…)."
+          }
+        }
+      },
+      "SearxngState": {
+        "type": "string",
+        "enum": [
+          "off",
+          "downloading",
+          "starting",
+          "running",
+          "failed"
+        ]
+      },
+      "SearxngStatus": {
+        "type": "object",
+        "required": [
+          "supported",
+          "state",
+          "enabled",
+          "receivedBytes",
+          "downloadBytes",
+          "hasOther",
+          "chosen",
+          "directory"
+        ],
+        "properties": {
+          "chosen": {
+            "type": "boolean",
+            "description": "WebTV's search settings let SearXNG be asked: not when another engine is chosen."
+          },
+          "directory": {
+            "type": "string"
+          },
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What turning it on (or the update) downloads, in bytes.",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Turned on by an administrator."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong last, in plain words."
+          },
+          "hasOther": {
+            "type": "boolean",
+            "description": "WebTV's search settings have the address of another SearXNG; it is used while this is off."
+          },
+          "installed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearxngVersions",
+                "description": "The versions on this computer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receivedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/SearxngState"
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "MBL can run the programs on this kind of computer."
+          },
+          "update": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearxngVersions",
+                "description": "Newer versions, when there are any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SearxngVersions": {
+        "type": "object",
+        "description": "The versions of the programs.",
+        "required": [
+          "searxng",
+          "python"
+        ],
+        "properties": {
+          "python": {
+            "type": "string"
+          },
+          "searxng": {
+            "type": "string"
           }
         }
       },

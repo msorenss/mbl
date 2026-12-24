@@ -162,9 +162,16 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - A whole check may take 5 s (`TOTAL_TIMEOUT`), and a refusal is never held past the seventh second: the Android apps up to 0.4.10 stop waiting after 8.
 - Not tried: a real directory.
 
+### 2026-12-24 — SearXNG without Docker (branch `feat/searxng-one-click`, on top of `feat/youtube-limited`)
+- Plan and what was checked: [docs/plans/searxng-one-click.md](docs/plans/searxng-one-click.md). No migration; the state is the setting `searxng_managed` and `<data>/searxng/current.json`.
+- What YouTube and SearXNG share moved out of `addons/youtube`: `addons/local_programs.rs` (lists, download, checksum, unpacking) and `addons/local_process.rs` (starting, watching, stopping, limited rights). `addons/searxng` is the service; `OwnSearxng::over` puts its address into WebTV's search settings while it runs.
+- `plugins/searxng/`: `serve.py`, `settings.yml` (both compiled in) and `programs.json`, written by `plugins/update-searxng.py` and published signed as `searxng-programs.json`.
+- Try it for real: `cargo test -p mbl-service --lib searxng -- --ignored` (downloads 54–77 MB and searches the web).
+- Pitfalls: SearXNG needs `PATH` in its environment only to start; a thread reading `sys.stdin` crashes Python when it ends and hides the real error, so `serve.py` reads file descriptor 0.
+
 ### 2026-12-24 — The YouTube program with fewer rights on Windows (branch `feat/youtube-limited`)
-- Only when MBL is LocalSystem: `process.rs` calls `limited::confine` and starts Python through the hidden `mbl-server run-limited -- …`, which takes a LocalService token, removes every privilege and ties the program to a job that ends with it. Never a fallback to LocalSystem.
-- `mbl-server service install` gives the group Users Modify on `C:\ProgramData\MBL` with `icacls /T`, and LocalService is in Users. So LocalService is denied by name. Without `SeChangeNotifyPrivilege` a denied folder closes all below it, so only the data folder's direct children get an entry and the cache's files are not touched.
+- Only when MBL is LocalSystem: `process.rs` calls `limited::confine` and starts Python through the hidden `mbl-server run-limited --program <folder> -- …`, which takes a LocalService token, removes every privilege and ties the program to a job that ends with it. Never a fallback to LocalSystem.
+- `mbl-server service install` gives the group Users Modify on `C:\ProgramData\MBL` with `icacls /T`, and LocalService is in Users. So each program is denied by a name of its own (`limited::sid_of`, a restricting SID in its token), not as LocalService: a denial for LocalService by one program that starts would shut out the other that runs. A new program must be on `limited::PROGRAMS`, or it does not start. Without `SeChangeNotifyPrivilege` a denied folder closes all below it, so only the data folder's direct children get an entry and the cache's files are not touched.
 - That grant itself is left as it is: any user of the computer can still read and change MBL's data on Windows.
 
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)

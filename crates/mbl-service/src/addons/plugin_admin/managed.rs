@@ -92,7 +92,7 @@ impl PluginAdminService {
     }
 
     /// For tests: nothing is fetched from MBL's published repository.
-    #[cfg(all(test, target_os = "linux"))]
+    #[cfg(test)]
     pub(crate) fn without_key(mut self) -> Self {
         self.own_key = None;
         self

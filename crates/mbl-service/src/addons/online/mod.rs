@@ -109,6 +109,8 @@ pub struct OnlineService {
     sessions: Arc<Mutex<std::collections::HashMap<String, session::Session>>>,
     transfers: Arc<Semaphore>,
     plugin_admin: Option<crate::plugin_admin::PluginAdminService>,
+    /// The SearXNG MBL runs itself, when it is on.
+    searxng: crate::searxng::OwnSearxng,
     seasons: Arc<Mutex<series::SeasonCache>>,
     /// Voice separation for videos (karaoke K7 Y5).
     stems: Option<crate::stems::StemService>,
@@ -132,6 +134,7 @@ impl OnlineService {
             last_search: Arc::new(Mutex::new(None)),
             inspections: Arc::new(Semaphore::new(2)),
             plugin_admin: None,
+            searxng: Default::default(),
             seasons: Arc::new(Mutex::new(Default::default())),
             stems: None,
             matching: Default::default(),
@@ -141,6 +144,11 @@ impl OnlineService {
 
     pub fn with_tools(mut self, tools: Option<mbl_probe::FfTools>) -> Self {
         self.tools = tools;
+        self
+    }
+
+    pub fn with_searxng(mut self, own: crate::searxng::OwnSearxng) -> Self {
+        self.searxng = own;
         self
     }
 
@@ -233,10 +241,11 @@ impl OnlineService {
         wait: bool,
     ) -> Result<(String, Vec<Hit>)> {
         let config = self.plugins.get_config("webdrama").await?;
+        let settings = self.searxng.over(config.settings);
         let providers = search::with_plugins(
-            search::providers(&config.settings)?,
+            search::providers(&settings)?,
             &self.running_plugins(Capability::WebSearch).await,
-            search::automatic(&config.settings),
+            search::automatic(&settings),
         );
         let mut last = Error::Unavailable("Internet search provider is unavailable".into());
         // The engine a plugin has already had an answer from, which would be the same again.

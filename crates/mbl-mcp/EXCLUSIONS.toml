@@ -728,6 +728,22 @@ path = "/api/v1/plugin-host/youtube/cookies"
 reason = "An account's sign-in cookies; the admin chooses the file in the web app and they are never given out."
 
 [[exclusions]]
+path = "/api/v1/plugin-host/searxng"
+reason = "Whether MBL runs SearXNG, and removing it; installing and running programs on the server is the admin's own decision in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/searxng/enable"
+reason = "Downloads and runs programs on the server, which only the admin decides in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/searxng/update"
+reason = "Downloads and runs programs on the server, which only the admin decides in the web app."
+
+[[exclusions]]
+path = "/api/v1/plugin-host/searxng/disable"
+reason = "Goes with turning it on in the web app."
+
+[[exclusions]]
 path = "/api/v1/online/series/play"
 reason = "Starts a browser playback session for the viewer's own player; agents use get_online_season to find sources."
 

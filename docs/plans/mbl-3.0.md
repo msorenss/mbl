@@ -13,6 +13,7 @@ Nothing is pushed or released without the user's word.
 | 6 | Live TV recordings | A size limit for the whole archive; ad breaks found and skipped; more formats; SRT/ASS and teletext/CEA captions to WebVTT. | built |
 | 7 | Sign-in through LDAP | Bind as the person, over LDAPS or StartTLS; groups for who may sign in and who is admin, as with OpenID Connect. | built (migration 0061; handbook `ldap.md`) |
 | 8 | One design for the Android apps, step D0 | `cargo xtask tokens` also writes `MblTokens.kt`, the icons as SVG and vector drawables, and the apps' texts in the web's 22 other languages; checked in CI. MBL-Android copies the files from the tag (agreed 2026-12-24). | built |
+| 9 | SearXNG without Docker (added the same day) | One button downloads SearXNG and Python and runs it beside MBL for WebTV's web search ([plan](searxng-one-click.md)). In the Windows service each program is shut out of the other's folder. | built (no migration) |
 
 Three sessions build it, on branches of their own: *MBL Server* (on Windows) takes parts 1, 3,
 4 and 5 (migrations 0065–0069; 3–5 touch the same files as PR 64), a session of its own takes
@@ -22,8 +23,9 @@ the release together.
 ## Not tried
 
 - Part 1: the installed Windows service (LocalSystem starting the program as LocalService). To do
-  before the release if possible; else a fix afterwards. If SearXNG without Docker joins 3.0, with
-  both programs on.
+  before the release if possible; else a fix afterwards. Try it with
+  both YouTube and SearXNG on.
+- Part 9: Linux; the tests with the real programs have only been run on Windows.
 - Part 2: karaoke with a microphone under the new policy; Spotify's player with sound.
 - Part 6: a real broadcast. Ad breaks, teletext and closed captions are checked with made-up
   recordings, so how often ads are found on real channels is not known.

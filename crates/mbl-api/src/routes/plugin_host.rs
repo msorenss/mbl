@@ -11,6 +11,7 @@ use mbl_service::plugin_admin::{
     AddExternalPlugin, ApprovePlugin, Catalog, ConnectExternalPlugin, ExternalPluginCheck,
     InstallFromRepository, InstallResult, InstalledPlugin, PluginRepository, UpdatePluginOptions,
 };
+use mbl_service::searxng::SearxngStatus;
 use mbl_service::youtube::YoutubeStatus;
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -47,6 +48,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/plugin-host/youtube/update", post(update_youtube))
         .route("/api/v1/plugin-host/youtube/disable", post(disable_youtube))
         .route("/api/v1/plugin-host/youtube/cookies", put(set_youtube_cookies))
+        .route("/api/v1/plugin-host/searxng", get(searxng_status).delete(remove_searxng))
+        .route("/api/v1/plugin-host/searxng/enable", post(enable_searxng))
+        .route("/api/v1/plugin-host/searxng/update", post(update_searxng))
+        .route("/api/v1/plugin-host/searxng/disable", post(disable_searxng))
 }
 
 #[utoipa::path(get, path = "/api/v1/plugin-host/plugins", operation_id = "list_installed_plugins", tag = "plugins",
@@ -327,4 +332,68 @@ pub(crate) async fn set_youtube_cookies(
     body: String,
 ) -> Result<Json<YoutubeStatus>, ApiError> {
     Ok(Json(state.services.youtube.set_cookies(&auth.actor, &body).await?))
+}
+
+/// SearXNG without a container: whether it is on, its versions and what is being fetched.
+#[utoipa::path(get, path = "/api/v1/plugin-host/searxng", operation_id = "searxng_status", tag = "plugins",
+    params(YoutubeQuery),
+    responses((status = 200, body = SearxngStatus), (status = 403), (status = 502), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn searxng_status(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<YoutubeQuery>,
+) -> Result<Json<SearxngStatus>, ApiError> {
+    if query.refresh {
+        state.services.searxng.look_for_updates().await?;
+    }
+    Ok(Json(state.services.searxng.status(&auth.actor).await?))
+}
+
+/// Turn SearXNG on: MBL fetches Python, SearXNG and its packages, checks them and runs SearXNG
+/// itself for WebTV's web search.
+/// Answers at once; the progress is in the status.
+#[utoipa::path(post, path = "/api/v1/plugin-host/searxng/enable", operation_id = "enable_searxng", tag = "plugins",
+    responses((status = 200, body = SearxngStatus), (status = 403), (status = 409), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn enable_searxng(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<SearxngStatus>, ApiError> {
+    state.services.searxng.enable(&auth.actor).await?;
+    Ok(Json(state.services.searxng.status(&auth.actor).await?))
+}
+
+/// Change to a newer SearXNG. The one in use runs until the new one has been tried.
+#[utoipa::path(post, path = "/api/v1/plugin-host/searxng/update", operation_id = "update_searxng", tag = "plugins",
+    responses((status = 200, body = SearxngStatus), (status = 403), (status = 409), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn update_searxng(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<SearxngStatus>, ApiError> {
+    state.services.searxng.update(&auth.actor).await?;
+    Ok(Json(state.services.searxng.status(&auth.actor).await?))
+}
+
+/// Turn SearXNG off and keep its programs. Another SearXNG in the search settings is used again.
+#[utoipa::path(post, path = "/api/v1/plugin-host/searxng/disable", operation_id = "disable_searxng", tag = "plugins",
+    responses((status = 200, body = SearxngStatus), (status = 403), (status = 409)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn disable_searxng(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<SearxngStatus>, ApiError> {
+    Ok(Json(state.services.searxng.disable(&auth.actor, false).await?))
+}
+
+/// Turn SearXNG off and remove its programs from the computer.
+#[utoipa::path(delete, path = "/api/v1/plugin-host/searxng", operation_id = "remove_searxng", tag = "plugins",
+    responses((status = 200, body = SearxngStatus), (status = 403), (status = 409)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn remove_searxng(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<SearxngStatus>, ApiError> {
+    Ok(Json(state.services.searxng.disable(&auth.actor, true).await?))
 }

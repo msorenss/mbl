@@ -4,31 +4,17 @@
 //! The list is `plugins/ytdlp-extractor/programs.json`, compiled into MBL. The same file is
 //! published, signed, with MBL's plugins, so a newer yt-dlp does not have to wait for a new MBL.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use mbl_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::installer;
+use crate::addons::local_programs::{self, PYTHON_LEAVE_OUT, Program, Unpack, install_part};
 
 const BUILT_IN: &str = include_str!("../../../../../plugins/ytdlp-extractor/programs.json");
 /// The list's own format; a newer one is for a newer MBL.
 const FORMAT: u32 = 1;
 pub(super) const MAX_LIST_BYTES: usize = 64 * 1024;
-/// No program is anywhere near this large.
-const MAX_PROGRAM_BYTES: u64 = 200 * 1024 * 1024;
-/// Parts of the Python archive nothing here uses.
-const NOT_NEEDED: &[&str] = &[
-    "*/share",
-    "*/include",
-    "*/tcl",
-    "*/tcl9*",
-    "*/tk9*",
-    "*/idlelib",
-    "*/ensurepip",
-    "*/site-packages",
-];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,33 +25,6 @@ pub(super) struct Programs {
     pub(super) yt_dlp: Program,
     pub(super) python: Program,
     pub(super) deno: Program,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(super) struct Program {
-    pub(super) version: String,
-    /// By platform, or `any`.
-    files: BTreeMap<String, Download>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Download {
-    url: String,
-    size: u64,
-    sha256: String,
-}
-
-/// The platform's name in the list, or `None` where MBL cannot run the programs.
-pub(super) fn platform() -> Option<&'static str> {
-    if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "aarch64")) {
-        Some("aarch64-unknown-linux-gnu")
-    } else if cfg!(all(target_os = "linux", target_env = "gnu", target_arch = "x86_64")) {
-        Some("x86_64-unknown-linux-gnu")
-    } else if cfg!(all(windows, target_arch = "x86_64")) {
-        Some("x86_64-pc-windows-msvc")
-    } else {
-        None
-    }
 }
 
 impl Programs {
@@ -81,16 +40,8 @@ impl Programs {
             return Err(bad("is made for another version of MBL"));
         }
         for program in [&list.yt_dlp, &list.python, &list.deno] {
-            for file in program.files.values() {
-                let hex = file.sha256.len() == 64
-                    && file.sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-                if !hex || file.size == 0 || file.size > MAX_PROGRAM_BYTES {
-                    return Err(bad("has a file without a valid checksum or size"));
-                }
-                #[cfg(not(test))]
-                if !file.url.starts_with("https://") {
-                    return Err(bad("has an address that is not https"));
-                }
+            if let Some(why) = program.problem() {
+                return Err(bad(why));
             }
         }
         Ok(list)
@@ -104,13 +55,7 @@ impl Programs {
     fn parts(&self) -> impl Iterator<Item = Part<'_>> {
         [("yt-dlp", &self.yt_dlp), ("python", &self.python), ("deno", &self.deno)]
             .into_iter()
-            .filter_map(|(name, program)| {
-                let file = program
-                    .files
-                    .get("any")
-                    .or_else(|| platform().and_then(|p| program.files.get(p)))?;
-                Some(Part { name, file })
-            })
+            .filter_map(|(name, program)| Some(Part { name, file: program.file()? }))
     }
 
     /// Where the programs are, when all of them are in `base`.
@@ -148,7 +93,13 @@ impl Programs {
             if part.dir(base).is_dir() {
                 continue;
             }
-            part.fetch(base, http, &|bytes| progress(before + bytes)).await?;
+            let unpack = match part.name {
+                "python" => Unpack::Tar(PYTHON_LEAVE_OUT),
+                "deno" => Unpack::Zip,
+                name => Unpack::Copy(name),
+            };
+            let files = [(part.name, part.file)];
+            install_part(&part.dir(base), &files, unpack, http, &|n| progress(before + n)).await?;
             before += part.file.size;
         }
         self.installed(base).ok_or_else(|| {
@@ -159,22 +110,7 @@ impl Programs {
     /// Removes the parts of other versions.
     pub(super) async fn remove_others(&self, base: &Path) {
         let keep: Vec<PathBuf> = self.parts().map(|p| p.dir(base)).collect();
-        let Ok(mut entries) = tokio::fs::read_dir(base).await else { return };
-        while let Ok(Some(entry)) = entries.next_entry().await {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let ours = ["yt-dlp-", "python-", "deno-"].iter().any(|p| name.starts_with(p));
-            if ours && !keep.contains(&path) {
-                let removed = if path.is_dir() {
-                    tokio::fs::remove_dir_all(&path).await
-                } else {
-                    tokio::fs::remove_file(&path).await
-                };
-                if let Err(error) = removed {
-                    tracing::warn!(target: "mbl::youtube", %error, file = %path.display(), "could not remove an old YouTube program");
-                }
-            }
-        }
+        local_programs::remove_others(base, &["yt-dlp-", "python-", "deno-"], &keep).await;
     }
 }
 
@@ -188,7 +124,7 @@ pub(super) struct Paths {
 
 struct Part<'a> {
     name: &'static str,
-    file: &'a Download,
+    file: &'a local_programs::Download,
 }
 
 impl Part<'_> {
@@ -196,84 +132,17 @@ impl Part<'_> {
     fn dir(&self, base: &Path) -> PathBuf {
         base.join(format!("{}-{}", self.name, &self.file.sha256[..12]))
     }
-
-    async fn fetch(
-        &self,
-        base: &Path,
-        http: &reqwest::Client,
-        progress: &(dyn Fn(u64) + Send + Sync),
-    ) -> Result<()> {
-        let dir = self.dir(base);
-        let archive = dir.with_extension("download");
-        let unpacked = dir.with_extension("new");
-        let done = async {
-            installer::fetch(http, &self.file.url, &archive, Some(self.file.size), &|n, _| {
-                progress(n)
-            })
-            .await?;
-            let file = archive.clone();
-            let (len, digest) = tokio::task::spawn_blocking(move || installer::sha256_file(&file))
-                .await
-                .map_err(Error::internal)??;
-            if len != self.file.size || digest != self.file.sha256 {
-                return Err(Error::External(format!(
-                    "{} is not the expected file (size or checksum differs)",
-                    self.name
-                )));
-            }
-            let _ = tokio::fs::remove_dir_all(&unpacked).await;
-            tokio::fs::create_dir_all(&unpacked).await.map_err(Error::internal)?;
-            match self.name {
-                "python" => untar(&archive, &unpacked).await?,
-                "deno" => {
-                    let (from, to) = (archive.clone(), unpacked.clone());
-                    tokio::task::spawn_blocking(move || installer::unzip(&from, &to, &[]))
-                        .await
-                        .map_err(Error::internal)??;
-                }
-                _ => {
-                    tokio::fs::copy(&archive, unpacked.join(self.name))
-                        .await
-                        .map_err(Error::internal)?;
-                }
-            }
-            tokio::fs::rename(&unpacked, &dir).await.map_err(Error::internal)
-        }
-        .await;
-        let _ = tokio::fs::remove_file(&archive).await;
-        if done.is_err() {
-            let _ = tokio::fs::remove_dir_all(&unpacked).await;
-        }
-        done
-    }
-}
-
-/// Unpacks a `.tar.gz` without its outer folder and without [`NOT_NEEDED`].
-async fn untar(archive: &Path, to: &Path) -> Result<()> {
-    let mut command = tokio::process::Command::new(installer::tar_program());
-    command.arg("-xzf").arg(archive).arg("-C").arg(to).arg("--strip-components=1");
-    for part in NOT_NEEDED {
-        command.arg(format!("--exclude={part}"));
-    }
-    super::process::no_window(&mut command);
-    let out = command
-        .kill_on_drop(true)
-        .output()
-        .await
-        .map_err(|e| Error::Unavailable(format!("Could not unpack Python: {e}")))?;
-    if !out.status.success() {
-        let said = String::from_utf8_lossy(&out.stderr);
-        tracing::warn!(target: "mbl::youtube", said = %said.chars().take(500).collect::<String>(), "tar failed");
-        return Err(Error::External("Python could not be unpacked".into()));
-    }
-    Ok(())
 }
 
 #[cfg(all(test, target_os = "linux"))]
 impl Programs {
     /// A list whose files are on a test server: `(contents, address)` for yt-dlp, Python, Deno.
     pub(super) fn for_test(revision: u64, files: [(&[u8], String); 3]) -> Self {
+        use std::collections::BTreeMap;
+
         use sha2::Digest;
+
+        use crate::addons::local_programs::Download;
         let [yt_dlp, python, deno] = files.map(|(bytes, url)| Program {
             version: format!("1.{revision}"),
             files: BTreeMap::from([(

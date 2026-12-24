@@ -1,4 +1,4 @@
-//! `mbl-server run-limited`, which the Windows service starts the YouTube program with. The
+//! `mbl-server run-limited`, which the Windows service starts the programs it downloaded with. The
 //! tests keep their own account, as only LocalSystem may use LocalService's.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 fn limited(arguments: &[&str]) -> Command {
     let system = format!(r"{}\System32", std::env::var("SystemRoot").unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_mbl-server"));
-    command.args(["run-limited", "--own-account", "--"]);
+    command.args(["run-limited", "--own-account", "--program", "youtube", "--"]);
     command.arg(format!(r"{system}\{}", arguments[0])).args(&arguments[1..]);
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     command
@@ -112,10 +112,11 @@ fn as_the_service() {
     let root = tempfile::tempdir_in(std::env::var("ProgramData").unwrap()).unwrap();
     let data = root.path().join("data");
     let folder = data.join("youtube");
-    let writable = folder.join("tmp").join("1");
-    std::fs::create_dir_all(&writable).unwrap();
+    for program in ["youtube", "searxng"] {
+        std::fs::create_dir_all(data.join(program).join("tmp").join("1")).unwrap();
+    }
     std::fs::create_dir_all(data.join("backups")).unwrap();
-    for file in ["mbl.db", r"backups\old.db", r"youtube\program.txt"] {
+    for file in ["mbl.db", r"backups\old.db", r"youtube\program.txt", r"searxng\program.txt"] {
         std::fs::write(data.join(file), "contents").unwrap();
     }
     // What `mbl-server service install` does.
@@ -125,18 +126,24 @@ fn as_the_service() {
         .output()
         .unwrap();
     assert!(grant.status.success());
-    mbl_platform::limited::confine(&folder, &writable).unwrap();
+    // YouTube runs when SearXNG starts, and then starts again itself.
+    for program in ["youtube", "searxng", "youtube"] {
+        let folder = data.join(program);
+        mbl_platform::limited::confine(&folder, &folder.join("tmp").join("1")).unwrap();
+    }
 
     let system = format!(r"{}\System32", std::env::var("SystemRoot").unwrap());
-    let run = |arguments: &[&str]| {
+    let run_as = |program: &str, arguments: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_mbl-server"))
-            .args(["run-limited", "--", &format!(r"{system}\{}", arguments[0])])
+            .args(["run-limited", "--program", program, "--"])
+            .arg(format!(r"{system}\{}", arguments[0]))
             .args(&arguments[1..])
             .stdin(Stdio::null())
             .output()
             .unwrap();
         (out.status.success(), format!("{out:?}"))
     };
+    let run = |arguments: &[&str]| run_as("youtube", arguments);
     let (started, said) = run(&["cmd.exe", "/c", "exit 0"]);
     assert!(started, "{said}");
     let reads = |file: &str| run(&["findstr.exe", "contents", data.join(file).to_str().unwrap()]).0;
@@ -144,6 +151,13 @@ fn as_the_service() {
     let (read, said) = run(&["findstr.exe", "contents", program.to_str().unwrap()]);
     assert!(read, "{said}");
     assert!(!reads("mbl.db"));
+    assert!(!reads(r"searxng\program.txt"));
+    let searxng = |file: &str| {
+        run_as("searxng", &["findstr.exe", "contents", data.join(file).to_str().unwrap()]).0
+    };
+    assert!(searxng(r"searxng\program.txt"));
+    assert!(!searxng(r"youtube\program.txt"));
+    assert!(!searxng("mbl.db"));
     assert!(!reads(r"backups\old.db"));
     let writes = |file: &str| {
         let from = folder.join("program.txt");
