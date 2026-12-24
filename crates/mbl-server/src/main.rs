@@ -35,6 +35,16 @@ enum Command {
         #[command(subcommand)]
         action: ServiceAction,
     },
+    /// Run a program with fewer rights than the service; MBL uses this for the YouTube program.
+    #[cfg(windows)]
+    #[command(name = mbl_platform::limited::SUBCOMMAND, hide = true)]
+    RunLimited {
+        /// Keep the own account and only drop its privileges (for tests).
+        #[arg(long, hide = true)]
+        own_account: bool,
+        #[arg(last = true, required = true)]
+        command: Vec<std::ffi::OsString>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -45,7 +55,23 @@ fn main() -> anyhow::Result<()> {
     match cli.command.as_ref().unwrap_or(&Command::Run) {
         Command::Openapi => print_openapi(),
         Command::Service { action } => winservice::handle_service_command(action, overrides),
+        #[cfg(windows)]
+        Command::RunLimited { own_account, command } => run_limited(*own_account, command),
         Command::Run => winservice::run_server(overrides, cli.service),
+    }
+}
+
+#[cfg(windows)]
+fn run_limited(own_account: bool, command: &[std::ffi::OsString]) -> anyhow::Result<()> {
+    use mbl_platform::limited::{Account, run};
+    let account = if own_account { Account::Own } else { Account::LocalService };
+    match run(account, command) {
+        Ok(code) => std::process::exit(code.cast_signed()),
+        // One line: MBL shows the last one the program wrote.
+        Err(error) => {
+            writeln!(std::io::stderr(), "it could not be started with limited rights: {error}")?;
+            std::process::exit(1)
+        }
     }
 }
 

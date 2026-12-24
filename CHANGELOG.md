@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Security
+- **The YouTube programs no longer have the Windows service's rights.** The service may do anything on the computer, and Python, yt-dlp and Deno ran with the same rights. They now run as LocalService without privileges: they can read their own folder and write to a temporary one, and are shut out of MBL's database, backups and settings. Only administrators can change the programs. If the rights cannot be limited, YouTube does not start and its card says why.
+
 ## [2.14.0] - 2026-12-23
 
 ### Added

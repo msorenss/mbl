@@ -2,6 +2,8 @@
 
 pub mod dirs;
 pub mod disk;
+#[cfg(windows)]
+pub mod limited;
 pub mod netfs;
 pub mod system;
 pub mod thermal;
