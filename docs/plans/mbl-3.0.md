@@ -21,6 +21,9 @@ the release together.
 
 ## Not tried
 
+- Part 1: the installed Windows service (LocalSystem starting the program as LocalService). To do
+  before the release if possible; else a fix afterwards. If SearXNG without Docker joins 3.0, with
+  both programs on.
 - Part 2: karaoke with a microphone under the new policy; Spotify's player with sound.
 - Part 6: a real broadcast. Ad breaks, teletext and closed captions are checked with made-up
   recordings, so how often ads are found on real channels is not known.
