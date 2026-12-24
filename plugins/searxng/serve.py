@@ -7,6 +7,7 @@ settings come from the environment:
     SEARXNG_TOKEN               the first part of every address; others get 404
     SEARXNG_SETTINGS_PATH, SEARXNG_SECRET   SearXNG's own
 It prints its port, and stops when its standard input is closed: MBL is gone then."""
+import logging
 import os
 import sys
 import threading
@@ -59,6 +60,9 @@ def main():
     prepare()
     from searx.webapp import application
     from werkzeug.serving import WSGIRequestHandler, make_server
+
+    # Its warnings about engines hold the addresses it asked, with what someone searched for.
+    logging.disable(logging.CRITICAL)
 
     class Quiet(WSGIRequestHandler):
         def log_request(self, code="-", size="-"):

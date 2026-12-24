@@ -182,7 +182,13 @@ impl Process {
         let input = child.stdin.take();
         let mut process = Self { child, input, url: String::new(), token, http, tmp, said };
         match tokio::time::timeout(START_TIMEOUT, port_rx).await {
-            Ok(Ok(port)) => process.url = format!("http://127.0.0.1:{port}"),
+            Ok(Ok(port)) => {
+                process.url = format!("http://127.0.0.1:{port}");
+                // What it said on the way up does not explain a later stop.
+                if let Ok(mut said) = process.said.lock() {
+                    said.clear();
+                }
+            }
             Ok(Err(_)) => return Err(Error::Unavailable(process.why("The program stopped"))),
             Err(_) => return Err(Error::Unavailable("The program did not start in time".into())),
         }
