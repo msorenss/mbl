@@ -3,9 +3,9 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 fn limited(arguments: &[&str]) -> Command {
     let system = format!(r"{}\System32", std::env::var("SystemRoot").unwrap());
@@ -70,36 +70,23 @@ fn it_says_why_it_could_not_start() {
     assert!(text.contains("could not be started with limited rights"), "{text}");
 }
 
-fn first_line(child: &mut Child) -> String {
-    let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
-    line
-}
-
 #[test]
 fn the_program_ends_when_mbls_part_is_killed() {
-    // PowerShell tells its process id and then waits for longer than the test does.
-    let script = "[Console]::Out.WriteLine($PID); Start-Sleep 120";
-    let mut child =
-        limited(&[r"WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-Command", script])
-            .spawn()
-            .unwrap();
-    let line = first_line(&mut child);
-    let id: u32 = line.trim().parse().unwrap_or_else(|_| panic!("{line:?}"));
-    assert_ne!(id, child.id());
+    // cmd starts findstr, which waits for input for as long as the test holds the other end.
+    let mut child = limited(&["cmd.exe", "/c", "echo ready& findstr.exe nothing"]).spawn().unwrap();
+    let input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    output.read_line(&mut line).unwrap();
+    assert_eq!(line.trim(), "ready");
+    // The output ends when nobody has it open any more: MBL's part, cmd and findstr.
+    let (ended, end) = std::sync::mpsc::channel();
+    std::thread::spawn(move || ended.send(output.read_to_end(&mut Vec::new()).is_ok()));
+    assert!(end.recv_timeout(Duration::from_secs(1)).is_err(), "it ended by itself");
     child.kill().unwrap();
     child.wait().unwrap();
-    let running = || {
-        let system = format!(r"{}\System32\tasklist.exe", std::env::var("SystemRoot").unwrap());
-        let filter = format!("PID eq {id}");
-        let out = Command::new(system).args(["/fi", &filter, "/fo", "csv", "/nh"]).output();
-        String::from_utf8_lossy(&out.unwrap().stdout).contains(&format!("\"{id}\""))
-    };
-    let since = Instant::now();
-    while running() {
-        assert!(since.elapsed() < Duration::from_secs(10), "the program still runs");
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    assert_eq!(end.recv_timeout(Duration::from_secs(10)), Ok(true), "the program still runs");
+    drop(input);
 }
 
 /// The whole way, as the installed service goes it. LocalSystem has to run this, for example

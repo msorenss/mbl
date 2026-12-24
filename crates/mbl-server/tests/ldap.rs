@@ -857,6 +857,8 @@ async fn encryption_and_what_the_test_button_says() {
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
             let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+            // Hanging up with something unread would make Windows throw the answer away.
+            let _ = tokio::io::copy(&mut stream, &mut tokio::io::sink()).await;
         }
     });
     let settings = json!({ "url": format!("ldap://127.0.0.1:{port}"), "baseDn": "dc=x",
