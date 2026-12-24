@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-24
+
 ### Added
 - **Skip ads in recordings.** MBL looks through finished Live TV recordings for ad breaks, and the player shows **Skip ads** in them, or skips them by itself when you choose that in the player's settings. It works on channels that cut to black between adverts, cuts nothing out of the file and can be turned off (handbook *Live TV*).
 - **Teletext subtitles and closed captions in recordings** become ordinary subtitles after the recording, so every player can show them. Channels with formats MPEG-TS cannot hold, such as FLAC sound, are saved as Matroska instead of losing them.

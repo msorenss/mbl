@@ -3,8 +3,8 @@ This document lives at the repository root so every AI agent, contributor, and a
 
 ---
 ## 1. Current status (quick overview)
-- Latest release: `v2.12.1` (2026-12-22; see [CHANGELOG.md](CHANGELOG.md)). Before that `v2.12.0` (2026-12-22) and `v2.11.0` (2026-12-21). Before that `v2.10.1` (2026-12-20; karaoke file upload, lyrics timing per track, visualiser in WebTV/Live TV, clickable karaoke buttons). Before that `v2.10.0` (2026-12-20; music pages, lyrics and karaoke with rooms, USDB and AI voice separation, Cast music). Before that `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
-- Open work: [docs/backlog.md](docs/backlog.md) is the one list (refreshed 2026-12-22: 1 next to build, 2 built but not tried, 3 waiting for the user). Older plans are in [docs/archive/](docs/archive/README.md).
+- Latest release: `v3.0.0` (2026-12-24; see [CHANGELOG.md](CHANGELOG.md)). Before that `v2.14.0`, `v2.13.1` and `v2.13.0` (2026-12-23), `v2.12.1` (2026-12-22), `v2.12.0` (2026-12-22) and `v2.11.0` (2026-12-21). Before that `v2.10.1` (2026-12-20; karaoke file upload, lyrics timing per track, visualiser in WebTV/Live TV, clickable karaoke buttons). Before that `v2.10.0` (2026-12-20; music pages, lyrics and karaoke with rooms, USDB and AI voice separation, Cast music). Before that `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
+- Open work: [docs/backlog.md](docs/backlog.md) is the one list (refreshed 2026-12-24: 1 next to build, 2 built but not tried, 3 waiting for the user). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
 - Cast: MBL's own receiver `4D0903C0` is the default; device profiles P1–P4 ([plan](docs/plans/cast-device-profiles.md)); see the Cast pitfalls in §5 before changing anything there.
@@ -126,6 +126,10 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-24 — Release v3.0.0 prepared (branch `release/v3.0.0`)
+- On top of `feat/3.0` (PR #65). Migrations 0061, 0063, 0065 and 0066; 0062, 0064 and 0067 were not used, so the next new one is 0067 or later.
+- Order: merge PR #65 when CI is green, then this branch, then tag `v3.0.0` on the merge commit; check the release (16 packages + SHA256SUMS), the APT repository, and on Pages the signed `searxng-programs.json`, which this release publishes for the first time. MBL-Android copies `design/` from the tag.
 
 ### 2026-12-24 — MBL 3.0, parts 2, 6 and 8 (branch `feat/3.0`)
 - Plan, who builds what and what was not tried: [docs/plans/mbl-3.0.md](docs/plans/mbl-3.0.md). Migration **0063** (`recordings.keep`, `processed_at`).
