@@ -356,7 +356,7 @@ async fn people_sign_in_with_the_ordinary_form() {
             Method::POST,
             "/api/v1/libraries",
             Some(&admin),
-            Some(json!({ "name": "Films", "kind": "movies", "paths": [app.media_dir("Films")] })),
+            Some(json!({ "name": "Films", "kind": "movie", "paths": [app.media_dir("Films")] })),
         )
         .await;
     let library = library.body["id"].as_i64().unwrap();
@@ -546,9 +546,20 @@ async fn groups_decide_who_gets_in_and_who_is_administrator() {
         settings,
         json!({ "groupAttribute": "", "groupFilter": "(member={dn})", "allowedGroups": ["films"] }),
     );
-    save(&app, &bo, by_search).await;
+    save(&app, &bo, by_search.clone()).await;
     signed_in(&sign_in(&app, "cy", "cy-secret").await, "cy", false);
     refused(&sign_in(&app, "anna", "anna-secret").await, Some("directory_not_allowed"));
+
+    // When only the search for groups fails, a wrong password gets the same answer whether
+    // or not the name exists.
+    let broken = with(by_search, json!({ "groupBaseDn": "ou=missing,dc=example,dc=com" }));
+    save(&app, &bo, broken.clone()).await;
+    refused(&sign_in(&app, "cy", "wrong").await, None);
+    refused(&sign_in(&app, "nobody", "wrong").await, None);
+    refused(&sign_in(&app, "cy", "cy-secret").await, Some("directory_unavailable"));
+    let body = json!({ "settings": broken, "username": "cy", "password": "cy-secret" });
+    let tested = app.call(Method::POST, TEST, Some(&bo), Some(body)).await;
+    assert_eq!(tested.body["problem"], "search", "{}", tested.body);
 }
 
 #[tokio::test]
@@ -631,8 +642,15 @@ async fn existing_accounts_move_to_the_directory() {
 
 #[tokio::test]
 async fn two_step_sign_in_and_other_apps() {
-    let dir =
-        start(vec![person("anna", "anna-secret", &[]), person("bo", "bo-secret", &[])], None).await;
+    let dir = start(
+        vec![
+            person("anna", "anna-secret", &[]),
+            person("bo", "bo-secret", &[]),
+            person("cy", "cy-secret", &[]),
+        ],
+        None,
+    )
+    .await;
     let app = TestApp::new().await;
     let admin = app.setup_admin().await;
     save(&app, &admin, with(dir.settings(), json!({ "autoCreate": true }))).await;
@@ -658,12 +676,12 @@ async fn two_step_sign_in_and_other_apps() {
     let res = app.call(Method::PATCH, "/api/v1/system/settings", Some(&admin), Some(on)).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
     let jellyfin = async |password: &str| {
-        let body = json!({ "Username": "anna", "Pw": password });
+        let body = json!({ "Username": "cy", "Pw": password });
         app.call(Method::POST, "/Users/AuthenticateByName", None, Some(body)).await
     };
-    let res = jellyfin("anna-secret").await;
+    let res = jellyfin("cy-secret").await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
-    assert_eq!(res.body["User"]["Name"], "anna");
+    assert_eq!(res.body["User"]["Name"], "cy of the Directory");
     assert!(res.body["AccessToken"].is_string());
     assert_eq!(jellyfin("wrong").await.status, StatusCode::UNAUTHORIZED);
 

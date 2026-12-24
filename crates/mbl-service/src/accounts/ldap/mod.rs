@@ -619,10 +619,18 @@ async fn by_search(
         _ => return problem(LdapProblem::SeveralUsers, ""),
     };
     let mut person = person_from(settings, entry, typed);
-    // While the connection is still the service account's.
-    add_groups(connection, settings, &mut person).await?;
-    if let Some(password) = password {
-        check_password(connection, &entry.dn, password).await?;
+    let Some(password) = password else {
+        add_groups(connection, settings, &mut person).await?;
+        return Ok(person);
+    };
+    // The password before the groups: trouble with the groups only happens for people who
+    // exist, so without the right password it would tell which names do.
+    check_password(connection, &entry.dn, password).await?;
+    if !settings.group_filter.is_empty() {
+        // The first connection is the person's now, who may not be allowed to search.
+        let mut service = connect(settings).await?;
+        add_groups(&mut service, settings, &mut person).await?;
+        service.close().await;
     }
     Ok(person)
 }
@@ -1178,7 +1186,7 @@ mod tests {
             ("memberof".to_owned(), vec![b"CN=Films, OU=Groups, DC=example".to_vec()]),
         ];
         attributes.extend(id.map(|(name, value)| (name.to_owned(), vec![value.to_vec()])));
-        Entry { dn: "UID=anna, DC=Example".into(), attributes, ..Entry::default() }
+        Entry { dn: "UID=anna, DC=Example".into(), attributes }
     }
 
     #[test]

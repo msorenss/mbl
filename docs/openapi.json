@@ -14851,6 +14851,197 @@
         "security": []
       }
     },
+    "/api/v1/system/ldap": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The LDAP directory (administrators). The service account's password is never returned.",
+        "operationId": "get_ldap_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Saves the LDAP directory (administrators).",
+        "operationId": "save_ldap_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdapSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Removes the LDAP directory and unties its accounts, which then need an MBL password.",
+        "operationId": "remove_ldap",
+        "responses": {
+          "204": {},
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/system/ldap/accounts": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The MBL accounts tied to the directory (administrators).",
+        "operationId": "list_ldap_accounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LdapAccount"
+                  }
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/system/ldap/accounts/{id}": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Ties an existing MBL account to a person in the directory, whose password it then uses.\nReturns every tied account.",
+        "operationId": "link_ldap_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The MBL user",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkLdapAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LdapAccount"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Unties an MBL account from the directory; it then signs in with an MBL password.",
+        "operationId": "unlink_ldap_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The MBL user",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/system/ldap/test": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Tries LDAP settings, saved or not, and shows how a person would sign in. Changes nothing.",
+        "operationId": "test_ldap",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestLdapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapTestResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/system/linked-servers": {
       "get": {
         "tags": [
@@ -25502,6 +25693,267 @@
           }
         }
       },
+      "LdapAccount": {
+        "type": "object",
+        "description": "An MBL account tied to the directory.",
+        "required": [
+          "userId",
+          "username",
+          "directoryName",
+          "dn"
+        ],
+        "properties": {
+          "directoryName": {
+            "type": "string"
+          },
+          "dn": {
+            "type": "string"
+          },
+          "lastLoginAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "username": {
+            "type": "string",
+            "description": "The user name in MBL."
+          }
+        }
+      },
+      "LdapProblem": {
+        "type": "string",
+        "description": "Why a sign-in or a test did not work.",
+        "enum": [
+          "connect",
+          "timeout",
+          "certificate",
+          "encryption",
+          "protocol",
+          "serviceAccount",
+          "search",
+          "userNotFound",
+          "severalUsers",
+          "password",
+          "notAllowed",
+          "noAccount",
+          "nameTaken"
+        ]
+      },
+      "LdapSettings": {
+        "type": "object",
+        "description": "The directory, as administrators set it up.",
+        "properties": {
+          "adminGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When not empty, members of these groups are administrators and other directory accounts\nare not.",
+            "default": []
+          },
+          "allowedGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When not empty, only members of one of these groups may sign in: a group's name or its\nfull DN.",
+            "default": []
+          },
+          "autoCreate": {
+            "type": "boolean",
+            "description": "Make an MBL account the first time someone signs in.",
+            "default": false
+          },
+          "baseDn": {
+            "type": "string",
+            "description": "Where people are searched.",
+            "default": ""
+          },
+          "bindDn": {
+            "type": "string",
+            "description": "The service account that looks people up; empty searches without signing in.",
+            "default": ""
+          },
+          "bindPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Never returned: `<set>` when one is stored. Send `<set>` back to keep it.",
+            "default": null
+          },
+          "caCertificate": {
+            "type": "string",
+            "description": "PEM of the certificate authority that signed the server's certificate. When set, only\nit is trusted; empty means the system's.",
+            "default": ""
+          },
+          "displayNameAttribute": {
+            "type": "string",
+            "default": "cn"
+          },
+          "dnTemplate": {
+            "type": "string",
+            "description": "Used instead of the service account and the filter when not empty, for example\n`uid={username},ou=people,dc=example,dc=com`.",
+            "default": ""
+          },
+          "emailAttribute": {
+            "type": "string",
+            "default": "mail"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "groupAttribute": {
+            "type": "string",
+            "description": "The attribute on the person that lists their groups.",
+            "default": "memberOf"
+          },
+          "groupBaseDn": {
+            "type": "string",
+            "description": "Where groups are searched; empty means `baseDn`.",
+            "default": ""
+          },
+          "groupFilter": {
+            "type": "string",
+            "description": "Finds the person's groups when the person's entry does not list them, for example\n`(member={dn})` or `(memberUid={username})`.",
+            "default": ""
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryId"
+            },
+            "description": "Libraries new accounts may see; empty means all.",
+            "default": []
+          },
+          "linkByEmail": {
+            "type": "boolean",
+            "description": "Tie the MBL account with the same confirmed email to the person. Never an\nadministrator's account.",
+            "default": false
+          },
+          "linkedAccounts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "MBL accounts tied to the directory (read only).",
+            "default": 0
+          },
+          "startTls": {
+            "type": "boolean",
+            "description": "Encrypt an `ldap://` connection with StartTLS.",
+            "default": false
+          },
+          "url": {
+            "type": "string",
+            "description": "`ldaps://host[:port]` or `ldap://host[:port]`. Without encryption only on the home\nnetwork.",
+            "default": ""
+          },
+          "userFilter": {
+            "type": "string",
+            "description": "Finds one person, for example `(uid={username})`.",
+            "default": "(uid={username})"
+          },
+          "usernameAttribute": {
+            "type": "string",
+            "default": "uid"
+          }
+        }
+      },
+      "LdapTestPerson": {
+        "type": "object",
+        "description": "The person a test found.",
+        "required": [
+          "dn",
+          "username",
+          "groups",
+          "passwordChecked",
+          "admin",
+          "newAccount"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The MBL account the person signs in to."
+          },
+          "admin": {
+            "type": "boolean",
+            "description": "A member of an administrator group."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dn": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "newAccount": {
+            "type": "boolean",
+            "description": "That account does not exist yet and would be made."
+          },
+          "passwordChecked": {
+            "type": "boolean",
+            "description": "Whether the password was tried (and right, when there is no problem)."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "LdapTestResult": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Technical detail about the problem, such as the directory's own message."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LdapTestPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LdapProblem",
+                "description": "What stops the sign-in; absent when everything tried worked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "LibraryDto": {
         "type": "object",
         "required": [
@@ -25649,6 +26101,18 @@
             "format": "int64",
             "description": "Movies and episodes that have no indexed scenes yet.",
             "minimum": 0
+          }
+        }
+      },
+      "LinkLdapAccountRequest": {
+        "type": "object",
+        "required": [
+          "directoryName"
+        ],
+        "properties": {
+          "directoryName": {
+            "type": "string",
+            "description": "The person's user name in the directory."
           }
         }
       },
@@ -35382,6 +35846,32 @@
           "to": {
             "type": "string",
             "description": "Where to send the test message."
+          }
+        }
+      },
+      "TestLdapRequest": {
+        "type": "object",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Check this password for the person; it is not stored."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/LdapSettings",
+            "description": "The settings to try; they need not be saved."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Look this person up too."
           }
         }
       },

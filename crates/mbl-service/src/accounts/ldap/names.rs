@@ -55,9 +55,7 @@ pub fn parse_dn(raw: &str) -> Option<Vec<(String, String)>> {
     // How much of `value` is there because of an escape: such spaces are not trimmed.
     let mut keep = 0;
     let mut chars = raw.trim_start().chars().peekable();
-    if chars.peek().is_none() {
-        return None;
-    }
+    chars.peek()?;
     loop {
         let c = chars.next();
         match c {

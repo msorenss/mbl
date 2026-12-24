@@ -5740,6 +5740,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/ldap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The LDAP directory (administrators). The service account's password is never returned. */
+        get: operations["get_ldap_settings"];
+        /** Saves the LDAP directory (administrators). */
+        put: operations["save_ldap_settings"];
+        post?: never;
+        /** Removes the LDAP directory and unties its accounts, which then need an MBL password. */
+        delete: operations["remove_ldap"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ldap/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The MBL accounts tied to the directory (administrators). */
+        get: operations["list_ldap_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ldap/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Ties an existing MBL account to a person in the directory, whose password it then uses.
+         *     Returns every tied account.
+         */
+        put: operations["link_ldap_account"];
+        post?: never;
+        /** Unties an MBL account from the directory; it then signs in with an MBL password. */
+        delete: operations["unlink_ldap_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ldap/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tries LDAP settings, saved or not, and shows how a person would sign in. Changes nothing. */
+        post: operations["test_ldap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/linked-servers": {
         parameters: {
             query?: never;
@@ -9327,6 +9401,147 @@ export interface components {
             /** @description The singer's name in a duet (`#P1:`), when the file gives one. */
             name?: string | null;
         };
+        /** @description An MBL account tied to the directory. */
+        LdapAccount: {
+            directoryName: string;
+            dn: string;
+            /** Format: int64 */
+            lastLoginAt?: number | null;
+            userId: components["schemas"]["UserId"];
+            /** @description The user name in MBL. */
+            username: string;
+        };
+        /**
+         * @description Why a sign-in or a test did not work.
+         * @enum {string}
+         */
+        LdapProblem: "connect" | "timeout" | "certificate" | "encryption" | "protocol" | "serviceAccount" | "search" | "userNotFound" | "severalUsers" | "password" | "notAllowed" | "noAccount" | "nameTaken";
+        /** @description The directory, as administrators set it up. */
+        LdapSettings: {
+            /**
+             * @description When not empty, members of these groups are administrators and other directory accounts
+             *     are not.
+             * @default []
+             */
+            adminGroups: string[];
+            /**
+             * @description When not empty, only members of one of these groups may sign in: a group's name or its
+             *     full DN.
+             * @default []
+             */
+            allowedGroups: string[];
+            /**
+             * @description Make an MBL account the first time someone signs in.
+             * @default false
+             */
+            autoCreate: boolean;
+            /**
+             * @description Where people are searched.
+             * @default
+             */
+            baseDn: string;
+            /**
+             * @description The service account that looks people up; empty searches without signing in.
+             * @default
+             */
+            bindDn: string;
+            /**
+             * @description Never returned: `<set>` when one is stored. Send `<set>` back to keep it.
+             * @default null
+             */
+            bindPassword: string | null;
+            /**
+             * @description PEM of the certificate authority that signed the server's certificate. When set, only
+             *     it is trusted; empty means the system's.
+             * @default
+             */
+            caCertificate: string;
+            /** @default cn */
+            displayNameAttribute: string;
+            /**
+             * @description Used instead of the service account and the filter when not empty, for example
+             *     `uid={username},ou=people,dc=example,dc=com`.
+             * @default
+             */
+            dnTemplate: string;
+            /** @default mail */
+            emailAttribute: string;
+            /** @default false */
+            enabled: boolean;
+            /**
+             * @description The attribute on the person that lists their groups.
+             * @default memberOf
+             */
+            groupAttribute: string;
+            /**
+             * @description Where groups are searched; empty means `baseDn`.
+             * @default
+             */
+            groupBaseDn: string;
+            /**
+             * @description Finds the person's groups when the person's entry does not list them, for example
+             *     `(member={dn})` or `(memberUid={username})`.
+             * @default
+             */
+            groupFilter: string;
+            /**
+             * @description Libraries new accounts may see; empty means all.
+             * @default []
+             */
+            libraryIds: components["schemas"]["LibraryId"][];
+            /**
+             * @description Tie the MBL account with the same confirmed email to the person. Never an
+             *     administrator's account.
+             * @default false
+             */
+            linkByEmail: boolean;
+            /**
+             * Format: int64
+             * @description MBL accounts tied to the directory (read only).
+             * @default 0
+             */
+            linkedAccounts: number;
+            /**
+             * @description Encrypt an `ldap://` connection with StartTLS.
+             * @default false
+             */
+            startTls: boolean;
+            /**
+             * @description `ldaps://host[:port]` or `ldap://host[:port]`. Without encryption only on the home
+             *     network.
+             * @default
+             */
+            url: string;
+            /**
+             * @description Finds one person, for example `(uid={username})`.
+             * @default (uid={username})
+             */
+            userFilter: string;
+            /** @default uid */
+            usernameAttribute: string;
+        };
+        /** @description The person a test found. */
+        LdapTestPerson: {
+            /** @description The MBL account the person signs in to. */
+            account?: string | null;
+            /** @description A member of an administrator group. */
+            admin: boolean;
+            displayName?: string | null;
+            dn: string;
+            email?: string | null;
+            groups: string[];
+            /** @description That account does not exist yet and would be made. */
+            newAccount: boolean;
+            /** @description Whether the password was tried (and right, when there is no problem). */
+            passwordChecked: boolean;
+            username: string;
+        };
+        LdapTestResult: {
+            /** @description Technical detail about the problem, such as the directory's own message. */
+            detail: string;
+            person?: components["schemas"]["LdapTestPerson"] | null;
+            problem?: components["schemas"]["LdapProblem"] | null;
+        };
         LibraryDto: {
             /** @description Anime titles: AniList fills what TMDB leaves empty and adds its score. */
             animeMetadata: boolean;
@@ -9380,6 +9595,10 @@ export interface components {
              * @description Movies and episodes that have no indexed scenes yet.
              */
             pendingItems: number;
+        };
+        LinkLdapAccountRequest: {
+            /** @description The person's user name in the directory. */
+            directoryName: string;
         };
         LinkedCastProgress: {
             /** Format: int64 */
@@ -12430,6 +12649,14 @@ export interface components {
         TestEmailRequest: {
             /** @description Where to send the test message. */
             to: string;
+        };
+        TestLdapRequest: {
+            /** @description Check this password for the person; it is not stored. */
+            password?: string | null;
+            /** @description The settings to try; they need not be saved. */
+            settings: components["schemas"]["LdapSettings"];
+            /** @description Look this person up too. */
+            username?: string | null;
         };
         TestOidcRequest: {
             issuer: string;
@@ -27156,6 +27383,231 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
                 };
+            };
+        };
+    };
+    get_ldap_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_ldap_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LdapSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_ldap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_ldap_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapAccount"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    link_ldap_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The MBL user */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkLdapAccountRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapAccount"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unlink_ldap_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The MBL user */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_ldap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestLdapRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapTestResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

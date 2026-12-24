@@ -255,7 +255,7 @@ export default function LdapSettings() {
         </Show>
       </h2>
       <p style={{ ...plain, color: "var(--text-secondary)" }}>
-        People sign in with their name and password from OpenLDAP, lldap, FreeIPA, Active Directory
+        People sign in with their name and password from OpenLDAP, LLDAP, FreeIPA, Active Directory
         or another LDAP directory, in the web and in every app. MBL's own accounts keep working when
         the directory is down.
       </p>
@@ -269,7 +269,7 @@ export default function LdapSettings() {
         </a>
       </p>
 
-      <Field label="Address" hint="An encrypted ldaps:// address, or ldap:// with StartTLS.">
+      <Field label="Address" hint="An encrypted LDAPS address, or LDAP with StartTLS.">
         {input("url", "ldaps://ldap.example.com")}
       </Field>
       <Show when={/^ldap:/i.test(form().url.trim())}>

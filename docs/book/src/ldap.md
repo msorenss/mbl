@@ -25,8 +25,9 @@ A **tied** account is checked against the directory only. MBL's own accounts kee
 password and work when the directory is down. Keep at least one administrator of MBL's own;
 MBL refuses to tie the last one.
 
-Step 2 also happens when someone mistypes the password of an MBL account of their own: MBL cannot
-say in its answer which names it knows, so it asks the directory about every one. If the
+Step 2 also happens when someone mistypes the password of an MBL account of their own, an
+administrator's too: the mistyped password is then sent to the directory. MBL must not show
+which names it knows, so it asks the directory about every one. If the
 directory locks accounts after a number of wrong passwords, those attempts count there. MBL
 allows five attempts a minute per name and per address.
 
@@ -135,8 +136,10 @@ their own email address in the directory. It never applies to administrators.
 **Two-step sign-in** in MBL still applies, and administrators away from home need it as before.
 
 **When someone leaves.** A person removed from the directory, or from the allowed groups, cannot
-sign in again, but devices that are already signed in stay so until you remove the account or its
-sessions under **Users**. Subsonic apps send the password every time; there MBL remembers a
+sign in again. Devices that are already signed in stay so, though, and each use keeps the sign-in
+going for another 30 days. To end it, delete the account under **Users**; or, to keep the account,
+**Untie** it and give it a temporary password there, which signs it out everywhere (so does the
+MCP tool `revoke_sessions`). Subsonic apps send the password every time; there MBL remembers a
 right one for up to ten minutes.
 
 **Turning it off.** With the switch off, or after **Remove**, tied accounts need an MBL password:
