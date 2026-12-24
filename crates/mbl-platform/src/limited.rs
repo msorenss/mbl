@@ -24,9 +24,9 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertStringSidToSidW, DENY_ACCESS,
-    EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT, SetEntriesInAclW,
-    SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_W,
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+    ConvertStringSidToSidW, DENY_ACCESS, EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, SDDL_REVISION_1,
+    SE_FILE_OBJECT, SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
     ACL, CreateRestrictedToken, CreateWellKnownSid, DACL_SECURITY_INFORMATION,
@@ -34,9 +34,10 @@ use windows_sys::Win32::Security::{
     LOGON32_LOGON_SERVICE, LOGON32_PROVIDER_DEFAULT, LUID_AND_ATTRIBUTES, LogonUserW,
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_AUTO_INHERIT_REQ,
     SE_DACL_AUTO_INHERITED, SECURITY_DESCRIPTOR, SID_AND_ATTRIBUTES, SetFileSecurityW,
-    SetSecurityDescriptorControl, SetSecurityDescriptorDacl, TOKEN_ALL_ACCESS, TOKEN_GROUPS,
-    TOKEN_PRIVILEGES, TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenPrivileges, TokenUser,
-    UNPROTECTED_DACL_SECURITY_INFORMATION, WinBuiltinAdministratorsSid, WinLocalSystemSid,
+    SetSecurityDescriptorControl, SetSecurityDescriptorDacl, SetTokenInformation, TOKEN_ALL_ACCESS,
+    TOKEN_DEFAULT_DACL, TOKEN_GROUPS, TOKEN_PRIVILEGES, TOKEN_QUERY, TOKEN_USER, TokenDefaultDacl,
+    TokenGroups, TokenPrivileges, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
+    WinBuiltinAdministratorsSid, WinLocalSystemSid,
 };
 use windows_sys::Win32::System::Console::{
     GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
@@ -164,6 +165,18 @@ fn sid_from(text: &str) -> Result<Local> {
     Ok(Local(sid))
 }
 
+/// Windows' text form of a SID.
+fn sid_text(sid: PSID) -> Result<String> {
+    let mut text = null_mut();
+    // SAFETY: `sid` is a valid SID; the text ends with 0 and is read before it is freed.
+    unsafe {
+        ok(ConvertSidToStringSidW(sid, &raw mut text))?;
+        let _text = Local(text.cast());
+        let length = (0..).take_while(|i| *text.add(*i) != 0).count();
+        Ok(String::from_utf16_lossy(std::slice::from_raw_parts(text, length)))
+    }
+}
+
 /// A token of `account` without any privilege, which says that it is `program`.
 fn limited_token(account: Account, program: &str) -> Result<Handle> {
     const INTEGRITY: u32 = 0x20; // SE_GROUP_INTEGRITY: a level, not a group
@@ -238,7 +251,31 @@ fn limited_token(account: Account, program: &str) -> Result<Handle> {
             &raw mut token,
         )
     })?;
-    Ok(Handle(token))
+    let token = Handle(token);
+    if account == Account::Own {
+        // An administrator's list names the group taken away above and not the account. Windows
+        // could not start the program, which would be shut out of what it makes itself.
+        // SAFETY: the buffer still holds the TOKEN_USER that Windows filled it with.
+        let me = sid_text(unsafe { (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid })?;
+        set_default_access(&token, &format!("D:(A;;GA;;;{me})(A;;GA;;;SY)"))?;
+    }
+    Ok(token)
+}
+
+/// Sets who may use what the token's programs make without saying who may.
+fn set_default_access(token: &Handle, sddl: &str) -> Result<()> {
+    with_access_list(sddl, |list| {
+        let default = TOKEN_DEFAULT_DACL { DefaultDacl: list };
+        // SAFETY: the structure and its list live until the call returns; Windows copies them.
+        ok(unsafe {
+            SetTokenInformation(
+                token.0,
+                TokenDefaultDacl,
+                (&raw const default).cast(),
+                size_of_val(&default) as u32,
+            )
+        })
+    })
 }
 
 /// One argument the way Windows programs take a command line apart.
@@ -341,10 +378,9 @@ pub fn run(account: Account, program: &str, command: &[OsString]) -> Result<u32>
     }
 }
 
-/// Sets a file's or folder's access list from Windows' text form. `protected`: nothing is
-/// inherited from the folder it is in; otherwise all of that is.
-fn set_access(path: &Path, sddl: &str, protected: bool) -> Result<()> {
-    let (name, sddl) = (wide(path), wide(sddl));
+/// Gives `use_it` the access list that `sddl`, Windows' text form, describes.
+fn with_access_list(sddl: &str, use_it: impl FnOnce(*mut ACL) -> Result<()>) -> Result<()> {
+    let sddl = wide(sddl);
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: strings end with 0, and the list is used before its descriptor is freed.
     unsafe {
@@ -366,21 +402,33 @@ fn set_access(path: &Path, sddl: &str, protected: bool) -> Result<()> {
         if present == 0 || list.is_null() {
             return Err(ErrorKind::InvalidData.into());
         }
-        let inherit = if protected {
-            PROTECTED_DACL_SECURITY_INFORMATION
-        } else {
-            UNPROTECTED_DACL_SECURITY_INFORMATION
-        };
-        code(SetNamedSecurityInfoW(
-            name.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | inherit,
-            null_mut(),
-            null_mut(),
-            list,
-            null(),
-        ))
+        use_it(list)
     }
+}
+
+/// Sets a file's or folder's access list from Windows' text form. `protected`: nothing is
+/// inherited from the folder it is in; otherwise all of that is.
+fn set_access(path: &Path, sddl: &str, protected: bool) -> Result<()> {
+    let name = wide(path);
+    let inherit = if protected {
+        PROTECTED_DACL_SECURITY_INFORMATION
+    } else {
+        UNPROTECTED_DACL_SECURITY_INFORMATION
+    };
+    with_access_list(sddl, |list| {
+        // SAFETY: the name ends with 0, and the list lives until the call returns.
+        code(unsafe {
+            SetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | inherit,
+                null_mut(),
+                null_mut(),
+                list,
+                null(),
+            )
+        })
+    })
 }
 
 /// Denies `sid` everything in one file or folder, before what its list says already.
@@ -497,6 +545,8 @@ fn reset_inside(folder: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use windows_sys::Win32::Security::{ACCESS_ALLOWED_ACE, GetAce};
+
     use super::*;
 
     #[test]
@@ -593,6 +643,28 @@ mod tests {
             reset_inside(folder).unwrap();
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// An administrator's token gives what it makes to the group Administrators, which the program
+    /// does not have. It must be the account's own, whoever runs this test.
+    #[test]
+    fn what_the_program_makes_is_its_own() {
+        let token = limited_token(Account::Own, "youtube").unwrap();
+        let buffer = token_information(&token, TokenDefaultDacl).unwrap();
+        // SAFETY: Windows filled the buffer with a TOKEN_DEFAULT_DACL, whose list lies in the
+        // buffer; each entry asked for is below the list's own count and of the one kind set.
+        let names: Vec<String> = unsafe {
+            let list = (*buffer.as_ptr().cast::<TOKEN_DEFAULT_DACL>()).DefaultDacl;
+            (0..u32::from((*list).AceCount))
+                .map(|index| {
+                    let mut entry = null_mut();
+                    ok(GetAce(list, index, &raw mut entry)).unwrap();
+                    let entry = entry.cast::<ACCESS_ALLOWED_ACE>();
+                    sid_text((&raw mut (*entry).SidStart).cast()).unwrap()
+                })
+                .collect()
+        };
+        assert_eq!(names, [me(), "S-1-5-18".to_owned()]);
     }
 
     #[test]
