@@ -3175,6 +3175,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/livetv/recordings/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_recording_settings"];
+        put: operations["save_recording_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/livetv/recordings/{id}": {
         parameters: {
             query?: never;
@@ -3186,6 +3202,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["cancel_recording"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/livetv/recordings/{id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["keep_recording"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7412,6 +7444,11 @@ export interface components {
         ApprovePlugin: {
             version: string;
         };
+        /**
+         * @description What happens when the recordings reach the archive's limit.
+         * @enum {string}
+         */
+        ArchiveFull: "removeOldest" | "stopRecording";
         ArrConnectionReport: {
             /** @description Lidarr only; empty for Radarr and Sonarr. */
             metadataProfiles: components["schemas"]["ArrOption"][];
@@ -8233,6 +8270,16 @@ export interface components {
             vendorId?: string | null;
         };
         DvrStorageStatus: {
+            /**
+             * Format: int64
+             * @description What all recordings take together.
+             */
+            archiveBytes?: number;
+            /**
+             * Format: int64
+             * @description The most they may take, when an administrator has set a limit.
+             */
+            archiveLimitBytes?: number | null;
             /** Format: int64 */
             availableBytes?: number | null;
             canStart: boolean;
@@ -9326,6 +9373,9 @@ export interface components {
             lines: components["schemas"]["KaraokeLine"][];
             /** @description The singer's name in a duet (`#P1:`), when the file gives one. */
             name?: string | null;
+        };
+        KeepRecordingRequest: {
+            keep: boolean;
         };
         LibraryDto: {
             /** @description Anime titles: AniList fills what TMDB leaves empty and adds its score. */
@@ -10716,7 +10766,7 @@ export interface components {
         PlaybackDiagnostics: components["schemas"]["ActivePlaybackSession"] & {
             transcode?: components["schemas"]["TranscodeDiagnostics"] | null;
         };
-        /** @description Timeline marker (intro, credits, chapter) returned in [`PlaybackResponse`]. */
+        /** @description Timeline marker (intro, credits, chapter, ad) returned in [`PlaybackResponse`]. */
         PlaybackMarker: {
             /** Format: int64 */
             endMs: number;
@@ -11228,6 +11278,8 @@ export interface components {
             errorMessage?: string | null;
             id: components["schemas"]["RecordingId"];
             itemId?: components["schemas"]["ItemId"] | null;
+            /** @description Never removed to make room in a full archive or by a series rule. */
+            keep?: boolean;
             outputPath?: string | null;
             programId?: components["schemas"]["ProgramId"] | null;
             ruleId?: components["schemas"]["RecordingRuleId"] | null;
@@ -11299,6 +11351,33 @@ export interface components {
         };
         /** Format: int64 */
         RecordingRuleId: number;
+        /** @description Server-wide choices for finished recordings. */
+        RecordingSettings: {
+            /**
+             * Format: int32
+             * @description The most all recordings may take together, in GB (1024³ bytes); no limit when absent.
+             * @default null
+             */
+            archiveLimitGb: number | null;
+            /**
+             * @description Look for ad breaks in finished recordings, for the player's skip button.
+             * @default true
+             */
+            findAds: boolean;
+            /** @default removeOldest */
+            whenFull: components["schemas"]["ArchiveFull"];
+        };
+        /** @description The choices together with how full the archive is. */
+        RecordingSettingsStatus: {
+            /** Format: int64 */
+            archiveBytes: number;
+            /**
+             * Format: int64
+             * @description Free space on the disk the recordings are on.
+             */
+            availableBytes?: number | null;
+            settings: components["schemas"]["RecordingSettings"];
+        };
         /** @enum {string} */
         RecordingStatus: "scheduled" | "recording" | "completed" | "partial" | "failed" | "cancelled";
         RedeemFriendCodeRequest: {
@@ -20742,6 +20821,70 @@ export interface operations {
             };
         };
     };
+    get_recording_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Size limit, ad search and how full the archive is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingSettingsStatus"];
+                };
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_recording_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingSettingsStatus"];
+                };
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A limit below 1 GB */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_recording: {
         parameters: {
             query?: never;
@@ -20801,6 +20944,45 @@ export interface operations {
                 content?: never;
             };
             /** @description Recording not found or inaccessible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    keep_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRecordingRequest"];
+            };
+        };
+        responses: {
+            /** @description The recording, kept or not when room is made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recording"];
+                };
+            };
+            /** @description Owner or administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

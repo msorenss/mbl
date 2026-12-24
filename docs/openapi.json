@@ -7881,6 +7881,72 @@
         ]
       }
     },
+    "/api/v1/livetv/recordings/settings": {
+      "get": {
+        "tags": [
+          "livetv"
+        ],
+        "operationId": "get_recording_settings",
+        "responses": {
+          "200": {
+            "description": "Size limit, ad search and how full the archive is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingSettingsStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator required"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "livetv"
+        ],
+        "operationId": "save_recording_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingSettingsStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator required"
+          },
+          "422": {
+            "description": "A limit below 1 GB"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/livetv/recordings/{id}": {
       "get": {
         "tags": [
@@ -7954,6 +8020,56 @@
           "404": {
             "description": "Recording not found or inaccessible"
           }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/livetv/recordings/{id}/keep": {
+      "put": {
+        "tags": [
+          "livetv"
+        ],
+        "operationId": "keep_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepRecordingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The recording, kept or not when room is made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recording"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner or administrator required"
+          },
+          "404": {}
         },
         "security": [
           {
@@ -19007,6 +19123,14 @@
           }
         }
       },
+      "ArchiveFull": {
+        "type": "string",
+        "description": "What happens when the recordings reach the archive's limit.",
+        "enum": [
+          "removeOldest",
+          "stopRecording"
+        ]
+      },
       "ArrConnectionReport": {
         "type": "object",
         "required": [
@@ -21721,6 +21845,21 @@
           "canStart"
         ],
         "properties": {
+          "archiveBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What all recordings take together.",
+            "minimum": 0
+          },
+          "archiveLimitBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The most they may take, when an administrator has set a limit.",
+            "minimum": 0
+          },
           "availableBytes": {
             "type": [
               "integer",
@@ -25499,6 +25638,17 @@
               "null"
             ],
             "description": "The singer's name in a duet (`#P1:`), when the file gives one."
+          }
+        }
+      },
+      "KeepRecordingRequest": {
+        "type": "object",
+        "required": [
+          "keep"
+        ],
+        "properties": {
+          "keep": {
+            "type": "boolean"
           }
         }
       },
@@ -29900,7 +30050,7 @@
       },
       "PlaybackMarker": {
         "type": "object",
-        "description": "Timeline marker (intro, credits, chapter) returned in [`PlaybackResponse`].",
+        "description": "Timeline marker (intro, credits, chapter, ad) returned in [`PlaybackResponse`].",
         "required": [
           "kind",
           "startMs",
@@ -31545,6 +31695,10 @@
               }
             ]
           },
+          "keep": {
+            "type": "boolean",
+            "description": "Never removed to make room in a full archive or by a series rule."
+          },
           "outputPath": {
             "type": [
               "string",
@@ -31838,6 +31992,58 @@
       "RecordingRuleId": {
         "type": "integer",
         "format": "int64"
+      },
+      "RecordingSettings": {
+        "type": "object",
+        "description": "Server-wide choices for finished recordings.",
+        "properties": {
+          "archiveLimitGb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most all recordings may take together, in GB (1024³ bytes); no limit when absent.",
+            "default": null,
+            "minimum": 0
+          },
+          "findAds": {
+            "type": "boolean",
+            "description": "Look for ad breaks in finished recordings, for the player's skip button.",
+            "default": true
+          },
+          "whenFull": {
+            "$ref": "#/components/schemas/ArchiveFull",
+            "default": "removeOldest"
+          }
+        }
+      },
+      "RecordingSettingsStatus": {
+        "type": "object",
+        "description": "The choices together with how full the archive is.",
+        "required": [
+          "settings",
+          "archiveBytes"
+        ],
+        "properties": {
+          "archiveBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "availableBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free space on the disk the recordings are on.",
+            "minimum": 0
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecordingSettings"
+          }
+        }
       },
       "RecordingStatus": {
         "type": "string",

@@ -191,7 +191,8 @@ pub(crate) async fn build_runtime(
         .livetv
         .with_stream(state.services.stream.clone())
         .with_recordings(paths.data.join("recordings").into_std_path_buf(), tools)
-        .with_recording_storage(config.dvr.policy()?);
+        .with_recording_storage(config.dvr.policy()?)
+        .with_jobs(runner.queue());
     state.services.hw = mbl_service::HwService::new(db.clone(), state.services.stream.clone());
     state.services.intelligence =
         state.services.intelligence.with_stream(state.services.stream.clone());
@@ -215,6 +216,10 @@ pub(crate) async fn build_runtime(
         .clone()
         .with_playback(state.services.playback.clone())
         .with_stream(state.services.stream.clone());
+    runner.register(Arc::new(mbl_service::RecordingExtrasJobHandler {
+        livetv: state.services.livetv.clone(),
+        playback: state.services.playback.clone(),
+    }));
     runner.register(Arc::new(mbl_service::MarkerAnalysisJobHandler {
         intelligence: state.services.intelligence.clone(),
         playback: state.services.playback.clone(),

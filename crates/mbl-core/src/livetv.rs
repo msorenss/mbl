@@ -267,6 +267,9 @@ pub struct Recording {
     /// Whether this caller may cancel/delete the recording.
     #[serde(rename = "canDelete", default)]
     pub can_delete: bool,
+    /// Never removed to make room in a full archive or by a series rule.
+    #[serde(default)]
+    pub keep: bool,
     #[serde(rename = "channelName", skip_serializing_if = "Option::is_none")]
     pub channel_name: Option<String>,
     #[serde(rename = "programId", skip_serializing_if = "Option::is_none")]
@@ -332,9 +335,55 @@ impl Default for DvrStoragePolicy {
         Self { min_free_bytes: 512 * 1024 * 1024, max_recording_bytes: None }
     }
 }
+/// What happens when the recordings reach the archive's limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ArchiveFull {
+    /// Remove watched recordings, then the oldest, except those marked to keep.
+    #[default]
+    RemoveOldest,
+    /// Keep everything and record nothing more.
+    StopRecording,
+}
+/// Server-wide choices for finished recordings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecordingSettings {
+    /// The most all recordings may take together, in GB (1024³ bytes); no limit when absent.
+    pub archive_limit_gb: Option<u32>,
+    pub when_full: ArchiveFull,
+    /// Look for ad breaks in finished recordings, for the player's skip button.
+    pub find_ads: bool,
+}
+impl Default for RecordingSettings {
+    fn default() -> Self {
+        Self { archive_limit_gb: None, when_full: ArchiveFull::default(), find_ads: true }
+    }
+}
+/// The choices together with how full the archive is.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingSettingsStatus {
+    pub settings: RecordingSettings,
+    pub archive_bytes: u64,
+    /// Free space on the disk the recordings are on.
+    pub available_bytes: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KeepRecordingRequest {
+    pub keep: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DvrStorageStatus {
+    /// What all recordings take together.
+    #[serde(default)]
+    pub archive_bytes: u64,
+    /// The most they may take, when an administrator has set a limit.
+    #[serde(default)]
+    pub archive_limit_bytes: Option<u64>,
     pub available_bytes: Option<u64>,
     pub min_free_bytes: u64,
     pub max_recording_bytes: Option<u64>,

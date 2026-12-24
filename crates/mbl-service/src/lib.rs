@@ -63,6 +63,7 @@ pub use downloads::{
     CreateDownloadRequest, DownloadDto, DownloadFile, DownloadJobHandler, DownloadQuality,
     DownloadService, DownloadStatus,
 };
+pub use dvr::RecordingExtrasJobHandler;
 pub use events::EventService;
 pub use hw::{HwReport, HwSelftestResponse, HwService};
 pub use images::{ArtworkFetchHandler, ImageFile, ImageService};

@@ -87,6 +87,7 @@ use crate::routes::{
         livetv::resolve_live_stream, livetv::release_live_stream,
         livetv::list_recordings, livetv::schedule_recording, livetv::preview_recording, livetv::get_recording, livetv::cancel_recording,
         livetv::preview_recording_recovery, livetv::recover_recording,
+        livetv::recording_settings, livetv::save_recording_settings, livetv::keep_recording,
         livetv::list_recording_rules, livetv::create_series_rule, livetv::get_recording_rule, livetv::delete_recording_rule,
         livetv::list_virtual_channels, livetv::create_virtual_channel, livetv::get_virtual_channel,
         livetv::delete_virtual_channel, livetv::get_virtual_playhead,

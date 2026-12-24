@@ -139,7 +139,7 @@ pub struct PlaybackSubtitleOption {
     pub requires_transcode: bool,
 }
 
-/// Timeline marker (intro, credits, chapter) returned in [`PlaybackResponse`].
+/// Timeline marker (intro, credits, chapter, ad) returned in [`PlaybackResponse`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackMarker {
@@ -988,6 +988,7 @@ impl PlaybackService {
     pub async fn maintain_dvr(&self, livetv: &crate::LiveTvService) -> Result<()> {
         // Guide matching can be slow; only file retention blocks new playback admission.
         livetv.refresh_recording_rules().await?;
+        livetv.queue_recording_extras().await?;
         let _media_guard = self.media_lifecycle.write().await;
         livetv.apply_recording_retention(&self.active_item_ids()?).await
     }
@@ -2030,6 +2031,9 @@ fn subtitle_options(
 ) -> Vec<PlaybackSubtitleOption> {
     media_info
         .streams_of(StreamKind::Subtitle)
+        // A teletext stream carries every page of the service. Recordings get its subtitle
+        // pages as a track of their own; the stream itself can be neither shown nor burned in.
+        .filter(|s| s.codec != "dvb_teletext")
         .map(|s| PlaybackSubtitleOption {
             index: s.index,
             codec: s.codec.clone(),

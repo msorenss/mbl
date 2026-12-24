@@ -7,7 +7,8 @@ use axum::{Json, Router};
 use mbl_core::ids::{ChannelId, RecordingId, RecordingRuleId, TunerId, VirtualChannelId};
 use mbl_core::livetv::{
     Channel, CreateRecordingRuleRequest, CreateTunerRequest, EpgGridResponse, EpgProgram,
-    LiveStreamInfo, Recording, RecordingPlan, RecordingRule, ScheduleRecordingRequest, Tuner,
+    KeepRecordingRequest, LiveStreamInfo, Recording, RecordingPlan, RecordingRule,
+    RecordingSettings, RecordingSettingsStatus, ScheduleRecordingRequest, Tuner,
     UpdateChannelRequest,
 };
 use mbl_core::plugins::{CreateVirtualChannelRequest, VirtualChannel, VirtualPlayhead};
@@ -92,6 +93,11 @@ pub fn router() -> Router<AppState> {
         // Recordings
         .route("/api/v1/livetv/recordings", get(list_recordings).post(schedule_recording))
         .route("/api/v1/livetv/recordings/preview", post(preview_recording))
+        .route(
+            "/api/v1/livetv/recordings/settings",
+            get(recording_settings).put(save_recording_settings),
+        )
+        .route("/api/v1/livetv/recordings/{id}/keep", axum::routing::put(keep_recording))
         .route(
             "/api/v1/livetv/recordings/{id}/recovery",
             get(preview_recording_recovery).post(recover_recording),
@@ -534,6 +540,43 @@ pub async fn preview_recording(
     Json(req): Json<ScheduleRecordingRequest>,
 ) -> Result<Json<RecordingPlan>, ApiError> {
     Ok(Json(state.services.livetv.preview_recording(&auth.actor, req).await?))
+}
+
+#[utoipa::path(get, path = "/api/v1/livetv/recordings/settings", operation_id = "get_recording_settings",
+    responses((status = 200, description = "Size limit, ad search and how full the archive is", body = RecordingSettingsStatus),
+        (status = 403, description = "Administrator required")), security(("bearer_auth" = [])))]
+pub async fn recording_settings(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<RecordingSettingsStatus>, ApiError> {
+    Ok(Json(state.services.livetv.recording_settings(&auth.actor).await?))
+}
+
+#[utoipa::path(put, path = "/api/v1/livetv/recordings/settings", operation_id = "save_recording_settings",
+    request_body = RecordingSettings,
+    responses((status = 200, body = RecordingSettingsStatus),
+        (status = 403, description = "Administrator required"),
+        (status = 422, description = "A limit below 1 GB")), security(("bearer_auth" = [])))]
+pub async fn save_recording_settings(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Json(req): Json<RecordingSettings>,
+) -> Result<Json<RecordingSettingsStatus>, ApiError> {
+    Ok(Json(state.services.livetv.save_recording_settings(&auth.actor, req).await?))
+}
+
+#[utoipa::path(put, path = "/api/v1/livetv/recordings/{id}/keep", operation_id = "keep_recording",
+    params(("id" = i64, Path)), request_body = KeepRecordingRequest,
+    responses((status = 200, description = "The recording, kept or not when room is made", body = Recording),
+        (status = 403, description = "Owner or administrator required"),
+        (status = 404)), security(("bearer_auth" = [])))]
+pub async fn keep_recording(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<i64>,
+    Json(req): Json<KeepRecordingRequest>,
+) -> Result<Json<Recording>, ApiError> {
+    Ok(Json(state.services.livetv.keep_recording(&auth.actor, RecordingId(id), req.keep).await?))
 }
 
 #[utoipa::path(get,path="/api/v1/livetv/recordings/{id}/recovery",params(("id"=i64,Path)),

@@ -217,6 +217,7 @@ async fn media_segments(
             "intro" => "Intro",
             "credits" => "Outro",
             "recap" => "Recap",
+            "ad" => "Commercial",
             _ => continue,
         };
         found.push((kind, m.start_ms, m.end_ms));

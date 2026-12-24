@@ -145,6 +145,9 @@ export interface PlayerProps {
   karaoke?: boolean;
 }
 
+/** This browser's choice for ad breaks in recordings: skip them, or show a button. */
+const SKIP_ADS_KEY = "mbl.skipAds";
+
 export function Player(props: PlayerProps) {
   let videoRef: HTMLVideoElement | undefined;
   let playerContainerRef: HTMLDivElement | undefined;
@@ -1953,6 +1956,29 @@ export function Player(props: PlayerProps) {
     );
   };
 
+  const adMarkers = () => currentMarkers().filter((m) => m.kind === "ad");
+  const activeAdMarker = () => {
+    const curMs = currentTime() * 1000;
+    // Not in the last second: a skip lands there, and the button would blink.
+    return adMarkers().find((m) => curMs >= m.startMs && curMs < m.endMs - 1000);
+  };
+  const [skipAds, setSkipAds] = createSignal(localStorage.getItem(SKIP_ADS_KEY) === "auto");
+  const chooseSkipAds = (auto: boolean) => {
+    setSkipAds(auto);
+    localStorage.setItem(SKIP_ADS_KEY, auto ? "auto" : "ask");
+  };
+  // Each break is skipped by itself once, so going back into one shows it. A group follows
+  // every seek, so there it is left to the button.
+  const skippedAds = new Set<string>();
+  createEffect(() => {
+    const ad = activeAdMarker();
+    if (!ad || !skipAds() || inGroup() || loading() || !isPlaying()) return;
+    const key = `${props.itemId}:${ad.startMs}`;
+    if (skippedAds.has(key)) return;
+    skippedAds.add(key);
+    untrack(() => seekTo(ad.endMs / 1000));
+  });
+
   // Subtitle cue styling CSS injection
   const subCueStyle = () => {
     const s = subtitleStyle();
@@ -2722,6 +2748,16 @@ export function Player(props: PlayerProps) {
         )}
       </Show>
 
+      <Show when={activeAdMarker()}>
+        {(ad) => (
+          <div style={{ position: "absolute", bottom: "100px", right: "40px", "z-index": 10000 }}>
+            <Button variant="primary" size="lg" onClick={() => seekTo(ad().endMs / 1000)}>
+              Skip ads ›
+            </Button>
+          </div>
+        )}
+      </Show>
+
       {/* Stats for Nerds Overlay (M3.8) */}
       <Show when={tvTracks() && !minimized()}>
         <TvTracks rows={tvTrackRows()} focused={tvTrackIndex()} />
@@ -3224,6 +3260,17 @@ export function Player(props: PlayerProps) {
                         </option>
                       )}
                     </For>
+                  </select>
+                </Show>
+                <Show when={adMarkers().length > 0}>
+                  <label for="player-ads">Ad breaks</label>
+                  <select
+                    id="player-ads"
+                    value={skipAds() ? "auto" : "ask"}
+                    onChange={(event) => chooseSkipAds(event.currentTarget.value === "auto")}
+                  >
+                    <option value="ask">Show a skip button</option>
+                    <option value="auto">Skip automatically</option>
                   </select>
                 </Show>
                 <Show when={isAudioOnly()}>

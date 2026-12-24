@@ -1218,3 +1218,11 @@ reason = "Karaoke lists for an evening in the WebTV Karaoke tab and a karaoke ro
 [[exclusions]]
 path = "/api/v1/karaoke/lists/{id}/order"
 reason = "Karaoke lists for an evening in the WebTV Karaoke tab and a karaoke room's song queue; picked by people in the app, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/livetv/recordings/settings"
+reason = "An administrator's size limit for the archive, which can remove recordings; a settings page for people, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/livetv/recordings/{id}/keep"
+reason = "A person's mark on a recording they want to keep, set from the recordings page."

@@ -33,6 +33,8 @@ pub mod kinds {
     pub const MEDIA_SCENE_INDEX: &str = "media.scene_index";
     pub const MEDIA_SUBTITLES: &str = "media.subtitles";
     pub const MUSIC_ANALYSIS: &str = "music.analysis";
+    /// Captions and ad breaks in finished Live TV recordings.
+    pub const DVR_EXTRAS: &str = "dvr.extras";
     pub const KARAOKE_STEMS: &str = "karaoke.stems";
     pub const DOWNLOAD_TRANSCODE: &str = "download.transcode";
 }

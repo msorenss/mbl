@@ -484,7 +484,7 @@ async fn policy_failure_during_capture_reaps_the_child_without_publishing_a_part
     tokio::fs::write(&input, &source.bytes).await.unwrap();
     let ready = app.dir.path().join("capture-pid");
     let script = app.dir.path().join("capture.sh");
-    std::fs::write(&script,format!("#!/bin/sh\nfor last; do true; done\ncp '{}' \"$last\"\necho $$ > '{}'\nexec sleep 30\n",input.display(),ready.display())).unwrap();
+    std::fs::write(&script,format!("#!/bin/sh\nfor last; do true; done\ncp '{0}' \"$last\"\necho $$ > '{1}.new'\nmv '{1}.new' '{1}'\nexec sleep 30\n",input.display(),ready.display())).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let (stop, task) = launch(&app, &db, &services, script);
     tokio::time::timeout(Duration::from_secs(5), async {

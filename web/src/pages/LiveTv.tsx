@@ -9,6 +9,7 @@ import { usePlayer } from "../context/PlayerContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
 import { GuideTab } from "./livetv/GuideTab";
+import { RecordingSettings } from "./livetv/RecordingSettings";
 import { RecordingsTab } from "./livetv/RecordingsTab";
 import { SourcesTab } from "./livetv/SourcesTab";
 import {
@@ -307,6 +308,7 @@ export function LiveTv(props: { admin?: boolean } = {}) {
               ? [
                   { value: "tuners", label: t("Tuners & sources") },
                   { value: "virtual", label: t("Virtual channels") },
+                  { value: "recordings", label: t("Recordings") },
                 ]
               : [
                   { value: "guide", label: t("TV guide") },
@@ -334,11 +336,13 @@ export function LiveTv(props: { admin?: boolean } = {}) {
         />
       </Show>
       <Show when={activeTab() === "recordings"}>
-        <RecordingsTab
-          channels={channels}
-          loadChannels={() => void loadTuners()}
-          releaseLive={releaseLive}
-        />
+        <Show when={!props.admin} fallback={<RecordingSettings />}>
+          <RecordingsTab
+            channels={channels}
+            loadChannels={() => void loadTuners()}
+            releaseLive={releaseLive}
+          />
+        </Show>
       </Show>
       <Show when={activeTab() === "virtual"}>
         <VirtualTab onWatch={watchChannel} />

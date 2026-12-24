@@ -4,6 +4,7 @@
 //! - Audio fingerprint + chapter intro detection (`intro`)
 //! - Chapter + `blackdetect`/`silencedetect` credits detection (`credits`)
 
+pub mod ads;
 pub mod audio_stream;
 pub mod credits;
 pub mod features;
