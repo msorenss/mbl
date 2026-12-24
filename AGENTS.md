@@ -135,6 +135,20 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - Pitfalls: ffprobe says `closed_captions: 0` for CEA-608 in frame side data; teletext page numbers are in the stream's extradata; plain phrases belong in `UI_PHRASES_22`, not `UI_PATTERNS_22`; a pattern such as "Watch {0}" also takes "Watch together", so `coverage.test.ts` now fails on English words left in a translation.
 - On the Pi, `cargo nextest -p mbl-server` links all of its about 70 test programs: name them with `--test`.
 
+### 2026-12-24 — Karaoke recordings (branch `feat/karaoke-recordings`)
+- `catalog/karaoke_recordings.rs`, migration 0066, `/api/v1/karaoke/recordings` (+ `/settings`, `/{id}`, `/{id}/audio`). The upload's body is the sound itself (WebM, Ogg or MP4, 32 MB, 30 min); FFmpeg copies it into a clean file without metadata and measures its length. Files: `<data>/karaoke-recordings/<id>.<ext>`, and `<id>.aac.m4a` made on the first `?format=m4a`. `sweep()` in `scheduled_maintenance` removes files without a row.
+- Errors a client tells apart: 413 `recording_too_large` (this file) and `recordings_full` (the account's space), 403 when turned off (`limitMb` 0). `Error::TooLarge` carries the code.
+- A shared recording is listed and played only for accounts that can open its song; guests have no access.
+- Web: `utils/karaokeRecorder.ts` (MediaRecorder on the mic, or on a mix with the player's audio graph), `player/KaraokeRecord.tsx` (saves when the song changes too), `KaraokeRecordings.tsx` (the shelf). The music is delayed in the mix, since the voice comes in late.
+
+### 2026-12-24 — Karaoke teams (branch `feat/karaoke-teams`)
+- `streaming/karaoke.rs`: a room has `maxTeams` (4) and, when the host sent `{type:"teams", count}` (0, 2–4), `teams` (`{id 0–3, score, singers}`, score = rounded average of members with points); a member has `team`; `{type:"team", team, memberId?}` moves oneself, or anyone for the host. `Room::place_singers` puts whoever sings (or has points) without a team in the smallest, so apps that know no teams still take part. Teams outlive a song, only the points are cleared. `result.teams` is best first; `result.ranking` is as before. History: migration 0065 (`karaoke_history_members.team`), `teams` and `singer.team` in `/karaoke/history`.
+- Released apps read rooms strictly and drop them silently: `a_room_keeps_what_older_apps_read` holds the fields and types. New fields must be optional, and nothing new may go into fixed word lists.
+- Web: `player/KaraokeTeams.tsx` (`TeamSetup` for the host, `TeamPicker`, `TeamBoard`); a team's name and colour come from its number (0 red, 1 blue, 2 green, 3 yellow = the first four singer colours), so clients agree without names from the server.
+
+### 2026-12-24 — Ambient light (branch `feat/ambient`)
+- `player/Ambient.tsx` (`useAmbient`) for all three players: `Backdrop` goes right before the `<video>`, a 32×18 canvas drawn ten times a second and blurred by CSS. Following the sound uses the shared audio graph, so only for MBL's own streams. Black bars that are part of the film itself stay black.
+
 ### 2026-12-24 — Karaoke in TV mode (branch `feat/tv-karaoke`)
 - `/tv/karaoke` (`tv/TvKaraoke.tsx`). A video plays in `OnlinePlayer` with `tv`: full screen, karaoke at once, keys taken in the capture phase so the page under it does not move.
 - A button inside a player that a remote should reach gets `data-tv-action` (`"last"` for closing the room); `tvActions` in `player/TvTracks.tsx` lists them for up/down in both players.

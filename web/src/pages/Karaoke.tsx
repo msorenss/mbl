@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from "solid-js";
 import { KaraokeBook } from "../components/KaraokeBook";
 import { KaraokeLists } from "../components/KaraokeLists";
+import KaraokeRecordings from "../components/KaraokeRecordings";
 import { KaraokeHistory, KaraokeTop } from "../components/KaraokeStats";
 import { OnlinePlayer } from "../components/OnlinePlayer";
 import type { UsdbFile } from "../components/player/UsdbOffer";
@@ -12,12 +13,12 @@ import { useI18n } from "../i18n";
 import { cleanCode, forgetRoomWish, wishForRoom } from "../utils/karaokeRoom";
 import { videoSource } from "../utils/karaokeVideo";
 
-type Shelf = "book" | "lists" | "history" | "top" | "usdb" | "rooms";
-const SHELVES: readonly Shelf[] = ["lists", "history", "top", "usdb", "rooms"];
+type Shelf = "book" | "lists" | "history" | "top" | "recordings" | "usdb" | "rooms";
+const SHELVES: readonly Shelf[] = ["lists", "history", "top", "recordings", "usdb", "rooms"];
 
 /**
  * Everything to sing, from the library and from videos: the song book, the account's lists
- * (`?list=lists`), what was sung (`history`), top lists (`top`), USDB's lists (`usdb`, admins)
+ * (`?list=lists`), what was sung (`history`), top lists (`top`), recordings (`recordings`), USDB's lists (`usdb`, admins)
  * and karaoke rooms (`rooms`). `?play=<address>&title=<name>` plays a video here. A room itself
  * is at `/karaoke/<code>` (KaraokeJoin).
  */
@@ -124,6 +125,7 @@ export function Karaoke() {
               { value: "lists", label: t("My lists") },
               { value: "history", label: t("History") },
               { value: "top", label: t("Top lists") },
+              { value: "recordings", label: t("Recordings") },
               ...(user()?.isAdmin ? [{ value: "usdb" as const, label: t("USDB lists") }] : []),
               { value: "rooms", label: t("Rooms") },
             ]}
@@ -152,6 +154,9 @@ export function Karaoke() {
           </Match>
           <Match when={shelf() === "top"}>
             <KaraokeTop onSingVideo={singVideo} />
+          </Match>
+          <Match when={shelf() === "recordings"}>
+            <KaraokeRecordings admin={user()?.isAdmin} />
           </Match>
           <Match when={user()?.isAdmin && shelf() === "usdb"}>
             <UsdbCharts onSingVideo={singVideo} />

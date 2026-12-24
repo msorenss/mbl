@@ -17,6 +17,7 @@ pub mod jobs;
 pub mod karaoke_book;
 pub mod karaoke_history;
 pub mod karaoke_lists;
+pub mod karaoke_recordings;
 pub mod karaoke_scores;
 pub mod ldap;
 pub mod libraries;

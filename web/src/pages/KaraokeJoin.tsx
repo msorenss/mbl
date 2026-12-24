@@ -4,6 +4,7 @@ import client from "../api/client";
 import { KaraokeSongPicker } from "../components/KaraokeSongPicker";
 import LyricsPanel from "../components/LyricsPanel";
 import { Leaderboard, SingerQueue } from "../components/player/KaraokeHost";
+import { TeamBoard, TeamPicker } from "../components/player/KaraokeTeams";
 import KaraokeWinner from "../components/player/KaraokeWinner";
 import { Button } from "../components/ui";
 import { type FollowInfo, loadFollowInfo } from "../utils/followInfo";
@@ -556,6 +557,14 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
               </Show>
               <SingerQueue room={r()} me={memberId() ?? undefined} />
             </Show>
+            <Show when={!left() && mode() === "sing"}>
+              <TeamPicker
+                room={r()}
+                me={memberId() ?? undefined}
+                onTeam={(team) => link?.send({ type: "team", team })}
+              />
+            </Show>
+            <TeamBoard room={r()} me={memberId() ?? undefined} />
             <Leaderboard members={r().members} me={memberId() ?? undefined} />
             <Show when={!props.guest && !left()}>
               <KaraokeSongPicker

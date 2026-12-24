@@ -5896,6 +5896,338 @@
         ]
       }
     },
+    "/api/v1/karaoke/recordings": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The caller's own recordings, or those accounts share (of songs the caller may open).",
+        "operationId": "list_karaoke_recordings",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "`mine` (the default) or `shared`: what accounts share, the caller's own included.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecordings"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Saves a recording: the sound is the body and its type the `Content-Type` (`audio/webm`,\n`audio/ogg` or `audio/mp4`), at most 32 MB and half an hour. A 413 has the code\n`recording_too_large` (this one is too big) or `recordings_full` (the account's space is\nused up); 403 means that recordings are turned off.",
+        "operationId": "add_karaoke_recording",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "description": "The library track (leave out or 0 with `songKey`).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "songKey",
+            "in": "query",
+            "description": "The video sung to (`youtube:<id>`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startMs",
+            "in": "query",
+            "description": "Where in the song the recording starts.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "durationMs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "withMusic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "audio/webm": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecording"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "413": {
+            "description": "`recording_too_large` or `recordings_full`"
+          },
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/recordings/settings": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "How much each account may keep (admins).",
+        "operationId": "get_karaoke_recording_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Sets how much each account may keep; 0 turns recordings off (admins).",
+        "operationId": "set_karaoke_recording_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeRecordingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/recordings/{id}": {
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Deletes one's own recording; admins may delete a shared one.",
+        "operationId": "delete_karaoke_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Shares one's own recording with the server's accounts that may open its song, or stops it.",
+        "operationId": "update_karaoke_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateKaraokeRecording"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecording"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/recordings/{id}/audio": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A recording's sound, with `Range` support.",
+        "operationId": "get_karaoke_recording_audio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`m4a`: AAC in MP4, for players without WebM or Ogg (converted once and kept).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "`1`: as a file to save, named by the song.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sound, as the recording's `mimeType`"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "401": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/karaoke/rooms": {
       "post": {
         "tags": [
@@ -14965,6 +15297,197 @@
           }
         },
         "security": []
+      }
+    },
+    "/api/v1/system/ldap": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The LDAP directory (administrators). The service account's password is never returned.",
+        "operationId": "get_ldap_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapSettings"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Saves the LDAP directory (administrators).",
+        "operationId": "save_ldap_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdapSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapSettings"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Removes the LDAP directory and unties its accounts, which then need an MBL password.",
+        "operationId": "remove_ldap",
+        "responses": {
+          "204": {},
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/system/ldap/accounts": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The MBL accounts tied to the directory (administrators).",
+        "operationId": "list_ldap_accounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LdapAccount"
+                  }
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      }
+    },
+    "/api/v1/system/ldap/accounts/{id}": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Ties an existing MBL account to a person in the directory, whose password it then uses.\nReturns every tied account.",
+        "operationId": "link_ldap_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The MBL user",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkLdapAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LdapAccount"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Unties an MBL account from the directory; it then signs in with an MBL password.",
+        "operationId": "unlink_ldap_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The MBL user",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/system/ldap/test": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Tries LDAP settings, saved or not, and shows how a person would sign in. Changes nothing.",
+        "operationId": "test_ldap",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestLdapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdapTestResult"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
       }
     },
     "/api/v1/system/linked-servers": {
@@ -24637,6 +25160,54 @@
           },
           {
             "type": "object",
+            "description": "Host only: sing in 2–4 teams, or without (0). The teams stay from song to song. Whoever\nsings without having chosen a team is put in the smallest.",
+            "required": [
+              "count",
+              "type"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "teams"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The member changes to a team (0–3); the host may move another member (`memberId`).",
+            "required": [
+              "team",
+              "type"
+            ],
+            "properties": {
+              "memberId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "team"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "WebRTC signalling (offer, answer, ICE candidate) for a singer's voice on the host's\nspeakers. Passed on as is, only between the host and a member.",
             "required": [
               "to",
@@ -24796,6 +25367,15 @@
           "score": {
             "type": "integer",
             "format": "int64"
+          },
+          "team": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The team they sang for (0–3); absent without teams.",
+            "minimum": 0
           }
         }
       },
@@ -24845,6 +25425,13 @@
           "sungAtMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTeam"
+            },
+            "description": "The teams that sang, the best first; absent without teams."
           },
           "title": {
             "type": "string"
@@ -25044,6 +25631,15 @@
           "singing": {
             "type": "boolean"
           },
+          "team": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The member's team (0–3); absent without one, or when the room has no teams.",
+            "minimum": 0
+          },
           "voice": {
             "type": "integer",
             "format": "int32",
@@ -25184,6 +25780,135 @@
           }
         }
       },
+      "KaraokeRecording": {
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "title",
+          "startMs",
+          "durationMs",
+          "sizeBytes",
+          "mimeType",
+          "withMusic",
+          "createdAt",
+          "shared",
+          "mine",
+          "ownerName"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix time in ms."
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The library track; 0 for a video, or when the track has been removed."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "`audio/webm`, `audio/ogg` or `audio/mp4`."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller's own."
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Other accounts on this server that may open the song can hear it."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video sung to (`youtube:<id>`)."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where in the song the recording starts."
+          },
+          "title": {
+            "type": "string"
+          },
+          "withMusic": {
+            "type": "boolean",
+            "description": "The music is in the recording, not only the voice."
+          }
+        }
+      },
+      "KaraokeRecordingSettings": {
+        "type": "object",
+        "required": [
+          "limitMb"
+        ],
+        "properties": {
+          "limitMb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Megabytes each account may use; 0 turns recordings off (those there stay).",
+            "minimum": 0
+          }
+        }
+      },
+      "KaraokeRecordings": {
+        "type": "object",
+        "required": [
+          "recordings",
+          "usedBytes",
+          "maxBytes"
+        ],
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What they may take; 0 when recordings are turned off."
+          },
+          "recordings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeRecording"
+            },
+            "description": "The latest first."
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the caller's own recordings take."
+          }
+        }
+      },
       "KaraokeResult": {
         "type": "object",
         "description": "The ranking of a finished song, shown as the winner screen.",
@@ -25221,6 +25946,13 @@
               "null"
             ]
           },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTeam"
+            },
+            "description": "The teams that sang, the best first; absent without teams."
+          },
           "title": {
             "type": "string"
           }
@@ -25246,6 +25978,12 @@
           "guests": {
             "type": "boolean",
             "description": "Guests without an account may join with the code."
+          },
+          "maxTeams": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many teams this server lets a room have; absent on servers without teams.",
+            "minimum": 0
           },
           "members": {
             "type": "array",
@@ -25277,6 +26015,13 @@
               "$ref": "#/components/schemas/KaraokeQueuedSong"
             },
             "description": "Songs waiting for their turn, the next first (karaoke K7 Y6c). The host plays the next\none; it leaves the queue when the host's clock reaches it."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTeam"
+            },
+            "description": "The room's teams with their points in this song, in order; absent without teams."
           },
           "title": {
             "type": "string"
@@ -25446,6 +26191,35 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "KaraokeTeam": {
+        "type": "object",
+        "description": "A team in a room. It scores the average of its singers, so a larger team does not win by\nits size.",
+        "required": [
+          "id",
+          "score",
+          "singers"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0–3.",
+            "minimum": 0
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0–10 000.",
+            "minimum": 0
+          },
+          "singers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Members of the team who have points in this song: those the average is of.",
+            "minimum": 0
           }
         }
       },
@@ -25652,6 +26426,267 @@
           }
         }
       },
+      "LdapAccount": {
+        "type": "object",
+        "description": "An MBL account tied to the directory.",
+        "required": [
+          "userId",
+          "username",
+          "directoryName",
+          "dn"
+        ],
+        "properties": {
+          "directoryName": {
+            "type": "string"
+          },
+          "dn": {
+            "type": "string"
+          },
+          "lastLoginAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "username": {
+            "type": "string",
+            "description": "The user name in MBL."
+          }
+        }
+      },
+      "LdapProblem": {
+        "type": "string",
+        "description": "Why a sign-in or a test did not work.",
+        "enum": [
+          "connect",
+          "timeout",
+          "certificate",
+          "encryption",
+          "protocol",
+          "serviceAccount",
+          "search",
+          "userNotFound",
+          "severalUsers",
+          "password",
+          "notAllowed",
+          "noAccount",
+          "nameTaken"
+        ]
+      },
+      "LdapSettings": {
+        "type": "object",
+        "description": "The directory, as administrators set it up.",
+        "properties": {
+          "adminGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When not empty, members of these groups are administrators and other directory accounts\nare not.",
+            "default": []
+          },
+          "allowedGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When not empty, only members of one of these groups may sign in: a group's name or its\nfull DN.",
+            "default": []
+          },
+          "autoCreate": {
+            "type": "boolean",
+            "description": "Make an MBL account the first time someone signs in.",
+            "default": false
+          },
+          "baseDn": {
+            "type": "string",
+            "description": "Where people are searched.",
+            "default": ""
+          },
+          "bindDn": {
+            "type": "string",
+            "description": "The service account that looks people up; empty searches without signing in.",
+            "default": ""
+          },
+          "bindPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Never returned: `<set>` when one is stored. Send `<set>` back to keep it.",
+            "default": null
+          },
+          "caCertificate": {
+            "type": "string",
+            "description": "PEM of the certificate authority that signed the server's certificate. When set, only\nit is trusted; empty means the system's.",
+            "default": ""
+          },
+          "displayNameAttribute": {
+            "type": "string",
+            "default": "cn"
+          },
+          "dnTemplate": {
+            "type": "string",
+            "description": "Used instead of the service account and the filter when not empty, for example\n`uid={username},ou=people,dc=example,dc=com`.",
+            "default": ""
+          },
+          "emailAttribute": {
+            "type": "string",
+            "default": "mail"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "groupAttribute": {
+            "type": "string",
+            "description": "The attribute on the person that lists their groups.",
+            "default": "memberOf"
+          },
+          "groupBaseDn": {
+            "type": "string",
+            "description": "Where groups are searched; empty means `baseDn`.",
+            "default": ""
+          },
+          "groupFilter": {
+            "type": "string",
+            "description": "Finds the person's groups when the person's entry does not list them, for example\n`(member={dn})` or `(memberUid={username})`.",
+            "default": ""
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryId"
+            },
+            "description": "Libraries new accounts may see; empty means all.",
+            "default": []
+          },
+          "linkByEmail": {
+            "type": "boolean",
+            "description": "Tie the MBL account with the same confirmed email to the person. Never an\nadministrator's account.",
+            "default": false
+          },
+          "linkedAccounts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "MBL accounts tied to the directory (read only).",
+            "default": 0
+          },
+          "startTls": {
+            "type": "boolean",
+            "description": "Encrypt an `ldap://` connection with StartTLS.",
+            "default": false
+          },
+          "url": {
+            "type": "string",
+            "description": "`ldaps://host[:port]` or `ldap://host[:port]`. Without encryption only on the home\nnetwork.",
+            "default": ""
+          },
+          "userFilter": {
+            "type": "string",
+            "description": "Finds one person, for example `(uid={username})`.",
+            "default": "(uid={username})"
+          },
+          "usernameAttribute": {
+            "type": "string",
+            "default": "uid"
+          }
+        }
+      },
+      "LdapTestPerson": {
+        "type": "object",
+        "description": "The person a test found.",
+        "required": [
+          "dn",
+          "username",
+          "groups",
+          "passwordChecked",
+          "admin",
+          "newAccount"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The MBL account the person signs in to."
+          },
+          "admin": {
+            "type": "boolean",
+            "description": "A member of an administrator group."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dn": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "newAccount": {
+            "type": "boolean",
+            "description": "That account does not exist yet and would be made."
+          },
+          "passwordChecked": {
+            "type": "boolean",
+            "description": "Whether the password was tried (and right, when there is no problem)."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "LdapTestResult": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Technical detail about the problem, such as the directory's own message."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LdapTestPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LdapProblem",
+                "description": "What stops the sign-in; absent when everything tried worked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "LibraryDto": {
         "type": "object",
         "required": [
@@ -25799,6 +26834,18 @@
             "format": "int64",
             "description": "Movies and episodes that have no indexed scenes yet.",
             "minimum": 0
+          }
+        }
+      },
+      "LinkLdapAccountRequest": {
+        "type": "object",
+        "required": [
+          "directoryName"
+        ],
+        "properties": {
+          "directoryName": {
+            "type": "string",
+            "description": "The person's user name in the directory."
           }
         }
       },
@@ -31993,6 +33040,13 @@
         "type": "integer",
         "format": "int64"
       },
+      "RecordingScope": {
+        "type": "string",
+        "enum": [
+          "mine",
+          "shared"
+        ]
+      },
       "RecordingSettings": {
         "type": "object",
         "description": "Server-wide choices for finished recordings.",
@@ -35591,6 +36645,32 @@
           }
         }
       },
+      "TestLdapRequest": {
+        "type": "object",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Check this password for the person; it is not stored."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/LdapSettings",
+            "description": "The settings to try; they need not be saved."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Look this person up too."
+          }
+        }
+      },
       "TestOidcRequest": {
         "type": "object",
         "required": [
@@ -36962,6 +38042,17 @@
             ],
             "format": "int64",
             "description": "0 clears the year."
+          }
+        }
+      },
+      "UpdateKaraokeRecording": {
+        "type": "object",
+        "required": [
+          "shared"
+        ],
+        "properties": {
+          "shared": {
+            "type": "boolean"
           }
         }
       },

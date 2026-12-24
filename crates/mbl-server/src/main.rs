@@ -76,6 +76,12 @@ fn run_limited(own_account: bool, command: &[std::ffi::OsString]) -> anyhow::Res
 }
 
 fn print_openapi() -> anyhow::Result<()> {
-    std::io::stdout().lock().write_all(mbl_api::openapi::spec_json().as_bytes())?;
+    // Windows gives the main thread 1 MB, too little for the whole spec in a debug build.
+    let spec = std::thread::Builder::new()
+        .stack_size(8 << 20)
+        .spawn(mbl_api::openapi::spec_json)?
+        .join()
+        .map_err(|_| anyhow::anyhow!("the API description could not be made"))?;
+    std::io::stdout().lock().write_all(spec.as_bytes())?;
     Ok(())
 }

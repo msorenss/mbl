@@ -2473,6 +2473,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own recordings, or those accounts share (of songs the caller may open). */
+        get: operations["list_karaoke_recordings"];
+        put?: never;
+        /**
+         * Saves a recording: the sound is the body and its type the `Content-Type` (`audio/webm`,
+         *     `audio/ogg` or `audio/mp4`), at most 32 MB and half an hour. A 413 has the code
+         *     `recording_too_large` (this one is too big) or `recordings_full` (the account's space is
+         *     used up); 403 means that recordings are turned off.
+         */
+        post: operations["add_karaoke_recording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/recordings/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How much each account may keep (admins). */
+        get: operations["get_karaoke_recording_settings"];
+        /** Sets how much each account may keep; 0 turns recordings off (admins). */
+        put: operations["set_karaoke_recording_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/recordings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes one's own recording; admins may delete a shared one. */
+        delete: operations["delete_karaoke_recording"];
+        options?: never;
+        head?: never;
+        /** Shares one's own recording with the server's accounts that may open its song, or stops it. */
+        patch: operations["update_karaoke_recording"];
+        trace?: never;
+    };
+    "/api/v1/karaoke/recordings/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A recording's sound, with `Range` support. */
+        get: operations["get_karaoke_recording_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/rooms": {
         parameters: {
             query?: never;
@@ -5772,6 +5848,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/ldap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The LDAP directory (administrators). The service account's password is never returned. */
+        get: operations["get_ldap_settings"];
+        /** Saves the LDAP directory (administrators). */
+        put: operations["save_ldap_settings"];
+        post?: never;
+        /** Removes the LDAP directory and unties its accounts, which then need an MBL password. */
+        delete: operations["remove_ldap"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ldap/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The MBL accounts tied to the directory (administrators). */
+        get: operations["list_ldap_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ldap/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Ties an existing MBL account to a person in the directory, whose password it then uses.
+         *     Returns every tied account.
+         */
+        put: operations["link_ldap_account"];
+        post?: never;
+        /** Unties an MBL account from the directory; it then signs in with an MBL password. */
+        delete: operations["unlink_ldap_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ldap/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tries LDAP settings, saved or not, and shows how a person would sign in. Changes nothing. */
+        post: operations["test_ldap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/linked-servers": {
         parameters: {
             query?: never;
@@ -9035,6 +9185,17 @@ export interface components {
             /** @enum {string} */
             type: "guests";
         } | {
+            /** Format: int32 */
+            count: number;
+            /** @enum {string} */
+            type: "teams";
+        } | {
+            memberId?: string | null;
+            /** Format: int32 */
+            team: number;
+            /** @enum {string} */
+            type: "team";
+        } | {
             data: unknown;
             to: string;
             /** @enum {string} */
@@ -9096,6 +9257,11 @@ export interface components {
             name: string;
             /** Format: int64 */
             score: number;
+            /**
+             * Format: int32
+             * @description The team they sang for (0–3); absent without teams.
+             */
+            team?: number | null;
         };
         KaraokeHistorySong: {
             /** Format: int64 */
@@ -9114,6 +9280,8 @@ export interface components {
             songKey?: string | null;
             /** Format: int64 */
             sungAtMs: number;
+            /** @description The teams that sang, the best first; absent without teams. */
+            teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
             url?: string | null;
         };
@@ -9177,6 +9345,11 @@ export interface components {
             singing: boolean;
             /**
              * Format: int32
+             * @description The member's team (0–3); absent without one, or when the room has no teams.
+             */
+            team?: number | null;
+            /**
+             * Format: int32
              * @description Which part of a duet (0 or 1).
              */
             voice: number;
@@ -9229,6 +9402,65 @@ export interface components {
             /** Format: int32 */
             score: number;
         };
+        KaraokeRecording: {
+            artist?: string | null;
+            /**
+             * Format: int64
+             * @description Unix time in ms.
+             */
+            createdAt: number;
+            /** Format: int64 */
+            durationMs: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The library track; 0 for a video, or when the track has been removed.
+             */
+            itemId: number;
+            /** @description `audio/webm`, `audio/ogg` or `audio/mp4`. */
+            mimeType: string;
+            /** @description The caller's own. */
+            mine: boolean;
+            ownerName: string;
+            /** Format: int64 */
+            score?: number | null;
+            /** @description Other accounts on this server that may open the song can hear it. */
+            shared: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** @description The video sung to (`youtube:<id>`). */
+            songKey?: string | null;
+            /**
+             * Format: int64
+             * @description Where in the song the recording starts.
+             */
+            startMs: number;
+            title: string;
+            /** @description The music is in the recording, not only the voice. */
+            withMusic: boolean;
+        };
+        KaraokeRecordingSettings: {
+            /**
+             * Format: int32
+             * @description Megabytes each account may use; 0 turns recordings off (those there stay).
+             */
+            limitMb: number;
+        };
+        KaraokeRecordings: {
+            /**
+             * Format: int64
+             * @description What they may take; 0 when recordings are turned off.
+             */
+            maxBytes: number;
+            /** @description The latest first. */
+            recordings: components["schemas"]["KaraokeRecording"][];
+            /**
+             * Format: int64
+             * @description What the caller's own recordings take.
+             */
+            usedBytes: number;
+        };
         /** @description The ranking of a finished song, shown as the winner screen. */
         KaraokeResult: {
             /**
@@ -9242,6 +9474,8 @@ export interface components {
             /** @description Highest score first; only members who scored. */
             ranking: components["schemas"]["KaraokeRanked"][];
             songKey?: string | null;
+            /** @description The teams that sang, the best first; absent without teams. */
+            teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
         };
         KaraokeRoom: {
@@ -9249,6 +9483,11 @@ export interface components {
             code: string;
             /** @description Guests without an account may join with the code. */
             guests: boolean;
+            /**
+             * Format: int32
+             * @description How many teams this server lets a room have; absent on servers without teams.
+             */
+            maxTeams?: number;
             members: components["schemas"]["KaraokeMember"][];
             /** @description Member ids waiting for a turn, the next singer first. */
             queue: string[];
@@ -9258,6 +9497,8 @@ export interface components {
              *     one; it leaves the queue when the host's clock reaches it.
              */
             songs?: components["schemas"]["KaraokeQueuedSong"][];
+            /** @description The room's teams with their points in this song, in order; absent without teams. */
+            teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
         };
         /** @description What the server sends to members. */
@@ -9311,6 +9552,27 @@ export interface components {
             /** Format: int64 */
             itemId?: number | null;
             songKey?: string | null;
+        };
+        /**
+         * @description A team in a room. It scores the average of its singers, so a larger team does not win by
+         *     its size.
+         */
+        KaraokeTeam: {
+            /**
+             * Format: int32
+             * @description 0–3.
+             */
+            id: number;
+            /**
+             * Format: int32
+             * @description 0–10 000.
+             */
+            score: number;
+            /**
+             * Format: int32
+             * @description Members of the team who have points in this song: those the average is of.
+             */
+            singers: number;
         };
         /**
          * @description What a following device shows under the song: its artist and album (or the authors and
@@ -9377,6 +9639,147 @@ export interface components {
         KeepRecordingRequest: {
             keep: boolean;
         };
+        /** @description An MBL account tied to the directory. */
+        LdapAccount: {
+            directoryName: string;
+            dn: string;
+            /** Format: int64 */
+            lastLoginAt?: number | null;
+            userId: components["schemas"]["UserId"];
+            /** @description The user name in MBL. */
+            username: string;
+        };
+        /**
+         * @description Why a sign-in or a test did not work.
+         * @enum {string}
+         */
+        LdapProblem: "connect" | "timeout" | "certificate" | "encryption" | "protocol" | "serviceAccount" | "search" | "userNotFound" | "severalUsers" | "password" | "notAllowed" | "noAccount" | "nameTaken";
+        /** @description The directory, as administrators set it up. */
+        LdapSettings: {
+            /**
+             * @description When not empty, members of these groups are administrators and other directory accounts
+             *     are not.
+             * @default []
+             */
+            adminGroups: string[];
+            /**
+             * @description When not empty, only members of one of these groups may sign in: a group's name or its
+             *     full DN.
+             * @default []
+             */
+            allowedGroups: string[];
+            /**
+             * @description Make an MBL account the first time someone signs in.
+             * @default false
+             */
+            autoCreate: boolean;
+            /**
+             * @description Where people are searched.
+             * @default
+             */
+            baseDn: string;
+            /**
+             * @description The service account that looks people up; empty searches without signing in.
+             * @default
+             */
+            bindDn: string;
+            /**
+             * @description Never returned: `<set>` when one is stored. Send `<set>` back to keep it.
+             * @default null
+             */
+            bindPassword: string | null;
+            /**
+             * @description PEM of the certificate authority that signed the server's certificate. When set, only
+             *     it is trusted; empty means the system's.
+             * @default
+             */
+            caCertificate: string;
+            /** @default cn */
+            displayNameAttribute: string;
+            /**
+             * @description Used instead of the service account and the filter when not empty, for example
+             *     `uid={username},ou=people,dc=example,dc=com`.
+             * @default
+             */
+            dnTemplate: string;
+            /** @default mail */
+            emailAttribute: string;
+            /** @default false */
+            enabled: boolean;
+            /**
+             * @description The attribute on the person that lists their groups.
+             * @default memberOf
+             */
+            groupAttribute: string;
+            /**
+             * @description Where groups are searched; empty means `baseDn`.
+             * @default
+             */
+            groupBaseDn: string;
+            /**
+             * @description Finds the person's groups when the person's entry does not list them, for example
+             *     `(member={dn})` or `(memberUid={username})`.
+             * @default
+             */
+            groupFilter: string;
+            /**
+             * @description Libraries new accounts may see; empty means all.
+             * @default []
+             */
+            libraryIds: components["schemas"]["LibraryId"][];
+            /**
+             * @description Tie the MBL account with the same confirmed email to the person. Never an
+             *     administrator's account.
+             * @default false
+             */
+            linkByEmail: boolean;
+            /**
+             * Format: int64
+             * @description MBL accounts tied to the directory (read only).
+             * @default 0
+             */
+            linkedAccounts: number;
+            /**
+             * @description Encrypt an `ldap://` connection with StartTLS.
+             * @default false
+             */
+            startTls: boolean;
+            /**
+             * @description `ldaps://host[:port]` or `ldap://host[:port]`. Without encryption only on the home
+             *     network.
+             * @default
+             */
+            url: string;
+            /**
+             * @description Finds one person, for example `(uid={username})`.
+             * @default (uid={username})
+             */
+            userFilter: string;
+            /** @default uid */
+            usernameAttribute: string;
+        };
+        /** @description The person a test found. */
+        LdapTestPerson: {
+            /** @description The MBL account the person signs in to. */
+            account?: string | null;
+            /** @description A member of an administrator group. */
+            admin: boolean;
+            displayName?: string | null;
+            dn: string;
+            email?: string | null;
+            groups: string[];
+            /** @description That account does not exist yet and would be made. */
+            newAccount: boolean;
+            /** @description Whether the password was tried (and right, when there is no problem). */
+            passwordChecked: boolean;
+            username: string;
+        };
+        LdapTestResult: {
+            /** @description Technical detail about the problem, such as the directory's own message. */
+            detail: string;
+            person?: components["schemas"]["LdapTestPerson"] | null;
+            problem?: components["schemas"]["LdapProblem"] | null;
+        };
         LibraryDto: {
             /** @description Anime titles: AniList fills what TMDB leaves empty and adds its score. */
             animeMetadata: boolean;
@@ -9430,6 +9833,10 @@ export interface components {
              * @description Movies and episodes that have no indexed scenes yet.
              */
             pendingItems: number;
+        };
+        LinkLdapAccountRequest: {
+            /** @description The person's user name in the directory. */
+            directoryName: string;
         };
         LinkedCastProgress: {
             /** Format: int64 */
@@ -11351,6 +11758,8 @@ export interface components {
         };
         /** Format: int64 */
         RecordingRuleId: number;
+        /** @enum {string} */
+        RecordingScope: "mine" | "shared";
         /** @description Server-wide choices for finished recordings. */
         RecordingSettings: {
             /**
@@ -12510,6 +12919,14 @@ export interface components {
             /** @description Where to send the test message. */
             to: string;
         };
+        TestLdapRequest: {
+            /** @description Check this password for the person; it is not stored. */
+            password?: string | null;
+            /** @description The settings to try; they need not be saved. */
+            settings: components["schemas"]["LdapSettings"];
+            /** @description Look this person up too. */
+            username?: string | null;
+        };
         TestOidcRequest: {
             issuer: string;
         };
@@ -12918,6 +13335,9 @@ export interface components {
              * @description 0 clears the year.
              */
             year?: number | null;
+        };
+        UpdateKaraokeRecording: {
+            shared: boolean;
         };
         UpdateLibraryRequest: {
             /** @description Changing it queues a metadata refresh of the whole library. */
@@ -19197,6 +19617,288 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_karaoke_recordings: {
+        parameters: {
+            query?: {
+                /** @description `mine` (the default) or `shared`: what accounts share, the caller's own included. */
+                scope?: components["schemas"]["RecordingScope"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecordings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_karaoke_recording: {
+        parameters: {
+            query?: {
+                /** @description The library track (leave out or 0 with `songKey`). */
+                itemId?: number;
+                /** @description The video sung to (`youtube:<id>`). */
+                songKey?: string;
+                /** @description Where in the song the recording starts. */
+                startMs?: number;
+                durationMs?: number;
+                withMusic?: boolean;
+                score?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/webm": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecording"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `recording_too_large` or `recordings_full` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_recording_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecordingSettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_karaoke_recording_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeRecordingSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecordingSettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_karaoke_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_karaoke_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateKaraokeRecording"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecording"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_recording_audio: {
+        parameters: {
+            query?: {
+                /** @description `m4a`: AAC in MP4, for players without WebM or Ogg (converted once and kept). */
+                format?: string;
+                /** @description `1`: as a file to save, named by the song. */
+                download?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sound, as the recording's `mimeType` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of it */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27338,6 +28040,231 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
                 };
+            };
+        };
+    };
+    get_ldap_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_ldap_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LdapSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_ldap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_ldap_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapAccount"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    link_ldap_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The MBL user */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkLdapAccountRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapAccount"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unlink_ldap_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The MBL user */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_ldap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestLdapRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LdapTestResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

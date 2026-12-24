@@ -285,9 +285,17 @@ it("is driven by a remote in TV mode", async () => {
   expect(video.currentTime).toBe(42);
   press("Enter");
   expect(play).toHaveBeenCalledTimes(2);
-  // Nothing to choose for a video that is no song.
+  // A video that is no song has only ambient light to choose.
   press("ArrowDown");
+  const headings = [...document.querySelectorAll(".mbl-tv-tracks-heading")];
+  expect(headings.map((h) => h.textContent)).toEqual(["Ambient light"]);
+  press("ArrowDown");
+  press("Enter");
+  expect(document.querySelector("[data-testid=ambient]")).not.toBeNull();
+  press("ArrowDown");
+  press("Escape");
   expect(document.querySelector(".mbl-tv-tracks")).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
   press("Escape");
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(underneath, "the page under the video").not.toHaveBeenCalled();

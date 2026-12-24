@@ -1242,3 +1242,19 @@ reason = "Which accounts sign in through the directory, for the admin's sign-in 
 [[exclusions]]
 path = "/api/v1/system/ldap/accounts/{id}"
 reason = "Decides which password opens an account; an admin does that by hand."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings"
+reason = "Singers' own recordings, made with the microphone in an app and listened to there; private sound, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings/{id}"
+reason = "Sharing and deleting a singer's own recording in the app; private sound, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings/{id}/audio"
+reason = "The sound of a karaoke recording, for a media player."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings/settings"
+reason = "The space each account has for karaoke recordings, set by an administrator in the app."

@@ -4,6 +4,7 @@ import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { usePlayer } from "../context/PlayerContext";
 import { useI18n } from "../i18n";
+import { teamName } from "../utils/karaokeRoom";
 import { Button, EmptyState, SegmentedControl } from "./ui";
 
 export type HistorySong = components["schemas"]["KaraokeHistorySong"];
@@ -115,6 +116,7 @@ export function KaraokeHistory(props: { onSingVideo: (url: string, title: string
                         <div style={muted}>
                           {[
                             when(song.sungAtMs),
+                            ...(song.teams ?? []).map((x) => `${t(teamName(x.id))} ${x.score}`),
                             ...song.singers
                               .filter((s) => s.score > 0)
                               .map((s) => `${s.name} ${s.score}`),

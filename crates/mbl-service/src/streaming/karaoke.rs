@@ -32,6 +32,8 @@ pub const MAX_SIGNAL_BYTES: usize = 12 * 1024;
 pub const MAX_SCORE: u32 = 10_000;
 /// Songs a room's queue holds at most (karaoke K7 Y6c).
 pub const MAX_QUEUED_SONGS: usize = 100;
+/// Teams a room can have at most.
+pub const MAX_TEAMS: u8 = 4;
 /// Members get one of this many colours (the web app has a palette of the same size).
 pub const COLOURS: u8 = 8;
 /// Codes avoid letters and digits that look alike (0/O, 1/I/L).
@@ -79,6 +81,47 @@ pub struct KaraokeMember {
     pub colour: u8,
     /// Joined without an account.
     pub guest: bool,
+    /// The member's team (0–3); absent without one, or when the room has no teams.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<u8>,
+}
+
+/// A team in a room. It scores the average of its singers, so a larger team does not win by
+/// its size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KaraokeTeam {
+    /// 0–3.
+    pub id: u8,
+    /// 0–10 000.
+    pub score: u32,
+    /// Members of the team who have points in this song: those the average is of.
+    pub singers: u32,
+}
+
+/// Each of `teams` with its score, from everyone's team and points.
+fn team_scores(
+    teams: impl IntoIterator<Item = u8>,
+    members: &[(Option<u8>, u32)],
+) -> Vec<KaraokeTeam> {
+    teams
+        .into_iter()
+        .map(|id| {
+            let scores = members.iter().filter(|(t, s)| *t == Some(id) && *s > 0).map(|(_, s)| *s);
+            let (sum, singers) = scores.fold((0u32, 0u32), |(sum, n), s| (sum + s, n + 1));
+            let score = (sum + singers / 2).checked_div(singers).unwrap_or(0);
+            KaraokeTeam { id, score, singers }
+        })
+        .collect()
+}
+
+/// The teams that sang, the best first; empty when nobody sang for a team.
+pub fn team_ranking(members: impl IntoIterator<Item = (Option<u8>, u32)>) -> Vec<KaraokeTeam> {
+    let members: Vec<_> = members.into_iter().collect();
+    let mut teams = team_scores(0..MAX_TEAMS, &members);
+    teams.retain(|t| t.singers > 0);
+    teams.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
+    teams
 }
 
 /// A singer's place when a song finished.
@@ -105,6 +148,9 @@ pub struct KaraokeResult {
     pub ranking: Vec<KaraokeRanked>,
     /// The winner beat the song's best saved score (or it had none).
     pub new_record: bool,
+    /// The teams that sang, the best first; absent without teams.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub teams: Vec<KaraokeTeam>,
 }
 
 /// A saved score for a song.
@@ -154,6 +200,12 @@ pub struct KaraokeRoom {
     pub guests: bool,
     /// The last finished song's ranking.
     pub result: Option<KaraokeResult>,
+    /// How many teams this server lets a room have; absent on servers without teams.
+    #[serde(default)]
+    pub max_teams: u8,
+    /// The room's teams with their points in this song, in order; absent without teams.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub teams: Vec<KaraokeTeam>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -231,6 +283,17 @@ pub enum KaraokeClientMessage {
     /// Host only: let guests without an account join (on) or not (off; those in stay).
     #[serde(rename_all = "camelCase")]
     Guests { allowed: bool },
+    /// Host only: sing in 2–4 teams, or without (0). The teams stay from song to song. Whoever
+    /// sings without having chosen a team is put in the smallest.
+    #[serde(rename_all = "camelCase")]
+    Teams { count: u8 },
+    /// The member changes to a team (0–3); the host may move another member (`memberId`).
+    #[serde(rename_all = "camelCase")]
+    Team {
+        team: u8,
+        #[serde(default)]
+        member_id: Option<String>,
+    },
     /// WebRTC signalling (offer, answer, ICE candidate) for a singer's voice on the host's
     /// speakers. Passed on as is, only between the host and a member.
     #[serde(rename_all = "camelCase")]
@@ -272,6 +335,7 @@ struct Member {
     singing: bool,
     voice: u8,
     score: u32,
+    team: Option<u8>,
     connection: Option<(u64, mpsc::Sender<KaraokeServerMessage>)>,
     disconnected_at: Option<i64>,
 }
@@ -288,6 +352,8 @@ struct Room {
     next_song: u32,
     guests: bool,
     result: Option<KaraokeResult>,
+    /// 0 without teams.
+    teams: u8,
     /// When the room was made: its code comes back later for another room.
     started_at: i64,
     touched_at: i64,
@@ -312,12 +378,42 @@ impl Room {
                     score: m.score,
                     colour: m.colour,
                     guest: m.guest_token.is_some(),
+                    team: m.team,
                 })
                 .collect(),
             queue: self.queue.clone(),
             songs: self.songs.clone(),
             guests: self.guests,
             result: self.result.clone(),
+            max_teams: MAX_TEAMS,
+            teams: team_scores(0..self.teams, &self.points()),
+        }
+    }
+
+    fn points(&self) -> Vec<(Option<u8>, u32)> {
+        self.members.iter().map(|m| (m.team, m.score)).collect()
+    }
+
+    /// Sets the number of teams. Members of a team that is gone, and singers without one, are
+    /// spread over the teams there are.
+    fn set_teams(&mut self, count: u8) {
+        self.teams = count;
+        for m in &mut self.members {
+            m.team = m.team.filter(|t| *t < count);
+        }
+        self.place_singers();
+    }
+
+    /// Puts singers without a team in the smallest one, also for apps that know no teams.
+    fn place_singers(&mut self) {
+        for i in 0..self.members.len() {
+            let m = &self.members[i];
+            if m.team.is_some() || !(m.singing || m.score > 0) {
+                continue;
+            }
+            let size = |t: u8| self.members.iter().filter(|m| m.team == Some(t)).count();
+            let smallest = (0..self.teams).min_by_key(|t| size(*t));
+            self.members[i].team = smallest;
         }
     }
 
@@ -507,6 +603,7 @@ impl KaraokeService {
             singing: false,
             voice: 0,
             score: 0,
+            team: None,
             connection: None,
             disconnected_at: Some(now),
         };
@@ -520,6 +617,7 @@ impl KaraokeService {
             next_song: 1,
             guests: false,
             result: None,
+            teams: 0,
             clock: KaraokeClock {
                 item_id: item,
                 song_key,
@@ -585,6 +683,7 @@ impl KaraokeService {
             singing: false,
             voice: 0,
             score: 0,
+            team: None,
             connection: None,
             disconnected_at: Some(now),
         };
@@ -817,6 +916,7 @@ impl KaraokeService {
                 }
                 me.singing = singing;
                 me.voice = voice.min(1);
+                room.place_singers();
             }
             KaraokeClientMessage::Score { score } => {
                 me.score = score.min(MAX_SCORE);
@@ -843,6 +943,26 @@ impl KaraokeService {
                     return Err(Error::Forbidden);
                 }
                 room.guests = allowed;
+            }
+            KaraokeClientMessage::Teams { count } => {
+                if !is_host {
+                    return Err(Error::Forbidden);
+                }
+                if count == 1 || count > MAX_TEAMS {
+                    return Err(Error::Validation(format!("choose 2 to {MAX_TEAMS} teams")));
+                }
+                room.set_teams(count);
+            }
+            KaraokeClientMessage::Team { team, member_id } => {
+                let id = member_id.unwrap_or_else(|| member.to_owned());
+                if id != member && !is_host {
+                    return Err(Error::Forbidden);
+                }
+                if team >= room.teams {
+                    return Err(Error::Validation("the room has no such team".into()));
+                }
+                let target = room.members.iter_mut().find(|m| m.id == id).ok_or(Error::NotFound)?;
+                target.team = Some(team);
             }
             KaraokeClientMessage::RemoveSong { id } => {
                 let mine = me.id.clone();
@@ -968,7 +1088,7 @@ impl KaraokeService {
 
     /// The host's song ended: rank who scored, save the scores, move the queue on.
     async fn finish(&self, caller: &Caller, code: &str, member: &str) -> Result<()> {
-        let (item, song, title, ranking, scores, sung) = {
+        let (item, song, title, ranking, teams, scores, sung) = {
             let mut rooms = self.lock()?;
             let room = rooms.get_mut(code).ok_or(Error::NotFound)?;
             Self::check_member(room, caller, member)?;
@@ -1001,8 +1121,10 @@ impl KaraokeService {
                     user_id: m.user,
                     name: m.name.clone(),
                     score: i64::from(m.score),
+                    team: m.team.map(i64::from),
                 })
                 .collect();
+            let teams = team_ranking(room.points());
             let new = mbl_db::repo::karaoke_history::NewSung {
                 room: room.code.clone(),
                 room_started_at: room.started_at,
@@ -1025,6 +1147,7 @@ impl KaraokeService {
                 room.clock.song_key.clone(),
                 room.title.clone(),
                 ranking,
+                teams,
                 scores,
                 sung,
             )
@@ -1059,6 +1182,7 @@ impl KaraokeService {
                 title,
                 ranking,
                 new_record,
+                teams,
             });
         }
         room.broadcast();
@@ -1435,6 +1559,138 @@ mod tests {
         // A song nobody sang leaves the last result alone.
         send(who(1), host.member_id.clone(), KaraokeClientMessage::Finished).await.unwrap();
         assert_eq!(karaoke.get(&actor(1), &code).await.unwrap().result.unwrap().id, 1);
+    }
+
+    #[tokio::test]
+    async fn teams_score_their_average_and_stay_from_song_to_song() {
+        let s = service();
+        let host = s.create(&actor(1), "TV", ItemId(5), 0).await.unwrap();
+        let code = host.room.code.clone();
+        let tv = host.member_id.clone();
+        let mut ids = Vec::new();
+        for (user, name) in [(2, "Anna"), (4, "Bo"), (5, "Cy")] {
+            ids.push(s.join(&actor(user), name, &code).await.unwrap().member_id);
+        }
+        let users = [2, 4, 5];
+        let send = |i: usize, message| {
+            let (s, code, id) = (s.clone(), code.clone(), ids[i].clone());
+            async move { s.handle(&who(users[i]), &code, &id, message).await }
+        };
+        let host_sends = |message| {
+            let (s, code, id) = (s.clone(), code.clone(), tv.clone());
+            async move { s.handle(&who(1), &code, &id, message).await }
+        };
+        let sing = |name: &str| KaraokeClientMessage::Singer {
+            name: name.into(),
+            singing: true,
+            voice: 0,
+        };
+        let team = |team, member_id| KaraokeClientMessage::Team { team, member_id };
+        let teams_of = |room: &KaraokeRoom| {
+            ids.iter()
+                .map(|id| room.members.iter().find(|m| m.id == *id).unwrap().team)
+                .collect::<Vec<_>>()
+        };
+
+        assert!(send(0, team(0, None)).await.is_err(), "the room has no teams yet");
+        assert!(send(0, KaraokeClientMessage::Teams { count: 2 }).await.is_err(), "host only");
+        for count in [1, 5] {
+            assert!(host_sends(KaraokeClientMessage::Teams { count }).await.is_err());
+        }
+        send(0, sing("Anna")).await.unwrap();
+        host_sends(KaraokeClientMessage::Teams { count: 2 }).await.unwrap();
+        // Bo's app knows no teams and only sings; Cy chooses.
+        send(1, sing("Bo")).await.unwrap();
+        send(2, team(1, None)).await.unwrap();
+        let room = s.get(&actor(1), &code).await.unwrap();
+        assert_eq!(teams_of(&room), [Some(0), Some(1), Some(1)]);
+        assert!(send(0, team(1, Some(ids[1].clone()))).await.is_err(), "not somebody else");
+        assert!(send(0, team(2, None)).await.is_err(), "no such team");
+
+        for (i, score) in [6_000, 9_000, 2_001].into_iter().enumerate() {
+            send(i, KaraokeClientMessage::Score { score }).await.unwrap();
+        }
+        let room = s.get(&actor(1), &code).await.unwrap();
+        let [first, second] = &room.teams[..] else { panic!("{:?}", room.teams) };
+        assert_eq!((first.id, first.score, first.singers), (0, 6_000, 1));
+        assert_eq!((second.id, second.score, second.singers), (1, 5_501, 2));
+
+        host_sends(KaraokeClientMessage::Finished).await.unwrap();
+        let room = s.get(&actor(1), &code).await.unwrap();
+        let result = room.result.clone().unwrap();
+        assert_eq!(result.teams.iter().map(|t| t.id).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(result.ranking[0].name, "Bo", "the singers are ranked as before");
+        // The next song: the same teams, no points.
+        assert_eq!(teams_of(&room), [Some(0), Some(1), Some(1)]);
+        assert!(room.teams.iter().all(|t| t.score == 0 && t.singers == 0));
+
+        // The host moves someone, then ends the teams.
+        host_sends(team(0, Some(ids[2].clone()))).await.unwrap();
+        let room = s.get(&actor(1), &code).await.unwrap();
+        assert_eq!(teams_of(&room), [Some(0), Some(1), Some(0)]);
+        host_sends(KaraokeClientMessage::Teams { count: 0 }).await.unwrap();
+        let room = s.get(&actor(1), &code).await.unwrap();
+        assert_eq!(teams_of(&room), [None, None, None]);
+        assert!(room.teams.is_empty());
+    }
+
+    /// Apps that are out read a room by these names and types, and drop it silently when they
+    /// cannot. New fields may be added; none of these may change.
+    #[tokio::test]
+    async fn a_room_keeps_what_older_apps_read() {
+        let s = service();
+        let host = s.create(&actor(1), "TV", ItemId(5), 0).await.unwrap();
+        let (code, tv) = (host.room.code.clone(), host.member_id.clone());
+        let anna = s.join(&actor(2), "Anna", &code).await.unwrap().member_id;
+        let send = |user, id: &str, message| {
+            let (s, code, id) = (s.clone(), code.clone(), id.to_owned());
+            async move { s.handle(&who(user), &code, &id, message).await.unwrap() }
+        };
+        let keys = |v: &serde_json::Value| {
+            let mut keys: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
+            keys.sort();
+            keys
+        };
+        // Without teams a room has one field more than before, which says there could be.
+        let plain = serde_json::to_value(s.get(&actor(1), &code).await.unwrap()).unwrap();
+        assert_eq!(
+            keys(&plain),
+            ["clock", "code", "guests", "maxTeams", "members", "queue", "result", "songs", "title"]
+        );
+        assert_eq!(
+            keys(&plain["members"][0]),
+            ["colour", "connected", "guest", "id", "isHost", "name", "score", "singing", "voice"]
+        );
+
+        send(1, &tv, KaraokeClientMessage::Teams { count: 2 }).await;
+        send(2, &anna, KaraokeClientMessage::Score { score: 5_000 }).await;
+        send(2, &anna, KaraokeClientMessage::Team { team: 1, member_id: None }).await;
+        send(2, &anna, KaraokeClientMessage::Queue { join: true }).await;
+        send(1, &tv, KaraokeClientMessage::Finished).await;
+        send(2, &anna, KaraokeClientMessage::Queue { join: true }).await;
+        let message =
+            KaraokeServerMessage::Room { room: Box::new(s.get(&actor(1), &code).await.unwrap()) };
+        let json = serde_json::to_value(message).unwrap();
+        assert_eq!(json["type"], "room");
+        let room = &json["room"];
+        assert!(room["code"].is_string() && room["title"].is_string());
+        assert!(room["guests"].is_boolean() && room["songs"].is_array());
+        assert_eq!(room["queue"], serde_json::json!([anna]));
+        assert!(room["clock"]["positionMs"].is_i64() && room["clock"]["itemId"].is_i64());
+        let member = &room["members"][1];
+        for text in ["id", "name"] {
+            assert!(member[text].is_string(), "{text}");
+        }
+        for number in ["voice", "score", "colour"] {
+            assert!(member[number].is_u64(), "{number}");
+        }
+        for flag in ["isHost", "connected", "singing", "guest"] {
+            assert!(member[flag].is_boolean(), "{flag}");
+        }
+        let result = &room["result"];
+        assert!(result["id"].is_u64() && result["title"].is_string());
+        assert!(result["newRecord"].is_boolean());
+        assert_eq!(keys(&result["ranking"][0]), ["colour", "memberId", "name", "score"]);
     }
 
     #[tokio::test]

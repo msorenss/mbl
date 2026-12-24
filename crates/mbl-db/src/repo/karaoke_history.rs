@@ -23,6 +23,8 @@ pub struct MemberRow {
     pub user_id: Option<UserId>,
     pub name: String,
     pub score: i64,
+    /// The team they sang for (0–3), in a room with teams.
+    pub team: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,13 +76,14 @@ pub async fn record(db: &Db, song: &NewSung, members: &[MemberRow]) -> Result<i6
     .await?;
     for m in members {
         sqlx::query(
-            "INSERT INTO karaoke_history_members (history_id, user_id, name, score)
-             VALUES (?, ?, ?, ?)",
+            "INSERT INTO karaoke_history_members (history_id, user_id, name, score, team)
+             VALUES (?, ?, ?, ?, ?)",
         )
         .bind(id)
         .bind(m.user_id.map(|u| u.0))
         .bind(&m.name)
         .bind(m.score)
+        .bind(m.team)
         .execute(&mut *tx)
         .await?;
     }
@@ -126,7 +129,7 @@ pub async fn history(
         return Ok(out);
     }
     let mut q: QueryBuilder<Sqlite> = QueryBuilder::new(
-        "SELECT history_id, user_id, name, score FROM karaoke_history_members WHERE history_id IN (",
+        "SELECT history_id, user_id, name, score, team FROM karaoke_history_members WHERE history_id IN (",
     );
     let mut ids = q.separated(", ");
     for song in &out {
@@ -141,6 +144,7 @@ pub async fn history(
                 user_id: m.get::<Option<i64>, _>("user_id").map(UserId),
                 name: m.get("name"),
                 score: m.get("score"),
+                team: m.get("team"),
             });
         }
     }
