@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format is based on 
 - **SearXNG without Docker:** **Administration → Plugins → Enable SearXNG** downloads SearXNG and Python (54–77 MB, checked against listed checksums) and runs it beside MBL for WebTV's web search, on Linux (64-bit ARM and x86) and Windows. **Update** appears when a signed list has a newer version, and **Remove** deletes everything. An address of your own SearXNG rests while it is on and is used again when you turn it off (`/api/v1/plugin-host/searxng`; handbook *Online discovery*).
 
 ### Security
-- **The YouTube programs no longer have the Windows service's rights.** The service may do anything on the computer, and Python, yt-dlp and Deno ran with the same rights. They now run as LocalService without privileges: they can read their own folder and write to a temporary one, and are shut out of MBL's database, backups and settings. Only administrators can change the programs. If the rights cannot be limited, YouTube does not start and its card says why.
+- **The YouTube programs no longer have the Windows service's rights.** The service may do anything on the computer, and Python, yt-dlp and Deno ran with the same rights. They now run as LocalService without privileges: they can read their own folder and write to a temporary one, and are shut out of MBL's database, backups and settings, and of SearXNG's folder, as SearXNG is of theirs. Only administrators can change the programs. If the rights cannot be limited, YouTube does not start and its card says why.
 
 ## [2.14.0] - 2026-12-23
 

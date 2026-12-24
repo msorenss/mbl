@@ -4,7 +4,8 @@
 //! of MBL's environment, and ends when MBL does: it holds the other end of its standard input.
 //!
 //! MBL's Windows service is LocalSystem, which may do anything. There the program is started
-//! through `mbl-server run-limited`, with LocalService's rights (`mbl_platform::limited`). When
+//! through `mbl-server run-limited`, with LocalService's rights and shut out of
+//! MBL's other programs' folders (`mbl_platform::limited`). When
 //! that fails the program does not start: it never runs as LocalSystem instead.
 
 use std::ffi::OsString;
@@ -91,7 +92,8 @@ async fn python_command(python: &Path, base: &Path, tmp: &Path) -> Result<Comman
                 Error::Unavailable(format!("The program's rights could not be limited: {e}"))
             })?;
         let mut command = Command::new(std::env::current_exe().map_err(Error::internal)?);
-        command.args([SUBCOMMAND, "--"]).arg(python);
+        let program = base.file_name().unwrap_or_default();
+        command.args([SUBCOMMAND, "--program"]).arg(program).arg("--").arg(python);
         return Ok(command);
     }
     let _ = (base, tmp);

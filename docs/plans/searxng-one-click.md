@@ -23,7 +23,7 @@ Off until an administrator turns it on. The container stays supported.
   address begins with a secret that is new at every start, so web pages and other programs on the
   computer cannot use it.
 - **The rest is YouTube's way:** started again when it stops, ended with MBL, limited rights in
-  MBL's Windows service, a signed list (`searxng-programs.json`) for updates. The common parts are
+  MBL's Windows service (the two are shut out of each other's folders), a signed list (`searxng-programs.json`) for updates. The common parts are
   `addons/local_programs.rs` and `addons/local_process.rs`.
 - **WebTV's search** puts its address in the place of `searxngUrl` while it runs
   (`OwnSearxng::over`), unless another provider is chosen.

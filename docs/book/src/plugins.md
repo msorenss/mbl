@@ -70,7 +70,8 @@ Windows. MBL then:
 **What the programs may do:** on Linux they have MBL's own rights. The Windows service has all
 rights, so there they run as the account LocalService without privileges: they read their own
 folder, write to a temporary one in it, and cannot open the rest of the data folder or the
-settings files `mbl.toml`, `worker.json` and `node.json` next to it. Like other programs they can
+settings files `mbl.toml`, `worker.json` and `node.json` next to it. SearXNG runs the same way, and
+the two cannot open each other's folders. Like other programs they can
 read what every user of the computer may read. If you start `mbl-server` yourself on Windows they
 have your rights.
 

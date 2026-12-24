@@ -135,8 +135,8 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - Pitfalls: SearXNG needs `PATH` in its environment only to start; a thread reading `sys.stdin` crashes Python when it ends and hides the real error, so `serve.py` reads file descriptor 0.
 
 ### 2026-12-24 — The YouTube program with fewer rights on Windows (branch `feat/youtube-limited`)
-- Only when MBL is LocalSystem: `process.rs` calls `limited::confine` and starts Python through the hidden `mbl-server run-limited -- …`, which takes a LocalService token, removes every privilege and ties the program to a job that ends with it. Never a fallback to LocalSystem.
-- `mbl-server service install` gives the group Users Modify on `C:\ProgramData\MBL` with `icacls /T`, and LocalService is in Users. So LocalService is denied by name. Without `SeChangeNotifyPrivilege` a denied folder closes all below it, so only the data folder's direct children get an entry and the cache's files are not touched.
+- Only when MBL is LocalSystem: `process.rs` calls `limited::confine` and starts Python through the hidden `mbl-server run-limited --program <folder> -- …`, which takes a LocalService token, removes every privilege and ties the program to a job that ends with it. Never a fallback to LocalSystem.
+- `mbl-server service install` gives the group Users Modify on `C:\ProgramData\MBL` with `icacls /T`, and LocalService is in Users. So each program is denied by a name of its own (`limited::sid_of`, a restricting SID in its token), not as LocalService: a denial for LocalService by one program that starts would shut out the other that runs. A new program must be on `limited::PROGRAMS`, or it does not start. Without `SeChangeNotifyPrivilege` a denied folder closes all below it, so only the data folder's direct children get an entry and the cache's files are not touched.
 - That grant itself is left as it is: any user of the computer can still read and change MBL's data on Windows.
 
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)
