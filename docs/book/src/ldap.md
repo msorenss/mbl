@@ -25,6 +25,9 @@ A **tied** account is checked against the directory only. MBL's own accounts kee
 password and work when the directory is down. Keep at least one administrator of MBL's own;
 MBL refuses to tie the last one.
 
+The directory should answer within 5 seconds. MBL gives it no longer than that for a whole
+sign-in, since the apps do not wait much longer, and then says that the directory does not answer.
+
 Step 2 also happens when someone mistypes the password of an MBL account of their own, an
 administrator's too: the mistyped password is then sent to the directory. MBL must not show
 which names it knows, so it asks the directory about every one. If the

@@ -121,6 +121,12 @@ pub struct AuthService {
 /// was checked against (see `check_password`), and when it stops counting.
 type SubsonicLogins = std::collections::HashMap<[u8; 32], (UserId, String, i64)>;
 
+/// The wait that lets a refusal end on a whole second, so the time tells little about what was
+/// checked. Never past the seventh second: the apps stop waiting after eight.
+fn wait_before_refusing(elapsed: std::time::Duration) -> std::time::Duration {
+    std::time::Duration::from_secs((elapsed.as_secs() + 1).min(7)).saturating_sub(elapsed)
+}
+
 /// How long an accepted Subsonic password is remembered.
 const SUBSONIC_LOGIN_TTL_MS: i64 = 10 * 60 * 1000;
 /// Most remembered Subsonic passwords; older ones are dropped first.
@@ -261,8 +267,7 @@ impl AuthService {
         match ldap.sign_in(&settings, username, password).await {
             Ok(user) => Ok((user, LdapService::fingerprint(&settings))),
             Err(refused) => {
-                let whole = std::time::Duration::from_secs(started.elapsed().as_secs() + 1);
-                tokio::time::sleep(whole.saturating_sub(started.elapsed())).await;
+                tokio::time::sleep(wait_before_refusing(started.elapsed())).await;
                 Err((Error::Unauthorized, refused.reason()))
             }
         }
@@ -849,5 +854,27 @@ impl AuthService {
 
         tracing::info!(user_id = %user.id, tailscale_login = %username, "Tailscale identity login succeeded");
         self.start_session(user, device).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    #[test]
+    fn refusals_end_on_a_whole_second_but_never_after_the_seventh() {
+        for (elapsed, answered) in [
+            (0, 1000),
+            (300, 1000),
+            (1000, 2000),
+            (5900, 6000),
+            (6100, 7000),
+            (7000, 7000),
+            (7400, 7400),
+        ] {
+            let elapsed = Duration::from_millis(elapsed);
+            let total = elapsed + super::wait_before_refusing(elapsed);
+            assert_eq!(total, Duration::from_millis(answered), "{elapsed:?}");
+        }
     }
 }

@@ -133,6 +133,7 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - Groups are searched only after the right password, on a new connection: trouble with them would else show which names exist.
 - Rules: MBL's own password first, then the directory for *every* failure (also mistyped local passwords), and failures end on a whole second, so nothing tells whether a name exists. A tied account is never checked against its stored hash while the directory is on. Same name without a tie = refused. Everything that asks for the password again goes through `LdapService::own_password_ok`; everything that sets one calls `check_password_is_here`: do the same in new code.
 - Pitfall in Solid: a component of one's own named `Switch` compiles to Solid's `Switch` and draws nothing.
+- A whole check may take 5 s (`TOTAL_TIMEOUT`), and a refusal is never held past the seventh second: the Android apps up to 0.4.10 stop waiting after 8.
 - Not tried: a real directory.
 
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)

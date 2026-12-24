@@ -19,8 +19,8 @@ use super::ber::{
     self, BOOLEAN, ENUMERATED, INTEGER, Malformed, OCTET_STRING, Reader, SEQUENCE, SET, tlv,
 };
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(4);
 /// Largest single message, and most that is read for one search.
 const MAX_MESSAGE: usize = 1024 * 1024;
 const MAX_SEARCH: usize = 4 * 1024 * 1024;

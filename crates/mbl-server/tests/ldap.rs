@@ -7,6 +7,7 @@ mod common;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::extract::ConnectInfo;
@@ -93,6 +94,8 @@ struct Directory {
     /// Every DN someone tried to sign in as, and whether the password was empty.
     binds: Vec<(String, bool)>,
     tls: Option<Arc<rustls::ServerConfig>>,
+    /// How long every answer takes.
+    delay: Duration,
 }
 
 type Shared = Arc<Mutex<Directory>>;
@@ -220,6 +223,8 @@ async fn serve(stream: tokio::net::TcpStream, directory: Shared, implicit_tls: b
             0x42 => return,
             other => panic!("operation {other:x}"),
         }
+        let delay = directory.lock().unwrap().delay;
+        tokio::time::sleep(delay).await;
         for answer in answers {
             let message = tlv(0x30, &[tlv(2, parts[0].1), answer].concat());
             if stream.write_all(&message).await.is_err() {
@@ -257,6 +262,7 @@ async fn start(entries: Vec<Entry>, tls: Option<(Arc<rustls::ServerConfig>, bool
         entries: [vec![service], entries].concat(),
         binds: vec![],
         tls: tls.map(|(config, _)| config),
+        delay: Duration::ZERO,
     }));
     let shared = directory.clone();
     let task = tokio::spawn(async move {
@@ -713,6 +719,47 @@ async fn failures_take_equally_long() {
         refused(&sign_in(&app, name, "wrong").await, None);
         assert!(started.elapsed().as_millis() >= 950, "{name}: {:?}", started.elapsed());
     }
+}
+
+/// The Android apps stop waiting after 8 seconds, so every answer has to come before that.
+#[tokio::test]
+async fn a_silent_or_slow_directory_does_not_keep_people_waiting() {
+    let limit = Duration::from_secs(7);
+    let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let dir = start(vec![person("anna", "anna-secret", &[])], None).await;
+
+    // Takes connections and never says anything.
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let task = tokio::spawn(async move {
+        let mut open = vec![];
+        while let Ok((stream, _)) = silent.accept().await {
+            open.push(stream);
+        }
+    });
+    let url = json!({ "url": format!("ldap://127.0.0.1:{port}") });
+    save(&app, &admin, with(dir.settings(), url)).await;
+    let started = Instant::now();
+    refused(&sign_in(&app, "anna", "anna-secret").await, Some("directory_unavailable"));
+    assert!(started.elapsed() < limit, "{:?}", started.elapsed());
+    let started = Instant::now();
+    signed_in(&sign_in(&app, "admin", "admin-password").await, "admin", true);
+    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+    task.abort();
+
+    // Every answer comes in time, but the five of them (with the second connection, for the
+    // groups) take too long together.
+    let groups = json!({ "autoCreate": true, "groupFilter": "(member={dn})" });
+    save(&app, &admin, with(dir.settings(), groups)).await;
+    dir.directory.lock().unwrap().delay = Duration::from_millis(1200);
+    let started = Instant::now();
+    refused(&sign_in(&app, "anna", "anna-secret").await, Some("directory_unavailable"));
+    assert!(started.elapsed() < limit, "{:?}", started.elapsed());
+    assert_eq!(dir.binds().len(), 3, "the limit was reached on the second connection");
+    // A directory that is only a little slow works.
+    dir.directory.lock().unwrap().delay = Duration::from_millis(400);
+    signed_in(&sign_in(&app, "anna", "anna-secret").await, "anna", false);
 }
 
 /// A CA and a certificate for `name` signed by it.

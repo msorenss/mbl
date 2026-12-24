@@ -33,8 +33,9 @@ use client::{Address, Connection, Entry, Failure, Scope, Security};
 
 const SETTINGS_KEY: &str = "ldap";
 const SECRET_SET: &str = "<set>";
-/// The longest a whole check may take, however many steps it has.
-const TOTAL_TIMEOUT: Duration = Duration::from_secs(12);
+/// The longest a whole check may take, however many steps and connections it has. MBL's
+/// Android apps stop waiting after 8 seconds, and the check of MBL's own password comes on top.
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Attributes that name an entry for good, also when it is renamed or moved.
 const ID_ATTRIBUTES: [&str; 4] = ["entryUUID", "objectGUID", "ipaUniqueID", "nsUniqueId"];
 const MAX_GROUPS: usize = 1000;
