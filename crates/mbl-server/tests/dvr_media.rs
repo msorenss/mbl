@@ -72,7 +72,9 @@ async fn source(media: Media) -> Source {
     if !matches!(media, Media::Radio) {
         cmd.args(["-f", "lavfi", "-i", "color=black:s=128x72:r=25:d=6"]);
     }
-    cmd.args(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6"]);
+    let sound = if matches!(media, Media::Radio) { 60 } else { 6 };
+    let sine = format!("sine=frequency=440:sample_rate=48000:duration={sound}");
+    cmd.args(["-f", "lavfi", "-i", &sine]);
     match media {
         Media::Dvb => {
             let sub = temp.path().join("caption.sup");
@@ -330,7 +332,9 @@ async fn broadcast_audio_languages_and_dvb_pixels_survive_capture_and_playback()
 #[tokio::test]
 async fn radio_is_a_playable_track_with_history_profile_guards_and_owned_deletion() {
     let source = source(Media::Radio).await;
-    for (seconds, status) in [(4, "completed"), (120, "partial")] {
+    // A recording may lack 5 % at most: of 40 s that leaves two for a slow computer to start in.
+    // The source sends its 60 s at once, so nobody waits for them.
+    for (seconds, status) in [(40, "completed"), (120, "partial")] {
         let (app, db, services, admin, row) = capture(&source, seconds).await;
         assert_eq!(row.status, status, "{:?}", row.error_message);
         assert!(row.duration_ms.unwrap() > 3000);
