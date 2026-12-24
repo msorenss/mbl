@@ -11,6 +11,7 @@ publish.workspace = true
 axum.workspace = true
 instant-acme = { version = "0.8.5", features = ["rcgen"] }
 rustls.workspace = true
+rustls-native-certs.workspace = true
 x509-parser = "0.18.1"
 async-trait.workspace = true
 camino.workspace = true
@@ -53,6 +54,7 @@ tempfile.workspace = true
 time.workspace = true
 futures-util.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
 zip.workspace = true

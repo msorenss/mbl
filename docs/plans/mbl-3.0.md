@@ -11,7 +11,7 @@ Nothing is pushed or released without the user's word.
 | 4 | Karaoke teams | Two to four teams in a room; a team's score is the mean of its singers, so a bigger team does not win by size. | |
 | 5 | Karaoke recordings | Recorded in the singer's browser, only after a press; kept per account on the server, to play, download, share with others on the server, or delete. | |
 | 6 | Live TV recordings | A size limit for the whole archive; ad breaks found and skipped; more formats; SRT/ASS and teletext/CEA captions to WebVTT. | |
-| 7 | Sign-in through LDAP | Bind as the person, over LDAPS or StartTLS; groups for who may sign in and who is admin, as with OpenID Connect. | |
+| 7 | Sign-in through LDAP | Bind as the person, over LDAPS or StartTLS; groups for who may sign in and who is admin, as with OpenID Connect. | Built (migration 0061; handbook `ldap.md`) |
 | 8 | One design for the Android apps, step D0 | `cargo xtask tokens` also writes `MblTokens.kt`, the icons as SVG and Android's `strings.xml` for 22 languages; checked in CI. | |
 
 Migrations: 0061 and up belong to this branch.
@@ -21,3 +21,6 @@ are built after it is merged, or on top of it.
 ## Not tried
 
 Filled in as the parts are built.
+
+- Part 7: a real directory (OpenLDAP, lldap, FreeIPA, Authentik, Active Directory); the tests use a
+  small one of their own.

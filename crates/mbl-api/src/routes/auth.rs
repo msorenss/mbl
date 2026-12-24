@@ -102,8 +102,8 @@ async fn login(
         Err((error, reason)) => {
             tracing::warn!(username = %req.username, ip = %client_ip(&extensions), reason, "failed login");
             let mut response = ApiError(error).into_response();
-            // The reason is only set once the password was correct, so it reveals nothing to
-            // someone who does not already hold the password.
+            // The reason is only set once the password was correct, or when the directory (LDAP)
+            // is down for every name, so it reveals nothing about whether a name exists.
             if let Some(reason) = reason {
                 response
                     .headers_mut()

@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Sign-in through LDAP:** people can use their name and password from OpenLDAP, lldap, FreeIPA, Authentik or Active Directory in the ordinary sign-in form, in the web, MBL's apps and Jellyfin and Subsonic apps alike. **Server settings → Users & sign-in → User directory (LDAP)** has the address (LDAPS or StartTLS), allowed and administrator groups, new accounts and a **Test** that says what is wrong. MBL's own accounts work as before, also when the directory is down (`/api/v1/system/ldap`; handbook *Sign-in through LDAP*).
+
 ## [2.14.0] - 2026-12-23
 
 ### Added

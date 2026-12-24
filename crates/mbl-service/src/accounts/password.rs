@@ -12,6 +12,7 @@ use mbl_db::repo::users::UsersRepo;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::ldap::LdapService;
 use crate::{blocking, validate};
 
 /// How long a reset link works.
@@ -84,12 +85,11 @@ impl PasswordService {
     }
 
     async fn password_ok(&self, user: UserId, password: &str) -> Result<bool> {
-        let me = self.users.get(user).await?.ok_or(Error::Unauthorized)?;
-        let Some((_, hash)) = self.users.get_credentials(&me.username).await? else {
-            return Ok(false);
-        };
-        let password = password.to_owned();
-        blocking(move || Ok(mbl_auth::verify_password(&password, &hash))).await
+        LdapService::new(self.db.clone()).own_password_ok(user, password).await
+    }
+
+    async fn check_password_is_here(&self, user: UserId) -> Result<()> {
+        LdapService::new(self.db.clone()).check_password_is_here(user).await
     }
 
     /// Whether the user must choose a new password.
@@ -109,6 +109,7 @@ impl PasswordService {
             return Err(Error::Validation("Change your own password on the Account page".into()));
         }
         self.users.get(user).await?.ok_or(Error::NotFound)?;
+        self.check_password_is_here(user).await?;
         if let Some(temporary) = req.temporary_password {
             let hash = Self::hash(&temporary).await?;
             password_resets::set_password(&self.db, user, &hash, true).await?;
@@ -152,6 +153,7 @@ impl PasswordService {
         session: SessionId,
         req: ChangePasswordRequest,
     ) -> Result<()> {
+        self.check_password_is_here(actor.user_id).await?;
         if !self.password_ok(actor.user_id, &req.current_password).await? {
             return Err(Error::Validation("The current password is not right".into()));
         }
@@ -167,6 +169,7 @@ impl PasswordService {
     /// An administrator sets someone else's password (signs them out everywhere).
     pub async fn admin_set(&self, actor: &Actor, user: UserId, password: &str) -> Result<()> {
         actor.require_admin()?;
+        self.check_password_is_here(user).await?;
         let hash = Self::hash(password).await?;
         password_resets::set_password(&self.db, user, &hash, false).await
     }

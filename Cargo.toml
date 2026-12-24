@@ -81,6 +81,7 @@ lettre = { version = "0.11.25", default-features = false, features = ["builder",
 qrcode = { version = "0.15.0", default-features = false, features = ["std", "svg"] }
 rumqttc = { version = "0.24", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+rustls-native-certs = "0.8.5"
 quick-xml = { version = "0.42.0", features = ["serialize"] }
 regex = "1.13.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["default-tls", "http2", "json", "query", "stream"] }
@@ -115,6 +116,7 @@ tokio = { version = "1.54.1", features = [
 ] }
 tower = { version = "0.5.3", features = ["util"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tokio-tungstenite = "0.30.0"
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.44"

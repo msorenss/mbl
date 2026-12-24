@@ -4,6 +4,7 @@ import client from "../../api/client";
 import ArrSettings from "../../components/ArrSettings";
 import EmailSettings from "../../components/EmailSettings";
 import JellyfinSettings from "../../components/JellyfinSettings";
+import LdapSettings from "../../components/LdapSettings";
 import LyricsSettings from "../../components/LyricsSettings";
 import MaintenanceSettings from "../../components/MaintenanceSettings";
 import OpenSubtitlesSettings from "../../components/OpenSubtitlesSettings";
@@ -678,6 +679,7 @@ export default function Settings() {
                 },
               ])}
               <SsoSettings />
+              <LdapSettings />
               <EmailSettings />
               <TraktSettings />
             </>

@@ -85,7 +85,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- **[build]** Sign-in through LDAP (Jellyfin has it through a plugin; a plugin candidate too).
 - **[build]** DVR: wider transport/codec profiles, general SRT/ASS conversion,
   teletext/CEA captions, a quota for the whole archive.
 - **[build]** DVR: detect and skip commercials in recordings (Plex has it; Jellyfin
