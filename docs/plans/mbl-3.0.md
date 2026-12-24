@@ -22,10 +22,10 @@ the release together.
 
 ## Not tried
 
-- Part 1: the installed Windows service (LocalSystem starting the program as LocalService). To do
-  before the release if possible; else a fix afterwards. Try it with
-  both YouTube and SearXNG on.
-- Part 9: Linux; the tests with the real programs have only been run on Windows.
+- Parts 1 and 9: the installed Windows service itself. YouTube and SearXNG were tried together on
+  2026-12-24 with a test server running as SYSTEM: each kept working while the other was ended and
+  came back.
+- Part 9: SearXNG's real programs on Linux.
 - Part 2: karaoke with a microphone under the new policy; Spotify's player with sound.
 - Part 6: a real broadcast. Ad breaks, teletext and closed captions are checked with made-up
   recordings, so how often ads are found on real channels is not known.
