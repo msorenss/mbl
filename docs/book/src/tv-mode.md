@@ -24,10 +24,16 @@ While playing, **Up** or **Down** (or the remote's subtitle, audio or menu key) 
 audio tracks (when there is more than one) and subtitles. The arrows move in it, OK chooses and
 Back closes it. Use the TV's own volume buttons for volume.
 
-The top bar has **Home**, one entry per library (photo libraries are left out), **Search** and
-**Settings**. Settings switches profile (a PIN is typed on on-screen digits), sets the subtitle
+The top bar has **Home**, one entry per library (photo libraries are left out), **Karaoke**,
+**Search** and **Settings**. Settings switches profile (a PIN is typed on on-screen digits), sets the subtitle
 size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard. A show's page starts the
 next episode to watch; Back returns to the card you came from.
+
+**Karaoke** has the song book, your karaoke lists, what was sung and top lists. OK sings the
+highlighted song; with **Open a room** pressed first, a karaoke room opens with it and shows its
+code for the phones. While a song plays, **Up** or **Down** also lists the room, its next song,
+singing for points and the voice. Karaoke lists are made on the ordinary Karaoke page or in the
+apps.
 
 Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood.
 

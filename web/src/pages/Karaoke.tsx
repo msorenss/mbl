@@ -10,7 +10,7 @@ import { Button, Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 import { cleanCode, forgetRoomWish, wishForRoom } from "../utils/karaokeRoom";
-import { webUrl } from "../utils/webUrl";
+import { videoSource } from "../utils/karaokeVideo";
 
 type Shelf = "book" | "lists" | "history" | "top" | "usdb" | "rooms";
 const SHELVES: readonly Shelf[] = ["lists", "history", "top", "usdb", "rooms"];
@@ -36,22 +36,10 @@ export function Karaoke() {
 
   // The list a video was chosen from stays behind it with its filters and songs, so closing the
   // video (or going back) returns to the same place.
-  const readVideo = () => {
-    const url = typeof params.play === "string" ? webUrl(params.play) : undefined;
-    if (!url) return undefined;
-    const title = typeof params.title === "string" ? params.title.trim() : "";
-    return {
-      id: url,
-      url,
-      title: title || url,
-      kind: "page",
-      availability: "unchecked" as const,
-      detail: "",
-      episodes: [],
-    };
-  };
   // The same address is the same player: a change elsewhere must not start it over.
-  const video = createMemo(readVideo, undefined, { equals: (a, b) => a?.url === b?.url });
+  const video = createMemo(() => videoSource(params.play, params.title), undefined, {
+    equals: (a, b) => a?.url === b?.url,
+  });
   let chosen: HTMLElement | null = null;
   const [usdbFile, setUsdbFile] = createSignal<{ url: string; file: UsdbFile }>();
   const singVideo = (url: string, title: string, file?: UsdbFile) => {

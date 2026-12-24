@@ -259,3 +259,42 @@ it("skips what is not music once and offers the song's karaoke versions", async 
   press("Waterloo Karaoke");
   expect(onPlay).toHaveBeenCalledWith(version.url, version.title);
 });
+
+it("is driven by a remote in TV mode", async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  const onClose = vi.fn();
+  const underneath = vi.fn();
+  window.addEventListener("keydown", underneath);
+  const button = document.body.appendChild(document.createElement("button"));
+  dispose = render(
+    () => createComponent(OnlinePlayer, { source, onClose, tv: true }),
+    document.body.appendChild(document.createElement("div")),
+  );
+  await tick();
+  const video = document.querySelector("video")!;
+  Object.defineProperty(video, "duration", { value: 120, configurable: true });
+  video.dispatchEvent(new Event("loadedmetadata"));
+  expect(play, "starts by itself").toHaveBeenCalledTimes(1);
+  expect(video.controls).toBe(false);
+
+  const press = (key: string) =>
+    button.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  press("ArrowRight");
+  expect(video.currentTime).toBe(52);
+  press("ArrowLeft");
+  expect(video.currentTime).toBe(42);
+  press("Enter");
+  expect(play).toHaveBeenCalledTimes(2);
+  // Nothing to choose for a video that is no song.
+  press("ArrowDown");
+  expect(document.querySelector(".mbl-tv-tracks")).toBeNull();
+  press("Escape");
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(underneath, "the page under the video").not.toHaveBeenCalled();
+
+  dispose?.();
+  dispose = undefined;
+  press("Enter");
+  expect(underneath).toHaveBeenCalledTimes(1);
+  window.removeEventListener("keydown", underneath);
+});

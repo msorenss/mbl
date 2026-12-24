@@ -5,6 +5,7 @@ import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useOptionalAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
+import { directionFor, isBack } from "../tv/spatialNav";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { setBackingTrack } from "../utils/backingTrack";
 import { castManager } from "../utils/cast";
@@ -17,6 +18,7 @@ import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
 import KaraokeVersions from "./player/KaraokeVersions";
+import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import UsdbOffer, { type UsdbFile } from "./player/UsdbOffer";
 import { stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
@@ -37,6 +39,12 @@ function languageName(code: string): string {
     return code;
   }
 }
+/** 83 → "1:23". */
+function clockTime(seconds: number): string {
+  const s = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 export function OnlinePlayer(props: {
   /** Started from this song in USDB's lists, whose file the video does not have: offered. */
   usdbFile?: UsdbFile;
@@ -47,6 +55,8 @@ export function OnlinePlayer(props: {
   start?: (signal: AbortSignal) => Promise<Session>;
   /** Called after playback reached the end, for example to play the next episode. */
   onEnded?: () => void;
+  /** TV mode: fills the screen, starts by itself in karaoke and is driven by a remote. */
+  tv?: boolean;
   /** Plays another video in place of this one (a karaoke version of the song). */
   onPlay?: (url: string, title: string) => void;
 }) {
@@ -68,9 +78,11 @@ export function OnlinePlayer(props: {
   // A music video MBL knows as a song (karaoke K7): its lyrics follow the video.
   const [song, setSong] = createSignal<Song | null>(null);
   const [hasLyrics, setHasLyrics] = createSignal(false);
-  const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(lyricsViewMode());
+  const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(
+    props.tv ? "karaoke" : lyricsViewMode(),
+  );
   const chooseLyricsMode = (mode: LyricsViewMode) => {
-    setLyricsViewMode(mode);
+    if (!props.tv) setLyricsViewMode(mode);
     setLyricsMode(mode);
   };
   const karaoke = () => song() !== null && hasLyrics() && lyricsMode() === "karaoke";
@@ -225,6 +237,91 @@ export function OnlinePlayer(props: {
     if (document.fullscreenElement) void document.exitFullscreen?.();
     else void stage.requestFullscreen?.();
   };
+  // TV mode: OK plays and pauses, left and right seek, up and down open a list of what else
+  // can be done, Back closes the list or the video.
+  const [tvRows, setTvRows] = createSignal<TvTrackRow[]>();
+  const [tvRow, setTvRow] = createSignal(0);
+  const [tvBar, setTvBar] = createSignal(false);
+  let tvBarTimer: ReturnType<typeof setTimeout> | undefined;
+  let tvButtons: HTMLButtonElement[] = [];
+  const showTvBar = () => {
+    clearTimeout(tvBarTimer);
+    setTvBar(true);
+    tvBarTimer = setTimeout(() => setTvBar(false), 4000);
+  };
+  const openTvRows = () => {
+    tvButtons = tvActions(section);
+    const rows = tvActionRows(tvButtons);
+    if (song() && stems.ready() && ownStream())
+      rows.push(
+        { kind: "vocals", index: 0, label: "Original", selected: !backing() },
+        { kind: "vocals", index: 1, label: "Backing track (AI)", selected: backing() },
+      );
+    if (song() && hasLyrics())
+      rows.push(
+        { kind: "lyrics", index: 0, label: "Karaoke", selected: karaoke() },
+        { kind: "lyrics", index: 1, label: "Hide lyrics", selected: !karaoke() },
+      );
+    if (rows.length === 0) return;
+    setTvRow(
+      firstTvRow(
+        tvButtons,
+        rows.findIndex((r) => r.selected),
+      ),
+    );
+    setTvRows(rows);
+  };
+  const chooseTvRow = () => {
+    const row = tvRows()?.[tvRow()];
+    setTvRows(undefined);
+    if (!row || row.selected) return;
+    if (row.kind === "action") tvButtons[row.index]?.click();
+    else if (row.kind === "vocals") setBacking(row.index === 1);
+    else chooseLyricsMode(row.index === 0 ? "karaoke" : "off");
+  };
+  const tvKey = (e: KeyboardEvent) => {
+    const dir = directionFor(e);
+    const ok = ["Enter", " ", "MediaPlayPause", "MediaPlay", "MediaPause"].includes(e.key);
+    const back = isBack(e);
+    const seek = e.key === "MediaRewind" ? -10 : e.key === "MediaFastForward" ? 10 : 0;
+    if (!dir && !ok && !back && !seek) return;
+    // Before the page under the video sees the key.
+    e.preventDefault();
+    e.stopPropagation();
+    const rows = tvRows();
+    if (rows) {
+      if (dir === "up") setTvRow((i) => (i <= 0 ? rows.length - 1 : i - 1));
+      else if (dir === "down") setTvRow((i) => (i >= rows.length - 1 ? 0 : i + 1));
+      else if (ok) chooseTvRow();
+      else setTvRows(undefined);
+      return;
+    }
+    if (back) {
+      props.onClose();
+      return;
+    }
+    if (dir === "up" || dir === "down") {
+      openTvRows();
+      return;
+    }
+    showTvBar();
+    if (ok) {
+      if (e.repeat) return;
+      if (media.paused) void media.play()?.catch(() => {});
+      else media.pause();
+      return;
+    }
+    const end = Number.isFinite(media.duration) ? media.duration : Number.POSITIVE_INFINITY;
+    const step = seek || (dir === "left" ? -10 : 10);
+    media.currentTime = Math.min(end, Math.max(0, media.currentTime + step));
+  };
+  if (props.tv) {
+    window.addEventListener("keydown", tvKey, true);
+    onCleanup(() => {
+      window.removeEventListener("keydown", tvKey, true);
+      clearTimeout(tvBarTimer);
+    });
+  }
   let hls: Hls | undefined;
   let disposed = false;
   let closed = false;
@@ -434,6 +531,7 @@ export function OnlinePlayer(props: {
     <section
       ref={section}
       aria-label={t("onlinePlayerTitle")}
+      class={props.tv ? "mbl-online-tv" : undefined}
       style={{
         border: "1px solid var(--border)",
         padding: "12px",
@@ -489,13 +587,13 @@ export function OnlinePlayer(props: {
       <div
         ref={stage}
         class="mbl-online-stage"
-        data-fullscreen={fullscreen() ? "" : undefined}
+        data-fullscreen={fullscreen() || props.tv ? "" : undefined}
         data-karaoke={karaoke() ? "" : undefined}
       >
         <div class="mbl-online-screen">
           <video
             ref={media}
-            controls
+            controls={!props.tv}
             // While karaoke is on, full screen is the stage's (video and lyrics together).
             controlslist={karaoke() ? "nofullscreen" : undefined}
             onDblClick={(event) => {
@@ -511,6 +609,7 @@ export function OnlinePlayer(props: {
                 media.currentTime = Math.min(session.position, Math.max(0, media.duration - 1));
               clearTimeout(loadDeadline);
               setReady(true);
+              if (props.tv) void media.play()?.catch(() => {});
             }}
             onPlaying={() => {
               visual.attach();
@@ -594,6 +693,17 @@ export function OnlinePlayer(props: {
           )}
         </Show>
       </div>
+      <Show when={props.tv && !error() && (tvBar() || !playing())}>
+        <div class="mbl-tv-video-bar">
+          <strong>{props.source.title}</strong>
+          <span role="status">
+            {ready()
+              ? `${clockTime(timeMs() / 1000)} / ${clockTime(media.duration)}`
+              : t("onlinePlayerLoading")}
+          </span>
+        </div>
+      </Show>
+      <Show when={tvRows()}>{(rows) => <TvTracks rows={rows()} focused={tvRow()} />}</Show>
       <Show when={song() && hasLyrics() && lyricsMode() === "inline"}>
         <div style={{ "margin-top": "12px", display: "flex", "justify-content": "center" }}>
           <LyricsPanel
@@ -707,6 +817,7 @@ export function OnlinePlayer(props: {
           <Button
             type="button"
             variant={hostingRoom() ? "primary" : "secondary"}
+            data-tv-action={hostingRoom() ? undefined : ""}
             onClick={() => setHostingRoom(!hostingRoom())}
           >
             {hostingRoom() ? "Close karaoke room" : "Open karaoke room"}

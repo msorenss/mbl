@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format is based on 
 - **Teletext subtitles and closed captions in recordings** become ordinary subtitles after the recording, so every player can show them. Channels with formats MPEG-TS cannot hold, such as FLAC sound, are saved as Matroska instead of losing them.
 - **A size limit for all recordings** under **Administration → Live TV & DVR → Recordings**: when it is reached, watched and then the oldest recordings are removed, or new ones wait. **Keep** on a recording protects it (`/api/v1/livetv/recordings/settings`, `/api/v1/livetv/recordings/{id}/keep`).
 - **One design for the Android apps:** the colours, sizes, icons and translations the web app uses are now written out for them under `design/`, and CI checks that they follow the web.
+- **Karaoke in TV mode:** the web's TV mode has a Karaoke screen for a remote or a game controller, with the song book (search with letters on the screen), your lists, history and top lists. **Open a room** opens a karaoke room with the next song you choose. Videos fill the screen: OK pauses, left and right seek, and up or down lists what else there is, such as the room, its next song, singing for points and the backing track. Songs from the library have the same choices there.
 
 ### Security
 - **The web app only runs MBL's own scripts,** with two exceptions it needs: Google's Cast sender and Spotify's player. A `Content-Security-Policy` makes the browser refuse scripts, plugins and frames from anywhere else, so text from outside, such as a title or a plot, cannot run code in the page.
@@ -16,6 +17,7 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - **The book reader's own colours, margins and text size** now also apply to books whose pages MBL shuts in.
 - **Half-translated texts.** About thirty texts in the web app were partly in English in the other languages, such as "Watch together" in the menu; they are now translated in all of them.
+- **Notices in the Windows app:** the account page offered to turn them on although the app always refuses them. It now says that they cannot be shown there.
 
 ## [2.14.0] - 2026-12-23
 
