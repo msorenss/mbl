@@ -2729,6 +2729,7 @@ export function Player(props: PlayerProps) {
             <Button
               variant="primary"
               size="lg"
+              data-tv-action=""
               onClick={() => {
                 seekTo(intro().endMs / 1000);
               }}
@@ -2744,6 +2745,7 @@ export function Player(props: PlayerProps) {
             <Button
               variant="primary"
               size="lg"
+              data-tv-action=""
               onClick={() => {
                 seekTo(credits().endMs / 1000);
               }}
@@ -2757,7 +2759,12 @@ export function Player(props: PlayerProps) {
       <Show when={activeAdMarker()}>
         {(ad) => (
           <div style={{ position: "absolute", bottom: "100px", right: "40px", "z-index": 10000 }}>
-            <Button variant="primary" size="lg" onClick={() => seekTo(ad().endMs / 1000)}>
+            <Button
+              variant="primary"
+              size="lg"
+              data-tv-action=""
+              onClick={() => seekTo(ad().endMs / 1000)}
+            >
               Skip ads ›
             </Button>
           </div>

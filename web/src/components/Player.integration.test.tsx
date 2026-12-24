@@ -1083,6 +1083,28 @@ describe("TV mode track list", () => {
     expect(container.querySelector(".mbl-tv-tracks")).toBeNull();
   });
 
+  it("skips an ad break with the remote", async () => {
+    document.documentElement.classList.add("tv-mode");
+    vi.mocked(client.POST).mockResolvedValue({
+      data: { ...playback, markers: [{ id: 1, kind: "ad", startMs: 20_000, endMs: 60_000 }] },
+      response: new Response(),
+    } as never);
+    dispose = render(() => createComponent(Player, { itemId: 7, onClose: vi.fn() }), container);
+    await tick();
+    const video = container.querySelector("video") as HTMLVideoElement;
+    video.currentTime = 30;
+    for (const event of ["play", "playing", "timeupdate"]) video.dispatchEvent(new Event(event));
+    await tick();
+    const key = (k: string) =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+    key("ArrowDown");
+    await tick();
+    expect(container.querySelector(".mbl-tv-track.focused")?.textContent).toContain("Skip ads");
+    key(" ");
+    await tick();
+    expect(video.currentTime).toBe(60);
+  });
+
   it("leaves the arrows to seeking and volume outside TV mode", async () => {
     dispose = render(() => createComponent(Player, { itemId: 7, onClose: vi.fn() }), container);
     await tick();
