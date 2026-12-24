@@ -2473,6 +2473,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own recordings, or those accounts share (of songs the caller may open). */
+        get: operations["list_karaoke_recordings"];
+        put?: never;
+        /**
+         * Saves a recording: the sound is the body and its type the `Content-Type` (`audio/webm`,
+         *     `audio/ogg` or `audio/mp4`), at most 32 MB and half an hour. A 413 has the code
+         *     `recording_too_large` (this one is too big) or `recordings_full` (the account's space is
+         *     used up); 403 means that recordings are turned off.
+         */
+        post: operations["add_karaoke_recording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/recordings/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How much each account may keep (admins). */
+        get: operations["get_karaoke_recording_settings"];
+        /** Sets how much each account may keep; 0 turns recordings off (admins). */
+        put: operations["set_karaoke_recording_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/recordings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes one's own recording; admins may delete a shared one. */
+        delete: operations["delete_karaoke_recording"];
+        options?: never;
+        head?: never;
+        /** Shares one's own recording with the server's accounts that may open its song, or stops it. */
+        patch: operations["update_karaoke_recording"];
+        trace?: never;
+    };
+    "/api/v1/karaoke/recordings/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A recording's sound, with `Range` support. */
+        get: operations["get_karaoke_recording_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/rooms": {
         parameters: {
             query?: never;
@@ -9205,6 +9281,65 @@ export interface components {
             /** Format: int32 */
             score: number;
         };
+        KaraokeRecording: {
+            artist?: string | null;
+            /**
+             * Format: int64
+             * @description Unix time in ms.
+             */
+            createdAt: number;
+            /** Format: int64 */
+            durationMs: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The library track; 0 for a video, or when the track has been removed.
+             */
+            itemId: number;
+            /** @description `audio/webm`, `audio/ogg` or `audio/mp4`. */
+            mimeType: string;
+            /** @description The caller's own. */
+            mine: boolean;
+            ownerName: string;
+            /** Format: int64 */
+            score?: number | null;
+            /** @description Other accounts on this server that may open the song can hear it. */
+            shared: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** @description The video sung to (`youtube:<id>`). */
+            songKey?: string | null;
+            /**
+             * Format: int64
+             * @description Where in the song the recording starts.
+             */
+            startMs: number;
+            title: string;
+            /** @description The music is in the recording, not only the voice. */
+            withMusic: boolean;
+        };
+        KaraokeRecordingSettings: {
+            /**
+             * Format: int32
+             * @description Megabytes each account may use; 0 turns recordings off (those there stay).
+             */
+            limitMb: number;
+        };
+        KaraokeRecordings: {
+            /**
+             * Format: int64
+             * @description What they may take; 0 when recordings are turned off.
+             */
+            maxBytes: number;
+            /** @description The latest first. */
+            recordings: components["schemas"]["KaraokeRecording"][];
+            /**
+             * Format: int64
+             * @description What the caller's own recordings take.
+             */
+            usedBytes: number;
+        };
         /** @description The ranking of a finished song, shown as the winner screen. */
         KaraokeResult: {
             /**
@@ -11353,6 +11488,8 @@ export interface components {
         /** Format: int64 */
         RecordingRuleId: number;
         /** @enum {string} */
+        RecordingScope: "mine" | "shared";
+        /** @enum {string} */
         RecordingStatus: "scheduled" | "recording" | "completed" | "partial" | "failed" | "cancelled";
         RedeemFriendCodeRequest: {
             code: string;
@@ -12892,6 +13029,9 @@ export interface components {
              * @description 0 clears the year.
              */
             year?: number | null;
+        };
+        UpdateKaraokeRecording: {
+            shared: boolean;
         };
         UpdateLibraryRequest: {
             /** @description Changing it queues a metadata refresh of the whole library. */
@@ -19171,6 +19311,288 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_karaoke_recordings: {
+        parameters: {
+            query?: {
+                /** @description `mine` (the default) or `shared`: what accounts share, the caller's own included. */
+                scope?: components["schemas"]["RecordingScope"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecordings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_karaoke_recording: {
+        parameters: {
+            query?: {
+                /** @description The library track (leave out or 0 with `songKey`). */
+                itemId?: number;
+                /** @description The video sung to (`youtube:<id>`). */
+                songKey?: string;
+                /** @description Where in the song the recording starts. */
+                startMs?: number;
+                durationMs?: number;
+                withMusic?: boolean;
+                score?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/webm": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecording"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `recording_too_large` or `recordings_full` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_recording_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecordingSettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_karaoke_recording_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaraokeRecordingSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecordingSettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_karaoke_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_karaoke_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateKaraokeRecording"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeRecording"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_recording_audio: {
+        parameters: {
+            query?: {
+                /** @description `m4a`: AAC in MP4, for players without WebM or Ogg (converted once and kept). */
+                format?: string;
+                /** @description `1`: as a file to save, named by the song. */
+                download?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sound, as the recording's `mimeType` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of it */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

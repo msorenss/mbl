@@ -688,6 +688,7 @@ export function OnlinePlayer(props: {
                   revision={lyricsRevision()}
                   onExitKaraoke={() => chooseLyricsMode("inline")}
                   clock={() => media.currentTime * 1000}
+                  music={ownStream() ? () => media : undefined}
                   playing={playing()}
                 />
               </div>

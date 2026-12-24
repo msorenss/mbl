@@ -21,8 +21,8 @@ pub use ai::{
 };
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
-    karaoke_lists, libraries, lyrics, matchmaker, metadata_edit, missing, music, ratings, requests,
-    song_book, stems, subtitle_search, ultrastar, usdb,
+    karaoke_lists, karaoke_recordings, libraries, lyrics, matchmaker, metadata_edit, missing,
+    music, ratings, requests, song_book, stems, subtitle_search, ultrastar, usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, spotify, tmdb_account, trakt, webhooks,
@@ -168,6 +168,8 @@ pub struct Services {
     pub karaoke_lists: karaoke_lists::KaraokeListService,
     /// Karaoke history and top lists (K7 Y6d).
     pub karaoke_history: karaoke_history::KaraokeHistoryService,
+    /// What singers recorded and kept.
+    pub karaoke_recordings: karaoke_recordings::KaraokeRecordingService,
     pub friends: friends::FriendService,
     pub oidc: oidc::OidcService,
     pub companion: CompanionService,
@@ -294,6 +296,11 @@ impl Services {
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
             song_book,
             karaoke_lists,
+            karaoke_recordings: karaoke_recordings::KaraokeRecordingService::new(
+                db.clone(),
+                karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
+                stream.clone(),
+            ),
             karaoke_history: karaoke_history::KaraokeHistoryService::new(
                 db.clone(),
                 karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),

@@ -107,7 +107,7 @@ pub(crate) async fn file(
 }
 
 /// `attachment` with an ASCII fallback and an RFC 5987 UTF-8 name.
-fn content_disposition(name: &str) -> String {
+pub(crate) fn content_disposition(name: &str) -> String {
     let ascii: String = name
         .chars()
         .map(|c| if (c.is_ascii_graphic() && c != '"' && c != '\\') || c == ' ' { c } else { '_' })

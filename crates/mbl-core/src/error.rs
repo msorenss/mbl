@@ -17,6 +17,9 @@ pub enum Error {
     External(String),
     #[error("unavailable: {0}")]
     Unavailable(String),
+    /// More than fits: `code` tells the client which limit it was.
+    #[error("too large: {message}")]
+    TooLarge { code: &'static str, message: String },
     #[error("too many requests, retry in {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
     #[error(transparent)]
@@ -41,6 +44,7 @@ impl Error {
             Self::Validation(_) => "validation",
             Self::External(_) => "external",
             Self::Unavailable(_) => "unavailable",
+            Self::TooLarge { code, .. } => code,
             Self::RateLimited { .. } => "rate_limited",
             Self::Internal(_) => "internal",
         }

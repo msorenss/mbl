@@ -127,6 +127,12 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-24 — Karaoke recordings (branch `feat/karaoke-recordings`)
+- `catalog/karaoke_recordings.rs`, migration 0066, `/api/v1/karaoke/recordings` (+ `/settings`, `/{id}`, `/{id}/audio`). The upload's body is the sound itself (WebM, Ogg or MP4, 32 MB, 30 min); FFmpeg copies it into a clean file without metadata and measures its length. Files: `<data>/karaoke-recordings/<id>.<ext>`, and `<id>.aac.m4a` made on the first `?format=m4a`. `sweep()` in `scheduled_maintenance` removes files without a row.
+- Errors a client tells apart: 413 `recording_too_large` (this file) and `recordings_full` (the account's space), 403 when turned off (`limitMb` 0). `Error::TooLarge` carries the code.
+- A shared recording is listed and played only for accounts that can open its song; guests have no access.
+- Web: `utils/karaokeRecorder.ts` (MediaRecorder on the mic, or on a mix with the player's audio graph), `player/KaraokeRecord.tsx` (saves when the song changes too), `KaraokeRecordings.tsx` (the shelf). The music is delayed in the mix, since the voice comes in late.
+
 ### 2026-12-24 — Karaoke teams (branch `feat/karaoke-teams`)
 - `streaming/karaoke.rs`: a room has `maxTeams` (4) and, when the host sent `{type:"teams", count}` (0, 2–4), `teams` (`{id 0–3, score, singers}`, score = rounded average of members with points); a member has `team`; `{type:"team", team, memberId?}` moves oneself, or anyone for the host. `Room::place_singers` puts whoever sings (or has points) without a team in the smallest, so apps that know no teams still take part. Teams outlive a song, only the points are cleared. `result.teams` is best first; `result.ranking` is as before. History: migration 0065 (`karaoke_history_members.team`), `teams` and `singer.team` in `/karaoke/history`.
 - Released apps read rooms strictly and drop them silently: `a_room_keeps_what_older_apps_read` holds the fields and types. New fields must be optional, and nothing new may go into fixed word lists.

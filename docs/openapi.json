@@ -5896,6 +5896,338 @@
         ]
       }
     },
+    "/api/v1/karaoke/recordings": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The caller's own recordings, or those accounts share (of songs the caller may open).",
+        "operationId": "list_karaoke_recordings",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "`mine` (the default) or `shared`: what accounts share, the caller's own included.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecordings"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Saves a recording: the sound is the body and its type the `Content-Type` (`audio/webm`,\n`audio/ogg` or `audio/mp4`), at most 32 MB and half an hour. A 413 has the code\n`recording_too_large` (this one is too big) or `recordings_full` (the account's space is\nused up); 403 means that recordings are turned off.",
+        "operationId": "add_karaoke_recording",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "description": "The library track (leave out or 0 with `songKey`).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "songKey",
+            "in": "query",
+            "description": "The video sung to (`youtube:<id>`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startMs",
+            "in": "query",
+            "description": "Where in the song the recording starts.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "durationMs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "withMusic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "audio/webm": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecording"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "413": {
+            "description": "`recording_too_large` or `recordings_full`"
+          },
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/recordings/settings": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "How much each account may keep (admins).",
+        "operationId": "get_karaoke_recording_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Sets how much each account may keep; 0 turns recordings off (admins).",
+        "operationId": "set_karaoke_recording_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeRecordingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/recordings/{id}": {
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Deletes one's own recording; admins may delete a shared one.",
+        "operationId": "delete_karaoke_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Shares one's own recording with the server's accounts that may open its song, or stops it.",
+        "operationId": "update_karaoke_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateKaraokeRecording"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeRecording"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/recordings/{id}/audio": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "A recording's sound, with `Range` support.",
+        "operationId": "get_karaoke_recording_audio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`m4a`: AAC in MP4, for players without WebM or Ogg (converted once and kept).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "`1`: as a file to save, named by the song.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sound, as the recording's `mimeType`"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "401": {},
+          "404": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/karaoke/rooms": {
       "post": {
         "tags": [
@@ -25118,6 +25450,135 @@
           }
         }
       },
+      "KaraokeRecording": {
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "title",
+          "startMs",
+          "durationMs",
+          "sizeBytes",
+          "mimeType",
+          "withMusic",
+          "createdAt",
+          "shared",
+          "mine",
+          "ownerName"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix time in ms."
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The library track; 0 for a video, or when the track has been removed."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "`audio/webm`, `audio/ogg` or `audio/mp4`."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller's own."
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Other accounts on this server that may open the song can hear it."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video sung to (`youtube:<id>`)."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where in the song the recording starts."
+          },
+          "title": {
+            "type": "string"
+          },
+          "withMusic": {
+            "type": "boolean",
+            "description": "The music is in the recording, not only the voice."
+          }
+        }
+      },
+      "KaraokeRecordingSettings": {
+        "type": "object",
+        "required": [
+          "limitMb"
+        ],
+        "properties": {
+          "limitMb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Megabytes each account may use; 0 turns recordings off (those there stay).",
+            "minimum": 0
+          }
+        }
+      },
+      "KaraokeRecordings": {
+        "type": "object",
+        "required": [
+          "recordings",
+          "usedBytes",
+          "maxBytes"
+        ],
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What they may take; 0 when recordings are turned off."
+          },
+          "recordings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeRecording"
+            },
+            "description": "The latest first."
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the caller's own recordings take."
+          }
+        }
+      },
       "KaraokeResult": {
         "type": "object",
         "description": "The ranking of a finished song, shown as the winner screen.",
@@ -31961,6 +32422,13 @@
         "type": "integer",
         "format": "int64"
       },
+      "RecordingScope": {
+        "type": "string",
+        "enum": [
+          "mine",
+          "shared"
+        ]
+      },
       "RecordingStatus": {
         "type": "string",
         "enum": [
@@ -36878,6 +37346,17 @@
             ],
             "format": "int64",
             "description": "0 clears the year."
+          }
+        }
+      },
+      "UpdateKaraokeRecording": {
+        "type": "object",
+        "required": [
+          "shared"
+        ],
+        "properties": {
+          "shared": {
+            "type": "boolean"
           }
         }
       },

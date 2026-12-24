@@ -2658,6 +2658,7 @@ export function Player(props: PlayerProps) {
             revision={lyricsRevision()}
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
+            music={() => videoRef}
             playing={isPlaying()}
             melody={stems.ready()}
           />

@@ -3508,6 +3508,35 @@ video.mbl-ambient-video {
   opacity: 0.75;
 }
 
+.mbl-karaoke-recordings {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mbl-karaoke-recordings li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.mbl-karaoke-recordings li > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mbl-karaoke-recordings audio {
+  flex: 1 0 100%;
+  width: 100%;
+}
+.mbl-karaoke-recording-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
 .mbl-karaoke-page > .mbl-karaoke-board {
   width: min(100%, 360px);
 }

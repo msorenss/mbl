@@ -1218,3 +1218,19 @@ reason = "Karaoke lists for an evening in the WebTV Karaoke tab and a karaoke ro
 [[exclusions]]
 path = "/api/v1/karaoke/lists/{id}/order"
 reason = "Karaoke lists for an evening in the WebTV Karaoke tab and a karaoke room's song queue; picked by people in the app, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings"
+reason = "Singers' own recordings, made with the microphone in an app and listened to there; private sound, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings/{id}"
+reason = "Sharing and deleting a singer's own recording in the app; private sound, not an agent workflow."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings/{id}/audio"
+reason = "The sound of a karaoke recording, for a media player."
+
+[[exclusions]]
+path = "/api/v1/karaoke/recordings/settings"
+reason = "The space each account has for karaoke recordings, set by an administrator in the app."

@@ -726,6 +726,7 @@ pub fn service_error_to_tool_result(err: Error) -> CallToolResult {
             CallToolResult::error(format!("rate limited, retry in {retry_after_secs}s"))
         }
         Error::Unauthorized => CallToolResult::error("unauthorized"),
+        Error::TooLarge { message, .. } => CallToolResult::error(format!("too large: {message}")),
         Error::External(msg) => CallToolResult::error(format!("external service error: {msg}")),
         Error::Internal(_) => CallToolResult::error("internal error"),
     }

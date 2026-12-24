@@ -40,7 +40,7 @@ export function micProblem(error: unknown, secure: boolean): string {
 /**
  * Karaoke with a score for one singer on this device: the pitch bars, the singer's own pitch
  * drawn over them, and points from 0 to 10 000. The microphone is listened to here only;
- * nothing is recorded or sent. Song time comes from the player (`clock`), minus the time the
+ * nothing is recorded or sent (KaraokeRecord does that, on a press). Song time comes from the player (`clock`), minus the time the
  * sound takes out through the speakers and back in through the microphone.
  */
 export default function KaraokeSinger(props: {
