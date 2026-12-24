@@ -63,6 +63,14 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[try]** The plugins with the real services: Discord and Telegram, DuckDuckGo from the
   published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
   signing key).
+- **[build] The YouTube program with fewer rights on Windows** (the user put it off, 2026-12-24).
+  The installed service runs as LocalSystem, and the Python program with yt-dlp and Deno most
+  likely inherits that, though it reads content from the internet and only needs the network,
+  its programs (read) and its `tmp` and cookies. Start it with a restricted token or another
+  account, or run the whole service as one with fewer rights (which also touches the media
+  folders and the data folder of existing installations). On Linux it already has the `mbl`
+  user's rights. Starting point: `mbl-service/src/addons/youtube/process.rs`. Try it as the
+  installed service: play, seek, restart the service, update, turn off.
 - **[build]** `metadata.images` and `metadata.*` plugins behind TMDB as a second source: large,
   and worth it only when someone needs a source TMDB lacks. The matcher is built round TMDB's ids.
 - **[build]** A lyrics plugin for a real source. The capability is there, but which source has
@@ -141,9 +149,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Windows server
 
-- **YouTube without Docker** (2026-12-23, [plan](plans/youtube-one-click.md)): turn it on in the
-  installed server, whose service has an account of its own, play a video, restart the service and
-  remove it. Tried on the Pi only.
+- **YouTube without Docker** (2026-12-23, [plan](plans/youtube-one-click.md)): on in the
+  installed server (which runs as LocalSystem) since 2026-12-24 with no errors in the log. Left:
+  play a video, restart the service and play again, turn it off and remove it.
 - AI next to NVENC transcoding (W5 of the [plan](plans/windows-ai-parity.md)): frame →
   sentence time, objects per frame, 60 s of speech and GPU memory while transcoding (AI
   should pause while every encoder slot is busy).
