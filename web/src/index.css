@@ -3533,9 +3533,13 @@ video.mbl-ambient-video {
 }
 .mbl-karaoke-recording-actions {
   display: flex;
+  font-size: 13px;
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
+}
+.mbl-karaoke-recording-actions .mbl-karaoke-app-link {
+  font-size: inherit;
 }
 .mbl-karaoke-page > .mbl-karaoke-board {
   width: min(100%, 360px);
