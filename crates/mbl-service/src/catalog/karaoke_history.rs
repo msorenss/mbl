@@ -11,6 +11,7 @@ use mbl_db::repo::karaoke_history as repo;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::karaoke::{KaraokeTeam, MAX_TEAMS, team_ranking};
 use crate::karaoke_lists::{KaraokeListService, KaraokeSongRef};
 
 /// Songs one history page holds at most.
@@ -27,6 +28,9 @@ pub struct KaraokeHistorySinger {
     pub score: i64,
     /// The caller.
     pub mine: bool,
+    /// The team they sang for (0–3); absent without teams.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -47,6 +51,9 @@ pub struct KaraokeHistorySong {
     pub sung_at_ms: i64,
     /// The best score first.
     pub singers: Vec<KaraokeHistorySinger>,
+    /// The teams that sang, the best first; absent without teams.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub teams: Vec<KaraokeTeam>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -134,6 +141,10 @@ impl std::fmt::Debug for KaraokeHistoryService {
     }
 }
 
+fn team(saved: Option<i64>) -> Option<u8> {
+    saved.and_then(|t| u8::try_from(t).ok()).filter(|t| *t < MAX_TEAMS)
+}
+
 fn video_url(key: Option<&str>) -> Option<String> {
     key.and_then(crate::online::songs::video_id)
         .map(|v| format!("https://www.youtube.com/watch?v={v}"))
@@ -164,6 +175,9 @@ impl KaraokeHistoryService {
                 song_key: r.song_key,
                 title: r.title,
                 sung_at_ms: r.sung_at,
+                teams: team_ranking(
+                    r.members.iter().map(|m| (team(m.team), u32::try_from(m.score).unwrap_or(0))),
+                ),
                 singers: r
                     .members
                     .into_iter()
@@ -171,6 +185,7 @@ impl KaraokeHistoryService {
                         mine: m.user_id == Some(actor.user_id),
                         name: m.name,
                         score: m.score,
+                        team: team(m.team),
                     })
                     .collect(),
             })

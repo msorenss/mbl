@@ -127,6 +127,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-24 — Karaoke teams (branch `feat/karaoke-teams`)
+- `streaming/karaoke.rs`: a room has `maxTeams` (4) and, when the host sent `{type:"teams", count}` (0, 2–4), `teams` (`{id 0–3, score, singers}`, score = rounded average of members with points); a member has `team`; `{type:"team", team, memberId?}` moves oneself, or anyone for the host. `Room::place_singers` puts whoever sings (or has points) without a team in the smallest, so apps that know no teams still take part. Teams outlive a song, only the points are cleared. `result.teams` is best first; `result.ranking` is as before. History: migration 0065 (`karaoke_history_members.team`), `teams` and `singer.team` in `/karaoke/history`.
+- Released apps read rooms strictly and drop them silently: `a_room_keeps_what_older_apps_read` holds the fields and types. New fields must be optional, and nothing new may go into fixed word lists.
+- Web: `player/KaraokeTeams.tsx` (`TeamSetup` for the host, `TeamPicker`, `TeamBoard`); a team's name and colour come from its number (0 red, 1 blue, 2 green, 3 yellow = the first four singer colours), so clients agree without names from the server.
+
 ### 2026-12-24 — Ambient light (branch `feat/ambient`)
 - `player/Ambient.tsx` (`useAmbient`) for all three players: `Backdrop` goes right before the `<video>`, a 32×18 canvas drawn ten times a second and blurred by CSS. Following the sound uses the shared audio graph, so only for MBL's own streams. Black bars that are part of the film itself stay black.
 

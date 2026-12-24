@@ -6,6 +6,7 @@ import {
   type KaraokeMember,
   type KaraokeRoom,
   leaderboard,
+  memberColour,
   onAndroid,
   queuedMembers,
   queuePlace,
@@ -92,6 +93,14 @@ describe("following a room", () => {
     expect(initialJoinMode("?mode=follow", { getItem: () => null })).toBe("follow");
     expect(clockText(65_400)).toBe("1:05");
     expect(clockText(-3)).toBe("0:00");
+  });
+});
+
+describe("teams", () => {
+  it("shows a singer in their team's colour, else in their own", () => {
+    expect(memberColour({ colour: 5, team: 1 })).toBe(singerColour(1));
+    expect(memberColour({ colour: 5, team: 0 })).toBe(singerColour(0));
+    expect(memberColour({ colour: 5 })).toBe(singerColour(5));
   });
 });
 

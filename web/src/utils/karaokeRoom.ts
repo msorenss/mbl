@@ -8,6 +8,7 @@ export type KaraokeMember = components["schemas"]["KaraokeMember"];
 export type KaraokeResult = components["schemas"]["KaraokeResult"];
 export type KaraokeHighScore = components["schemas"]["KaraokeHighScore"];
 export type KaraokeQueuedSong = components["schemas"]["KaraokeQueuedSong"];
+export type KaraokeTeam = components["schemas"]["KaraokeTeam"];
 type ClientMessage = components["schemas"]["KaraokeClientMessage"];
 type ServerMessage = components["schemas"]["KaraokeServerMessage"];
 
@@ -39,6 +40,33 @@ export const SINGER_COLOURS = [
 
 export function singerColour(colour: number): string {
   return SINGER_COLOURS[Math.abs(Math.trunc(colour)) % SINGER_COLOURS.length];
+}
+
+/** The teams are named by their colours, which are the first of the singers' colours. */
+export const TEAM_NAMES = ["Red team", "Blue team", "Green team", "Yellow team"] as const;
+
+export function teamName(team: number): string {
+  return TEAM_NAMES[Math.abs(Math.trunc(team)) % TEAM_NAMES.length];
+}
+
+/** A member's dot: the team's colour when they have one, so the two never disagree. */
+export function memberColour(member: Pick<KaraokeMember, "colour" | "team">): string {
+  return singerColour(member.team ?? member.colour);
+}
+
+/** The best team first; teams with the same points stay in their own order. */
+export function teamsInOrder(teams: readonly KaraokeTeam[]): KaraokeTeam[] {
+  return [...teams].sort((a, b) => b.score - a.score || a.id - b.id);
+}
+
+/** What the winner screen calls out when teams sang against each other; null without. */
+export function teamHeadline(
+  result: Pick<KaraokeResult, "teams">,
+): { text: string; team: number | null } | null {
+  const [first, second] = result.teams ?? [];
+  if (!first || !second) return null;
+  if (first.score === second.score) return { text: "It's a draw!", team: null };
+  return { text: `${teamName(first.id)} wins!`, team: first.id };
 }
 
 /** A member's place in the queue: 0 = next, -1 = not queued. */

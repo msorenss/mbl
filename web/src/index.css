@@ -3342,6 +3342,9 @@ video.mbl-ambient-video {
 }
 .mbl-karaoke-page {
   display: grid;
+  /* As wide as the phone, not as its widest lyric line; rows as high as what is in them. */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 16px;
   justify-items: center;
   padding: 16px;
@@ -3503,6 +3506,22 @@ video.mbl-ambient-video {
   max-width: 34ch;
   text-align: center;
   opacity: 0.75;
+}
+
+.mbl-karaoke-page > .mbl-karaoke-board {
+  width: min(100%, 360px);
+}
+.mbl-karaoke-teams li {
+  font-weight: 600;
+}
+.mbl-karaoke-team-count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 /* Karaoke room extras: singer colours, the queue, guests and the winner screen. */

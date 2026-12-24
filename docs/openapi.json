@@ -24498,6 +24498,54 @@
           },
           {
             "type": "object",
+            "description": "Host only: sing in 2–4 teams, or without (0). The teams stay from song to song. Whoever\nsings without having chosen a team is put in the smallest.",
+            "required": [
+              "count",
+              "type"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "teams"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The member changes to a team (0–3); the host may move another member (`memberId`).",
+            "required": [
+              "team",
+              "type"
+            ],
+            "properties": {
+              "memberId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "team"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "WebRTC signalling (offer, answer, ICE candidate) for a singer's voice on the host's\nspeakers. Passed on as is, only between the host and a member.",
             "required": [
               "to",
@@ -24657,6 +24705,15 @@
           "score": {
             "type": "integer",
             "format": "int64"
+          },
+          "team": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The team they sang for (0–3); absent without teams.",
+            "minimum": 0
           }
         }
       },
@@ -24706,6 +24763,13 @@
           "sungAtMs": {
             "type": "integer",
             "format": "int64"
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTeam"
+            },
+            "description": "The teams that sang, the best first; absent without teams."
           },
           "title": {
             "type": "string"
@@ -24905,6 +24969,15 @@
           "singing": {
             "type": "boolean"
           },
+          "team": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The member's team (0–3); absent without one, or when the room has no teams.",
+            "minimum": 0
+          },
           "voice": {
             "type": "integer",
             "format": "int32",
@@ -25082,6 +25155,13 @@
               "null"
             ]
           },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTeam"
+            },
+            "description": "The teams that sang, the best first; absent without teams."
+          },
           "title": {
             "type": "string"
           }
@@ -25107,6 +25187,12 @@
           "guests": {
             "type": "boolean",
             "description": "Guests without an account may join with the code."
+          },
+          "maxTeams": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many teams this server lets a room have; absent on servers without teams.",
+            "minimum": 0
           },
           "members": {
             "type": "array",
@@ -25138,6 +25224,13 @@
               "$ref": "#/components/schemas/KaraokeQueuedSong"
             },
             "description": "Songs waiting for their turn, the next first (karaoke K7 Y6c). The host plays the next\none; it leaves the queue when the host's clock reaches it."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeTeam"
+            },
+            "description": "The room's teams with their points in this song, in order; absent without teams."
           },
           "title": {
             "type": "string"
@@ -25307,6 +25400,35 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "KaraokeTeam": {
+        "type": "object",
+        "description": "A team in a room. It scores the average of its singers, so a larger team does not win by\nits size.",
+        "required": [
+          "id",
+          "score",
+          "singers"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0–3.",
+            "minimum": 0
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0–10 000.",
+            "minimum": 0
+          },
+          "singers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Members of the team who have points in this song: those the average is of.",
+            "minimum": 0
           }
         }
       },

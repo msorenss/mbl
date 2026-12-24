@@ -8988,6 +8988,17 @@ export interface components {
             /** @enum {string} */
             type: "guests";
         } | {
+            /** Format: int32 */
+            count: number;
+            /** @enum {string} */
+            type: "teams";
+        } | {
+            memberId?: string | null;
+            /** Format: int32 */
+            team: number;
+            /** @enum {string} */
+            type: "team";
+        } | {
             data: unknown;
             to: string;
             /** @enum {string} */
@@ -9049,6 +9060,11 @@ export interface components {
             name: string;
             /** Format: int64 */
             score: number;
+            /**
+             * Format: int32
+             * @description The team they sang for (0–3); absent without teams.
+             */
+            team?: number | null;
         };
         KaraokeHistorySong: {
             /** Format: int64 */
@@ -9067,6 +9083,8 @@ export interface components {
             songKey?: string | null;
             /** Format: int64 */
             sungAtMs: number;
+            /** @description The teams that sang, the best first; absent without teams. */
+            teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
             url?: string | null;
         };
@@ -9128,6 +9146,11 @@ export interface components {
              */
             score: number;
             singing: boolean;
+            /**
+             * Format: int32
+             * @description The member's team (0–3); absent without one, or when the room has no teams.
+             */
+            team?: number | null;
             /**
              * Format: int32
              * @description Which part of a duet (0 or 1).
@@ -9195,6 +9218,8 @@ export interface components {
             /** @description Highest score first; only members who scored. */
             ranking: components["schemas"]["KaraokeRanked"][];
             songKey?: string | null;
+            /** @description The teams that sang, the best first; absent without teams. */
+            teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
         };
         KaraokeRoom: {
@@ -9202,6 +9227,11 @@ export interface components {
             code: string;
             /** @description Guests without an account may join with the code. */
             guests: boolean;
+            /**
+             * Format: int32
+             * @description How many teams this server lets a room have; absent on servers without teams.
+             */
+            maxTeams?: number;
             members: components["schemas"]["KaraokeMember"][];
             /** @description Member ids waiting for a turn, the next singer first. */
             queue: string[];
@@ -9211,6 +9241,8 @@ export interface components {
              *     one; it leaves the queue when the host's clock reaches it.
              */
             songs?: components["schemas"]["KaraokeQueuedSong"][];
+            /** @description The room's teams with their points in this song, in order; absent without teams. */
+            teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
         };
         /** @description What the server sends to members. */
@@ -9264,6 +9296,27 @@ export interface components {
             /** Format: int64 */
             itemId?: number | null;
             songKey?: string | null;
+        };
+        /**
+         * @description A team in a room. It scores the average of its singers, so a larger team does not win by
+         *     its size.
+         */
+        KaraokeTeam: {
+            /**
+             * Format: int32
+             * @description 0–3.
+             */
+            id: number;
+            /**
+             * Format: int32
+             * @description 0–10 000.
+             */
+            score: number;
+            /**
+             * Format: int32
+             * @description Members of the team who have points in this song: those the average is of.
+             */
+            singers: number;
         };
         /**
          * @description What a following device shows under the song: its artist and album (or the authors and
