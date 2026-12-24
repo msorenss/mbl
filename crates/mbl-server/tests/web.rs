@@ -1,7 +1,9 @@
 #![allow(clippy::unwrap_used)]
 
 use axum::body::Body;
-use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::header::{
+    ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use mbl_server::Config;
@@ -101,4 +103,30 @@ async fn cast_receiver_served_without_login_and_without_stale_html_cache() {
     assert!(html.contains("cast-media-player"));
     assert!(html.contains("caf_receiver/v3/cast_receiver_framework.js"));
     assert!(!html.contains("id=\"root\""));
+}
+
+#[tokio::test]
+async fn the_page_runs_only_known_scripts() {
+    let (server, _dir) = test_server().await;
+    for path in ["/", "/index.html", "/login", "/admin/plugins"] {
+        let req = Request::get(path).header(ACCEPT, "text/html").body(Body::empty()).unwrap();
+        let res = server.router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{path}");
+        assert_eq!(res.headers()[X_CONTENT_TYPE_OPTIONS], "nosniff");
+        let policy = res.headers()[CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        let scripts = policy.split(';').find(|p| p.trim().starts_with("script-src")).unwrap();
+        assert!(!scripts.contains("unsafe") && !scripts.contains('*'), "{scripts}");
+        // Home Assistant shows MBL in a frame, and many servers at home are plain http.
+        assert!(!policy.contains("frame-ancestors"));
+        assert!(!policy.contains("upgrade-insecure-requests"));
+        // The policy only works while the page has no script written into it.
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let html = String::from_utf8_lossy(&bytes);
+        for tag in html.split("<script").skip(1) {
+            assert!(tag.split('>').next().unwrap().contains("src="), "inline script: {tag}");
+        }
+    }
+    let req = Request::get("/cast-receiver/index.html").body(Body::empty()).unwrap();
+    let res = server.router.oneshot(req).await.unwrap();
+    assert!(!res.headers().contains_key(CONTENT_SECURITY_POLICY));
 }
