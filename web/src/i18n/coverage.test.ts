@@ -146,6 +146,26 @@ it("translates every visible UI string completely in all 22 languages", () => {
   expect(missing).toEqual([]);
 }, 120_000);
 
+/** Texts with a word that is the same in every language: file names, addresses, technical terms. */
+const KEEPS_A_WORD =
+  /https?|\.(toml|txt|hef|crt|org|com|tv)|tailnet|whisper\.cpp|items array|e\.g\. alice|qwen|mbl::|scopes read/;
+
+it("does not leave English words in a translated text", () => {
+  // A pattern such as "Open {0}" also takes "Open karaoke room", and keeps the rest in English.
+  // Russian and Japanese share no words with English, so a word left in both was not translated.
+  const { strings } = extractUiStrings() as { strings: string[] };
+  const half = strings.filter((text) => {
+    if (KEEP_ENGLISH.has(text) || KEEPS_A_WORD.test(text)) return false;
+    const words = new Set(text.match(/\b[a-z]{4,}\b/g));
+    return (["ru", "ja"] as const).every((loc) =>
+      lookupExtendedPhrase(text, loc, primary)
+        ?.match(/[A-Za-z]+/g)
+        ?.some((word) => words.has(word)),
+    );
+  });
+  expect(half).toEqual([]);
+}, 120_000);
+
 it("never returns a half-translated sentence", () => {
   // Word-by-word composition is only used when every word is known.
   expect(lookupExtendedPhrase("Could not load the frobnicator", "sv", primary)).toBeUndefined();

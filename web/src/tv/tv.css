@@ -54,6 +54,8 @@
 /* Focus is the whole interface on a TV: make it impossible to miss. */
 .tv [data-tv-focus] {
   outline: none;
+  /* The ring stays inside the screen when the page scrolls to the focused element. */
+  scroll-margin-block: calc(var(--tv-unit) * 1.2);
   transition:
     transform 120ms ease-out,
     box-shadow 120ms ease-out;
@@ -86,10 +88,11 @@
   gap: calc(var(--tv-unit) * 1);
   overflow-x: auto;
   overflow-y: visible;
-  /* Room for the focused card to grow and for its ring. */
-  padding: calc(var(--tv-unit) * 0.6) calc(var(--tv-unit) * 0.4);
-  margin: 0 calc(var(--tv-unit) * -0.4);
-  scroll-padding: 0 calc(var(--tv-unit) * 2);
+  /* A strip clips what sticks out of it, so it reaches the screen's edges: the focused card
+     needs room to grow and for its ring. The margins keep the cards in line with the page. */
+  padding: calc(var(--tv-unit) * 1) var(--tv-pad);
+  margin: calc(var(--tv-unit) * -0.4) calc(var(--tv-pad) * -1);
+  scroll-padding: 0 var(--tv-pad);
   scrollbar-width: none;
 }
 .tv-strip::-webkit-scrollbar {

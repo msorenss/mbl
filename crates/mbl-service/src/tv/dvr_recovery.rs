@@ -20,13 +20,14 @@ fn missing(error: &Error) -> bool {
 impl Dvr {
     async fn recovery_source(&self, row: &recordings::RecordingRow) -> Result<(PathBuf, bool)> {
         // Once linked into place, a snapshot is never opened for writing again.
-        if row.output_path.as_deref().is_some_and(|p| {
-            Path::new(p) != self.root.join(format!("{}.ts", row.id))
-                && Path::new(p) != self.root.join(format!("{}.recovered.ts", row.id))
-        }) {
+        if row
+            .output_path
+            .as_deref()
+            .is_some_and(|p| !self.is_media_path(RecordingId(row.id), Path::new(p)))
+        {
             return Err(Error::Validation("Recording path is outside its managed location".into()));
         }
-        let archive = self.root.join(format!("{}.recovered.ts", row.id));
+        let archive = self.recovered_path(RecordingId(row.id), row.output_path.as_deref());
         match self.checked_path(RecordingId(row.id), archive.to_str()).await {
             Ok(path) => Ok((path, true)),
             Err(error) if missing(&error) => Ok((
@@ -35,6 +36,34 @@ impl Dvr {
             )),
             Err(error) => Err(error),
         }
+    }
+
+    async fn rewrite_matroska(&self, source: &Path, target: &Path) -> Result<()> {
+        let tools = self
+            .tools
+            .as_ref()
+            .ok_or_else(|| Error::Unavailable("ffmpeg is unavailable".into()))?;
+        let mut input = std::ffi::OsString::from("file:");
+        input.push(source);
+        let mut output = std::ffi::OsString::from("file:");
+        output.push(target);
+        let run = tokio::process::Command::new(&tools.ffmpeg)
+            .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
+            .arg(input)
+            .args(["-map", "0", "-c", "copy", "-f", "matroska"])
+            .arg(output)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .status();
+        let status = tokio::time::timeout(Duration::from_secs(60), run)
+            .await
+            .map_err(|_| Error::Unavailable("DVR recovery copy timed out".into()))??;
+        if !status.success() {
+            return Err(Error::Validation("The saved capture cannot be read".into()));
+        }
+        Ok(())
     }
 
     pub async fn preview_recovery(
@@ -122,22 +151,27 @@ impl Dvr {
             })
             .await
             .map_err(Error::internal)??;
-            let file = tokio::fs::File::from_std(staged.reopen()?);
-            let mut input = tokio::fs::File::open(&source).await?.take(plan.size_bytes);
-            let mut output = file;
-            let copied = tokio::time::timeout(Duration::from_secs(60), async {
-                let copied = tokio::io::copy(&mut input, &mut output).await?;
-                output.flush().await?;
-                output.sync_all().await?;
-                Ok::<_, std::io::Error>(copied)
-            })
-            .await
-            .map_err(|_| Error::Unavailable("DVR recovery copy timed out".into()))??;
-            if copied != plan.size_bytes {
-                return Err(Error::Conflict("Saved capture changed during recovery".into()));
+            if source.extension().is_some_and(|end| end == "mkv") {
+                // An interrupted Matroska file has no duration; writing it anew gives it one.
+                self.rewrite_matroska(&source, staged.path()).await?;
+            } else {
+                let file = tokio::fs::File::from_std(staged.reopen()?);
+                let mut input = tokio::fs::File::open(&source).await?.take(plan.size_bytes);
+                let mut output = file;
+                let copied = tokio::time::timeout(Duration::from_secs(60), async {
+                    let copied = tokio::io::copy(&mut input, &mut output).await?;
+                    output.flush().await?;
+                    output.sync_all().await?;
+                    Ok::<_, std::io::Error>(copied)
+                })
+                .await
+                .map_err(|_| Error::Unavailable("DVR recovery copy timed out".into()))??;
+                if copied != plan.size_bytes {
+                    return Err(Error::Conflict("Saved capture changed during recovery".into()));
+                }
+                drop(output);
             }
-            drop(output);
-            let target = self.root.join(format!("{}.recovered.ts", id.0));
+            let target = self.recovered_path(id, row.output_path.as_deref());
             // Atomic no-clobber publication: another recovery cannot expose a half-copy.
             tokio::task::spawn_blocking(move || match staged.persist_noclobber(target) {
                 Ok(_) => Ok(()),
@@ -156,12 +190,11 @@ impl Dvr {
         stored: Option<&str>,
     ) -> Result<()> {
         if let Some(stored) = stored
-            && Path::new(stored) != self.root.join(format!("{}.ts", id.0))
-            && Path::new(stored) != self.root.join(format!("{}.recovered.ts", id.0))
+            && !self.is_media_path(id, Path::new(stored))
         {
             return Err(Error::Validation("Recording path is outside its managed location".into()));
         }
-        for name in [format!("{}.ts", id.0), format!("{}.recovered.ts", id.0)] {
+        for name in Self::media_names(id) {
             let path = self.root.join(name);
             match self.checked_path(id, path.to_str()).await {
                 Ok(_) => {}
@@ -178,7 +211,7 @@ impl Dvr {
         stored: Option<&str>,
     ) -> Result<()> {
         self.validate_artifacts(id, stored).await?;
-        for name in [format!("{}.ts", id.0), format!("{}.recovered.ts", id.0)] {
+        for name in Self::media_names(id).into_iter().chain(Self::caption_names(id)) {
             match tokio::fs::remove_file(self.root.join(name)).await {
                 Ok(()) => {}
                 Err(e) if e.kind() == ErrorKind::NotFound => {}

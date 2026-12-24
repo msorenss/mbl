@@ -1,8 +1,13 @@
 //! Persistent DVR reservations executed by owned, cancellable FFmpeg children.
+//!
+//! A capture is copied, not encoded, into MPEG-TS, which can be read however it ends. MPEG-TS has
+//! no place for some formats (FLAC, AV1, WebVTT): FFmpeg then writes them as
+//! data nothing can read, with only a warning. The capture starts over as Matroska when that
+//! warning comes, which it does before the first packet.
 use mbl_core::{RecordingId, time::now_ms};
 use mbl_db::Db;
 use mbl_db::repo::{livetv, recordings};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::process::Command;
 use tokio::task::JoinSet;
@@ -96,7 +101,7 @@ async fn record(
     stop: CancellationToken,
 ) {
     let id = RecordingId(row.id);
-    let path = output.join(format!("{}.ts", row.id));
+    let mut path = output.join(format!("{}.ts", row.id));
     let mut cancelled = false;
     let mut tuner_lease = None;
     let result = async {
@@ -112,40 +117,75 @@ async fn record(
         if !channel.stream_url.starts_with("http://") && !channel.stream_url.starts_with("https://") {
             return Err(mbl_core::Error::Validation("DVR requires an HTTP or HTTPS channel stream".into()));
         }
-        let remaining = ((row.end_time - now_ms()).max(1) as f64 / 1000.0).to_string();
         let deadline = tokio::time::Instant::now().checked_add(std::time::Duration::from_millis(
             row.end_time.saturating_sub(now_ms()).max(0) as u64,
         )).ok_or_else(|| mbl_core::Error::Validation("Recording end is too far in the future".into()))?;
         let end = tokio::time::sleep_until(deadline);
         tokio::pin!(end);
-        let mut child = Command::new(ffmpeg).args(["-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-rw_timeout", "15000000", "-i", &channel.stream_url, "-t", &remaining, "-fs", &byte_limit.to_string(), "-map", "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "-f", "mpegts"])
-            .arg(&path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true).spawn().map_err(mbl_core::Error::internal)?;
+        let mut container = Container::MpegTs;
+        let mut capture = Capture::start(&ffmpeg, &channel.stream_url, &path, container, row.end_time - now_ms(), byte_limit)?;
+        let mut may_be_unfit = true;
         let mut check = tokio::time::interval(std::time::Duration::from_secs(1));
         let mut last_policy_check=std::time::Instant::now();
         let mut source_failure = None;
         loop {
+            let mut unfit = false;
             tokio::select! {
-                status = child.wait() => { let status = status.map_err(mbl_core::Error::internal)?; if !status.success() { source_failure = Some(format!("FFmpeg exited with {status}")); } break; },
-                _ = stop.cancelled() => { let _ = child.kill().await; return Err(mbl_core::Error::Unavailable("Recording interrupted by server shutdown".into())); },
+                told = &mut capture.unfit, if may_be_unfit => {
+                    may_be_unfit = false;
+                    unfit = told.is_ok();
+                },
+                status = capture.child.wait() => {
+                    let status = status.map_err(mbl_core::Error::internal)?;
+                    // A short source can end before its warning has been read.
+                    if may_be_unfit {
+                        may_be_unfit = false;
+                        let told = tokio::time::timeout(std::time::Duration::from_secs(1), &mut capture.unfit);
+                        unfit = matches!(told.await, Ok(Ok(())));
+                    }
+                    if !unfit {
+                        if !status.success() {
+                            let nothing = !tokio::fs::metadata(&path).await.is_ok_and(|m| m.len() > 0);
+                            if nothing && container == Container::Matroska {
+                                let _ = tokio::fs::remove_file(&path).await;
+                                container = Container::MatroskaWithoutSubtitles;
+                                capture = Capture::start(&ffmpeg, &channel.stream_url, &path, container, row.end_time - now_ms(), byte_limit)?;
+                                continue;
+                            }
+                            source_failure = Some(format!("FFmpeg exited with {status}"));
+                        }
+                        break;
+                    }
+                },
+                _ = stop.cancelled() => { capture.kill().await; return Err(mbl_core::Error::Unavailable("Recording interrupted by server shutdown".into())); },
                 // Media timestamps alone cannot bound a stalled real-time source.
                 // Stop at the approved wall-clock end; probing decides completeness.
-                _ = &mut end => { let _ = child.kill().await; let _ = child.wait().await; break; },
+                _ = &mut end => { capture.finish().await; break; },
                 _ = check.tick() => {
                     let policy_due=last_policy_check.elapsed()>=std::time::Duration::from_secs(5);
                     let inspected=tokio::select! {
-                        _=stop.cancelled()=> {let _=child.kill().await;return Err(mbl_core::Error::Unavailable("Recording interrupted by server shutdown".into()));},
-                        _=&mut end=> {let _=child.kill().await;let _=child.wait().await;break;},
+                        _=stop.cancelled()=> {capture.kill().await;return Err(mbl_core::Error::Unavailable("Recording interrupted by server shutdown".into()));},
+                        _=&mut end=> {capture.finish().await;break;},
                         result=tokio::time::timeout(std::time::Duration::from_secs(2),inspect_capture(&db,&livetv,id,&path,byte_limit,policy_due))=>result.unwrap_or_else(|_|Err(mbl_core::Error::Unavailable("DVR storage/policy check timed out".into()))),
                     };
-                    let inspected=match inspected {Ok(action)=>action,Err(error)=>{let _=child.kill().await;let _=child.wait().await;return Err(error);}};
+                    let inspected=match inspected {Ok(action)=>action,Err(error)=>{capture.kill().await;return Err(error);}};
                     match inspected {
-                        CaptureCheck::Cancelled=> {let _=child.kill().await;let _=child.wait().await;cancelled=true;return Ok(None);},
-                        CaptureCheck::StorageStop(reason)=> {let _=child.kill().await;let _=child.wait().await;source_failure=Some(reason);break;},
+                        CaptureCheck::Cancelled=> {capture.kill().await;cancelled=true;return Ok(None);},
+                        CaptureCheck::StorageStop(reason)=> {capture.finish().await;source_failure=Some(reason);break;},
                         CaptureCheck::Continue=>{},
                     }
                     if policy_due {last_policy_check=std::time::Instant::now();}
-                    if now_ms() >= row.end_time { let _=child.kill().await; let _=child.wait().await; break; }
+                    if now_ms() >= row.end_time { capture.finish().await; break; }
                 }
+            }
+            if unfit {
+                capture.kill().await;
+                let _ = tokio::fs::remove_file(&path).await;
+                tracing::info!(recording_id = row.id, "recording as Matroska: MPEG-TS cannot hold this source");
+                container = Container::Matroska;
+                path = output.join(format!("{}.mkv", row.id));
+                recordings::set_capture_path(&db, id, &path.to_string_lossy()).await?;
+                capture = Capture::start(&ffmpeg, &channel.stream_url, &path, container, row.end_time - now_ms(), byte_limit)?;
             }
         }
         if source_failure.is_none() && tokio::fs::metadata(&path).await.is_ok_and(|m|m.len()>=byte_limit) {
@@ -194,6 +234,109 @@ async fn record(
     {
         tracing::error!(%error, "DVR final status write failed");
     }
+}
+
+/// How a capture is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Container {
+    MpegTs,
+    Matroska,
+    /// For subtitle formats Matroska does not take either.
+    MatroskaWithoutSubtitles,
+}
+
+struct Capture {
+    child: tokio::process::Child,
+    /// Completes when FFmpeg says that MPEG-TS cannot hold one of the streams.
+    unfit: tokio::sync::oneshot::Receiver<()>,
+}
+
+impl Capture {
+    fn start(
+        ffmpeg: &Path,
+        source: &str,
+        path: &Path,
+        container: Container,
+        remaining_ms: i64,
+        byte_limit: u64,
+    ) -> mbl_core::Result<Self> {
+        let mut command = Command::new(ffmpeg);
+        // Matroska gets its length and index at the end, so FFmpeg is asked to stop on its input.
+        let stdin = if container == Container::MpegTs {
+            command.arg("-nostdin");
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        };
+        command
+            .args(["-hide_banner", "-nostats", "-loglevel", "warning", "-n"])
+            .args(["-protocol_whitelist", "http,https,tcp,tls,crypto"])
+            .args(["-rw_timeout", "15000000", "-i", source])
+            .args(["-t", &(remaining_ms.max(1) as f64 / 1000.0).to_string()])
+            .args(["-fs", &byte_limit.to_string(), "-map", "0:v?", "-map", "0:a?"]);
+        if container != Container::MatroskaWithoutSubtitles {
+            command.args(["-map", "0:s?"]);
+        }
+        let format = if container == Container::MpegTs { "mpegts" } else { "matroska" };
+        let mut child = command
+            .args(["-c", "copy", "-f", format])
+            .arg(path)
+            .stdin(stdin)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(mbl_core::Error::internal)?;
+        let (tell, unfit) = tokio::sync::oneshot::channel();
+        if let Some(stderr) = child.stderr.take() {
+            tokio::spawn(watch_warnings(stderr, tell));
+        }
+        Ok(Self { child, unfit })
+    }
+
+    /// End the capture with a readable file.
+    async fn finish(&mut self) {
+        if let Some(mut stdin) = self.child.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            let _ = stdin.write_all(b"q").await;
+            let _ = stdin.flush().await;
+            let wait = tokio::time::timeout(std::time::Duration::from_secs(10), self.child.wait());
+            if wait.await.is_ok() {
+                return;
+            }
+        }
+        self.kill().await;
+    }
+
+    async fn kill(&mut self) {
+        let _ = self.child.kill().await;
+        let _ = self.child.wait().await;
+    }
+}
+
+/// Reads all FFmpeg says, so that it never waits for a full pipe, and passes on one warning.
+async fn watch_warnings(
+    mut stderr: tokio::process::ChildStderr,
+    tell: tokio::sync::oneshot::Sender<()>,
+) {
+    use tokio::io::AsyncReadExt;
+    const WARNING: &[u8] = b"is muxed as a private data stream";
+    let mut tell = Some(tell);
+    let mut buffer = vec![0; 4096];
+    let mut kept = 0;
+    while let Ok(read) = stderr.read(&mut buffer[kept..]).await {
+        if read == 0 {
+            break;
+        }
+        let filled = kept + read;
+        if tell.is_some() && buffer[..filled].windows(WARNING.len()).any(|w| w == WARNING) {
+            tell.take().map(|tell| tell.send(()));
+        }
+        // The text can be split between two reads.
+        kept = filled.min(WARNING.len());
+        buffer.copy_within(filled - kept..filled, 0);
+    }
+    // Keep the channel open until FFmpeg has ended; a closed one means the same as no warning.
 }
 
 enum CaptureCheck {

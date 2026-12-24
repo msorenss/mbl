@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use crate::blocking;
+use crate::ldap::LdapService;
 
 const KEY_HOST: &str = "smtp_host";
 const KEY_PORT: &str = "smtp_port";
@@ -461,12 +461,7 @@ impl EmailService {
     }
 
     async fn password_ok(&self, user: UserId, password: &str) -> Result<bool> {
-        let me = self.users.get(user).await?.ok_or(Error::Unauthorized)?;
-        let Some((_, hash)) = self.users.get_credentials(&me.username).await? else {
-            return Ok(false);
-        };
-        let password = password.to_owned();
-        blocking(move || Ok(mbl_auth::verify_password(&password, &hash))).await
+        LdapService::new(self.db.clone()).own_password_ok(user, password).await
     }
 
     /// An administrator sets (or removes) someone's address; it counts as confirmed.
@@ -580,6 +575,10 @@ impl EmailService {
             tracing::info!("password reset asked for an unknown account");
             return Ok(());
         };
+        if LdapService::new(self.db.clone()).tied(user).await?.is_some() {
+            tracing::info!(user_id = %user, "password reset asked, but the password is kept in the directory (LDAP)");
+            return Ok(());
+        }
         let row = repo::get(&self.db, user).await?;
         let Some(email) = row.email.filter(|_| row.verified) else {
             tracing::info!(user_id = %user, "password reset asked, but the account has no confirmed email");

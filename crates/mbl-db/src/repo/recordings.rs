@@ -45,6 +45,7 @@ pub struct RecordingRow {
     pub duration_ms: Option<i64>,
     pub error_message: Option<String>,
     pub created_at: i64,
+    pub keep: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -124,8 +125,50 @@ pub async fn delete_recording_rule(db: &Db, id: RecordingRuleId) -> Result<bool>
 }
 
 pub async fn retention_rows(db: &Db, rule: i64, owner: i64) -> Result<Vec<(i64, i64, i64)>> {
-    Ok(sqlx::query_as("SELECT r.id,r.item_id,CASE WHEN COALESCE(w.view_count,0)>0 AND w.last_viewed_at>=r.created_at THEN 1 ELSE 0 END FROM recordings r LEFT JOIN watch_state w ON w.item_id=r.item_id AND w.user_id=? WHERE r.rule_id=? AND r.owner_id=? AND r.status IN ('completed','partial') AND r.deleted_at IS NULL AND r.item_id IS NOT NULL ORDER BY r.program_start_time DESC,r.id DESC")
+    Ok(sqlx::query_as("SELECT r.id,r.item_id,CASE WHEN COALESCE(w.view_count,0)>0 AND w.last_viewed_at>=r.created_at THEN 1 ELSE 0 END FROM recordings r LEFT JOIN watch_state w ON w.item_id=r.item_id AND w.user_id=? WHERE r.rule_id=? AND r.owner_id=? AND r.status IN ('completed','partial') AND r.deleted_at IS NULL AND r.keep=0 AND r.item_id IS NOT NULL ORDER BY r.program_start_time DESC,r.id DESC")
         .bind(owner).bind(rule).bind(owner).fetch_all(&db.read).await?)
+}
+
+/// Finished recordings that may be removed to make room, in the order they should go: watched by
+/// their owner first, then the oldest. `(recording, item, bytes)`.
+pub async fn removable_rows(db: &Db) -> Result<Vec<(i64, i64, i64)>> {
+    Ok(sqlx::query_as("SELECT r.id,r.item_id,COALESCE(r.size_bytes,0) FROM recordings r LEFT JOIN watch_state w ON w.item_id=r.item_id AND w.user_id=r.owner_id WHERE r.status IN ('completed','partial') AND r.deleted_at IS NULL AND r.keep=0 AND r.item_id IS NOT NULL ORDER BY CASE WHEN COALESCE(w.view_count,0)>0 AND w.last_viewed_at>=r.created_at THEN 0 ELSE 1 END, r.program_start_time, r.id")
+        .fetch_all(&db.read).await?)
+}
+
+/// Whether the recording is kept when room is made; false when it does not exist.
+pub async fn set_keep(db: &Db, id: RecordingId, keep: bool) -> Result<bool> {
+    let result = sqlx::query("UPDATE recordings SET keep=? WHERE id=? AND deleted_at IS NULL")
+        .bind(keep)
+        .bind(id.0)
+        .execute(&db.write)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// The file an ongoing capture writes, when it is not the usual `<id>.ts`.
+pub async fn set_capture_path(db: &Db, id: RecordingId, path: &str) -> Result<()> {
+    sqlx::query("UPDATE recordings SET output_path=? WHERE id=? AND status='recording'")
+        .bind(path)
+        .bind(id.0)
+        .execute(&db.write)
+        .await?;
+    Ok(())
+}
+
+/// Finished recordings whose captions and ad breaks have not been looked for, newest first.
+pub async fn unprocessed(db: &Db, limit: i64) -> Result<Vec<(i64, i64, Option<String>)>> {
+    Ok(sqlx::query_as("SELECT id,item_id,output_path FROM recordings WHERE processed_at IS NULL AND deleted_at IS NULL AND item_id IS NOT NULL AND status IN ('completed','partial') ORDER BY id DESC LIMIT ?")
+        .bind(limit).fetch_all(&db.read).await?)
+}
+
+pub async fn mark_processed(db: &Db, id: RecordingId, now: i64) -> Result<()> {
+    sqlx::query("UPDATE recordings SET processed_at=? WHERE id=?")
+        .bind(now)
+        .bind(id.0)
+        .execute(&db.write)
+        .await?;
+    Ok(())
 }
 
 pub struct NewRecording<'a> {
@@ -268,7 +311,7 @@ pub async fn list_recordings(db: &Db, status: Option<&str>) -> Result<Vec<Record
                   r.owner_id, r.library_id, r.content_rating, r.program_start_time, r.program_end_time,
                   r.program_id, r.title, r.start_time, r.end_time,
                   r.status, r.output_path, r.size_bytes, r.duration_ms,
-                  r.error_message, r.created_at
+                  r.error_message, r.created_at, r.keep
            FROM recordings r
            LEFT JOIN channels c ON c.id = r.channel_id WHERE r.deleted_at IS NULL "#,
     );
@@ -286,7 +329,7 @@ pub async fn get_recording(db: &Db, id: RecordingId) -> Result<Option<RecordingR
                   r.owner_id, r.library_id, r.content_rating, r.program_start_time, r.program_end_time,
                   r.program_id, r.title, r.start_time, r.end_time,
                   r.status, r.output_path, r.size_bytes, r.duration_ms,
-                  r.error_message, r.created_at
+                  r.error_message, r.created_at, r.keep
            FROM recordings r
            LEFT JOIN channels c ON c.id = r.channel_id
            WHERE r.id = ? AND r.deleted_at IS NULL"#,

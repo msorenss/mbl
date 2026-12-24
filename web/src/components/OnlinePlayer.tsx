@@ -6,6 +6,7 @@ import type { components } from "../api/schema";
 import { useOptionalAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 import { directionFor, isBack } from "../tv/spatialNav";
+import { AMBIENT_LABELS } from "../utils/ambient";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { setBackingTrack } from "../utils/backingTrack";
 import { castManager } from "../utils/cast";
@@ -16,6 +17,7 @@ import { partToSkip, setSkipsNonMusic, skipsNonMusic } from "../utils/skipNonMus
 import { canVisualize } from "../utils/visualizer";
 import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
+import { useAmbient } from "./player/Ambient";
 import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
 import KaraokeVersions from "./player/KaraokeVersions";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
@@ -73,6 +75,11 @@ export function OnlinePlayer(props: {
   // The music visualiser over the video, for MBL's own streams only (`canVisualize`).
   const [ownStream, setOwnStream] = createSignal(false);
   const visual = useVideoVisualizer(() => media, ownStream);
+  const ambient = useAmbient(
+    () => media,
+    () => true,
+    ownStream,
+  );
   let session: Session | undefined;
   const [subtitles, setSubtitles] = createSignal<NonNullable<Session["subtitles"]>>([]);
   // A music video MBL knows as a song (karaoke K7): its lyrics follow the video.
@@ -262,7 +269,13 @@ export function OnlinePlayer(props: {
         { kind: "lyrics", index: 0, label: "Karaoke", selected: karaoke() },
         { kind: "lyrics", index: 1, label: "Hide lyrics", selected: !karaoke() },
       );
-    if (rows.length === 0) return;
+    for (const [index, mode] of ambient.modes().entries())
+      rows.push({
+        kind: "ambient",
+        index,
+        label: AMBIENT_LABELS[mode],
+        selected: mode === ambient.mode(),
+      });
     setTvRow(
       firstTvRow(
         tvButtons,
@@ -276,6 +289,7 @@ export function OnlinePlayer(props: {
     setTvRows(undefined);
     if (!row || row.selected) return;
     if (row.kind === "action") tvButtons[row.index]?.click();
+    else if (row.kind === "ambient") ambient.choose(ambient.modes()[row.index]);
     else if (row.kind === "vocals") setBacking(row.index === 1);
     else chooseLyricsMode(row.index === 0 ? "karaoke" : "off");
   };
@@ -591,6 +605,7 @@ export function OnlinePlayer(props: {
         data-karaoke={karaoke() ? "" : undefined}
       >
         <div class="mbl-online-screen">
+          <ambient.Backdrop />
           <video
             ref={media}
             controls={!props.tv}
@@ -613,6 +628,7 @@ export function OnlinePlayer(props: {
             }}
             onPlaying={() => {
               visual.attach();
+              ambient.attach();
               followTime();
               completed = false;
               hasPlayed = true;
@@ -672,6 +688,7 @@ export function OnlinePlayer(props: {
                   revision={lyricsRevision()}
                   onExitKaraoke={() => chooseLyricsMode("inline")}
                   clock={() => media.currentTime * 1000}
+                  music={ownStream() ? () => media : undefined}
                   playing={playing()}
                 />
               </div>
@@ -853,6 +870,7 @@ export function OnlinePlayer(props: {
           </label>
         </Show>
         <visual.Picker id="online-visualizer" />
+        <ambient.Picker id="online-ambient" />
         <Button type="button" onClick={props.onClose}>
           {t("close")}
         </Button>

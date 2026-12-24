@@ -56,8 +56,15 @@ enum Media {
     Dvb,
     Radio,
     Hevc,
+    /// FLAC sound, which MPEG-TS has no place for.
+    Flac,
+    /// Swedish teletext subtitles on page 199 and CEA-608 captions in the picture.
+    Captions,
 }
 async fn source(media: Media) -> Source {
+    if matches!(media, Media::Captions) {
+        return serve(include_bytes!("fixtures/captions.ts").to_vec()).await;
+    }
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("source.ts");
     let mut cmd = tokio::process::Command::new("ffmpeg");
@@ -119,10 +126,19 @@ async fn source(media: Media) -> Source {
                 "aac",
             ]);
         }
+        Media::Flac => {
+            cmd.args(["-map", "0:v", "-map", "1:a", "-c:v", "mpeg2video", "-c:a", "flac"]);
+        }
+        Media::Captions => unreachable!(),
     }
-    let result = cmd.args(["-f", "mpegts"]).arg(&path).output().await.unwrap();
+    let format = if matches!(media, Media::Flac) { "matroska" } else { "mpegts" };
+    let result = cmd.args(["-f", format]).arg(&path).output().await.unwrap();
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-    let bytes = axum::body::Bytes::from(tokio::fs::read(path).await.unwrap());
+    serve(tokio::fs::read(path).await.unwrap()).await
+}
+
+async fn serve(bytes: Vec<u8>) -> Source {
+    let bytes = axum::body::Bytes::from(bytes);
     let router = axum::Router::new().route(
         "/source.ts",
         axum::routing::get(move || {
@@ -538,4 +554,152 @@ async fn subtitle_only_files_with_a_real_duration_are_not_published_as_radio() {
     let error = services.livetv.publish_recording_capture(id, None).await.unwrap_err();
     assert!(error.to_string().contains("no playable audio/video"));
     assert!(recordings::get_recording(&db, id).await.unwrap().unwrap().item_id.is_none());
+}
+
+#[tokio::test]
+async fn sound_that_mpeg_ts_cannot_hold_is_recorded_as_matroska() {
+    let source = source(Media::Flac).await;
+    let (app, _db, services, admin, row) = capture(&source, 120).await;
+    assert_eq!(row.status, "partial", "{:?}", row.error_message);
+    let path = PathBuf::from(row.output_path.unwrap());
+    assert_eq!(path, app.recordings_dir().join(format!("{}.mkv", row.id)));
+    assert!(!path.with_extension("ts").exists());
+    let tools = FfTools::locate("", "").await.unwrap();
+    let info = tools.probe(&path, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(info.streams_of(StreamKind::Audio).next().unwrap().codec, "flac");
+    assert!(row.duration_ms.unwrap() > 5000);
+    let play = app
+        .call(
+            Method::POST,
+            "/api/v1/playback",
+            Some(&admin),
+            Some(json!({"itemId":row.item_id,"profile":"chrome","waitForReady":true})),
+        )
+        .await;
+    assert_eq!(play.status, StatusCode::OK, "{}", play.body);
+    playlist(&services, &play.body).await;
+    stop_playback(&app, &admin, &play.body).await;
+    let url = format!("/api/v1/livetv/recordings/{}", row.id);
+    assert_eq!(app.call(Method::DELETE, &url, Some(&admin), None).await.status, StatusCode::OK);
+    assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn teletext_and_closed_captions_become_subtitles_and_ads_become_markers() {
+    // The FFmpeg that MBL ships on Windows has no teletext decoder: closed captions still work.
+    let decoders = tokio::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-decoders"])
+        .output()
+        .await
+        .unwrap();
+    let has_teletext = String::from_utf8_lossy(&decoders.stdout).contains("libzvbi_teletextdec");
+    assert!(has_teletext || cfg!(windows), "this FFmpeg cannot read teletext");
+    let source = source(Media::Captions).await;
+    let (app, db, services, admin, row) = capture(&source, 120).await;
+    assert_eq!(row.status, "partial", "{:?}", row.error_message);
+    let item = row.item_id.unwrap();
+    services.livetv.process_recordings().await.unwrap();
+    assert!(recordings::unprocessed(&db, 5).await.unwrap().is_empty());
+
+    let file = |n: u8| app.recordings_dir().join(format!("{}.captions{n}.srt", row.id));
+    if has_teletext {
+        let teletext = std::fs::read_to_string(file(0)).unwrap();
+        assert!(teletext.contains("Hello from teletext"), "{teletext}");
+        assert!(teletext.contains("Second line here"), "{teletext}");
+        assert!(!teletext.contains("NEWS PAGE"), "only the subtitle page: {teletext}");
+    } else {
+        assert!(!file(0).exists());
+    }
+    let closed = std::fs::read_to_string(file(1)).unwrap();
+    assert!(closed.contains("\nHello from captions\n"), "{closed}");
+    assert!(!closed.contains("<font"), "{closed}");
+
+    let part: i64 = sqlx::query_scalar("SELECT id FROM media_parts WHERE version_id=(SELECT id FROM media_versions WHERE item_id=?)")
+        .bind(item)
+        .fetch_one(&db.read)
+        .await
+        .unwrap();
+    mbl_db::repo::markers::MarkersRepo::new(db.clone())
+        .replace_ads(item.into(), part.into(), &[(4_000, 8_000, 0.9)], now_ms())
+        .await
+        .unwrap();
+    let play = app
+        .call(
+            Method::POST,
+            "/api/v1/playback",
+            Some(&admin),
+            Some(json!({"itemId":item,"profile":"chrome","waitForReady":true})),
+        )
+        .await;
+    assert_eq!(play.status, StatusCode::OK, "{}", play.body);
+    let options = play.body["subtitleOptions"].as_array().unwrap();
+    let count = if has_teletext { 2 } else { 1 };
+    assert_eq!(options.len(), count, "the teletext stream itself is not offered: {options:?}");
+    if has_teletext {
+        assert_eq!(options[0]["language"], "swe");
+    }
+    let ads: Vec<_> =
+        play.body["markers"].as_array().unwrap().iter().filter(|m| m["kind"] == "ad").collect();
+    assert_eq!(ads.len(), 1);
+    assert_eq!(ads[0]["startMs"], 4000);
+    stop_playback(&app, &admin, &play.body).await;
+
+    let url = format!("/api/v1/livetv/recordings/{}", row.id);
+    assert_eq!(app.call(Method::DELETE, &url, Some(&admin), None).await.status, StatusCode::OK);
+    assert!(!file(0).exists() && !file(1).exists(), "the caption files go with the recording");
+}
+
+#[tokio::test]
+async fn the_archive_limit_removes_what_is_not_kept_and_can_stop_new_recordings() {
+    let source = source(Media::Radio).await;
+    let (app, db, services, admin, row) = capture(&source, 120).await;
+    let settings = "/api/v1/livetv/recordings/settings";
+    let viewer = app.create_user(&admin, "archive-viewer").await;
+    let body = json!({"archiveLimitGb":1,"whenFull":"removeOldest","findAds":false});
+    for (method, body) in [(Method::GET, None), (Method::PUT, Some(body.clone()))] {
+        let refused = app.call(method, settings, Some(&viewer), body).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    }
+    let before = app.call(Method::GET, settings, Some(&admin), None).await;
+    assert_eq!(before.status, StatusCode::OK, "{}", before.body);
+    assert!(before.body["settings"]["archiveLimitGb"].is_null(), "no limit from the start");
+    assert!(before.body["archiveBytes"].as_u64().unwrap() > 0);
+    let zero =
+        app.call(Method::PUT, settings, Some(&admin), Some(json!({"archiveLimitGb":0}))).await;
+    assert_eq!(zero.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", zero.body);
+    let saved = app.call(Method::PUT, settings, Some(&admin), Some(body)).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+
+    // Another capture fills the archive (a file with a hole takes no real space).
+    let full = app.recordings_dir().join("999999.ts");
+    std::fs::File::create(&full).unwrap().set_len(1_100_000_000).unwrap();
+    let path = PathBuf::from(row.output_path.unwrap());
+    let recording = format!("/api/v1/livetv/recordings/{}", row.id);
+    let keep = format!("{recording}/keep");
+    let refused = app.call(Method::PUT, &keep, Some(&viewer), Some(json!({"keep":true}))).await;
+    assert!(refused.status.is_client_error());
+    let kept = app.call(Method::PUT, &keep, Some(&admin), Some(json!({"keep":true}))).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    assert_eq!(kept.body["keep"], true);
+
+    services.playback.maintain_dvr(&services.livetv).await.unwrap();
+    assert!(path.exists(), "a kept recording stays");
+    assert!(
+        !services.livetv.recording_storage_status().await.unwrap().can_start,
+        "nothing may be removed"
+    );
+
+    app.call(Method::PUT, &keep, Some(&admin), Some(json!({"keep":false}))).await;
+    let stop = json!({"archiveLimitGb":1,"whenFull":"stopRecording","findAds":false});
+    app.call(Method::PUT, settings, Some(&admin), Some(stop)).await;
+    services.playback.maintain_dvr(&services.livetv).await.unwrap();
+    assert!(path.exists(), "this choice removes nothing");
+    assert!(!services.livetv.recording_storage_status().await.unwrap().can_start);
+
+    let remove = json!({"archiveLimitGb":1,"whenFull":"removeOldest","findAds":false});
+    app.call(Method::PUT, settings, Some(&admin), Some(remove)).await;
+    services.playback.maintain_dvr(&services.livetv).await.unwrap();
+    assert!(!path.exists(), "the recording made room");
+    assert!(recordings::get_recording(&db, RecordingId(row.id)).await.unwrap().is_none());
+    assert!(full.exists(), "files that are no recording are left alone");
 }

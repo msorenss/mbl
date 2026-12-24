@@ -1067,7 +1067,14 @@ describe("TV mode track list", () => {
     const options = () => [...container.querySelectorAll<HTMLElement>(".mbl-tv-track")];
     key("ArrowDown");
     await tick();
-    expect(options().map((o) => o.textContent)).toEqual(["✓ Off", "Svenska"]);
+    expect(options().map((o) => o.textContent)).toEqual([
+      "✓ Off",
+      "Svenska",
+      // Ambient light, after the subtitles.
+      "✓ Off",
+      "Soft glow",
+      "Glow that follows the sound",
+    ]);
     expect(options()[0].classList.contains("focused")).toBe(true);
     key("ArrowDown");
     await tick();
@@ -1083,6 +1090,28 @@ describe("TV mode track list", () => {
     expect(container.querySelector(".mbl-tv-tracks")).toBeNull();
   });
 
+  it("skips an ad break with the remote", async () => {
+    document.documentElement.classList.add("tv-mode");
+    vi.mocked(client.POST).mockResolvedValue({
+      data: { ...playback, markers: [{ id: 1, kind: "ad", startMs: 20_000, endMs: 60_000 }] },
+      response: new Response(),
+    } as never);
+    dispose = render(() => createComponent(Player, { itemId: 7, onClose: vi.fn() }), container);
+    await tick();
+    const video = container.querySelector("video") as HTMLVideoElement;
+    video.currentTime = 30;
+    for (const event of ["play", "playing", "timeupdate"]) video.dispatchEvent(new Event(event));
+    await tick();
+    const key = (k: string) =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+    key("ArrowDown");
+    await tick();
+    expect(container.querySelector(".mbl-tv-track.focused")?.textContent).toContain("Skip ads");
+    key(" ");
+    await tick();
+    expect(video.currentTime).toBe(60);
+  });
+
   it("leaves the arrows to seeking and volume outside TV mode", async () => {
     dispose = render(() => createComponent(Player, { itemId: 7, onClose: vi.fn() }), container);
     await tick();
@@ -1090,4 +1119,42 @@ describe("TV mode track list", () => {
     await tick();
     expect(container.querySelector(".mbl-tv-tracks")).toBeNull();
   });
+});
+
+it("offers to skip an ad break, and skips each one by itself once when chosen", async () => {
+  localStorage.removeItem("mbl.skipAds");
+  vi.mocked(client.POST).mockResolvedValue({
+    data: { ...playback, markers: [{ id: 1, kind: "ad", startMs: 20_000, endMs: 60_000 }] },
+    response: new Response(),
+  } as never);
+  dispose = render(() => createComponent(Player, { itemId: 7, onClose: vi.fn() }), container);
+  await tick();
+  const video = container.querySelector("video") as HTMLVideoElement;
+  const playAt = async (seconds: number) => {
+    video.currentTime = seconds;
+    video.dispatchEvent(new Event("play"));
+    video.dispatchEvent(new Event("playing"));
+    video.dispatchEvent(new Event("timeupdate"));
+    await tick();
+  };
+  const skip = () =>
+    [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Skip ads"));
+  await playAt(10);
+  expect(skip()).toBeUndefined();
+  await playAt(25);
+  skip()?.click();
+  expect(video.currentTime).toBe(60);
+  await tick();
+  expect(skip()).toBeUndefined();
+
+  const choice = container.querySelector("#player-ads") as HTMLSelectElement;
+  choice.value = "auto";
+  choice.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(localStorage.getItem("mbl.skipAds")).toBe("auto");
+  await playAt(21);
+  expect(video.currentTime).toBe(60);
+  await playAt(22);
+  expect(video.currentTime).toBe(22);
+  expect(skip()).toBeDefined();
+  localStorage.removeItem("mbl.skipAds");
 });

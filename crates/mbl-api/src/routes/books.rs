@@ -26,6 +26,8 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Book files are the user's own; scripts in them never run, and nothing else may frame them.
+/// Inline styles are allowed: many books have them, and the reader sets its colours and text size
+/// that way.
 fn locked_down(bytes: Vec<u8>, content_type: &'static str) -> Response {
     let mut response = bytes.into_response();
     let h = response.headers_mut();
@@ -33,7 +35,8 @@ fn locked_down(bytes: Vec<u8>, content_type: &'static str) -> Response {
     h.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(
-            "default-src 'self' data: blob:; script-src 'none'; object-src 'none'; \
+            "default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; \
+             script-src 'none'; object-src 'none'; \
              form-action 'none'; frame-ancestors 'self'",
         ),
     );

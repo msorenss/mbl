@@ -192,6 +192,16 @@ export function RecordingsTab(props: {
       if (!liveDisposed) setRecoveringId(null);
     }
   };
+  const handleKeepRecording = async (rec: Recording) => {
+    const result = await client.PUT("/api/v1/livetv/recordings/{id}/keep", {
+      params: { path: { id: rec.id } },
+      body: { keep: !rec.keep },
+    });
+    if (liveDisposed) return;
+    if (result.error)
+      showToast({ title: "Error", message: "Could not change the recording.", type: "error" });
+    void loadRecordings();
+  };
   const handleCancelRecording = async (rec: Recording) => {
     const id = rec.id;
     const active = rec.status === "scheduled" || rec.status === "recording";
@@ -486,6 +496,18 @@ export function RecordingsTab(props: {
                                   onClick={() => handleRetryRecording(rec)}
                                 >
                                   {retryingId() === rec.id ? "Preparing retry…" : "Retry"}
+                                </Button>
+                              </Show>
+                              <Show when={["completed", "partial"].includes(rec.status)}>
+                                <Button
+                                  variant="secondary"
+                                  title={t(
+                                    "Recordings marked Keep are never removed to make room.",
+                                  )}
+                                  aria-pressed={rec.keep ?? false}
+                                  onClick={() => handleKeepRecording(rec)}
+                                >
+                                  {rec.keep ? "Don't keep" : "Keep"}
                                 </Button>
                               </Show>
                               <Button

@@ -22,6 +22,20 @@ plugins/update-programs.py
 Try it on a server built from the branch before it is merged. A change to `server.py` itself needs
 a new MBL, since it is compiled in.
 
+## SearXNG's programs
+
+`searxng/` is not a plugin: it is what MBL needs to run [SearXNG](https://github.com/searxng/searxng)
+itself. `programs.json` lists SearXNG, its Python packages and Python, and is published as
+`searxng-programs.json` like YouTube's list. For a newer SearXNG:
+
+```bash
+plugins/update-searxng.py
+```
+
+Try it on a server built from the branch before it is merged. SearXNG has no releases, so the list
+takes its newest commit. `serve.py` and `settings.yml` are compiled into MBL. SearXNG is under
+AGPL-3.0, like MBL, and is used unchanged.
+
 ## Signing
 
 `signing.pub` is the public key MBL is built with (made 2026-12-22, ID D7769D64A1A9E687). MBL

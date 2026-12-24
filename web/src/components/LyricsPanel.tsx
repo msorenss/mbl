@@ -1,7 +1,8 @@
-import { createEffect, createMemo, createResource, For, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import type { KaraokeSong } from "./player/KaraokeNotes";
+import KaraokeRecord from "./player/KaraokeRecord";
 import KaraokeSinger from "./player/KaraokeSinger";
 import { Button } from "./ui";
 
@@ -199,6 +200,8 @@ export default function LyricsPanel(props: {
   playing?: boolean;
   /** For a karaoke room member: the music plays elsewhere; scores go to the room. */
   remoteSound?: boolean;
+  /** The element the music plays in here, so a recording can have it too. */
+  music?: () => HTMLMediaElement | undefined;
   onSinging?: (singing: boolean, voice: number) => void;
   onScore?: (score: number) => void;
   /** For a karaoke guest without an account: read the room's song with this token. */
@@ -215,6 +218,8 @@ export default function LyricsPanel(props: {
   songKey?: string;
 }) {
   const mode = () => props.mode ?? "inline";
+  /** The singer's points so far, kept with a recording. */
+  const [score, setScore] = createSignal(0);
   /** What the lyrics belong to: the site song's key, else the item id. */
   const subject = () => props.songKey ?? String(props.itemId);
   const [lyrics] = createResource(
@@ -385,8 +390,12 @@ export default function LyricsPanel(props: {
                   clock={props.clock}
                   playing={props.playing}
                   remoteSound={props.remoteSound}
+                  subject={subject()}
                   onSinging={props.onSinging}
-                  onScore={props.onScore}
+                  onScore={(points) => {
+                    setScore(points);
+                    props.onScore?.(points);
+                  }}
                 />
               )}
             </Show>
@@ -426,6 +435,17 @@ export default function LyricsPanel(props: {
               </div>
             </Show>
 
+            {/* Guests have no account to keep a recording in. */}
+            <Show when={props.clock && !props.guestToken}>
+              <KaraokeRecord
+                itemId={props.itemId}
+                songKey={props.songKey}
+                clock={() => props.clock?.() ?? props.timeMs}
+                playing={props.playing}
+                score={score()}
+                music={props.music}
+              />
+            </Show>
             <Show when={props.onExitKaraoke}>
               <div class="mbl-karaoke-exit">
                 <Button variant="ghost" size="sm" onClick={() => props.onExitKaraoke?.()}>

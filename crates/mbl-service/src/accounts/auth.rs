@@ -17,6 +17,7 @@ use mbl_remote::TailscaleAuthIdentity;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::ldap::LdapService;
 use crate::{blocking, validate};
 
 const SESSION_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -116,9 +117,15 @@ pub struct AuthService {
     subsonic_logins: Arc<std::sync::Mutex<SubsonicLogins>>,
 }
 
-/// Subsonic passwords accepted recently: SHA-256 of `username\0password` → the user, the
-/// stored password hash it was checked against, and when it stops counting.
+/// Subsonic passwords accepted recently: SHA-256 of `username\0password` → the user, what it
+/// was checked against (see `check_password`), and when it stops counting.
 type SubsonicLogins = std::collections::HashMap<[u8; 32], (UserId, String, i64)>;
+
+/// The wait that lets a refusal end on a whole second, so the time tells little about what was
+/// checked. Never past the seventh second: the apps stop waiting after eight.
+fn wait_before_refusing(elapsed: std::time::Duration) -> std::time::Duration {
+    std::time::Duration::from_secs((elapsed.as_secs() + 1).min(7)).saturating_sub(elapsed)
+}
 
 /// How long an accepted Subsonic password is remembered.
 const SUBSONIC_LOGIN_TTL_MS: i64 = 10 * 60 * 1000;
@@ -143,7 +150,8 @@ impl AuthService {
     /// is the user's own, with library permissions and age limit.
     ///
     /// An accepted password is remembered for ten minutes against the stored hash, so the
-    /// next requests skip Argon2 and a changed password stops working at once.
+    /// next requests skip Argon2 and a changed password stops working at once. For an account
+    /// in the LDAP directory, a password changed there works until the ten minutes are over.
     /// `before_check` runs before a password is checked for real (the caller's rate limit).
     pub async fn subsonic_actor(
         &self,
@@ -160,29 +168,24 @@ impl AuthService {
             .chain_update(password)
             .finalize()
             .into();
-        let creds = self.users.get_credentials(username).await?;
-        let now = now_ms();
         let remembered = {
             let logins =
                 self.subsonic_logins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             logins.get(&key).cloned()
         };
-        let user = match (creds, remembered) {
-            (Some((user, hash)), Some((id, seen, until)))
-                if id == user.id && seen == hash && until > now =>
-            {
-                user
+        let remembered = match remembered {
+            Some((id, proof, until)) if until > now_ms() => {
+                self.still_proven(username, id, &proof).await?
             }
-            (creds, _) => {
+            _ => None,
+        };
+        let user = match remembered {
+            Some(user) => user,
+            None => {
                 before_check()?;
-                let hash = creds
-                    .as_ref()
-                    .map_or_else(|| mbl_auth::dummy_hash().to_owned(), |(_, h)| h.clone());
-                let (pass, checked) = (password.to_owned(), hash.clone());
-                let ok = blocking(move || Ok(mbl_auth::verify_password(&pass, &checked))).await?;
-                let Some((user, _)) = creds.filter(|_| ok) else {
-                    return Err(Error::Unauthorized);
-                };
+                let (user, proof) =
+                    self.check_password(username, password).await.map_err(|(error, _)| error)?;
+                let now = now_ms();
                 let mut logins =
                     self.subsonic_logins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 logins.retain(|_, (_, _, until)| *until > now);
@@ -192,7 +195,7 @@ impl AuthService {
                 {
                     logins.remove(&oldest);
                 }
-                logins.insert(key, (user.id, hash, now + SUBSONIC_LOGIN_TTL_MS));
+                logins.insert(key, (user.id, proof, now + SUBSONIC_LOGIN_TTL_MS));
                 user
             }
         };
@@ -208,6 +211,66 @@ impl AuthService {
             return Err(Error::Forbidden);
         }
         access::actor_for_user(&self.db, user.id).await?.ok_or(Error::Unauthorized)
+    }
+
+    /// Whether a password accepted a moment ago still counts: the account's password, or the
+    /// directory's settings, are the same as then.
+    async fn still_proven(&self, username: &str, id: UserId, proof: &str) -> Result<Option<User>> {
+        if let Some((settings, _)) = LdapService::new(self.db.clone()).tied(id).await? {
+            if LdapService::fingerprint(&settings) != proof {
+                return Ok(None);
+            }
+            return self.users.get(id).await;
+        }
+        let creds = self.users.get_credentials(username).await?;
+        Ok(creds.filter(|(user, hash)| user.id == id && hash == proof).map(|(user, _)| user))
+    }
+
+    /// The account a name and password belong to, and what proved it (the stored hash, or the
+    /// directory's settings). A failure carries a reason only when it tells nothing about
+    /// whether the name exists.
+    ///
+    /// An account of MBL's own is checked against its Argon2 hash; when that fails, and for
+    /// accounts tied to the LDAP directory and names MBL does not know, the directory is
+    /// asked. All failures take the same steps and, with a directory, end on a whole second,
+    /// so the time does not tell them apart.
+    async fn check_password(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> std::result::Result<(User, String), (Error, Option<&'static str>)> {
+        let plain = |error: Error| (error, None);
+        let started = std::time::Instant::now();
+        let ldap = LdapService::new(self.db.clone());
+        let directory = ldap.active().await.map_err(plain)?;
+        let creds = self.users.get_credentials(username).await.map_err(plain)?;
+        let creds = match (&directory, creds) {
+            // The password of a tied account is the directory's, never the one stored here.
+            (Some(_), Some((user, hash))) => {
+                let tied = ldap.tied(user.id).await.map_err(plain)?.is_some();
+                (!tied).then_some((user, hash))
+            }
+            (_, creds) => creds,
+        };
+        let hash =
+            creds.as_ref().map_or_else(|| mbl_auth::dummy_hash().to_owned(), |(_, h)| h.clone());
+        let candidate = password.to_owned();
+        let ok = blocking(move || Ok(mbl_auth::verify_password(&candidate, &hash)))
+            .await
+            .map_err(plain)?;
+        if let Some(creds) = creds.filter(|_| ok) {
+            return Ok(creds);
+        }
+        let Some(settings) = directory else {
+            return Err(plain(Error::Unauthorized));
+        };
+        match ldap.sign_in(&settings, username, password).await {
+            Ok(user) => Ok((user, LdapService::fingerprint(&settings))),
+            Err(refused) => {
+                tokio::time::sleep(wait_before_refusing(started.elapsed())).await;
+                Err((Error::Unauthorized, refused.reason()))
+            }
+        }
     }
 
     pub async fn needs_setup(&self) -> Result<bool> {
@@ -271,7 +334,9 @@ impl AuthService {
 
     /// Like [`Self::login_with_options`], but a failure that happens after the password was
     /// accepted carries a reason the client may show (`totp_required`, `totp_invalid`,
-    /// `admin_totp_setup_required`). Nothing is revealed before the password is correct.
+    /// `admin_totp_setup_required`, `directory_not_allowed`, `directory_no_account`). Before the
+    /// password is correct nothing is revealed about the name; `directory_unavailable` is said
+    /// for every name when the LDAP directory does not work.
     pub async fn login_explained(
         &self,
         username: &str,
@@ -281,20 +346,7 @@ impl AuthService {
         is_wan: bool,
     ) -> std::result::Result<LoginResult, (Error, Option<&'static str>)> {
         let plain = |error: Error| (error, None);
-        let creds = self.users.get_credentials(username.trim()).await.map_err(plain)?;
-        let hash =
-            creds.as_ref().map_or_else(|| mbl_auth::dummy_hash().to_owned(), |(_, h)| h.clone());
-        let password = password.to_owned();
-        let ok = blocking(move || Ok(mbl_auth::verify_password(&password, &hash)))
-            .await
-            .map_err(plain)?;
-
-        let Some((user, _)) = creds else {
-            return Err(plain(Error::Unauthorized));
-        };
-        if !ok {
-            return Err(plain(Error::Unauthorized));
-        }
+        let (user, _) = self.check_password(username.trim(), password).await?;
 
         // Check TOTP 2FA
         let totp_info = access::get_user_totp(&self.db, user.id).await.map_err(plain)?;
@@ -802,5 +854,27 @@ impl AuthService {
 
         tracing::info!(user_id = %user.id, tailscale_login = %username, "Tailscale identity login succeeded");
         self.start_session(user, device).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    #[test]
+    fn refusals_end_on_a_whole_second_but_never_after_the_seventh() {
+        for (elapsed, answered) in [
+            (0, 1000),
+            (300, 1000),
+            (1000, 2000),
+            (5900, 6000),
+            (6100, 7000),
+            (7000, 7000),
+            (7400, 7400),
+        ] {
+            let elapsed = Duration::from_millis(elapsed);
+            let total = elapsed + super::wait_before_refusing(elapsed);
+            assert_eq!(total, Duration::from_millis(answered), "{elapsed:?}");
+        }
     }
 }

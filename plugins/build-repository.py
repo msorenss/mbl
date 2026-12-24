@@ -14,9 +14,9 @@ stay, so an older MBL still finds one it can run. With a key, only versions that
 valid signature are kept. External plugins (containers) are left
 out: they are run by the administrator and added under Plugins → Add an external plugin.
 
-YouTube without a container: the list of the programs MBL downloads for it
-(ytdlp-extractor/programs.json) is published as youtube-programs.json with its signature, so a
-newer yt-dlp reaches servers without a new MBL. update-programs.py writes the list."""
+YouTube and SearXNG without a container: the lists of the programs MBL downloads for them
+(PROGRAMS) are published with their signatures, so a newer yt-dlp or SearXNG reaches servers
+without a new MBL. update-programs.py and update-searxng.py write the lists."""
 import hashlib
 import json
 import os
@@ -31,6 +31,11 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent
 KEEP = 5
+# Published name: the list in this folder.
+PROGRAMS = {
+    "youtube-programs.json": "ytdlp-extractor/programs.json",
+    "searxng-programs.json": "searxng/programs.json",
+}
 MAX_BYTES = 40 * 1024 * 1024
 
 
@@ -121,18 +126,18 @@ def main() -> None:
 
 
 def publish_programs(out: pathlib.Path, base: str, key: str | None, secret: pathlib.Path, get) -> None:
-    """The signed list of YouTube programs. MBL takes no unsigned one, so without a key there is
-    nothing to publish. A changed list must have a higher revision, or no server would take it."""
+    """The signed lists of programs. MBL takes no unsigned one, so without a key there is nothing
+    to publish. A changed list must have a higher revision, or no server would take it."""
     if not key:
         return
-    listed = (ROOT / "ytdlp-extractor" / "programs.json").read_bytes()
-    name = "youtube-programs.json"
-    published = get(f"{base}/{name}")
-    if published is not None and json.loads(published) != json.loads(listed):
-        if json.loads(listed)["revision"] <= json.loads(published)["revision"]:
-            raise SystemExit("programs.json changed without a higher revision")
-    (out / name).write_bytes(listed)
-    sign(out / name, secret)
+    for name, source in PROGRAMS.items():
+        listed = (ROOT / source).read_bytes()
+        published = get(f"{base}/{name}")
+        if published is not None and json.loads(published) != json.loads(listed):
+            if json.loads(listed)["revision"] <= json.loads(published)["revision"]:
+                raise SystemExit(f"{source} changed without a higher revision")
+        (out / name).write_bytes(listed)
+        sign(out / name, secret)
 
 
 def build(out: pathlib.Path, base: str, key: str | None, secret: pathlib.Path) -> None:

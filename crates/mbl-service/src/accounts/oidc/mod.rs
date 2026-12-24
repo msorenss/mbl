@@ -31,6 +31,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::auth::{AuthService, DeviceInfo};
+use crate::users::{AdminChange, follow_admin_groups};
 
 const SETTINGS_KEY: &str = "oidc_providers";
 const SECRET_SET: &str = "<set>";
@@ -246,7 +247,7 @@ fn random(bytes: usize) -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(buf))
 }
 
-fn local_host(host: &str) -> bool {
+pub(crate) fn local_host(host: &str) -> bool {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     if host == "localhost"
         || host.ends_with(".localhost")
@@ -286,7 +287,7 @@ fn check_url(raw: &str, what: &str) -> Result<reqwest::Url> {
     Ok(url)
 }
 
-fn clean_list(values: &[String]) -> Vec<String> {
+pub(crate) fn clean_list(values: &[String]) -> Vec<String> {
     let mut out: Vec<String> = values
         .iter()
         .map(|v| v.trim().to_owned())
@@ -391,7 +392,7 @@ fn email_verified(claims: &Map<String, Value>) -> bool {
 }
 
 /// A username MBL accepts, from what the provider says.
-fn username_from(raw: &str) -> String {
+pub(crate) fn username_from(raw: &str) -> String {
     let cleaned: String = raw
         .trim()
         .chars()
@@ -895,18 +896,17 @@ impl OidcService {
         // Administrators follow the admin groups, when there are any.
         if !provider.admin_groups.is_empty() {
             let want = in_any(&member_of, &provider.admin_groups);
-            let current = users
-                .get(user)
-                .await
-                .map_err(db)?
-                .ok_or_else(|| Refused("no_account", "account deleted".into()))?;
-            if current.is_admin != want {
-                let last_admin = !want && users.count_admins().await.map_err(db)? <= 1;
-                if last_admin {
-                    tracing::warn!(target: "mbl::oidc", user_id = %user, "not in an admin group, but the last administrator stays one");
-                } else {
-                    users.update_admin(user, want).await.map_err(db)?;
+            let change = follow_admin_groups(&users, user, want).await.map_err(|e| match e {
+                Error::NotFound => Refused("no_account", "account deleted".into()),
+                other => db(other),
+            })?;
+            match change {
+                AdminChange::None => {}
+                AdminChange::Changed => {
                     tracing::info!(target: "mbl::oidc", user_id = %user, admin = want, "administrator role set from SSO groups");
+                }
+                AdminChange::LastAdminKept => {
+                    tracing::warn!(target: "mbl::oidc", user_id = %user, "not in an admin group, but the last administrator stays one");
                 }
             }
         }

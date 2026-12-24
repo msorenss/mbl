@@ -6,9 +6,10 @@
 //   --remove-orphans  removes them from uiPhrases.ts.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../src");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 const LABEL_MAP = /LABEL|TEXT|MESSAGE|TITLE/i;
 const ATTRS = new Set(["title", "placeholder", "aria-label", "label", "alt", "description", "hint", "emptyText", "message", "fallbackText", "confirmLabel", "cancelLabel"]);
 const PROPS = new Set(["label", "title", "description", "message", "hint", "detail", "placeholder", "text", "name"]);
@@ -193,7 +194,7 @@ function removeOrphans() {
   return orphans.length;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   if (process.argv.includes("--orphans")) {
     const orphans = findOrphans();
     for (const o of orphans) process.stdout.write(`${o.table}\t${o.key}\n`);

@@ -22,6 +22,12 @@ function ensurePhraseEngine(onReady?: () => void): LookupExtendedFn | undefined 
   return cachedLookupExtended;
 }
 
+/** Loads the phrase tables, for a script that needs every text at once. */
+export async function loadPhraseEngine(): Promise<void> {
+  ensurePhraseEngine();
+  await loadingPhraseEngine;
+}
+
 function lookupPhraseOrPrimary(phrase: string, loc: AppLocale): string | undefined {
   const extFn = ensurePhraseEngine();
   if (extFn) {

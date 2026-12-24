@@ -1,4 +1,13 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 import { KaraokeScorer, rating } from "../../utils/karaokeScore";
 import { measureMicDelay } from "../../utils/micDelay";
 import { detectPitch, hzToMidi } from "../../utils/pitch";
@@ -40,7 +49,7 @@ export function micProblem(error: unknown, secure: boolean): string {
 /**
  * Karaoke with a score for one singer on this device: the pitch bars, the singer's own pitch
  * drawn over them, and points from 0 to 10 000. The microphone is listened to here only;
- * nothing is recorded or sent. Song time comes from the player (`clock`), minus the time the
+ * nothing is recorded or sent (KaraokeRecord does that, on a press). Song time comes from the player (`clock`), minus the time the
  * sound takes out through the speakers and back in through the microphone.
  */
 export default function KaraokeSinger(props: {
@@ -53,6 +62,8 @@ export default function KaraokeSinger(props: {
   /** Told when singing starts or stops (with the part) and as the score grows. */
   onSinging?: (singing: boolean, voice: number) => void;
   onScore?: (score: number) => void;
+  /** What `song` belongs to: points start over when it changes. */
+  subject?: string;
 }) {
   const [voiceIndex, setVoiceIndex] = createSignal(0);
   const voice = () => props.song.voices[voiceIndex()] ?? props.song.voices[0];
@@ -177,13 +188,31 @@ export default function KaraokeSinger(props: {
     }
   };
 
-  const chooseVoice = (index: number) => {
-    setVoiceIndex(index);
-    if (singing()) props.onSinging?.(true, index);
+  const startOver = () => {
     scorer = new KaraokeScorer(voice());
     setScore(0);
     setTrail([]);
   };
+  const chooseVoice = (index: number) => {
+    setVoiceIndex(index);
+    if (singing()) props.onSinging?.(true, index);
+    startOver();
+  };
+  // In a room the next song comes into the same view, with the microphone still on. New notes
+  // for the same song (its timing was changed) keep the points.
+  let scored = untrack(() => props.subject);
+  createEffect(
+    on(
+      () => props.song,
+      () => {
+        if (props.subject === scored) return;
+        scored = props.subject;
+        startOver();
+        props.onScore?.(0);
+      },
+      { defer: true },
+    ),
+  );
 
   return (
     <div class="mbl-karaoke-singer">

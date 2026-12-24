@@ -12,7 +12,7 @@ use super::{OnlineService, search};
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SearxngCheck {
-    /// The address tested (the saved one, or SearXNG's usual local address).
+    /// The address tested (the SearXNG MBL runs, the saved one, or SearXNG's usual local address).
     pub address: String,
     /// SearXNG answered with results.
     pub ok: bool,
@@ -36,11 +36,13 @@ struct Answer {
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 
 impl OnlineService {
-    /// Searches once through SearXNG at `url` (or the saved address, or the local default)
+    /// Searches once through SearXNG at `url` (or MBL's own, the saved address, the local default)
     /// and says what works and what does not.
     pub async fn check_searxng(&self, actor: &Actor, url: Option<&str>) -> Result<SearxngCheck> {
         actor.require_admin()?;
-        let address = match url.map(str::trim).filter(|u| !u.is_empty()) {
+        let url = url.map(str::trim).filter(|u| !u.is_empty());
+        let own = if url.is_none() { self.searxng.address() } else { None };
+        let address = match url.or(own.as_deref()) {
             Some(u) => u.to_owned(),
             None => {
                 let config = self.plugins.get_config("webdrama").await?;
@@ -55,6 +57,11 @@ impl OnlineService {
             }
         };
         let provider = search::searxng(&address)?;
+        // The address of MBL's own ends with its token, which nobody needs to see.
+        let address = match &own {
+            Some(_) => provider.url.origin().ascii_serialization(),
+            None => address,
+        };
         let mut target = provider.url.clone();
         target
             .query_pairs_mut()
@@ -106,6 +113,13 @@ impl OnlineService {
         check.slow_engines = answer.unresponsive_engines.iter().map(|e| engine(e)).collect();
         check.ok = check.results > 0;
         check.problem = answer_problem(check.results, &check.slow_engines, elapsed_ms);
+        if own.is_some() && !check.ok {
+            check.problem = Some(
+                "SearXNG runs, but its search engines gave nothing. Check that the server can \
+                 reach the internet, and try again in a few minutes."
+                    .into(),
+            );
+        }
         Ok(check)
     }
 }

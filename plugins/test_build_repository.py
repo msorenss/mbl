@@ -17,6 +17,11 @@ spec = importlib.util.spec_from_file_location(
 )
 programs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(programs)
+spec = importlib.util.spec_from_file_location(
+    "update_searxng", pathlib.Path(__file__).with_name("update-searxng.py")
+)
+searxng = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(searxng)
 BASE = "https://example.com/plugins"
 
 
@@ -96,7 +101,10 @@ class YoutubePrograms(unittest.TestCase):
             repo.sign = real
 
     def test_the_list_is_published_with_its_signature(self):
-        both = ["youtube-programs.json", "youtube-programs.json.minisig"]
+        both = [
+            "searxng-programs.json", "searxng-programs.json.minisig",
+            "youtube-programs.json", "youtube-programs.json.minisig",
+        ]
         self.assertEqual(self.publish(None), both)
         self.assertEqual(self.publish(self.listed), both)
         self.assertEqual(self.publish({**self.listed, "revision": self.listed["revision"] - 1}), both)
@@ -125,6 +133,43 @@ class YoutubePrograms(unittest.TestCase):
         self.assertFalse(programs.update(changed, False, lambda _: new))
         with self.assertRaises(SystemExit):
             programs.update(changed, False, lambda _: {**new, "assets": [asset("yt-dlp", None)]})
+
+
+class SearxngPrograms(unittest.TestCase):
+    def test_wheels_for_every_computer_are_listed_once_and_missing_ones_stop_it(self):
+        def wheel(name, file, version="1"):
+            return {"name": name, "version": version, "url": f"https://x/{file}", "sha256": file}
+
+        flask, arm, win = wheel("flask", "any"), wheel("lxml", "arm"), wheel("lxml", "win")
+        listed = searxng.packages({"arm": [flask, arm], "win": [win, flask]}, lambda _: 7)
+        self.assertEqual(list(listed), ["flask", "lxml"])
+        self.assertEqual(
+            listed["flask"]["files"], {"any": {"url": "https://x/any", "size": 7, "sha256": "any"}}
+        )
+        self.assertEqual(set(listed["lxml"]["files"]), {"arm", "win"})
+        with self.assertRaises(SystemExit):
+            searxng.packages({"arm": [flask, arm], "win": [flask]}, lambda _: 7)
+        with self.assertRaises(SystemExit):
+            searxng.packages({"arm": [flask], "win": [wheel("flask", "any", "2")]}, lambda _: 7)
+
+
+class SearxngServe(unittest.TestCase):
+    def test_only_a_search_with_the_token_comes_through(self):
+        spec = importlib.util.spec_from_file_location("serve", repo.ROOT / "searxng" / "serve.py")
+        serve = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(serve)
+        app = serve.only_for_mbl(lambda environ, _: [environ["PATH_INFO"]], "secret")
+
+        def ask(path, method="GET"):
+            said = []
+            answer = app({"PATH_INFO": path, "REQUEST_METHOD": method}, lambda s, _: said.append(s))
+            return said or answer
+
+        self.assertEqual(ask("/secret/search"), ["/search"])
+        self.assertEqual(ask("/secret/healthz"), ["/healthz"])
+        for path in ["/search", "/secret", "/secret/", "/secret/preferences", "/wrong/search", "/secretsearch"]:
+            self.assertEqual(ask(path), ["404 Not Found"], path)
+        self.assertEqual(ask("/secret/search", "POST"), ["404 Not Found"])
 
 
 if __name__ == "__main__":

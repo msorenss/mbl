@@ -60,8 +60,8 @@ get one is marked **Failed** with the reason. There is no setting yet to stop
 someone's live viewing in favour of a recording.
 
 Schedule and status are kept in the database. A background process fetches the
-channel with FFmpeg and writes MPEG-TS under the server's `recordings/` data
-folder. Cancelling stops the process and removes its partial file. After a
+channel with FFmpeg and writes MPEG-TS, or Matroska when the channel needs it, under the
+server's `recordings/` data folder. Cancelling stops the process and removes its partial file. After a
 server stop or restart, interrupted recordings and missed recording windows are
 marked failed.
 
@@ -85,7 +85,9 @@ library entry after you confirm.
 
 ## Formats, subtitles and radio
 
-The recorder saves MPEG-TS with the video, audio and subtitle tracks copied.
+The recorder saves MPEG-TS with the video, audio and subtitle tracks copied. MPEG-TS has no
+place for some formats, such as FLAC sound and WebVTT subtitles; a channel that sends one is
+saved as Matroska (`.mkv`) instead, still without encoding.
 Several audio languages and DVB bitmap subtitles remain choices in the normal
 player; browsers get DVB subtitles burned in when the track is chosen, and
 **Off** shows the picture without them. MPEG-2/AC-3 and HEVC/AAC have been
@@ -96,8 +98,39 @@ Audio-only radio can be recorded too. It appears as a track in the same DVR
 library and opens with **Play** or **Play partial** in an audio view with
 title, timeline, volume and audio tracks.
 
-Teletext, embedded CEA captions and general SRT/ASS conversion are not verified
-DVR flows. Physical tuner, browser and receiver acceptance is still open.
+Subtitles sent as **teletext** (common in Europe) and **closed captions** inside the picture
+(CEA-608/708, North America) are read from the finished recording and saved as subtitle files
+next to it, so every player can show them without encoding the picture. That happens in the
+background, waits while someone is watching, and can take a few minutes for a long recording.
+Only the teletext pages the channel names as subtitles are read. It needs an FFmpeg with
+`libzvbi`, as in Debian's and most Linux packages; without it, teletext is left out. The FFmpeg
+that comes with MBL for **Windows** does not have it, so there only closed captions are read. Checked
+with hand-made broadcasts only, not yet with a real channel.
+
+## Ad breaks
+
+After a recording, MBL looks for ad breaks: places where the picture goes black and the sound
+silent at the same moment, several times in a row at the distances adverts have. While a break
+plays, the player shows **Skip ads**. In the player's settings, **Ad breaks → Skip
+automatically** does it for you, once per break; go back into a break to see it. The choice is
+kept in that browser.
+
+It works on channels that cut to black between adverts. Others get no marks, and a mark can be
+wrong, which is why the skipping is not automatic from the start. Nothing is cut out of the
+file. Recordings shorter than five minutes are not searched. An administrator turns the search
+off under **Administration → Live TV & DVR → Recordings**. Jellyfin apps get the breaks as
+*Commercial* segments.
+
+## A size limit for all recordings
+
+**Administration → Live TV & DVR → Recordings** shows what the recordings take and has a
+**Size limit for all recordings**; there is none from the start. When it is reached, MBL either
+
+- removes recordings their owner has watched, then the oldest, until the rest fit, or
+- starts no new recordings until there is room.
+
+Choose **Keep** on a recording to protect it from this and from its series rule's own clean-up.
+Recordings being played are never removed. If everything left is kept, new recordings wait.
 
 ## Profiles and scheduling
 

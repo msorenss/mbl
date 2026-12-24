@@ -74,6 +74,18 @@ export function Login() {
         setError(
           "Administrator accounts need two-factor authentication to sign in from outside the home network. Sign in from the home network and enable it under Account.",
         );
+      } else if (reason === "directory_not_allowed") {
+        setError(
+          "The password is right, but you are not in a group that may use this server. Ask its administrator.",
+        );
+      } else if (reason === "directory_no_account") {
+        setError(
+          "The password is right, but you have no account on this server. Ask its administrator.",
+        );
+      } else if (reason === "directory_unavailable") {
+        setError(
+          "Sign-in failed. The user directory does not answer right now, so only accounts kept in MBL can sign in.",
+        );
       } else {
         setError("Sign-in failed. Check your credentials and authentication code.");
       }

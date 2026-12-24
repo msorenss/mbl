@@ -10,6 +10,7 @@ pub mod items;
 pub mod jellyfin;
 pub mod karaoke_history;
 pub mod karaoke_lists;
+pub mod karaoke_recordings;
 pub mod libraries;
 pub mod lyrics;
 pub mod matchmaker;

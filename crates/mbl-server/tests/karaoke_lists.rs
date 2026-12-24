@@ -238,6 +238,9 @@ async fn lists_are_kept_per_account_and_fill_a_rooms_song_queue() {
             && m["room"]["members"].as_array().unwrap().iter().any(|p| p["score"] == 4_000)
     })
     .await;
+    send(&mut tv, json!({"type": "teams", "count": 2})).await;
+    send(&mut phone, json!({"type": "team", "team": 1})).await;
+    wait_for(&mut tv, |m| m["type"] == "room" && m["room"]["teams"][1]["singers"] == 1).await;
     send(&mut tv, json!({"type": "finished"})).await;
     wait_for(&mut phone, |m| m["type"] == "room" && !m["room"]["result"].is_null()).await;
 
@@ -251,6 +254,9 @@ async fn lists_are_kept_per_account_and_fill_a_rooms_song_queue() {
     assert_eq!(sung[0]["singers"][0]["score"], 4_000);
     assert_eq!(sung[0]["singers"][0]["mine"], true);
     assert_eq!(sung[0]["singers"][1]["score"], 0, "the TV was in the room too");
+    assert_eq!(sung[0]["singers"][0]["team"], 1);
+    assert!(sung[0]["singers"][1].get("team").is_none());
+    assert_eq!(sung[0]["teams"], json!([{ "id": 1, "score": 4_000, "singers": 1 }]));
     assert!(history.body["next"].is_null());
     let hosts = app.call(Method::GET, "/api/v1/karaoke/history", Some(&admin), None).await;
     assert_eq!(hosts.body["songs"][0]["singers"][0]["mine"], false);

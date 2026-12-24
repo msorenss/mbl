@@ -1,5 +1,5 @@
 import { For, onCleanup, onMount, Show } from "solid-js";
-import { type KaraokeResult, singerColour } from "../../utils/karaokeRoom";
+import { type KaraokeResult, singerColour, teamHeadline, teamName } from "../../utils/karaokeRoom";
 import { Button } from "../ui";
 
 /** How long the winner screen stays before it closes itself. */
@@ -19,12 +19,41 @@ export default function KaraokeWinner(props: {
   return (
     <section class="mbl-karaoke-winner" aria-label="Results" aria-live="polite">
       <small>{props.result.title}</small>
-      <Show when={winner()}>
-        {(w) => (
-          <h2 style={{ color: singerColour(w().colour) }}>
-            <span aria-hidden="true">🏆 </span>
-            {w().memberId === props.me ? "You win!" : `${w().name} wins!`}
-          </h2>
+      <Show
+        when={teamHeadline(props.result)}
+        fallback={
+          <Show when={winner()}>
+            {(w) => (
+              <h2 style={{ color: singerColour(w().colour) }}>
+                <span aria-hidden="true">🏆 </span>
+                {w().memberId === props.me ? "You win!" : `${w().name} wins!`}
+              </h2>
+            )}
+          </Show>
+        }
+      >
+        {(headline) => (
+          <>
+            <h2
+              style={{
+                color: headline().team === null ? undefined : singerColour(headline().team ?? 0),
+              }}
+            >
+              <span aria-hidden="true">🏆 </span>
+              <span>{headline().text}</span>
+            </h2>
+            <ol aria-label="Teams">
+              <For each={props.result.teams ?? []}>
+                {(team) => (
+                  <li>
+                    <span class="mbl-karaoke-dot" style={{ background: singerColour(team.id) }} />
+                    <span>{teamName(team.id)}</span>
+                    <strong>{team.score.toLocaleString()}</strong>
+                  </li>
+                )}
+              </For>
+            </ol>
+          </>
         )}
       </Show>
       <Show when={props.result.newRecord}>
@@ -34,7 +63,10 @@ export default function KaraokeWinner(props: {
         <For each={props.result.ranking}>
           {(entry) => (
             <li data-me={entry.memberId === props.me ? "true" : undefined}>
-              <span class="mbl-karaoke-dot" style={{ background: singerColour(entry.colour) }} />
+              {/* Next to the teams' colours a singer's own colour would name the wrong team. */}
+              <Show when={!teamHeadline(props.result)}>
+                <span class="mbl-karaoke-dot" style={{ background: singerColour(entry.colour) }} />
+              </Show>
               <span>{entry.name}</span>
               <strong>{entry.score.toLocaleString()}</strong>
             </li>

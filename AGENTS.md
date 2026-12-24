@@ -127,9 +127,52 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-24 — MBL 3.0, parts 2, 6 and 8 (branch `feat/3.0`)
+- Plan, who builds what and what was not tried: [docs/plans/mbl-3.0.md](docs/plans/mbl-3.0.md). Migration **0063** (`recordings.keep`, `processed_at`).
+- Part 2: `PAGE_POLICY` in `mbl-server/src/web.rs`. A new outside script or frame must be added there. No `frame-ancestors` (Home Assistant shows MBL in a frame) and no `upgrade-insecure-requests` (MBL is often on plain http at home).
+- Part 6: job `DVR_EXTRAS` (`tv/dvr_extras.rs`) runs after a recording: teletext and CEA-608 to SRT beside the file, then ad breaks (`mbl-analysis::ads`, black and silent gaps) as `ad` markers. `tv/dvr_archive.rs` keeps the size limit. The recorder starts over as Matroska when FFmpeg warns "is muxed as a private data stream".
+- Part 8: `design/android` and `design/icons` are generated (`cargo xtask tokens`, `pnpm design:export`; CI checks both). A text only the apps have is listed in `phrases.txt` and translated in `own-phrases.json`.
+- Pitfalls: ffprobe says `closed_captions: 0` for CEA-608 in frame side data; teletext page numbers are in the stream's extradata; plain phrases belong in `UI_PHRASES_22`, not `UI_PATTERNS_22`; a pattern such as "Watch {0}" also takes "Watch together", so `coverage.test.ts` now fails on English words left in a translation.
+- On the Pi, `cargo nextest -p mbl-server` links all of its about 70 test programs: name them with `--test`.
+
+### 2026-12-24 — Karaoke recordings (branch `feat/karaoke-recordings`)
+- `catalog/karaoke_recordings.rs`, migration 0066, `/api/v1/karaoke/recordings` (+ `/settings`, `/{id}`, `/{id}/audio`). The upload's body is the sound itself (WebM, Ogg or MP4, 32 MB, 30 min); FFmpeg copies it into a clean file without metadata and measures its length. Files: `<data>/karaoke-recordings/<id>.<ext>`, and `<id>.aac.m4a` made on the first `?format=m4a`. `sweep()` in `scheduled_maintenance` removes files without a row.
+- Errors a client tells apart: 413 `recording_too_large` (this file) and `recordings_full` (the account's space), 403 when turned off (`limitMb` 0). `Error::TooLarge` carries the code.
+- A shared recording is listed and played only for accounts that can open its song; guests have no access.
+- Web: `utils/karaokeRecorder.ts` (MediaRecorder on the mic, or on a mix with the player's audio graph), `player/KaraokeRecord.tsx` (saves when the song changes too), `KaraokeRecordings.tsx` (the shelf). The music is delayed in the mix, since the voice comes in late.
+
+### 2026-12-24 — Karaoke teams (branch `feat/karaoke-teams`)
+- `streaming/karaoke.rs`: a room has `maxTeams` (4) and, when the host sent `{type:"teams", count}` (0, 2–4), `teams` (`{id 0–3, score, singers}`, score = rounded average of members with points); a member has `team`; `{type:"team", team, memberId?}` moves oneself, or anyone for the host. `Room::place_singers` puts whoever sings (or has points) without a team in the smallest, so apps that know no teams still take part. Teams outlive a song, only the points are cleared. `result.teams` is best first; `result.ranking` is as before. History: migration 0065 (`karaoke_history_members.team`), `teams` and `singer.team` in `/karaoke/history`.
+- Released apps read rooms strictly and drop them silently: `a_room_keeps_what_older_apps_read` holds the fields and types. New fields must be optional, and nothing new may go into fixed word lists.
+- Web: `player/KaraokeTeams.tsx` (`TeamSetup` for the host, `TeamPicker`, `TeamBoard`); a team's name and colour come from its number (0 red, 1 blue, 2 green, 3 yellow = the first four singer colours), so clients agree without names from the server.
+
+### 2026-12-24 — Ambient light (branch `feat/ambient`)
+- `player/Ambient.tsx` (`useAmbient`) for all three players: `Backdrop` goes right before the `<video>`, a 32×18 canvas drawn ten times a second and blurred by CSS. Following the sound uses the shared audio graph, so only for MBL's own streams. Black bars that are part of the film itself stay black.
+
 ### 2026-12-24 — Karaoke in TV mode (branch `feat/tv-karaoke`)
 - `/tv/karaoke` (`tv/TvKaraoke.tsx`). A video plays in `OnlinePlayer` with `tv`: full screen, karaoke at once, keys taken in the capture phase so the page under it does not move.
 - A button inside a player that a remote should reach gets `data-tv-action` (`"last"` for closing the room); `tvActions` in `player/TvTracks.tsx` lists them for up/down in both players.
+
+### 2026-12-24 — Sign-in through LDAP (branch `claude/feat-3-0-ldap-af164b`, part 7 of [the 3.0 plan](docs/plans/mbl-3.0.md))
+- `mbl-service::ldap` (`accounts/ldap/`): `ber.rs`, `names.rs` (escaping, DNs, filters), `client.rs` (LDAPS/StartTLS with rustls, time and size limits, no referrals), `mod.rs` (`LdapService`). Migration 0061 `ldap_identities`; settings in the key `ldap`; routes `/api/v1/system/ldap…` (MCP exclusions). Web `LdapSettings.tsx`; handbook `ldap.md`. No client needs a change: `login_explained` and `subsonic_actor` share `AuthService::check_password`.
+- The `ldap3` crate was not used: it panics on malformed answers (`expect`, `panic!` in its protocol code), and release builds have `panic = "abort"`, so a broken directory could have stopped the server; it also reads answers of any size.
+- Groups are searched only after the right password, on a new connection: trouble with them would else show which names exist.
+- Rules: MBL's own password first, then the directory for *every* failure (also mistyped local passwords), and failures end on a whole second, so nothing tells whether a name exists. A tied account is never checked against its stored hash while the directory is on. Same name without a tie = refused. Everything that asks for the password again goes through `LdapService::own_password_ok`; everything that sets one calls `check_password_is_here`: do the same in new code.
+- Pitfall in Solid: a component of one's own named `Switch` compiles to Solid's `Switch` and draws nothing.
+- A whole check may take 5 s (`TOTAL_TIMEOUT`), and a refusal is never held past the seventh second: the Android apps up to 0.4.10 stop waiting after 8.
+- Not tried: a real directory.
+
+### 2026-12-24 — SearXNG without Docker (branch `feat/searxng-one-click`, on top of `feat/youtube-limited`)
+- Plan and what was checked: [docs/plans/searxng-one-click.md](docs/plans/searxng-one-click.md). No migration; the state is the setting `searxng_managed` and `<data>/searxng/current.json`.
+- What YouTube and SearXNG share moved out of `addons/youtube`: `addons/local_programs.rs` (lists, download, checksum, unpacking) and `addons/local_process.rs` (starting, watching, stopping, limited rights). `addons/searxng` is the service; `OwnSearxng::over` puts its address into WebTV's search settings while it runs.
+- `plugins/searxng/`: `serve.py`, `settings.yml` (both compiled in) and `programs.json`, written by `plugins/update-searxng.py` and published signed as `searxng-programs.json`.
+- Try it for real: `cargo test -p mbl-service --lib searxng -- --ignored` (downloads 54–77 MB and searches the web).
+- Pitfalls: SearXNG needs `PATH` in its environment only to start; a thread reading `sys.stdin` crashes Python when it ends and hides the real error, so `serve.py` reads file descriptor 0.
+
+### 2026-12-24 — The YouTube program with fewer rights on Windows (branch `feat/youtube-limited`)
+- Only when MBL is LocalSystem: `process.rs` calls `limited::confine` and starts Python through the hidden `mbl-server run-limited --program <folder> -- …`, which takes a LocalService token, removes every privilege and ties the program to a job that ends with it. Never a fallback to LocalSystem.
+- `mbl-server service install` gives the group Users Modify on `C:\ProgramData\MBL` with `icacls /T`, and LocalService is in Users. So each program is denied by a name of its own (`limited::sid_of`, a restricting SID in its token), not as LocalService: a denial for LocalService by one program that starts would shut out the other that runs. A new program must be on `limited::PROGRAMS`, or it does not start. Without `SeChangeNotifyPrivilege` a denied folder closes all below it, so only the data folder's direct children get an entry and the cache's files are not touched.
+- That grant itself is left as it is: any user of the computer can still read and change MBL's data on Windows.
 
 ### 2026-12-23 — Karaoke as a category of its own (branch `feat/karaoke-category`)
 - The user's decision for all of MBL: karaoke, video and audio, is a main category in every client. In the web it is `/karaoke` (`pages/Karaoke.tsx`); a room is `/karaoke/<code>` (`KaraokeJoin.tsx`). `/webtv?tab=karaoke` redirects.

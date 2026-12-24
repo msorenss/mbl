@@ -1,0 +1,7 @@
+<!-- Written by web/scripts/design-export.mjs. Do not edit. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="2.5" y="3.5" width="19" height="12" rx="2"/>
+  <circle cx="9" cy="18.5" r="1.8"/>
+  <circle cx="15" cy="18.5" r="1.8"/>
+  <path d="M10 7.5l4.5 2.5-4.5 2.5z"/>
+</svg>

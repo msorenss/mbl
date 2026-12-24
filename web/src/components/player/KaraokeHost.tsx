@@ -18,11 +18,12 @@ import {
   type KaraokeRoom,
   KaraokeRoomClient,
   leaderboard,
+  memberColour,
   queuedMembers,
-  singerColour,
 } from "../../utils/karaokeRoom";
 import { readSignal, VoiceMixer, voiceLevel } from "../../utils/karaokeVoice";
 import { Button } from "../ui";
+import { TeamBoard, TeamSetup } from "./KaraokeTeams";
 import KaraokeWinner from "./KaraokeWinner";
 
 /** Who waits for a turn, the next singer first. */
@@ -35,7 +36,7 @@ export function SingerQueue(props: { room: KaraokeRoom; me?: string }) {
           <For each={queuedMembers(props.room)}>
             {(member) => (
               <li data-me={member.id === props.me ? "true" : undefined}>
-                <span class="mbl-karaoke-dot" style={{ background: singerColour(member.colour) }} />
+                <span class="mbl-karaoke-dot" style={{ background: memberColour(member) }} />
                 {member.name}
               </li>
             )}
@@ -130,7 +131,7 @@ export function Leaderboard(props: {
         {(member) => (
           <li data-me={member.id === props.me ? "true" : undefined}>
             <span>
-              <span class="mbl-karaoke-dot" style={{ background: singerColour(member.colour) }} />
+              <span class="mbl-karaoke-dot" style={{ background: memberColour(member) }} />
               {member.singing ? "🎤 " : ""}
               {props.voices?.includes(member.id) ? "🔊 " : ""}
               {member.name}
@@ -162,7 +163,7 @@ export function VoiceLevels(props: {
             <span>
               <span
                 class="mbl-karaoke-dot"
-                style={{ background: singerColour(member()?.colour ?? 0) }}
+                style={{ background: memberColour(member() ?? { colour: 0 }) }}
               />
               {member()?.name}
             </span>
@@ -437,7 +438,15 @@ export default function KaraokeHost(props: {
                 </p>
               }
             >
+              <TeamBoard room={r()} />
               <Leaderboard members={r().members} voices={voices()} />
+            </Show>
+            <Show when={!props.follow}>
+              <TeamSetup
+                room={r()}
+                onCount={(count) => link?.send({ type: "teams", count })}
+                onMove={(memberId, team) => link?.send({ type: "team", team, memberId })}
+              />
             </Show>
             <SongQueue
               room={r()}

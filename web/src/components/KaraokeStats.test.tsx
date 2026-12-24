@@ -46,7 +46,7 @@ it("shows what was sung and sings a song again", async () => {
   const get = vi.spyOn(client, "GET").mockResolvedValue({
     data: {
       songs: [
-        song(2, "ABCDE", 100, { itemId: 7 }),
+        song(2, "ABCDE", 100, { itemId: 7, teams: [{ id: 1, score: 3500, singers: 1 }] }),
         song(1, "ABCDE", 100, {
           songKey: "youtube:abcdefghijk",
           url: "https://www.youtube.com/watch?v=abcdefghijk",
@@ -62,6 +62,7 @@ it("shows what was sung and sings a song again", async () => {
   await flush();
   expect(root.textContent).toContain("Tune 2");
   expect(root.textContent).toContain("Anna 4000");
+  expect(root.textContent).toContain("Blue team 3500");
   expect(root.textContent).not.toContain("TV 0");
   const sing = buttons(root, "Sing");
   sing[0].click();

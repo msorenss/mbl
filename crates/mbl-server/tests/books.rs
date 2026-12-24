@@ -110,6 +110,8 @@ async fn books_are_read_page_by_page_and_remember_the_place() {
     assert_eq!(doc.status, StatusCode::OK);
     let csp = doc.headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
     assert!(csp.contains("script-src 'none'"), "{csp}");
+    // The reader's own colours and text size are inline styles in the page.
+    assert!(csp.contains("style-src 'self' 'unsafe-inline'"), "{csp}");
     assert!(
         doc.headers[header::CONTENT_TYPE].to_str().unwrap().starts_with("application/xhtml+xml")
     );

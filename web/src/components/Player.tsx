@@ -20,6 +20,7 @@ import type { components } from "../api/schema";
 import { useOptionalAuth } from "../context/AuthContext";
 import type { PlayRequest } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
+import { AMBIENT_LABELS } from "../utils/ambient";
 import { audioGraph, existingAudioGraph, wakeAudioGraph } from "../utils/audioGraph";
 import { lowerCap, StallWatch } from "../utils/autoQuality";
 import { setBackingTrack } from "../utils/backingTrack";
@@ -76,6 +77,7 @@ import ClipMaker from "./ClipMaker";
 import CompanionReactions from "./CompanionReactions";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import PlayerXRay from "./PlayerXRay";
+import { useAmbient } from "./player/Ambient";
 import { createHls } from "./player/createHls";
 import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/KaraokeHost";
 import { MusicVisualizer } from "./player/MusicVisualizer";
@@ -144,6 +146,9 @@ export interface PlayerProps {
   /** Start in karaoke (the song book's Sing), whatever lyrics view was chosen last. */
   karaoke?: boolean;
 }
+
+/** This browser's choice for ad breaks in recordings: skip them, or show a button. */
+const SKIP_ADS_KEY = "mbl.skipAds";
 
 export function Player(props: PlayerProps) {
   let videoRef: HTMLVideoElement | undefined;
@@ -280,6 +285,11 @@ export function Player(props: PlayerProps) {
     wakeAudioGraph(graph);
     setAnalyser(graph?.analyser ?? null);
   };
+  const ambient = useAmbient(
+    () => videoRef,
+    () => !isAudioOnly() && !isCasting() && !minimized(),
+    () => true,
+  );
   // Karaoke's "quieter vocals": a centre cut in the shared audio graph (`utils/vocalCut`), or
   // the backing track HTDemucs separated on the server (`utils/backingTrack`).
   const stems = useStems(() => (isAudioOnly() ? mediaItemId() : null));
@@ -1786,6 +1796,13 @@ export function Player(props: PlayerProps) {
           label: VISUALIZER_LABELS[style],
           selected: style === visualizer(),
         });
+    for (const [index, mode] of (ambient.allowed() ? ambient.modes() : []).entries())
+      rows.push({
+        kind: "ambient",
+        index,
+        label: AMBIENT_LABELS[mode],
+        selected: mode === ambient.mode(),
+      });
     if (isAudioOnly() && hasLyrics()) {
       for (const [index, mode] of LYRICS_MODES.entries())
         rows.push({
@@ -1819,6 +1836,7 @@ export function Player(props: PlayerProps) {
     if (!row || row.selected) return;
     if (row.kind === "action") tvButtons()[row.index]?.click();
     else if (row.kind === "visualizer") chooseVisualizer(VISUALIZER_STYLES[row.index]);
+    else if (row.kind === "ambient") ambient.choose(ambient.modes()[row.index]);
     else if (row.kind === "lyrics") chooseLyricsMode(LYRICS_MODES[row.index]);
     else if (row.kind === "vocals") chooseVocals(vocalLevels(stems.ready())[row.index]);
     else void (row.kind === "audio" ? changeAudioTrack(row.index) : selectSubtitle(row.index));
@@ -1957,6 +1975,29 @@ export function Player(props: PlayerProps) {
       (m) => m.kind === "credits" && curMs >= m.startMs && curMs <= m.endMs,
     );
   };
+
+  const adMarkers = () => currentMarkers().filter((m) => m.kind === "ad");
+  const activeAdMarker = () => {
+    const curMs = currentTime() * 1000;
+    // Not in the last second: a skip lands there, and the button would blink.
+    return adMarkers().find((m) => curMs >= m.startMs && curMs < m.endMs - 1000);
+  };
+  const [skipAds, setSkipAds] = createSignal(localStorage.getItem(SKIP_ADS_KEY) === "auto");
+  const chooseSkipAds = (auto: boolean) => {
+    setSkipAds(auto);
+    localStorage.setItem(SKIP_ADS_KEY, auto ? "auto" : "ask");
+  };
+  // Each break is skipped by itself once, so going back into one shows it. A group follows
+  // every seek, so there it is left to the button.
+  const skippedAds = new Set<string>();
+  createEffect(() => {
+    const ad = activeAdMarker();
+    if (!ad || !skipAds() || inGroup() || loading() || !isPlaying()) return;
+    const key = `${props.itemId}:${ad.startMs}`;
+    if (skippedAds.has(key)) return;
+    skippedAds.add(key);
+    untrack(() => seekTo(ad.endMs / 1000));
+  });
 
   // Subtitle cue styling CSS injection
   const subCueStyle = () => {
@@ -2298,6 +2339,7 @@ export function Player(props: PlayerProps) {
           {controlNotice()}
         </p>
       </Show>
+      <ambient.Backdrop />
       {/* Main Video Element */}
       {/* biome-ignore lint/a11y/useMediaCaption: dynamic subtitle tracks loaded conditionally */}
       <video
@@ -2337,6 +2379,7 @@ export function Player(props: PlayerProps) {
             setIsPlaying(true);
             if (nightMode()) nightAudio.resume();
             attachVisualizer();
+            ambient.attach();
             applyVocals();
           }
         }}
@@ -2641,6 +2684,7 @@ export function Player(props: PlayerProps) {
             revision={lyricsRevision()}
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
+            music={() => videoRef}
             playing={isPlaying()}
             melody={stems.ready()}
           />
@@ -2703,6 +2747,7 @@ export function Player(props: PlayerProps) {
             <Button
               variant="primary"
               size="lg"
+              data-tv-action=""
               onClick={() => {
                 seekTo(intro().endMs / 1000);
               }}
@@ -2718,11 +2763,27 @@ export function Player(props: PlayerProps) {
             <Button
               variant="primary"
               size="lg"
+              data-tv-action=""
               onClick={() => {
                 seekTo(credits().endMs / 1000);
               }}
             >
               Skip credits ›
+            </Button>
+          </div>
+        )}
+      </Show>
+
+      <Show when={activeAdMarker()}>
+        {(ad) => (
+          <div style={{ position: "absolute", bottom: "100px", right: "40px", "z-index": 10000 }}>
+            <Button
+              variant="primary"
+              size="lg"
+              data-tv-action=""
+              onClick={() => seekTo(ad().endMs / 1000)}
+            >
+              Skip ads ›
             </Button>
           </div>
         )}
@@ -3232,6 +3293,17 @@ export function Player(props: PlayerProps) {
                     </For>
                   </select>
                 </Show>
+                <Show when={adMarkers().length > 0}>
+                  <label for="player-ads">Ad breaks</label>
+                  <select
+                    id="player-ads"
+                    value={skipAds() ? "auto" : "ask"}
+                    onChange={(event) => chooseSkipAds(event.currentTarget.value === "auto")}
+                  >
+                    <option value="ask">Show a skip button</option>
+                    <option value="auto">Skip automatically</option>
+                  </select>
+                </Show>
                 <Show when={isAudioOnly()}>
                   <label for="player-visualizer">Visualiser</label>
                   <select
@@ -3246,6 +3318,7 @@ export function Player(props: PlayerProps) {
                     </For>
                   </select>
                 </Show>
+                <ambient.Picker id="player-ambient" />
                 <Show when={isAudioOnly() && hasLyrics()}>
                   <label for="player-lyrics-mode">Lyrics</label>
                   <select

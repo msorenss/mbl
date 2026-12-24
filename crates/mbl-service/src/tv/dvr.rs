@@ -12,8 +12,13 @@ use std::{
 };
 use tokio::sync::Mutex;
 
+#[path = "dvr_archive.rs"]
+mod archive;
+#[path = "dvr_extras.rs"]
+mod extras;
 #[path = "dvr_recovery.rs"]
 mod recovery;
+pub use extras::RecordingExtrasJobHandler;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Dvr {
@@ -64,16 +69,22 @@ impl Dvr {
             Ok(Ok(bytes)) => Some(bytes),
             _ => None,
         };
-        let can_start = bytes.is_some_and(|n| n > self.policy.min_free_bytes);
+        let room = bytes.is_some_and(|n| n > self.policy.min_free_bytes);
+        let archive = self.archive_state().await;
+        let can_start = room && !archive.full;
         mbl_core::livetv::DvrStorageStatus {
+            archive_bytes: archive.bytes,
+            archive_limit_bytes: archive.limit,
             available_bytes: bytes,
             min_free_bytes: self.policy.min_free_bytes,
             max_recording_bytes: self.policy.max_recording_bytes,
             can_start,
             error: if bytes.is_none() {
                 Some("Cannot read DVR filesystem space".into())
-            } else if !can_start {
+            } else if !room {
                 Some("Insufficient free space for DVR recording".into())
+            } else if archive.full {
+                Some("The recordings have reached the archive's size limit".into())
             } else {
                 None
             },
@@ -134,14 +145,28 @@ impl Dvr {
                 }
             }
         }
-        Ok(())
+        self.make_room_locked(playing).await
+    }
+
+    /// The names a recording's media can have: as captured (MPEG-TS, or Matroska for formats
+    /// MPEG-TS cannot hold) and the recovered copy of either.
+    fn media_names(id: RecordingId) -> [String; 4] {
+        ["ts", "recovered.ts", "mkv", "recovered.mkv"].map(|end| format!("{}.{end}", id.0))
+    }
+
+    fn is_media_path(&self, id: RecordingId, path: &std::path::Path) -> bool {
+        Self::media_names(id).iter().any(|name| path == self.root.join(name))
+    }
+
+    /// Where the recovered copy of a capture goes: the same container as the capture.
+    fn recovered_path(&self, id: RecordingId, stored: Option<&str>) -> PathBuf {
+        let end = if stored.is_some_and(|p| p.ends_with(".mkv")) { "mkv" } else { "ts" };
+        self.root.join(format!("{}.recovered.{end}", id.0))
     }
 
     async fn checked_path(&self, id: RecordingId, stored: Option<&str>) -> Result<PathBuf> {
-        let raw = self.root.join(format!("{}.ts", id.0));
-        let archive = self.root.join(format!("{}.recovered.ts", id.0));
-        let expected = stored.map_or(raw.clone(), PathBuf::from);
-        if expected != raw && expected != archive {
+        let expected = stored.map_or_else(|| self.root.join(format!("{}.ts", id.0)), PathBuf::from);
+        if !self.is_media_path(id, &expected) {
             return Err(Error::Validation("Recording path is outside its managed location".into()));
         }
         let meta = tokio::fs::symlink_metadata(&expected).await?;
@@ -191,7 +216,7 @@ impl Dvr {
             .tools
             .as_ref()
             .ok_or_else(|| Error::Unavailable("ffprobe is unavailable".into()))?;
-        let archive = self.root.join(format!("{}.recovered.ts", id.0));
+        let archive = self.recovered_path(id, row.output_path.as_deref());
         let stored = if recovered { archive.to_str() } else { row.output_path.as_deref() };
         let path = self.checked_path(id, stored).await?;
         let before = tokio::fs::metadata(&path).await?;

@@ -1,0 +1,4 @@
+<!-- Written by web/scripts/design-export.mjs. Do not edit. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9 3.5h3.5v2a1.75 1.75 0 1 0 3.5 0v-2H20v6.5h-2a1.75 1.75 0 1 0 0 3.5h2V20h-6.5v-2a1.75 1.75 0 1 0-3.5 0v2H4v-6.5h2a1.75 1.75 0 1 0 0-3.5H4V3.5h5Z"/>
+</svg>

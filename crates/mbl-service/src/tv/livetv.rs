@@ -55,7 +55,8 @@ struct LiveLease {
 #[derive(Debug, Clone)]
 pub struct LiveTvService {
     db: Arc<Db>,
-    dvr: Option<crate::dvr::Dvr>,
+    pub(super) dvr: Option<crate::dvr::Dvr>,
+    pub(super) jobs: Option<mbl_jobs::JobQueue>,
     stream: StreamService,
     closed: Arc<AtomicBool>,
     client: reqwest::Client,
@@ -67,6 +68,7 @@ impl LiveTvService {
     pub fn new(db: Arc<Db>) -> Self {
         Self {
             dvr: None,
+            jobs: None,
             stream: StreamService::new((*db).clone()),
             closed: Arc::default(),
             db,
@@ -89,6 +91,12 @@ impl LiveTvService {
         tools: Option<mbl_probe::FfTools>,
     ) -> Self {
         self.dvr = Some(crate::dvr::Dvr::new((*self.db).clone(), root, tools));
+        self
+    }
+
+    /// Queue for looking through finished recordings (captions, ad breaks).
+    pub fn with_jobs(mut self, jobs: mbl_jobs::JobQueue) -> Self {
+        self.jobs = Some(jobs);
         self
     }
 
@@ -117,6 +125,8 @@ impl LiveTvService {
         }
         let available = status.available_bytes.unwrap_or(0).saturating_sub(status.min_free_bytes);
         let limit = status.max_recording_bytes.map_or(available, |max| max.min(available));
+        // A recording alone may never outgrow the archive.
+        let limit = status.archive_limit_bytes.map_or(limit, |max| max.min(limit));
         if limit == 0 {
             return Err(Error::Unavailable("DVR recording size limit is zero".into()));
         }
@@ -1583,6 +1593,7 @@ fn row_to_recording(r: recordings::RecordingRow) -> Recording {
         rule_id: r.rule_id.map(RecordingRuleId),
         channel_id: r.channel_id.map(ChannelId),
         can_delete: false,
+        keep: r.keep,
         channel_name: r.channel_name,
         program_id: r.program_id.map(ProgramId),
         title: r.title,

@@ -35,6 +35,19 @@ enum Command {
         #[command(subcommand)]
         action: ServiceAction,
     },
+    /// Run a program with fewer rights than the service; MBL uses this for the programs it downloads.
+    #[cfg(windows)]
+    #[command(name = mbl_platform::limited::SUBCOMMAND, hide = true)]
+    RunLimited {
+        /// Keep the own account and only drop its privileges (for tests).
+        #[arg(long, hide = true)]
+        own_account: bool,
+        /// Which of MBL's programs it is: the name of its folder in the data folder.
+        #[arg(long)]
+        program: String,
+        #[arg(last = true, required = true)]
+        command: Vec<std::ffi::OsString>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -45,11 +58,39 @@ fn main() -> anyhow::Result<()> {
     match cli.command.as_ref().unwrap_or(&Command::Run) {
         Command::Openapi => print_openapi(),
         Command::Service { action } => winservice::handle_service_command(action, overrides),
+        #[cfg(windows)]
+        Command::RunLimited { own_account, program, command } => {
+            run_limited(*own_account, program, command)
+        }
         Command::Run => winservice::run_server(overrides, cli.service),
     }
 }
 
+#[cfg(windows)]
+fn run_limited(
+    own_account: bool,
+    program: &str,
+    command: &[std::ffi::OsString],
+) -> anyhow::Result<()> {
+    use mbl_platform::limited::{Account, run};
+    let account = if own_account { Account::Own } else { Account::LocalService };
+    match run(account, program, command) {
+        Ok(code) => std::process::exit(code.cast_signed()),
+        // One line: MBL shows the last one the program wrote.
+        Err(error) => {
+            writeln!(std::io::stderr(), "it could not be started with limited rights: {error}")?;
+            std::process::exit(1)
+        }
+    }
+}
+
 fn print_openapi() -> anyhow::Result<()> {
-    std::io::stdout().lock().write_all(mbl_api::openapi::spec_json().as_bytes())?;
+    // Windows gives the main thread 1 MB, too little for the whole spec in a debug build.
+    let spec = std::thread::Builder::new()
+        .stack_size(8 << 20)
+        .spawn(mbl_api::openapi::spec_json)?
+        .join()
+        .map_err(|_| anyhow::anyhow!("the API description could not be made"))?;
+    std::io::stdout().lock().write_all(spec.as_bytes())?;
     Ok(())
 }

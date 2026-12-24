@@ -1,13 +1,48 @@
 //! Embedded web UI assets and SPA fallback handler.
 
-use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::http::header::{
+    ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist"]
 pub struct WebAssets;
+
+/// What the web app's page may load. It keeps the sign-in token where scripts can read it, so
+/// the point is `script-src`: only MBL's own files, Google's Cast sender and Spotify's player
+/// (fetched only when someone presses for it), and nothing written into the page.
+///
+/// - `www.gstatic.com` without a scheme follows the page's: Google's script fetches its own parts
+///   over http on an http page.
+/// - Pictures, streams and connections may go anywhere: covers from metadata services, a linked
+///   server's streams, live TV.
+/// - No `frame-ancestors`: Home Assistant shows MBL in a frame. No `upgrade-insecure-requests`:
+///   servers at home are often plain http.
+const PAGE_POLICY: &str = "default-src 'self'; \
+    script-src 'self' www.gstatic.com/cv/js/sender/ www.gstatic.com/cast/sdk/ \
+    www.gstatic.com/eureka/clank/ https://sdk.scdn.co/; \
+    style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data: blob: http: https:; \
+    media-src 'self' data: blob: http: https:; \
+    connect-src 'self' data: blob: http: https: ws: wss:; \
+    font-src 'self' data:; \
+    frame-src 'self' blob: https://sdk.scdn.co/; \
+    worker-src 'self' blob:; \
+    object-src 'none'; base-uri 'none'; form-action 'self'";
+
+/// Adds the page's policy. Not to the Cast receiver, a page of its own that runs on the TV with
+/// Google's receiver scripts and no sign-in.
+fn secured(path: &str, mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    if path.ends_with(".html") && !path.starts_with("cast-receiver/") {
+        headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(PAGE_POLICY));
+    }
+    response
+}
 
 /// Requests no route took: Jellyfin's API (when on), then the web app.
 pub async fn fallback(
@@ -43,11 +78,9 @@ pub async fn static_handler(uri: Uri, headers: HeaderMap) -> Response {
         } else {
             "public, max-age=3600"
         };
-        return (
-            [(CONTENT_TYPE, content_type.as_str()), (CACHE_CONTROL, cache_control)],
-            file.data,
-        )
-            .into_response();
+        let response =
+            ([(CONTENT_TYPE, content_type.as_str()), (CACHE_CONTROL, cache_control)], file.data);
+        return secured(path, response.into_response());
     }
 
     // 2. Reject API, health and MCP paths from falling back to index.html
@@ -65,7 +98,8 @@ pub async fn static_handler(uri: Uri, headers: HeaderMap) -> Response {
     if accepts_html || path == "index.html" {
         return match WebAssets::get("index.html") {
             Some(index) => {
-                ([(CONTENT_TYPE, "text/html; charset=utf-8")], index.data).into_response()
+                let response = ([(CONTENT_TYPE, "text/html; charset=utf-8")], index.data);
+                secured("index.html", response.into_response())
             }
             None => (StatusCode::NOT_FOUND, "Not found").into_response(),
         };

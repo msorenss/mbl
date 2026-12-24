@@ -191,7 +191,8 @@ pub(crate) async fn build_runtime(
         .livetv
         .with_stream(state.services.stream.clone())
         .with_recordings(paths.data.join("recordings").into_std_path_buf(), tools)
-        .with_recording_storage(config.dvr.policy()?);
+        .with_recording_storage(config.dvr.policy()?)
+        .with_jobs(runner.queue());
     state.services.hw = mbl_service::HwService::new(db.clone(), state.services.stream.clone());
     state.services.intelligence =
         state.services.intelligence.with_stream(state.services.stream.clone());
@@ -215,6 +216,10 @@ pub(crate) async fn build_runtime(
         .clone()
         .with_playback(state.services.playback.clone())
         .with_stream(state.services.stream.clone());
+    runner.register(Arc::new(mbl_service::RecordingExtrasJobHandler {
+        livetv: state.services.livetv.clone(),
+        playback: state.services.playback.clone(),
+    }));
     runner.register(Arc::new(mbl_service::MarkerAnalysisJobHandler {
         intelligence: state.services.intelligence.clone(),
         playback: state.services.playback.clone(),
@@ -305,6 +310,7 @@ impl Server {
         self.services.load_plugins(self.paths.data.join("plugins").as_std_path()).await;
         let plugin_admin = self.services.plugin_admin.clone();
         let youtube = self.services.youtube.clone();
+        let searxng = self.services.searxng.clone();
         let plugin_stop = stop.clone();
         let plugin_updates = tokio::spawn(async move {
             // Scheduled tasks every five minutes; updates daily, the first time after ten.
@@ -329,6 +335,7 @@ impl Server {
                     content_rating_ceiling: None,
                 };
                 youtube.daily().await;
+                searxng.daily().await;
                 match plugin_admin.auto_update(&system).await {
                     Ok(done) if !done.is_empty() => {
                         tracing::info!(target: "mbl::plugins", updated = done.len(), "plugin updates installed");
@@ -430,6 +437,8 @@ impl Server {
         {
             let youtube = self.services.youtube.clone();
             tokio::spawn(async move { youtube.resume().await });
+            let searxng = self.services.searxng.clone();
+            tokio::spawn(async move { searxng.resume().await });
         }
 
         let companion = tokio::spawn(mbl_mcp::companion_bot::run(
@@ -610,6 +619,9 @@ async fn scheduled_maintenance(
             _ = tick.tick() => {
                 if let Err(e) = services.maintenance.run_if_due().await {
                     tracing::warn!(failure = e.code(), "scheduled database maintenance failed");
+                }
+                if let Err(e) = services.karaoke_recordings.sweep().await {
+                    tracing::warn!(failure = e.code(), "could not tidy the karaoke recordings");
                 }
                 // Ratings once an hour (the first ten minutes after start, then hourly).
                 if ticks % 6 == 1 {

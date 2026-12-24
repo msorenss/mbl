@@ -68,12 +68,14 @@ beforeEach(() => {
             ? { channels: channels.map((channel) => ({ channel, programs: [] })) }
             : path === "/api/v1/livetv/channels"
               ? channels
-              : path === "/api/v1/livetv/stream/{channelId}"
-                ? lease(
-                    (options as unknown as { params: { path: { channelId: number } } }).params.path
-                      .channelId,
-                  )
-                : [],
+              : path === "/api/v1/livetv/recordings/settings"
+                ? { settings: {}, archiveBytes: 0 }
+                : path === "/api/v1/livetv/stream/{channelId}"
+                  ? lease(
+                      (options as unknown as { params: { path: { channelId: number } } }).params
+                        .path.channelId,
+                    )
+                  : [],
         response: new Response(),
       }) as never,
   );
@@ -701,8 +703,15 @@ it("keeps source administration on the admin page", async () => {
       b.textContent?.includes("Import XMLTV"),
     ),
   ).toBe(true);
+  // The admin page has the recordings' settings; the recordings themselves are the viewers'.
+  Array.from(document.querySelectorAll("button"))
+    .find((b) => b.textContent === "Recordings")
+    ?.click();
+  await vi.advanceTimersByTimeAsync(0);
   expect(
-    Array.from(document.querySelectorAll("button")).some((b) => b.textContent === "Recordings"),
+    Array.from(document.querySelectorAll("button")).some((b) =>
+      b.textContent?.includes("New Series Rule"),
+    ),
   ).toBe(false);
 });
 

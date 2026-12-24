@@ -167,4 +167,35 @@ impl MarkersRepo {
             .map_err(db_err)?;
         self.upsert(item_id, part_id, kind, title, start_ms, end_ms, source, confidence, now).await
     }
+
+    /// Replace the item's ad breaks with `breaks` (`(start_ms, end_ms, confidence)`).
+    pub async fn replace_ads(
+        &self,
+        item_id: ItemId,
+        part_id: PartId,
+        breaks: &[(i64, i64, f64)],
+        now: i64,
+    ) -> Result<()> {
+        let mut tx = self.db.write.begin().await?;
+        sqlx::query("DELETE FROM markers WHERE item_id = ? AND kind = 'ad'")
+            .bind(item_id.0)
+            .execute(&mut *tx)
+            .await?;
+        for (start, end, confidence) in breaks {
+            sqlx::query(
+                "INSERT INTO markers (item_id, part_id, kind, start_ms, end_ms, source, confidence, created_at)
+                 VALUES (?, ?, 'ad', ?, ?, 'heuristic', ?, ?)",
+            )
+            .bind(item_id.0)
+            .bind(part_id.0)
+            .bind(start)
+            .bind(end)
+            .bind(confidence)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
 }
