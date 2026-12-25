@@ -71,7 +71,7 @@ export function PinPad(props: PinPadProps) {
       </div>
 
       {props.error && (
-        <span style={{ color: "var(--danger)", "font-size": "var(--font-size-sm)" }}>
+        <span style={{ color: "var(--danger-text)", "font-size": "var(--font-size-sm)" }}>
           {props.error}
         </span>
       )}

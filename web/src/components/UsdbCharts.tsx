@@ -292,7 +292,8 @@ export function UsdbCharts(props: {
                             props.onSingVideo(
                               url(),
                               name(song),
-                              song.videoHasThis
+                              // MBL fetches the file itself when that is turned on.
+                              song.videoHasThis || settings()?.automatic
                                 ? undefined
                                 : {
                                     id: song.id,

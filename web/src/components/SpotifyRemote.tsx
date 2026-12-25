@@ -183,7 +183,7 @@ export default function SpotifyRemote(props: {
             href="https://open.spotify.com"
             target="_blank"
             rel="noopener noreferrer"
-            style={{ color: "var(--accent)" }}
+            style={{ color: "var(--accent-text)" }}
           >
             Open Spotify
           </a>

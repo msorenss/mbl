@@ -38963,6 +38963,13 @@
       "UpdateUsdbSettings": {
         "type": "object",
         "properties": {
+          "automatic": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Fetch files by itself; leave out to keep it as it is. Off when the account is removed."
+          },
           "password": {
             "type": [
               "string",
@@ -39286,9 +39293,14 @@
         "required": [
           "configured",
           "user",
-          "password"
+          "password",
+          "automatic"
         ],
         "properties": {
+          "automatic": {
+            "type": "boolean",
+            "description": "MBL fetches a song's file by itself when it has none: found by artist and title the\nfirst time someone opens the song, in any app."
+          },
           "configured": {
             "type": "boolean",
             "description": "A user name and password are stored."

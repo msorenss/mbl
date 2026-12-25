@@ -118,6 +118,8 @@ pub struct OnlineService {
     matching: versions::Matching,
     /// Videos waiting to be separated before their turn (Y7e).
     ahead: ahead::Ahead,
+    /// Karaoke files fetched from USDB when an admin has turned that on.
+    usdb: Option<crate::usdb::UsdbService>,
 }
 
 impl OnlineService {
@@ -138,6 +140,7 @@ impl OnlineService {
             seasons: Arc::new(Mutex::new(Default::default())),
             stems: None,
             matching: Default::default(),
+            usdb: None,
             ahead: Default::default(),
         }
     }

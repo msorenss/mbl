@@ -61,7 +61,9 @@ const button = (row: Element, text: string) =>
 function mockGet(chart: { songs: ChartSong[]; more: boolean }, videos: string[] = []) {
   return vi.spyOn(client, "GET").mockImplementation(((path: string) => {
     if (path === "/api/v1/system/usdb")
-      return Promise.resolve({ data: { configured: true, user: "u", password: "<set>" } });
+      return Promise.resolve({
+        data: { configured: true, user: "u", password: "<set>", automatic: false },
+      });
     if (path === "/api/v1/karaoke/usdb/chart")
       return Promise.resolve({ data: { ...chart, start: 0 } });
     return Promise.resolve({ data: videos });
@@ -112,7 +114,7 @@ it("shows USDB's list with what MBL has and acts on each song", async () => {
 
 it("says where to add a USDB account when there is none", async () => {
   vi.spyOn(client, "GET").mockResolvedValue({
-    data: { configured: false, user: "", password: "" },
+    data: { configured: false, user: "", password: "", automatic: false },
   } as never);
   dispose = render(() => <UsdbCharts onSingVideo={vi.fn()} />, document.body);
   await flush();

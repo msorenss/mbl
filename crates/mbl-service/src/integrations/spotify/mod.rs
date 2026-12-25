@@ -12,7 +12,7 @@
 //! sound from Spotify, does not show lyrics or run karaoke over it, looks nothing up elsewhere
 //! with its data, and gives none of it to the assistant or to MCP.
 
-mod matching;
+pub(crate) mod matching;
 mod player;
 
 use std::collections::{HashMap, HashSet};

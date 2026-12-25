@@ -60,7 +60,7 @@ export function ForgotPassword(props: { initialLogin?: string; onClose: () => vo
             onInput={(e) => setLogin(e.currentTarget.value)}
           />
           <Show when={error()}>
-            <p role="alert" style={{ margin: 0, color: "var(--danger)", "font-size": "13px" }}>
+            <p role="alert" style={{ margin: 0, color: "var(--danger-text)", "font-size": "13px" }}>
               {error()}
             </p>
           </Show>
@@ -75,7 +75,7 @@ export function ForgotPassword(props: { initialLogin?: string; onClose: () => vo
         style={{
           background: "none",
           border: "none",
-          color: "var(--accent)",
+          color: "var(--accent-text)",
           cursor: "pointer",
           "font-size": "13px",
         }}

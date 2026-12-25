@@ -95,7 +95,7 @@ export default function KaraokeFileUpload(props: {
         onChange={(event) => chosen(event.currentTarget.files?.[0])}
       />
       <Show when={error()}>
-        <small role="alert" style={{ color: "var(--danger)" }}>
+        <small role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </small>
       </Show>

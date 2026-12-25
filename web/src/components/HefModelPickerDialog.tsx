@@ -218,7 +218,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
               background: "rgba(239, 68, 68, 0.12)",
               border: "1px solid var(--danger)",
               "border-radius": "var(--radius-sm)",
-              color: "var(--danger)",
+              color: "var(--danger-text)",
               "font-size": "12px",
             }}
           >
@@ -322,7 +322,7 @@ export function HefModelPickerDialog(props: HefModelPickerDialogProps) {
                         flex: "1",
                         background: "none",
                         border: "none",
-                        color: "var(--accent)",
+                        color: "var(--accent-text)",
                         "font-family": "var(--font-mono)",
                         "font-weight": "600",
                         "text-align": "left",

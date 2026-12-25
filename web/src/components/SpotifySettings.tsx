@@ -66,7 +66,7 @@ export default function SpotifySettings() {
                   href={SPOTIFY_DASHBOARD_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: "var(--accent)", "text-decoration": "underline" }}
+                  style={{ color: "var(--accent-text)", "text-decoration": "underline" }}
                 >
                   developer.spotify.com
                 </a>

@@ -200,7 +200,7 @@ export default function HailoOllama() {
               </For>
             </ul>
             <Show when={s().pull?.finished && s().pull?.error}>
-              <p role="alert" style={{ color: "var(--danger)" }}>
+              <p role="alert" style={{ color: "var(--danger-text)" }}>
                 {`${s().pull?.model}: ${s().pull?.error}`}
               </p>
             </Show>
@@ -208,7 +208,7 @@ export default function HailoOllama() {
         )}
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)" }}>
+        <p role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>

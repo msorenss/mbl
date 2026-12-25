@@ -54,7 +54,7 @@ export default function MyRating(props: { itemId: number; rating?: number | null
                   overflow: "hidden",
                   width: shown() >= star * 2 ? "100%" : shown() === star * 2 - 1 ? "50%" : "0%",
                   "font-size": "22px",
-                  color: "var(--accent)",
+                  color: "var(--accent-text)",
                   "line-height": "1",
                 }}
               >
@@ -111,7 +111,7 @@ export default function MyRating(props: { itemId: number; rating?: number | null
         )}
       </Show>
       <Show when={error()}>
-        <span role="alert" style={{ color: "var(--danger)", "font-size": "12px" }}>
+        <span role="alert" style={{ color: "var(--danger-text)", "font-size": "12px" }}>
           {error()}
         </span>
       </Show>

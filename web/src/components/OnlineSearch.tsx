@@ -680,7 +680,7 @@ export function OnlineSearch(
                 <p
                   role="status"
                   style={{
-                    color: "var(--accent)",
+                    color: "var(--accent-text)",
                     display: "flex",
                     "align-items": "center",
                     gap: "6px",

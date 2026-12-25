@@ -21,17 +21,19 @@ export default function UsdbSettings() {
   const [password, setPassword] = createSignal("");
   const [passwordSet, setPasswordSet] = createSignal(false);
   const [configured, setConfigured] = createSignal(false);
+  const [automatic, setAutomatic] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
 
-  type Settings = { configured: boolean; user: string; password: string };
+  type Settings = { configured: boolean; user: string; password: string; automatic: boolean };
   const show = (data: Settings) => {
     setUser(data.user);
     setPassword("");
     setPasswordSet(data.password !== "");
     setConfigured(data.configured);
+    setAutomatic(data.automatic);
     setLoaded(true);
   };
 
@@ -44,7 +46,10 @@ export default function UsdbSettings() {
     show(result.data);
   });
 
-  const store = async (body: { user: string; password?: string }, done: string) => {
+  const store = async (
+    body: { user: string; password?: string; automatic?: boolean },
+    done: string,
+  ) => {
     setBusy(true);
     setError("");
     setNotice("");
@@ -61,7 +66,10 @@ export default function UsdbSettings() {
 
   const save = async (e: Event) => {
     e.preventDefault();
-    await store({ user: user(), password: password() || undefined }, "Saved.");
+    await store(
+      { user: user(), password: password() || undefined, automatic: automatic() },
+      "Saved.",
+    );
   };
 
   const test = async () => {
@@ -111,7 +119,7 @@ export default function UsdbSettings() {
         </a>
       </p>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: "0 0 12px" }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: "0 0 12px" }}>
           {error()}
         </p>
       </Show>
@@ -143,6 +151,31 @@ export default function UsdbSettings() {
               style={fieldStyle}
             />
           </label>
+          <div style={{ display: "grid", gap: "6px" }}>
+            <label style={{ display: "flex", gap: "8px", "align-items": "center" }}>
+              <input
+                type="checkbox"
+                class="mbl-switch"
+                checked={automatic()}
+                onChange={(e) => setAutomatic(e.currentTarget.checked)}
+              />
+              <span style={{ "font-size": "14px", "font-weight": "600" }}>
+                Always use USDB's karaoke file when there is one
+              </span>
+            </label>
+            <p
+              style={{
+                margin: 0,
+                "font-size": "13px",
+                color: "var(--text-secondary)",
+                "line-height": "1.6",
+              }}
+            >
+              When someone opens a song or a YouTube video without a karaoke file, in any app, MBL
+              looks for it on USDB by artist, title and length. Files you have added yourself always
+              come first. The first time can take a few seconds.
+            </p>
+          </div>
           <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
             <Button type="submit" variant="primary" size="md" disabled={busy()}>
               {busy() ? "Saving…" : "Save"}

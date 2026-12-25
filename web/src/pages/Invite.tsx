@@ -130,7 +130,7 @@ export default function Invite() {
             You are already signed in. Sign out from your account page before creating another
             account.
           </p>
-          <A href="/account" style={{ color: "var(--accent)", "font-weight": "600" }}>
+          <A href="/account" style={{ color: "var(--accent-text)", "font-weight": "600" }}>
             Account &amp; security
           </A>
         </Show>

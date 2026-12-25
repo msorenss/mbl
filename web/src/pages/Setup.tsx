@@ -229,7 +229,7 @@ export function Setup() {
               background: "var(--danger-light)",
               border: "1px solid var(--danger)",
               "border-radius": "var(--radius-sm)",
-              color: "var(--danger)",
+              color: "var(--danger-text)",
               "font-size": "13px",
               "margin-bottom": "20px",
             }}
@@ -488,7 +488,7 @@ export function Setup() {
                           style={{
                             background: "transparent",
                             border: "none",
-                            color: "var(--danger)",
+                            color: "var(--danger-text)",
                             cursor: "pointer",
                           }}
                         >
@@ -560,7 +560,7 @@ export function Setup() {
                         border: "none",
                         padding: "4px 6px",
                         cursor: "pointer",
-                        color: "var(--accent)",
+                        color: "var(--accent-text)",
                         "font-size": "13px",
                       }}
                     >

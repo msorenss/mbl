@@ -263,7 +263,7 @@ impl OnlineService {
     /// (when an admin turned them on), with the song's timing shift applied.
     pub async fn song_lyrics(&self, actor: &Actor, key: &str) -> Result<LyricsResponse> {
         let song = self.song(actor, key).await?;
-        let file = self.karaoke_file(&song.key).await;
+        let file = self.karaoke_file_or_usdb(&song).await;
         if file.is_none()
             && let Some(original) = &song.version_of
             && repo::song(&self.db, original).await?.is_some()
@@ -409,6 +409,12 @@ impl OnlineService {
         self
     }
 
+    /// Karaoke files from USDB without anyone choosing them.
+    pub fn with_usdb(mut self, usdb: crate::usdb::UsdbService) -> Self {
+        self.usdb = Some(usdb);
+        self
+    }
+
     fn stems(&self) -> Result<&crate::stems::StemService> {
         self.stems.as_ref().ok_or_else(|| Error::Unavailable("no voice separation".into()))
     }
@@ -498,7 +504,7 @@ impl OnlineService {
     /// in the lines of its lyrics; not found without either.
     pub async fn song_karaoke(&self, actor: &Actor, key: &str) -> Result<KaraokeSong> {
         let song = self.song(actor, key).await?;
-        let Some(file) = self.karaoke_file(&song.key).await else {
+        let Some(file) = self.karaoke_file_or_usdb(&song).await else {
             if let Some(original) = &song.version_of
                 && repo::song(&self.db, original).await?.is_some()
             {
@@ -716,6 +722,48 @@ impl OnlineService {
             .join("karaoke")
             .join(YOUTUBE)
             .join(format!("{id}.txt")))
+    }
+
+    /// The song's karaoke file, looked for on USDB when it has none and an admin has turned that
+    /// on. A karaoke version of a song MBL knows uses that song's file instead.
+    async fn karaoke_file_or_usdb(&self, song: &OnlineSong) -> Option<crate::ultrastar::UltraStar> {
+        if let Some(file) = self.karaoke_file(&song.key).await {
+            return Some(file);
+        }
+        if let Some(original) = &song.version_of
+            && repo::song(&self.db, original).await.ok()?.is_some()
+        {
+            return None;
+        }
+        let usdb = self.usdb.as_ref()?;
+        let artist = song.artist.clone()?;
+        let missed = mbl_db::repo::usdb_automatic::video_miss(&self.db, &song.key).await.ok()?;
+        if missed.is_some_and(crate::usdb::automatic::still_missing) || !usdb.is_automatic().await {
+            return None;
+        }
+        let wanted = crate::usdb::automatic::WantedSong {
+            artist,
+            title: song.title.clone(),
+            duration_ms: song.duration_ms.and_then(|ms| i64::try_from(ms).ok()),
+            video: video_id(&song.key).map(str::to_owned),
+        };
+        let (service, source, key) = (self.clone(), usdb.clone(), song.key.clone());
+        usdb.once(&song.key, crate::usdb::automatic::VIDEO_WAIT, async move {
+            let Some((id, text)) = source.find_file(&wanted).await? else {
+                let now = mbl_core::time::now_ms();
+                return mbl_db::repo::usdb_automatic::save_video_miss(&service.db, &key, now).await;
+            };
+            match service.save_song_karaoke(&key, &text, false, "usdb", Some(id)).await {
+                Ok(_) => {
+                    tracing::info!(target: "mbl::usdb", song = %key, usdb = id, "karaoke file fetched");
+                    Ok(())
+                }
+                Err(Error::Conflict(_)) => Ok(()), // Someone chose a file meanwhile.
+                Err(error) => Err(error),
+            }
+        })
+        .await;
+        self.karaoke_file(&song.key).await
     }
 
     async fn karaoke_file(&self, key: &str) -> Option<crate::ultrastar::UltraStar> {
