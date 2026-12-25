@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format is based on 
 - **Lyrics on the TV when casting:** a song from WebTV with timed lyrics sends them to the Chromecast as subtitles, together with the video's own subtitles.
 - **Series data from TVmaze**, for each library under **Libraries → Edit**: fills in what TMDB and your NFO files leave empty for series and episodes, and works without a key. It is off until you turn it on (`tvmazeMetadata` on `/api/v1/libraries/{id}`).
 - **Teletext subtitles in recordings on Windows:** the FFmpeg that comes with MBL for Windows can now read them, as on Linux. The installer is about 50 MB larger for it.
-- **The Android apps' texts in every language:** `design/android/` now has all 772 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
+- **The Android apps' texts in every language:** `design/android/` now has all 802 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
 
 ### Security
 - **On Windows, other accounts on the computer can no longer read or change MBL's data.** `C:\ProgramData\MBL` holds the database, keys, backups, logs and recordings, and the installer let every account change all of it. It is now for the service and administrators only, also in existing installations once the installer (or `mbl-server service install`) has run. Opening the folder yourself needs an administrator's approval. A data folder you chose with `--data-dir` keeps the rights it has.
