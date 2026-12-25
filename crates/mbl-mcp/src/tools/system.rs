@@ -1,5 +1,6 @@
 //! MCP System tools: `get_server_info`, `get_health`, `get_logs`.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -9,6 +10,8 @@ use mbl_auth::tokens::Scope;
 use mbl_platform::PlatformProfile;
 use mbl_service::Services;
 use serde_json::{Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use crate::audit::is_sensitive_key;
 use crate::caller::Caller;
@@ -61,11 +64,11 @@ pub fn definitions() -> Vec<RegisteredTool> {
             scope: Scope::Read,
             definition: ToolDefinition {
                 name: "get_logs".into(),
-                description: "Get recent server log lines with optional filtering by level, timestamp, or content. Secrets and passwords are automatically redacted.".into(),
+                description: "Get the most recent server log lines, oldest first, with optional filtering by level, timestamp, or content. Secrets and passwords are automatically redacted.".into(),
                 input_schema: json!({
                     "type": "object",
                     "properties": {
-                        "level": { "type": "string", "description": "Filter by log level (e.g. 'error', 'warn', 'info', 'debug')" },
+                        "level": { "type": "string", "description": "Lowest log level to return: 'error', 'warn' (also errors), 'info', 'debug' or 'trace'" },
                         "since": { "type": "integer", "description": "Filter log events occurring on or after this timestamp in milliseconds" },
                         "contains": { "type": "string", "description": "Case-insensitive substring filter for log message" },
                         "limit": { "type": "integer", "description": "Maximum number of lines to return (default 100, max 500)" }
@@ -127,25 +130,26 @@ pub async fn execute(
             ))
         }
         "get_logs" => {
-            let level_filter =
-                args.get("level").and_then(Value::as_str).map(|s| s.to_ascii_lowercase());
-            let contains_filter =
-                args.get("contains").and_then(Value::as_str).map(|s| s.to_ascii_lowercase());
+            let level = match args.get("level").and_then(Value::as_str) {
+                Some(name) => Some(level_rank(name).ok_or_else(|| {
+                    JsonRpcError::invalid_params(format!("unknown log level: {name}"))
+                })?),
+                None => None,
+            };
+            let filter = LogFilter {
+                level,
+                since_ms: args.get("since").and_then(Value::as_i64),
+                contains: args
+                    .get("contains")
+                    .and_then(Value::as_str)
+                    .map(|s| s.to_ascii_lowercase()),
+            };
             let limit =
                 args.get("limit").and_then(Value::as_u64).unwrap_or(100).clamp(1, 500) as usize;
 
-            let mut lines = Vec::new();
-            if let Some(dir) = logs_dir
-                && dir.exists()
-            {
-                read_log_lines(
-                    dir.as_std_path(),
-                    level_filter.as_deref(),
-                    contains_filter.as_deref(),
-                    limit,
-                    &mut lines,
-                );
-            }
+            let lines = logs_dir
+                .map(|dir| read_log_lines(dir.as_std_path(), &filter, limit))
+                .unwrap_or_default();
 
             let summary = format!("Found {} log line(s)", lines.len());
             Ok(CallToolResult::structured(
@@ -160,15 +164,47 @@ pub async fn execute(
     }
 }
 
-fn read_log_lines(
-    dir: &Path,
-    level_filter: Option<&str>,
-    contains_filter: Option<&str>,
-    limit: usize,
-    out: &mut Vec<String>,
-) {
+#[derive(Default)]
+struct LogFilter {
+    /// Rank of the lowest level to keep, see [`level_rank`].
+    level: Option<u8>,
+    since_ms: Option<i64>,
+    /// In lower case.
+    contains: Option<String>,
+}
+
+/// How serious a level is: a higher number is more serious.
+fn level_rank(name: &str) -> Option<u8> {
+    match name.to_ascii_lowercase().as_str() {
+        "trace" => Some(0),
+        "debug" => Some(1),
+        "info" => Some(2),
+        "warn" | "warning" => Some(3),
+        "error" => Some(4),
+        _ => None,
+    }
+}
+
+/// When a log line was written (Unix milliseconds) and the rank of its level, from the text
+/// format (`<time>  INFO target: message`) or the JSON one. `None` for a line that continues
+/// the one before it.
+fn log_line_head(line: &str) -> Option<(i64, u8)> {
+    let at = |text: &str| {
+        let time = OffsetDateTime::parse(text, &Rfc3339).ok()?;
+        i64::try_from(time.unix_timestamp_nanos() / 1_000_000).ok()
+    };
+    if line.starts_with('{') {
+        let entry: Value = serde_json::from_str(line).ok()?;
+        return Some((at(entry["timestamp"].as_str()?)?, level_rank(entry["level"].as_str()?)?));
+    }
+    let mut words = line.split_whitespace();
+    Some((at(words.next()?)?, level_rank(words.next()?)?))
+}
+
+/// The newest `limit` lines that pass the filter, in the order they were written.
+fn read_log_lines(dir: &Path, filter: &LogFilter, limit: usize) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+        return Vec::new();
     };
     let mut files: Vec<_> = entries
         .filter_map(std::result::Result::ok)
@@ -176,33 +212,50 @@ fn read_log_lines(
         .filter(|p| p.extension().is_some_and(|ext| ext == "log"))
         .collect();
     files.sort();
-    files.reverse(); // Most recent first
 
-    for file_path in files {
-        if out.len() >= limit {
+    // One file per day: from the newest back until there are enough lines.
+    let mut found: VecDeque<String> = VecDeque::new();
+    for file_path in files.iter().rev() {
+        let room = limit - found.len();
+        if room == 0 {
             break;
         }
-        if let Ok(file) = File::open(&file_path) {
-            let reader = BufReader::new(file);
-            for line in reader.lines().map_while(std::result::Result::ok) {
-                if let Some(lvl) = level_filter
-                    && !line.to_ascii_lowercase().contains(lvl)
-                {
-                    continue;
-                }
-                if let Some(needle) = contains_filter
-                    && !line.to_ascii_lowercase().contains(needle)
-                {
-                    continue;
-                }
-                let redacted = redact_log_line(&line);
-                out.push(redacted);
-                if out.len() >= limit {
-                    break;
-                }
+        let Ok(file) = File::open(file_path) else {
+            continue;
+        };
+        let mut newest: VecDeque<String> = VecDeque::new();
+        let mut reached_start = false;
+        let mut head = None;
+        for line in BufReader::new(file).lines().map_while(std::result::Result::ok) {
+            head = log_line_head(&line).or(head);
+            if let Some(since) = filter.since_ms
+                && head.is_none_or(|(at, _)| at < since)
+            {
+                reached_start = true;
+                continue;
             }
+            if let Some(lowest) = filter.level
+                && head.is_none_or(|(_, level)| level < lowest)
+            {
+                continue;
+            }
+            if let Some(needle) = &filter.contains
+                && !line.to_ascii_lowercase().contains(needle)
+            {
+                continue;
+            }
+            if newest.len() == room {
+                newest.pop_front();
+            }
+            newest.push_back(line);
+        }
+        newest.append(&mut found);
+        found = newest;
+        if reached_start {
+            break;
         }
     }
+    found.iter().map(|line| redact_log_line(line)).collect()
 }
 
 fn redact_log_line(line: &str) -> String {
@@ -246,5 +299,70 @@ fn redact_json_value(v: &mut Value) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    const YESTERDAY: &str = "\
+2026-12-24T23:59:58.000000Z  INFO mbl_server: one
+2026-12-24T23:59:59.000000Z ERROR mbl_server: two
+";
+    const TODAY: &str = "\
+2026-12-25T09:07:09.000000Z  INFO mbl_jobs::runner: job failed, will retry error=busy
+2026-12-25T09:07:10.500000Z  WARN mbl_jobs::runner: job failed permanently
+  a second line of the warning
+2026-12-25T09:07:11.000000Z  INFO mbl_server: ready token=abc
+";
+
+    fn read(filter: &LogFilter, limit: usize) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("mbl.2026-12-24.log"), YESTERDAY).unwrap();
+        std::fs::write(dir.path().join("mbl.2026-12-25.log"), TODAY).unwrap();
+        read_log_lines(dir.path(), filter, limit)
+    }
+
+    #[test]
+    fn the_newest_lines_come_in_the_order_they_were_written() {
+        let all = read(&LogFilter::default(), 100);
+        assert_eq!(all.len(), 6);
+        assert!(all[0].ends_with("one"));
+        assert!(all[5].ends_with("ready token=[REDACTED]"));
+        assert_eq!(read(&LogFilter::default(), 5), all[1..]);
+        assert_eq!(read(&LogFilter::default(), 1), all[5..]);
+    }
+
+    #[test]
+    fn a_level_is_the_lines_own_and_not_a_word_in_its_text() {
+        let errors = read(&LogFilter { level: level_rank("error"), ..LogFilter::default() }, 100);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].ends_with("two"));
+
+        let warnings = read(&LogFilter { level: level_rank("WARN"), ..LogFilter::default() }, 100);
+        assert_eq!(warnings.len(), 3);
+        assert!(warnings[2].contains("a second line"));
+    }
+
+    #[test]
+    fn nothing_from_before_the_given_time_is_returned() {
+        // 2026-12-25T09:07:10.500Z
+        let since_ms = Some(1_798_189_630_500);
+        let lines = read(&LogFilter { since_ms, ..LogFilter::default() }, 100);
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].ends_with("failed permanently"));
+
+        let contains = Some("ready".to_owned());
+        let lines = read(&LogFilter { since_ms, contains, ..LogFilter::default() }, 100);
+        assert_eq!(lines.len(), 1);
+    }
+
+    #[test]
+    fn json_logs_are_read_the_same_way() {
+        let line = r#"{"timestamp":"2026-12-25T09:07:10.500000Z","level":"WARN","fields":{"message":"error"}}"#;
+        assert_eq!(log_line_head(line), Some((1_798_189_630_500, 3)));
+        assert_eq!(log_line_head("  a second line of the warning"), None);
     }
 }

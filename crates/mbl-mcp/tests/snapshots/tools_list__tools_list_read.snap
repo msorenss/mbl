@@ -37,7 +37,7 @@ expression: tools
   },
   {
     "name": "get_logs",
-    "description": "Get recent server log lines with optional filtering by level, timestamp, or content. Secrets and passwords are automatically redacted.",
+    "description": "Get the most recent server log lines, oldest first, with optional filtering by level, timestamp, or content. Secrets and passwords are automatically redacted.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -46,7 +46,7 @@ expression: tools
           "type": "string"
         },
         "level": {
-          "description": "Filter by log level (e.g. 'error', 'warn', 'info', 'debug')",
+          "description": "Lowest log level to return: 'error', 'warn' (also errors), 'info', 'debug' or 'trace'",
           "type": "string"
         },
         "limit": {
