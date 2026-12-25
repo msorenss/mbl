@@ -1021,7 +1021,7 @@ export function Layout(props: { children?: JSX.Element }) {
                     height: "100%",
                     "font-size": "11px",
                     "font-weight": active() ? "700" : "500",
-                    color: active() ? "var(--accent)" : "var(--text-secondary)",
+                    color: active() ? "var(--accent-text)" : "var(--text-secondary)",
                     transition: "color var(--duration-fast) var(--ease-standard)",
                   }}
                 >
@@ -1060,7 +1060,9 @@ export function Layout(props: { children?: JSX.Element }) {
               "font-size": "11px",
               "font-weight": isMoreRouteActive() || mobileMoreOpen() ? "700" : "500",
               color:
-                isMoreRouteActive() || mobileMoreOpen() ? "var(--accent)" : "var(--text-secondary)",
+                isMoreRouteActive() || mobileMoreOpen()
+                  ? "var(--accent-text)"
+                  : "var(--text-secondary)",
               cursor: "pointer",
             }}
           >

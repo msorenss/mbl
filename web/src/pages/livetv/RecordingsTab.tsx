@@ -431,7 +431,7 @@ export function RecordingsTab(props: {
                               <div
                                 style={{
                                   "font-size": "11px",
-                                  color: "var(--danger)",
+                                  color: "var(--danger-text)",
                                   "font-weight": "normal",
                                 }}
                               >

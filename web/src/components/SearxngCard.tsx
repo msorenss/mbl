@@ -155,7 +155,7 @@ export default function SearxngCard(props: { onChanged?: () => void }) {
             </Show>
             <Show when={s().error}>
               {(text) => (
-                <span role="alert" style={{ color: "var(--danger)" }}>
+                <span role="alert" style={{ color: "var(--danger-text)" }}>
                   {`Last error: ${text()}`}
                 </span>
               )}
@@ -205,7 +205,7 @@ export default function SearxngCard(props: { onChanged?: () => void }) {
             </Row>
           </Show>
           <Show when={error()}>
-            <span role="alert" style={{ color: "var(--danger)" }}>
+            <span role="alert" style={{ color: "var(--danger-text)" }}>
               {error()}
             </span>
           </Show>

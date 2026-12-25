@@ -50,9 +50,9 @@ export function fitName(fit: Fit): string | null {
 }
 
 const fitColor: Record<Fit, string> = {
-  fits: "var(--success)",
-  tight: "var(--warning)",
-  "too-big": "var(--danger)",
+  fits: "var(--success-text)",
+  tight: "var(--warning-text)",
+  "too-big": "var(--danger-text)",
   unknown: "var(--text-muted)",
 };
 
@@ -288,7 +288,7 @@ export default function AiEngines() {
               </For>
             </ul>
             <Show when={s().lastError}>
-              <p role="alert" style={{ color: "var(--danger)", "font-size": "13px" }}>
+              <p role="alert" style={{ color: "var(--danger-text)", "font-size": "13px" }}>
                 {`Last problem: ${s().lastError}`}
               </p>
             </Show>
@@ -502,7 +502,13 @@ export default function AiEngines() {
                     </Show>
                   </p>
                   <Show when={v().ollamaError}>
-                    <p style={{ margin: "0 0 8px", "font-size": "13px", color: "var(--danger)" }}>
+                    <p
+                      style={{
+                        margin: "0 0 8px",
+                        "font-size": "13px",
+                        color: "var(--danger-text)",
+                      }}
+                    >
                       {v().ollamaError}
                     </p>
                   </Show>
@@ -746,7 +752,7 @@ export default function AiEngines() {
               </For>
             </ul>
             <Show when={s().download?.finished && s().download?.error}>
-              <p role="alert" style={{ color: "var(--danger)" }}>
+              <p role="alert" style={{ color: "var(--danger-text)" }}>
                 {`${s().download?.component}: ${s().download?.error}`}
               </p>
             </Show>
@@ -754,7 +760,7 @@ export default function AiEngines() {
         )}
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)" }}>
+        <p role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>

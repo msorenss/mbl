@@ -70,7 +70,7 @@ export default function JellyfinSettings() {
         app's Quick Connect code, which you approve under Sign in a device.
       </p>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: "0 0 12px" }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: "0 0 12px" }}>
           {error()}
         </p>
       </Show>

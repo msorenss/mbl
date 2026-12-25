@@ -110,7 +110,7 @@ export default function LyricsSettings() {
         without a match are tried again after a week.
       </p>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: "0 0 12px" }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: "0 0 12px" }}>
           {error()}
         </p>
       </Show>

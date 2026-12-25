@@ -26,34 +26,34 @@ export function Badge(props: BadgeProps) {
       case "accent":
         return {
           bg: "var(--accent-light)",
-          text: "var(--accent)",
+          text: "var(--accent-text)",
           border: "1px solid var(--accent)",
         };
       case "success":
       case "direct-play":
         return {
           bg: "var(--success-light)",
-          text: "var(--success)",
+          text: "var(--success-text)",
           border: "1px solid var(--success)",
         };
       case "warning":
       case "direct-stream":
         return {
           bg: "var(--warning-light)",
-          text: "var(--warning)",
+          text: "var(--warning-text)",
           border: "1px solid var(--warning)",
         };
       case "danger":
         return {
           bg: "var(--danger-light)",
-          text: "var(--danger)",
+          text: "var(--danger-text)",
           border: "1px solid var(--danger)",
         };
       case "info":
       case "transcode":
         return {
           bg: "var(--info-light)",
-          text: "var(--info)",
+          text: "var(--info-text)",
           border: "1px solid var(--info)",
         };
       default:

@@ -177,12 +177,12 @@ export default function EmailAccount() {
         </Show>
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
+        <p role="alert" style={{ margin: 0, color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>
       <Show when={notice()}>
-        <p role="status" style={{ margin: 0, color: "var(--success)" }}>
+        <p role="status" style={{ margin: 0, color: "var(--success-text)" }}>
           {notice()}
         </p>
       </Show>

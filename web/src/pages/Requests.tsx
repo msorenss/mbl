@@ -393,7 +393,7 @@ export default function Requests() {
                 "font-size": "12px",
                 "font-weight": "700",
                 "margin-bottom": "8px",
-                color: "var(--accent)",
+                color: "var(--accent-text)",
               }}
             >
               Select a matching title from TMDB:
@@ -652,12 +652,12 @@ export default function Requests() {
       </Show>
 
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", "margin-bottom": "14px" }}>
+        <p role="alert" style={{ color: "var(--danger-text)", "margin-bottom": "14px" }}>
           {error()}
         </p>
       </Show>
       <Show when={notice()}>
-        <p role="status" style={{ color: "var(--success)", "margin-bottom": "14px" }}>
+        <p role="status" style={{ color: "var(--success-text)", "margin-bottom": "14px" }}>
           {notice()}
         </p>
       </Show>
@@ -717,9 +717,9 @@ export default function Requests() {
                           "font-weight": "600",
                           color:
                             request.status === "available"
-                              ? "var(--success)"
+                              ? "var(--success-text)"
                               : request.status === "approved"
-                                ? "var(--accent)"
+                                ? "var(--accent-text)"
                                 : "var(--text-secondary)",
                         }}
                       >

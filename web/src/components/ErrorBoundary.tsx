@@ -14,7 +14,7 @@ export function ErrorBoundary(props: { children: JSX.Element }) {
             color: "var(--text-primary)",
           }}
         >
-          <h3 style={{ margin: "0 0 8px 0", color: "var(--danger)" }}>Something went wrong</h3>
+          <h3 style={{ margin: "0 0 8px 0", color: "var(--danger-text)" }}>Something went wrong</h3>
           <p style={{ margin: "0 0 16px 0", color: "var(--text-secondary)", "font-size": "14px" }}>
             {err?.message || String(err)}
           </p>

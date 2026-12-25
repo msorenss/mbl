@@ -44,7 +44,7 @@ export default function PluginUpdate(props: { onChanged?: () => void }) {
     <Show when={check()?.updateAvailable && check()}>
       {(found) => (
         <div style={{ display: "grid", gap: "8px" }}>
-          <strong style={{ color: "var(--warning)" }}>
+          <strong style={{ color: "var(--warning-text)" }}>
             A new version of the YouTube plugin is available.
           </strong>
           <span style={{ "font-size": "14px" }}>
@@ -66,7 +66,7 @@ export default function PluginUpdate(props: { onChanged?: () => void }) {
           />
           <Command text={ytdlpUpdateCommands(platform())} />
           <Show when={error()}>
-            <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+            <p role="alert" style={{ color: "var(--danger-text)", margin: 0 }}>
               {error()}
             </p>
           </Show>

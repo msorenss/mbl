@@ -97,7 +97,7 @@ export default function PasswordReset() {
                   </Button>
                 </div>
                 <Show when={error()}>
-                  <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
+                  <p role="alert" style={{ margin: 0, color: "var(--danger-text)" }}>
                     {error()}
                   </p>
                 </Show>

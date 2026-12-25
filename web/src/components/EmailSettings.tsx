@@ -210,12 +210,12 @@ export default function EmailSettings() {
         </div>
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)" }}>
+        <p role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>
       <Show when={notice()}>
-        <p role="status" style={{ color: "var(--success)" }}>
+        <p role="status" style={{ color: "var(--success-text)" }}>
           {notice()}
         </p>
       </Show>

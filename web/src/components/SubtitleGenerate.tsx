@@ -117,7 +117,7 @@ export default function SubtitleGenerate(props: {
           </Show>
         </Row>
         <Show when={error()}>
-          <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
+          <p role="alert" style={{ margin: 0, color: "var(--danger-text)" }}>
             {error()}
           </p>
         </Show>
@@ -131,12 +131,12 @@ export default function SubtitleGenerate(props: {
                 </p>
               </Show>
               <Show when={current().state === "done"}>
-                <p role="status" style={{ margin: 0, color: "var(--success)" }}>
+                <p role="status" style={{ margin: 0, color: "var(--success-text)" }}>
                   {`Done: ${current().cues} lines saved as ${current().fileName ?? "a subtitle file"}.`}
                 </p>
               </Show>
               <Show when={current().state === "failed"}>
-                <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
+                <p role="alert" style={{ margin: 0, color: "var(--danger-text)" }}>
                   {current().error ?? "Whisper stopped with an error."}
                 </p>
               </Show>
