@@ -80,6 +80,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   errors and 2:1 for amber: use `--danger-text`, `--accent-text` and so on from `index.css`, but
   not in the players, whose ground is dark in every theme. With the indigo accent, text on its
   own tint is 3.8:1 in the dark theme.
+- **[build]** Reject a karaoke file MBL fetched from USDB by itself: today an admin has to choose
+  or upload another file, or turn the switch off.
 
 ## 2. Built, not yet tried against the real thing
 

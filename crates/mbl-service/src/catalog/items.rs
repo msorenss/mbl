@@ -15,6 +15,7 @@ pub struct ItemService {
     /// Orders and selects rating sources for the title page.
     ratings: Option<crate::ratings::RatingsService>,
     plugins: Option<crate::plugin_admin::PluginAdminService>,
+    usdb: Option<crate::usdb::UsdbService>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -36,7 +37,7 @@ pub struct Hub {
 
 impl ItemService {
     pub fn new(db: Db) -> Self {
-        Self { db, ratings: None, plugins: None }
+        Self { db, ratings: None, plugins: None, usdb: None }
     }
 
     pub fn with_ratings(mut self, ratings: crate::ratings::RatingsService) -> Self {
@@ -48,6 +49,18 @@ impl ItemService {
     pub fn with_plugin_admin(mut self, admin: crate::plugin_admin::PluginAdminService) -> Self {
         self.plugins = Some(admin);
         self
+    }
+
+    /// Karaoke files are fetched from USDB when an admin has turned that on.
+    pub fn with_usdb(mut self, usdb: crate::usdb::UsdbService) -> Self {
+        self.usdb = Some(usdb);
+        self
+    }
+
+    async fn look_on_usdb(&self, actor: &Actor, id: ItemId) {
+        if let Some(usdb) = &self.usdb {
+            usdb.look_for_track(actor, id).await;
+        }
     }
 
     pub async fn list(
@@ -107,10 +120,12 @@ impl ItemService {
         actor: &Actor,
         id: ItemId,
     ) -> Result<crate::ultrastar::KaraokeSong> {
+        self.look_on_usdb(actor, id).await;
         crate::lyrics::karaoke_for_item(&self.db, actor, id).await
     }
 
     pub async fn lyrics(&self, actor: &Actor, id: ItemId) -> Result<crate::lyrics::LyricsResponse> {
+        self.look_on_usdb(actor, id).await;
         crate::lyrics::lyrics_for_item(&self.db, self.plugins.as_ref(), actor, id).await
     }
 

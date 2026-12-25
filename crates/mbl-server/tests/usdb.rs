@@ -22,6 +22,12 @@ struct Fake {
     logins: u32,
     /// Every search form that arrived.
     searches: Vec<HashMap<String, String>>,
+    /// Karaoke files fetched.
+    texts: u32,
+    /// The video the song's page embeds.
+    video: &'static str,
+    /// Every request fails.
+    down: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -53,7 +59,13 @@ async fn site(
     let signed_in = session.as_ref().is_some_and(|s| fake.signed_in.contains(s));
     let page =
         |html: String| ([(header::CONTENT_TYPE, "text/html; charset=UTF-8")], html).into_response();
+    if signed_in && query.get("link").is_some_and(|l| l == "gettxt") {
+        fake.texts += 1;
+    }
     let not_logged_in = || page("<p>You are not logged in. Login to use this function.</p>".into());
+    if fake.down {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     match (method, query.get("link").map(String::as_str)) {
         (Method::GET, None) => {
             fake.next_session += 1;
@@ -97,6 +109,9 @@ async fn site(
 <td>Pop</td>\n<td>1999</td>\n<td></td>\n<td>Yes</td>\n<td>English</td>\n<td>someone</td>\n<td></td>\n<td>42</td></tr></table>"
                     .into(),
             )
+        }
+        (Method::POST, Some("detail")) => {
+            page(format!("<iframe src=\"https://www.youtube.com/embed/{}\"></iframe>", fake.video))
         }
         (Method::POST, Some("gettxt")) => match query.get("id").map(String::as_str) {
             Some("123") => page(format!(
@@ -188,7 +203,10 @@ async fn an_admin_finds_a_karaoke_file_on_usdb_and_it_lands_next_to_the_track() 
     // No account yet: nothing is sent to USDB.
     let res = app.call(Method::GET, "/api/v1/system/usdb", Some(&admin), None).await;
     assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
-    assert_eq!(res.body, json!({ "configured": false, "user": "", "password": "" }));
+    assert_eq!(
+        res.body,
+        json!({ "configured": false, "user": "", "password": "", "automatic": false })
+    );
     let res = app
         .call(Method::GET, "/api/v1/karaoke/usdb/search?artist=Nobody", Some(&admin), None)
         .await;
@@ -216,7 +234,10 @@ async fn an_admin_finds_a_karaoke_file_on_usdb_and_it_lands_next_to_the_track() 
         )
         .await;
     assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
-    assert_eq!(res.body, json!({ "configured": true, "user": "singer", "password": "<set>" }));
+    assert_eq!(
+        res.body,
+        json!({ "configured": true, "user": "singer", "password": "<set>", "automatic": false })
+    );
     let res = app.call(Method::POST, "/api/v1/system/usdb/test", Some(&admin), None).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", res.body);
 
@@ -336,5 +357,168 @@ async fn an_admin_finds_a_karaoke_file_on_usdb_and_it_lands_next_to_the_track() 
     let res = app
         .call(Method::PUT, "/api/v1/system/usdb", Some(&admin), Some(json!({ "user": "" })))
         .await;
-    assert_eq!(res.body, json!({ "configured": false, "user": "", "password": "" }));
+    assert_eq!(
+        res.body,
+        json!({ "configured": false, "user": "", "password": "", "automatic": false })
+    );
+}
+
+/// A server with a USDB account, a music library and the artist Nobody's album.
+async fn with_account() -> (TestApp, mbl_db::Db, mbl_service::Services, String, Shared, i64, i64) {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let (base, fake) = spawn_usdb().await;
+    mbl_db::repo::settings::SettingsRepo::new(db.clone())
+        .set("usdb_base_url", &base)
+        .await
+        .unwrap();
+    let account = json!({ "user": "singer", "password": "r1ght pass" });
+    let res = app.call(Method::PUT, "/api/v1/system/usdb", Some(&admin), Some(account)).await;
+    assert_eq!(res.body["automatic"], false, "off until someone turns it on");
+    let music = app.media_dir("Music");
+    let lib = app
+        .call(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({ "name": "Music", "kind": "music", "paths": [music] })),
+        )
+        .await;
+    let lib = lib.body["id"].as_i64().unwrap();
+    let artist = insert_item(&db, lib, "artist", None, "Nobody").await;
+    let album = insert_item(&db, lib, "album", Some(artist), "Songs").await;
+    (app, db, services, admin, fake, lib, album)
+}
+
+async fn switch(app: &TestApp, admin: &str, on: bool) {
+    let body = json!({ "user": "singer", "automatic": on });
+    let res = app.call(Method::PUT, "/api/v1/system/usdb", Some(admin), Some(body)).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["automatic"], on);
+    assert_eq!(res.body["configured"], true, "the password is kept");
+}
+
+#[tokio::test]
+async fn a_track_gets_its_usdb_file_by_itself_when_the_switch_is_on() {
+    let (app, db, services, admin, fake, lib, album) = with_account().await;
+    let viewer = app.create_user(&admin, "viewer").await;
+    let music = std::path::PathBuf::from(app.media_dir("Music"));
+    let mut tracks = Vec::new();
+    for (name, millis) in
+        [("Made Up", 30_000), ("Made Up (Live)", 30_000), ("Made Up", 400_000), ("Own", 30_000)]
+    {
+        let track = insert_item(&db, lib, "track", Some(album), name).await;
+        sqlx::query("UPDATE media_items SET duration_ms = ? WHERE id = ?")
+            .bind(millis)
+            .bind(track)
+            .execute(&db.write)
+            .await
+            .unwrap();
+        let audio = music.join(format!("{track}.flac"));
+        std::fs::write(&audio, b"fLaC").unwrap();
+        add_file(&db, track, &audio).await;
+        tracks.push(track);
+    }
+    let [fits, live, long, own] = tracks[..] else { panic!() };
+    std::fs::write(music.join(format!("{own}.txt")), SONG).unwrap();
+    let get = async |track: i64, what: &str| {
+        app.call(Method::GET, &format!("/api/v1/items/{track}/{what}"), Some(&viewer), None).await
+    };
+
+    // Off: USDB is not asked.
+    assert_eq!(get(fits, "lyrics").await.status, StatusCode::NOT_FOUND);
+    assert!(fake.lock().unwrap().searches.is_empty());
+    switch(&app, &admin, true).await;
+
+    // A file beside the track is used and nothing is looked up. Nor is it for a title the
+    // viewer cannot open.
+    assert_eq!(get(own, "lyrics").await.body["source"], "ultraStar");
+    assert_eq!(get(album, "lyrics").await.status, StatusCode::NOT_FOUND);
+    assert!(fake.lock().unwrap().searches.is_empty());
+
+    // The first request may leave before USDB is done; the lookup goes on, once.
+    let (lyrics, notes) = tokio::join!(get(fits, "lyrics"), get(fits, "karaoke"));
+    if lyrics.status != StatusCode::OK || notes.status != StatusCode::OK {
+        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    }
+    let lyrics = get(fits, "lyrics").await;
+    assert_eq!(lyrics.status, StatusCode::OK, "{:?}", lyrics.body);
+    assert_eq!(lyrics.body["source"], "ultraStar");
+    let notes = get(fits, "karaoke").await;
+    assert_eq!(notes.status, StatusCode::OK, "{:?}", notes.body);
+    assert_eq!(notes.body["voices"][0]["lines"][0]["notes"][0]["pitch"], 5);
+    {
+        let fake = fake.lock().unwrap();
+        assert_eq!((fake.searches.len(), fake.texts), (1, 1));
+    }
+    // Nothing is written into the music folder.
+    assert!(!music.join(format!("{fits}.txt")).exists());
+
+    // Another recording, and one of another length: no file, remembered.
+    for _ in 0..2 {
+        assert_eq!(get(live, "lyrics").await.status, StatusCode::NOT_FOUND);
+        assert_eq!(get(long, "karaoke").await.status, StatusCode::NOT_FOUND);
+    }
+    {
+        let fake = fake.lock().unwrap();
+        assert_eq!(fake.searches.len(), 3);
+        assert_eq!(fake.searches[1].get("title").map(String::as_str), Some("Made Up"));
+        assert_eq!(fake.texts, 2, "only the one with the wrong length was read");
+    }
+
+    // The song book knows it, also after its next look through the folders.
+    services.song_book.sweep_and_wait().await.unwrap();
+    let origin: (i64, Option<String>, Option<i64>) =
+        sqlx::query_as("SELECT ultrastar, source, usdb_id FROM karaoke_tracks WHERE item_id = ?")
+            .bind(fits)
+            .fetch_one(&db.read)
+            .await
+            .unwrap();
+    assert_eq!(origin, (1, Some("usdb".into()), Some(123)));
+
+    // Off again: the files MBL fetched are not used.
+    switch(&app, &admin, false).await;
+    assert_eq!(get(fits, "lyrics").await.status, StatusCode::NOT_FOUND);
+    assert_eq!(get(own, "lyrics").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_video_gets_its_usdb_file_by_itself_and_a_failing_usdb_is_left_alone() {
+    let (app, db, services, admin, fake, _, _) = with_account().await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    let keys = ["youtube:AAAAAAAAAAA", "youtube:BBBBBBBBBBB", "youtube:CCCCCCCCCCC"];
+    for (key, title) in keys.into_iter().zip(["Made Up", "Made Up", "Something Else"]) {
+        // Far longer than the file: only the video it was made for may have it.
+        sqlx::query(
+            "INSERT INTO online_songs (key, title, artist, duration_ms, updated_at)
+             VALUES (?, ?, 'Nobody', 400000, 1)",
+        )
+        .bind(key)
+        .bind(title)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    }
+    fake.lock().unwrap().video = "AAAAAAAAAAA";
+    switch(&app, &admin, true).await;
+    let get = async |key: &str| {
+        app.call(Method::GET, &format!("/api/v1/online/songs/{key}/lyrics"), Some(&admin), None)
+            .await
+    };
+
+    fake.lock().unwrap().down = true;
+    assert_eq!(get(keys[0]).await.status, StatusCode::NOT_FOUND);
+    fake.lock().unwrap().down = false;
+    assert_eq!(get(keys[0]).await.status, StatusCode::NOT_FOUND);
+    assert!(fake.lock().unwrap().searches.is_empty(), "left alone after it failed");
+    switch(&app, &admin, true).await; // Saving the settings asks it again.
+
+    let lyrics = get(keys[0]).await;
+    assert_eq!(lyrics.status, StatusCode::OK, "{:?}", lyrics.body);
+    assert_eq!(lyrics.body["source"], "ultraStar");
+    for _ in 0..2 {
+        assert_eq!(get(keys[1]).await.status, StatusCode::NOT_FOUND, "made for another video");
+        assert_eq!(get(keys[2]).await.status, StatusCode::NOT_FOUND, "another song");
+    }
+    assert_eq!(fake.lock().unwrap().searches.len(), 3);
 }

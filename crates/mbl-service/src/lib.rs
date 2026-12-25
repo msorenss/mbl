@@ -267,7 +267,9 @@ impl Services {
             Some(jobs.clone()),
         )
         .with_plugin_admin(plugin_admin.clone());
+        let usdb = usdb::UsdbService::new(db.clone());
         let online = OnlineService::new(db.clone())
+            .with_usdb(usdb.clone())
             .with_plugin_admin(plugin_admin.clone())
             .with_searxng(searxng.own())
             .with_stems(stems.clone());
@@ -279,6 +281,7 @@ impl Services {
             .with_plugin_admin(plugin_admin.clone());
 
         let items = ItemService::new(db.clone())
+            .with_usdb(usdb.clone())
             .with_ratings(ratings.clone())
             .with_plugin_admin(plugin_admin.clone());
         let song_book = song_book::SongBookService::new(db.clone(), online.clone(), stems.clone());
@@ -299,7 +302,7 @@ impl Services {
             images: ImageService::new(db.clone(), images),
             items: items.clone(),
             books: books::BookService::new(db.clone(), stream.clone()),
-            usdb: usdb::UsdbService::new(db.clone()),
+            usdb,
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
             song_book,
             karaoke_lists,

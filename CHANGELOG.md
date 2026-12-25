@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Always use USDB's karaoke file:** a switch at the USDB account under **Server settings → Libraries & metadata**. When someone opens a song or a YouTube video without a karaoke file, in any app, MBL finds it on USDB by artist, title and length and uses it. Your own files always come first, and nothing is written in the music folder (`automatic` in `/api/v1/system/usdb`).
 - **Sign out everywhere:** an administrator can sign someone else out on every device under **Users**, for example after a lost phone, without changing their password (`POST /api/v1/users/{id}/sign-out`).
 - **Test YouTube:** the YouTube card under **Administration → Plugins** has **Test with a video**, which starts a known video the way WebTV does and says why when it does not work (`POST /api/v1/online/youtube/check`).
 - **Find another upload:** when a YouTube video does not start, the player can look for other uploads of the same song or programme; you choose which one to play (`GET /api/v1/online/other-uploads`).

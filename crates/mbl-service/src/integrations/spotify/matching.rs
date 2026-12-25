@@ -269,6 +269,45 @@ impl<T> Shelf<T> {
     }
 }
 
+/// Whether two songs, each `(artist, title)`, are the same one in the same kind of recording.
+pub(crate) fn same_song(a: (&str, &str), b: (&str, &str)) -> bool {
+    let names = artist_names(b.0);
+    title_key(a.1) == title_key(b.1) && artist_names(a.0).iter().any(|n| names.contains(n))
+}
+
+/// The artist and title to search another site for: without guests, and the title without
+/// additions such as "(2011 Remaster)".
+pub(crate) fn search_words(artist: &str, title: &str) -> (String, String) {
+    let mut plain = String::new();
+    let mut rest = title;
+    while let Some(start) = rest.find(['(', '[']) {
+        let close = if rest.as_bytes()[start] == b'(' { ')' } else { ']' };
+        let Some(len) = rest[start..].find(close) else { break };
+        plain.push_str(&rest[..start]);
+        rest = &rest[start + len + 1..];
+    }
+    plain.push_str(rest);
+    if plain.trim().is_empty() {
+        plain = title.to_owned();
+    }
+    if let Some((head, tail)) = plain.rsplit_once(" - ")
+        && !matches!(addition(&fold(tail)), Addition::Title)
+    {
+        plain = head.to_owned();
+    }
+    let tidy = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (tidy(without_guests(artist)), tidy(without_guests(&plain)))
+}
+
+/// The part before "feat. Someone".
+fn without_guests(text: &str) -> &str {
+    let at = text.match_indices(' ').map(|(at, _)| at).find(|at| {
+        let word = text[at + 1..].split(' ').next().unwrap_or_default().to_lowercase();
+        ["feat", "feat.", "ft", "ft.", "featuring"].contains(&word.as_str())
+    });
+    at.map_or(text, |at| &text[..at])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,6 +354,29 @@ mod tests {
         shelf.add("Two", Some("Salt & Sand"), None, 0, 2);
         assert_eq!(find(&shelf, "Two", &["Salt & Sand"], 100), Some((2, true)));
         assert_eq!(find(&shelf, "Two", &["Sand"], 100), Some((2, true)));
+    }
+
+    #[test]
+    fn songs_from_two_lists_are_the_same_or_not() {
+        let same = |a, b| same_song(a, b);
+        assert!(same(("Béla Nobody", "Blue Door"), ("Bela Nobody", "Blue Door (2011 Remaster)")));
+        assert!(same(("Nobody feat. Someone", "Blue Door"), ("Nobody", "Blue Door")));
+        assert!(!same(("Nobody", "Blue Door (Live)"), ("Nobody", "Blue Door")));
+        assert!(!same(("Nobody", "Blue Door"), ("Various Artists", "Blue Door")));
+        assert!(!same(("Nobody", "Blue Doors"), ("Nobody", "Blue Door")));
+        assert!(!same(("", "Blue Door"), ("", "Blue Door")));
+    }
+
+    #[test]
+    fn a_search_leaves_out_guests_and_additions() {
+        let words = |a, t| search_words(a, t);
+        assert_eq!(
+            words("Béla Ft. Someone", "Blue  Door (feat. X) - 2011 Remaster"),
+            ("Béla".into(), "Blue Door".into())
+        );
+        assert_eq!(words("Nobody", "Blue - Door"), ("Nobody".into(), "Blue - Door".into()));
+        assert_eq!(words("Nobody", "(Untitled)"), ("Nobody".into(), "(Untitled)".into()));
+        assert_eq!(words("Nobody", "Å Ft Ö"), ("Nobody".into(), "Å".into()));
     }
 
     #[test]

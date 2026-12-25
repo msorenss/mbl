@@ -13650,6 +13650,8 @@ export interface components {
             clientSecret?: string | null;
         };
         UpdateUsdbSettings: {
+            /** @description Fetch files by itself; leave out to keep it as it is. Off when the account is removed. */
+            automatic?: boolean | null;
             /** @description Leave out, empty or `"<set>"` to keep the stored password. */
             password?: string | null;
             /** @description Empty removes the account (user name and password). */
@@ -13732,6 +13734,11 @@ export interface components {
             voices: number;
         };
         UsdbSettings: {
+            /**
+             * @description MBL fetches a song's file by itself when it has none: found by artist and title the
+             *     first time someone opens the song, in any app.
+             */
+            automatic: boolean;
             /** @description A user name and password are stored. */
             configured: boolean;
             /** @description `"<set>"` when a password is stored, else empty. The password itself is never sent. */

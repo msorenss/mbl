@@ -59,6 +59,7 @@ pub mod subsonic;
 pub mod tracks;
 pub mod trakt;
 pub mod trickplay;
+pub mod usdb_automatic;
 pub mod usdb_videos;
 pub mod users;
 pub mod virtual_channels;

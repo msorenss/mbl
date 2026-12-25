@@ -5,6 +5,8 @@
 //! keeps the session cookie in memory. Only text files are fetched (notes and lyrics); the
 //! audio must already be in the library. See `docs/plans/karaoke.md` (K2b).
 
+pub(crate) mod automatic;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -20,6 +22,8 @@ use utoipa::ToSchema;
 
 const KEY_USER: &str = "usdb_user";
 const KEY_PASSWORD: &str = "usdb_password";
+/// MBL fetches files by itself (`automatic`).
+const KEY_AUTOMATIC: &str = "usdb_automatic";
 /// Test setting: another address for the site (a fake server in tests).
 const KEY_BASE_URL: &str = "usdb_base_url";
 pub const DEFAULT_BASE_URL: &str = "https://usdb.animux.de";
@@ -50,6 +54,9 @@ pub struct UsdbSettings {
     pub user: String,
     /// `"<set>"` when a password is stored, else empty. The password itself is never sent.
     pub password: String,
+    /// MBL fetches a song's file by itself when it has none: found by artist and title the
+    /// first time someone opens the song, in any app.
+    pub automatic: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -61,6 +68,9 @@ pub struct UpdateUsdbSettings {
     /// Leave out, empty or `"<set>"` to keep the stored password.
     #[serde(default)]
     pub password: Option<String>,
+    /// Fetch files by itself; leave out to keep it as it is. Off when the account is removed.
+    #[serde(default)]
+    pub automatic: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -232,6 +242,8 @@ pub struct UsdbService {
     session: std::sync::Arc<Mutex<Session>>,
     /// USDB lists read lately, by query: when read and the rows.
     charts: std::sync::Arc<std::sync::Mutex<Charts>>,
+    /// Files being fetched without anyone choosing them.
+    automatic: std::sync::Arc<std::sync::Mutex<automatic::Automatic>>,
 }
 
 impl UsdbService {
@@ -240,6 +252,7 @@ impl UsdbService {
             db,
             session: std::sync::Arc::new(Mutex::new(Session::default())),
             charts: std::sync::Arc::default(),
+            automatic: std::sync::Arc::default(),
         }
     }
 
@@ -252,6 +265,7 @@ impl UsdbService {
             configured: !user.is_empty() && has_password,
             user,
             password: if has_password { PASSWORD_MASK.to_owned() } else { String::new() },
+            automatic: self.is_automatic().await,
         })
     }
 
@@ -266,6 +280,7 @@ impl UsdbService {
         if user.is_empty() {
             repo.delete(KEY_USER).await?;
             repo.delete(KEY_PASSWORD).await?;
+            repo.delete(KEY_AUTOMATIC).await?;
         } else {
             if user.chars().count() > 64 || user.chars().any(char::is_control) {
                 return Err(Error::Validation("The USDB user name is not valid".into()));
@@ -280,9 +295,15 @@ impl UsdbService {
                     repo.set(KEY_PASSWORD, password).await?;
                 }
             }
+            if let Some(on) = update.automatic {
+                repo.set(KEY_AUTOMATIC, if on { "true" } else { "false" }).await?;
+            }
         }
         // The next request signs in again with what is stored now.
         *self.session.lock().await = Session::default();
+        if let Ok(mut automatic) = self.automatic.lock() {
+            automatic.resume();
+        }
         self.settings(actor).await
     }
 
@@ -303,9 +324,13 @@ impl UsdbService {
         if artist.is_empty() && title.is_empty() {
             return Err(Error::Validation("Give an artist or a title".into()));
         }
+        self.find_songs(&artist, &title).await
+    }
+
+    async fn find_songs(&self, artist: &str, title: &str) -> Result<Vec<UsdbSong>> {
         let form = [
-            ("interpret", artist.as_str()),
-            ("title", title.as_str()),
+            ("interpret", artist),
+            ("title", title),
             ("details", "1"),
             ("order", "lastchange"),
             ("ud", "desc"),
@@ -457,6 +482,10 @@ impl UsdbService {
         if song_id <= 0 {
             return Err(Error::Validation("Not a USDB song id".into()));
         }
+        self.videos_of(song_id).await
+    }
+
+    async fn videos_of(&self, song_id: i64) -> Result<Vec<String>> {
         let now = mbl_core::time::now_ms();
         if let Some((videos, at)) = mbl_db::repo::usdb_videos::get(&self.db, song_id).await?
             && now - at < VIDEOS_FRESH_MS
@@ -498,6 +527,10 @@ impl UsdbService {
         if song_id <= 0 {
             return Err(Error::Validation("Not a USDB song id".into()));
         }
+        self.text_of(song_id).await
+    }
+
+    async fn text_of(&self, song_id: i64) -> Result<String> {
         let page = self.page(&format!("?link=gettxt&id={song_id}"), &[("wd", "1")]).await?;
         let raw =
             textarea(&page).ok_or_else(|| Error::External("USDB sent no karaoke file".into()))?;
