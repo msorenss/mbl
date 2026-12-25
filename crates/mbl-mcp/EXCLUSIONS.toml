@@ -552,6 +552,10 @@ path = "/api/v1/hw/models"
 reason = "Hardware page view of the Hailo models; get_hw_report covers the NPU for agents."
 
 [[exclusions]]
+path = "/api/v1/hw/models/recommended"
+reason = "Downloads gigabytes from Hailo onto the server; an admin starts it from the AI page."
+
+[[exclusions]]
 path = "/api/v1/hw/models/{file}/download"
 reason = "Downloads gigabytes from Hailo onto the server; an admin starts it from the Hardware page."
 
@@ -578,26 +582,6 @@ reason = "Installing the reading-aloud program is an admin task in the web inter
 [[exclusions]]
 path = "/api/v1/speech/voices/{language}"
 reason = "Installing reading-aloud voices is an admin task in the web interface (downloads)."
-
-[[exclusions]]
-path = "/api/v1/hw/ollama"
-reason = "Hailo-Ollama status for the Hardware page; agents use the assistant instead."
-
-[[exclusions]]
-path = "/api/v1/hw/ollama/start"
-reason = "Starting a local model server is an admin task in the web interface."
-
-[[exclusions]]
-path = "/api/v1/hw/ollama/stop"
-reason = "Stopping a local model server is an admin task in the web interface."
-
-[[exclusions]]
-path = "/api/v1/hw/ollama/models/{name}/pull"
-reason = "Model downloads are started by an admin in the web interface."
-
-[[exclusions]]
-path = "/api/v1/hw/ollama/models/{name}"
-reason = "Removing models is an admin task in the web interface."
 
 [[exclusions]]
 path = "/api/v1/companion/sessions/{id}/receiver-token"
@@ -1198,6 +1182,14 @@ reason = "An admin's clean-up list of separated videos in Administration; no ass
 [[exclusions]]
 path = "/api/v1/karaoke/video-stems/videos/{key}"
 reason = "An admin's clean-up list of separated videos in Administration; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/karaoke/stem-models"
+reason = "An admin's choice of the model for voice separation on the AI page; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/karaoke/stem-models/{model}/measure"
+reason = "Runs a model for some seconds to time it, from the AI page; no assistant use."
 
 [[exclusions]]
 path = "/api/v1/karaoke/video-stems"

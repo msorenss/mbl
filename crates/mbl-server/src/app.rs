@@ -431,8 +431,13 @@ impl Server {
             tokio::spawn(async move { ai.apply().await });
         }
         {
-            let ollama = self.services.hailo_ollama.clone();
-            tokio::spawn(async move { ollama.resume().await });
+            // Until 3.1 MBL could start Hailo-Ollama for the assistant.
+            let models = self.services.hailo_models.clone();
+            tokio::spawn(async move {
+                if let Err(e) = models.move_from_hailo_ollama().await {
+                    tracing::warn!(failure = e.code(), "could not move the assistant's settings");
+                }
+            });
         }
         {
             let youtube = self.services.youtube.clone();

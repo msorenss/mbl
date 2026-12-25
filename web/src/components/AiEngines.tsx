@@ -3,6 +3,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import SeparatedVideos from "./SeparatedVideos";
 import { Badge, Button, Row, Switch } from "./ui";
+import VoiceModels, { VOICE_COMPONENTS } from "./VoiceModels";
 
 type Status = components["schemas"]["AiEnginesStatus"];
 type Component = components["schemas"]["AiComponent"];
@@ -247,6 +248,12 @@ export default function AiEngines() {
     return d && !d.finished ? d : null;
   };
 
+  const share = () => {
+    const d = running();
+    return d?.totalBytes ? Math.floor((100 * d.receivedBytes) / d.totalBytes) : null;
+  };
+  const voiceIds: string[] = Object.values(VOICE_COMPONENTS);
+
   return (
     <section class="mbl-card-section" data-testid="ai-engines">
       <h2 style={{ "font-size": "18px", "font-weight": "700", margin: "0 0 8px" }}>
@@ -293,6 +300,15 @@ export default function AiEngines() {
               </p>
             </Show>
 
+            <VoiceModels
+              components={s().components}
+              busy={busy()}
+              downloading={running()?.component ?? null}
+              share={share()}
+              onInstall={(c) => void install(c)}
+              onRemove={(c) => void remove(c)}
+            />
+
             <Show when={videoStems()}>
               {(setting) => (
                 <div style={{ "margin-bottom": "16px" }}>
@@ -314,7 +330,7 @@ export default function AiEngines() {
                   </p>
                   <Show when={!setting().engineInstalled}>
                     <p style={{ margin: "8px 0 0", "font-size": "13px" }}>
-                      Voice separation is not installed yet: install it below.
+                      Voice separation is not installed yet: install it above.
                     </p>
                   </Show>
                   <Show when={setting().enabled}>
@@ -675,7 +691,7 @@ export default function AiEngines() {
             <ul
               style={{ margin: 0, padding: 0, "list-style": "none", display: "grid", gap: "8px" }}
             >
-              <For each={s().components}>
+              <For each={s().components.filter((c) => !voiceIds.includes(c.id))}>
                 {(c) => (
                   <li
                     style={{

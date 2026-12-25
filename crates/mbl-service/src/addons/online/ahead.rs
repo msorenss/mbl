@@ -78,7 +78,7 @@ impl OnlineService {
         }
         // Asked for at its turn: the site's addresses work for some hours only.
         let audio = self.song_audio(key).await?;
-        let mut status = stems.request_song(key, audio).await?;
+        let mut status = stems.request_song(key, audio, None).await?;
         let started = std::time::Instant::now();
         while matches!(status.state, StemState::Queued | StemState::Running)
             && started.elapsed() < LONGEST

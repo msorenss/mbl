@@ -176,6 +176,29 @@ async fn admin_configures_and_tests_the_assistant() {
     }
 }
 
+/// A language model on the server's own NPU needs only a model, and says when it is missing.
+#[tokio::test]
+async fn the_npu_needs_no_address() {
+    let (app, _db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let put =
+        |model: &str| json!({"enabled": true, "provider": "npu", "baseUrl": "", "model": model});
+    let path = "/api/v1/system/assistant";
+    let res = app.call(Method::PUT, path, Some(&admin), Some(put(""))).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    let res = app.call(Method::PUT, path, Some(&admin), Some(put("Qwen2.5 1.5B"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert_eq!(res.body["provider"], "npu");
+    assert!(services.assistant.provider().await.unwrap().expect("turned on").is_small());
+
+    let res = app
+        .call(Method::POST, &format!("{path}/test"), Some(&admin), Some(put("Qwen2.5 1.5B")))
+        .await;
+    assert_eq!(res.body["ok"], false, "{}", res.body);
+    let error = res.body["error"].as_str().unwrap();
+    assert!(error.contains("is not downloaded to this server"), "{error}");
+}
+
 /// A provider that first asks for `find_by_person`, then answers with what the tool returned.
 async fn scripted_provider(seen: std::sync::Arc<std::sync::Mutex<Vec<Value>>>) -> String {
     async fn chat(

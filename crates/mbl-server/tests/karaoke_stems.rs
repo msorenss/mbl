@@ -13,6 +13,19 @@ use common::TestApp;
 use mbl_ai::stems::{StemModel, X_OUT_LEN, XT_OUT_LEN};
 use serde_json::json;
 
+/// Says everything is the voice, like Spleeter would with a song without instruments.
+struct AllVoice;
+
+impl mbl_ai::spleeter::MaskModel for AllVoice {
+    fn name(&self) -> String {
+        "stand-in(spleeter)".into()
+    }
+    fn run(&self, sizes: Vec<f32>) -> Result<(Vec<f32>, Vec<f32>), String> {
+        let nothing = vec![0.0; sizes.len()];
+        Ok((sizes, nothing))
+    }
+}
+
 /// Gives the spectrogram back as the vocals and nothing else.
 struct MixIsVocals;
 
@@ -144,7 +157,7 @@ async fn separated_vocals_give_karaoke_notes_and_a_backing_track() {
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 
     // What the job does.
-    services.stems.run(mbl_core::ItemId(track), Arc::new(|| false)).await.unwrap();
+    services.stems.run(mbl_core::ItemId(track), None, Arc::new(|| false)).await.unwrap();
     let res = app.call(Method::GET, &stems, Some(&guest), None).await;
     assert_eq!(res.body["state"], "ready", "{:?}", res.body);
     assert_eq!(res.body["notes"], 3);
@@ -178,6 +191,42 @@ async fn separated_vocals_give_karaoke_notes_and_a_backing_track() {
     assert_eq!(res.headers[header::CONTENT_LENGTH], "100");
     let res = app.call(Method::GET, &backing, None, None).await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+
+    // The fast model joins: it is now the one in use, and the finished song stays.
+    let models = "/api/v1/karaoke/stem-models";
+    services.stems.use_fast_model(Arc::new(AllVoice));
+    let res = app.call(Method::GET, models, Some(&guest), None).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app.call(Method::GET, models, Some(&admin), None).await;
+    assert_eq!(res.body["inUse"], "fast", "{:?}", res.body);
+    assert_eq!(res.body["models"][0]["measured"], false);
+    let res = app.call(Method::GET, &stems, Some(&admin), None).await;
+    assert_eq!((&res.body["model"], &res.body["canImprove"]), (&json!("best"), &json!(false)));
+    // Made again with the other model when asked, and the earlier result plays meanwhile.
+    let fast = format!("{stems}?model=fast");
+    let res = app.call(Method::POST, &fast, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{:?}", res.body);
+    assert_eq!((&res.body["state"], &res.body["model"]), (&json!("queued"), &json!("best")));
+    let item = mbl_core::ItemId(track);
+    let model = Some(mbl_service::stems::StemModelId::Fast);
+    services.stems.run(item, model, Arc::new(|| false)).await.unwrap();
+    let res = app.call(Method::GET, &stems, Some(&admin), None).await;
+    assert_eq!(res.body["state"], "ready", "{:?}", res.body);
+    assert_eq!((&res.body["model"], &res.body["canImprove"]), (&json!("fast"), &json!(true)));
+    assert_eq!(res.body["notes"], 3);
+    let res = app.call(Method::GET, &stems, Some(&guest), None).await;
+    assert_eq!(res.body["canImprove"], false);
+    let res = app.call(Method::POST, &format!("{stems}?model=x"), Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::BAD_REQUEST);
+    // The administrator chooses, and can time a model.
+    let best = json!({ "model": "best" });
+    let res = app.call(Method::PUT, models, Some(&guest), Some(best.clone())).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app.call(Method::PUT, models, Some(&admin), Some(best)).await;
+    assert_eq!(res.body["inUse"], "best", "{:?}", res.body);
+    let res = app.call(Method::POST, &format!("{models}/fast/measure"), Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["models"][0]["measured"], true);
 
     // A changed file is not covered any more.
     std::fs::write(&path, b"changed").unwrap();

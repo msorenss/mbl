@@ -59,15 +59,16 @@ pub(crate) async fn online_song_stems(
 /// Separate the video's voice in the background (admins, when voice separation for videos is
 /// turned on): the server fetches the video's sound once through the extractor plugin.
 #[utoipa::path(post, path = "/api/v1/online/songs/{key}/karaoke/stems", operation_id = "separate_online_song", tag = "online",
-    params(("key" = String, Path)),
+    params(("key" = String, Path), super::stems::SeparateQuery),
     responses((status = 202, body = mbl_service::stems::StemStatus), (status = 403), (status = 404), (status = 422), (status = 502)),
     security(("bearer_auth" = [])))]
 pub(crate) async fn separate_online_song(
     AdminUser(auth): AdminUser,
     State(state): State<AppState>,
     Path(key): Path<String>,
+    axum::extract::Query(query): axum::extract::Query<super::stems::SeparateQuery>,
 ) -> Result<(axum::http::StatusCode, Json<mbl_service::stems::StemStatus>), ApiError> {
-    let status = state.services.online.separate_song(&auth.actor, &key).await?;
+    let status = state.services.online.separate_song(&auth.actor, &key, query.model).await?;
     Ok((axum::http::StatusCode::ACCEPTED, Json(status)))
 }
 

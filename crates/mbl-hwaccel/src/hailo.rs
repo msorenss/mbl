@@ -514,6 +514,9 @@ pub fn discover_hef_model_for_profile(root: &Path, profile: NpuProfile) -> Optio
         root.join("config/model_cache"),
         root.join("opt/frigate/model_cache"),
     ];
+    if root == Path::new("/") {
+        search_dirs.extend(MODELS_DIR.get().cloned());
+    }
 
     if root == Path::new("/")
         && let Ok(home) = std::env::var("HOME")
@@ -696,6 +699,13 @@ pub fn discover_whisper_hef_model(root: &Path, profile: NpuProfile) -> Option<Pa
     )
 }
 
+static MODELS_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where this server downloads models (`<data dir>/models`), searched besides the usual folders.
+pub fn set_hailo_models_dir(dir: PathBuf) {
+    let _ = MODELS_DIR.set(dir);
+}
+
 fn discover_named_genai_hef(
     root: &Path,
     env_var: &str,
@@ -719,6 +729,9 @@ fn discover_named_genai_hef(
         root.join("var/lib/hailo-ollama/models/blobs"),
         root.join("var/lib/mbl/models"),
     ];
+    if root == Path::new("/") {
+        search_dirs.extend(MODELS_DIR.get().cloned());
+    }
     if root == Path::new("/")
         && let Ok(home) = std::env::var("HOME")
     {

@@ -3148,6 +3148,32 @@
         ]
       }
     },
+    "/api/v1/hw/models/recommended": {
+      "post": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Download the recommended model for each job that has none (scene descriptions, speech), one\nafter the other in the background.",
+        "operationId": "download_recommended_hailo_models",
+        "responses": {
+          "202": {
+            "description": "Downloading; follow it in GET /hw/models"
+          },
+          "403": {},
+          "409": {
+            "description": "Another model is downloading"
+          },
+          "422": {
+            "description": "No Hailo-10H, no HailoRT, or not enough space"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/hw/models/{file}": {
       "delete": {
         "tags": [
@@ -3262,145 +3288,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NpuActivity"
-                }
-              }
-            }
-          },
-          "403": {}
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/hw/ollama": {
-      "get": {
-        "tags": [
-          "hardware"
-        ],
-        "summary": "Hailo-Ollama: whether it is installed and running, its models and the running download.",
-        "operationId": "hailo_ollama_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HailoOllamaStatus"
-                }
-              }
-            }
-          },
-          "403": {}
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/hw/ollama/models/{name}": {
-      "delete": {
-        "tags": [
-          "hardware"
-        ],
-        "summary": "Remove a Hailo-Ollama model.",
-        "operationId": "delete_hailo_ollama_model",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {},
-          "403": {},
-          "404": {}
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/hw/ollama/models/{name}/pull": {
-      "post": {
-        "tags": [
-          "hardware"
-        ],
-        "summary": "Start downloading a Hailo-Ollama model (e.g. `qwen2.5:1.5b`).",
-        "operationId": "pull_hailo_ollama_model",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {},
-          "403": {},
-          "409": {},
-          "422": {}
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/hw/ollama/start": {
-      "post": {
-        "tags": [
-          "hardware"
-        ],
-        "summary": "Start Hailo-Ollama (and again after a restart).",
-        "operationId": "start_hailo_ollama",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HailoOllamaStatus"
-                }
-              }
-            }
-          },
-          "403": {},
-          "409": {},
-          "503": {}
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/v1/hw/ollama/stop": {
-      "post": {
-        "tags": [
-          "hardware"
-        ],
-        "summary": "Stop the Hailo-Ollama MBL started.",
-        "operationId": "stop_hailo_ollama",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HailoOllamaStatus"
                 }
               }
             }
@@ -4359,7 +4246,7 @@
         "tags": [
           "browse"
         ],
-        "summary": "Separate the singer from the backing in the background (admin only; HTDemucs and ONNX\nRuntime must be installed on the AI page).",
+        "summary": "Separate the singer from the backing in the background (admin only; a model for voice\nseparation must be installed on the AI page).",
         "operationId": "separate_karaoke_stems",
         "parameters": [
           {
@@ -4369,6 +4256,19 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "`fast` or `best`; the one in use when left out. A finished separation is made again when\nit was made with the other model.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "best"
+              ]
             }
           }
         ],
@@ -6458,6 +6358,90 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/karaoke/stem-models": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The models for voice separation with their time and memory, and the one in use (admins).",
+        "operationId": "get_stem_models",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemModels"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Choose the model for new separations (admins; it must be installed).",
+        "operationId": "choose_stem_model",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseStemModel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemModels"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/stem-models/{model}/measure": {
+      "post": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Measure how fast a model is on this computer, with a few seconds of noise (admins). Answers\nwhen done, within a minute on a Raspberry Pi 5.",
+        "operationId": "measure_stem_model",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StemModelId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemModels"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "422": {}
+        }
       }
     },
     "/api/v1/karaoke/top": {
@@ -11260,6 +11244,19 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "`fast` or `best`; the one in use when left out. A finished separation is made again when\nit was made with the other model.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "best"
+              ]
             }
           }
         ],
@@ -19636,7 +19633,8 @@
           "whisper-cpp",
           "whisper-base",
           "whisper-small",
-          "htdemucs"
+          "htdemucs",
+          "spleeter"
         ]
       },
       "AiDownload": {
@@ -20897,6 +20895,17 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "ChooseStemModel": {
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/StemModelId"
           }
         }
       },
@@ -23512,7 +23521,8 @@
         "type": "string",
         "enum": [
           "vision",
-          "speech"
+          "speech",
+          "assistant"
         ]
       },
       "HailoModelsStatus": {
@@ -23570,122 +23580,34 @@
             ],
             "description": "Why not, when not."
           },
-          "supported": {
-            "type": "boolean",
-            "description": "Models can be installed here (a Hailo-10H with a known HailoRT version)."
-          }
-        }
-      },
-      "HailoOllamaModel": {
-        "type": "object",
-        "required": [
-          "name",
-          "installed"
-        ],
-        "properties": {
-          "installed": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string",
-            "description": "For example `qwen2.5:1.5b`; what the assistant's model field takes."
-          },
-          "sizeBytes": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          }
-        }
-      },
-      "HailoOllamaPull": {
-        "type": "object",
-        "required": [
-          "model",
-          "status",
-          "completed",
-          "finished"
-        ],
-        "properties": {
-          "completed": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "finished": {
-            "type": "boolean"
-          },
-          "model": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "description": "What Hailo-Ollama says it is doing."
-          },
-          "total": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "minimum": 0
-          }
-        }
-      },
-      "HailoOllamaStatus": {
-        "type": "object",
-        "required": [
-          "installed",
-          "running",
-          "managed",
-          "assistantUrl",
-          "models"
-        ],
-        "properties": {
-          "assistantUrl": {
-            "type": "string",
-            "description": "Address for the assistant's settings, e.g. `http://127.0.0.1:8000/v1`."
-          },
-          "installed": {
-            "type": "boolean",
-            "description": "`hailo-ollama` is installed on this computer."
-          },
-          "managed": {
-            "type": "boolean",
-            "description": "Started by MBL (and stopped by it)."
-          },
-          "models": {
+          "recommendedMissing": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/HailoOllamaModel"
-            }
+              "type": "string"
+            },
+            "description": "\"Install recommended\" would download these."
           },
-          "pull": {
+          "setup": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/HailoOllamaPull"
+                "$ref": "#/components/schemas/HailoSetup",
+                "description": "What is missing on the server, when something is."
               },
               {
                 "type": "null"
               }
             ]
           },
-          "running": {
-            "type": "boolean"
+          "supported": {
+            "type": "boolean",
+            "description": "Models can be installed here (a Hailo-10H with a known HailoRT version)."
           },
-          "version": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HailoRtVersion"
+            },
+            "description": "Which models each HailoRT version gives (Hailo-10H only), oldest version first."
           }
         }
       },
@@ -23700,6 +23622,30 @@
           "genAiLlm",
           "genAiVlm"
         ]
+      },
+      "HailoRtVersion": {
+        "type": "object",
+        "description": "The models a HailoRT version adds to those of the older versions.",
+        "required": [
+          "version",
+          "models",
+          "included"
+        ],
+        "properties": {
+          "included": {
+            "type": "boolean",
+            "description": "The installed HailoRT is this version or newer."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
       },
       "HailoRuntimeStatus": {
         "type": "object",
@@ -23818,6 +23764,33 @@
             "type": "string"
           }
         }
+      },
+      "HailoSetup": {
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One line to run on the server; none when MBL does not know this system's packages."
+          },
+          "step": {
+            "$ref": "#/components/schemas/HailoSetupStep"
+          }
+        }
+      },
+      "HailoSetupStep": {
+        "type": "string",
+        "description": "The next thing to do before the NPU can be used.",
+        "enum": [
+          "system",
+          "driver",
+          "compiler"
+        ]
       },
       "HailoSharingMode": {
         "type": "string",
@@ -29597,6 +29570,16 @@
           "failures"
         ],
         "properties": {
+          "answers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers written by the language model.",
+            "minimum": 0
+          },
+          "assistantLoaded": {
+            "type": "boolean",
+            "description": "The assistant's language model."
+          },
           "descriptionLoaded": {
             "type": "boolean"
           },
@@ -32512,7 +32495,8 @@
         "enum": [
           "openai_compatible",
           "anthropic",
-          "command"
+          "command",
+          "npu"
         ]
       },
       "PushDevice": {
@@ -36172,6 +36156,89 @@
           }
         }
       },
+      "StemModelId": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "best"
+        ]
+      },
+      "StemModelInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "installed",
+          "secondsPerMinute",
+          "measured",
+          "downloadBytes",
+          "memoryBytes",
+          "lowMemory"
+        ],
+        "properties": {
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/StemModelId"
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "Ready to use: the model and ONNX Runtime are installed."
+          },
+          "lowMemory": {
+            "type": "boolean",
+            "description": "This computer has less than twice that memory, so it may run out."
+          },
+          "measured": {
+            "type": "boolean",
+            "description": "The time was measured on this computer; otherwise it is a guide from a Raspberry Pi 5."
+          },
+          "memoryBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memory it takes while it works.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "`Spleeter` or `HTDemucs`."
+          },
+          "secondsPerMinute": {
+            "type": "number",
+            "format": "float",
+            "description": "Time for one minute of music."
+          }
+        }
+      },
+      "StemModels": {
+        "type": "object",
+        "description": "The models for voice separation and the one in use.",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "inUse": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StemModelId",
+                "description": "Used for new separations; none when nothing is installed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StemModelInfo"
+            }
+          }
+        }
+      },
       "StemState": {
         "type": "string",
         "enum": [
@@ -36191,13 +36258,17 @@
           "canSeparate"
         ],
         "properties": {
+          "canImprove": {
+            "type": "boolean",
+            "description": "The caller may have it made again with the best model (ask with `model: \"best\"`)."
+          },
           "canSeparate": {
             "type": "boolean",
             "description": "The caller may ask for a separation (an admin, with the engine installed)."
           },
           "engineInstalled": {
             "type": "boolean",
-            "description": "HTDemucs and ONNX Runtime are installed on the server."
+            "description": "A model for voice separation and ONNX Runtime are installed on the server."
           },
           "error": {
             "type": [
@@ -36208,6 +36279,17 @@
           "itemId": {
             "$ref": "#/components/schemas/ItemId",
             "description": "The track, or 0 for a video."
+          },
+          "model": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StemModelId",
+                "description": "The model that made the stored result. It can be played while this is set, also while\nthe song is made again."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "type": [
@@ -39799,7 +39881,7 @@
           },
           "engineInstalled": {
             "type": "boolean",
-            "description": "HTDemucs and ONNX Runtime are installed on the server (read only)."
+            "description": "A model for voice separation and ONNX Runtime are installed on the server (read only)."
           },
           "limitGb": {
             "type": "integer",

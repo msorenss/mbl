@@ -180,3 +180,40 @@ it("runs an agent program such as Claude Code instead of a model", async () => {
   });
   expect(document.body.textContent).toContain("Tools work");
 });
+
+it("offers this server's NPU only where MBL can use it, with just a model to choose", async () => {
+  const settings = {
+    enabled: false,
+    provider: "openai_compatible",
+    baseUrl: "",
+    hasApiKey: false,
+    model: "",
+  };
+  let supported = false;
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) => ({
+    data: path === "/api/v1/hw/models" ? { supported } : settings,
+    response: new Response(),
+  })) as never);
+  const post = vi
+    .spyOn(client, "POST")
+    .mockResolvedValue({ data: ["Qwen2.5 1.5B"], response: new Response() } as never);
+  dispose = render(() => createComponent(AssistantSettings, {}), document.body);
+  await flush();
+  await flush();
+  expect(document.querySelector("option[value=npu]")).toBeNull();
+  dispose();
+  document.body.innerHTML = "";
+
+  supported = true;
+  dispose = render(() => createComponent(AssistantSettings, {}), document.body);
+  await flush();
+  await flush();
+  select("assistant-preset", "npu");
+  await flush();
+  expect(post.mock.calls[0][1]).toMatchObject({ body: { provider: "npu" } });
+  expect((document.getElementById("assistant-npu-model") as HTMLSelectElement).value).toBe(
+    "Qwen2.5 1.5B",
+  );
+  expect(document.getElementById("assistant-url")).toBeNull();
+  expect(document.getElementById("assistant-key")).toBeNull();
+});

@@ -64,6 +64,7 @@ const KEEP_ENGLISH = new Set([
   "HBO Max",
   "HMAC).",
   "Hailo",
+  "HailoRT",
   "Hermes Agent",
   "Hulu",
   "IMDb",

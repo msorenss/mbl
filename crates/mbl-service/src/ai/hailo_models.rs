@@ -28,6 +28,8 @@ pub enum HailoModelRole {
     Vision,
     /// Turns speech into text.
     Speech,
+    /// Answers as the assistant.
+    Assistant,
 }
 
 struct CatalogEntry {
@@ -47,7 +49,7 @@ const CATALOG: &[CatalogEntry] = &[
         name: "Qwen2-VL 2B",
         description: "Describes the picture in a sentence for the AI companion and the assistant.",
         recommended: true,
-        min_hailort: "5.2.0",
+        min_hailort: "5.1.1",
     },
     CatalogEntry {
         file: "Qwen3-VL-2B-Instruct.hef",
@@ -73,7 +75,7 @@ const CATALOG: &[CatalogEntry] = &[
         name: "Whisper Base",
         description: "Speech to text for Talk in the chats, on the server.",
         recommended: true,
-        min_hailort: "5.2.0",
+        min_hailort: "5.1.1",
     },
     CatalogEntry {
         file: "Whisper-Small.hef",
@@ -83,7 +85,89 @@ const CATALOG: &[CatalogEntry] = &[
         recommended: false,
         min_hailort: "5.2.0",
     },
+    CatalogEntry {
+        file: "Whisper-Medium.hef",
+        role: HailoModelRole::Speech,
+        name: "Whisper Medium",
+        description: "The most accurate speech to text and the slowest (1.4 GB); use it instead \
+            of Whisper Base.",
+        recommended: false,
+        min_hailort: "5.5.0",
+    },
+    CatalogEntry {
+        file: "Qwen2.5-1.5B-Instruct.hef",
+        role: HailoModelRole::Assistant,
+        name: "Qwen2.5 1.5B",
+        description: "A small language model for the assistant, without a cloud service. For short \
+            questions in English about your library; it is weak in other languages.",
+        recommended: false,
+        min_hailort: "5.1.1",
+    },
+    CatalogEntry {
+        file: "Qwen3-1.7B-Instruct.hef",
+        role: HailoModelRole::Assistant,
+        name: "Qwen3 1.7B",
+        description: "A small language model for the assistant. In our trial it was slower than \
+            Qwen2.5 1.5B and found less in the library. For English only.",
+        recommended: false,
+        min_hailort: "5.3.0",
+    },
+    CatalogEntry {
+        file: "Qwen3-4B-Instruct-2507.hef",
+        role: HailoModelRole::Assistant,
+        name: "Qwen3 4B",
+        description: "The largest language model for the assistant, not tried by us. It takes most of the \
+            board's 8 GB, so it may not fit next to Frigate or the other models.",
+        recommended: false,
+        min_hailort: "5.5.0",
+    },
 ];
+
+/// The assistant's language models, run on the NPU by MBL itself.
+#[derive(Debug, Clone)]
+pub struct NpuLanguageModels {
+    dir: PathBuf,
+}
+
+impl NpuLanguageModels {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    fn entries() -> impl Iterator<Item = &'static CatalogEntry> {
+        CATALOG.iter().filter(|e| e.role == HailoModelRole::Assistant)
+    }
+
+    fn path(&self, model: &str) -> Result<PathBuf> {
+        Self::entries()
+            .find(|e| e.name == model)
+            .map(|e| self.dir.join(e.file))
+            .filter(|path| path.is_file())
+            .ok_or_else(|| {
+                Error::Unavailable(format!("the model '{model}' is not downloaded to this server"))
+            })
+    }
+}
+
+impl mbl_agent::LocalModel for NpuLanguageModels {
+    fn models(&self) -> Vec<String> {
+        Self::entries()
+            .filter(|e| self.dir.join(e.file).is_file())
+            .map(|e| e.name.to_owned())
+            .collect()
+    }
+
+    fn generate(
+        &self,
+        model: &str,
+        messages: &[String],
+        max_tokens: u32,
+        on_text: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<()> {
+        mbl_hailo::chat(&self.path(model)?, messages, max_tokens, on_text)
+            .map_err(Error::Unavailable)
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -113,6 +197,56 @@ pub struct HailoModelDownload {
     pub error: Option<String>,
 }
 
+/// The models a HailoRT version adds to those of the older versions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HailoRtVersion {
+    pub version: String,
+    pub models: Vec<String>,
+    /// The installed HailoRT is this version or newer.
+    pub included: bool,
+}
+
+/// What each HailoRT version gives, oldest first.
+fn versions(installed: Option<&str>) -> Vec<HailoRtVersion> {
+    let mut found: Vec<&str> = CATALOG.iter().map(|e| e.min_hailort).collect();
+    found.sort_by_key(|v| version_key(v));
+    found.dedup();
+    found
+        .into_iter()
+        .map(|version| HailoRtVersion {
+            version: version.to_owned(),
+            models: CATALOG
+                .iter()
+                .filter(|e| e.min_hailort == version)
+                .map(|e| e.name.to_owned())
+                .collect(),
+            included: installed.is_some_and(|i| version_key(i) >= version_key(version)),
+        })
+        .collect()
+}
+
+/// The next thing to do before the NPU can be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum HailoSetupStep {
+    /// The Hailo-10H packages need a newer Raspberry Pi OS (Trixie).
+    System,
+    /// The board is fitted, but its driver or HailoRT is missing.
+    Driver,
+    /// `g++`, which builds MBL's bridge to HailoRT, is missing.
+    Compiler,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HailoSetup {
+    pub step: HailoSetupStep,
+    /// One line to run on the server; none when MBL does not know this system's packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HailoModelsStatus {
@@ -127,6 +261,15 @@ pub struct HailoModelsStatus {
     pub free_bytes: Option<u64>,
     pub models: Vec<HailoModel>,
     pub download: Option<HailoModelDownload>,
+    /// What is missing on the server, when something is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<HailoSetup>,
+    /// "Install recommended" would download these.
+    #[serde(default)]
+    pub recommended_missing: Vec<String>,
+    /// Which models each HailoRT version gives (Hailo-10H only), oldest version first.
+    #[serde(default)]
+    pub versions: Vec<HailoRtVersion>,
 }
 
 /// Download sizes per file for one HailoRT version.
@@ -189,12 +332,65 @@ fn needs_newer(entry: &CatalogEntry, installed: Option<&str>) -> Option<&'static
     (version_key(installed) < version_key(entry.min_hailort)).then_some(entry.min_hailort)
 }
 
+/// Whether a program is on the service's `PATH`.
+fn has_program(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
+}
+
+/// The one thing to do next, if anything. `root` is `/` outside tests.
+fn next_setup_step(
+    root: &Path,
+    profile: mbl_hwaccel::NpuProfile,
+    device_node: Option<&str>,
+    has_hailort: bool,
+    has_compiler: bool,
+) -> Option<HailoSetup> {
+    use mbl_hwaccel::NpuProfile;
+    if profile == NpuProfile::None {
+        return None;
+    }
+    let ten = profile == NpuProfile::Hailo10H;
+    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    // Only Raspberry Pi's package archive is known to have these packages.
+    let pi = read("proc/device-tree/model").contains("Raspberry Pi");
+    let driver = device_node.is_some_and(|n| root.join(n.trim_start_matches('/')).exists());
+    if !driver || !has_hailort {
+        if pi && ten && read("etc/os-release").contains("VERSION_CODENAME=bookworm") {
+            return Some(HailoSetup { step: HailoSetupStep::System, command: None });
+        }
+        let package = if ten { "hailo-h10-all" } else { "hailo-all" };
+        return Some(HailoSetup {
+            step: HailoSetupStep::Driver,
+            command: pi.then(|| {
+                format!("sudo apt update && sudo apt install {package} g++ && sudo reboot")
+            }),
+        });
+    }
+    (!has_compiler).then(|| HailoSetup {
+        step: HailoSetupStep::Compiler,
+        command: pi.then(|| "sudo apt install g++ && sudo systemctl restart mbl".to_owned()),
+    })
+}
+
+/// The recommended model for each job that has no model yet and that this HailoRT can run.
+fn recommended_missing(
+    version: Option<&str>,
+    installed: impl Fn(&str) -> bool,
+) -> Vec<&'static CatalogEntry> {
+    CATALOG
+        .iter()
+        .filter(|e| e.recommended && needs_newer(e, version).is_none())
+        .filter(|e| !CATALOG.iter().any(|other| other.role == e.role && installed(other.file)))
+        .collect()
+}
+
 fn url(version: &str, file: &str) -> String {
     format!("{DOWNLOAD_BASE}/v{version}/blob/{file}")
 }
 
-/// `<data dir>/models`, next to the database (the NPU code looks in `/var/lib/mbl/models`).
-async fn models_dir(db: &Db) -> Result<PathBuf> {
+/// `<data dir>/models`, next to the database (the NPU code is told at start).
+pub(super) async fn models_dir(db: &Db) -> Result<PathBuf> {
     let file = mbl_db::repo::maintenance::db_file(db)
         .await?
         .ok_or_else(|| Error::Validation("The database is not a file".into()))?;
@@ -250,8 +446,17 @@ impl HailoModelService {
         actor.require_admin()?;
         // Read the download first, so a finished download is never shown with its model missing.
         let download = self.download.lock().ok().and_then(|d| d.clone());
-        let (profile, version) = tokio::task::spawn_blocking(|| {
-            (mbl_hwaccel::detect_fingerprint().npu_profile, hailort_version())
+        let (profile, version, setup) = tokio::task::spawn_blocking(|| {
+            let found = mbl_hwaccel::detect_fingerprint();
+            let version = hailort_version();
+            let setup = next_setup_step(
+                Path::new("/"),
+                found.npu_profile,
+                found.hailo_devices.first().map(|d| d.device_node.as_str()),
+                version.is_some(),
+                has_program("g++"),
+            );
+            (found.npu_profile, version, setup)
         })
         .await
         .map_err(Error::internal)?;
@@ -277,6 +482,11 @@ impl HailoModelService {
             mbl_hwaccel::hailo::discover_vlm_hef_model(root, profile),
             mbl_hwaccel::hailo::discover_whisper_hef_model(root, profile),
         ];
+        let settings = mbl_db::repo::settings::SettingsRepo::new(self.db.clone());
+        let assistant = match settings.get("assistant_provider").await?.as_deref() {
+            Some("npu") => settings.get("assistant_model").await?,
+            _ => None,
+        };
         let models = CATALOG
             .iter()
             .map(|e| {
@@ -289,11 +499,21 @@ impl HailoModelService {
                     recommended: e.recommended,
                     size_bytes: sizes.iter().find(|(f, _)| f == e.file).map(|(_, s)| *s),
                     installed: path.is_file(),
-                    active: active.iter().flatten().any(|a| a.file_name() == path.file_name()),
+                    active: active.iter().flatten().any(|a| a.file_name() == path.file_name())
+                        || (e.role == HailoModelRole::Assistant
+                            && assistant.as_deref() == Some(e.name)),
                     needs_hailort: needs_newer(e, version.as_deref()).map(str::to_owned),
                 }
             })
             .collect();
+        let recommended_missing = if reason.is_none() {
+            recommended_missing(version.as_deref(), |file| dir.join(file).is_file())
+                .iter()
+                .map(|e| e.file.to_owned())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let checked = dir.clone();
         let free_bytes = tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&checked).ok()?;
@@ -302,6 +522,7 @@ impl HailoModelService {
         .await
         .ok()
         .flatten();
+        let versions = if ten { versions(version.as_deref()) } else { Vec::new() };
         Ok(HailoModelsStatus {
             npu,
             supported: reason.is_none(),
@@ -311,6 +532,9 @@ impl HailoModelService {
             free_bytes,
             models,
             download,
+            setup,
+            recommended_missing,
+            versions,
         })
     }
 
@@ -318,50 +542,82 @@ impl HailoModelService {
     pub async fn download(&self, actor: &Actor, file: &str) -> Result<()> {
         let status = self.status(actor).await?;
         let entry = Self::entry(file)?;
+        self.start(status, vec![entry])
+    }
+
+    /// Download the recommended model for each job that has none, one after the other.
+    pub async fn download_recommended(&self, actor: &Actor) -> Result<()> {
+        let status = self.status(actor).await?;
+        let entries = status
+            .recommended_missing
+            .iter()
+            .map(|file| Self::entry(file))
+            .collect::<Result<Vec<_>>>()?;
+        self.start(status, entries)
+    }
+
+    fn start(&self, status: HailoModelsStatus, entries: Vec<&'static CatalogEntry>) -> Result<()> {
         if !status.supported {
             return Err(Error::Validation(status.reason.unwrap_or_default()));
         }
-        if let Some(needed) = needs_newer(entry, status.hailort_version.as_deref()) {
-            return Err(Error::Validation(format!(
-                "{} needs HailoRT {needed} or newer; this server has {}",
-                entry.name,
-                status.hailort_version.as_deref().unwrap_or("none")
-            )));
+        for entry in &entries {
+            if let Some(needed) = needs_newer(entry, status.hailort_version.as_deref()) {
+                return Err(Error::Validation(format!(
+                    "{} needs HailoRT {needed} or newer; this server has {}",
+                    entry.name,
+                    status.hailort_version.as_deref().unwrap_or("none")
+                )));
+            }
         }
-        let version = status.hailort_version.unwrap_or_default();
+        let size =
+            |file: &str| status.models.iter().find(|m| m.file == file).and_then(|m| m.size_bytes);
+        let queue: Vec<(&'static str, Option<u64>)> =
+            entries.iter().map(|e| (e.file, size(e.file))).collect();
+        let Some(&(first, first_size)) = queue.first() else { return Ok(()) };
+        let version = status.hailort_version.clone().unwrap_or_default();
         let dir = PathBuf::from(&status.directory);
-        let size = status.models.iter().find(|m| m.file == file).and_then(|m| m.size_bytes);
-        if let (Some(size), Some(free)) = (size, status.free_bytes)
-            && free < size + 1024 * 1024 * 1024
+        let needed: u64 = queue.iter().filter_map(|(_, size)| *size).sum();
+        if let Some(free) = status.free_bytes
+            && needed > 0
+            && free < needed + 1024 * 1024 * 1024
         {
             return Err(Error::Validation(format!(
                 "Not enough free space in {} (needs {} MB plus 1 GB to spare)",
                 dir.display(),
-                size / (1024 * 1024)
+                needed / (1024 * 1024)
             )));
         }
+        let begin = |file: &str, total_bytes| HailoModelDownload {
+            file: file.to_owned(),
+            total_bytes,
+            ..Default::default()
+        };
         {
             let mut lock = self.download.lock().map_err(|_| Error::Internal("lock".into()))?;
             if lock.as_ref().is_some_and(|d| !d.finished) {
                 return Err(Error::Conflict("a model is already downloading".into()));
             }
-            *lock = Some(HailoModelDownload {
-                file: entry.file.to_owned(),
-                total_bytes: size,
-                ..Default::default()
-            });
+            *lock = Some(begin(first, first_size));
         }
         let service = self.clone();
-        let file = entry.file.to_owned();
         tokio::spawn(async move {
-            let outcome = service.fetch(&version, &dir, &file).await;
-            if let Ok(mut lock) = service.download.lock()
-                && let Some(d) = lock.as_mut()
-            {
-                d.finished = true;
-                d.error = outcome
-                    .err()
-                    .map(|e| e.to_string().trim_start_matches("validation: ").to_owned());
+            for (at, (file, _)) in queue.iter().enumerate() {
+                let outcome = service.fetch(&version, &dir, file).await;
+                let Ok(mut lock) = service.download.lock() else { return };
+                // The next one replaces this one at once, so followers never see a pause.
+                if outcome.is_ok()
+                    && let Some((next, size)) = queue.get(at + 1)
+                {
+                    *lock = Some(begin(next, *size));
+                    continue;
+                }
+                if let Some(d) = lock.as_mut() {
+                    d.finished = true;
+                    d.error = outcome
+                        .err()
+                        .map(|e| e.to_string().trim_start_matches("validation: ").to_owned());
+                }
+                return;
             }
         });
         Ok(())
@@ -446,8 +702,63 @@ impl HailoModelService {
     pub async fn apply_saved_setting(&self) -> Result<()> {
         let saved =
             mbl_db::repo::settings::SettingsRepo::new(self.db.clone()).get(NPU_SETTING).await?;
+        if let Ok(dir) = models_dir(&self.db).await {
+            mbl_hwaccel::hailo::set_hailo_models_dir(dir);
+        }
         mbl_hailo::set_npu_enabled(saved.as_deref() != Some("false"));
         Ok(())
+    }
+
+    /// Hailo-Ollama is no longer run by MBL: an assistant that used the one MBL started uses the
+    /// same model on the NPU instead. One that somebody else runs on that address is left alone.
+    /// Returns whether the assistant was moved.
+    pub async fn move_from_hailo_ollama(&self) -> Result<bool> {
+        /// Written when Hailo-Ollama was started or stopped from MBL.
+        const STARTED_FROM_MBL: &str = "hailo_ollama_autostart";
+        let settings = mbl_db::repo::settings::SettingsRepo::new(self.db.clone());
+        if settings.get(STARTED_FROM_MBL).await?.is_none() {
+            return Ok(false);
+        }
+        let address = settings.get("hailo_ollama_url").await?;
+        let address = address.as_deref().unwrap_or("http://127.0.0.1:8000");
+        let used =
+            settings.get("assistant_provider").await?.is_none_or(|p| p == "openai_compatible")
+                && settings.get("assistant_base_url").await?.is_some_and(|url| {
+                    url.replace("//localhost", "//127.0.0.1").trim_end_matches('/')
+                        == format!("{address}/v1")
+                });
+        // MBL's own stopped with MBL, so whatever answers now is somebody else's.
+        let answers = used
+            && reqwest::Client::new()
+                .get(format!("{address}/api/version"))
+                .timeout(Duration::from_secs(3))
+                .send()
+                .await
+                .is_ok_and(|resp| resp.status().is_success());
+        let moved = used && !answers;
+        if moved {
+            let model = match settings.get("assistant_model").await?.as_deref() {
+                Some("qwen3:1.7b") => "Qwen3 1.7B",
+                Some("qwen3:4b") => "Qwen3 4B",
+                _ => "Qwen2.5 1.5B",
+            };
+            settings
+                .set_many(&[
+                    ("assistant_provider", "npu"),
+                    ("assistant_base_url", ""),
+                    ("assistant_model", model),
+                ])
+                .await?;
+            tracing::info!(
+                target: "mbl::npu",
+                npu_model = model,
+                "The assistant used Hailo-Ollama and now uses the model on the NPU; download it on \
+                 the AI page"
+            );
+        }
+        settings.delete(STARTED_FROM_MBL).await?;
+        settings.delete("hailo_ollama_url").await?;
+        Ok(moved)
     }
 
     /// Remove an installed model.
@@ -486,6 +797,83 @@ mod tests {
             "https://dev-public.hailo.ai/v5.4.0/blob/Whisper-Base.hef"
         );
         assert!(HailoModelService::entry("../etc/passwd").is_err());
+    }
+
+    #[test]
+    fn the_next_setup_step_is_one_command() {
+        use mbl_hwaccel::NpuProfile::{Hailo8, Hailo10H, None as NoNpu};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for sub in ["proc/device-tree", "etc", "dev"] {
+            std::fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        let node = Some("/dev/h1x-0");
+        let step = |profile, node, rt, gpp| next_setup_step(root, profile, node, rt, gpp);
+
+        // Not a Raspberry Pi: say what is missing, but guess no package names.
+        let other = step(Hailo10H, node, false, true).unwrap();
+        assert_eq!((other.step, other.command), (HailoSetupStep::Driver, None));
+
+        std::fs::write(root.join("proc/device-tree/model"), "Raspberry Pi 5 Model B\0").unwrap();
+        std::fs::write(root.join("etc/os-release"), "VERSION_CODENAME=trixie\n").unwrap();
+        assert_eq!(step(NoNpu, None, false, false), None);
+        // The board shows on PCI, but there is no device file yet.
+        let driver = step(Hailo10H, node, false, false).unwrap();
+        assert_eq!(driver.step, HailoSetupStep::Driver);
+        assert!(driver.command.unwrap().contains("install hailo-h10-all g++"));
+        let eight = step(Hailo8, Some("/dev/hailo0"), false, true).unwrap();
+        assert!(eight.command.unwrap().contains("install hailo-all g++"));
+
+        std::fs::write(root.join("dev/h1x-0"), "").unwrap();
+        assert_eq!(step(Hailo10H, node, false, true).unwrap().step, HailoSetupStep::Driver);
+        assert_eq!(step(Hailo10H, node, true, false).unwrap().step, HailoSetupStep::Compiler);
+        assert_eq!(step(Hailo10H, node, true, true), None);
+
+        // Raspberry Pi has no Hailo-10H packages for Bookworm.
+        std::fs::write(root.join("etc/os-release"), "VERSION_CODENAME=bookworm\n").unwrap();
+        assert_eq!(step(Hailo10H, node, false, true).unwrap().step, HailoSetupStep::System);
+        assert_eq!(step(Hailo10H, node, true, true), None, "working already");
+    }
+
+    #[test]
+    fn recommended_is_one_model_per_job() {
+        let files = |version, have: &[&str]| -> Vec<&str> {
+            recommended_missing(Some(version), |f| have.contains(&f))
+                .iter()
+                .map(|e| e.file)
+                .collect()
+        };
+        let both = ["Qwen2-VL-2B-Instruct.hef", "Whisper-Base.hef"];
+        // 5.1.1 is what Raspberry Pi packages.
+        assert_eq!(files("5.1.1", &[]), both);
+        assert_eq!(files("5.5.0", &[]), both);
+        assert!(files("5.0.0", &[]).is_empty());
+        // Another model already does the job.
+        assert_eq!(files("5.5.0", &["Qwen3-VL-2B-Instruct.hef"]), ["Whisper-Base.hef"]);
+        assert!(files("5.5.0", &both).is_empty());
+    }
+
+    #[test]
+    fn each_version_lists_what_it_adds() {
+        let list = versions(Some("5.3.0"));
+        let seen: Vec<_> = list.iter().map(|v| (v.version.as_str(), v.included)).collect();
+        assert_eq!(seen, [("5.1.1", true), ("5.2.0", true), ("5.3.0", true), ("5.5.0", false)]);
+        assert_eq!(list[2].models, ["Qwen3-VL 2B", "Qwen3 1.7B"]);
+        assert!(versions(None).iter().all(|v| !v.included));
+    }
+
+    #[test]
+    fn only_downloaded_language_models_can_answer() {
+        use mbl_agent::LocalModel as _;
+        let dir = tempfile::tempdir().unwrap();
+        let npu = NpuLanguageModels::new(dir.path().to_owned());
+        assert!(npu.models().is_empty());
+        std::fs::write(dir.path().join("Qwen2.5-1.5B-Instruct.hef"), "").unwrap();
+        std::fs::write(dir.path().join("Whisper-Base.hef"), "").unwrap();
+        assert_eq!(npu.models(), ["Qwen2.5 1.5B"]);
+        assert!(npu.path("Qwen2.5 1.5B").is_ok());
+        assert!(npu.path("Whisper Base").is_err(), "not a language model");
+        assert!(npu.path("../Whisper-Base").is_err());
     }
 
     #[test]

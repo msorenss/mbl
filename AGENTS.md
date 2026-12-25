@@ -127,6 +127,45 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — Hailo-Ollama removed (branch `feat/hailo-setup`)
+- The user's decision: Hailo-Ollama goes, and the assistant on the NPU stays as an **experiment** (badge on the AI page, a note in the assistant's settings, never on by itself).
+- `move_from_hailo_ollama` (at startup) moves an assistant that used the Hailo-Ollama MBL started, known by the setting `hailo_ollama_autostart`, to `ProviderKind::Npu`. If something still answers on port 8000 it is somebody's own and is left alone. The files in `<data>/hailo-ollama` are never deleted by MBL; the handbook says how.
+- Recaps still try an ordinary Ollama on this computer (`MBL_OLLAMA_URL`, default port 11434). Run the tests with `MBL_OLLAMA_URL=http://127.0.0.1:9`; it replaces the variable named further down.
+- `hailo-ollama` is still recognised as another program using the board.
+
+### 2026-12-25 — The NPU assistant's second trial (branch `feat/hailo-setup`)
+- On the Pi 5: bare JSON never shown again (35 answers). Right library answers: Qwen2.5 1.5B 4 of 5 in English, 0 of 5 in Swedish; Qwen3 1.7B 1 of 5 in both, slower, and it repeated itself for 111 s. Neither is good enough for Swedish; the texts now say English only.
+- **Frigate restarted once** when Qwen3 was loaded right after Qwen2.5 was unloaded (`HAILO_COMMUNICATION_CLOSED`, then `HAILO_SHUTDOWN_EVENT_SIGNALED`). Cause unknown. Precautions, not tried on a board: `SETTLE` (10 s between unload and load) and `read_ahead` (the file is read before the board waits for it).
+- `repeats_from` in `local.rs` stops an answer that says the same thing three times in a row.
+- The user ended the trial there ("Nej sluta här"), as Frigate may restart: **a new trial on the Pi needs a new yes.** Not tried: the change between Qwen2-VL and a language model, Whisper next to one, long conversations with Qwen3, and the precautions above.
+- Fast voice separation through MBL on the Pi: 7.6 s per minute of music, 3:09 song done in 37 s, about 700 MB more memory.
+
+### 2026-12-25 — The NPU assistant after its first trial (branch `feat/hailo-setup`)
+- Tried on a Raspberry Pi 5 with a Hailo-10H and HailoRT 5.5.0 next to Frigate: the bridge builds, the model answers with streaming text (6–7 words per second in English, 4–5 in Swedish, first word after 2–3 s) and Frigate kept its 5 fps. Three faults, now fixed and **not tried again yet**:
+- Qwen2.5 1.5B writes its tool calls as bare JSON, often with rubbish after it. `local.rs` reads any object with `name` and `arguments`, holds back text that may become one, and never shows or stores it.
+- The board holds one language or vision model at a time (KV cache, `HAILO_INVALID_OPERATION`). `ONE_MODEL` in `runtime.rs`: the assistant unloads the scene model first; a scene description is skipped, without counting as a failure, until two minutes after the last answer.
+- Sampling is off (`set_do_sample(false)`, bridge v8), which read tool results better. Models are also found when the data folder is not `/var/lib/mbl`.
+- A chat that is closed still finishes and is stored, for every provider; that is on purpose. The model's Swedish is weak; Qwen3 1.7B is untried. Whether Whisper can run while a language model is loaded is unknown.
+- `m5` reads a recap from Ollama when one runs on the developer's computer and then fails at random: run the tests with `MBL_HAILO_OLLAMA_URL=http://127.0.0.1:9`.
+
+### 2026-12-25 — Fast voice separation, part 4 (branch `feat/hailo-setup`)
+- The user wants to choose the model with the time shown, on Windows too. "Fast" is Spleeter (`mbl-ai/src/spleeter.rs`, `SpleeterOnnx`; two networks, 512 frames of 1024 bins, own STFT with exact edges), "Best quality" is HTDemucs. The licence: the authors' paper says the code and the models are MIT.
+- `catalog/stems/models.rs`: `StemModelId`, settings `karaoke.stem_model` and `karaoke.stem_speed.<id>`; the fast one is used until the administrator chooses. The speed comes from the last song of at least 30 s, or `POST …/stem-models/{model}/measure`; until then a guide from a Raspberry Pi 5 (10 and 142 s per minute of music, two threads).
+- `StemStatus.model` and `canImprove`: a finished song is made again only when another model is asked for (`?model=best`), and the earlier result plays meanwhile. The model of older results comes from the engine's name.
+- Files from `csukuangfj/sherpa-onnx-spleeter-2stems-fp16` at a fixed revision, checked against the release archive's checksums. ONNX Runtime is installed together with a voice model.
+- Measured on the Windows PC (i7-4790K, release build, 36 s of music): Spleeter 1.6 s, HTDemucs 25 s. The "twice the song's length" from K6 was a debug build. Above 11 kHz Spleeter has no answer; the mean of its top 256 bins is used there. Not run through MBL on the Pi yet.
+
+### 2026-12-25 — Language models on the NPU, part 2 (branch `feat/hailo-setup`)
+- `ProviderKind::Npu`: `mbl-agent/src/local.rs` (`LocalModel`, prompt cut to about 4,500 characters, tools as compact Qwen `<tools>`/`<tool_call>` text so HailoRT 5.1.1 works too, thoughts and marks never shown), `NpuLanguageModels` in `hailo_models.rs`, `mbl_hailo::chat`. `Provider::is_small()` gives short rules and five tools (`SMALL_MODEL_TOOLS`).
+- The bridge (`mbl_hailo_infer_bridge_v7`) replaced `llm_generate` with `llm_chat`: the model stays loaded (10 min idle), takes the whole conversation, streams through a callback and can be stopped. On `HAILO_RESOURCE_EXHAUSTED` the scene model is unloaded and the load tried once more.
+- Checked without a board: the C++ against a pretend HailoRT, and `mbl-hailo` compiled and tested on Linux in the `rust:1.99-bookworm` container (`--network none`, the host's cargo registry read-only). **Not tried on a Hailo-10H yet**: the context length, speed, tool use of the 1.5B model and memory next to Frigate. Hailo-Ollama stays until that trial.
+
+### 2026-12-25 — Easier Hailo setup, part 1 (branch `feat/hailo-setup`)
+- The user agreed to the whole plan ("vi kör helt på din plan … så enkelt som möjligt för användaren"): 1 setup step, recommended models and version list; 2 MBL runs language models on the NPU itself, then Hailo-Ollama is removed (after a trial on the Pi, with those who chose it moved over); 3 voice separation "Fast" (Spleeter, for the Pi) and "Best" (HTDemucs).
+- Checked: `archive.raspberrypi.com` trixie has HailoRT 5.1.1 for the Hailo-10H and no `hailo-gen-ai-model-zoo`; bookworm has no Hailo-10H packages. `dev-public.hailo.ai/v5.1.1` has Qwen2-VL 2B, Whisper Base and Qwen2.5 1.5B. The calls of the bridge exist in the public headers of both 5.1.1 and 5.5.0, so the two recommended models now need 5.1.1 (was 5.2.0). Not run on a board with 5.1.1.
+- `hailo_models.rs`: `next_setup_step` (one step: `system`, `driver`, `compiler`, a command only on Raspberry Pi OS), `recommended_missing` (one model per job), `versions`, `download_recommended` (a queue that swaps to the next file under one lock, so a follower never sees a pause). Route `POST /api/v1/hw/models/recommended`, MCP exclusion.
+- `hailo_ollama.rs` keeps the last 20 lines of the program and says why it stopped; a bridge that g++ cannot build is logged. `HailoModels.tsx` read the error envelope wrongly and always showed the general text.
+
 ### 2026-12-25 — USDB's karaoke file by itself (branch `feat/usdb-automatic`)
 - Setting `usdb_automatic`, field `automatic` in `/api/v1/system/usdb` (the apps hide their question about USDB's file when it is on). `catalog/usdb/automatic.rs`: the first `lyrics` or `karaoke` request for a song without an UltraStar file looks on USDB; `once` shares one lookup between requests, waits 4 s (tracks) or 8 s (videos) and lets it go on after that. The Android apps give up after 8 s on `/items/…`.
 - Migration **0067**: a track's file is kept in `usdb_track_files` (nothing is written in the music folder; read only while the switch is on), a video's with the other video files. Misses count for 30 days; any failure pauses USDB for ten minutes, until the settings are saved.

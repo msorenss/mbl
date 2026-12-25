@@ -13,7 +13,6 @@ export type HefModelSlot = "vision" | "vlm" | "llm" | "whisper";
 const QUICK_DIRS: { label: string; path: string }[] = [
   { label: "/usr/share/hailo-models", path: "/usr/share/hailo-models" },
   { label: "/var/lib/mbl/models", path: "/var/lib/mbl/models" },
-  { label: "/usr/share/hailo-ollama/models/blobs", path: "/usr/share/hailo-ollama/models/blobs" },
   { label: "/", path: "/" },
 ];
 

@@ -27,6 +27,7 @@ pub use scene::{
 pub mod ollama;
 #[cfg(feature = "onnx")]
 pub mod onnx;
+pub mod spleeter;
 pub mod stems;
 pub mod whisper_cpp;
 pub mod yolo;

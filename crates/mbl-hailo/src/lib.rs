@@ -1,7 +1,7 @@
 //! Raspberry Pi 5 Hailo-8 / Hailo-10H NPU media intelligence (`mbl-hailo`, M5.13).
 //!
 //! Integrates with [`mbl_hwaccel::hailo`] (ADR 0006 cooperative `VDevice` group sharing) so MBL can
-//! run semantic visual scene embeddings, face/object/scene tagging, and `hailo-ollama` spoiler-free
+//! run semantic visual scene embeddings, face/object/scene tagging, and spoiler-free
 //! recaps alongside co-tenants such as Frigate.
 
 pub mod runtime;
@@ -126,7 +126,17 @@ pub fn count_labels(detections: &[runtime::CocoDetection]) -> Vec<String> {
         .collect()
 }
 
-/// Runtime handle for Hailo NPU & `hailo-ollama` inference.
+/// Answer a conversation with the language model in `hef_path`; see [`HailoNativeRuntime::chat`].
+pub fn chat(
+    hef_path: &Path,
+    messages: &[String],
+    max_tokens: u32,
+    on_text: &mut dyn FnMut(&str) -> bool,
+) -> Result<(), String> {
+    HailoNativeRuntime::new(&HailoConfig::default()).chat(hef_path, messages, max_tokens, on_text)
+}
+
+/// Runtime handle for Hailo NPU inference, with an Ollama on this computer for recaps.
 #[derive(Debug, Clone)]
 pub struct HailoEngine {
     config: HailoConfig,
@@ -142,8 +152,8 @@ impl Default for HailoEngine {
 
 impl HailoEngine {
     pub fn new(config: HailoConfig) -> Self {
-        let ollama_url = std::env::var("MBL_HAILO_OLLAMA_URL")
-            .unwrap_or_else(|_| "http://127.0.0.1:8000".to_owned());
+        let ollama_url =
+            std::env::var("MBL_OLLAMA_URL").unwrap_or_else(|_| "http://127.0.0.1:11434".to_owned());
         let runtime = HailoNativeRuntime::new(&config);
         Self { config, ollama_url, runtime }
     }
@@ -446,9 +456,8 @@ impl HailoEngine {
             };
         }
 
-        // 1. Try local hailo-ollama first with a short timeout.
-        if let Some((llm_recap, backend_label)) =
-            self.try_hailo_ollama_recap(show_title, &watched).await
+        // 1. Try an Ollama on this computer first with a short timeout.
+        if let Some((llm_recap, backend_label)) = self.try_ollama_recap(show_title, &watched).await
         {
             return SpoilerFreeRecap {
                 show_title: show_title.to_owned(),
@@ -459,8 +468,7 @@ impl HailoEngine {
             };
         }
 
-        // 2. Try direct C++ HailoRT `hailort::genai::LLM` on Hailo-10H (works even if hailo-ollama is stopped
-        //    or when using C++-only models from Hailo Model Zoo GenAI).
+        // 2. Try direct C++ HailoRT `hailort::genai::LLM` on Hailo-10H.
         let mut context_lines = String::new();
         for ep in watched.iter().rev().take(6).rev() {
             context_lines.push_str(&format!(
@@ -510,7 +518,7 @@ impl HailoEngine {
         }
     }
 
-    async fn try_hailo_ollama_recap(
+    async fn try_ollama_recap(
         &self,
         show_title: &str,
         watched: &[&WatchedEpisodeContext],
@@ -530,79 +538,34 @@ impl HailoEngine {
             "Summarize the story so far for '{show_title}' in 3 concise sentences using ONLY these watched episodes:\n{context_lines}"
         );
 
-        let primary = self.ollama_url.trim_end_matches('/');
-        let mut endpoints = vec![primary.to_owned()];
-        if primary == "http://127.0.0.1:8000" {
-            endpoints.push("http://127.0.0.1:11434".to_owned());
-        }
+        // Which models are downloaded there?
+        let base_url = self.ollama_url.trim_end_matches('/');
+        let tags = client.get(format!("{base_url}/api/tags")).send().await.ok()?;
+        let tags: serde_json::Value = tags.error_for_status().ok()?.json().await.ok()?;
+        let names: Vec<&str> = tags["models"]
+            .as_array()?
+            .iter()
+            .filter_map(|m| m["name"].as_str())
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .collect();
+        const PREFERRED: &[&str] =
+            &["qwen3:1.7b", "qwen2.5:1.5b", "gemma4:e2b", "llama3.2:1b", "qwen3:4b", "qwen2:1.5b"];
+        let model = PREFERRED
+            .iter()
+            .copied()
+            .find(|p| names.iter().any(|n| n.eq_ignore_ascii_case(p)))
+            .or_else(|| names.first().copied())?;
 
-        for base_url in endpoints {
-            // Query `/api/tags` to discover which local model is actually downloaded
-            // (Hailo Model Zoo GenAI v5.5.0: qwen3:1.7b, qwen2.5:1.5b, gemma4:e2b, llama3.2:1b, deepseek_r1:1.5b, qwen3:4b)
-            let tags_url = format!("{base_url}/api/tags");
-            let mut candidate_model = "qwen2.5:1.5b".to_owned();
-            if let Ok(tags_resp) = client.get(&tags_url).send().await
-                && tags_resp.status().is_success()
-                && let Ok(tags_json) = tags_resp.json::<serde_json::Value>().await
-                && let Some(models) = tags_json.get("models").and_then(|m| m.as_array())
-            {
-                let names: Vec<&str> = models
-                    .iter()
-                    .filter_map(|m| m.get("name").and_then(|n| n.as_str()))
-                    .map(str::trim)
-                    .filter(|n| !n.is_empty())
-                    .collect();
-                if names.is_empty() {
-                    // Server is up, but 0 models are pulled on this endpoint
-                    continue;
-                }
-                const PREFERRED: &[&str] = &[
-                    "qwen3:1.7b",
-                    "qwen2.5:1.5b",
-                    "gemma4:e2b",
-                    "llama3.2:1b",
-                    "deepseek_r1:1.5b",
-                    "qwen3:4b",
-                    "qwen2:1.5b",
-                ];
-                if let Some(&pref) =
-                    PREFERRED.iter().find(|&&p| names.iter().any(|n| n.eq_ignore_ascii_case(p)))
-                {
-                    candidate_model = pref.to_owned();
-                } else {
-                    candidate_model = names[0].to_owned();
-                }
-            }
-
-            let url = format!("{base_url}/api/generate");
-            let Ok(resp) = client
-                .post(&url)
-                .json(&serde_json::json!({
-                    "model": candidate_model,
-                    "prompt": prompt,
-                    "stream": false
-                }))
-                .send()
-                .await
-            else {
-                continue;
-            };
-            if !resp.status().is_success() {
-                continue;
-            }
-            let Ok(body) = resp.json::<serde_json::Value>().await else {
-                continue;
-            };
-            if let Some(text) = body
-                .get("response")
-                .and_then(|v| v.as_str())
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty())
-            {
-                return Some((text, format!("hailo-ollama({candidate_model})")));
-            }
-        }
-        None
+        let resp = client
+            .post(format!("{base_url}/api/generate"))
+            .json(&serde_json::json!({ "model": model, "prompt": prompt, "stream": false }))
+            .send()
+            .await
+            .ok()?;
+        let body: serde_json::Value = resp.error_for_status().ok()?.json().await.ok()?;
+        let text = body["response"].as_str()?.trim();
+        (!text.is_empty()).then(|| (text.to_owned(), format!("ollama({model})")))
     }
 
     /// Transcribe or translate 16 kHz mono float32 PCM audio on Hailo-10H using

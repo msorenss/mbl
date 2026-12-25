@@ -88,14 +88,7 @@ const PRESETS: Preset[] = [
     model: "",
     local: true,
   },
-  {
-    id: "hailo",
-    brand: "Hailo-Ollama",
-    provider: "openai_compatible",
-    baseUrl: "http://127.0.0.1:8000/v1",
-    model: "",
-    local: true,
-  },
+  { id: "npu", brand: "This server's NPU", provider: "npu", baseUrl: "", model: "", local: true },
   {
     id: "claude-code",
     brand: "Claude Code",
@@ -156,6 +149,9 @@ export default function AssistantSettings() {
   const [userScopes, setUserScopes] = createSignal<string[]>(["read", "playback"]);
   const [personality, setPersonality] = createSignal("");
   const isCommand = () => provider() === "command";
+  const isNpu = () => provider() === "npu";
+  // MBL can only run a model itself on a server with a Hailo-10H.
+  const [hasNpu, setHasNpu] = createSignal(false);
   const [models, setModels] = createSignal<string[]>([]);
   const [report, setReport] = createSignal<Report>();
   const [loaded, setLoaded] = createSignal(false);
@@ -180,10 +176,13 @@ export default function AssistantSettings() {
     if (s.adminScopes?.length) setAdminScopes(s.adminScopes);
     if (s.userScopes?.length) setUserScopes(s.userScopes);
     setPersonality(s.companionPersonality ?? "");
-    const configured = s.provider === "command" || s.baseUrl;
+    const configured = s.provider === "command" || s.provider === "npu" || s.baseUrl;
     setPreset(configured ? presetFor(s.provider, s.baseUrl, s.command) : "anthropic");
     if (!configured) choosePreset("anthropic");
     setLoaded(true);
+    if (s.provider === "npu") void fetchModels();
+    const npu = await client.GET("/api/v1/hw/models").catch(() => undefined);
+    setHasNpu(npu?.data?.supported === true);
   });
 
   const local = () => PRESETS.find((p) => p.id === preset())?.local === true;
@@ -199,6 +198,7 @@ export default function AssistantSettings() {
       // A model name from another provider would not work here.
       setModel(p.model);
       if (p.command) setCommand(p.command);
+      if (p.provider === "npu") void fetchModels();
     } else {
       setProvider(
         id === "custom-anthropic"
@@ -228,7 +228,7 @@ export default function AssistantSettings() {
       if (!result.data) throw new Error(serverMessage(result.error, "Could not fetch models."));
       setModels(result.data);
       if (!model() && result.data.length > 0) setModel(result.data[0]);
-      setNotice(`Found ${result.data.length} models.`);
+      if (!isNpu()) setNotice(`Found ${result.data.length} models.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not fetch models.");
     } finally {
@@ -333,12 +333,41 @@ export default function AssistantSettings() {
             onChange={(e) => choosePreset(e.currentTarget.value)}
             style={field}
           >
-            <For each={PRESETS}>{(p) => <option value={p.id}>{p.brand}</option>}</For>
+            <For each={PRESETS.filter((p) => p.provider !== "npu" || hasNpu() || isNpu())}>
+              {(p) => <option value={p.id}>{p.brand}</option>}
+            </For>
             <option value="custom">Other OpenAI-compatible server</option>
             <option value="custom-anthropic">Other Anthropic-compatible server</option>
             <option value="custom-command">Other agent program</option>
           </select>
 
+          <Show when={isNpu()}>
+            <p style={{ margin: "0 0 14px", color: "var(--text-secondary)" }}>
+              This is an experiment. The small models answer in English only and often miss things.
+              For better answers, choose Ollama on a computer with a graphics card, or a cloud
+              service.
+            </p>
+            <label style={label} for="assistant-npu-model">
+              Model
+            </label>
+            <Show
+              when={models().length > 0}
+              fallback={
+                <p style={{ margin: "0 0 14px" }}>
+                  No language model is downloaded. Get one under Engines & models.
+                </p>
+              }
+            >
+              <select
+                id="assistant-npu-model"
+                value={model()}
+                onChange={(e) => setModel(e.currentTarget.value)}
+                style={field}
+              >
+                <For each={models()}>{(m) => <option value={m}>{m}</option>}</For>
+              </select>
+            </Show>
+          </Show>
           <Show
             when={!isCommand()}
             fallback={
@@ -369,94 +398,96 @@ export default function AssistantSettings() {
               </>
             }
           >
-            <label style={label} for="assistant-url">
-              Address
-            </label>
-            <input
-              id="assistant-url"
-              type="url"
-              value={baseUrl()}
-              onInput={(e) => {
-                setBaseUrl(e.currentTarget.value);
-                setPreset(presetFor(provider(), e.currentTarget.value.trim()));
-              }}
-              style={field}
-            />
-
-            <label style={label} for="assistant-key">
-              API key
-            </label>
-            <input
-              id="assistant-key"
-              type="password"
-              autocomplete="off"
-              value={apiKey()}
-              onInput={(e) => setApiKey(e.currentTarget.value)}
-              placeholder={
-                hasKey()
-                  ? "Saved – leave empty to keep it"
-                  : local()
-                    ? "Not needed for a local server"
-                    : ""
-              }
-              style={field}
-            />
-            <Show when={hasKey()}>
-              <label style={{ display: "flex", gap: "8px", "margin-bottom": "14px" }}>
-                <input
-                  type="checkbox"
-                  checked={clearKey()}
-                  onChange={(e) => setClearKey(e.currentTarget.checked)}
-                />
-                Remove the saved key
+            <Show when={!isNpu()}>
+              <label style={label} for="assistant-url">
+                Address
               </label>
-            </Show>
-
-            <label style={label} for="assistant-model">
-              Model
-            </label>
-            <div style={{ display: "flex", gap: "8px", "margin-bottom": "14px" }}>
               <input
-                id="assistant-model"
-                value={model()}
-                onInput={(e) => setModel(e.currentTarget.value)}
-                style={{ flex: 1, "min-width": 0 }}
-              />
-              <Button type="button" variant="secondary" disabled={busy()} onClick={fetchModels}>
-                Fetch models
-              </Button>
-            </div>
-            {/* A plain list: a datalist only offers names that match what is already typed. */}
-            <Show when={models().length > 0}>
-              <select
-                aria-label="Fetched models"
-                value={models().includes(model()) ? model() : ""}
-                onChange={(e) => {
-                  if (e.currentTarget.value) setModel(e.currentTarget.value);
+                id="assistant-url"
+                type="url"
+                value={baseUrl()}
+                onInput={(e) => {
+                  setBaseUrl(e.currentTarget.value);
+                  setPreset(presetFor(provider(), e.currentTarget.value.trim()));
                 }}
-                style={{ ...field, "margin-top": "-6px" }}
+                style={field}
+              />
+
+              <label style={label} for="assistant-key">
+                API key
+              </label>
+              <input
+                id="assistant-key"
+                type="password"
+                autocomplete="off"
+                value={apiKey()}
+                onInput={(e) => setApiKey(e.currentTarget.value)}
+                placeholder={
+                  hasKey()
+                    ? "Saved – leave empty to keep it"
+                    : local()
+                      ? "Not needed for a local server"
+                      : ""
+                }
+                style={field}
+              />
+              <Show when={hasKey()}>
+                <label style={{ display: "flex", gap: "8px", "margin-bottom": "14px" }}>
+                  <input
+                    type="checkbox"
+                    checked={clearKey()}
+                    onChange={(e) => setClearKey(e.currentTarget.checked)}
+                  />
+                  Remove the saved key
+                </label>
+              </Show>
+
+              <label style={label} for="assistant-model">
+                Model
+              </label>
+              <div style={{ display: "flex", gap: "8px", "margin-bottom": "14px" }}>
+                <input
+                  id="assistant-model"
+                  value={model()}
+                  onInput={(e) => setModel(e.currentTarget.value)}
+                  style={{ flex: 1, "min-width": 0 }}
+                />
+                <Button type="button" variant="secondary" disabled={busy()} onClick={fetchModels}>
+                  Fetch models
+                </Button>
+              </div>
+              {/* A plain list: a datalist only offers names that match what is already typed. */}
+              <Show when={models().length > 0}>
+                <select
+                  aria-label="Fetched models"
+                  value={models().includes(model()) ? model() : ""}
+                  onChange={(e) => {
+                    if (e.currentTarget.value) setModel(e.currentTarget.value);
+                  }}
+                  style={{ ...field, "margin-top": "-6px" }}
+                >
+                  <option value="" disabled>
+                    Choose one of the fetched models
+                  </option>
+                  <For each={models()}>{(m) => <option value={m}>{m}</option>}</For>
+                </select>
+              </Show>
+
+              <label style={label} for="assistant-effort">
+                Effort
+              </label>
+              <select
+                id="assistant-effort"
+                value={effort()}
+                onChange={(e) => setEffort(e.currentTarget.value)}
+                style={field}
               >
-                <option value="" disabled>
-                  Choose one of the fetched models
-                </option>
-                <For each={models()}>{(m) => <option value={m}>{m}</option>}</For>
+                <option value="">Provider default</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
               </select>
             </Show>
-
-            <label style={label} for="assistant-effort">
-              Effort
-            </label>
-            <select
-              id="assistant-effort"
-              value={effort()}
-              onChange={(e) => setEffort(e.currentTarget.value)}
-              style={field}
-            >
-              <option value="">Provider default</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
           </Show>
 
           <fieldset style={{ border: "none", margin: "0 0 14px", padding: 0 }}>

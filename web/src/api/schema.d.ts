@@ -1394,6 +1394,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hw/models/recommended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download the recommended model for each job that has none (scene descriptions, speech), one
+         *     after the other in the background.
+         */
+        post: operations["download_recommended_hailo_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hw/models/{file}": {
         parameters: {
             query?: never;
@@ -1439,91 +1459,6 @@ export interface paths {
         /** Turn MBL's use of the NPU on or off. Off releases everything MBL holds on the board at once. */
         put: operations["set_npu"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/hw/ollama": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Hailo-Ollama: whether it is installed and running, its models and the running download. */
-        get: operations["hailo_ollama_status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/hw/ollama/models/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove a Hailo-Ollama model. */
-        delete: operations["delete_hailo_ollama_model"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/hw/ollama/models/{name}/pull": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start downloading a Hailo-Ollama model (e.g. `qwen2.5:1.5b`). */
-        post: operations["pull_hailo_ollama_model"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/hw/ollama/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start Hailo-Ollama (and again after a restart). */
-        post: operations["start_hailo_ollama"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/hw/ollama/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Stop the Hailo-Ollama MBL started. */
-        post: operations["stop_hailo_ollama"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1903,8 +1838,8 @@ export interface paths {
         get: operations["get_karaoke_stems"];
         put?: never;
         /**
-         * Separate the singer from the backing in the background (admin only; HTDemucs and ONNX
-         *     Runtime must be installed on the AI page).
+         * Separate the singer from the backing in the background (admin only; a model for voice
+         *     separation must be installed on the AI page).
          */
         post: operations["separate_karaoke_stems"];
         delete?: never;
@@ -2645,6 +2580,44 @@ export interface paths {
         get: operations["karaoke_room_socket"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/stem-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models for voice separation with their time and memory, and the one in use (admins). */
+        get: operations["get_stem_models"];
+        /** Choose the model for new separations (admins; it must be installed). */
+        put: operations["choose_stem_model"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/stem-models/{model}/measure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Measure how fast a model is on this computer, with a few seconds of noise (admins). Answers
+         *     when done, within a minute on a Raspberry Pi 5.
+         */
+        post: operations["measure_stem_model"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7647,7 +7620,7 @@ export interface components {
          * @description What an install puts on the server.
          * @enum {string}
          */
-        AiComponentId: "onnx-runtime" | "yolo" | "whisper-cpp" | "whisper-base" | "whisper-small" | "htdemucs";
+        AiComponentId: "onnx-runtime" | "yolo" | "whisper-cpp" | "whisper-base" | "whisper-small" | "htdemucs" | "spleeter";
         AiDownload: {
             component: string;
             error?: string | null;
@@ -8023,6 +7996,9 @@ export interface components {
             /** @description `poster` or `backdrop`. */
             kind: string;
             url: string;
+        };
+        ChooseStemModel: {
+            model: components["schemas"]["StemModelId"];
         };
         /** @description Per-video-codec capability limits enforced before direct play or direct stream (remux). */
         CodecLimit: {
@@ -8821,7 +8797,7 @@ export interface components {
             totalBytes?: number | null;
         };
         /** @enum {string} */
-        HailoModelRole: "vision" | "speech";
+        HailoModelRole: "vision" | "speech" | "assistant";
         HailoModelsStatus: {
             directory: string;
             download?: components["schemas"]["HailoModelDownload"] | null;
@@ -8833,44 +8809,26 @@ export interface components {
             npu?: string | null;
             /** @description Why not, when not. */
             reason?: string | null;
+            /** @description "Install recommended" would download these. */
+            recommendedMissing?: string[];
+            setup?: components["schemas"]["HailoSetup"] | null;
             /** @description Models can be installed here (a Hailo-10H with a known HailoRT version). */
             supported: boolean;
-        };
-        HailoOllamaModel: {
-            installed: boolean;
-            /** @description For example `qwen2.5:1.5b`; what the assistant's model field takes. */
-            name: string;
-            /** Format: int64 */
-            sizeBytes?: number | null;
-        };
-        HailoOllamaPull: {
-            /** Format: int64 */
-            completed: number;
-            error?: string | null;
-            finished: boolean;
-            model: string;
-            /** @description What Hailo-Ollama says it is doing. */
-            status: string;
-            /** Format: int64 */
-            total?: number | null;
-        };
-        HailoOllamaStatus: {
-            /** @description Address for the assistant's settings, e.g. `http://127.0.0.1:8000/v1`. */
-            assistantUrl: string;
-            /** @description `hailo-ollama` is installed on this computer. */
-            installed: boolean;
-            /** @description Started by MBL (and stopped by it). */
-            managed: boolean;
-            models: components["schemas"]["HailoOllamaModel"][];
-            pull?: components["schemas"]["HailoOllamaPull"] | null;
-            running: boolean;
-            version?: string | null;
+            /** @description Which models each HailoRT version gives (Hailo-10H only), oldest version first. */
+            versions?: components["schemas"]["HailoRtVersion"][];
         };
         /**
          * @description AI media pipelines accelerated by Hailo-8 / Hailo-8L / Hailo-10H.
          * @enum {string}
          */
         HailoPipelineCapability: "whisperAsr" | "videoSuperResolution" | "sceneIntroDetection" | "clipSemanticIndexing" | "genAiLlm" | "genAiVlm";
+        /** @description The models a HailoRT version adds to those of the older versions. */
+        HailoRtVersion: {
+            /** @description The installed HailoRT is this version or newer. */
+            included: boolean;
+            models: string[];
+            version: string;
+        };
         /** @description Live runtime status and co-tenant sharing state of the Hailo NPU. */
         HailoRuntimeStatus: {
             activeCoTenants: string[];
@@ -8898,6 +8856,16 @@ export interface components {
             temperatureC?: number | null;
             vdeviceGroupId: string;
         };
+        HailoSetup: {
+            /** @description One line to run on the server; none when MBL does not know this system's packages. */
+            command?: string | null;
+            step: components["schemas"]["HailoSetupStep"];
+        };
+        /**
+         * @description The next thing to do before the NPU can be used.
+         * @enum {string}
+         */
+        HailoSetupStep: "system" | "driver" | "compiler";
         /**
          * @description Cooperative NPU sharing mode (`[hw.hailo] mode` in config, ADR 0006).
          * @enum {string}
@@ -10800,6 +10768,13 @@ export interface components {
          *     how often each model ran in this run of the server and the last problem.
          */
         NpuActivity: {
+            /**
+             * Format: int64
+             * @description Answers written by the language model.
+             */
+            answers?: number;
+            /** @description The assistant's language model. */
+            assistantLoaded?: boolean;
             descriptionLoaded: boolean;
             /** Format: int64 */
             descriptions: number;
@@ -11656,7 +11631,7 @@ export interface components {
          * @description Wire protocol of a provider.
          * @enum {string}
          */
-        ProviderKind: "openai_compatible" | "anthropic" | "command";
+        ProviderKind: "openai_compatible" | "anthropic" | "command" | "npu";
         PushDevice: {
             /** Format: int64 */
             createdAt: number;
@@ -12826,15 +12801,48 @@ export interface components {
             userId: components["schemas"]["UserId"];
         };
         /** @enum {string} */
+        StemModelId: "fast" | "best";
+        StemModelInfo: {
+            /** Format: int64 */
+            downloadBytes: number;
+            id: components["schemas"]["StemModelId"];
+            /** @description Ready to use: the model and ONNX Runtime are installed. */
+            installed: boolean;
+            /** @description This computer has less than twice that memory, so it may run out. */
+            lowMemory: boolean;
+            /** @description The time was measured on this computer; otherwise it is a guide from a Raspberry Pi 5. */
+            measured: boolean;
+            /**
+             * Format: int64
+             * @description Memory it takes while it works.
+             */
+            memoryBytes: number;
+            /** @description `Spleeter` or `HTDemucs`. */
+            name: string;
+            /**
+             * Format: float
+             * @description Time for one minute of music.
+             */
+            secondsPerMinute: number;
+        };
+        /** @description The models for voice separation and the one in use. */
+        StemModels: {
+            inUse?: components["schemas"]["StemModelId"] | null;
+            models: components["schemas"]["StemModelInfo"][];
+        };
+        /** @enum {string} */
         StemState: "none" | "queued" | "running" | "ready" | "failed";
         StemStatus: {
+            /** @description The caller may have it made again with the best model (ask with `model: "best"`). */
+            canImprove?: boolean;
             /** @description The caller may ask for a separation (an admin, with the engine installed). */
             canSeparate: boolean;
-            /** @description HTDemucs and ONNX Runtime are installed on the server. */
+            /** @description A model for voice separation and ONNX Runtime are installed on the server. */
             engineInstalled: boolean;
             error?: string | null;
             /** @description The track, or 0 for a video. */
             itemId: components["schemas"]["ItemId"];
+            model?: components["schemas"]["StemModelId"] | null;
             /**
              * Format: int32
              * @description Notes found in the vocals, when ready.
@@ -13930,7 +13938,7 @@ export interface components {
             /** @description Videos added to a karaoke list or a room's song queue are separated before their turn. */
             ahead: boolean;
             enabled: boolean;
-            /** @description HTDemucs and ONNX Runtime are installed on the server (read only). */
+            /** @description A model for voice separation and ONNX Runtime are installed on the server (read only). */
             engineInstalled?: boolean;
             /**
              * Format: int32
@@ -17255,6 +17263,44 @@ export interface operations {
             };
         };
     };
+    download_recommended_hailo_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downloading; follow it in GET /hw/models */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another model is downloading */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No Hailo-10H, no HailoRT, or not enough space */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     remove_hailo_model: {
         parameters: {
             query?: never;
@@ -17383,161 +17429,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NpuActivity"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    hailo_ollama_status: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HailoOllamaStatus"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    delete_hailo_ollama_model: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    pull_hailo_ollama_model: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    start_hailo_ollama: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HailoOllamaStatus"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    stop_hailo_ollama: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HailoOllamaStatus"];
                 };
             };
             403: {
@@ -18425,7 +18316,13 @@ export interface operations {
     };
     separate_karaoke_stems: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description `fast` or `best`; the one in use when left out. A finished separation is made again when
+                 *     it was made with the other model.
+                 */
+                model?: "fast" | "best";
+            };
             header?: never;
             path: {
                 id: number;
@@ -20293,6 +20190,105 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_stem_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StemModels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    choose_stem_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseStemModel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StemModels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    measure_stem_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model: components["schemas"]["StemModelId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StemModels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24537,7 +24533,13 @@ export interface operations {
     };
     separate_online_song: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description `fast` or `best`; the one in use when left out. A finished separation is made again when
+                 *     it was made with the other model.
+                 */
+                model?: "fast" | "best";
+            };
             header?: never;
             path: {
                 key: string;

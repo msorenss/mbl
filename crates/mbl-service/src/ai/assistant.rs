@@ -293,12 +293,18 @@ impl AssistantService {
 
     pub async fn status(&self, actor: &Actor) -> AssistantStatus {
         let available = !actor.is_managed && self.backend().is_some() && self.is_enabled().await;
-        AssistantStatus { available, images: available && !self.uses_command().await }
+        AssistantStatus { available, images: available && !self.text_only().await }
     }
 
-    /// Whether the assistant is an agent program (text only) rather than a language model.
-    async fn uses_command(&self) -> bool {
-        matches!(self.stored(PROVIDER).await, Ok(Some(p)) if p == "command")
+    /// Whether the assistant (an agent program, or a model on the NPU) takes no pictures.
+    async fn text_only(&self) -> bool {
+        matches!(self.stored(PROVIDER).await, Ok(Some(p)) if p == "command" || p == "npu")
+    }
+
+    /// The model `name` on this server's NPU.
+    async fn npu_model(&self, name: &str) -> Result<Provider> {
+        let dir = super::hailo_models::models_dir(&self.db).await?;
+        Ok(Provider::local(Arc::new(super::hailo_models::NpuLanguageModels::new(dir)), name))
     }
 
     pub async fn conversations(&self, actor: &Actor) -> Result<Vec<Conversation>> {
@@ -339,10 +345,8 @@ impl AssistantService {
             )));
         }
         let images = checked_images(images)?;
-        if !images.is_empty() && self.uses_command().await {
-            return Err(Error::Validation(
-                "this assistant is an agent program and only takes text".into(),
-            ));
+        if !images.is_empty() && self.text_only().await {
+            return Err(Error::Validation("this assistant only takes text".into()));
         }
         let repo = self.repo();
         let now = now_ms();
@@ -407,6 +411,7 @@ impl AssistantService {
             provider: match self.stored(PROVIDER).await?.as_deref() {
                 Some("anthropic") => ProviderKind::Anthropic,
                 Some("command") => ProviderKind::Command,
+                Some("npu") => ProviderKind::Npu,
                 _ => ProviderKind::OpenaiCompatible,
             },
             base_url: self.stored(BASE_URL).await?.unwrap_or_default(),
@@ -456,7 +461,10 @@ impl AssistantService {
         let effort = clean_effort(update.effort)?;
         let command = clean_command(update.command.as_deref())?;
         let is_command = update.provider == ProviderKind::Command;
-        let base_url = if update.base_url.trim().is_empty() || is_command {
+        let is_npu = update.provider == ProviderKind::Npu;
+        let base_url = if is_npu {
+            String::new()
+        } else if update.base_url.trim().is_empty() || is_command {
             update.base_url.trim().to_owned()
         } else {
             mbl_agent::normalize_base_url(update.provider, &update.base_url)?
@@ -467,7 +475,10 @@ impl AssistantService {
                 "Enter the command before turning the assistant on".into(),
             ));
         }
-        if update.enabled && !is_command && (base_url.is_empty() || model.is_empty()) {
+        if update.enabled && is_npu && model.is_empty() {
+            return Err(Error::Validation("Choose a model".into()));
+        }
+        if update.enabled && !is_command && !is_npu && (base_url.is_empty() || model.is_empty()) {
             return Err(Error::Validation(
                 "The assistant needs an address and a model before it can be turned on".into(),
             ));
@@ -506,6 +517,9 @@ impl AssistantService {
     }
 
     async fn provider_for(&self, input: AssistantConnection) -> Result<Provider> {
+        if input.provider == ProviderKind::Npu {
+            return self.npu_model(input.model.trim()).await;
+        }
         let key = match input.api_key.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()) {
             Some(key) => Some(key),
             None => self.stored(API_KEY).await?,
@@ -567,6 +581,9 @@ impl AssistantService {
         if settings.provider == ProviderKind::Command {
             return Ok(Some(AssistantEngine::Command(settings.command)));
         }
+        if settings.provider == ProviderKind::Npu {
+            return Ok(Some(AssistantEngine::Model(self.npu_model(&settings.model).await?)));
+        }
         Ok(Some(AssistantEngine::Model(Provider::new(ProviderConfig {
             kind: settings.provider,
             base_url: settings.base_url,
@@ -601,6 +618,7 @@ fn provider_name(kind: ProviderKind) -> &'static str {
         ProviderKind::OpenaiCompatible => "openai_compatible",
         ProviderKind::Anthropic => "anthropic",
         ProviderKind::Command => "command",
+        ProviderKind::Npu => "npu",
     }
 }
 

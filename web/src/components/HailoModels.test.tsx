@@ -178,3 +178,89 @@ it("keeps the NPU counters live while the page is open", async () => {
     vi.useRealTimers();
   }
 });
+
+const show = async (extra: object) => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) => ({
+    data: path === "/api/v1/hw/npu" ? activity : { ...status(), ...extra },
+    response: new Response(),
+  })) as never);
+  dispose = render(() => createComponent(HailoModels, {}), document.body);
+  await tick();
+  await tick();
+  return document.body.textContent ?? "";
+};
+
+it("shows the next step with its command, and only that", async () => {
+  const text = await show({
+    supported: false,
+    reason: "HailoRT is not installed (hailortcli was not found).",
+    setup: { step: "driver", command: "sudo apt install hailo-h10-all" },
+    recommendedMissing: [],
+  });
+  expect(text).toContain("Run this on the server; it restarts.");
+  expect(text).toContain("sudo apt install hailo-h10-all");
+  expect(text).not.toContain("hailortcli was not found");
+  expect(button("Install recommended")).toBeUndefined();
+});
+
+it("installs the recommended models with one press", async () => {
+  const post = vi
+    .spyOn(client, "POST")
+    .mockResolvedValue({ response: new Response(null, { status: 202 }) } as never);
+  await show({ recommendedMissing: ["Qwen2-VL-2B-Instruct.hef"] });
+  button("Install recommended (3.0 GB)")?.click();
+  await tick();
+  expect(post.mock.calls[0][0]).toBe("/api/v1/hw/models/recommended");
+});
+
+it("says why the server refused", async () => {
+  vi.spyOn(client, "POST").mockResolvedValue({
+    error: { error: { code: "validation", message: "Not enough free space" } },
+    response: new Response(null, { status: 422 }),
+  } as never);
+  await show({ recommendedMissing: ["Qwen2-VL-2B-Instruct.hef"] });
+  button("Install recommended (3.0 GB)")?.click();
+  for (let i = 0; i < 3; i++) await tick();
+  expect(document.querySelector("[role=alert]")?.textContent).toContain("Not enough free space");
+});
+
+it("lists what each HailoRT version gives", async () => {
+  await show({
+    versions: [
+      { version: "5.3.0", models: ["Qwen3-VL 2B", "qwen3:1.7b"], included: true },
+      { version: "5.5.0", models: ["Qwen3-VL 4B"], included: false },
+    ],
+  });
+  const rows = [...document.querySelectorAll("details li")].map((li) => li.textContent);
+  expect(rows[0]).toContain("Qwen3-VL 2B, qwen3:1.7b");
+  expect(rows[0]).toContain("Works here");
+  expect(rows[1]).not.toContain("Works here");
+});
+
+it("lets the assistant use a downloaded language model with one press", async () => {
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: { enabled: true },
+    response: new Response(),
+  } as never);
+  await show({
+    models: [
+      {
+        file: "Qwen2.5-1.5B-Instruct.hef",
+        role: "assistant",
+        name: "Qwen2.5 1.5B",
+        description: "A small language model.",
+        recommended: false,
+        sizeBytes: null,
+        installed: true,
+        active: false,
+      },
+    ],
+  });
+  expect(document.body.textContent).toContain("Experiment");
+  button("Use for the assistant")?.click();
+  await tick();
+  await tick();
+  expect(put).toHaveBeenCalledWith("/api/v1/system/assistant", {
+    body: { enabled: true, provider: "npu", baseUrl: "", model: "Qwen2.5 1.5B" },
+  });
+});

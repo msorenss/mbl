@@ -88,7 +88,7 @@ import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "
 import { UpNext } from "./player/UpNext";
 import { useNightAudio } from "./player/useNightAudio";
 import { useSleepGuard } from "./player/useSleepGuard";
-import { stemsLabel, useStems } from "./player/useStems";
+import { canImprove, stemsLabel, useStems } from "./player/useStems";
 import { useWatchTogether } from "./player/useWatchTogether";
 import SubtitleOptions from "./SubtitleOptions";
 import TrickplayPreview from "./TrickplayPreview";
@@ -2647,6 +2647,19 @@ export function Player(props: PlayerProps) {
                     {label()}
                   </Button>
                 )}
+              </Show>
+              <Show when={canImprove(stems.status())}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title={
+                    stems.status()?.error ??
+                    "Separate the voice again with the best model. It takes longer; the current backing track plays meanwhile."
+                  }
+                  onClick={() => void stems.separate("best")}
+                >
+                  Improve the backing track
+                </Button>
               </Show>
               <Show when={!hostingRoom()}>
                 <Button

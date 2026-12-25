@@ -3,7 +3,6 @@ import client from "../../api/client";
 import AiEngines from "../../components/AiEngines";
 import AssistantSettings from "../../components/AssistantSettings";
 import HailoModels from "../../components/HailoModels";
-import HailoOllama from "../../components/HailoOllama";
 import NpuLog from "../../components/NpuLog";
 import ServerVoices from "../../components/ServerVoices";
 import SettingsSections from "../../components/SettingsSections";
@@ -50,7 +49,6 @@ export default function Ai() {
             <>
               <Show when={hasHailo()}>
                 <HailoModels />
-                <HailoOllama />
               </Show>
               <AiEngines />
               <Show when={report.state === "ready" && !hasHailo()}>

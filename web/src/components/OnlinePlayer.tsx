@@ -23,7 +23,7 @@ import KaraokeVersions from "./player/KaraokeVersions";
 import OtherUploads from "./player/OtherUploads";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import UsdbOffer, { type UsdbFile } from "./player/UsdbOffer";
-import { stemsLabel, useStems } from "./player/useStems";
+import { canImprove, stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
 import UsdbKaraoke from "./UsdbKaraoke";
 import { Row } from "./ui";
@@ -207,9 +207,9 @@ export function OnlinePlayer(props: {
       { defer: true },
     ),
   );
-  const separate = async () => {
+  const separate = async (model?: "best") => {
     setStemsError("");
-    setStemsError(await stems.separate());
+    setStemsError(await stems.separate(model));
   };
   const turnOnVideoStems = async () => {
     setStemsError("");
@@ -972,12 +972,24 @@ export function OnlinePlayer(props: {
                     </Button>
                   )}
                 </Show>
+                <Show when={canImprove(stems.status())}>
+                  <Button
+                    variant="secondary"
+                    title={
+                      stems.status()?.error ??
+                      "Separate the voice again with the best model. It takes longer; the current backing track plays meanwhile."
+                    }
+                    onClick={() => void separate("best")}
+                  >
+                    Improve the backing track
+                  </Button>
+                </Show>
               </Show>
             </Show>
           </div>
         )}
       </Show>
-      <Show when={stemsError() || (stems.status()?.state === "failed" && stems.status()?.error)}>
+      <Show when={stemsError() || stems.status()?.error}>
         <p role="alert">{stemsError() || stems.status()?.error}</p>
       </Show>
       <Show when={lyricsOffsetError()}>

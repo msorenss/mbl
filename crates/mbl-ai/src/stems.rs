@@ -47,7 +47,7 @@ pub trait StemModel: Send + Sync {
 }
 
 /// A complex FFT of a fixed power-of-two size.
-struct Fft {
+pub(crate) struct Fft {
     n: usize,
     cos: Vec<f32>,
     sin: Vec<f32>,
@@ -55,7 +55,7 @@ struct Fft {
 }
 
 impl Fft {
-    fn new(n: usize) -> Self {
+    pub(crate) fn new(n: usize) -> Self {
         debug_assert!(n.is_power_of_two());
         let bits = n.trailing_zeros();
         let (cos, sin) = (0..n / 2)
@@ -68,7 +68,7 @@ impl Fft {
         Self { n, cos, sin, rev }
     }
 
-    fn forward(&self, re: &mut [f32], im: &mut [f32]) {
+    pub(crate) fn forward(&self, re: &mut [f32], im: &mut [f32]) {
         let n = self.n;
         for i in 0..n {
             let j = self.rev[i];
@@ -98,7 +98,7 @@ impl Fft {
     }
 
     /// The inverse, with the `1 / n` scale.
-    fn inverse(&self, re: &mut [f32], im: &mut [f32]) {
+    pub(crate) fn inverse(&self, re: &mut [f32], im: &mut [f32]) {
         for v in im.iter_mut() {
             *v = -*v;
         }
@@ -112,7 +112,7 @@ impl Fft {
 }
 
 /// `torch.hann_window(n)` (periodic).
-fn hann(n: usize) -> Vec<f32> {
+pub(crate) fn hann(n: usize) -> Vec<f32> {
     (0..n)
         .map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos()) as f32)
         .collect()
