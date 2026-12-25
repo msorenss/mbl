@@ -4,6 +4,7 @@
 //! instructions, the tools in a compact form, and the newest messages. Tools are described and
 //! called in the text the way the Qwen models were trained to
 //! (`<tool_call>{"name": …, "arguments": …}</tool_call>`), which works with every HailoRT version.
+//! The small ones often leave the marks out, so a bare JSON object is read as a call too.
 
 use std::sync::Arc;
 
@@ -193,25 +194,66 @@ fn visible(raw: &str, done: bool) -> String {
             .max()
             .unwrap_or(0);
         rest = &rest[..rest.len() - held];
+        // A code block may turn out to hold a tool call.
+        let end = rest.trim_end();
+        let end = end.strip_suffix("json").unwrap_or(end);
+        rest = end.strip_suffix("```").unwrap_or(rest);
     }
     out.push_str(rest);
     let out = out.trim_start();
     if done { out.trim_end().to_owned() } else { out.to_owned() }
 }
 
-fn tool_calls(raw: &str) -> Vec<ToolCall> {
-    raw.split(CALL.0)
-        .skip(1)
-        .filter_map(|part| {
-            let body = part.split(CALL.1).next()?.trim();
-            let call: Value = serde_json::from_str(body).ok()?;
-            let arguments = match &call["arguments"] {
-                Value::Null => json!({}),
-                Value::String(text) => crate::parse_arguments(text),
-                other => other.clone(),
-            };
-            Some((call["name"].as_str()?.to_owned(), arguments))
-        })
+/// Where a JSON object that looks like a tool call may start: `{` and then (the start of) its
+/// `"name"`, with the ``` some models put before it.
+fn call_start(raw: &str) -> Option<usize> {
+    let at = raw.char_indices().filter(|(_, c)| *c == '{').map(|(at, _)| at).find(|at| {
+        let rest = raw[at + 1..].trim_start();
+        rest.starts_with("\"name\"") || "\"name\"".starts_with(rest)
+    })?;
+    let before = raw[..at].trim_end();
+    let before = before.strip_suffix("json").unwrap_or(before);
+    Some(before.strip_suffix("```").map_or(at, str::len))
+}
+
+/// The part of `raw` before a tool call, or before what could become one.
+fn before_call(raw: &str) -> &str {
+    call_start(raw).map_or(raw, |at| &raw[..at])
+}
+
+/// The JSON object `text` starts with, whatever follows it. Small models sometimes forget the
+/// last braces.
+fn first_object(text: &str) -> Option<Value> {
+    let read = |text: &str| {
+        serde_json::Deserializer::from_str(text).into_iter::<Value>().next().and_then(|v| v.ok())
+    };
+    read(text)
+        .or_else(|| read(&format!("{}}}", text.trim_end())))
+        .or_else(|| read(&format!("{}}}}}", text.trim_end())))
+        .filter(Value::is_object)
+}
+
+/// The calls in `raw`, with or without marks around them. A name that was not offered counts
+/// only together with arguments; the caller then tells the model there is no such tool.
+fn tool_calls(raw: &str, tools: &[ToolSpec]) -> Vec<ToolCall> {
+    let raw = raw.rsplit_once(THINK.1).map_or(raw, |(_, answer)| answer);
+    let mut found: Vec<(String, Value)> = Vec::new();
+    for (at, _) in raw.match_indices('{') {
+        let Some(call) = first_object(&raw[at..]) else { continue };
+        let Some(name) = call["name"].as_str() else { continue };
+        let arguments = match &call["arguments"] {
+            Value::Object(_) => call["arguments"].clone(),
+            Value::String(text) => crate::parse_arguments(text),
+            _ if tools.iter().any(|t| t.name == name) => json!({}),
+            _ => continue,
+        };
+        // The small models repeat themselves.
+        if !found.iter().any(|(n, a)| n == name && *a == arguments) {
+            found.push((name.to_owned(), arguments));
+        }
+    }
+    found
+        .into_iter()
         .enumerate()
         .map(|(i, (name, arguments))| ToolCall { id: format!("call_{i}"), name, arguments })
         .collect()
@@ -227,18 +269,20 @@ pub async fn chat(
     let max_tokens = request.max_tokens.min(MAX_ANSWER_TOKENS);
     let (sender, mut pieces) = mpsc::unbounded_channel::<String>();
     let name = model.to_owned();
-    // When the person leaves, `pieces` is dropped and the model stops at its next word.
+    // The model stops at its next word when this future is dropped. (A chat in the web app is
+    // finished and stored also when the person leaves the page.)
     let work = tokio::task::spawn_blocking(move || {
         local.generate(&name, &messages, max_tokens, &mut |piece| {
             sender.send(piece.to_owned()).is_ok()
         })
     });
+    let with_tools = !request.tools.is_empty();
     let mut raw = String::new();
     let mut shown = 0;
     while let Some(piece) = pieces.recv().await {
         raw.push_str(&piece);
         if let Some(sink) = on_text.as_mut() {
-            let text = visible(&raw, false);
+            let text = visible(if with_tools { before_call(&raw) } else { &raw }, false);
             if let Some(new) = text.get(shown..).filter(|new| !new.is_empty()) {
                 sink(new);
                 shown = text.len();
@@ -246,13 +290,14 @@ pub async fn chat(
         }
     }
     work.await.map_err(Error::internal)??;
-    let text = visible(&raw, true);
+    let tool_calls = if with_tools { tool_calls(&raw, &request.tools) } else { Vec::new() };
+    // What a model writes after a call is guesswork: the tool has not answered yet.
+    let text = visible(if tool_calls.is_empty() { &raw } else { before_call(&raw) }, true);
     if let Some(sink) = on_text.as_mut()
         && let Some(new) = text.get(shown..).filter(|new| !new.is_empty())
     {
         sink(new);
     }
-    let tool_calls = if request.tools.is_empty() { Vec::new() } else { tool_calls(&raw) };
     let stop = if tool_calls.is_empty() { StopReason::EndTurn } else { StopReason::ToolUse };
     Ok(ChatResponse {
         text,
@@ -334,7 +379,46 @@ mod tests {
         assert_eq!(answer.text, "");
         assert_eq!(answer.tool_calls[0].name, "search_media");
         assert_eq!(answer.tool_calls[0].arguments, json!({ "query": "heat" }));
-        assert!(tool_calls("<tool_call>not json</tool_call>").is_empty());
+        assert!(tool_calls("<tool_call>not json</tool_call>", &[search()]).is_empty());
+    }
+
+    /// What Qwen2.5 1.5B wrote on a Hailo-10H.
+    #[tokio::test]
+    async fn calls_without_marks_are_read_and_never_shown() {
+        let written: [&'static [&'static str]; 6] = [
+            &["{\"na", "me\": \"search_media\", \"arguments\": {\"q\": \"Heat\"}}"],
+            &[
+                "{\n  \"name\": \"search_media\",\n",
+                "  \"arguments\": {\n \"q\": \"Heat\"\n }\n}\n>",
+            ],
+            &["{", "\"name\": \"search_media\", \"arguments\": {\"q\": \"Heat\"}}}"],
+            &["{\"name\": \"search_media\", \"arguments\": {\"q\": \"Heat\"}}\n<tool_call>\n''"],
+            &["```json\n", "{\"name\": \"search_media\", \"arguments\": {\"q\": \"Heat\"}}\n```"],
+            &["{\"name\": \"search_media\", \"arguments\": {\"q\": \"Heat\"}"],
+        ];
+        for pieces in written {
+            let request = ChatRequest { tools: vec![search()], ..Default::default() };
+            let mut seen = String::new();
+            let mut sink = |t: &str| seen.push_str(t);
+            let answer =
+                chat(Arc::new(Scripted(pieces)), "m", &request, Some(&mut sink)).await.unwrap();
+            assert_eq!(answer.tool_calls.len(), 1, "{pieces:?}");
+            assert_eq!(answer.tool_calls[0].arguments, json!({ "q": "Heat" }), "{pieces:?}");
+            assert_eq!((answer.text.as_str(), answer.stop), ("", StopReason::ToolUse));
+            assert!(!seen.contains('{') && !seen.contains("name"), "{seen:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn braces_in_an_answer_are_not_a_call() {
+        let model = Scripted(&["Write {na", "me} or {\"name\": \"Heat\"}", " there."]);
+        let request = ChatRequest { tools: vec![search()], ..Default::default() };
+        let mut seen = String::new();
+        let mut sink = |t: &str| seen.push_str(t);
+        let answer = chat(Arc::new(model), "m", &request, Some(&mut sink)).await.unwrap();
+        assert_eq!(answer.text, "Write {name} or {\"name\": \"Heat\"} there.");
+        assert_eq!(seen, answer.text);
+        assert!(answer.tool_calls.is_empty());
     }
 
     #[test]

@@ -556,6 +556,9 @@ static hailo_status run_llm(
     auto params = params_exp.release();
     status = params.set_max_generated_tokens(max_tokens);
     if (status != HAILO_SUCCESS) return status;
+    // The likeliest word each time: the small models read tool results better so.
+    status = params.set_do_sample(false);
+    if (status != HAILO_SUCCESS) return status;
     auto completion_exp = g_llm->generate(params, messages);
     if (!completion_exp) return completion_exp.status();
     auto completion = completion_exp.release();
@@ -1028,14 +1031,14 @@ mod unix_ffi {
     fn ensure_infer_bridge_loaded() -> Option<*mut c_void> {
         let addr_opt = *BRIDGE_HANDLE.get_or_init(|| {
             let dir = bridge_dir()?;
-            let so_path = dir.join("mbl_hailo_infer_bridge_v7.so");
+            let so_path = dir.join("mbl_hailo_infer_bridge_v8.so");
             let so_path = so_path.as_path();
             if !so_path.exists() {
                 if !Path::new("/usr/include/hailo/hailort.hpp").exists() {
                     return None;
                 }
-                let cpp_path = dir.join("mbl_hailo_infer_bridge_v7.cpp");
-                let tmp_path = dir.join("mbl_hailo_infer_bridge_v7.so.tmp");
+                let cpp_path = dir.join("mbl_hailo_infer_bridge_v8.cpp");
+                let tmp_path = dir.join("mbl_hailo_infer_bridge_v8.so.tmp");
                 std::fs::write(&cpp_path, INFER_BRIDGE_CPP_SOURCE).ok()?;
                 let built = Command::new("g++")
                     .args(["-shared", "-fPIC", "-O2", "-std=c++17"])
@@ -1772,6 +1775,15 @@ pub struct NpuActivity {
 const DETECTION_IDLE: std::time::Duration = std::time::Duration::from_secs(120);
 const DESCRIPTION_IDLE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 const ASSISTANT_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// The board holds one language or vision model at a time (HailoRT: "KV-Cache is already in use
+/// by another model"). A conversation keeps the board this long after its last answer, and the
+/// scene descriptions wait.
+#[cfg_attr(not(unix), allow(dead_code))]
+const CONVERSATION: std::time::Duration = std::time::Duration::from_secs(2 * 60);
+
+/// Held while a language or vision model loads or works.
+#[cfg_attr(not(unix), allow(dead_code))]
+static ONE_MODEL: Mutex<()> = Mutex::new(());
 
 static NPU_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -1888,6 +1900,7 @@ fn hailo_status_slug(code: i32) -> &'static str {
     match code {
         3 => "hailo_out_of_host_memory",
         4 => "hailo_timeout",
+        6 => "hailo_invalid_operation",
         57 => "hailo_shutdown",
         62 => "hailo_connection_closed",
         HAILO_RESOURCE_EXHAUSTED => "hailo_out_of_board_memory",
@@ -1905,22 +1918,40 @@ fn vlm_failure_reason(code: i32, name: &str) -> String {
              ({name}); choose a smaller model or stop another program on the NPU"
         ),
         4 => format!("the NPU did not answer in time ({name})"),
+        6 => format!(
+            "the board refused the model ({name}); it holds one language or vision model at a \
+             time, so another program may be using one"
+        ),
         57 | 62 => format!("the connection to the NPU was closed ({name})"),
         _ => format!("HailoRT reported {name}"),
     }
 }
 
-/// Unload the scene description model to free the board's memory; false when it was not loaded.
+/// Unload the scene description model, as the board holds one such model at a time.
 #[cfg(unix)]
-fn make_room_for_llm() -> bool {
+fn make_room_for_llm() {
+    let Ok(mut npu) = shared().lock() else { return };
+    if npu.vlm_loaded {
+        unix_ffi::release_vlm();
+        npu.vlm_loaded = false;
+        npu.activity.description_loaded = false;
+        tracing::info!("released the NPU description model to make room for the assistant");
+    }
+}
+
+/// Unload the language model for a scene description; false while someone talks with it.
+#[cfg(unix)]
+fn make_room_for_vlm() -> bool {
     let Ok(mut npu) = shared().lock() else { return false };
-    if !npu.vlm_loaded {
+    if npu.last_llm_use.is_some_and(|at| at.elapsed() < CONVERSATION) {
         return false;
     }
-    unix_ffi::release_vlm();
-    npu.vlm_loaded = false;
-    npu.activity.description_loaded = false;
-    tracing::info!("released the NPU description model to make room for the assistant");
+    if npu.llm_loaded {
+        unix_ffi::release_llm();
+        npu.llm_loaded = false;
+        npu.activity.assistant_loaded = false;
+        tracing::info!("released the NPU language model to make room for scene descriptions");
+    }
     true
 }
 
@@ -2080,6 +2111,11 @@ impl HailoNativeRuntime {
             let hef_path =
                 mbl_hwaccel::hailo::discover_vlm_hef_model(Path::new("/"), fp.npu_profile)?;
             let group_id = if self.group_id.is_empty() { "SHARED" } else { &self.group_id };
+            // The assistant goes first: this frame is skipped, which is no failure.
+            let Ok(_one) = ONE_MODEL.try_lock() else { return None };
+            if !make_room_for_vlm() {
+                return None;
+            }
             let was_loaded = match shared().lock() {
                 Ok(mut npu) => {
                     if waiting(npu.vlm_retry_at) {
@@ -2201,21 +2237,14 @@ impl HailoNativeRuntime {
                     );
                 }
             }
-            let shown = std::cell::Cell::new(false);
-            let mut run = || {
+            // Someone is waiting for this answer: a description under way is finished, and then
+            // its model leaves the board.
+            let _one = ONE_MODEL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            make_room_for_llm();
+            let result =
                 unix_ffi::run_llm_chat(hef_path, group_id, messages, max_tokens, &mut |piece| {
-                    shown.set(true);
                     npu_enabled() && on_text(piece)
-                })
-            };
-            let mut result = run();
-            // Someone is waiting for this answer, so it goes before scene descriptions.
-            if !shown.get()
-                && matches!(&result, Err((HAILO_RESOURCE_EXHAUSTED, _)))
-                && make_room_for_llm()
-            {
-                result = run();
-            }
+                });
             let ok = result.is_ok();
             if let Ok(mut npu) = shared().lock() {
                 npu.last_llm_use = Some(std::time::Instant::now());

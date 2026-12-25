@@ -159,6 +159,11 @@ a title, see what you have watched and start a film; they cannot see pictures, c
 the other things a larger model can. The first answer after a pause waits for the model to load, and
 MBL lets go of the model after 10 minutes without questions.
 
+The board holds one language or vision model at a time. While you talk with the assistant, and for two
+minutes after, MBL does not describe scenes on the board; the models then change places by themselves,
+which takes from some seconds to about a minute. Qwen2.5 1.5B is weak in languages other than English
+and Chinese.
+
 If the board has no room for the language model, MBL unloads its scene description model and tries
 once more. If it still does not fit, the chat says so: use the smallest model, or see *Memory on the
 board* below.

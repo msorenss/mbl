@@ -116,7 +116,7 @@ const CATALOG: &[CatalogEntry] = &[
         file: "Qwen3-4B-Instruct-2507.hef",
         role: HailoModelRole::Assistant,
         name: "Qwen3 4B",
-        description: "The best language model for the assistant (5.7 GB). It takes most of the \
+        description: "The best language model for the assistant. It takes most of the \
             board's 8 GB, so it may not fit next to Frigate or the other models.",
         recommended: false,
         min_hailort: "5.5.0",
@@ -389,7 +389,7 @@ fn url(version: &str, file: &str) -> String {
     format!("{DOWNLOAD_BASE}/v{version}/blob/{file}")
 }
 
-/// `<data dir>/models`, next to the database (the NPU code looks in `/var/lib/mbl/models`).
+/// `<data dir>/models`, next to the database (the NPU code is told at start).
 pub(super) async fn models_dir(db: &Db) -> Result<PathBuf> {
     let file = mbl_db::repo::maintenance::db_file(db)
         .await?
@@ -702,6 +702,9 @@ impl HailoModelService {
     pub async fn apply_saved_setting(&self) -> Result<()> {
         let saved =
             mbl_db::repo::settings::SettingsRepo::new(self.db.clone()).get(NPU_SETTING).await?;
+        if let Ok(dir) = models_dir(&self.db).await {
+            mbl_hwaccel::hailo::set_hailo_models_dir(dir);
+        }
         mbl_hailo::set_npu_enabled(saved.as_deref() != Some("false"));
         Ok(())
     }

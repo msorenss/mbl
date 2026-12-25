@@ -127,6 +127,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — The NPU assistant after its first trial (branch `feat/hailo-setup`)
+- Tried on a Raspberry Pi 5 with a Hailo-10H and HailoRT 5.5.0 next to Frigate: the bridge builds, the model answers with streaming text (6–7 words per second in English, 4–5 in Swedish, first word after 2–3 s) and Frigate kept its 5 fps. Three faults, now fixed and **not tried again yet**:
+- Qwen2.5 1.5B writes its tool calls as bare JSON, often with rubbish after it. `local.rs` reads any object with `name` and `arguments`, holds back text that may become one, and never shows or stores it.
+- The board holds one language or vision model at a time (KV cache, `HAILO_INVALID_OPERATION`). `ONE_MODEL` in `runtime.rs`: the assistant unloads the scene model first; a scene description is skipped, without counting as a failure, until two minutes after the last answer.
+- Sampling is off (`set_do_sample(false)`, bridge v8), which read tool results better. Models are also found when the data folder is not `/var/lib/mbl`.
+- A chat that is closed still finishes and is stored, for every provider; that is on purpose. The model's Swedish is weak; Qwen3 1.7B is untried. Whether Whisper can run while a language model is loaded is unknown.
+- `m5` reads a recap from Ollama when one runs on the developer's computer and then fails at random: run the tests with `MBL_HAILO_OLLAMA_URL=http://127.0.0.1:9`.
+
 ### 2026-12-25 — Fast voice separation, part 4 (branch `feat/hailo-setup`)
 - The user wants to choose the model with the time shown, on Windows too. "Fast" is Spleeter (`mbl-ai/src/spleeter.rs`, `SpleeterOnnx`; two networks, 512 frames of 1024 bins, own STFT with exact edges), "Best quality" is HTDemucs. The licence: the authors' paper says the code and the models are MIT.
 - `catalog/stems/models.rs`: `StemModelId`, settings `karaoke.stem_model` and `karaoke.stem_speed.<id>`; the fast one is used until the administrator chooses. The speed comes from the last song of at least 30 s, or `POST …/stem-models/{model}/measure`; until then a guide from a Raspberry Pi 5 (10 and 142 s per minute of music, two threads).
