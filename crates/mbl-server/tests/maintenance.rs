@@ -66,6 +66,16 @@ async fn maintenance_previews_then_cleans_up_and_keeps_backups() {
     // Keep the library folder readable: the fixture's placeholder file is in it.
     let item = format!("/api/v1/items/{}", seeded.movie_id);
 
+    // Subtitles of a file that is gone: one old enough to remove, one just written.
+    let cache = app.dir.path().join("data/cache/subtitles");
+    std::fs::create_dir_all(&cache).unwrap();
+    let (orphan, fresh) = (cache.join("999999_1.vtt"), cache.join("999999_2.vtt"));
+    for file in [&orphan, &fresh] {
+        std::fs::write(file, "WEBVTT").unwrap();
+    }
+    let hours_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    std::fs::File::options().write(true).open(&orphan).unwrap().set_modified(hours_ago).unwrap();
+
     // Preview: nothing changes.
     let run = |body: serde_json::Value| {
         let app = &app;
@@ -82,10 +92,14 @@ async fn maintenance_previews_then_cleans_up_and_keeps_backups() {
     assert_eq!(res.body["oldJobs"], 1);
     assert_eq!(res.body["goneDays"], 7);
     assert_eq!(res.body["cleaned"], false);
+    assert_eq!(res.body["cacheFiles"], 1, "{}", res.body);
+    assert!(orphan.exists());
     assert_eq!(app.call(Method::GET, &item, Some(&admin), None).await.status, StatusCode::OK);
 
-    // Without cleanup the title stays.
+    // Without cleanup the title stays, and the cache is swept.
     let res = run(json!({})).await;
+    assert_eq!(res.body["cacheFiles"], 1, "{}", res.body);
+    assert!(!orphan.exists() && fresh.exists());
     assert_eq!(res.body["cleaned"], false);
     assert_eq!(app.call(Method::GET, &item, Some(&admin), None).await.status, StatusCode::OK);
 
