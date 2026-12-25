@@ -49,3 +49,28 @@ it("creates a one-time link and turns off 2FA after confirming", async () => {
   expect(document.body.textContent).toContain(`${window.location.origin}/reset/abc123`);
   expect(changed).toHaveBeenCalled();
 });
+
+it("signs someone out everywhere only after confirming", async () => {
+  const post = vi
+    .spyOn(client, "POST")
+    .mockResolvedValue({ data: { sessionsEnded: 2 }, response: new Response() } as never);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+  dispose = render(
+    () => <UserAccountActions user={{ id: 7, username: "anna" }} onChanged={() => {}} />,
+    document.body,
+  );
+  const button = [...document.querySelectorAll("button")].find(
+    (b) => b.textContent?.trim() === "Sign out everywhere",
+  ) as HTMLButtonElement;
+  button.click();
+  await tick();
+  expect(post).not.toHaveBeenCalled();
+  confirm.mockReturnValue(true);
+  button.click();
+  await tick();
+  expect(post).toHaveBeenCalledWith("/api/v1/users/{id}/sign-out", {
+    params: { path: { id: 7 } },
+  });
+  expect(alert).toHaveBeenCalledWith("anna is signed out on every device.");
+});

@@ -55,6 +55,8 @@ On **Users**, an administrator can for another account:
   `/reset/…`) or with a **temporary password** that the person must change
   right after signing in. Either way the account is signed out everywhere and
   older reset links stop working.
+- **Sign out everywhere** ends every sign-in of the account, for example after a
+  lost phone. The password stays the same, and so do the account's API tokens.
 - **Turn off 2FA** for someone who lost their authenticator; they can set it up
   again under **Account**.
 

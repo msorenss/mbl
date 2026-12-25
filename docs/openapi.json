@@ -18400,6 +18400,40 @@
         }
       }
     },
+    "/api/v1/users/{id}/sign-out": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Sign someone else out on every device (admin), e.g. after a lost phone. Their password and\nAPI tokens stay as they are.",
+        "operationId": "sign_out_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOutEverywhere"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/users/{id}/totp/disable": {
       "post": {
         "tags": [
@@ -34485,6 +34519,20 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "SignedOutEverywhere": {
+        "type": "object",
+        "required": [
+          "sessionsEnded"
+        ],
+        "properties": {
+          "sessionsEnded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many sign-ins ended.",
+            "minimum": 0
           }
         }
       },

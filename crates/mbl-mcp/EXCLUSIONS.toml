@@ -780,6 +780,10 @@ path = "/api/v1/users/{id}/totp/disable"
 reason = "Turning off someone's two-factor authentication is a human admin decision."
 
 [[exclusions]]
+path = "/api/v1/users/{id}/sign-out"
+reason = "The tool revoke_sessions does the same."
+
+[[exclusions]]
 path = "/api/v1/items/{id}/my-rating"
 reason = "A personal rating is the person's own opinion, set on the title page; agents read it through get_item."
 
