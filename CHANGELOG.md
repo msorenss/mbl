@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format is based on 
 - **Series data from TVmaze**, for each library under **Libraries → Edit**: fills in what TMDB and your NFO files leave empty for series and episodes, and works without a key. It is off until you turn it on (`tvmazeMetadata` on `/api/v1/libraries/{id}`).
 - **Teletext subtitles in recordings on Windows:** the FFmpeg that comes with MBL for Windows can now read them, as on Linux. The installer is about 50 MB larger for it.
 - **The Android apps' texts in every language:** `design/android/` now has all 772 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
+- **The assistant on a Hailo-10H, run by MBL itself:** download a language model on the AI page (Qwen2.5 1.5B, Qwen3 1.7B or Qwen3 4B) and press **Use for the assistant**. No Hailo account and no other program is needed. The small models can search your library, show what you have watched and start a title.
 - **Easier setup of a Hailo board:** the AI page shows the next thing to do with the command to copy, **Install recommended** downloads the models the server lacks, and a list shows which models each HailoRT version gives. The recommended models can now be downloaded for HailoRT 5.1.1, the version Raspberry Pi packages (`POST /api/v1/hw/models/recommended`). Whisper Medium is new in the list.
 
 ### Security

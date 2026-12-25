@@ -119,6 +119,26 @@ export default function HailoModels() {
     }
   };
 
+  /** Lets the assistant answer with a model on this server's NPU, and turns it on. */
+  const useForAssistant = async (model: Model) => {
+    setBusy(true);
+    setError("");
+    try {
+      const now = await client.GET("/api/v1/system/assistant");
+      const other = now.data?.enabled && now.data.provider !== "npu";
+      if (other && !window.confirm("Replace the AI model the assistant uses today?")) return;
+      const result = await client.PUT("/api/v1/system/assistant", {
+        body: { enabled: true, provider: "npu", baseUrl: "", model: model.name },
+      });
+      if (!result.data) throw new Error(reason(result.error, "Could not change the assistant."));
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change the assistant.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const installRecommended = async () => {
     setBusy(true);
     setError("");
@@ -189,6 +209,7 @@ export default function HailoModels() {
                   [
                     a().detectionLoaded ? (a().detectionModel ?? "detection") : null,
                     a().descriptionLoaded ? "scene description" : null,
+                    a().assistantLoaded ? "the assistant" : null,
                   ]
                     .filter(Boolean)
                     .join(", ") || "nothing (models are released when idle)"
@@ -291,6 +312,15 @@ export default function HailoModels() {
                             </Show>
                           }
                         >
+                          <Show when={m.role === "assistant" && !m.active && s().supported}>
+                            <Button
+                              size="sm"
+                              disabled={busy()}
+                              onClick={() => void useForAssistant(m)}
+                            >
+                              Use for the assistant
+                            </Button>
+                          </Show>
                           <Button
                             size="sm"
                             variant="secondary"

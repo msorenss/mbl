@@ -236,3 +236,30 @@ it("lists what each HailoRT version gives", async () => {
   expect(rows[0]).toContain("Works here");
   expect(rows[1]).not.toContain("Works here");
 });
+
+it("lets the assistant use a downloaded language model with one press", async () => {
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: { enabled: true },
+    response: new Response(),
+  } as never);
+  await show({
+    models: [
+      {
+        file: "Qwen2.5-1.5B-Instruct.hef",
+        role: "assistant",
+        name: "Qwen2.5 1.5B",
+        description: "A small language model.",
+        recommended: false,
+        sizeBytes: null,
+        installed: true,
+        active: false,
+      },
+    ],
+  });
+  button("Use for the assistant")?.click();
+  await tick();
+  await tick();
+  expect(put).toHaveBeenCalledWith("/api/v1/system/assistant", {
+    body: { enabled: true, provider: "npu", baseUrl: "", model: "Qwen2.5 1.5B" },
+  });
+});

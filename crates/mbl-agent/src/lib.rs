@@ -6,13 +6,19 @@
 //!   llama.cpp.
 //! - **Anthropic Messages**: Claude.
 //!
+//! A model MBL runs itself on the server's NPU ([`LocalModel`]) answers without either.
+//!
 //! [`Provider::chat`] sends one request, optionally streaming text as it is written, and
 //! returns the text and any tool calls. The agent loop (tool execution) lives elsewhere.
 
 mod anthropic;
+mod local;
 mod openai;
 mod sse;
 
+pub use local::LocalModel;
+
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mbl_core::{Error, Result};
@@ -31,6 +37,8 @@ pub enum ProviderKind {
     /// An agent program (Claude Code, Hermes…) run as a command, which uses MBL's MCP server
     /// itself. Not a [`Provider`]; the assistant runs it directly.
     Command,
+    /// A language model MBL runs on this server's NPU ([`Provider::local`]).
+    Npu,
 }
 
 /// Where and how to reach a model.
@@ -216,12 +224,13 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub struct Provider {
     config: ProviderConfig,
     http: reqwest::Client,
+    local: Option<Arc<dyn LocalModel>>,
 }
 
 impl Provider {
     pub fn new(mut config: ProviderConfig) -> Result<Self> {
-        if config.kind == ProviderKind::Command {
-            return Err(Error::Validation("A command is run directly, not over HTTP".into()));
+        if matches!(config.kind, ProviderKind::Command | ProviderKind::Npu) {
+            return Err(Error::Validation("This is run directly, not over HTTP".into()));
         }
         config.base_url = normalize_base_url(config.kind, &config.base_url)?;
         config.model = config.model.trim().to_owned();
@@ -235,7 +244,27 @@ impl Provider {
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(Error::internal)?;
-        Ok(Self { config, http })
+        Ok(Self { config, http, local: None })
+    }
+
+    /// A model that runs on this server.
+    pub fn local(local: Arc<dyn LocalModel>, model: impl Into<String>) -> Self {
+        Self {
+            config: ProviderConfig {
+                kind: ProviderKind::Npu,
+                base_url: String::new(),
+                api_key: None,
+                model: model.into(),
+                effort: None,
+            },
+            http: reqwest::Client::new(),
+            local: Some(local),
+        }
+    }
+
+    /// A small model with a short context: give it few tools and short instructions.
+    pub fn is_small(&self) -> bool {
+        self.local.is_some()
     }
 
     pub fn config(&self) -> &ProviderConfig {
@@ -249,6 +278,9 @@ impl Provider {
         request: &ChatRequest,
         on_text: Option<TextSink<'_>>,
     ) -> Result<ChatResponse> {
+        if let Some(local) = &self.local {
+            return local::chat(local.clone(), &self.config.model, request, on_text).await;
+        }
         match self.config.kind {
             ProviderKind::OpenaiCompatible => {
                 openai::chat(&self.http, &self.config, request, on_text).await
@@ -256,12 +288,17 @@ impl Provider {
             ProviderKind::Anthropic => {
                 anthropic::chat(&self.http, &self.config, request, on_text).await
             }
-            ProviderKind::Command => Err(Error::Validation("not an HTTP provider".into())),
+            ProviderKind::Command | ProviderKind::Npu => {
+                Err(Error::Validation("not an HTTP provider".into()))
+            }
         }
     }
 
     /// Model names the provider offers.
     pub async fn list_models(&self) -> Result<Vec<String>> {
+        if let Some(local) = &self.local {
+            return Ok(local.models());
+        }
         let (url, headers) = match self.config.kind {
             ProviderKind::OpenaiCompatible => {
                 (format!("{}/models", self.config.base_url), openai::headers(&self.config))
@@ -270,7 +307,7 @@ impl Provider {
                 format!("{}/v1/models?limit=100", self.config.base_url),
                 anthropic::headers(&self.config),
             ),
-            ProviderKind::Command => return Ok(Vec::new()),
+            ProviderKind::Command | ProviderKind::Npu => return Ok(Vec::new()),
         };
         let response = self.http.get(&url).headers(headers).send().await.map_err(send_error)?;
         let body = check(response).await?;

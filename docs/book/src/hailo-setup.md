@@ -57,10 +57,10 @@ work on your server:
 
 | HailoRT | New models |
 |---|---|
-| 5.1.1 | Qwen2-VL 2B, Whisper Base; for the assistant `qwen2:1.5b`, `qwen2.5:1.5b`, `qwen2.5-coder:1.5b`, `deepseek-r1:1.5b` |
-| 5.2.0 | Whisper Small; `llama3.2:1b` |
-| 5.3.0 | Qwen3-VL 2B; `qwen3:1.7b` |
-| 5.5.0 | Qwen3-VL 4B, Whisper Medium; `qwen3:4b`, `gemma4:e2b` |
+| 5.1.1 | Qwen2-VL 2B, Whisper Base; for the assistant Qwen2.5 1.5B |
+| 5.2.0 | Whisper Small |
+| 5.3.0 | Qwen3-VL 2B; for the assistant Qwen3 1.7B |
+| 5.5.0 | Qwen3-VL 4B, Whisper Medium; for the assistant Qwen3 4B |
 
 A newer version also runs the models of the older ones. Raspberry Pi packages 5.1.1 at the time of
 writing, which is enough to begin with. For a newer one, download the `h10-hailort-pcie-driver` and
@@ -141,7 +141,29 @@ Keep Frigate's image on the same HailoRT version as the system. The Hailo-10H ha
 memory; Frigate's YOLO, the scene model and Whisper fit together, a large language model as well
 usually does not.
 
-## Language models on the NPU (Hailo-Ollama)
+## The assistant on the NPU
+
+On a Hailo-10H the built-in assistant can run on the board, without a cloud service, an account or
+another program:
+
+1. **Administration → AI → Engines & models → AI models for the NPU:** **Download** a language model.
+   Qwen2.5 1.5B (about 2.5 GB) works with every HailoRT version.
+2. Press **Use for the assistant** beside it. The assistant is now on and uses that model.
+
+To change it later, open **Administration → AI → Assistant** and choose the provider **This server's
+NPU**. **Test connection** there says whether the model answers and can use tools.
+
+What to expect: these models are small and remember only the last part of a conversation. They
+suit short questions such as "do I have anything with Al Pacino?". They can search the library, open
+a title, see what you have watched and start a film; they cannot see pictures, change settings or do
+the other things a larger model can. The first answer after a pause waits for the model to load, and
+MBL lets go of the model after 10 minutes without questions.
+
+If the board has no room for the language model, MBL unloads its scene description model and tries
+once more. If it still does not fit, the chat says so: use the smallest model, or see *Memory on the
+board* below.
+
+## Language models with Hailo-Ollama
 
 On a Hailo-10H the built-in assistant can run on the board too, without a cloud service.
 Hailo-Ollama is Hailo's small model server: it speaks the same language as Ollama (and the

@@ -8841,7 +8841,7 @@ export interface components {
             totalBytes?: number | null;
         };
         /** @enum {string} */
-        HailoModelRole: "vision" | "speech";
+        HailoModelRole: "vision" | "speech" | "assistant";
         HailoModelsStatus: {
             directory: string;
             download?: components["schemas"]["HailoModelDownload"] | null;
@@ -10842,6 +10842,13 @@ export interface components {
          *     how often each model ran in this run of the server and the last problem.
          */
         NpuActivity: {
+            /**
+             * Format: int64
+             * @description Answers written by the language model.
+             */
+            answers?: number;
+            /** @description The assistant's language model. */
+            assistantLoaded?: boolean;
             descriptionLoaded: boolean;
             /** Format: int64 */
             descriptions: number;
@@ -11698,7 +11705,7 @@ export interface components {
          * @description Wire protocol of a provider.
          * @enum {string}
          */
-        ProviderKind: "openai_compatible" | "anthropic" | "command";
+        ProviderKind: "openai_compatible" | "anthropic" | "command" | "npu";
         PushDevice: {
             /** Format: int64 */
             createdAt: number;

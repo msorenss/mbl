@@ -23538,7 +23538,8 @@
         "type": "string",
         "enum": [
           "vision",
-          "speech"
+          "speech",
+          "assistant"
         ]
       },
       "HailoModelsStatus": {
@@ -29699,6 +29700,16 @@
           "failures"
         ],
         "properties": {
+          "answers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers written by the language model.",
+            "minimum": 0
+          },
+          "assistantLoaded": {
+            "type": "boolean",
+            "description": "The assistant's language model."
+          },
           "descriptionLoaded": {
             "type": "boolean"
           },
@@ -32614,7 +32625,8 @@
         "enum": [
           "openai_compatible",
           "anthropic",
-          "command"
+          "command",
+          "npu"
         ]
       },
       "PushDevice": {

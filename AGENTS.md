@@ -127,6 +127,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — Language models on the NPU, part 2 (branch `feat/hailo-setup`)
+- `ProviderKind::Npu`: `mbl-agent/src/local.rs` (`LocalModel`, prompt cut to about 4,500 characters, tools as compact Qwen `<tools>`/`<tool_call>` text so HailoRT 5.1.1 works too, thoughts and marks never shown), `NpuLanguageModels` in `hailo_models.rs`, `mbl_hailo::chat`. `Provider::is_small()` gives short rules and five tools (`SMALL_MODEL_TOOLS`).
+- The bridge (`mbl_hailo_infer_bridge_v7`) replaced `llm_generate` with `llm_chat`: the model stays loaded (10 min idle), takes the whole conversation, streams through a callback and can be stopped. On `HAILO_RESOURCE_EXHAUSTED` the scene model is unloaded and the load tried once more.
+- Checked without a board: the C++ against a pretend HailoRT, and `mbl-hailo` compiled and tested on Linux in the `rust:1.99-bookworm` container (`--network none`, the host's cargo registry read-only). **Not tried on a Hailo-10H yet**: the context length, speed, tool use of the 1.5B model and memory next to Frigate. Hailo-Ollama stays until that trial.
+
 ### 2026-12-25 — Easier Hailo setup, part 1 (branch `feat/hailo-setup`)
 - The user agreed to the whole plan ("vi kör helt på din plan … så enkelt som möjligt för användaren"): 1 setup step, recommended models and version list; 2 MBL runs language models on the NPU itself, then Hailo-Ollama is removed (after a trial on the Pi, with those who chose it moved over); 3 voice separation "Fast" (Spleeter, for the Pi) and "Best" (HTDemucs).
 - Checked: `archive.raspberrypi.com` trixie has HailoRT 5.1.1 for the Hailo-10H and no `hailo-gen-ai-model-zoo`; bookworm has no Hailo-10H packages. `dev-public.hailo.ai/v5.1.1` has Qwen2-VL 2B, Whisper Base and Qwen2.5 1.5B. The calls of the bridge exist in the public headers of both 5.1.1 and 5.5.0, so the two recommended models now need 5.1.1 (was 5.2.0). Not run on a board with 5.1.1.

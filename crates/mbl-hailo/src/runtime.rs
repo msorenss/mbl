@@ -17,7 +17,6 @@
 
 #[cfg(unix)]
 use std::ffi::{CStr, CString, c_char, c_int, c_uchar, c_uint, c_void};
-#[cfg(unix)]
 use std::path::Path;
 #[cfg(unix)]
 use std::process::Command;
@@ -26,7 +25,6 @@ use std::sync::{Mutex, OnceLock};
 use image::DynamicImage;
 #[cfg(unix)]
 use image::imageops::FilterType;
-#[cfg(unix)]
 use mbl_hwaccel::fingerprint::detect_fingerprint_from_root;
 #[cfg(unix)]
 use mbl_hwaccel::hailo::discover_hef_model_for_profile;
@@ -512,53 +510,98 @@ int mbl_hailo_genai_vlm_describe(
     return static_cast<int>(copy_len);
 }
 
-int mbl_hailo_genai_llm_generate(
-    const char *hef_path,
-    const char *group_id,
-    const char *prompt,
-    uint32_t max_tokens,
-    char *out_text,
-    size_t out_capacity
-) {
-    if (!hef_path || !group_id || !prompt || !out_text || out_capacity == 0) return -1;
-    out_text[0] = '\0';
+// The language model stays loaded between questions, like the vision model above.
+static std::mutex g_llm_mutex;
+static std::string g_llm_path;
+static std::shared_ptr<VDevice> g_llm_vdevice;
+static std::unique_ptr<genai::LLM> g_llm;
 
+static void drop_llm() {
+    g_llm.reset();
+    g_llm_vdevice.reset();
+    g_llm_path.clear();
+}
+
+static hailo_status load_llm(const char *hef_path, const char *group_id) {
+    if (g_llm && g_llm_path == hef_path) return HAILO_SUCCESS;
+    drop_llm();
     hailo_vdevice_params_t params;
-    if (hailo_init_vdevice_params(&params) != HAILO_SUCCESS) return -1;
+    hailo_status status = hailo_init_vdevice_params(&params);
+    if (status != HAILO_SUCCESS) return status;
     params.group_id = group_id;
     params.scheduling_algorithm = HAILO_SCHEDULING_ALGORITHM_ROUND_ROBIN;
-
     auto vdevice_exp = VDevice::create_shared(params);
-    if (!vdevice_exp) return -2;
+    if (!vdevice_exp) return vdevice_exp.status();
     auto vdevice = vdevice_exp.release();
-
     genai::LLMParams llm_params(std::string(hef_path), "", true);
     auto llm_exp = genai::LLM::create(vdevice, llm_params);
-    if (!llm_exp) return -3;
-    auto llm = llm_exp.release();
+    if (!llm_exp) return llm_exp.status();
+    g_llm = std::make_unique<genai::LLM>(llm_exp.release());
+    g_llm_vdevice = vdevice;
+    g_llm_path = hef_path;
+    return HAILO_SUCCESS;
+}
 
-    auto gen_params_exp = llm.create_generator_params();
-    if (!gen_params_exp) return -4;
-    auto gen_params = gen_params_exp.release();
-    if (max_tokens > 0) {
-        gen_params.set_max_generated_tokens(max_tokens);
-    }
-
-    std::string msg = "{\"role\":\"user\",\"content\":\"" + json_escape(prompt) + "\"}";
-    std::vector<std::string> messages = { msg };
-
-    auto completion_exp = llm.generate(gen_params, messages);
-    if (!completion_exp) return -5;
+static hailo_status run_llm(
+    const std::vector<std::string> &messages,
+    uint32_t max_tokens,
+    int (*on_text)(void *, const char *, size_t),
+    void *user
+) {
+    // The whole conversation comes with every question.
+    hailo_status status = g_llm->clear_context();
+    if (status != HAILO_SUCCESS) return status;
+    auto params_exp = g_llm->create_generator_params();
+    if (!params_exp) return params_exp.status();
+    auto params = params_exp.release();
+    status = params.set_max_generated_tokens(max_tokens);
+    if (status != HAILO_SUCCESS) return status;
+    auto completion_exp = g_llm->generate(params, messages);
+    if (!completion_exp) return completion_exp.status();
     auto completion = completion_exp.release();
+    while (completion.generation_status() == genai::LLMGeneratorCompletion::Status::GENERATING) {
+        // The first word waits for the whole prompt to be read.
+        auto piece = completion.read(std::chrono::seconds(60));
+        if (!piece) return piece.status();
+        if (on_text(user, piece->data(), piece->size()) == 0) return completion.abort();
+    }
+    return HAILO_SUCCESS;
+}
 
-    auto text_exp = completion.read_all(std::chrono::seconds(25));
-    if (!text_exp) return -6;
-    std::string result = text_exp.release();
+// Unload the language model so its board memory goes back to other programs.
+int mbl_hailo_genai_llm_release() {
+    std::lock_guard<std::mutex> lock(g_llm_mutex);
+    bool loaded = static_cast<bool>(g_llm);
+    drop_llm();
+    return loaded ? 1 : 0;
+}
 
-    size_t copy_len = result.size() < (out_capacity - 1) ? result.size() : (out_capacity - 1);
-    std::memcpy(out_text, result.data(), copy_len);
-    out_text[copy_len] = '\0';
-    return static_cast<int>(copy_len);
+// Answer `messages` (JSON objects with role and content). `on_text` gets each piece as it comes
+// and returns 0 to stop. Returns HailoRT's status code, with its name in `out_name`; -1 for bad
+// arguments.
+int mbl_hailo_genai_llm_chat(
+    const char *hef_path,
+    const char *group_id,
+    const char *const *messages,
+    size_t message_count,
+    uint32_t max_tokens,
+    int (*on_text)(void *, const char *, size_t),
+    void *user,
+    char *out_name,
+    size_t out_capacity
+) {
+    if (!hef_path || !group_id || !messages || message_count == 0 || !on_text) return -1;
+    std::lock_guard<std::mutex> lock(g_llm_mutex);
+    std::vector<std::string> prompt(messages, messages + message_count);
+    hailo_status status = load_llm(hef_path, group_id);
+    if (status == HAILO_SUCCESS) status = run_llm(prompt, max_tokens, on_text, user);
+    // After a failure the model's state is unknown: load it afresh next time.
+    if (status != HAILO_SUCCESS) drop_llm();
+    if (out_name && out_capacity > 0) {
+        const char *name = hailo_get_status_message(status);
+        std::snprintf(out_name, out_capacity, "%s", name ? name : "");
+    }
+    return static_cast<int>(status);
 }
 
 int mbl_hailo_genai_speech2text(
@@ -747,11 +790,15 @@ mod unix_ffi {
         *mut c_char,
         usize,
     ) -> c_int;
-    type FnLlmGenerate = unsafe extern "C" fn(
+    type FnLlmText = unsafe extern "C" fn(*mut c_void, *const c_char, usize) -> c_int;
+    type FnLlmChat = unsafe extern "C" fn(
         *const c_char,
         *const c_char,
-        *const c_char,
+        *const *const c_char,
+        usize,
         c_uint,
+        FnLlmText,
+        *mut c_void,
         *mut c_char,
         usize,
     ) -> c_int;
@@ -981,14 +1028,14 @@ mod unix_ffi {
     fn ensure_infer_bridge_loaded() -> Option<*mut c_void> {
         let addr_opt = *BRIDGE_HANDLE.get_or_init(|| {
             let dir = bridge_dir()?;
-            let so_path = dir.join("mbl_hailo_infer_bridge_v6.so");
+            let so_path = dir.join("mbl_hailo_infer_bridge_v7.so");
             let so_path = so_path.as_path();
             if !so_path.exists() {
                 if !Path::new("/usr/include/hailo/hailort.hpp").exists() {
                     return None;
                 }
-                let cpp_path = dir.join("mbl_hailo_infer_bridge_v6.cpp");
-                let tmp_path = dir.join("mbl_hailo_infer_bridge_v6.so.tmp");
+                let cpp_path = dir.join("mbl_hailo_infer_bridge_v7.cpp");
+                let tmp_path = dir.join("mbl_hailo_infer_bridge_v7.so.tmp");
                 std::fs::write(&cpp_path, INFER_BRIDGE_CPP_SOURCE).ok()?;
                 let built = Command::new("g++")
                     .args(["-shared", "-fPIC", "-O2", "-std=c++17"])
@@ -1112,41 +1159,77 @@ mod unix_ffi {
         }
     }
 
-    /// Generate text using a Hailo-10H Large Language Model (`hailort::genai::LLM`: Qwen2.5, Qwen3, Llama3.2, Gemma4, DeepSeek-R1).
-    pub fn run_llm_generate(
+    /// Unload the cached language model (if the bridge is loaded at all).
+    pub fn release_llm() {
+        let Some(bridge) = ensure_infer_bridge_loaded() else { return };
+        // SAFETY: `mbl_hailo_genai_llm_release` takes no arguments and only resets C++ state
+        // guarded by the bridge's own mutex.
+        unsafe {
+            type FnRelease = unsafe extern "C" fn() -> c_int;
+            if let Some(release) = load_sym::<FnRelease>(bridge, b"mbl_hailo_genai_llm_release\0") {
+                release();
+            }
+        }
+    }
+
+    type TextSink<'a> = &'a mut dyn FnMut(&str) -> bool;
+
+    /// Passes one piece of the answer on; `user` is the `TextSink` given to `run_llm_chat`.
+    unsafe extern "C" fn llm_text(user: *mut c_void, text: *const c_char, len: usize) -> c_int {
+        // SAFETY: `run_llm_chat` passes a pointer to its own live `TextSink`, and the bridge
+        // calls this on the same thread, only while `run_llm_chat` waits for it.
+        let on_text = unsafe { &mut *user.cast::<TextSink<'_>>() };
+        if text.is_null() || len == 0 {
+            return 1;
+        }
+        // SAFETY: the bridge gives `len` readable bytes that live until this returns.
+        let bytes = unsafe { std::slice::from_raw_parts(text.cast::<u8>(), len) };
+        c_int::from(on_text(&String::from_utf8_lossy(bytes)))
+    }
+
+    /// Answer a conversation with a language model on the Hailo-10H. The error is HailoRT's
+    /// status code and name, or -1 when the bridge could not be used.
+    pub fn run_llm_chat(
         hef_path: &Path,
         group_id: &str,
-        prompt: &str,
+        messages: &[String],
         max_tokens: u32,
-    ) -> Option<(String, String)> {
-        let bridge = ensure_infer_bridge_loaded()?;
-        let model_name =
-            hef_path.file_name().and_then(|f| f.to_str()).unwrap_or("llm.hef").to_owned();
-        // SAFETY: Calling C ABI function `mbl_hailo_genai_llm_generate` from the HailoRT GenAI bridge.
-        unsafe {
-            let fn_llm: FnLlmGenerate = load_sym(bridge, b"mbl_hailo_genai_llm_generate\0")?;
-            let hef_cstr = CString::new(hef_path.to_string_lossy().as_bytes()).ok()?;
-            let grp_cstr = CString::new(group_id).ok()?;
-            let prompt_cstr = CString::new(prompt).ok()?;
-            let mut out_buf = vec![0u8; 16384];
-
-            let rc = fn_llm(
-                hef_cstr.as_ptr(),
-                grp_cstr.as_ptr(),
-                prompt_cstr.as_ptr(),
-                max_tokens.max(32),
-                out_buf.as_mut_ptr().cast::<c_char>(),
-                out_buf.len(),
-            );
-            if rc <= 0 {
-                return None;
-            }
-            let text = String::from_utf8_lossy(&out_buf[..(rc as usize)])
-                .replace("<|im_end|>", "")
-                .trim()
-                .to_owned();
-            if text.is_empty() { None } else { Some((text, format!("hailort-llm({model_name})"))) }
+        mut on_text: TextSink<'_>,
+    ) -> Result<(), (i32, String)> {
+        let no_bridge = || (-1, "MBL's bridge to HailoRT is not available".to_owned());
+        let bad_text = |_| (-1, "the text contains a NUL character".to_owned());
+        let bridge = ensure_infer_bridge_loaded().ok_or_else(no_bridge)?;
+        let hef = CString::new(hef_path.to_string_lossy().as_bytes()).map_err(bad_text)?;
+        let group = CString::new(group_id).map_err(bad_text)?;
+        let messages = messages
+            .iter()
+            .map(|m| CString::new(m.as_str()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(bad_text)?;
+        let pointers: Vec<*const c_char> = messages.iter().map(|m| m.as_ptr()).collect();
+        let mut name = vec![0u8; 96];
+        // SAFETY: all pointers are to values that outlive the call; `llm_text` matches the
+        // callback's signature and `user` is the sink it expects.
+        let code = unsafe {
+            let chat: FnLlmChat =
+                load_sym(bridge, b"mbl_hailo_genai_llm_chat\0").ok_or_else(no_bridge)?;
+            chat(
+                hef.as_ptr(),
+                group.as_ptr(),
+                pointers.as_ptr(),
+                pointers.len(),
+                max_tokens.max(16),
+                llm_text,
+                std::ptr::from_mut(&mut on_text).cast::<c_void>(),
+                name.as_mut_ptr().cast::<c_char>(),
+                name.len(),
+            )
+        };
+        if code == 0 {
+            return Ok(());
         }
+        let end = name.iter().position(|b| *b == 0).unwrap_or(name.len());
+        Err((code, String::from_utf8_lossy(&name[..end]).into_owned()))
     }
 
     /// Transcribe or translate 16 kHz mono float32 PCM audio using Hailo-10H `hailort::genai::Speech2Text` (`Whisper`).
@@ -1665,9 +1748,15 @@ pub struct NpuActivity {
     pub enabled: bool,
     pub detection_loaded: bool,
     pub description_loaded: bool,
+    /// The assistant's language model.
+    #[serde(default)]
+    pub assistant_loaded: bool,
     pub frames_detected: u64,
     pub descriptions: u64,
     pub transcriptions: u64,
+    /// Answers written by the language model.
+    #[serde(default)]
+    pub answers: u64,
     pub failures: u64,
     /// Unix ms of the last use of any model.
     pub last_used_at: Option<i64>,
@@ -1682,6 +1771,7 @@ pub struct NpuActivity {
 /// viewing, not again between two companion comments (at most 10 minutes apart).
 const DETECTION_IDLE: std::time::Duration = std::time::Duration::from_secs(120);
 const DESCRIPTION_IDLE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const ASSISTANT_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 static NPU_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -1692,6 +1782,8 @@ struct SharedNpu {
     last_vision_use: Option<std::time::Instant>,
     last_vlm_use: Option<std::time::Instant>,
     vlm_loaded: bool,
+    last_llm_use: Option<std::time::Instant>,
+    llm_loaded: bool,
     /// After a model failed to load (the board busy or out of connections, as when Frigate
     /// holds them), wait before trying again instead of hammering the board.
     vlm_retry_at: Option<std::time::Instant>,
@@ -1752,6 +1844,13 @@ fn release_idle(all: bool) {
         npu.activity.description_loaded = false;
         tracing::info!("released the NPU description model");
     }
+    if npu.llm_loaded && (all || idle(npu.last_llm_use, ASSISTANT_IDLE)) {
+        #[cfg(unix)]
+        unix_ffi::release_llm();
+        npu.llm_loaded = false;
+        npu.activity.assistant_loaded = false;
+        tracing::info!("released the NPU language model");
+    }
 }
 
 /// Let MBL use the NPU, or stop and let go of everything it holds.
@@ -1796,7 +1895,7 @@ fn hailo_status_slug(code: i32) -> &'static str {
     }
 }
 
-/// Why the vision model failed, in words an administrator can act on.
+/// Why a vision or language model failed, in words an administrator can act on.
 #[cfg_attr(not(unix), allow(dead_code))]
 fn vlm_failure_reason(code: i32, name: &str) -> String {
     let name = if name.is_empty() { format!("status {code}") } else { name.to_owned() };
@@ -1809,6 +1908,20 @@ fn vlm_failure_reason(code: i32, name: &str) -> String {
         57 | 62 => format!("the connection to the NPU was closed ({name})"),
         _ => format!("HailoRT reported {name}"),
     }
+}
+
+/// Unload the scene description model to free the board's memory; false when it was not loaded.
+#[cfg(unix)]
+fn make_room_for_llm() -> bool {
+    let Ok(mut npu) = shared().lock() else { return false };
+    if !npu.vlm_loaded {
+        return false;
+    }
+    unix_ffi::release_vlm();
+    npu.vlm_loaded = false;
+    npu.activity.description_loaded = false;
+    tracing::info!("released the NPU description model to make room for the assistant");
+    true
 }
 
 fn record(update: impl FnOnce(&mut NpuActivity), error: Option<&str>) {
@@ -2046,26 +2159,91 @@ impl HailoNativeRuntime {
         }
     }
 
-    /// Generate text directly on Hailo-10H using `hailort::genai::LLM` (`Qwen2.5-1.5B-Instruct.hef`,
-    /// `Qwen3-1.7B-Instruct.hef`, `Gemma4-E2B-Instruct.hef`, `Llama3.2-1B-Instruct.hef`,
-    /// `DeepSeek-R1-Distill-Qwen-1.5B.hef`, `Qwen3-4B-Instruct-2507.hef`, etc.) without requiring
-    /// the external `hailo-ollama` daemon.
+    /// Generate text on the Hailo-10H with whichever language model is installed.
     pub fn generate_text_llm(&self, prompt: &str, max_tokens: u32) -> Option<(String, String)> {
+        let fp = detect_fingerprint_from_root(Path::new("/"), std::env::consts::ARCH, None);
+        let hef_path = mbl_hwaccel::hailo::discover_llm_hef_model(Path::new("/"), fp.npu_profile)?;
+        let message = serde_json::json!({ "role": "user", "content": prompt }).to_string();
+        let mut text = String::new();
+        self.chat(&hef_path, &[message], max_tokens, &mut |piece| {
+            text.push_str(piece);
+            true
+        })
+        .ok()?;
+        let text = text.replace("<|im_end|>", "").trim().to_owned();
+        let model = hef_path.file_name().and_then(|f| f.to_str()).unwrap_or("llm.hef");
+        if text.is_empty() { None } else { Some((text, format!("hailort-llm({model})"))) }
+    }
+
+    /// Answer a conversation (JSON messages with `role` and `content`) with the language model
+    /// in `hef_path`. The model stays loaded for the next question. `on_text` gets each piece
+    /// and returns false to stop. The error is for the person asking.
+    pub fn chat(
+        &self,
+        hef_path: &Path,
+        messages: &[String],
+        max_tokens: u32,
+        on_text: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<(), String> {
+        if !self.usable() {
+            return Err("MBL is set not to use the NPU".into());
+        }
         #[cfg(unix)]
         {
-            if !self.usable() {
-                return None;
-            }
-            let fp = detect_fingerprint_from_root(Path::new("/"), std::env::consts::ARCH, None);
-            let hef_path =
-                mbl_hwaccel::hailo::discover_llm_hef_model(Path::new("/"), fp.npu_profile)?;
             let group_id = if self.group_id.is_empty() { "SHARED" } else { &self.group_id };
-            unix_ffi::run_llm_generate(&hef_path, group_id, prompt, max_tokens)
+            if let Ok(mut npu) = shared().lock() {
+                npu.last_llm_use = Some(std::time::Instant::now());
+                if !npu.llm_loaded {
+                    tracing::info!(
+                        target: "mbl::npu",
+                        npu_model = %hef_path.file_name().and_then(|n| n.to_str()).unwrap_or("LLM"),
+                        "Loading the NPU language model"
+                    );
+                }
+            }
+            let shown = std::cell::Cell::new(false);
+            let mut run = || {
+                unix_ffi::run_llm_chat(hef_path, group_id, messages, max_tokens, &mut |piece| {
+                    shown.set(true);
+                    npu_enabled() && on_text(piece)
+                })
+            };
+            let mut result = run();
+            // Someone is waiting for this answer, so it goes before scene descriptions.
+            if !shown.get()
+                && matches!(&result, Err((HAILO_RESOURCE_EXHAUSTED, _)))
+                && make_room_for_llm()
+            {
+                result = run();
+            }
+            let ok = result.is_ok();
+            if let Ok(mut npu) = shared().lock() {
+                npu.last_llm_use = Some(std::time::Instant::now());
+                npu.llm_loaded = ok;
+                npu.activity.assistant_loaded = ok;
+            }
+            match result {
+                Ok(()) => {
+                    record(|a| a.answers += 1, None);
+                    Ok(())
+                }
+                Err((code, name)) => {
+                    let reason = if code < 0 { name } else { vlm_failure_reason(code, &name) };
+                    tracing::warn!(
+                        target: "mbl::npu",
+                        failure = hailo_status_slug(code),
+                        npu_text = %reason,
+                        "the NPU language model failed"
+                    );
+                    record(|_| {}, Some(&format!("assistant: {reason}")));
+                    Err(format!("The language model on the NPU failed: {reason}"))
+                }
+            }
         }
         #[cfg(not(unix))]
         {
-            let _ = (prompt, max_tokens);
-            None
+            let _ = (hef_path, messages, max_tokens, on_text);
+            Err("Language models run on a Hailo-10H board, on Linux".into())
         }
     }
 

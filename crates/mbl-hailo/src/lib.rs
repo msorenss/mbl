@@ -126,6 +126,16 @@ pub fn count_labels(detections: &[runtime::CocoDetection]) -> Vec<String> {
         .collect()
 }
 
+/// Answer a conversation with the language model in `hef_path`; see [`HailoNativeRuntime::chat`].
+pub fn chat(
+    hef_path: &Path,
+    messages: &[String],
+    max_tokens: u32,
+    on_text: &mut dyn FnMut(&str) -> bool,
+) -> Result<(), String> {
+    HailoNativeRuntime::new(&HailoConfig::default()).chat(hef_path, messages, max_tokens, on_text)
+}
+
 /// Runtime handle for Hailo NPU & `hailo-ollama` inference.
 #[derive(Debug, Clone)]
 pub struct HailoEngine {

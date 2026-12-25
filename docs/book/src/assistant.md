@@ -11,9 +11,12 @@ palette (`Ctrl+K`) that match nothing else become **Ask the assistant: "…"**.
 
 - **Anthropic** (Claude), **OpenAI**, **Gemini**, **OpenRouter**, **Groq**,
   **Mistral** and **DeepSeek** need an API key from the provider.
+- **This server's NPU** (shown when the server has a Hailo-10H) runs a small
+  language model on the board, with nothing else to install, see
+  [The assistant on the NPU](hailo-setup.md#the-assistant-on-the-npu).
 - **Ollama**, **LM Studio** and **Hailo-Ollama** run on your own machines and
   need no key. Hailo-Ollama runs small language models on a Hailo-10H, see
-  [Setting up a Hailo NPU](hailo-setup.md#language-models-on-the-npu-hailo-ollama).
+  [Setting up a Hailo NPU](hailo-setup.md#language-models-with-hailo-ollama).
 - **Custom server** takes any OpenAI-compatible address.
 - **Claude Code** and **Other agent program** run a program on the server
   instead of calling a model directly (see below).

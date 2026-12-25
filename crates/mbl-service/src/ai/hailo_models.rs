@@ -28,6 +28,8 @@ pub enum HailoModelRole {
     Vision,
     /// Turns speech into text.
     Speech,
+    /// Answers as the assistant.
+    Assistant,
 }
 
 struct CatalogEntry {
@@ -92,7 +94,80 @@ const CATALOG: &[CatalogEntry] = &[
         recommended: false,
         min_hailort: "5.5.0",
     },
+    CatalogEntry {
+        file: "Qwen2.5-1.5B-Instruct.hef",
+        role: HailoModelRole::Assistant,
+        name: "Qwen2.5 1.5B",
+        description: "A small language model for the assistant, without a cloud service. Good for \
+            short questions about your library.",
+        recommended: false,
+        min_hailort: "5.1.1",
+    },
+    CatalogEntry {
+        file: "Qwen3-1.7B-Instruct.hef",
+        role: HailoModelRole::Assistant,
+        name: "Qwen3 1.7B",
+        description: "A newer small language model for the assistant: slightly better answers, \
+            slightly slower.",
+        recommended: false,
+        min_hailort: "5.3.0",
+    },
+    CatalogEntry {
+        file: "Qwen3-4B-Instruct-2507.hef",
+        role: HailoModelRole::Assistant,
+        name: "Qwen3 4B",
+        description: "The best language model for the assistant (5.7 GB). It takes most of the \
+            board's 8 GB, so it may not fit next to Frigate or the other models.",
+        recommended: false,
+        min_hailort: "5.5.0",
+    },
 ];
+
+/// The assistant's language models, run on the NPU by MBL itself.
+#[derive(Debug, Clone)]
+pub struct NpuLanguageModels {
+    dir: PathBuf,
+}
+
+impl NpuLanguageModels {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    fn entries() -> impl Iterator<Item = &'static CatalogEntry> {
+        CATALOG.iter().filter(|e| e.role == HailoModelRole::Assistant)
+    }
+
+    fn path(&self, model: &str) -> Result<PathBuf> {
+        Self::entries()
+            .find(|e| e.name == model)
+            .map(|e| self.dir.join(e.file))
+            .filter(|path| path.is_file())
+            .ok_or_else(|| {
+                Error::Unavailable(format!("the model '{model}' is not downloaded to this server"))
+            })
+    }
+}
+
+impl mbl_agent::LocalModel for NpuLanguageModels {
+    fn models(&self) -> Vec<String> {
+        Self::entries()
+            .filter(|e| self.dir.join(e.file).is_file())
+            .map(|e| e.name.to_owned())
+            .collect()
+    }
+
+    fn generate(
+        &self,
+        model: &str,
+        messages: &[String],
+        max_tokens: u32,
+        on_text: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<()> {
+        mbl_hailo::chat(&self.path(model)?, messages, max_tokens, on_text)
+            .map_err(Error::Unavailable)
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -122,18 +197,6 @@ pub struct HailoModelDownload {
     pub error: Option<String>,
 }
 
-/// Hailo-Ollama's language models and the oldest HailoRT Hailo publishes each for.
-const LANGUAGE_MODELS: &[(&str, &str)] = &[
-    ("qwen2:1.5b", "5.1.1"),
-    ("qwen2.5:1.5b", "5.1.1"),
-    ("qwen2.5-coder:1.5b", "5.1.1"),
-    ("deepseek-r1:1.5b", "5.1.1"),
-    ("llama3.2:1b", "5.2.0"),
-    ("qwen3:1.7b", "5.3.0"),
-    ("qwen3:4b", "5.5.0"),
-    ("gemma4:e2b", "5.5.0"),
-];
-
 /// The models a HailoRT version adds to those of the older versions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -146,20 +209,18 @@ pub struct HailoRtVersion {
 
 /// What each HailoRT version gives, oldest first.
 fn versions(installed: Option<&str>) -> Vec<HailoRtVersion> {
-    let all = || {
-        CATALOG
-            .iter()
-            .map(|e| (e.name, e.min_hailort))
-            .chain(LANGUAGE_MODELS.iter().map(|(name, min)| (*name, *min)))
-    };
-    let mut found: Vec<&str> = all().map(|(_, min)| min).collect();
+    let mut found: Vec<&str> = CATALOG.iter().map(|e| e.min_hailort).collect();
     found.sort_by_key(|v| version_key(v));
     found.dedup();
     found
         .into_iter()
         .map(|version| HailoRtVersion {
             version: version.to_owned(),
-            models: all().filter(|(_, m)| *m == version).map(|(n, _)| n.to_owned()).collect(),
+            models: CATALOG
+                .iter()
+                .filter(|e| e.min_hailort == version)
+                .map(|e| e.name.to_owned())
+                .collect(),
             included: installed.is_some_and(|i| version_key(i) >= version_key(version)),
         })
         .collect()
@@ -329,7 +390,7 @@ fn url(version: &str, file: &str) -> String {
 }
 
 /// `<data dir>/models`, next to the database (the NPU code looks in `/var/lib/mbl/models`).
-async fn models_dir(db: &Db) -> Result<PathBuf> {
+pub(super) async fn models_dir(db: &Db) -> Result<PathBuf> {
     let file = mbl_db::repo::maintenance::db_file(db)
         .await?
         .ok_or_else(|| Error::Validation("The database is not a file".into()))?;
@@ -421,6 +482,11 @@ impl HailoModelService {
             mbl_hwaccel::hailo::discover_vlm_hef_model(root, profile),
             mbl_hwaccel::hailo::discover_whisper_hef_model(root, profile),
         ];
+        let settings = mbl_db::repo::settings::SettingsRepo::new(self.db.clone());
+        let assistant = match settings.get("assistant_provider").await?.as_deref() {
+            Some("npu") => settings.get("assistant_model").await?,
+            _ => None,
+        };
         let models = CATALOG
             .iter()
             .map(|e| {
@@ -433,7 +499,9 @@ impl HailoModelService {
                     recommended: e.recommended,
                     size_bytes: sizes.iter().find(|(f, _)| f == e.file).map(|(_, s)| *s),
                     installed: path.is_file(),
-                    active: active.iter().flatten().any(|a| a.file_name() == path.file_name()),
+                    active: active.iter().flatten().any(|a| a.file_name() == path.file_name())
+                        || (e.role == HailoModelRole::Assistant
+                            && assistant.as_deref() == Some(e.name)),
                     needs_hailort: needs_newer(e, version.as_deref()).map(str::to_owned),
                 }
             })
@@ -735,8 +803,22 @@ mod tests {
         let list = versions(Some("5.3.0"));
         let seen: Vec<_> = list.iter().map(|v| (v.version.as_str(), v.included)).collect();
         assert_eq!(seen, [("5.1.1", true), ("5.2.0", true), ("5.3.0", true), ("5.5.0", false)]);
-        assert_eq!(list[2].models, ["Qwen3-VL 2B", "qwen3:1.7b"]);
+        assert_eq!(list[2].models, ["Qwen3-VL 2B", "Qwen3 1.7B"]);
         assert!(versions(None).iter().all(|v| !v.included));
+    }
+
+    #[test]
+    fn only_downloaded_language_models_can_answer() {
+        use mbl_agent::LocalModel as _;
+        let dir = tempfile::tempdir().unwrap();
+        let npu = NpuLanguageModels::new(dir.path().to_owned());
+        assert!(npu.models().is_empty());
+        std::fs::write(dir.path().join("Qwen2.5-1.5B-Instruct.hef"), "").unwrap();
+        std::fs::write(dir.path().join("Whisper-Base.hef"), "").unwrap();
+        assert_eq!(npu.models(), ["Qwen2.5 1.5B"]);
+        assert!(npu.path("Qwen2.5 1.5B").is_ok());
+        assert!(npu.path("Whisper Base").is_err(), "not a language model");
+        assert!(npu.path("../Whisper-Base").is_err());
     }
 
     #[test]
