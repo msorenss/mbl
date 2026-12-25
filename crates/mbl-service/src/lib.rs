@@ -16,9 +16,7 @@ pub mod tv;
 // The modules keep their flat paths (`mbl_service::trakt`, `crate::playback`) for callers.
 pub use accounts::{auth, email, friends, ldap, oidc, password, qr, users};
 pub use addons::{online, plugin_admin, plugin_http, plugins, searxng, youtube};
-pub use ai::{
-    ai_engines, assistant, companion, hailo_models, hailo_ollama, intelligence, speech, voices,
-};
+pub use ai::{ai_engines, assistant, companion, hailo_models, intelligence, speech, voices};
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
     karaoke_lists, karaoke_recordings, libraries, lyrics, matchmaker, metadata_edit, missing,
@@ -198,7 +196,6 @@ pub struct Services {
     pub voices: voices::VoiceService,
     pub hailo_models: hailo_models::HailoModelService,
     pub ai_engines: ai_engines::AiEngineService,
-    pub hailo_ollama: hailo_ollama::HailoOllamaService,
     pub linked_servers: linked_servers::LinkedServerService,
     /// Installed plugins (ABI 1). Loaded by [`Services::load_plugins`] at start.
     pub plugin_admin: plugin_admin::PluginAdminService,
@@ -385,7 +382,6 @@ impl Services {
             maintenance: maintenance::MaintenanceService::new(db_missing).with_cache_dir(cache_dir),
             speech: speech::SpeechService::new(),
             voices: voices::VoiceService::new(db_hailo.clone()),
-            hailo_ollama: hailo_ollama::HailoOllamaService::new(db_hailo.clone()),
             linked_servers: linked_servers::LinkedServerService::new(db_hailo.clone()),
             ai_engines,
             hailo_models: hailo_models::HailoModelService::new(db_hailo),

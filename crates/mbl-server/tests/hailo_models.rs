@@ -71,3 +71,65 @@ async fn the_model_installer_lists_known_models_for_admins() {
     let res = app.call(Method::GET, "/api/v1/hw/npu", Some(&admin), None).await;
     assert_eq!(res.body["enabled"], true);
 }
+
+/// Hailo-Ollama is gone: an assistant that used the one MBL started moves to the NPU, once, and
+/// other servers on that address are left alone.
+#[tokio::test]
+async fn an_assistant_on_mbls_own_hailo_ollama_moves_to_the_npu() {
+    let (_app, db, services) = TestApp::new_with_services().await;
+    let settings = mbl_db::repo::settings::SettingsRepo::new(db.clone());
+    let provider = || async { settings.get("assistant_provider").await.unwrap().unwrap() };
+    let choose = |url: String, model: &'static str| {
+        let settings = settings.clone();
+        async move {
+            settings
+                .set_many(&[
+                    ("assistant_provider", "openai_compatible"),
+                    ("assistant_base_url", &url),
+                    ("assistant_model", model),
+                ])
+                .await
+                .unwrap();
+        }
+    };
+
+    // An address where nothing answers.
+    let closed = {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        format!("http://{}", listener.local_addr().unwrap())
+    };
+
+    // Never started from MBL: somebody's own server.
+    choose(format!("{closed}/v1"), "qwen3:1.7b").await;
+    settings.set("hailo_ollama_url", &closed).await.unwrap();
+    assert!(!services.hailo_models.move_from_hailo_ollama().await.unwrap());
+    assert_eq!(provider().await, "openai_compatible");
+
+    // Started from MBL, but the assistant uses something else.
+    settings.set("hailo_ollama_autostart", "true").await.unwrap();
+    choose("http://localhost:11434/v1".into(), "llama3.2").await;
+    assert!(!services.hailo_models.move_from_hailo_ollama().await.unwrap());
+    assert_eq!(provider().await, "openai_compatible");
+
+    // Started from MBL and used by the assistant: the same model, on the NPU.
+    settings.set("hailo_ollama_autostart", "true").await.unwrap();
+    settings.set("hailo_ollama_url", &closed).await.unwrap();
+    choose(format!("{closed}/v1"), "qwen3:1.7b").await;
+    assert!(services.hailo_models.move_from_hailo_ollama().await.unwrap());
+    assert_eq!(provider().await, "npu");
+    assert_eq!(settings.get("assistant_model").await.unwrap().as_deref(), Some("Qwen3 1.7B"));
+    assert_eq!(settings.get("hailo_ollama_autostart").await.unwrap(), None);
+    assert!(!services.hailo_models.move_from_hailo_ollama().await.unwrap(), "only once");
+
+    // Something still answers there, so it is not the one MBL started.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let running = format!("http://{}", listener.local_addr().unwrap());
+    let router = axum::Router::new()
+        .route("/api/version", axum::routing::get(|| async { "{\"version\":\"0.5.1\"}" }));
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    settings.set("hailo_ollama_autostart", "true").await.unwrap();
+    settings.set("hailo_ollama_url", &running).await.unwrap();
+    choose(format!("{running}/v1"), "qwen2.5:1.5b").await;
+    assert!(!services.hailo_models.move_from_hailo_ollama().await.unwrap());
+    assert_eq!(provider().await, "openai_compatible");
+}

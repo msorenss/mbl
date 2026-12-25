@@ -256,6 +256,7 @@ it("lets the assistant use a downloaded language model with one press", async ()
       },
     ],
   });
+  expect(document.body.textContent).toContain("Experiment");
   button("Use for the assistant")?.click();
   await tick();
   await tick();

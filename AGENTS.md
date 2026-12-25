@@ -127,11 +127,17 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — Hailo-Ollama removed (branch `feat/hailo-setup`)
+- The user's decision: Hailo-Ollama goes, and the assistant on the NPU stays as an **experiment** (badge on the AI page, a note in the assistant's settings, never on by itself).
+- `move_from_hailo_ollama` (at startup) moves an assistant that used the Hailo-Ollama MBL started, known by the setting `hailo_ollama_autostart`, to `ProviderKind::Npu`. If something still answers on port 8000 it is somebody's own and is left alone. The files in `<data>/hailo-ollama` are never deleted by MBL; the handbook says how.
+- Recaps still try an ordinary Ollama on this computer (`MBL_OLLAMA_URL`, default port 11434). Run the tests with `MBL_OLLAMA_URL=http://127.0.0.1:9`; it replaces the variable named further down.
+- `hailo-ollama` is still recognised as another program using the board.
+
 ### 2026-12-25 — The NPU assistant's second trial (branch `feat/hailo-setup`)
 - On the Pi 5: bare JSON never shown again (35 answers). Right library answers: Qwen2.5 1.5B 4 of 5 in English, 0 of 5 in Swedish; Qwen3 1.7B 1 of 5 in both, slower, and it repeated itself for 111 s. Neither is good enough for Swedish; the texts now say English only.
 - **Frigate restarted once** when Qwen3 was loaded right after Qwen2.5 was unloaded (`HAILO_COMMUNICATION_CLOSED`, then `HAILO_SHUTDOWN_EVENT_SIGNALED`). Cause unknown. Precautions, not tried on a board: `SETTLE` (10 s between unload and load) and `read_ahead` (the file is read before the board waits for it).
 - `repeats_from` in `local.rs` stops an answer that says the same thing three times in a row.
-- The user ended the trial there ("Nej sluta här"), as Frigate may restart: **a new trial on the Pi needs a new yes.** Not tried: the change between Qwen2-VL and a language model, Whisper next to one, long conversations with Qwen3, and the precautions above. Hailo-Ollama stays until the user decides.
+- The user ended the trial there ("Nej sluta här"), as Frigate may restart: **a new trial on the Pi needs a new yes.** Not tried: the change between Qwen2-VL and a language model, Whisper next to one, long conversations with Qwen3, and the precautions above.
 - Fast voice separation through MBL on the Pi: 7.6 s per minute of music, 3:09 song done in 37 s, about 700 MB more memory.
 
 ### 2026-12-25 — The NPU assistant after its first trial (branch `feat/hailo-setup`)

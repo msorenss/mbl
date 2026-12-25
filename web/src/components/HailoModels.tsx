@@ -277,6 +277,9 @@ export default function HailoModels() {
                       <Show when={m.recommended}>
                         <Badge>Recommended</Badge>
                       </Show>{" "}
+                      <Show when={m.role === "assistant"}>
+                        <Badge variant="warning">Experiment</Badge>
+                      </Show>{" "}
                       <Show when={m.active}>
                         <Badge>In use</Badge>
                       </Show>

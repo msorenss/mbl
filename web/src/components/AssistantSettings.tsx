@@ -90,14 +90,6 @@ const PRESETS: Preset[] = [
   },
   { id: "npu", brand: "This server's NPU", provider: "npu", baseUrl: "", model: "", local: true },
   {
-    id: "hailo",
-    brand: "Hailo-Ollama",
-    provider: "openai_compatible",
-    baseUrl: "http://127.0.0.1:8000/v1",
-    model: "",
-    local: true,
-  },
-  {
     id: "claude-code",
     brand: "Claude Code",
     provider: "command",
@@ -350,6 +342,11 @@ export default function AssistantSettings() {
           </select>
 
           <Show when={isNpu()}>
+            <p style={{ margin: "0 0 14px", color: "var(--text-secondary)" }}>
+              This is an experiment. The small models answer in English only and often miss things.
+              For better answers, choose Ollama on a computer with a graphics card, or a cloud
+              service.
+            </p>
             <label style={label} for="assistant-npu-model">
               Model
             </label>

@@ -709,6 +709,58 @@ impl HailoModelService {
         Ok(())
     }
 
+    /// Hailo-Ollama is no longer run by MBL: an assistant that used the one MBL started uses the
+    /// same model on the NPU instead. One that somebody else runs on that address is left alone.
+    /// Returns whether the assistant was moved.
+    pub async fn move_from_hailo_ollama(&self) -> Result<bool> {
+        /// Written when Hailo-Ollama was started or stopped from MBL.
+        const STARTED_FROM_MBL: &str = "hailo_ollama_autostart";
+        let settings = mbl_db::repo::settings::SettingsRepo::new(self.db.clone());
+        if settings.get(STARTED_FROM_MBL).await?.is_none() {
+            return Ok(false);
+        }
+        let address = settings.get("hailo_ollama_url").await?;
+        let address = address.as_deref().unwrap_or("http://127.0.0.1:8000");
+        let used =
+            settings.get("assistant_provider").await?.is_none_or(|p| p == "openai_compatible")
+                && settings.get("assistant_base_url").await?.is_some_and(|url| {
+                    url.replace("//localhost", "//127.0.0.1").trim_end_matches('/')
+                        == format!("{address}/v1")
+                });
+        // MBL's own stopped with MBL, so whatever answers now is somebody else's.
+        let answers = used
+            && reqwest::Client::new()
+                .get(format!("{address}/api/version"))
+                .timeout(Duration::from_secs(3))
+                .send()
+                .await
+                .is_ok_and(|resp| resp.status().is_success());
+        let moved = used && !answers;
+        if moved {
+            let model = match settings.get("assistant_model").await?.as_deref() {
+                Some("qwen3:1.7b") => "Qwen3 1.7B",
+                Some("qwen3:4b") => "Qwen3 4B",
+                _ => "Qwen2.5 1.5B",
+            };
+            settings
+                .set_many(&[
+                    ("assistant_provider", "npu"),
+                    ("assistant_base_url", ""),
+                    ("assistant_model", model),
+                ])
+                .await?;
+            tracing::info!(
+                target: "mbl::npu",
+                npu_model = model,
+                "The assistant used Hailo-Ollama and now uses the model on the NPU; download it on \
+                 the AI page"
+            );
+        }
+        settings.delete(STARTED_FROM_MBL).await?;
+        settings.delete("hailo_ollama_url").await?;
+        Ok(moved)
+    }
+
     /// Remove an installed model.
     pub async fn remove(&self, actor: &Actor, file: &str) -> Result<()> {
         actor.require_admin()?;
