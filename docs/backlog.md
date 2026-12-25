@@ -18,9 +18,6 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Music and sound
 
-- **[decide] The cache clean-up in database maintenance** (in the CHANGELOG since `850dffbb`) has
-  never run on a server: `MaintenanceService` was not told the cache folder. Turn it on with
-  `with_cache_dir` in `mbl-service/src/lib.rs` once the user agrees, as it removes files.
 - **[try]** Karaoke step Y7: **Measure** beside **Mic delay** with real microphones, voices
   separated ahead of time with real YouTube videos, and the yt-dlp plugin's `cookies.txt`.
 - **[try]** Karaoke rooms with several real phones and voices at once (points, voices in the
@@ -59,9 +56,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
   signing key).
 - **[build]** `metadata.images` and `metadata.*` plugins behind TMDB as a second source: large,
-  and worth it only when someone needs a source TMDB lacks. The matcher is built round TMDB's ids.
-- **[build]** A lyrics plugin for a real source. The capability is there, but which source has
-  timed lyrics and may be used this way is not looked into.
+  and worth it only when someone needs a source that TMDB, TVmaze (built in for series,
+  2026-12-25) and AniList lack. The matcher is built round TMDB's ids.
 
 - **[user]** Spotify S1–S3 ([plan](plans/spotify.md)): playlists and karaoke lists from one's
   Spotify playlists, the remote for Spotify and playing in the browser are built and tried only
@@ -70,11 +66,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- **[decide] The group Users on Windows** may read and change everything in `C:\ProgramData\MBL`:
-  `mbl-server service install` gives it that. Take it away, also on existing installations?
-- **[decide] Sign someone else out everywhere:** an administrator has no button for it.
-- **[study] Teletext subtitles on Windows** (3.0): Gyan's *essentials* FFmpeg, which the Windows
-  packages ship, has no `libzvbi`. Look for a build that has it, and what it adds to the MSI.
+- **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
+  lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
+  other services' lyrics without a licence. Build it when there is a source that allows it.
 - **[build]** Server packages for NAS systems (Synology, QNAP, an Unraid template, a TrueNAS
   app) and possibly macOS; today there are Linux debs/tarballs, the APT repository, the
   Windows MSI and Docker.
@@ -91,6 +85,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Playback and devices
 
+- After 3.0: lyrics as subtitles on a real Chromecast; the closed Windows data folder on an
+  existing installation, with YouTube and SearXNG running as the service; the installer with
+  the new FFmpeg pair (`packaging/windows/get-ffmpeg.ps1`).
 - Karaoke recordings (3.0) with a real microphone, with and without the music, and teams on
   several phones.
 - Live TV recordings (3.0) from a real channel: ad breaks found, teletext and closed captions

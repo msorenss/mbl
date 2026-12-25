@@ -126,6 +126,38 @@ fn shifted(ms: u64, by: i64) -> u64 {
     ms.saturating_add_signed(by)
 }
 
+/// How long a line stays when no other follows it soon.
+const LINE_STAYS_MS: u64 = 8_000;
+
+/// Synced lines as WebVTT, for players that show subtitles but no lyrics (Chromecast). A line
+/// stays until the next one, or a few seconds into a break. `None` when there is nothing to show.
+pub(crate) fn web_vtt(lines: &[LyricLine]) -> Option<String> {
+    let stamp = |ms: u64| {
+        let (hours, minutes) = (ms / 3_600_000, ms / 60_000 % 60);
+        format!("{hours:02}:{minutes:02}:{:02}.{:03}", ms / 1000 % 60, ms % 1000)
+    };
+    let mut timed: Vec<(u64, &LyricLine)> =
+        lines.iter().filter_map(|line| Some((line.start_ms?, line))).collect();
+    timed.sort_by_key(|(start, _)| *start);
+    let mut out = String::from("WEBVTT\n");
+    let mut any = false;
+    for (index, (start, line)) in timed.iter().enumerate() {
+        // One line in the file each: an empty line would end the cue.
+        let text = line.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        // The last word of a long line can start later than the line would go.
+        let sung = line.words.last().map_or(*start, |word| word.start_ms.max(*start));
+        let next = timed[index + 1..].iter().map(|(at, _)| *at).find(|at| at > start);
+        let end = next.unwrap_or(u64::MAX).min(sung.saturating_add(LINE_STAYS_MS));
+        if text.is_empty() {
+            continue;
+        }
+        let text = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        out.push_str(&format!("\n{} --> {}\n{text}\n", stamp(*start), stamp(end)));
+        any = true;
+    }
+    any.then_some(out)
+}
+
 pub(crate) fn shift_lines(lines: &mut [LyricLine], by: i64) {
     for line in lines {
         line.start_ms = line.start_ms.map(|ms| shifted(ms, by));
@@ -900,6 +932,30 @@ mod tests {
             axum::serve(listener, router).await.unwrap();
         });
         format!("http://{addr}")
+    }
+
+    #[test]
+    fn synced_lines_become_subtitles() {
+        let line =
+            |start_ms, text: &str| LyricLine { start_ms, text: text.into(), words: Vec::new() };
+        let mut long = line(Some(60_000), "a long  line");
+        long.words = vec![LyricWord { start_ms: 65_000, text: "line".into() }];
+        let lines = [
+            line(Some(1_500), "You & <me>"),
+            line(Some(4_000), "until the break"),
+            line(Some(5_000), ""),
+            long,
+            line(None, "not timed"),
+            line(Some(3_600_000), "last"),
+        ];
+        assert_eq!(
+            web_vtt(&lines).unwrap(),
+            "WEBVTT\n\n00:00:01.500 --> 00:00:04.000\nYou &amp; &lt;me&gt;\n\n\
+             00:00:04.000 --> 00:00:05.000\nuntil the break\n\n\
+             00:01:00.000 --> 00:01:13.000\na long line\n\n\
+             01:00:00.000 --> 01:00:08.000\nlast\n"
+        );
+        assert_eq!(web_vtt(&[line(None, "not timed"), line(Some(1), " ")]), None);
     }
 
     #[test]

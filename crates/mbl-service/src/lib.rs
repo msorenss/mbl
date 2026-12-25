@@ -217,6 +217,7 @@ impl Services {
         events: mbl_core::events::EventBus,
         stream: StreamService,
     ) -> Self {
+        let cache_dir = stream.cache_dir().map(std::path::Path::to_path_buf);
         let auth = AuthService::new(db.clone());
         let watch = WatchService::new(db.clone(), events.clone());
         let hw = HwService::new(db.clone(), stream.clone());
@@ -378,9 +379,7 @@ impl Services {
             deletion: deletion::DeletionService::new(db_missing.clone()).with_arr(arr_for_deletion),
             stats: stats::StatsService::new(db_missing.clone()),
             jellyfin: jellyfin::JellyfinService::new(db_missing.clone()),
-            // Not given the cache folder: the sweep it was made for has never run on a server
-            // (docs/backlog.md), and it removes files.
-            maintenance: maintenance::MaintenanceService::new(db_missing),
+            maintenance: maintenance::MaintenanceService::new(db_missing).with_cache_dir(cache_dir),
             speech: speech::SpeechService::new(),
             voices: voices::VoiceService::new(db_hailo.clone()),
             hailo_ollama: hailo_ollama::HailoOllamaService::new(db_hailo.clone()),

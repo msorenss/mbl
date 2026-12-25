@@ -204,6 +204,19 @@ impl UserService {
         self.sessions.delete_all_for_user(id).await
     }
 
+    /// Signs someone else out on every device (admin); returns how many sessions ended. Their
+    /// password and API tokens stay as they are.
+    pub async fn sign_out_everywhere(&self, actor: &Actor, id: UserId) -> Result<u64> {
+        actor.require_admin()?;
+        if actor.user_id == id {
+            return Err(Error::Validation("Sign out your own devices on the Account page".into()));
+        }
+        self.users.get(id).await?.ok_or(Error::NotFound)?;
+        let ended = self.revoke_all_sessions(actor, id).await?;
+        tracing::info!(user_id = %id, by = %actor.user_id, ended, "signed out everywhere by an admin");
+        Ok(ended)
+    }
+
     pub fn new(db: Db) -> Self {
         Self { users: UsersRepo::new(db.clone()), sessions: SessionsRepo::new(db.clone()), db }
     }

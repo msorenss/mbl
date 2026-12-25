@@ -3958,6 +3958,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/other-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Other uploads of a YouTube video that does not play, found with WebTV's search. */
+        get: operations["find_other_uploads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/playback": {
         parameters: {
             query?: never;
@@ -4372,6 +4389,26 @@ export interface paths {
         get: operations["find_online_song_versions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/youtube/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts a known, short YouTube video the way WebTV does and stops it again, to see whether
+         *     YouTube works (admins). It takes some seconds.
+         */
+        post: operations["check_youtube"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7169,6 +7206,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign someone else out on every device (admin), e.g. after a lost phone. Their password and
+         *     API tokens stay as they are.
+         */
+        post: operations["sign_out_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/totp/disable": {
         parameters: {
             query?: never;
@@ -9869,6 +9926,8 @@ export interface components {
              */
             nfoMode: components["schemas"]["NfoMode"];
             paths: string[];
+            /** @description Series: TVmaze fills what TMDB and the NFO files leave empty and adds its score. */
+            tvmazeMetadata: boolean;
         };
         /** Format: int64 */
         LibraryId: number;
@@ -11095,6 +11154,11 @@ export interface components {
             nightWindowOnly?: boolean;
             profile?: string;
         };
+        /** @description Another upload of a video that does not play. */
+        OtherUpload: {
+            title: string;
+            url: string;
+        };
         Paginated_ItemSummary: {
             items: {
                 /** Format: int64 */
@@ -12228,6 +12292,13 @@ export interface components {
             title: string;
             /** Format: int64 */
             tmdbId?: number | null;
+        };
+        SignedOutEverywhere: {
+            /**
+             * Format: int64
+             * @description How many sign-ins ended.
+             */
+            sessionsEnded: number;
         };
         /** @description A part of a video, in milliseconds from its start. */
         SkipSegment: {
@@ -13448,6 +13519,8 @@ export interface components {
             name?: string | null;
             nfoMode?: components["schemas"]["NfoMode"] | null;
             paths?: string[] | null;
+            /** @description Changing it queues a metadata refresh of the whole library. */
+            tvmazeMetadata?: boolean | null;
         };
         UpdateLyricsSettings: {
             enabled: boolean;
@@ -14261,6 +14334,15 @@ export interface components {
             /** Format: float */
             gpuUsagePercent?: number | null;
             state: string;
+        };
+        /** @description What playing a known YouTube video showed. */
+        YoutubeCheck: {
+            /** Format: int64 */
+            elapsedMs: number;
+            /** @description MBL got the video's address and could read the start of its picture and sound. */
+            ok: boolean;
+            /** @description Why it did not play, in plain words. */
+            problem?: string | null;
         };
         /** @enum {string} */
         YoutubeState: "off" | "downloading" | "starting" | "running" | "failed";
@@ -23511,6 +23593,60 @@ export interface operations {
             };
         };
     };
+    find_other_uploads: {
+        parameters: {
+            query: {
+                /** @description The video that does not play */
+                url: string;
+                /** @description Its title; not needed for a song someone played before */
+                title?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherUpload"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     start_online: {
         parameters: {
             query?: never;
@@ -23753,7 +23889,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                /** @description `{n}.vtt` */
+                /** @description `{n}.vtt`, or `lyrics.vtt` for the timed lyrics of the song that plays */
                 file: string;
             };
             cookie?: never;
@@ -24702,6 +24838,37 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_youtube: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoutubeCheck"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31489,6 +31656,45 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sign_out_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedOutEverywhere"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

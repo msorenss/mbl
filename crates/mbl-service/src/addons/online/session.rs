@@ -443,6 +443,19 @@ impl OnlineService {
         session.subtitles.get(index).map(|(_, text)| text.clone()).ok_or(Error::NotFound)
     }
 
+    /// The lyrics of the song that plays as WebVTT, for a Chromecast. Not found without a song or
+    /// without timed lyrics.
+    pub async fn online_lyrics_vtt(&self, auth: &Authenticated, id: &str) -> Result<String> {
+        let session = self.owned(auth, id).await?;
+        let key = super::songs::song_key_for(&session.source.url).ok_or(Error::NotFound)?;
+        let lyrics = self.song_lyrics(&auth.actor, &key).await?;
+        lyrics
+            .synced
+            .then(|| crate::lyrics::web_vtt(&lyrics.lines))
+            .flatten()
+            .ok_or(Error::NotFound)
+    }
+
     pub async fn online_resource(
         &self,
         auth: &Authenticated,

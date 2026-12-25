@@ -180,3 +180,39 @@ async fn turning_off_two_factor_needs_proof_or_an_admin() {
         .await;
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
 }
+
+#[tokio::test]
+async fn an_admin_signs_someone_else_out_everywhere() {
+    let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let viewer = app.create_user(&admin, "viewer").await;
+    let second = app.create_user(&admin, "second").await;
+    let me = |token: String| {
+        let app = &app;
+        async move { app.call(Method::GET, "/api/v1/auth/me", Some(&token), None).await }
+    };
+    let id = me(viewer.clone()).await.body["id"].as_i64().unwrap();
+    let admin_id = me(admin.clone()).await.body["id"].as_i64().unwrap();
+    let path = format!("/api/v1/users/{id}/sign-out");
+
+    let res = app.call(Method::POST, &path, Some(&second), None).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    assert_eq!(me(viewer.clone()).await.status, StatusCode::OK);
+
+    let res = app.call(Method::POST, &path, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    assert!(res.body["sessionsEnded"].as_u64().unwrap() >= 1, "{}", res.body);
+    assert_eq!(me(viewer).await.status, StatusCode::UNAUTHORIZED);
+    // Nobody else is touched, and there is nothing left to end.
+    assert_eq!(me(second).await.status, StatusCode::OK);
+    let res = app.call(Method::POST, &path, Some(&admin), None).await;
+    assert_eq!(res.body["sessionsEnded"], 0);
+
+    // Not oneself, and not someone who does not exist.
+    let own = format!("/api/v1/users/{admin_id}/sign-out");
+    let res = app.call(Method::POST, &own, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(me(admin.clone()).await.status, StatusCode::OK);
+    let res = app.call(Method::POST, "/api/v1/users/99999/sign-out", Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+}

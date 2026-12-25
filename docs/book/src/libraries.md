@@ -116,6 +116,12 @@ Your files keep their names and numbers; the order only says which episode each 
 
 **Libraries → Edit → Anime metadata from AniList** makes MBL look up each film and series on [AniList](https://anilist.co) (no key needed) by its title and year. It fills in what TMDB left empty (title, original title, description, year, genres, poster, banner) and adds AniList's score next to the other ratings. A title is only used when it matches exactly and the year is at most one off; the AniList id is kept, and an NFO with `<uniqueid type="anilist">` names it directly. AniDB is not used: its API needs a registered client and bans addresses that ask too often.
 
+### Series data from TVmaze
+
+**Libraries → Edit → Series data from TVmaze** fills in what TMDB and your NFO files left empty for series and episodes (titles, descriptions, dates, genres, network, pictures) and adds TVmaze's score, which links to the series there. No key is needed, so it also works without TMDB. It is off until you turn it on, as it sends your series' titles, or their TheTVDB and IMDb ids, to [TVmaze](https://www.tvmaze.com). The texts are in English.
+
+A series is found by its id, else by exactly the same title with the year at most one off; without a year only when there is just one with that title. An episode's data is left out when TMDB and TVmaze disagree about its date, as they then count the episodes differently. A library set to use only its NFO files looks nothing up. TVmaze's data is licensed [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
+
 ### Local NFO files
 
 Kodi, Jellyfin, Emby and tinyMediaManager write `.nfo` files next to the media.

@@ -111,6 +111,48 @@ pub struct KaraokeVersion {
     pub title: String,
 }
 
+/// Words that make an upload something else than what was asked for, unless both have them.
+const OTHER_KIND: &[&str] = &[
+    "karaoke",
+    "instrumental",
+    "cover",
+    "live",
+    "remix",
+    "reaction",
+    "tutorial",
+    "lesson",
+    "nightcore",
+    "slowed",
+    "sped",
+    "trailer",
+    "8d",
+];
+const MAX_UPLOADS: usize = 6;
+
+/// Whether `title` is likely the same recording or programme as `wanted`: most of its words are
+/// there, and neither is a cover, a karaoke version and so on when the other is not.
+fn same_content(wanted: &str, title: &str) -> bool {
+    let (wanted, said) = (words(wanted), words(title));
+    let kind = |list: &[String], word: &str| list.iter().any(|w| w == word);
+    if OTHER_KIND.iter().any(|word| kind(&wanted, word) != kind(&said, word))
+        || SEVERAL.iter().any(|word| kind(&wanted, word) != kind(&said, word))
+    {
+        return false;
+    }
+    let telling: HashSet<&String> =
+        wanted.iter().filter(|w| !EXTRA.contains(&w.as_str())).collect();
+    let found = telling.iter().filter(|w| said.contains(w)).count();
+    !telling.is_empty() && found * 4 >= telling.len() * 3
+}
+
+/// Another upload of a video that does not play.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherUpload {
+    pub url: String,
+    pub title: String,
+}
+
 /// The versions being lined up now (`true`), and those that failed since the server started.
 pub(super) type Matching = Arc<std::sync::Mutex<std::collections::HashMap<String, bool>>>;
 
@@ -152,6 +194,44 @@ impl OnlineService {
             })
             .take(MAX_VERSIONS)
             .map(|hit| KaraokeVersion { url: hit.url, title: metadata::text(&hit.title, 300) })
+            .collect())
+    }
+
+    /// Other uploads of a YouTube video that does not play, found with WebTV's search. `title` is
+    /// what the viewer was shown; a song someone played before is looked for by its own name.
+    pub async fn other_uploads(
+        &self,
+        actor: &Actor,
+        url: &str,
+        title: &str,
+    ) -> Result<Vec<OtherUpload>> {
+        Self::authorize(actor)?;
+        self.require_enabled().await?;
+        let key = song_key_for(url).ok_or_else(|| {
+            Error::Validation("MBL looks for other uploads of YouTube videos only".into())
+        })?;
+        let name = match repo::song(&self.db, &key).await? {
+            Some(song) => match &song.artist {
+                Some(artist) if !artist.is_empty() => format!("{artist} {}", song.title),
+                _ => song.title,
+            },
+            None => metadata::text(title, 200),
+        };
+        // An address in place of a title, or a word or two of it, would find anything.
+        if words(&name).iter().all(|w| EXTRA.contains(&w.as_str())) || name.contains("://") {
+            return Err(Error::Validation("MBL does not know what this video is called".into()));
+        }
+        let query = format!("{name} youtube");
+        let (_, hits) = self.remote_hits(&query, &query, true).await?;
+        let mut seen = HashSet::from([key]);
+        Ok(hits
+            .into_iter()
+            .filter(|hit| {
+                same_content(&name, &hit.title)
+                    && song_key_for(&hit.url).is_some_and(|k| seen.insert(k))
+            })
+            .take(MAX_UPLOADS)
+            .map(|hit| OtherUpload { url: hit.url, title: metadata::text(&hit.title, 300) })
             .collect())
     }
 
@@ -238,6 +318,29 @@ impl OnlineService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn other_uploads_are_of_the_same_thing() {
+        let wanted = "ABBA Dancing Queen";
+        for title in [
+            "ABBA - Dancing Queen (Official Music Video)",
+            "Abba Dancing Queen lyrics HQ",
+            "Dancing Queen — ABBA 1976",
+        ] {
+            assert!(same_content(wanted, title), "{title}");
+        }
+        for title in [
+            "ABBA - Dancing Queen (Karaoke Version)",
+            "Dancing Queen ABBA guitar cover",
+            "ABBA - Dancing Queen live 1977",
+            "ABBA - Waterloo",
+            "ABBA megamix Dancing Queen",
+        ] {
+            assert!(!same_content(wanted, title), "{title}");
+        }
+        assert!(same_content("Queen Karaoke Radio Ga Ga", "Radio Ga Ga - Queen (Karaoke)"));
+        assert!(!same_content("Official Video", "Official Video"));
+    }
 
     #[test]
     fn karaoke_titles_name_their_song() {

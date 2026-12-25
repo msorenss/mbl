@@ -4,7 +4,8 @@
 //! lets a program pass through folders it may not open. Two things follow from that:
 //! - A folder closed to LocalService closes all that is in it, so one entry per folder in the
 //!   data folder is enough, and nothing has to be written to each file of a large cache.
-//! - LocalService belongs to the group Users, which may change MBL's data folder. What a program
+//! - The folders above a program's own must let LocalService in (`private_data`). It belongs to the
+//!   group Users too, which may change the data folder where MBL has not closed it. What a program
 //!   is not to reach must therefore be denied to it by name.
 //!
 //! Each program also has a name of its own (`sid_of`), which its token carries as a restricting
@@ -56,12 +57,12 @@ use windows_sys::Win32::System::Threading::{
 /// `mbl-server run-limited -- <program> <arguments>`.
 pub const SUBCOMMAND: &str = "run-limited";
 /// LocalService, as Windows writes it in access lists.
-const LOCAL_SERVICE: &str = "S-1-5-19";
+pub(crate) const LOCAL_SERVICE: &str = "S-1-5-19";
 /// The programs, by their folder in the data folder. One that is not here does not start, as the
 /// others would not be shut out of its folder.
 const PROGRAMS: [&str; 2] = ["youtube", "searxng"];
 const EVERYTHING: u32 = 0x001f_01ff; // FILE_ALL_ACCESS
-const READ_AND_RUN: u32 = 0x0012_00a9;
+pub(crate) const READ_AND_RUN: u32 = 0x0012_00a9;
 const CHANGE: u32 = 0x0013_01bf;
 /// Files MBL's programs keep next to the data folder, with keys in them.
 const SETTINGS_FILES: [&str; 3] = ["mbl.toml", "worker.json", "node.json"];
@@ -86,7 +87,7 @@ impl Drop for Handle {
 }
 
 /// Memory that Windows gave out and wants back with `LocalFree`.
-struct Local(*mut core::ffi::c_void);
+pub(crate) struct Local(pub(crate) *mut core::ffi::c_void);
 
 impl Drop for Local {
     fn drop(&mut self) {
@@ -95,15 +96,15 @@ impl Drop for Local {
     }
 }
 
-fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {
+pub(crate) fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {
     text.as_ref().encode_wide().chain([0]).collect()
 }
 
-fn ok(result: i32) -> Result<()> {
+pub(crate) fn ok(result: i32) -> Result<()> {
     if result == 0 { Err(Error::last_os_error()) } else { Ok(()) }
 }
 
-fn code(result: u32) -> Result<()> {
+pub(crate) fn code(result: u32) -> Result<()> {
     if result == 0 { Ok(()) } else { Err(Error::from_raw_os_error(result.cast_signed())) }
 }
 
@@ -157,7 +158,7 @@ fn sid_of(program: &str) -> Result<String> {
 }
 
 /// A SID from Windows' text form; it lies in the memory given back.
-fn sid_from(text: &str) -> Result<Local> {
+pub(crate) fn sid_from(text: &str) -> Result<Local> {
     let text = wide(text);
     let mut sid: PSID = null_mut();
     // SAFETY: the string ends with 0; `sid` is a valid place to write.
@@ -408,7 +409,7 @@ fn with_access_list(sddl: &str, use_it: impl FnOnce(*mut ACL) -> Result<()>) -> 
 
 /// Sets a file's or folder's access list from Windows' text form. `protected`: nothing is
 /// inherited from the folder it is in; otherwise all of that is.
-fn set_access(path: &Path, sddl: &str, protected: bool) -> Result<()> {
+pub(crate) fn set_access(path: &Path, sddl: &str, protected: bool) -> Result<()> {
     let name = wide(path);
     let inherit = if protected {
         PROTECTED_DACL_SECURITY_INFORMATION
@@ -478,7 +479,7 @@ pub fn confine(folder: &Path, writable: &Path) -> Result<()> {
     confine_to(folder, writable, LOCAL_SERVICE)
 }
 
-fn confine_to(folder: &Path, writable: &Path, account: &str) -> Result<()> {
+pub(crate) fn confine_to(folder: &Path, writable: &Path, account: &str) -> Result<()> {
     const OBJECT_INHERIT: u32 = 1;
     const CONTAINER_INHERIT: u32 = 2;
     const NO_PROPAGATE: u32 = 4;
@@ -528,7 +529,7 @@ fn unless_gone(result: Result<()>) -> Result<()> {
 }
 
 /// Everything in `folder` gets the folder's rights and none of its own. Links are not followed.
-fn reset_inside(folder: &Path) -> Result<()> {
+pub(crate) fn reset_inside(folder: &Path) -> Result<()> {
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         let kind = entry.file_type()?;
@@ -544,7 +545,7 @@ fn reset_inside(folder: &Path) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use windows_sys::Win32::Security::{ACCESS_ALLOWED_ACE, GetAce};
 
     use super::*;
@@ -563,7 +564,7 @@ mod tests {
         assert_eq!(line(""), r#""""#);
     }
 
-    fn me() -> String {
+    pub(crate) fn me() -> String {
         // By its full path: other programs called whoami know no /user.
         let windows = std::env::var("SystemRoot").unwrap();
         let out = std::process::Command::new(format!(r"{windows}\System32\whoami.exe"))

@@ -53,31 +53,7 @@ if (-not (Test-Path $ffmpegExe) -or -not (Test-Path $ffprobeExe)) {
         Copy-Item -Path $binFfmpeg -Destination $OutputDir -Force
         Copy-Item -Path $binFfprobe -Destination $OutputDir -Force
     } else {
-        Write-Host "Downloading Gyan.FFmpeg release essentials for Windows..."
-        $zipPath = Join-Path $OutputDir "ffmpeg-essentials.zip"
-        $extractDir = Join-Path $OutputDir "ffmpeg_tmp"
-        try {
-            Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zipPath
-        } catch {
-            # The same build is published on Gyan's GitHub releases.
-            Write-Host "gyan.dev failed ($_); trying GyanD/codexffmpeg on GitHub"
-            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/GyanD/codexffmpeg/releases/latest"
-            $asset = $release.assets | Where-Object { $_.name -like "*-essentials_build.zip" } | Select-Object -First 1
-            if (-not $asset) { throw "No essentials build in GyanD/codexffmpeg $($release.tag_name)" }
-            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath
-        }
-        Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
-        $foundFfmpeg = Get-ChildItem -Path $extractDir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
-        if ($foundFfmpeg) {
-            $srcDir = $foundFfmpeg.DirectoryName
-            Copy-Item -Path (Join-Path $srcDir "ffmpeg.exe") -Destination $OutputDir -Force
-            Copy-Item -Path (Join-Path $srcDir "ffprobe.exe") -Destination $OutputDir -Force
-            Write-Host "Staged ffmpeg.exe and ffprobe.exe into $OutputDir"
-        } else {
-            throw "Failed to extract ffmpeg.exe from downloaded Gyan.FFmpeg archive"
-        }
-        Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue
-        Remove-Item -Path $extractDir -Recurse -Force -ErrorAction SilentlyContinue
+        & (Join-Path $PSScriptRoot "get-ffmpeg.ps1") -OutputDir $OutputDir
     }
 }
 

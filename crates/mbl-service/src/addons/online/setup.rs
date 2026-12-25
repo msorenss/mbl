@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use mbl_core::{Actor, Result};
+use mbl_core::{Actor, Error, Result};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -35,7 +35,46 @@ struct Answer {
 /// How long the check waits for SearXNG (its own engine timeouts should be shorter).
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// The first video on YouTube, 19 seconds long and there since 2005.
+const YOUTUBE_TEST: &str = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
+
+/// What playing a known YouTube video showed.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct YoutubeCheck {
+    /// MBL got the video's address and could read the start of its picture and sound.
+    pub ok: bool,
+    pub elapsed_ms: u64,
+    /// Why it did not play, in plain words.
+    pub problem: Option<String>,
+}
+
 impl OnlineService {
+    /// Starts a known, short YouTube video the way WebTV does, and stops it again.
+    pub async fn check_youtube(&self, auth: &crate::Authenticated) -> Result<YoutubeCheck> {
+        auth.actor.require_admin()?;
+        let started = Instant::now();
+        let played = self.start_online(auth, YOUTUBE_TEST).await;
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let problem = match played {
+            Ok(playback) => {
+                self.stop_online(auth, &playback.id).await?;
+                None
+            }
+            Err(error) => {
+                tracing::info!(target: "mbl::online", %error, "the YouTube test video did not play");
+                Some(match error {
+                    Error::Unavailable(why) | Error::Validation(why) => why,
+                    Error::RateLimited { .. } => {
+                        "MBL is busy with other videos. Try again in a moment.".into()
+                    }
+                    other => other.to_string(),
+                })
+            }
+        };
+        Ok(YoutubeCheck { ok: problem.is_none(), elapsed_ms, problem })
+    }
+
     /// Searches once through SearXNG at `url` (or MBL's own, the saved address, the local default)
     /// and says what works and what does not.
     pub async fn check_searxng(&self, actor: &Actor, url: Option<&str>) -> Result<SearxngCheck> {

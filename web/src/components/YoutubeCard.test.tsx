@@ -125,3 +125,21 @@ it("points to the container where MBL cannot run the programs", async () => {
   expect(document.body.textContent).toContain("on this kind of computer");
   expect(button("Enable YouTube")).toBeUndefined();
 });
+
+it("plays a test video, and says why when it does not", async () => {
+  stubGet(on);
+  const post = vi.spyOn(client, "POST").mockResolvedValue(answer({ ok: true, elapsedMs: 3200 }));
+  await show();
+  button("Test with a video")?.click();
+  await settle();
+  expect(post.mock.calls[0][0]).toBe("/api/v1/online/youtube/check");
+  expect(document.body.textContent).toContain("YouTube works. The test video started in 4 s.");
+
+  post.mockResolvedValue(
+    answer({ ok: false, elapsedMs: 900, problem: "The site refused to play this video." }),
+  );
+  button("Test with a video")?.click();
+  await settle();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("The site refused");
+  expect(document.body.textContent).not.toContain("YouTube works.");
+});
