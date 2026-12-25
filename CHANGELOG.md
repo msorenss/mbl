@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-25
+
 ### Added
 - **A new karaoke search:** one field on the Karaoke page and in TV mode, and a choice of where to look: **Song book**, **USDB**, **Songs with lyrics** (LRCLIB), **YouTube** or **Everywhere**. Each shows its songs when it answers, and one that is slow or down holds up nothing else. A song found without a video gets videos to choose from, those USDB names first, and its lyrics are looked up by the song's name instead of the video's title. **Add to list** works on every song found, and videos nobody has played yet can now be put in karaoke lists and in a room's queue (`title` and `artist` beside `songKey`). Everyone who may use WebTV can search; only administrators connect the USDB account (`/api/v1/karaoke/search`, `…/sources`, `…/videos`).
 - **YouTube is searched directly** by the program that plays its videos, in place of a web search. The yt-dlp plugin in Docker needs version 0.6.0 for it (rebuild the container); an older one still plays videos, and the search then goes through WebTV's search as before.

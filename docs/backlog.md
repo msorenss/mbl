@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-24 for release 3.0.0. This is the one list of open work: what to
+Refreshed 2026-12-25 for release 3.1.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -22,30 +22,14 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   separated ahead of time with real YouTube videos, and the yt-dlp plugin's `cookies.txt`.
 - **[try]** Karaoke rooms with several real phones and voices at once (points, voices in the
   TV's speakers, echo), and karaoke files from the real USDB.
+- **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
+  answers, and whether artist and title are guessed right when they are typed without a dash.
+- **[build]** **Add to list** in TV mode's karaoke search; the web page and the apps have it.
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.
 
 ### Plugins
-
-- **[built 2026-12-21, branch `feat/karaoke-youtube`; left: a resolve of a known video in the
-  plugin test, and YouTube refusing streams told plainly]** **Setup guides in the app for SearXNG
-  and the YouTube plugin** (the user,
-  2026-12-21: "annars blir det komplicerat"). Setting both up on the Windows PC took a copy of
-  the folders, a generated token and secret, `docker compose`, pasting the manifest and token
-  into Plugins, and then finding that SearXNG returned nothing because its engines time out on
-  slow DNS (fixed with `outgoing.request_timeout: 5.0`, still under MBL's 8 s). In the app:
-  - Plugins → **YouTube**: a step-by-step panel per platform (Docker on Linux/Pi, Docker
-    Desktop on Windows) with copyable commands. MBL makes the token itself and fills it into
-    the commands, then **Test connection** (health, a resolve of a known video) and **Add**
-    without pasting the manifest (MBL has it; the plugin's `/v1/manifest` is read to check
-    the version).
-  - Search settings → **SearXNG**: the same panel with a `settings.yml` MBL writes (secret,
-    JSON on, the timeouts above), **Test** that runs a search and lists engines that timed
-    out (SearXNG's `unresponsive_engines`), and the hint about DNS when they all do.
-  - Both show what is wrong in plain words (not running, wrong token, YouTube refusing
-    streams, no results) instead of only "unavailable". Goes with the one-click item above,
-    which removes most of the YouTube steps when it is built.
 
 What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md)
 (2026-12-22). What is left of its order of work:
@@ -84,7 +68,7 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Playback and devices
 
-- After 3.0: lyrics as subtitles on a real Chromecast; the closed Windows data folder on an
+- From 3.1.0: lyrics as subtitles on a real Chromecast; the closed Windows data folder on an
   existing installation, with YouTube and SearXNG running as the service; the installer with
   the new FFmpeg pair (`packaging/windows/get-ffmpeg.ps1`).
 - Karaoke recordings (3.0) with a real microphone, with and without the music, and teams on
