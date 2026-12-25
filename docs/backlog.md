@@ -75,11 +75,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[build]** A server-side 3D/360° override per title for files without metadata or name
   tags (only if the Quest app's own per-device override is not enough; MBL-Android
   `docs/plans/quest-server-work.md`).
-- **[build]** Bright text left in the web: `Libraries.tsx`, `YoutubeCard.tsx` and
-  `UserAccountActions.tsx` still set `--danger`, `--success` and `--accent` on text instead of
-  `--danger-text` and so on (left for PR 70, which changes them). With the indigo accent, text is
-  about 3:1 to 3.8:1 in the dark theme, and white text on the accent colour is hard to read in the
-  assistant's chat and the setup steps.
+- **[build]** Contrast in the dark theme: with the indigo accent, text is about 3:1 to 3.8:1, and
+  white text on the accent colour is hard to read in the assistant's chat and the setup steps.
 
 ## 2. Built, not yet tried against the real thing
 

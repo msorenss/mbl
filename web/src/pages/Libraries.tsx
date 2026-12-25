@@ -322,7 +322,7 @@ export function Libraries() {
           <A
             href="/admin/settings"
             style={{
-              color: "var(--accent)",
+              color: "var(--accent-text)",
               "font-weight": "600",
               "text-decoration": "underline",
               "white-space": "nowrap",
@@ -446,7 +446,11 @@ export function Libraries() {
                   >
                     <A
                       href={`/library/${lib.id}`}
-                      style={{ color: "var(--accent)", "font-size": "13px", "font-weight": "600" }}
+                      style={{
+                        color: "var(--accent-text)",
+                        "font-size": "13px",
+                        "font-weight": "600",
+                      }}
                     >
                       Browse Media &rarr;
                     </A>
@@ -498,7 +502,7 @@ export function Libraries() {
                           style={{
                             background: "var(--danger-light)",
                             border: "1px solid color-mix(in srgb, var(--danger) 45%, transparent)",
-                            color: "var(--danger)",
+                            color: "var(--danger-text)",
                             padding: "5px 10px",
                             "border-radius": "var(--radius-sm)",
                             "font-size": "12px",

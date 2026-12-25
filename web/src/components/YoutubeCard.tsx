@@ -215,7 +215,7 @@ export default function YoutubeCard(props: { onChanged?: () => void }) {
             </Show>
             <Show when={s().error ?? s().lastFailure}>
               {(text) => (
-                <span role="alert" style={{ color: "var(--danger)" }}>
+                <span role="alert" style={{ color: "var(--danger-text)" }}>
                   {`Last error: ${text()}`}
                 </span>
               )}
@@ -334,7 +334,7 @@ export default function YoutubeCard(props: { onChanged?: () => void }) {
             </Show>
           </Show>
           <Show when={error()}>
-            <span role="alert" style={{ color: "var(--danger)" }}>
+            <span role="alert" style={{ color: "var(--danger-text)" }}>
               {error()}
             </span>
           </Show>
