@@ -104,8 +104,8 @@ next to it, so every player can show them without encoding the picture. That hap
 background, waits while someone is watching, and can take a few minutes for a long recording.
 Only the teletext pages the channel names as subtitles are read. It needs an FFmpeg with
 `libzvbi`, as in Debian's and most Linux packages; without it, teletext is left out. The FFmpeg
-that comes with MBL for **Windows** does not have it, so there only closed captions are read. Checked
-with hand-made broadcasts only, not yet with a real channel.
+that comes with MBL for **Windows** has it from the version after 3.0. Checked with hand-made
+broadcasts only, not yet with a real channel.
 
 ## Ad breaks
 

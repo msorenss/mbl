@@ -590,7 +590,7 @@ async fn sound_that_mpeg_ts_cannot_hold_is_recorded_as_matroska() {
 
 #[tokio::test]
 async fn teletext_and_closed_captions_become_subtitles_and_ads_become_markers() {
-    // The FFmpeg that MBL ships on Windows has no teletext decoder: closed captions still work.
+    // MBL ships an FFmpeg with a teletext decoder; a developer's own on Windows may lack it.
     let decoders = tokio::process::Command::new("ffmpeg")
         .args(["-hide_banner", "-decoders"])
         .output()
