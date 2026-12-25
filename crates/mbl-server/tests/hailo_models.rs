@@ -34,6 +34,17 @@ async fn the_model_installer_lists_known_models_for_admins() {
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
     }
 
+    // The recommended set: admin only, and the same reason when the machine cannot use it.
+    let recommended = "/api/v1/hw/models/recommended";
+    let res = app.call(Method::POST, recommended, Some(&viewer), None).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let status = app.call(Method::GET, "/api/v1/hw/models", Some(&admin), None).await;
+    if status.body["supported"] == false {
+        assert_eq!(status.body["recommendedMissing"], serde_json::json!([]));
+        let res = app.call(Method::POST, recommended, Some(&admin), None).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    }
+
     // Only files from the list.
     let res =
         app.call(Method::POST, "/api/v1/hw/models/evil.hef/download", Some(&admin), None).await;

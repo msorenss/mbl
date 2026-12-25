@@ -16,73 +16,61 @@ On Windows or a PC without a Hailo, MBL has no NPU path yet. The assistant itsel
 on the graphics card through a local model server such as Ollama, see
 [AI Watch Companion](ai-companion.md).
 
-## 1. Fit the board
+## 1. Fit the board and follow MBL
 
-Fit the HAT on the Raspberry Pi 5 and make sure PCIe is on (Raspberry Pi OS does this for the
-AI HATs). After a reboot:
+Fit the board on the Raspberry Pi 5, start it and open **Administration → AI → Engines & models →
+AI models for the NPU**. (The section shows when MBL finds a Hailo board.) MBL looks at what the
+server has and shows **the next thing to do**, with the command to copy:
 
-```bash
-lspci | grep -i hailo
-```
+- **The driver and HailoRT are missing:** the command installs them together with the small tool
+  (`g++`) MBL needs, and restarts the Pi. For a Hailo-10H that is
 
-A Hailo-10H appears as `/dev/h1x-0`, a Hailo-8 as `/dev/hailo0`.
+  ```bash
+  sudo apt update && sudo apt install hailo-h10-all g++ && sudo reboot
+  ```
 
-## 2. Install the driver and HailoRT
+  and for a Hailo-8 / 8L the same with `hailo-all`.
+- **Raspberry Pi OS is too old:** Raspberry Pi has packages for the Hailo-10H only for Trixie, not
+  for Bookworm.
+- **Only `g++` is missing:** `sudo apt install g++ && sudo systemctl restart mbl`.
 
-The driver, the HailoRT library and everything that uses the board (MBL's models, Frigate)
-must be **the same HailoRT version**. Mixing versions is the most common cause of trouble.
+On other systems than Raspberry Pi OS MBL says what is missing; install the driver and HailoRT from
+Hailo's Developer Zone there.
 
-**Hailo-10H**, from the Raspberry Pi repository:
+## 2. Install the models
 
-```bash
-sudo apt update
-```
+When nothing is missing, press **Install recommended**. MBL then downloads what this server lacks:
 
-```bash
-sudo apt install hailo-h10-all
-```
-
-That installs the HailoRT version Raspberry Pi has packaged (5.1 at the time of writing). For a
-newer one, download the `h10-hailort-pcie-driver` and `h10-hailort` packages of the same version
-from Hailo's Developer Zone (free account) and install both with `sudo apt install ./*.deb`.
-
-**Hailo-8 / 8L:**
-
-```bash
-sudo apt install hailo-all
-```
-
-Then reboot and check that HailoRT sees the board:
-
-```bash
-hailortcli --version
-```
-
-```bash
-hailortcli fw-control identify
-```
-
-MBL builds a small bridge to HailoRT the first time it uses the NPU, so it needs a C++ compiler:
-
-```bash
-sudo apt install g++
-```
-
-## 3. Install the models from MBL
-
-Open **Administration → AI → Engines & models → AI models for the NPU**. (The Hailo sections of the
-Hardware page only show when MBL finds a Hailo device; on other servers **Show all** brings
-them back.) MBL shows the NPU, the HailoRT
-version and the models it uses:
-
-- **Qwen2-VL 2B** (3.3 GB): describes the scene in a sentence for the companion and the assistant.
+- **Qwen2-VL 2B** (2.3–3.3 GB, depending on the version): describes the scene in a sentence for the companion and the assistant.
 - **Whisper Base** (130 MB): speech to text for **Talk** in the chats.
 
-**Download** fetches the build that matches your HailoRT version from Hailo's server
+A job that already has a model is left alone. Every model also has its own **Download**, which fetches the build that matches your HailoRT version from Hailo's server
 (`dev-public.hailo.ai/v<version>/…`), checks that HailoRT can read it and puts it in
 `/var/lib/mbl/models`. No restart is needed. **In use** shows which file MBL picks for each job.
-Pick one model per job; the alternatives (Qwen3-VL, Whisper Small) are there if you want to try
-them.
+Pick one model per job; the alternatives (Qwen3-VL, Whisper Small and Medium) are there if you want
+to try them.
+
+### Which HailoRT version?
+
+**Models for each HailoRT version** on the same page shows what each version gives and which ones
+work on your server:
+
+| HailoRT | New models |
+|---|---|
+| 5.1.1 | Qwen2-VL 2B, Whisper Base; for the assistant `qwen2:1.5b`, `qwen2.5:1.5b`, `qwen2.5-coder:1.5b`, `deepseek-r1:1.5b` |
+| 5.2.0 | Whisper Small; `llama3.2:1b` |
+| 5.3.0 | Qwen3-VL 2B; `qwen3:1.7b` |
+| 5.5.0 | Qwen3-VL 4B, Whisper Medium; `qwen3:4b`, `gemma4:e2b` |
+
+A newer version also runs the models of the older ones. Raspberry Pi packages 5.1.1 at the time of
+writing, which is enough to begin with. For a newer one, download the `h10-hailort-pcie-driver` and
+`h10-hailort` packages of the same version from Hailo's Developer Zone (free account), install both
+with `sudo apt install ./*.deb`, and see *Upgrading HailoRT* below. The driver, the HailoRT library
+and everything that uses the board (MBL's models, Frigate) must be **the same version**; mixing
+versions is the most common cause of trouble.
+
+MBL's models have been tried with HailoRT 5.4 and 5.5. The calls MBL makes are the same in 5.1.1, but
+it has not been run on a board with that version yet.
 
 **Qwen3-VL 4B** (6.5 GB) gives the most accurate scene sentences but is published only for
 HailoRT 5.5.0 and newer; with an older HailoRT the page says **Needs HailoRT 5.5.0** instead of
@@ -102,7 +90,7 @@ differ. With Frigate on the same board, Qwen3-VL 2B is the practical choice.
 Object detection uses YOLO. If Frigate is installed, MBL uses Frigate's compiled YOLO models from
 its `model_cache`; otherwise pick a `.hef` with **Choose .hef** on the same page.
 
-## 4. Check that it works
+## 3. Check that it works
 
 - **Hardware** shows the NPU's temperature and load, and the self-test includes an NPU run.
 - In the player chat, turn on **Screenshots to the AI** (or just ask the built-in companion what
@@ -175,16 +163,12 @@ dpkg -l | grep -E "hailort|h10-hailort|hailo-gen-ai"
 
 All lines must show the same version, for example `5.4.0`.
 
-**If you installed HailoRT from Raspberry Pi's repository** (`hailo-h10-all`), install the model
-zoo from there too:
-
-```bash
-sudo apt install hailo-gen-ai-model-zoo
-```
+**If you installed HailoRT from Raspberry Pi's repository** (`hailo-h10-all`), it has
+no package for the model zoo (checked in December 2026). Get the package for your version, for
+example 5.1.1, from Hailo as below.
 
 **If you installed HailoRT yourself from Hailo's Developer Zone** (a newer version than Raspberry
-Pi packages, as for Frigate's `hailo-frigate-h10` image), apt cannot help: its version would not
-match. Download the model zoo from the same place instead:
+Pi packages, as for Frigate's `hailo-frigate-h10` image), download the model zoo from the same place:
 
 1. Sign in at Hailo's Developer Zone, open the software downloads and filter on the Hailo-10H,
    your HailoRT version and `arm64` (for a Raspberry Pi 5). The package is listed as the GenAI
@@ -317,11 +301,11 @@ Upgrade everything together, in this order:
 
 | What you see | What to do |
 |---|---|
-| "No Hailo NPU was found" | Check `lspci` and the device file from step 1; reboot after installing the driver |
-| "HailoRT is not installed" | Install the packages in step 2; `hailortcli --version` must work |
+| "No Hailo NPU was found" | Check that `lspci` lists a Hailo board and that PCIe is on; a Hailo-10H then appears as `/dev/h1x-0`, a Hailo-8 as `/dev/hailo0`. Reboot after installing the driver |
+| "HailoRT is not installed" | Run the command the page shows; `hailortcli --version` must work |
 | "These models need a Hailo-10H" | A Hailo-8 runs detection only; the scene sentence and speech need a Hailo-10H |
 | Download says Hailo's server has no file for your version | Hailo publishes models for selected versions; install a HailoRT version that has them |
-| Scene sentences never appear | Open the **NPU log**: it says whether the model loaded or why it failed. Also check that the model shows **In use** and that `g++` is installed |
+| Scene sentences never appear | Open the **NPU log**: it says whether the model loaded or why it failed. Also check that the model shows **In use** and that `g++` is installed; if MBL could not build its bridge to HailoRT, the log says that too |
 | NPU log: "does not fit in the board's memory" | The model is too large next to what else uses the board (Frigate, Whisper, Hailo-Ollama). Use a 2B model, or free the board |
 | Frigate stops detecting after an upgrade | Frigate's image uses another HailoRT version than the driver; update the image |
 | Frigate says "Failed to connect to server" or "unsupported Hailo architecture: None" | The board has no free connections. Turn off **Let MBL use the NPU** for a moment, restart Frigate, and check that no test programs are left running |
@@ -329,7 +313,7 @@ Upgrade everything together, in this order:
 | `hailort.service` restarts over and over (`journalctl -u hailort.service`) | It is a HailoRT 4 leftover. With HailoRT 5: `sudo systemctl disable --now hailort.service` |
 | Hardware page says "Hailo-Ollama is not installed" | Install `hailo-gen-ai-model-zoo` of your HailoRT version (see above); `hailo-ollama --help` must work |
 | **Start** says "MBL may not use the NPU" | Turn on **Let MBL use the NPU** first |
-| **Start** says it "did not answer after starting" | Something else holds port 8000 (`ss -ltnp` lists who listens on `:8000`), or the model zoo and HailoRT versions differ. Run `hailo-ollama` by hand as a test to see its message |
+| **Start** says it "did not start" or "did not answer after starting" | Something else holds port 8000 (`ss -ltnp` lists who listens on `:8000`), or the model zoo and HailoRT versions differ. MBL shows what `hailo-ollama` said, on the page and in the NPU log |
 | A model download fails | Hailo's server must have the model for your version; check the Pi's internet connection and try again |
 | The assistant test says the model "does not support tools" | Small NPU models often cannot; the assistant still answers but cannot search the library |
 | Scene sentences fail while the assistant runs on the NPU | The board is out of memory, see *Memory on the board* |

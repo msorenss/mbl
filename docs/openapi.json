@@ -3148,6 +3148,32 @@
         ]
       }
     },
+    "/api/v1/hw/models/recommended": {
+      "post": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Download the recommended model for each job that has none (scene descriptions, speech), one\nafter the other in the background.",
+        "operationId": "download_recommended_hailo_models",
+        "responses": {
+          "202": {
+            "description": "Downloading; follow it in GET /hw/models"
+          },
+          "403": {},
+          "409": {
+            "description": "Another model is downloading"
+          },
+          "422": {
+            "description": "No Hailo-10H, no HailoRT, or not enough space"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/hw/models/{file}": {
       "delete": {
         "tags": [
@@ -23570,9 +23596,34 @@
             ],
             "description": "Why not, when not."
           },
+          "recommendedMissing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "\"Install recommended\" would download these."
+          },
+          "setup": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HailoSetup",
+                "description": "What is missing on the server, when something is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supported": {
             "type": "boolean",
             "description": "Models can be installed here (a Hailo-10H with a known HailoRT version)."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HailoRtVersion"
+            },
+            "description": "Which models each HailoRT version gives (Hailo-10H only), oldest version first."
           }
         }
       },
@@ -23701,6 +23752,30 @@
           "genAiVlm"
         ]
       },
+      "HailoRtVersion": {
+        "type": "object",
+        "description": "The models a HailoRT version adds to those of the older versions.",
+        "required": [
+          "version",
+          "models",
+          "included"
+        ],
+        "properties": {
+          "included": {
+            "type": "boolean",
+            "description": "The installed HailoRT is this version or newer."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "HailoRuntimeStatus": {
         "type": "object",
         "description": "Live runtime status and co-tenant sharing state of the Hailo NPU.",
@@ -23818,6 +23893,33 @@
             "type": "string"
           }
         }
+      },
+      "HailoSetup": {
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One line to run on the server; none when MBL does not know this system's packages."
+          },
+          "step": {
+            "$ref": "#/components/schemas/HailoSetupStep"
+          }
+        }
+      },
+      "HailoSetupStep": {
+        "type": "string",
+        "description": "The next thing to do before the NPU can be used.",
+        "enum": [
+          "system",
+          "driver",
+          "compiler"
+        ]
       },
       "HailoSharingMode": {
         "type": "string",

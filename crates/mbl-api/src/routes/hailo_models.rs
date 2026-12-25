@@ -14,6 +14,7 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/hw/models", get(hailo_models))
+        .route("/api/v1/hw/models/recommended", post(download_recommended_hailo_models))
         .route("/api/v1/hw/models/{file}/download", post(download_hailo_model))
         .route("/api/v1/hw/models/{file}", delete(remove_hailo_model))
         .route("/api/v1/hw/npu", get(npu_activity).put(set_npu))
@@ -69,6 +70,21 @@ pub(crate) async fn hailo_models(
     State(state): State<AppState>,
 ) -> Result<Json<HailoModelsStatus>, ApiError> {
     Ok(Json(state.services.hailo_models.status(&auth.actor).await?))
+}
+
+/// Download the recommended model for each job that has none (scene descriptions, speech), one
+/// after the other in the background.
+#[utoipa::path(post, path = "/api/v1/hw/models/recommended", operation_id = "download_recommended_hailo_models", tag = "hardware",
+    responses((status = 202, description = "Downloading; follow it in GET /hw/models"), (status = 403),
+        (status = 409, description = "Another model is downloading"),
+        (status = 422, description = "No Hailo-10H, no HailoRT, or not enough space")),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn download_recommended_hailo_models(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    state.services.hailo_models.download_recommended(&auth.actor).await?;
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// Download a model from Hailo's server for the installed HailoRT version, in the background.

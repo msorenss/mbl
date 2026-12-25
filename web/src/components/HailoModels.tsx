@@ -1,8 +1,10 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import NpuLog from "./NpuLog";
 import { Badge, Button, Switch } from "./ui";
+import { Command } from "./WebTvSetupGuide";
 
 type Status = components["schemas"]["HailoModelsStatus"];
 type Model = components["schemas"]["HailoModel"];
@@ -16,8 +18,20 @@ function size(bytes?: number | null): string {
 }
 
 function reason(error: unknown, fallback: string): string {
-  const text = (error as { message?: string } | undefined)?.message;
-  return typeof text === "string" && text ? text.replace(/^[a-z_]+:\s*/, "") : fallback;
+  return apiErrorMessage(error, fallback).replace(/^[a-z_]+:\s*/, "");
+}
+
+/** What to do next, in words; the command (when there is one) stands below it. */
+function setupText(setup: NonNullable<Status["setup"]>): string {
+  if (setup.step === "system")
+    return "Raspberry Pi OS Bookworm has no packages for the Hailo-10H. Upgrade to Raspberry Pi OS Trixie, then open this page again.";
+  if (setup.step === "compiler")
+    return setup.command
+      ? "One small tool is missing. Run this on the server; MBL restarts."
+      : "A C++ compiler (g++) is missing. Install it and restart MBL.";
+  return setup.command
+    ? "The Hailo board is fitted, but its software is missing. Run this on the server; it restarts. Then open this page again."
+    : "The Hailo board is fitted, but its driver or HailoRT is missing. Install them from Hailo, then open this page again.";
 }
 
 /** How often the NPU counters are read while the page is open. */
@@ -105,6 +119,24 @@ export default function HailoModels() {
     }
   };
 
+  const installRecommended = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await client.POST("/api/v1/hw/models/recommended");
+      if (!result.response.ok) throw new Error(reason(result.error, "The download did not start."));
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The download did not start.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const recommendedSize = (s: Status) =>
+    s.models
+      .filter((m) => s.recommendedMissing?.includes(m.file))
+      .reduce((sum, m) => sum + (m.sizeBytes ?? 0), 0);
+
   const remove = async (model: Model) => {
     if (!window.confirm(`Remove ${model.file}?`)) return;
     setBusy(true);
@@ -179,7 +211,24 @@ export default function HailoModels() {
               {`NPU: ${s().npu ?? "none"} · HailoRT: ${s().hailortVersion ?? "not installed"} · ${s().directory}`}
               <Show when={s().freeBytes}>{(free) => ` · ${size(free())} free`}</Show>
             </p>
-            <Show when={s().reason}>
+            <Show when={s().setup}>
+              {(setup) => (
+                <div role="status" style={{ margin: "0 0 12px" }}>
+                  <p style={{ margin: "0 0 8px" }}>{setupText(setup())}</p>
+                  <Show when={setup().command}>{(text) => <Command text={text()} />}</Show>
+                </div>
+              )}
+            </Show>
+            <Show when={!s().setup && s().recommendedMissing?.length && !running()}>
+              <div style={{ margin: "0 0 12px" }}>
+                <Button disabled={busy()} onClick={() => void installRecommended()}>
+                  {recommendedSize(s())
+                    ? `Install recommended (${size(recommendedSize(s()))})`
+                    : "Install recommended"}
+                </Button>
+              </div>
+            </Show>
+            <Show when={!s().setup && s().reason}>
               {(why) => (
                 <p role="status" style={{ margin: "0 0 12px" }}>
                   {why()} See the setup guide in the documentation (Hailo NPU).
@@ -269,6 +318,41 @@ export default function HailoModels() {
                 )}
               </For>
             </ul>
+            <Show when={s().versions?.length}>
+              <details style={{ margin: "12px 0 0" }}>
+                <summary style={{ cursor: "pointer" }}>Models for each HailoRT version</summary>
+                <ul
+                  style={{
+                    margin: "8px 0",
+                    padding: 0,
+                    "list-style": "none",
+                    display: "grid",
+                    gap: "6px",
+                    "font-size": "13px",
+                  }}
+                >
+                  <For each={s().versions}>
+                    {(v) => (
+                      <li>
+                        <strong translate="no">HailoRT {v.version}</strong>{" "}
+                        <Show when={v.included}>
+                          <Badge>Works here</Badge>
+                        </Show>
+                        <div translate="no" style={{ color: "var(--text-secondary)" }}>
+                          {v.models.join(", ")}
+                        </div>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+                <p style={{ margin: 0, "font-size": "13px", color: "var(--text-secondary)" }}>
+                  A newer HailoRT also runs the models of the older versions. Raspberry Pi's own
+                  packages can be older than the newest, which come from Hailo's Developer Zone
+                  (free account). Frigate must use the same version, and the models are downloaded
+                  again after an upgrade.
+                </p>
+              </details>
+            </Show>
             <Show when={s().download?.finished && s().download?.error}>
               <p role="alert" style={{ color: "var(--danger)" }}>
                 {`${s().download?.file}: ${s().download?.error}`}

@@ -7,6 +7,7 @@
 //! downloads and removes models through its API, and stops it when the NPU switch is turned off.
 //! A `hailo-ollama` started by someone else on that port is used as it is.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,6 +16,7 @@ use mbl_core::{Actor, Error, Result};
 use mbl_db::Db;
 use mbl_db::repo::settings::SettingsRepo;
 use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncBufReadExt, BufReader};
 use utoipa::ToSchema;
 
 const PROGRAM: &str = "hailo-ollama";
@@ -67,6 +69,42 @@ pub struct HailoOllamaService {
     http: reqwest::Client,
     child: Arc<tokio::sync::Mutex<Option<tokio::process::Child>>>,
     pull: Arc<Mutex<Option<HailoOllamaPull>>>,
+    /// The last lines the program wrote, to explain a failed start.
+    said: Arc<Mutex<VecDeque<String>>>,
+}
+
+/// How much of the program's output is kept.
+const KEPT_LINES: usize = 20;
+
+/// Keep reading what the program writes (it would stop at a full pipe) and remember the end.
+fn follow(
+    output: impl tokio::io::AsyncRead + Unpin + Send + 'static,
+    said: Arc<Mutex<VecDeque<String>>>,
+) {
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(output).split(b'\n');
+        while let Ok(Some(line)) = lines.next_segment().await {
+            let line = String::from_utf8_lossy(&line);
+            let line: String = line.trim().chars().take(300).collect();
+            if let Ok(mut said) = said.lock()
+                && !line.is_empty()
+            {
+                if said.len() == KEPT_LINES {
+                    said.pop_front();
+                }
+                said.push_back(line);
+            }
+        }
+    });
+}
+
+/// The most useful of the last lines: the last that speaks of an error, else the last.
+fn why_it_stopped(said: &VecDeque<String>) -> Option<String> {
+    let telling = |l: &&String| {
+        let l = l.to_ascii_lowercase();
+        ["error", "fail", "hailo_"].iter().any(|word| l.contains(word))
+    };
+    said.iter().rev().find(telling).or_else(|| said.back()).cloned()
 }
 
 fn program_path() -> Option<PathBuf> {
@@ -81,7 +119,7 @@ impl HailoOllamaService {
             .connect_timeout(Duration::from_secs(3))
             .build()
             .unwrap_or_default();
-        Self { db, http, child: Arc::default(), pull: Arc::default() }
+        Self { db, http, child: Arc::default(), pull: Arc::default(), said: Arc::default() }
     }
 
     async fn base(&self) -> String {
@@ -209,18 +247,27 @@ impl HailoOllamaService {
         })?;
         let home = self.data_dir().await?;
         tokio::fs::create_dir_all(&home).await.map_err(Error::internal)?;
-        let child = tokio::process::Command::new(program)
+        if let Ok(mut said) = self.said.lock() {
+            said.clear();
+        }
+        let mut child = tokio::process::Command::new(program)
             .env("HOME", &home)
             .env("OLLAMA_HOST", DEFAULT_ADDRESS)
             // Share the board with Frigate and MBL's own models.
             .env("HAILO_OLLAMA_VDEVICE_GROUP_ID", "SHARED")
             .current_dir(&home)
             .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| Error::Unavailable(format!("hailo-ollama could not start: {e}")))?;
+        if let Some(out) = child.stdout.take() {
+            follow(out, self.said.clone());
+        }
+        if let Some(err) = child.stderr.take() {
+            follow(err, self.said.clone());
+        }
         *self.child.lock().await = Some(child);
         for _ in 0..40 {
             if self.version(&base).await.is_some() {
@@ -228,9 +275,22 @@ impl HailoOllamaService {
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
+            let mut child = self.child.lock().await;
+            if child.as_mut().is_some_and(|c| c.try_wait().ok().flatten().is_some()) {
+                break;
+            }
         }
         self.kill().await;
-        Err(Error::Unavailable("hailo-ollama did not answer after starting".into()))
+        let why = self.said.lock().ok().and_then(|said| why_it_stopped(&said));
+        tracing::warn!(
+            target: "mbl::npu",
+            npu_text = %why.as_deref().unwrap_or("it wrote nothing"),
+            "Hailo-Ollama did not start"
+        );
+        Err(Error::Unavailable(match why {
+            Some(why) => format!("hailo-ollama did not start: {why}"),
+            None => "hailo-ollama did not answer after starting".into(),
+        }))
     }
 
     async fn kill(&self) {
@@ -378,5 +438,36 @@ impl HailoOllamaService {
             return Err(Error::External(format!("Hailo-Ollama said {}", resp.status())));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_start_is_explained_by_its_own_words() {
+        let said = |lines: &[&str]| lines.iter().map(|l| (*l).to_owned()).collect();
+        assert_eq!(
+            why_it_stopped(&said(&["starting", "HAILO_INVALID_DRIVER_VERSION(76)", "bye"])),
+            Some("HAILO_INVALID_DRIVER_VERSION(76)".to_owned())
+        );
+        assert_eq!(why_it_stopped(&said(&["one", "two"])), Some("two".to_owned()));
+        assert_eq!(why_it_stopped(&said(&[])), None);
+    }
+
+    #[tokio::test]
+    async fn only_the_end_of_the_output_is_kept() {
+        let text: String = (0..50).map(|n| format!("line {n}\n")).collect();
+        let said = Arc::new(Mutex::new(VecDeque::new()));
+        follow(std::io::Cursor::new(text.into_bytes()), said.clone());
+        for _ in 0..100 {
+            if said.lock().unwrap().back().is_some_and(|l: &String| l == "line 49") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let said = said.lock().unwrap();
+        assert_eq!((said.len(), said.back().unwrap().as_str()), (KEPT_LINES, "line 49"));
     }
 }

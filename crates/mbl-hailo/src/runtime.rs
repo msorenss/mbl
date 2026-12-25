@@ -990,15 +990,28 @@ mod unix_ffi {
                 let cpp_path = dir.join("mbl_hailo_infer_bridge_v6.cpp");
                 let tmp_path = dir.join("mbl_hailo_infer_bridge_v6.so.tmp");
                 std::fs::write(&cpp_path, INFER_BRIDGE_CPP_SOURCE).ok()?;
-                let status = Command::new("g++")
+                let built = Command::new("g++")
                     .args(["-shared", "-fPIC", "-O2", "-std=c++17"])
                     .arg(&cpp_path)
                     .args(["-lhailort", "-o"])
                     .arg(&tmp_path)
-                    .status()
-                    .ok()?;
+                    .output();
                 let _ = std::fs::remove_file(&cpp_path);
-                if !status.success() {
+                let problem = match &built {
+                    Ok(out) if out.status.success() => None,
+                    Ok(out) => {
+                        let text = String::from_utf8_lossy(&out.stderr);
+                        let line = text.lines().find(|l| l.contains("error")).unwrap_or("g++ failed");
+                        Some(line.chars().take(300).collect::<String>())
+                    }
+                    Err(e) => Some(format!("g++ could not run: {e}")),
+                };
+                if let Some(problem) = problem {
+                    tracing::warn!(
+                        target: "mbl::npu",
+                        npu_text = %problem,
+                        "MBL could not build its bridge to HailoRT; the NPU models are not used"
+                    );
                     return None;
                 }
                 {

@@ -12,12 +12,14 @@ All notable changes to this project are documented here. The format is based on 
 - **Series data from TVmaze**, for each library under **Libraries → Edit**: fills in what TMDB and your NFO files leave empty for series and episodes, and works without a key. It is off until you turn it on (`tvmazeMetadata` on `/api/v1/libraries/{id}`).
 - **Teletext subtitles in recordings on Windows:** the FFmpeg that comes with MBL for Windows can now read them, as on Linux. The installer is about 50 MB larger for it.
 - **The Android apps' texts in every language:** `design/android/` now has all 772 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
+- **Easier setup of a Hailo board:** the AI page shows the next thing to do with the command to copy, **Install recommended** downloads the models the server lacks, and a list shows which models each HailoRT version gives. The recommended models can now be downloaded for HailoRT 5.1.1, the version Raspberry Pi packages (`POST /api/v1/hw/models/recommended`). Whisper Medium is new in the list.
 
 ### Security
 - **On Windows, other accounts on the computer can no longer read or change MBL's data.** `C:\ProgramData\MBL` holds the database, keys, backups, logs and recordings, and the installer let every account change all of it. It is now for the service and administrators only, also in existing installations once the installer (or `mbl-server service install`) has run. Opening the folder yourself needs an administrator's approval. A data folder you chose with `--data-dir` keeps the rights it has.
 
 ### Fixed
 - **Database maintenance removes cache files nothing uses any more**, as the handbook said: artwork no title uses, and subtitles, trickplay pictures and converted downloads of files that are gone. It never did on a server, as it was not told where the cache is.
+- **Hailo-Ollama and the NPU say why they do not start:** what `hailo-ollama` wrote, or why MBL's bridge to HailoRT could not be built, is shown in the NPU log. Before, nothing was.
 - **AniList's score can be shown.** The rating settings offered it, but saving it was refused, so it never showed on title pages.
 - **AI assistants read the right part of the server's log:** the MCP tool `get_logs` ignored the time it was asked for, took a level as any line with that word in it, and gave the day's oldest lines instead of the newest.
 - **Four texts with words in another language:** "Browse" in Japanese was in Korean, also in the Android apps' texts, and one text each in Japanese, Vietnamese and Indonesian had a word in Korean or Russian.

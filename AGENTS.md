@@ -127,6 +127,12 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — Easier Hailo setup, part 1 (branch `feat/hailo-setup`)
+- The user agreed to the whole plan ("vi kör helt på din plan … så enkelt som möjligt för användaren"): 1 setup step, recommended models and version list; 2 MBL runs language models on the NPU itself, then Hailo-Ollama is removed (after a trial on the Pi, with those who chose it moved over); 3 voice separation "Fast" (Spleeter, for the Pi) and "Best" (HTDemucs).
+- Checked: `archive.raspberrypi.com` trixie has HailoRT 5.1.1 for the Hailo-10H and no `hailo-gen-ai-model-zoo`; bookworm has no Hailo-10H packages. `dev-public.hailo.ai/v5.1.1` has Qwen2-VL 2B, Whisper Base and Qwen2.5 1.5B. The calls of the bridge exist in the public headers of both 5.1.1 and 5.5.0, so the two recommended models now need 5.1.1 (was 5.2.0). Not run on a board with 5.1.1.
+- `hailo_models.rs`: `next_setup_step` (one step: `system`, `driver`, `compiler`, a command only on Raspberry Pi OS), `recommended_missing` (one model per job), `versions`, `download_recommended` (a queue that swaps to the next file under one lock, so a follower never sees a pause). Route `POST /api/v1/hw/models/recommended`, MCP exclusion.
+- `hailo_ollama.rs` keeps the last 20 lines of the program and says why it stopped; a bridge that g++ cannot build is logged. `HailoModels.tsx` read the error envelope wrongly and always showed the general text.
+
 ### 2026-12-25 — After 3.0: the user's list (branch `feat/after-3.0`)
 - Cache sweep: `MaintenanceService::with_cache_dir` was never called on a server, so orphaned cache files stayed.
 - `POST /api/v1/users/{id}/sign-out` ends all sign-ins of another account; API tokens and the password stay.

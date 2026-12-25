@@ -1394,6 +1394,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hw/models/recommended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download the recommended model for each job that has none (scene descriptions, speech), one
+         *     after the other in the background.
+         */
+        post: operations["download_recommended_hailo_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hw/models/{file}": {
         parameters: {
             query?: never;
@@ -8833,8 +8853,13 @@ export interface components {
             npu?: string | null;
             /** @description Why not, when not. */
             reason?: string | null;
+            /** @description "Install recommended" would download these. */
+            recommendedMissing?: string[];
+            setup?: components["schemas"]["HailoSetup"] | null;
             /** @description Models can be installed here (a Hailo-10H with a known HailoRT version). */
             supported: boolean;
+            /** @description Which models each HailoRT version gives (Hailo-10H only), oldest version first. */
+            versions?: components["schemas"]["HailoRtVersion"][];
         };
         HailoOllamaModel: {
             installed: boolean;
@@ -8871,6 +8896,13 @@ export interface components {
          * @enum {string}
          */
         HailoPipelineCapability: "whisperAsr" | "videoSuperResolution" | "sceneIntroDetection" | "clipSemanticIndexing" | "genAiLlm" | "genAiVlm";
+        /** @description The models a HailoRT version adds to those of the older versions. */
+        HailoRtVersion: {
+            /** @description The installed HailoRT is this version or newer. */
+            included: boolean;
+            models: string[];
+            version: string;
+        };
         /** @description Live runtime status and co-tenant sharing state of the Hailo NPU. */
         HailoRuntimeStatus: {
             activeCoTenants: string[];
@@ -8898,6 +8930,16 @@ export interface components {
             temperatureC?: number | null;
             vdeviceGroupId: string;
         };
+        HailoSetup: {
+            /** @description One line to run on the server; none when MBL does not know this system's packages. */
+            command?: string | null;
+            step: components["schemas"]["HailoSetupStep"];
+        };
+        /**
+         * @description The next thing to do before the NPU can be used.
+         * @enum {string}
+         */
+        HailoSetupStep: "system" | "driver" | "compiler";
         /**
          * @description Cooperative NPU sharing mode (`[hw.hailo] mode` in config, ADR 0006).
          * @enum {string}
@@ -17241,6 +17283,44 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_recommended_hailo_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downloading; follow it in GET /hw/models */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another model is downloading */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No Hailo-10H, no HailoRT, or not enough space */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
