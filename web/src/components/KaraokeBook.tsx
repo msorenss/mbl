@@ -28,7 +28,11 @@ export function bookLabels(t: (s: string) => string, song: BookSong): BadgeLabel
 
 /** Whether `song` matches every word of `query` (title, artist, album or edition). */
 export function matches(song: BookSong, query: string): boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  // "Artist - title" is searched as its words.
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w));
   if (words.length === 0) return true;
   const text = [song.title, song.artist, song.album, song.notes?.edition]
     .filter(Boolean)
@@ -52,6 +56,8 @@ function sorted(songs: BookSong[], sort: Sort): BookSong[] {
  */
 export function KaraokeBook(props: {
   admin?: boolean;
+  /** The words to filter by, from a search field outside; without it the book has its own. */
+  query?: string;
   /** Called just before a song starts. */
   onSing?: () => void;
   /** Plays a video in WebTV's player. */
@@ -61,7 +67,8 @@ export function KaraokeBook(props: {
   const { playItem } = usePlayer();
   const [book, setBook] = createSignal<components["schemas"]["SongBook"]>();
   const [error, setError] = createSignal("");
-  const [query, setQuery] = createSignal("");
+  const [typed, setQuery] = createSignal("");
+  const query = () => props.query ?? typed();
   const [show, setShow] = createSignal<Show_>("all");
   const [sort, setSort] = createSignal<Sort>("az");
   let timer: number | undefined;
@@ -139,15 +146,17 @@ export function KaraokeBook(props: {
           "margin-bottom": "12px",
         }}
       >
-        <input
-          type="search"
-          aria-label={t("Search the song book")}
-          placeholder={t("Search the song book")}
-          value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-          maxlength={120}
-          style={field}
-        />
+        <Show when={props.query === undefined}>
+          <input
+            type="search"
+            aria-label={t("Search the song book")}
+            placeholder={t("Search the song book")}
+            value={typed()}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+            maxlength={120}
+            style={field}
+          />
+        </Show>
         <Select
           size="sm"
           aria-label={t("Sort by")}

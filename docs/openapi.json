@@ -6360,6 +6360,139 @@
         ]
       }
     },
+    "/api/v1/karaoke/search": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Searches one source for songs to sing: at most 50, within 25 seconds. A source that is\nclosed or fails answers 200 with a `warning` and what it found.",
+        "operationId": "search_karaoke",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/KaraokeSource"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words from the title or the artist, or \"artist - title\".",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeSearchAnswer"
+                }
+              }
+            }
+          },
+          "400": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/search/sources": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Where the karaoke search can look, in the order to show it, and why a source is closed.",
+        "operationId": "list_karaoke_search_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeSourceStatus"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/karaoke/search/videos": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Videos to sing a song to, the best first and at most 12; an empty list when there are none.",
+        "operationId": "find_karaoke_videos",
+        "parameters": [
+          {
+            "name": "artist",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "usdbId",
+            "in": "query",
+            "description": "USDB's song id, for a song found there: the videos its page names come first.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KaraokeVideo"
+                  }
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/karaoke/stem-models": {
       "get": {
         "tags": [
@@ -10413,7 +10546,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InspectOnlineSourceRequest"
+                "$ref": "#/components/schemas/StartOnlinePlaybackRequest"
               }
             }
           },
@@ -20909,6 +21042,30 @@
           }
         }
       },
+      "ChosenSong": {
+        "type": "object",
+        "description": "The song a viewer chose before a video of it started: its lyrics are looked up by this name\ninstead of the video's title. Used only for a video that is plausibly that song.",
+        "required": [
+          "artist",
+          "title"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "usdbId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "USDB's song id, when it was chosen from USDB."
+          }
+        }
+      },
       "CodecLimit": {
         "type": "object",
         "description": "Per-video-codec capability limits enforced before direct play or direct stream (remux).",
@@ -25276,11 +25433,17 @@
           },
           {
             "type": "object",
-            "description": "Adds a library track (`itemId`) or a video (`songKey`) the member may sing to the end of\nthe room's song queue (members with an account).",
+            "description": "Adds a library track (`itemId`) or a video (`songKey`) the member may sing to the end of\nthe room's song queue (members with an account). `title` and `artist` name a video\nnobody has played yet, as in a karaoke list.",
             "required": [
               "type"
             ],
             "properties": {
+              "artist": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "itemId": {
                 "oneOf": [
                   {
@@ -25292,6 +25455,12 @@
                 ]
               },
               "songKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
                 "type": [
                   "string",
                   "null"
@@ -25674,6 +25843,108 @@
             "type": [
               "string",
               "null"
+            ]
+          }
+        }
+      },
+      "KaraokeHit": {
+        "type": "object",
+        "description": "Something to sing. With `itemId` it is a track; with `url` a video for WebTV's player;\nwith neither, ask for the song's videos (`/api/v1/karaoke/search/videos`).",
+        "required": [
+          "source",
+          "title",
+          "backing"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backing": {
+            "type": "boolean",
+            "description": "The voice is separated, so it can be sung over the backing."
+          },
+          "bestScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The library's track."
+          },
+          "lyrics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LyricsFrom",
+                "description": "The lyrics it is known to have."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotesFrom",
+                "description": "Where the notes MBL has for it come from."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "songKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`youtube:<id>`, with `url`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/KaraokeSource"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video's page."
+          },
+          "usdb": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UsdbSong",
+                "description": "The song on USDB, for a hit from there."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -26262,6 +26533,67 @@
           }
         }
       },
+      "KaraokeSearchAnswer": {
+        "type": "object",
+        "description": "One source's answer.",
+        "required": [
+          "source",
+          "query",
+          "results"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeHit"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/KaraokeSource"
+          },
+          "warning": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KaraokeSearchNote",
+                "description": "The source could not be asked, or stopped before it was done."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "KaraokeSearchNote": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/KaraokeSearchNoteCode"
+          },
+          "message": {
+            "type": "string",
+            "description": "In English, for the clients that have no words of their own for the code."
+          }
+        }
+      },
+      "KaraokeSearchNoteCode": {
+        "type": "string",
+        "description": "Why a source cannot be used, or stopped before it was done.",
+        "enum": [
+          "notConfigured",
+          "adminOnly",
+          "rateLimited",
+          "timeout",
+          "failed"
+        ]
+      },
       "KaraokeServerMessage": {
         "oneOf": [
           {
@@ -26413,6 +26745,13 @@
         "type": "object",
         "description": "A song to add: a library track or a video from a site (`youtube:<id>`).",
         "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The found song's artist, together with `title`."
+          },
           "itemId": {
             "type": [
               "integer",
@@ -26424,6 +26763,50 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a video nobody has played yet is called: the found song's title, or the video's\nown (\"Artist - Song\") without `artist`. Not used for a video MBL already knows."
+          }
+        }
+      },
+      "KaraokeSource": {
+        "type": "string",
+        "description": "Where the karaoke search looks.",
+        "enum": [
+          "library",
+          "usdb",
+          "songs",
+          "youtube"
+        ]
+      },
+      "KaraokeSourceStatus": {
+        "type": "object",
+        "description": "A source, and whether the caller can search it now.",
+        "required": [
+          "id",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/KaraokeSource"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KaraokeSearchNote",
+                "description": "Why not."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -26620,6 +27003,39 @@
           "title"
         ],
         "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "KaraokeVideo": {
+        "type": "object",
+        "description": "A video of a song.",
+        "required": [
+          "url",
+          "title",
+          "songKey",
+          "fromUsdb"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "fromUsdb": {
+            "type": "boolean",
+            "description": "USDB's page for the song names it, so USDB's notes most likely fit it."
+          },
+          "songKey": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -31285,6 +31701,17 @@
               }
             ]
           },
+          "song": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChosenSong",
+                "description": "The song the viewer chose in the karaoke search, for a video of it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "streamUrl": {
             "type": [
               "string",
@@ -35661,6 +36088,28 @@
               "null"
             ],
             "description": "Where to go afterwards: a path on this site."
+          }
+        }
+      },
+      "StartOnlinePlaybackRequest": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "song": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChosenSong",
+                "description": "The song the viewer chose in the karaoke search: lyrics are looked up for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

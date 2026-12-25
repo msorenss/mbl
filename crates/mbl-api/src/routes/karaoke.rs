@@ -14,6 +14,9 @@ use mbl_service::karaoke::{
 use mbl_service::karaoke_history::{
     KaraokeHistory, KaraokeHistoryQuery, KaraokeTop, KaraokeTopQuery,
 };
+use mbl_service::karaoke_search::{
+    KaraokeSearchAnswer, KaraokeSearchQuery, KaraokeSourceStatus, KaraokeVideo, KaraokeVideoQuery,
+};
 use mbl_service::song_book::SongBook;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -40,6 +43,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/karaoke/guest/socket", get(guest_socket))
         .route("/api/v1/items/{id}/karaoke/scores", get(high_scores))
         .route("/api/v1/karaoke/book", get(song_book))
+        .route("/api/v1/karaoke/search", get(search))
+        .route("/api/v1/karaoke/search/sources", get(search_sources))
+        .route("/api/v1/karaoke/search/videos", get(search_videos))
         .route("/api/v1/karaoke/history", get(history))
         .route("/api/v1/karaoke/top", get(top))
         .route("/api/v1/karaoke/book/sweep", post(sweep_song_book))
@@ -511,6 +517,44 @@ pub(crate) async fn song_book(
     State(state): State<AppState>,
 ) -> Result<Json<SongBook>, ApiError> {
     Ok(Json(state.services.song_book.book(&auth.actor).await?))
+}
+
+/// Where the karaoke search can look, in the order to show it, and why a source is closed.
+#[utoipa::path(get, path = "/api/v1/karaoke/search/sources", operation_id = "list_karaoke_search_sources",
+    tag = "karaoke", responses((status = 200, body = [KaraokeSourceStatus])),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn search_sources(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<KaraokeSourceStatus>>, ApiError> {
+    Ok(Json(state.services.karaoke_search.sources(&auth.actor).await?))
+}
+
+/// Searches one source for songs to sing: at most 50, within 25 seconds. A source that is
+/// closed or fails answers 200 with a `warning` and what it found.
+#[utoipa::path(get, path = "/api/v1/karaoke/search", operation_id = "search_karaoke",
+    tag = "karaoke", params(KaraokeSearchQuery),
+    responses((status = 200, body = KaraokeSearchAnswer), (status = 400), (status = 422)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn search(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<KaraokeSearchQuery>,
+) -> Result<Json<KaraokeSearchAnswer>, ApiError> {
+    Ok(Json(state.services.karaoke_search.search(&auth.actor, query).await?))
+}
+
+/// Videos to sing a song to, the best first and at most 12; an empty list when there are none.
+#[utoipa::path(get, path = "/api/v1/karaoke/search/videos", operation_id = "find_karaoke_videos",
+    tag = "karaoke", params(KaraokeVideoQuery),
+    responses((status = 200, body = [KaraokeVideo]), (status = 403), (status = 422), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn search_videos(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<KaraokeVideoQuery>,
+) -> Result<Json<Vec<KaraokeVideo>>, ApiError> {
+    Ok(Json(state.services.karaoke_search.videos(&auth.actor, query).await?))
 }
 
 /// Looks through the music folders for karaoke files and lyrics again now (admins).

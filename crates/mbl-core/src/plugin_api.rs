@@ -117,7 +117,8 @@ impl Capability {
         )
     }
 
-    /// The calls a plugin with this capability must answer.
+    /// The calls MBL makes for this capability. A plugin answers all of them, except
+    /// `online.resolve` → `search`, which is optional: one without it says `unsupported`.
     pub fn calls(self) -> &'static [&'static str] {
         match self {
             Self::MetadataMovie
@@ -129,7 +130,7 @@ impl Capability {
             Self::Subtitles => &["search", "download"],
             Self::Lyrics => &["get"],
             Self::WebSearch | Self::OnlineSearch => &["search"],
-            Self::OnlineResolve => &["resolve"],
+            Self::OnlineResolve => &["resolve", "search"],
             Self::ChannelFeed => &["feeds", "items"],
             Self::Notify => &["event"],
             Self::Task => &["run"],
@@ -757,9 +758,14 @@ pub struct OnlineHit {
     /// The title the plugin believes this page is, when it knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matches: Option<TitleRef>,
+    /// How long the video is, when the site's list says it (karaoke search, MBL 3.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
 }
 
-/// `online.resolve` → `resolve`.
+/// `online.resolve` → `resolve`. The capability has an optional second call, `search`
+/// ([`WebSearchInput`] → [`OnlineSearchOutput`]): videos on the plugin's own site for some
+/// words. MBL's karaoke search asks the plugin that handles YouTube addresses for it.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OnlineResolveInput {

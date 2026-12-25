@@ -454,3 +454,9 @@
   background: rgba(0, 0, 0, 0.75);
   color: #fff;
 }
+fieldset.tv-actions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

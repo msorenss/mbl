@@ -964,7 +964,11 @@ impl SpotifyService {
                     .filter(|k| k.same || req.other_versions)
                     .inspect(|_| found += 1)
                     .filter(|k| seen.insert((k.item_id, k.song_key.clone())))
-                    .map(|k| KaraokeSongRef { item_id: k.item_id, song_key: k.song_key.clone() })
+                    .map(|k| KaraokeSongRef {
+                        item_id: k.item_id,
+                        song_key: k.song_key.clone(),
+                        ..Default::default()
+                    })
                     .collect();
                 if refs.is_empty() {
                     return Err(nothing());

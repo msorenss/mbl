@@ -49,12 +49,25 @@ const key = (k: string) => document.querySelector<HTMLButtonElement>(`[data-tv-k
 const titles = () => [...document.querySelectorAll(".tv-song .title")].map((e) => e.textContent);
 let dispose: (() => void) | undefined;
 let songs: unknown[];
+let sources: unknown[];
 
 beforeEach(() => {
   songs = [track(1), clip];
+  sources = [];
+  localStorage.clear();
   vi.spyOn(client, "GET").mockImplementation((async (path: string) => {
     const data: Record<string, unknown> = {
       "/api/v1/karaoke/book": { songs, sweeping: false },
+      "/api/v1/karaoke/search/sources": sources,
+      "/api/v1/karaoke/search": {
+        results: [{ source: "usdb", title: "Found", artist: "Nobody", backing: false }],
+      },
+      "/api/v1/karaoke/search/videos": [1, 2].map((n) => ({
+        url: `https://example.org/${n}`,
+        title: `Video ${n}`,
+        songKey: `youtube:${n}`,
+        fromUsdb: n === 1,
+      })),
       "/api/v1/karaoke/lists": [{ id: 7, name: "Party", songs: 1 }],
       "/api/v1/karaoke/lists/{id}": { id: 7, name: "Party", entries: [{ ...track(3), id: 1 }] },
     };
@@ -140,4 +153,35 @@ it("opens a karaoke list and returns to it", async () => {
   mocks.setParams({ open: undefined });
   await tick();
   expect(document.activeElement).toBe(key("list-7"));
+});
+
+it("searches other places and lets the remote choose a found song's video", async () => {
+  sources = [
+    { id: "library", available: true },
+    { id: "usdb", available: true },
+  ];
+  await open();
+  key("find")?.click();
+  key("source-usdb")?.click();
+  key("key-F")?.click();
+  key("key-search")?.click();
+  await tick();
+  expect(titles()).toEqual(["Found"]);
+  key("usdb-0")?.click();
+  await tick();
+  await tick();
+  // A step of its own: Back returns to the results.
+  expect(mocks.setParams).toHaveBeenLastCalledWith({ videos: "1" });
+  expect(titles()).toEqual(["Video 1", "Video 2"]);
+  expect(document.activeElement).toBe(key("video-0"));
+  mocks.setParams({ videos: undefined });
+  await tick();
+  expect(titles()).toEqual(["Found"]);
+  expect(document.activeElement).toBe(key("usdb-0"));
+
+  key("usdb-0")?.click();
+  await tick();
+  await tick();
+  key("video-1")?.click();
+  expect(document.querySelector('[data-testid="video"]')?.textContent).toBe("Video 2");
 });

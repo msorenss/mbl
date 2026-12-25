@@ -233,11 +233,30 @@ impl OnlineService {
     pub(super) async fn note_song(
         &self,
         playback: &mut OnlinePlayback,
-        page: &str,
+        request: &mbl_core::online::PlayOnlineEpisode,
         music: Option<&OnlineMusic>,
         title: Option<&str>,
     ) {
-        let Some(mut song) = song_for(page, music, title) else { return };
+        let Some(mut song) = song_for(&request.url, music, title) else { return };
+        let known = repo::song(&self.db, &song.key).await.ok().flatten();
+        let chosen = match (&request.song, &known) {
+            (Some(chosen), _) => Some(chosen.clone()),
+            (None, Some(known)) => Self::given_name(known, &request.url, title),
+            (None, None) => None,
+        };
+        if let Some(chosen) = chosen
+            && self.is_the_chosen(&song.key, &chosen, title).await
+            && let (Some(artist), Some(name)) = (short(&chosen.artist), short(&chosen.title))
+        {
+            if song.title != name {
+                song.album = None;
+            }
+            song.title = name;
+            song.artist = Some(artist);
+        }
+        // What was found under another name (or not found) says nothing about this song.
+        let renamed =
+            known.is_some_and(|known| known.title != song.title || known.artist != song.artist);
         if let Some(title) = title {
             song.version_of = self.original_of(&song.key, title).await.unwrap_or_else(|error| {
                 tracing::warn!(target: "mbl::online", %error, "could not look for the original song");
@@ -248,7 +267,82 @@ impl OnlineService {
             tracing::warn!(target: "mbl::online", %error, "could not remember the online song");
             return;
         }
+        if renamed {
+            let lyrics = repo::forget_cached(&self.db, &song.key).await;
+            let miss = mbl_db::repo::usdb_automatic::forget_video_miss(&self.db, &song.key).await;
+            if let Err(error) = lyrics.and(miss) {
+                tracing::warn!(target: "mbl::online", %error, "could not forget the old lyrics");
+            }
+        }
         playback.song = Some(song);
+    }
+
+    /// Remembers a video nobody has played yet, so that it can be put in a karaoke list or a
+    /// room's queue: under the found song's name, or its own title when `artist` is unknown.
+    /// Its first play checks the name against the video. False when MBL already knows it.
+    pub async fn remember_found(
+        &self,
+        actor: &Actor,
+        key: &str,
+        title: &str,
+        artist: Option<&str>,
+    ) -> Result<bool> {
+        Self::authorize(actor)?;
+        self.require_enabled().await?;
+        let id = video_id(key).ok_or(Error::NotFound)?;
+        if repo::song(&self.db, key).await?.is_some() {
+            return Ok(false);
+        }
+        if !self.plays_youtube().await {
+            return Err(Error::Unavailable("no plugin plays this video".into()));
+        }
+        let page = format!("https://www.youtube.com/watch?v={id}");
+        let music = artist.and_then(short).map(|artist| OnlineMusic {
+            track: Some(title.to_owned()),
+            artist: Some(artist),
+            ..Default::default()
+        });
+        let mut song = song_for(&page, music.as_ref(), Some(title))
+            .ok_or_else(|| Error::Validation("give the video a title".into()))?;
+        song.version_of = self.original_of(key, title).await?;
+        repo::save_song(&self.db, &song, mbl_core::time::now_ms()).await?;
+        Ok(true)
+    }
+
+    /// The name a video was given when it was found or chosen (not one made from its own
+    /// title), for a play that does not say which song it is: from a list, a room or history.
+    fn given_name(
+        known: &OnlineSong,
+        page: &str,
+        title: Option<&str>,
+    ) -> Option<mbl_core::online::ChosenSong> {
+        let own = song_for(page, None, title);
+        if own.is_some_and(|own| own.title == known.title && own.artist == known.artist) {
+            return None;
+        }
+        Some(mbl_core::online::ChosenSong {
+            artist: known.artist.clone()?,
+            title: known.title.clone(),
+            usdb_id: None,
+        })
+    }
+
+    /// Whether the video can be the song the viewer chose: USDB's page for the song links to
+    /// it, or its title has every word of the song's. A name is kept for everyone, so a video
+    /// of something else keeps its own.
+    async fn is_the_chosen(
+        &self,
+        key: &str,
+        chosen: &mbl_core::online::ChosenSong,
+        title: Option<&str>,
+    ) -> bool {
+        if let Some(id) = video_id(key)
+            && let Ok(pages) = mbl_db::repo::usdb_videos::songs_with(&self.db, id).await
+            && chosen.usdb_id.map_or(!pages.is_empty(), |wanted| pages.contains(&wanted))
+        {
+            return true;
+        }
+        title.is_some_and(|title| super::versions::has_words(title, &chosen.title))
     }
 
     /// A song someone played (WebTV viewers only).
@@ -679,7 +773,7 @@ impl OnlineService {
         Ok(SongLookup { songs })
     }
 
-    async fn marks(&self, url: String, key: String) -> Result<SongMarks> {
+    pub(crate) async fn marks(&self, url: String, key: String) -> Result<SongMarks> {
         let id = video_id(&key).unwrap_or_default().to_owned();
         let song = repo::song(&self.db, &key).await?;
         let lyrics = match &song {

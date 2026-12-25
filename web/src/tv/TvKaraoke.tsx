@@ -9,16 +9,31 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { type BookSong, bookLabels, matches } from "../components/KaraokeBook";
 import { loadLists } from "../components/KaraokeLists";
+import { clock, hitLabels } from "../components/KaraokeSearch";
 import type { HistorySong } from "../components/KaraokeStats";
 import { OnlinePlayer } from "../components/OnlinePlayer";
 import { usePlayer } from "../context/PlayerContext";
 import { useI18n } from "../i18n";
 import { wishForRoom } from "../utils/karaokeRoom";
+import {
+  type ChosenSong,
+  findVideos,
+  type KaraokeHit,
+  type KaraokeVideo,
+  noteText,
+  type SearchGroup,
+  type SearchIn,
+  SOURCE_NAMES,
+  songName,
+  songOf,
+  useKaraokeSearch,
+} from "../utils/karaokeSearch";
 import { videoSource } from "../utils/karaokeVideo";
 import { focusElement } from "./spatialNav";
 import { KEYS } from "./TvSearch";
@@ -32,6 +47,10 @@ type Song = {
   url?: string | null;
   title: string;
   artist?: string | null;
+  /** The song a video was found for: its lyrics are looked up by this name. */
+  chosen?: ChosenSong;
+  /** Found without a video: OK looks for one. */
+  hit?: KaraokeHit;
 };
 interface Row {
   song: Song;
@@ -53,11 +72,13 @@ function Songs(props: {
   name: string;
   rows: Row[];
   onSing: (song: Song, key: string) => void;
+  /** Songs drawn before "Show more"; [`PAGE`] when left out. */
+  first?: number;
   /** There are more on the server: reads them, true when some came. */
   onMore?: () => Promise<boolean>;
 }) {
   const { t } = useI18n();
-  const [limit, setLimit] = createSignal(PAGE);
+  const [limit, setLimit] = createSignal(untrack(() => props.first) ?? PAGE);
   const more = async () => {
     const first = Math.min(limit(), props.rows.length);
     if (limit() >= props.rows.length && !(await props.onMore?.())) return;
@@ -75,7 +96,7 @@ function Songs(props: {
               class="tv-song"
               data-tv-focus
               data-tv-key={key()}
-              disabled={row.song.itemId == null && !row.song.url}
+              disabled={row.song.itemId == null && !row.song.url && !row.song.hit}
               onClick={() => props.onSing(row.song, key())}
             >
               <span class="title">{row.song.title}</span>
@@ -120,13 +141,17 @@ export default function TvKaraoke() {
       : "book";
   const chooseShelf = (next: Shelf) => {
     setError("");
-    setParams({ list: next === "book" ? undefined : next, open: undefined }, { replace: true });
+    setParams(
+      { list: next === "book" ? undefined : next, open: undefined, videos: undefined },
+      { replace: true },
+    );
   };
 
   // A video plays over the page. The address is replaced, so Back in the list leaves the page.
   const video = createMemo(() => videoSource(params.play, params.title), undefined, {
     equals: (a, b) => a?.url === b?.url,
   });
+  const [chosen, setChosen] = createSignal<{ url: string; song?: ChosenSong }>();
   let sungFrom: string | undefined;
   createEffect(
     on(
@@ -154,6 +179,7 @@ export default function TvKaraoke() {
       });
     else if (song.url) {
       sungFrom = key;
+      setChosen({ url: song.url, song: song.chosen });
       const title = song.artist ? `${song.artist} – ${song.title}` : song.title;
       setParams({ play: song.url, title }, { replace: true });
     }
@@ -202,7 +228,17 @@ export default function TvKaraoke() {
       <Show when={error()}>
         <p role="alert">{error()}</p>
       </Show>
-      <Switch fallback={<Book onSing={sing} onError={setError} />}>
+      <Switch
+        fallback={
+          <Book
+            choosing={params.videos !== undefined}
+            // A step of its own, so Back returns to the results.
+            onChoosing={() => setParams({ videos: "1" })}
+            onSing={sing}
+            onError={setError}
+          />
+        }
+      >
         <Match when={shelf() === "lists"}>
           <Lists
             open={Number(params.open) || undefined}
@@ -223,6 +259,7 @@ export default function TvKaraoke() {
           <OnlinePlayer
             tv
             source={source}
+            song={chosen()?.url === source.url ? chosen()?.song : undefined}
             onClose={() => setParams({ play: undefined, title: undefined }, { replace: true })}
           />
         )}
@@ -236,14 +273,84 @@ interface ShelfProps {
   onError: (message: string) => void;
 }
 
-function Book(props: ShelfProps) {
+/** A hit as a song to press. */
+const hitSong = (hit: KaraokeHit): Song =>
+  hit.itemId != null || hit.url
+    ? {
+        itemId: hit.itemId,
+        url: hit.url,
+        title: hit.title,
+        artist: hit.artist,
+        chosen: songOf(hit),
+      }
+    : { title: hit.title, artist: hit.artist, hit };
+
+function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void }) {
   const { t } = useI18n();
   const { screenReady } = useTv();
   const [songs, setSongs] = createSignal<BookSong[]>();
   const [sweeping, setSweeping] = createSignal(false);
   const [kind, setKind] = createSignal<Kind>("all");
   const [searching, setSearching] = createSignal(false);
-  const [query, setQuery] = createSignal("");
+  const [query, setText] = createSignal("");
+  const search = useKaraokeSearch();
+  const setQuery = (text: string) => {
+    setText(text);
+    if (!text.trim()) search.clear();
+  };
+  // The videos of a found song, to choose from.
+  const [videos, setVideos] = createSignal<{ hit: KaraokeHit; list: KaraokeVideo[] }>();
+  const [note, setNote] = createSignal("");
+  let foundFrom = "";
+  let finding = 0;
+  createEffect(
+    on(
+      () => props.choosing,
+      (choosing) => {
+        if (choosing) return;
+        setVideos(undefined);
+        if (foundFrom) focusKey(foundFrom);
+        foundFrom = "";
+      },
+      { defer: true },
+    ),
+  );
+  const press = async (song: Song, key: string) => {
+    setNote("");
+    if (!song.hit) {
+      props.onSing(song, key);
+      return;
+    }
+    const mine = ++finding;
+    setNote("Searching…");
+    const list = await findVideos(song.hit);
+    // Something else was chosen or searched for meanwhile.
+    if (disposed || mine !== finding) return;
+    if (!list) setNote("Could not search here right now.");
+    else if (list.length === 0) setNote("Found no video of this song.");
+    else {
+      setNote("");
+      if (list.length === 1) props.onSing(videoSong(song.hit, list[0]), key);
+      else {
+        foundFrom = key;
+        setVideos({ hit: song.hit, list });
+        props.onChoosing();
+        focusKey("video-0");
+      }
+    }
+  };
+  const videoSong = (hit: KaraokeHit, video: KaraokeVideo): Song => ({
+    url: video.url,
+    title: video.title,
+    chosen: songOf(hit),
+  });
+  const startSearch = () => {
+    finding += 1;
+    setNote("");
+    search.run(query());
+  };
+  const searchesOut = () => search.searchIn() !== "library" && search.sources().length > 0;
+  const choices = () => ["all" as SearchIn, ...search.sources().map((s) => s.id as SearchIn)];
   let timer: number | undefined;
   let disposed = false;
   onCleanup(() => {
@@ -291,6 +398,41 @@ function Book(props: ShelfProps) {
     { value: "videos", label: "Videos" },
   ];
 
+  const results = () => (
+    <Show
+      when={search.groups()}
+      fallback={
+        <Show
+          when={rows().length > 0}
+          fallback={
+            <Show when={songs()}>
+              {(all) => (
+                <p class="tv-note">
+                  {t(all().length > 0 ? "No songs match" : "Nothing to sing yet")}
+                </p>
+              )}
+            </Show>
+          }
+        >
+          <Songs name="song" rows={rows()} onSing={props.onSing} />
+        </Show>
+      }
+    >
+      {(groups) => (
+        <div>
+          <For each={groups().map((g) => g.source)}>
+            {(source) => (
+              <Found
+                group={groups().find((g) => g.source === source) as SearchGroup}
+                onSing={(song, key) => void press(song, key)}
+              />
+            )}
+          </For>
+        </div>
+      )}
+    </Show>
+  );
+
   return (
     <>
       <div class="tv-actions">
@@ -303,6 +445,7 @@ function Book(props: ShelfProps) {
           data-tv-key="find"
           onClick={() => {
             setSearching(!searching());
+            setNote("");
             setQuery("");
           }}
         >
@@ -329,6 +472,30 @@ function Book(props: ShelfProps) {
           {t("Looking through the music folders for karaoke files and lyrics…")}
         </p>
       </Show>
+      <Show when={searching() && search.sources().length > 0}>
+        <fieldset class="tv-actions" aria-label={t("Where to search")}>
+          <For each={choices()}>
+            {(choice) => (
+              <button
+                type="button"
+                class="tv-button"
+                classList={{ primary: search.searchIn() === choice }}
+                aria-pressed={search.searchIn() === choice}
+                data-tv-focus
+                data-tv-key={`source-${choice}`}
+                onClick={() => search.choose(choice, query())}
+              >
+                {t(SOURCE_NAMES[choice])}
+              </button>
+            )}
+          </For>
+        </fieldset>
+      </Show>
+      <Show when={note()}>
+        <p class="tv-note" role="status">
+          {t(note())}
+        </p>
+      </Show>
       <div classList={{ "tv-search": searching() }}>
         <Show when={searching()}>
           <div>
@@ -336,8 +503,11 @@ function Book(props: ShelfProps) {
               type="search"
               value={query()}
               onInput={(e) => setQuery(e.currentTarget.value)}
-              placeholder={t("Search the song book")}
-              aria-label={t("Search the song book")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && searchesOut()) startSearch();
+              }}
+              placeholder={t("Search for a song or an artist")}
+              aria-label={t("Search for a song or an artist")}
               data-tv-focus
               data-tv-key="input"
             />
@@ -382,25 +552,77 @@ function Book(props: ShelfProps) {
               >
                 {t("Clear")}
               </button>
+              <Show when={searchesOut()}>
+                <button
+                  type="button"
+                  class="tv-key wide"
+                  data-tv-focus
+                  data-tv-key="key-search"
+                  onClick={startSearch}
+                >
+                  🔍 {t("search")}
+                </button>
+              </Show>
             </div>
           </div>
         </Show>
-        <Show
-          when={rows().length > 0}
-          fallback={
-            <Show when={songs()}>
-              {(all) => (
-                <p class="tv-note">
-                  {t(all().length > 0 ? "No songs match" : "Nothing to sing yet")}
-                </p>
-              )}
-            </Show>
-          }
-        >
-          <Songs name="song" rows={rows()} onSing={props.onSing} />
+        <Show when={props.choosing && videos()} fallback={results()}>
+          {(found) => (
+            <section class="tv-row">
+              <h2>{t("Choose a video")}</h2>
+              <p class="tv-note">{songName(found().hit)}</p>
+              <Songs
+                name="video"
+                rows={found().list.map((video) => ({
+                  song: videoSong(found().hit, video),
+                  detail: join([
+                    clock(video.durationMs),
+                    video.fromUsdb && t("The video on USDB's page"),
+                  ]),
+                }))}
+                onSing={props.onSing}
+              />
+            </section>
+          )}
         </Show>
       </div>
     </>
+  );
+}
+
+/** What one source found, or why it found nothing. */
+function Found(props: { group: SearchGroup; onSing: (song: Song, key: string) => void }) {
+  const { t } = useI18n();
+  const rows = createMemo<Row[]>(() =>
+    (props.group.hits ?? []).map((hit) => ({
+      song: hitSong(hit),
+      detail: join([
+        hit.artist,
+        hit.album,
+        hit.usdb?.language,
+        clock(hit.durationMs),
+        ...hitLabels(t, hit).map((l) => l.text),
+      ]),
+    })),
+  );
+  return (
+    <section class="tv-row" aria-busy={props.group.hits === undefined}>
+      <h2>{t(SOURCE_NAMES[props.group.source])}</h2>
+      <Show when={props.group.hits === undefined}>
+        <p class="tv-note" role="status">
+          {t("Searching…")}
+        </p>
+      </Show>
+      <Show when={props.group.warning}>
+        {(why) => <p class="tv-note">{t(noteText(props.group.source, why()))}</p>}
+      </Show>
+      <Show when={props.group.hits?.length === 0 && !props.group.warning}>
+        <p class="tv-note">{t("No songs match")}</p>
+      </Show>
+      <Show when={rows().length > 0}>
+        <Songs name={props.group.source} rows={rows()} first={10} onSing={props.onSing} />
+      </Show>
+    </section>
   );
 }
 

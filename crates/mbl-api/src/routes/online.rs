@@ -23,6 +23,14 @@ pub struct InspectOnlineSourceRequest {
     pub url: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct StartOnlinePlaybackRequest {
+    pub url: String,
+    /// The song the viewer chose in the karaoke search: lyrics are looked up for it.
+    #[serde(default)]
+    pub song: Option<mbl_core::online::ChosenSong>,
+}
+
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct OnlineStreamQuery {
@@ -197,17 +205,17 @@ pub async fn inspect_online_source(
     }
 }
 
-#[utoipa::path(post,path="/api/v1/online/playback",tag="online",request_body=InspectOnlineSourceRequest,
+#[utoipa::path(post,path="/api/v1/online/playback",tag="online",request_body=StartOnlinePlaybackRequest,
  responses((status=200,body=mbl_core::online::OnlinePlayback),(status=401),(status=403),(status=422),(status=429),(status=503)),security(("bearer_auth"=[])))]
 pub async fn start_online(
     AuthUser(auth): AuthUser,
     State(state): State<AppState>,
     network: ClientNetwork,
     headers: axum::http::HeaderMap,
-    Json(request): Json<InspectOnlineSourceRequest>,
+    Json(request): Json<StartOnlinePlaybackRequest>,
 ) -> Result<Json<mbl_core::online::OnlinePlayback>, ApiError> {
     tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, url = %request.url, "WebTV playback session requested");
-    match state.services.online.start_online(&auth, &request.url).await {
+    match state.services.online.start_song(&auth, &request.url, request.song).await {
         Ok(playback) => {
             tracing::info!(
                 target: "mbl::online",

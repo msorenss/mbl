@@ -60,6 +60,15 @@ pub async fn video_miss(db: &Db, key: &str) -> Result<Option<i64>> {
         .await?)
 }
 
+/// USDB is asked for the video again next time.
+pub async fn forget_video_miss(db: &Db, key: &str) -> Result<()> {
+    sqlx::query("DELETE FROM usdb_video_misses WHERE song_key = ?")
+        .bind(key)
+        .execute(&db.write)
+        .await?;
+    Ok(())
+}
+
 pub async fn save_video_miss(db: &Db, key: &str, checked_at: i64) -> Result<()> {
     sqlx::query(
         "INSERT INTO usdb_video_misses (song_key, checked_at) VALUES (?, ?)

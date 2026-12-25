@@ -558,8 +558,8 @@ impl OnlineService {
             self.attach_subtitles(&mut playback, &subtitles, &subtitle_headers).await;
             playback.skip = skippable(skip);
             self.note_series(auth, &request).await;
-            self.note_song(&mut playback, &request.url, music.as_ref(), page_title.as_deref())
-                .await;
+            let title = page_title.as_deref();
+            self.note_song(&mut playback, &request, music.as_ref(), title).await;
             self.name_play(&playback, request.series.as_ref(), page_title.as_deref()).await;
             return Ok(playback);
         }
@@ -613,7 +613,7 @@ impl OnlineService {
                             self.note_series(auth, &request).await;
                             self.note_song(
                                 &mut playback,
-                                &request.url,
+                                &request,
                                 music.as_ref(),
                                 title.as_deref(),
                             )

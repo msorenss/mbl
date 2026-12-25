@@ -59,13 +59,20 @@ pub struct KaraokeListInput {
 }
 
 /// A song to add: a library track or a video from a site (`youtube:<id>`).
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct KaraokeSongRef {
     #[serde(default)]
     pub item_id: Option<i64>,
     #[serde(default)]
     pub song_key: Option<String>,
+    /// What a video nobody has played yet is called: the found song's title, or the video's
+    /// own ("Artist - Song") without `artist`. Not used for a video MBL already knows.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The found song's artist, together with `title`.
+    #[serde(default)]
+    pub artist: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -147,6 +154,22 @@ impl KaraokeListService {
             }
             _ => Err(Error::Validation("give either itemId or songKey".into())),
         }
+    }
+
+    /// Like [`Self::check_song`], and a video nobody has played yet is remembered under the
+    /// name it was found with. True when it was new.
+    pub async fn song_to_add(
+        &self,
+        actor: &Actor,
+        song: &KaraokeSongRef,
+    ) -> Result<(CheckedSong, bool)> {
+        let is_new = match (&song.item_id, &song.song_key, &song.title) {
+            (None, Some(key), Some(title)) => {
+                self.online.remember_found(actor, key, title, song.artist.as_deref()).await?
+            }
+            _ => false,
+        };
+        Ok((self.check_song(actor, song).await?, is_new))
     }
 
     pub async fn lists(&self, actor: &Actor) -> Result<Vec<KaraokeList>> {
@@ -249,7 +272,7 @@ impl KaraokeListService {
         if list.songs >= MAX_SONGS as i64 {
             return Err(Error::Conflict(format!("a list holds at most {MAX_SONGS} songs")));
         }
-        let song = self.check_song(actor, &song).await?;
+        let (song, is_new) = self.song_to_add(actor, &song).await?;
         let new = NewSong {
             item_id: song.item_id,
             song_key: song.song_key,
@@ -257,7 +280,10 @@ impl KaraokeListService {
             artist: song.artist,
         };
         repo::add(&self.db, id, &new, mbl_core::time::now_ms()).await?;
-        self.online.separate_ahead(new.song_key.into_iter().collect());
+        // A video just found may never be sung: its voice waits until a room queues it.
+        if !is_new {
+            self.online.separate_ahead(new.song_key.into_iter().collect());
+        }
         self.get(actor, id).await
     }
 
@@ -287,7 +313,11 @@ impl KaraokeListService {
         let detail = self.get(actor, id).await?;
         let mut out = Vec::with_capacity(detail.entries.len());
         for entry in detail.entries {
-            let song = KaraokeSongRef { item_id: entry.item_id, song_key: entry.song_key };
+            let song = KaraokeSongRef {
+                item_id: entry.item_id,
+                song_key: entry.song_key,
+                ..Default::default()
+            };
             if let Ok(checked) = self.check_song(actor, &song).await {
                 out.push(checked);
             }

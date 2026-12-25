@@ -2586,6 +2586,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/karaoke/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Searches one source for songs to sing: at most 50, within 25 seconds. A source that is
+         *     closed or fails answers 200 with a `warning` and what it found.
+         */
+        get: operations["search_karaoke"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/search/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the karaoke search can look, in the order to show it, and why a source is closed. */
+        get: operations["list_karaoke_search_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/search/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Videos to sing a song to, the best first and at most 12; an empty list when there are none. */
+        get: operations["find_karaoke_videos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/karaoke/stem-models": {
         parameters: {
             query?: never;
@@ -8000,6 +8054,19 @@ export interface components {
         ChooseStemModel: {
             model: components["schemas"]["StemModelId"];
         };
+        /**
+         * @description The song a viewer chose before a video of it started: its lyrics are looked up by this name
+         *     instead of the video's title. Used only for a video that is plausibly that song.
+         */
+        ChosenSong: {
+            artist: string;
+            title: string;
+            /**
+             * Format: int64
+             * @description USDB's song id, when it was chosen from USDB.
+             */
+            usdbId?: number | null;
+        };
         /** @description Per-video-codec capability limits enforced before direct play or direct stream (remux). */
         CodecLimit: {
             codec: string;
@@ -9257,8 +9324,10 @@ export interface components {
             /** @enum {string} */
             type: "finished";
         } | {
+            artist?: string | null;
             itemId?: components["schemas"]["ItemId"] | null;
             songKey?: string | null;
+            title?: string | null;
             /** @enum {string} */
             type: "addSong";
         } | {
@@ -9382,6 +9451,34 @@ export interface components {
             teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
             url?: string | null;
+        };
+        /**
+         * @description Something to sing. With `itemId` it is a track; with `url` a video for WebTV's player;
+         *     with neither, ask for the song's videos (`/api/v1/karaoke/search/videos`).
+         */
+        KaraokeHit: {
+            album?: string | null;
+            artist?: string | null;
+            /** @description The voice is separated, so it can be sung over the backing. */
+            backing: boolean;
+            /** Format: int64 */
+            bestScore?: number | null;
+            /** Format: int64 */
+            durationMs?: number | null;
+            /**
+             * Format: int64
+             * @description The library's track.
+             */
+            itemId?: number | null;
+            lyrics?: components["schemas"]["LyricsFrom"] | null;
+            notes?: components["schemas"]["NotesFrom"] | null;
+            /** @description `youtube:<id>`, with `url`. */
+            songKey?: string | null;
+            source: components["schemas"]["KaraokeSource"];
+            title: string;
+            /** @description The video's page. */
+            url?: string | null;
+            usdb?: components["schemas"]["UsdbSong"] | null;
         };
         KaraokeLine: {
             /** Format: int64 */
@@ -9599,6 +9696,23 @@ export interface components {
             teams?: components["schemas"]["KaraokeTeam"][];
             title: string;
         };
+        /** @description One source's answer. */
+        KaraokeSearchAnswer: {
+            query: string;
+            results: components["schemas"]["KaraokeHit"][];
+            source: components["schemas"]["KaraokeSource"];
+            warning?: components["schemas"]["KaraokeSearchNote"] | null;
+        };
+        KaraokeSearchNote: {
+            code: components["schemas"]["KaraokeSearchNoteCode"];
+            /** @description In English, for the clients that have no words of their own for the code. */
+            message: string;
+        };
+        /**
+         * @description Why a source cannot be used, or stopped before it was done.
+         * @enum {string}
+         */
+        KaraokeSearchNoteCode: "notConfigured" | "adminOnly" | "rateLimited" | "timeout" | "failed";
         /** @description What the server sends to members. */
         KaraokeServerMessage: {
             /** Format: int64 */
@@ -9647,9 +9761,27 @@ export interface components {
         };
         /** @description A song to add: a library track or a video from a site (`youtube:<id>`). */
         KaraokeSongRef: {
+            /** @description The found song's artist, together with `title`. */
+            artist?: string | null;
             /** Format: int64 */
             itemId?: number | null;
             songKey?: string | null;
+            /**
+             * @description What a video nobody has played yet is called: the found song's title, or the video's
+             *     own ("Artist - Song") without `artist`. Not used for a video MBL already knows.
+             */
+            title?: string | null;
+        };
+        /**
+         * @description Where the karaoke search looks.
+         * @enum {string}
+         */
+        KaraokeSource: "library" | "usdb" | "songs" | "youtube";
+        /** @description A source, and whether the caller can search it now. */
+        KaraokeSourceStatus: {
+            available: boolean;
+            id: components["schemas"]["KaraokeSource"];
+            reason?: components["schemas"]["KaraokeSearchNote"] | null;
         };
         /**
          * @description A team in a room. It scores the average of its singers, so a larger team does not win by
@@ -9726,6 +9858,16 @@ export interface components {
         };
         /** @description A video to sing to instead of the song's own. */
         KaraokeVersion: {
+            title: string;
+            url: string;
+        };
+        /** @description A video of a song. */
+        KaraokeVideo: {
+            /** Format: int64 */
+            durationMs?: number | null;
+            /** @description USDB's page for the song names it, so USDB's notes most likely fit it. */
+            fromUsdb: boolean;
+            songKey: string;
             title: string;
             url: string;
         };
@@ -11268,6 +11410,7 @@ export interface components {
         PlayOnlineEpisode: {
             provider: string;
             series?: components["schemas"]["OnlineSeriesProgress"] | null;
+            song?: components["schemas"]["ChosenSong"] | null;
             streamUrl?: string | null;
             url: string;
         };
@@ -12636,6 +12779,10 @@ export interface components {
             link?: boolean;
             /** @description Where to go afterwards: a path on this site. */
             next?: string | null;
+        };
+        StartOnlinePlaybackRequest: {
+            song?: components["schemas"]["ChosenSong"] | null;
+            url: string;
         };
         StartedOidc: {
             /** @description Send the browser here. */
@@ -20197,6 +20344,102 @@ export interface operations {
             };
         };
     };
+    search_karaoke: {
+        parameters: {
+            query: {
+                source: components["schemas"]["KaraokeSource"];
+                /** @description Words from the title or the artist, or "artist - title". */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeSearchAnswer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_karaoke_search_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeSourceStatus"][];
+                };
+            };
+        };
+    };
+    find_karaoke_videos: {
+        parameters: {
+            query: {
+                artist?: string;
+                title: string;
+                /** @description USDB's song id, for a song found there: the videos its page names come first. */
+                usdbId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeVideo"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_stem_models: {
         parameters: {
             query?: never;
@@ -23659,7 +23902,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["InspectOnlineSourceRequest"];
+                "application/json": components["schemas"]["StartOnlinePlaybackRequest"];
             };
         };
         responses: {

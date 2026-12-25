@@ -201,7 +201,7 @@ The server checks these rules and names the first field that breaks one:
 | `lyrics` | `get` | `LyricsInput` → `LyricsOutput` |
 | `web.search` | `search` | `WebSearchInput` → `OnlineSearchOutput` |
 | `online.search` | `search` | `OnlineSearchInput` → `OnlineSearchOutput` |
-| `online.resolve` | `resolve` | `OnlineResolveInput` → `OnlineResolveOutput` |
+| `online.resolve` | `resolve`, and optionally `search` | `OnlineResolveInput` → `OnlineResolveOutput`; `WebSearchInput` → `OnlineSearchOutput` |
 | `channel.feed` | `feeds`, `items` | `{}` → `FeedsOutput`; `FeedItemsInput` → `FeedItemsOutput` |
 | `notify` | `event` | `NotifyInput` → `{}` |
 | `task` | `run` | `TaskInput` → `{}` |
@@ -254,6 +254,11 @@ The error codes are:
 
 For `rate_limited` and `unavailable`, `retryAfterMs` tells MBL how long to wait
 before calling again.
+
+`online.resolve` → `search` is optional: videos on the plugin's own site for some words, with
+`durationMs` when the site's list has it. MBL's karaoke search asks the plugin that `extracts`
+YouTube addresses. Answer `unsupported` when there is no search, and `not_found` when the site
+does not answer: other codes pause the plugin, and then its videos do not play either.
 
 For a music video, an `online.resolve` answer may carry `skip`, a list of
 `{ "startMs", "endMs" }` parts that are not music, which MBL's player skips.

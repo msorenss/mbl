@@ -263,13 +263,18 @@ pub enum KaraokeClientMessage {
     /// Host only: the song played to its end; the ranking is shown and saved.
     Finished,
     /// Adds a library track (`itemId`) or a video (`songKey`) the member may sing to the end of
-    /// the room's song queue (members with an account).
+    /// the room's song queue (members with an account). `title` and `artist` name a video
+    /// nobody has played yet, as in a karaoke list.
     #[serde(rename_all = "camelCase")]
     AddSong {
         #[serde(default)]
         item_id: Option<ItemId>,
         #[serde(default)]
         song_key: Option<String>,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        artist: Option<String>,
     },
     /// Adds the songs of one of the member's karaoke lists to the song queue.
     #[serde(rename_all = "camelCase")]
@@ -868,10 +873,12 @@ impl KaraokeService {
         // A new song must be one the host may see; check before taking the lock.
         match &message {
             KaraokeClientMessage::Finished => return self.finish(caller, &code, member).await,
-            KaraokeClientMessage::AddSong { item_id, song_key } => {
+            KaraokeClientMessage::AddSong { item_id, song_key, title, artist } => {
                 let song = crate::karaoke_lists::KaraokeSongRef {
                     item_id: if song_key.is_some() { None } else { item_id.map(|i| i.0) },
                     song_key: song_key.clone(),
+                    title: title.clone(),
+                    artist: artist.clone(),
                 };
                 return self.add_songs(caller, &code, member, Pick::Song(song)).await;
             }
@@ -1052,7 +1059,7 @@ impl KaraokeService {
             .as_ref()
             .ok_or_else(|| Error::Unavailable("songs cannot be queued here".into()))?;
         let songs = match pick {
-            Pick::Song(song) => vec![lists.check_song(actor, &song).await?],
+            Pick::Song(song) => vec![lists.song_to_add(actor, &song).await?.0],
             Pick::List(id) => lists.songs_to_sing(actor, id).await?,
         };
         let coming = songs.clone();

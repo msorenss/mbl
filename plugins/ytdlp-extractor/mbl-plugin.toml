@@ -1,11 +1,11 @@
 id = "se.mbl.ytdlp"
 name = "yt-dlp extractor"
-version = "0.5.1"
+version = "0.6.0"
 abi = 1
 kind = "external"
 capabilities = ["online.resolve"]
 extracts = ["www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be"]
-description = "Turns YouTube video pages into streams MBL can play, with yt-dlp."
+description = "Turns YouTube video pages into streams MBL can play and searches YouTube for songs, with yt-dlp."
 author = "MBL"
 license = "AGPL-3.0-or-later"
 homepage = "https://github.com/msorenss/mbl/tree/main/plugins/ytdlp-extractor"

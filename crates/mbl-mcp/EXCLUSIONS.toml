@@ -1204,6 +1204,18 @@ path = "/api/v1/karaoke/book"
 reason = "The karaoke song book for the WebTV Karaoke tab (what can be sung, where its notes come from); a list for people, no assistant use."
 
 [[exclusions]]
+path = "/api/v1/karaoke/search"
+reason = "The karaoke search a person types in on the Karaoke page and in the apps, one source at a time; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/karaoke/search/sources"
+reason = "Which sources the karaoke search offers this account; only its search field uses it."
+
+[[exclusions]]
+path = "/api/v1/karaoke/search/videos"
+reason = "Videos of a song found in the karaoke search, for a person to pick one."
+
+[[exclusions]]
 path = "/api/v1/karaoke/book/sweep"
 reason = "Admin button that looks through the music folders for karaoke files again; not an agent workflow."
 

@@ -5,8 +5,9 @@ Speaks MBL plugin ABI 1 over HTTP:
   GET  /v1/manifest  the plugin's mbl-plugin.toml
   GET  /healthz      "ok"
 
-Only `online.resolve` → `resolve` is answered. It accepts YouTube video addresses only and
-answers with up to three stream candidates. When MBL says it can combine separate video and
+Only `online.resolve` is answered. `search` finds YouTube videos by words (MBL's karaoke
+search, MBL 3.1). `resolve` accepts YouTube video addresses only and answers with up to three
+stream candidates. When MBL says it can combine separate video and
 audio (`separateAudio`, MBL 1.6.0 and later), the best H.264 video-only stream with its AAC
 audio comes first: MBL combines and relays them, so 720p/1080p works, also away from home.
 Then muxed HLS (also relayed), then a progressive MP4 with sound. MBL verifies every stream
@@ -46,6 +47,8 @@ if os.environ.get("YTDLP_PATH"):
 _cache = {}
 _cache_lock = threading.Lock()
 _slots = threading.BoundedSemaphore(2)
+# Of their own: a search does not wait for videos being prepared.
+_searches = threading.BoundedSemaphore(2)
 
 
 def video_url(raw):
@@ -471,11 +474,65 @@ def resolve(request):
     parts = pick_skips(about or {}) if skip else []
     if parts:
         answer["skip"] = parts
+    remember_answer(key, answer)
+    return {"ok": answer}
+
+
+MAX_HITS = 20
+
+
+def search(request):
+    """YouTube videos for some words, as YouTube's own search orders them. Only the result list
+    is read, so it takes a second or two and no video is asked for."""
+    asked = request.get("input") or {}
+    query = " ".join(str(asked.get("query") or "").split())[:160]
+    if not query:
+        return error("invalid_input", "no words to search for")
+    try:
+        limit = max(1, min(int(asked.get("limit") or MAX_HITS), MAX_HITS))
+    except (TypeError, ValueError):
+        limit = MAX_HITS
+    key = ("search", query.lower(), limit)
+    ttl = int(os.environ.get("CACHE_SECONDS", "1800"))
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return {"ok": hit[1]}
+    # `not_found` for both failures below: MBL pauses a plugin after the other codes, and a
+    # search that fails must not stop videos from playing.
+    if not _searches.acquire(timeout=10):
+        return error("not_found", "busy with other searches")
+    try:
+        found = run_ytdlp(f"ytsearch{limit}:{query}", more={"extract_flat": True})
+    except Exception as e:  # yt-dlp raises DownloadError and friends
+        return error("not_found", f"YouTube's search did not answer: {e}"[:300])
+    finally:
+        _searches.release()
+    hits = []
+    for entry in (found or {}).get("entries") or []:
+        url = video_url(f"https://www.youtube.com/watch?v={(entry or {}).get('id')}")
+        title = str((entry or {}).get("title") or "").strip()
+        # A stream that is on now or has not begun is no song.
+        if not url or not title or entry.get("live_status") in ("is_live", "is_upcoming"):
+            continue
+        one = {"url": url, "title": title[:300]}
+        channel = entry.get("channel") or entry.get("uploader")
+        if channel:
+            one["summary"] = str(channel)[:200]
+        length = entry.get("duration")
+        if isinstance(length, (int, float)) and 0 < length < 86400:
+            one["durationMs"] = round(length * 1000)
+        hits.append(one)
+    answer = {"hits": hits}
+    remember_answer(key, answer)
+    return {"ok": answer}
+
+
+def remember_answer(key, answer):
     with _cache_lock:
         if len(_cache) > 512:
             _cache.clear()
         _cache[key] = (time.time(), answer)
-    return {"ok": answer}
 
 
 def error(code, message, retry_after_ms=None, reason=None):
@@ -510,6 +567,8 @@ def handle(request):
         return self_check()
     if request.get("capability") == "online.resolve" and request.get("call") == "resolve":
         return resolve(request)
+    if request.get("capability") == "online.resolve" and request.get("call") == "search":
+        return search(request)
     return error("unsupported", "only online.resolve is implemented")
 
 

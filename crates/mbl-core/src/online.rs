@@ -216,6 +216,21 @@ pub struct PlayOnlineEpisode {
     /// The show and episode being played, so it can be continued from Home.
     #[serde(default)]
     pub series: Option<OnlineSeriesProgress>,
+    /// The song the viewer chose in the karaoke search, for a video of it.
+    #[serde(default)]
+    pub song: Option<ChosenSong>,
+}
+
+/// The song a viewer chose before a video of it started: its lyrics are looked up by this name
+/// instead of the video's title. Used only for a video that is plausibly that song.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChosenSong {
+    pub artist: String,
+    pub title: String,
+    /// USDB's song id, when it was chosen from USDB.
+    #[serde(default)]
+    pub usdb_id: Option<i64>,
 }
 
 /// A show and the episode last played in WebTV "By series".

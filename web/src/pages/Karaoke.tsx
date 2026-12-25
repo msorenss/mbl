@@ -1,8 +1,8 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from "solid-js";
-import { KaraokeBook } from "../components/KaraokeBook";
 import { KaraokeLists } from "../components/KaraokeLists";
 import KaraokeRecordings from "../components/KaraokeRecordings";
+import { KaraokeSearch } from "../components/KaraokeSearch";
 import { KaraokeHistory, KaraokeTop } from "../components/KaraokeStats";
 import { OnlinePlayer } from "../components/OnlinePlayer";
 import type { UsdbFile } from "../components/player/UsdbOffer";
@@ -11,6 +11,7 @@ import { Button, Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n";
 import { cleanCode, forgetRoomWish, wishForRoom } from "../utils/karaokeRoom";
+import type { ChosenSong } from "../utils/karaokeSearch";
 import { videoSource } from "../utils/karaokeVideo";
 
 type Shelf = "book" | "lists" | "history" | "top" | "recordings" | "usdb" | "rooms";
@@ -42,9 +43,11 @@ export function Karaoke() {
     equals: (a, b) => a?.url === b?.url,
   });
   let chosen: HTMLElement | null = null;
-  const [usdbFile, setUsdbFile] = createSignal<{ url: string; file: UsdbFile }>();
-  const singVideo = (url: string, title: string, file?: UsdbFile) => {
-    setUsdbFile(file && { url, file });
+  // What the video was chosen as; not for another video played in its place.
+  const [choice, setChoice] = createSignal<{ url: string; file?: UsdbFile; song?: ChosenSong }>();
+  const chosenAs = (url: string) => (choice()?.url === url ? choice() : undefined);
+  const singVideo = (url: string, title: string, file?: UsdbFile, song?: ChosenSong) => {
+    setChoice({ url, file, song });
     chosen = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setParams({ play: url, title });
   };
@@ -107,7 +110,8 @@ export function Karaoke() {
         {(source) => (
           <OnlinePlayer
             source={source}
-            usdbFile={usdbFile()?.url === source.url ? usdbFile()?.file : undefined}
+            usdbFile={chosenAs(source.url)?.file}
+            song={chosenAs(source.url)?.song}
             onClose={closeVideo}
             onPlay={(url, title) => setParams({ play: url, title })}
           />
@@ -143,7 +147,7 @@ export function Karaoke() {
         </Show>
         <Switch
           fallback={
-            <KaraokeBook admin={user()?.isAdmin} onSing={beforeSing} onSingVideo={singVideo} />
+            <KaraokeSearch admin={user()?.isAdmin} onSing={beforeSing} onSingVideo={singVideo} />
           }
         >
           <Match when={shelf() === "lists"}>
