@@ -56,9 +56,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   published repository, and the daily check that installs a newer DuckDuckGo plugin (needs the
   signing key).
 - **[build]** `metadata.images` and `metadata.*` plugins behind TMDB as a second source: large,
-  and worth it only when someone needs a source TMDB lacks. The matcher is built round TMDB's ids.
-- **[build]** A lyrics plugin for a real source. The capability is there, but which source has
-  timed lyrics and may be used this way is not looked into.
+  and worth it only when someone needs a source that TMDB, TVmaze (built in for series,
+  2026-12-25) and AniList lack. The matcher is built round TMDB's ids.
 
 - **[user]** Spotify S1–S3 ([plan](plans/spotify.md)): playlists and karaoke lists from one's
   Spotify playlists, the remote for Spotify and playing in the browser are built and tried only
@@ -67,8 +66,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- **[study] Teletext subtitles on Windows** (3.0): Gyan's *essentials* FFmpeg, which the Windows
-  packages ship, has no `libzvbi`. Look for a build that has it, and what it adds to the MSI.
+- **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
+  lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
+  other services' lyrics without a licence. Build it when there is a source that allows it.
 - **[build]** The Android apps' other texts in `design/android/`: 386 of the 772 in
   MBL-Android's `clients/android/tools/ui-texts.tsv` (on `main`; English, tab, Swedish) are not
   in `phrases.txt`; the apps show English for them in every language but Swedish. Also a few the
@@ -84,6 +84,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Playback and devices
 
+- After 3.0: lyrics as subtitles on a real Chromecast; the closed Windows data folder on an
+  existing installation, with YouTube and SearXNG running as the service; the installer with
+  the new FFmpeg pair (`packaging/windows/get-ffmpeg.ps1`).
 - Karaoke recordings (3.0) with a real microphone, with and without the music, and teams on
   several phones.
 - Live TV recordings (3.0) from a real channel: ad breaks found, teletext and closed captions

@@ -35,6 +35,8 @@ pub struct LibraryDto {
     pub nfo_mode: mbl_db::repo::metadata::NfoMode,
     /// Anime titles: AniList fills what TMDB leaves empty and adds its score.
     pub anime_metadata: bool,
+    /// Series: TVmaze fills what TMDB and the NFO files leave empty and adds its score.
+    pub tvmaze_metadata: bool,
 }
 
 impl From<Library> for LibraryDto {
@@ -48,6 +50,7 @@ impl From<Library> for LibraryDto {
             last_scanned_at: l.last_scanned_at,
             nfo_mode: l.nfo_mode,
             anime_metadata: l.anime_metadata,
+            tvmaze_metadata: l.tvmaze_metadata,
         }
     }
 }
@@ -69,6 +72,8 @@ pub struct UpdateLibraryRequest {
     pub nfo_mode: Option<mbl_db::repo::metadata::NfoMode>,
     /// Changing it queues a metadata refresh of the whole library.
     pub anime_metadata: Option<bool>,
+    /// Changing it queues a metadata refresh of the whole library.
+    pub tvmaze_metadata: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -128,6 +133,7 @@ async fn update(
         paths: req.paths,
         nfo_mode: req.nfo_mode,
         anime_metadata: req.anime_metadata,
+        tvmaze_metadata: req.tvmaze_metadata,
     };
     Ok(Json(state.services.libraries.update(&auth.actor, id, patch).await?.into()))
 }

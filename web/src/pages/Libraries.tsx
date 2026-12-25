@@ -86,6 +86,7 @@ export function Libraries() {
   const [selectedPaths, setSelectedPaths] = createSignal<string[]>([]);
   const [nfoMode, setNfoMode] = createSignal<NfoMode>("prefer");
   const [animeMetadata, setAnimeMetadata] = createSignal(false);
+  const [tvmazeMetadata, setTvmazeMetadata] = createSignal(false);
   const [isCreating, setIsCreating] = createSignal(false);
   const [formError, setFormError] = createSignal("");
   let dialogTrigger: HTMLElement | undefined;
@@ -159,6 +160,7 @@ export function Libraries() {
                 paths: selectedPaths(),
                 nfoMode: nfoMode(),
                 animeMetadata: animeMetadata(),
+                tvmazeMetadata: tvmazeMetadata(),
               },
             });
 
@@ -209,6 +211,7 @@ export function Libraries() {
     setSelectedPaths([...library.paths]);
     setNfoMode(library.nfoMode ?? "prefer");
     setAnimeMetadata(library.animeMetadata ?? false);
+    setTvmazeMetadata(library.tvmazeMetadata ?? false);
     setShowAddModal(true);
     setFormError("");
   };
@@ -654,6 +657,32 @@ export function Libraries() {
                 >
                   AniList fills in what TMDB leaves empty and adds its score.
                 </p>
+                <Show when={newLibKind() === "show"}>
+                  <label style={{ display: "flex", gap: "8px", "margin-top": "12px" }}>
+                    <input
+                      type="checkbox"
+                      class="mbl-switch"
+                      checked={tvmazeMetadata()}
+                      onChange={(e) => setTvmazeMetadata(e.currentTarget.checked)}
+                    />
+                    <span>Series data from TVmaze</span>
+                  </label>
+                  <p
+                    style={{
+                      margin: "6px 0 0",
+                      "font-size": "12px",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    <span>
+                      TVmaze fills in what TMDB leaves empty for series and episodes, in English,
+                      and adds its score. Your series' titles are sent there.
+                    </span>{" "}
+                    <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">
+                      TVmaze (CC BY-SA)
+                    </a>
+                  </p>
+                </Show>
               </div>
             </Show>
 

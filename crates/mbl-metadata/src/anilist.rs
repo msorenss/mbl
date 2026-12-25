@@ -129,7 +129,7 @@ fn best(title: &str, year: Option<i32>, found: Vec<AniListMedia>) -> Option<AniL
 }
 
 /// AniList descriptions carry `<br>` and `<i>` even in plain text mode.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_tag = false;
     for c in text.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").chars() {

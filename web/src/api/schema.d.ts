@@ -9926,6 +9926,8 @@ export interface components {
              */
             nfoMode: components["schemas"]["NfoMode"];
             paths: string[];
+            /** @description Series: TVmaze fills what TMDB and the NFO files leave empty and adds its score. */
+            tvmazeMetadata: boolean;
         };
         /** Format: int64 */
         LibraryId: number;
@@ -13517,6 +13519,8 @@ export interface components {
             name?: string | null;
             nfoMode?: components["schemas"]["NfoMode"] | null;
             paths?: string[] | null;
+            /** @description Changing it queues a metadata refresh of the whole library. */
+            tvmazeMetadata?: boolean | null;
         };
         UpdateLyricsSettings: {
             enabled: boolean;

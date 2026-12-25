@@ -665,6 +665,15 @@ pub async fn nfo_mode(db: &Db, item: ItemId) -> Result<NfoMode> {
 
 /// Whether the item's library takes anime metadata from AniList.
 pub async fn anime_metadata(db: &Db, item: ItemId) -> Result<bool> {
+    library_setting(db, item, "animeMetadata").await
+}
+
+/// Whether the item's library fills gaps in its series from TVmaze.
+pub async fn tvmaze_metadata(db: &Db, item: ItemId) -> Result<bool> {
+    library_setting(db, item, "tvmazeMetadata").await
+}
+
+async fn library_setting(db: &Db, item: ItemId, name: &str) -> Result<bool> {
     let settings: Option<String> = sqlx::query_scalar(
         "SELECT l.settings FROM libraries l JOIN media_items m ON m.library_id = l.id WHERE m.id = ?",
     )
@@ -673,7 +682,7 @@ pub async fn anime_metadata(db: &Db, item: ItemId) -> Result<bool> {
     .await?;
     Ok(settings
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.get("animeMetadata")?.as_bool())
+        .and_then(|v| v.get(name)?.as_bool())
         .unwrap_or(false))
 }
 

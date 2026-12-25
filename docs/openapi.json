@@ -26957,7 +26957,8 @@
           "paths",
           "createdAt",
           "nfoMode",
-          "animeMetadata"
+          "animeMetadata",
+          "tvmazeMetadata"
         ],
         "properties": {
           "animeMetadata": {
@@ -26993,6 +26994,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "tvmazeMetadata": {
+            "type": "boolean",
+            "description": "Series: TVmaze fills what TMDB and the NFO files leave empty and adds its score."
           }
         }
       },
@@ -38485,6 +38490,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "tvmazeMetadata": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Changing it queues a metadata refresh of the whole library."
           }
         }
       },

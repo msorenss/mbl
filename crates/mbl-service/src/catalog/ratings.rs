@@ -29,9 +29,9 @@ const PROVIDER: &str = "mdblist";
 /// A free MDBList key allows about 1,000 requests a day; leave room for other use.
 pub const DEFAULT_BUDGET: u64 = 900;
 /// Rating sources the title page shows, in order, unless an admin chose others.
-pub const DEFAULT_DISPLAY: [&str; 7] =
-    ["imdb", "rt_critics", "rt_audience", "metacritic", "letterboxd", "trakt", "tmdb"];
-const KNOWN_SOURCES: [&str; 10] = [
+pub const DEFAULT_DISPLAY: [&str; 8] =
+    ["imdb", "rt_critics", "rt_audience", "metacritic", "letterboxd", "trakt", "tmdb", "tvmaze"];
+const KNOWN_SOURCES: [&str; 12] = [
     "imdb",
     "rt_critics",
     "rt_audience",
@@ -42,6 +42,8 @@ const KNOWN_SOURCES: [&str; 10] = [
     "tmdb",
     "rogerebert",
     "myanimelist",
+    "anilist",
+    "tvmaze",
 ];
 
 /// Rating settings as shown to an admin; the key is never returned.

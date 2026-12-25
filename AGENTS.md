@@ -127,6 +127,15 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — After 3.0: the user's list (branch `feat/after-3.0`)
+- Cache sweep: `MaintenanceService::with_cache_dir` was never called on a server, so orphaned cache files stayed.
+- `POST /api/v1/users/{id}/sign-out` ends all sign-ins of another account; API tokens and the password stay.
+- `mbl_platform::private_data::close` replaces `icacls … Users:M` on `C:\ProgramData\MBL` (default folder only). LocalService needs its own read/traverse entry on the two outer folders, as the limited token lacks the traverse privilege; without it YouTube and SearXNG do not start. Reading that folder now takes administrator rights.
+- YouTube: `online/youtube/check` starts and stops "Me at the zoo"; `online/other-uploads` searches and drops covers, karaoke, live and so on unless the wanted title has the word too; `playback/{id}/subtitles/lyrics.vtt` for Chromecast (the web asks for it first, as a missing track stops the receiver).
+- TVmaze (`mbl-metadata/src/tvmaze.rs`), per library and off by default (`tvmazeMetadata`), no migration: found by TheTVDB/IMDb id, else exact title and year. Fills gaps only, and an episode only when the dates agree with TMDB. `tvmaze_base_url` points tests elsewhere. AniList was missing from the server's known rating sources.
+- Windows FFmpeg: `packaging/windows/get-ffmpeg.ps1` (MSI and CI) takes `ffmpeg.exe` from Gyan's full build (libzvbi) and `ffprobe.exe` from the essentials build, checked against GitHub's SHA-256. Compressed 90 + 40 MB instead of 40 + 40; both from the full build would be 180.
+- No lyrics plugin: no further source with timed lyrics and clear terms was found; the user agreed to wait.
+
 ### 2026-12-24 — Release v3.0.0 prepared (branch `release/v3.0.0`)
 - On top of `feat/3.0` (PR #65). Migrations 0061, 0063, 0065 and 0066; 0062, 0064 and 0067 were not used, so the next new one is 0067 or later.
 - Order: merge PR #65 when CI is green, then this branch, then tag `v3.0.0` on the merge commit; check the release (16 packages + SHA256SUMS), the APT repository, and on Pages the signed `searxng-programs.json`, which this release publishes for the first time. MBL-Android copies `design/` from the tag.

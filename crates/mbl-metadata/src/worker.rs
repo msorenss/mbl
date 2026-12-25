@@ -16,6 +16,7 @@ use crate::nfo::{
     find_episode_thumbs, find_local_artwork, find_season_posters, is_season_folder, read_first_nfo,
     read_nfo_text,
 };
+use crate::tvmaze::MazeEpisodes;
 use crate::{Candidate, MetadataBundle, TmdbClient, TmdbSeason, score};
 
 use std::sync::Arc;
@@ -235,13 +236,59 @@ impl Matcher {
         b
     }
 
+    /// For libraries with TVmaze turned on: it fills what TMDB and the NFO left empty and adds
+    /// its score. Returns its episodes for [`Self::match_episodes`]. Failures are logged and
+    /// leave the bundle as it was.
+    async fn with_tvmaze(
+        &self,
+        t: &MatchTarget,
+        mut b: MetadataBundle,
+        mode: NfoMode,
+    ) -> (MetadataBundle, MazeEpisodes) {
+        let none = MazeEpisodes::new();
+        if mode == NfoMode::Only
+            || !metadata::tvmaze_metadata(&self.db, t.id).await.unwrap_or(false)
+        {
+            return (b, none);
+        }
+        let url = mbl_db::repo::settings::SettingsRepo::new(self.db.clone())
+            .get("tvmaze_base_url")
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| crate::tvmaze::TVMAZE_URL.to_owned());
+        let Ok(client) = crate::tvmaze::TvMazeClient::new(url) else { return (b, none) };
+        let title = b.title.clone().unwrap_or_else(|| t.title.clone());
+        let year = b.year.or(t.year.and_then(|y| i32::try_from(y).ok()));
+        let mut found = client.find(b.tvdb_id, b.imdb_id.as_deref(), &title, year).await;
+        // TVmaze knows a series by its original title or its English one.
+        if let (Ok(None), Some(original)) = (&found, &b.original_title) {
+            found = client.find(None, None, original, year).await;
+        }
+        let show = match found {
+            Ok(Some(show)) => show,
+            Ok(None) => return (b, none),
+            Err(e) => {
+                tracing::warn!(item = t.id.0, error = %e, "TVmaze lookup failed");
+                return (b, none);
+            }
+        };
+        let episodes = client.episodes(show.id).await.unwrap_or_else(|e| {
+            tracing::warn!(item = t.id.0, error = %e, "could not get the episodes from TVmaze");
+            none
+        });
+        show.fill(&mut b);
+        (b, episodes)
+    }
+
     async fn match_show(&self, t: &MatchTarget, mode: NfoMode) -> Result<()> {
         let local = self.local(t.id, true, mode).await?;
         let tmdb = self.online(mode).await;
         let Some(client) = tmdb.as_ref() else {
             let local = self.with_anilist(t, local, false).await;
+            let (local, maze) = self.with_tvmaze(t, local, mode).await;
             self.store(t, local, None).await?;
-            return self.match_episodes(None, t.id, None, mode).await;
+            return self.match_episodes(None, t.id, None, mode, &maze).await;
         };
         let (online, confidence) = match local.tmdb_id.or(t.tmdb_id) {
             Some(id) => (client.tv(id).await?, Some(1.0)),
@@ -257,8 +304,9 @@ impl Matcher {
         };
         let tmdb_id = online.tmdb_id;
         let bundle = self.with_anilist(t, local.or(online), false).await;
+        let (bundle, maze) = self.with_tvmaze(t, bundle, mode).await;
         self.store(t, bundle, confidence).await?;
-        self.match_episodes(Some(client), t.id, tmdb_id, mode).await
+        self.match_episodes(Some(client), t.id, tmdb_id, mode, &maze).await
     }
 
     /// Seasons and episodes: TMDB (when the show is matched there), with each episode's NFO
@@ -269,6 +317,7 @@ impl Matcher {
         show: ItemId,
         tv_id: Option<i64>,
         mode: NfoMode,
+        maze: &MazeEpisodes,
     ) -> Result<()> {
         let country = self.certification_country().await;
         // Another episode order (absolute, DVD, a TMDB group): local number → aired number.
@@ -316,8 +365,9 @@ impl Matcher {
                 (None, Some(n)) => aired.get(&n).cloned().flatten(),
                 _ => None,
             };
-            let any_online =
-                targets.iter().flatten().any(|(s, _)| aired.get(s).is_some_and(Option::is_some));
+            let any_online = targets.iter().flatten().any(|target| {
+                aired.get(&target.0).is_some_and(Option::is_some) || maze.contains_key(target)
+            });
             // Local files: season.nfo in the season folder and one NFO per episode file.
             let mut files = Vec::with_capacity(episodes.len());
             for ep in &episodes {
@@ -379,17 +429,30 @@ impl Matcher {
                 let src = target.and_then(|(s, e)| {
                     aired.get(&s)?.as_ref()?.episodes.iter().find(|x| x.number == e)
                 });
-                if src.is_none() && local.is_none() && local_thumbs.is_empty() {
+                // TVmaze for what TMDB lacks; another date means that the two count differently.
+                let maze = target.and_then(|t| maze.get(&t)).filter(|m| {
+                    match (src.and_then(|s| s.air_date.as_ref()), &m.air_date) {
+                        (Some(a), Some(b)) => a == b,
+                        _ => true,
+                    }
+                });
+                if src.is_none() && maze.is_none() && local.is_none() && local_thumbs.is_empty() {
                     continue;
                 }
-                let from_tmdb = MetadataUpdate {
-                    title: src.and_then(|s| s.title.clone()),
-                    summary: src.and_then(|s| s.summary.clone()),
-                    originally_available_at: src.and_then(|s| s.air_date.clone()),
-                    rating: src.and_then(|s| s.rating),
+                let from_online = MetadataUpdate {
+                    title: src
+                        .and_then(|s| s.title.clone())
+                        .or_else(|| maze.and_then(|m| m.title.clone())),
+                    summary: src
+                        .and_then(|s| s.summary.clone())
+                        .or_else(|| maze.and_then(|m| m.summary.clone())),
+                    originally_available_at: src
+                        .and_then(|s| s.air_date.clone())
+                        .or_else(|| maze.and_then(|m| m.air_date.clone())),
+                    rating: src.and_then(|s| s.rating).or_else(|| maze.and_then(|m| m.rating)),
                     ..Default::default()
                 };
-                let update = merge_update(local.as_ref(), from_tmdb);
+                let update = merge_update(local.as_ref(), from_online);
                 metadata::apply(&mut tx, ep.id, &update.without_locked(&ep.locked_fields), now)
                     .await?;
                 if let Some(local) = local {
@@ -403,8 +466,10 @@ impl Matcher {
                 if !people.is_empty() {
                     metadata::replace_people(&mut tx, ep.id, &people).await?;
                 }
-                let stills: Vec<String> =
-                    local_thumbs.iter().cloned().chain(src.and_then(|s| s.still.clone())).collect();
+                let still = src
+                    .and_then(|s| s.still.clone())
+                    .or_else(|| maze.and_then(|m| m.still.clone()));
+                let stills: Vec<String> = local_thumbs.iter().cloned().chain(still).collect();
                 if !stills.is_empty() && !metadata::is_locked(&ep.locked_fields, "thumb") {
                     metadata::replace_artwork_urls(&mut tx, ep.id, "thumb", &stills).await?;
                 }
@@ -551,12 +616,18 @@ impl Matcher {
         {
             metadata::set_trailer(tx, t.id, trailer).await?;
         }
-        // AniList's score is kept apart from the NFO's, so each source replaces only its own.
-        for provider in ["nfo", "anilist"] {
+        // AniList's and TVmaze's scores are kept apart from the NFO's, so each source replaces
+        // only its own.
+        let provider_of = |r: &crate::SourceRating| match r.source.as_str() {
+            "anilist" => "anilist",
+            "tvmaze" => "tvmaze",
+            _ => "nfo",
+        };
+        for provider in ["nfo", "anilist", "tvmaze"] {
             let ratings: Vec<metadata::ItemRating> = b
                 .ratings
                 .iter()
-                .filter(|r| (r.source == "anilist") == (provider == "anilist"))
+                .filter(|r| provider_of(r) == provider)
                 .map(|r| metadata::ItemRating {
                     source: r.source.clone(),
                     value: r.value,
