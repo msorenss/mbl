@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **The Android apps' texts for the karaoke search** are in `design/android/` in every language; the apps showed them in English.
+
 ## [3.1.0] - 2026-12-25
 
 ### Added
