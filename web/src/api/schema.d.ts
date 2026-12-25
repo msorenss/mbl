@@ -10076,6 +10076,11 @@ export interface components {
              */
             pendingItems: number;
         };
+        /** @description How a library is sorted. */
+        LibrarySort: {
+            field: components["schemas"]["SortField"];
+            order: components["schemas"]["SortOrder"];
+        };
         LinkLdapAccountRequest: {
             /** @description The person's user name in the directory. */
             directoryName: string;
@@ -13826,6 +13831,13 @@ export interface components {
             hiddenHubs?: string[] | null;
             hiddenNav?: string[] | null;
             homeLayout?: string[] | null;
+            /**
+             * @description Only the libraries to change; the others keep their sorting. `title` and `asc` is the
+             *     default and is then left out of the answer, as are libraries the user cannot see.
+             */
+            librarySort?: {
+                [key: string]: components["schemas"]["LibrarySort"];
+            } | null;
             locale?: string | null;
             navOrder?: string[] | null;
             nightMode?: boolean | null;
@@ -13993,13 +14005,25 @@ export interface components {
              */
             homeLayout: string[];
             /**
+             * @description How the user sorts each library, by library id; a library missing here is sorted by
+             *     title from A.
+             * @default {}
+             */
+            librarySort: {
+                [key: string]: components["schemas"]["LibrarySort"];
+            };
+            /**
              * @description `"en" | "sv" | "de"`, default `"en"`.
              * @default en
              */
             locale: string;
             /**
-             * @description Menu entries (their paths, e.g. `"/livetv"`) in the user's order; entries missing
-             *     here keep their default place after the ordered ones.
+             * @description Menu entries (their paths) in the user's order; entries missing here keep their
+             *     default place after the ordered ones. The menu everyone has: `/`, `/libraries`,
+             *     `/search`, `/karaoke`, `/livetv` and `/webtv`; and under Personal `/collections`,
+             *     `/discover`, `/matchmaker`, `/together`, `/requests`, `/remote`, `/stats` and
+             *     `/account`. Administrators also have `/admin` and paths below it. Keep entries you do
+             *     not know when you save: other apps and later versions may.
              * @default []
              */
             navOrder: string[];

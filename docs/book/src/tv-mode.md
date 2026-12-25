@@ -29,6 +29,10 @@ The top bar has **Home**, one entry per library (photo libraries are left out), 
 size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard. A show's page starts the
 next episode to watch; Back returns to the card you came from.
 
+The entries follow the order chosen with **Edit menu** in the web app, and Karaoke and Search can be
+hidden there. A library has a row of ways to sort it above its titles; press one again to turn the
+order around. MBL remembers it for each library.
+
 **Karaoke** has the song book, your karaoke lists, what was sung and top lists. OK sings the
 highlighted song; with **Open a room** pressed first, a karaoke room opens with it and shows its
 code for the phones. While a song plays, **Up** or **Down** also lists the room, its next song,

@@ -591,6 +591,19 @@ export function Layout(props: { children?: JSX.Element }) {
             </div>
             <For each={visible(adminLinks)}>{renderSidebarLink}</For>
           </Show>
+
+          <div class="mbl-sidebar-rail-divider" aria-hidden="true" />
+          <button
+            type="button"
+            class="mbl-nav-link mbl-nav-edit"
+            title={t("Edit menu")}
+            onClick={() => setNavEditorOpen(true)}
+          >
+            <span class="mbl-nav-icon" aria-hidden="true">
+              <AppIcon name="menu" size={20} />
+            </span>
+            <span class="mbl-sidebar-label">{t("Edit menu")}</span>
+          </button>
         </nav>
 
         {/* User bar at bottom of sidebar */}
@@ -1165,6 +1178,33 @@ export function Layout(props: { children?: JSX.Element }) {
                 </A>
               )}
             </For>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                setNavEditorOpen(true);
+              }}
+              style={{
+                display: "flex",
+                "align-items": "center",
+                gap: "10px",
+                padding: "12px 14px",
+                background: "var(--bg-surface)",
+                border: "1px solid var(--border)",
+                "border-radius": "var(--radius-md)",
+                color: "var(--text-primary)",
+                "font-size": "var(--font-size-sm)",
+                "font-weight": "var(--font-weight-medium)",
+                cursor: "pointer",
+                "text-align": "left",
+              }}
+            >
+              <span style={{ display: "inline-flex" }} aria-hidden="true">
+                <AppIcon name="menu" size={18} />
+              </span>
+              <span>{t("Edit menu")}</span>
+            </button>
 
             <button
               type="button"

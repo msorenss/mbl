@@ -27492,6 +27492,22 @@
           }
         }
       },
+      "LibrarySort": {
+        "type": "object",
+        "description": "How a library is sorted.",
+        "required": [
+          "field",
+          "order"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/SortField"
+          },
+          "order": {
+            "$ref": "#/components/schemas/SortOrder"
+          }
+        }
+      },
       "LinkLdapAccountRequest": {
         "type": "object",
         "required": [
@@ -39590,6 +39606,19 @@
               "type": "string"
             }
           },
+          "librarySort": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Only the libraries to change; the others keep their sorting. `title` and `asc` is the\ndefault and is then left out of the answer, as are libraries the user cannot see.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LibrarySort"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "locale": {
             "type": [
               "string",
@@ -40047,6 +40076,17 @@
             "description": "Ordered hub keys (`\"continueWatching\"`, `\"upNext\"`, `\"recentlyAdded.<id>\"`).",
             "default": []
           },
+          "librarySort": {
+            "type": "object",
+            "description": "How the user sorts each library, by library id; a library missing here is sorted by\ntitle from A.",
+            "default": {},
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LibrarySort"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "locale": {
             "type": "string",
             "description": "`\"en\" | \"sv\" | \"de\"`, default `\"en\"`.",
@@ -40057,7 +40097,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Menu entries (their paths, e.g. `\"/livetv\"`) in the user's order; entries missing\nhere keep their default place after the ordered ones.",
+            "description": "Menu entries (their paths) in the user's order; entries missing here keep their\ndefault place after the ordered ones. The menu everyone has: `/`, `/libraries`,\n`/search`, `/karaoke`, `/livetv` and `/webtv`; and under Personal `/collections`,\n`/discover`, `/matchmaker`, `/together`, `/requests`, `/remote`, `/stats` and\n`/account`. Administrators also have `/admin` and paths below it. Keep entries you do\nnot know when you save: other apps and later versions may.",
             "default": []
           },
           "nightMode": {

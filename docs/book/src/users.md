@@ -81,9 +81,14 @@ Administrators change their own password under **Account**.
 ## Your settings
 
 Theme, accent, language (23 languages), subtitle style and playback choices
-follow your account between devices. **Edit menu** in the user menu reorders
-and hides the menu entries (drag, or use the arrows); **Reset** brings back the
-default. The start page cannot be hidden.
+follow your account between devices. **Edit menu** at the bottom of the menu
+(on a phone under **More**) reorders and hides the menu entries (drag, or use the
+arrows), for example with Karaoke first; **Reset to default** brings back the
+usual order. The start page cannot be hidden. TV mode follows the same order.
+
+Each library also remembers how you sort it: by title, date added, release year,
+rating or your own rating, in either direction. The choice is yours alone and
+follows your account.
 
 **Account → Servers** switches to another MBL server, or to another address of
 this one (home network, Tailscale, the public address), with one click: it lists

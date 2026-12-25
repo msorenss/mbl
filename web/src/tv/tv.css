@@ -460,3 +460,6 @@ fieldset.tv-actions {
   border: 0;
   min-width: 0;
 }
+fieldset.tv-sort {
+  margin-bottom: calc(var(--tv-unit) * 0.9);
+}

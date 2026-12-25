@@ -450,6 +450,17 @@ textarea {
     transform var(--duration-fast) var(--ease-standard);
 }
 
+/* The menu's last row is a button, not a page. */
+.mbl-nav-edit {
+  width: 100%;
+  margin-top: 14px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .mbl-nav-link:hover {
   background-color: var(--bg-surface-hover);
   color: var(--text-primary);

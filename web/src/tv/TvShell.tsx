@@ -13,7 +13,9 @@ import {
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { usePlayer } from "../context/PlayerContext";
+import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
+import { arrangeNav } from "../utils/navLayout";
 import { directionFor, focusElement, focusFirst, isBack, moveFocus } from "./spatialNav";
 import "./tv.css";
 
@@ -51,6 +53,7 @@ export function TvShell(props: { children?: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { activeItem, videoRequest } = usePlayer();
+  const { navOrder, hiddenNav } = useTheme();
   const [libraries, setLibraries] = createSignal<Library[]>([]);
   let main: HTMLElement | undefined;
   let frame: HTMLDivElement | undefined;
@@ -78,7 +81,11 @@ export function TvShell(props: { children?: JSX.Element }) {
         ? main?.querySelector<HTMLElement>(`[data-tv-key="${CSS.escape(key)}"]`)
         : null;
       if (remembered) focusElement(remembered);
-      else focusFirst(main);
+      else {
+        // The first title, not the row of sorting buttons above it.
+        const start = main?.querySelector("[data-tv-start]");
+        focusFirst(start?.querySelector("[data-tv-focus]") ? start : main);
+      }
     });
   };
 
@@ -180,6 +187,24 @@ export function TvShell(props: { children?: JSX.Element }) {
       ? location.pathname === "/tv" || location.pathname === "/tv/"
       : location.pathname.startsWith(path);
 
+  // The user's own menu order. Libraries always stay: they are what TV mode is for.
+  const tabs = () =>
+    arrangeNav(
+      [{ href: "/libraries" }, { href: "/karaoke" }, { href: "/search" }],
+      navOrder(),
+      hiddenNav().filter((href) => href !== "/libraries"),
+    ).flatMap(({ href }) =>
+      href === "/libraries"
+        ? libraries().map((lib) => ({
+            path: `/tv/library/${lib.id}`,
+            key: `tab-lib-${lib.id}`,
+            label: lib.name,
+          }))
+        : href === "/karaoke"
+          ? [{ path: "/tv/karaoke", key: "tab-karaoke", label: t("Karaoke") }]
+          : [{ path: "/tv/search", key: "tab-search", label: t("search") }],
+    );
+
   return (
     <TvContext.Provider value={{ screenReady, libraries, refresh }}>
       <div class="tv" ref={frame} onFocusIn={onFocusIn}>
@@ -195,37 +220,19 @@ export function TvShell(props: { children?: JSX.Element }) {
           >
             {t("home")}
           </A>
-          <For each={libraries()}>
-            {(lib) => (
+          <For each={tabs()}>
+            {(tab) => (
               <A
-                href={`/tv/library/${lib.id}`}
+                href={tab.path}
                 class="tv-tab"
-                classList={{ active: isActive(`/tv/library/${lib.id}`) }}
+                classList={{ active: isActive(tab.path) }}
                 data-tv-focus
-                data-tv-key={`tab-lib-${lib.id}`}
+                data-tv-key={tab.key}
               >
-                {lib.name}
+                {tab.label}
               </A>
             )}
           </For>
-          <A
-            href="/tv/karaoke"
-            class="tv-tab"
-            classList={{ active: isActive("/tv/karaoke") }}
-            data-tv-focus
-            data-tv-key="tab-karaoke"
-          >
-            {t("Karaoke")}
-          </A>
-          <A
-            href="/tv/search"
-            class="tv-tab"
-            classList={{ active: isActive("/tv/search") }}
-            data-tv-focus
-            data-tv-key="tab-search"
-          >
-            {t("search")}
-          </A>
           <A
             href="/tv/settings"
             class="tv-tab"

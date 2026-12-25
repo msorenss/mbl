@@ -4,12 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **A library remembers how you sort it**, on every device and for each person (`librarySort` in `/api/v1/users/me/preferences`). TV mode can sort libraries too. Dates, years and ratings start with the newest or best.
+- **Edit menu** has its own row at the bottom of the menu, and under **More** on a phone; it was hidden in the user menu. TV mode follows the order you choose, so Karaoke can come first there too.
+
 ### Security
 - **The log no longer holds what people search for and watch in WebTV.** It had search words, video titles and whole addresses, which for YouTube's streams include your home's public IP address and a signature. Now it names only the site, and `get_logs` for AI assistants cuts addresses in older logs too. Log files are kept for 14 days, so look through older ones before you share them.
 
 ### Fixed
 - **WebTV checks wait for their turn:** when an app checked several search results at once, all but two were refused with "too many requests".
-- **Sorting a library by date added** works in the web app; it only gave an error.
+- **Sorting a library by date added** works in the web app; it only gave an error. Titles without a year or a rating come last, also with the oldest or lowest first.
+- **Switching profile** in the web app also switches menu, language and theme; the last person's stayed until the page was reloaded.
 - **The Android apps' texts for the karaoke search** are in `design/android/` in every language; the apps showed them in English.
 
 ## [3.1.0] - 2026-12-25

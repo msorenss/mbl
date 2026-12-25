@@ -1,10 +1,14 @@
+use std::collections::{BTreeMap, HashSet};
+
 use mbl_core::{Actor, Error, LibraryId, Result, UserId, time::now_ms};
 use mbl_db::Db;
 use mbl_db::repo::access;
 use mbl_db::repo::access::UserSecurityInfo;
+use mbl_db::repo::items::{SortField, SortOrder};
+use mbl_db::repo::libraries::LibrariesRepo;
 use mbl_db::repo::sessions::SessionsRepo;
 use mbl_db::repo::users::{
-    HomeLayoutRequest, NewUser, SubtitleStylePreferences, UpdateUserPreferences, User,
+    HomeLayoutRequest, LibrarySort, NewUser, SubtitleStylePreferences, UpdateUserPreferences, User,
     UserPreferences, UsersRepo,
 };
 use serde::{Deserialize, Serialize};
@@ -303,8 +307,35 @@ impl UserService {
         if let Some(hidden) = patch.hidden_nav {
             prefs.hidden_nav = clean_nav_paths(hidden, "hiddenNav")?;
         }
+        if let Some(changes) = patch.library_sort {
+            self.sort_libraries(actor, &mut prefs.library_sort, changes).await?;
+        }
         self.users.set_preferences(actor.user_id, &prefs).await?;
         Ok(prefs)
+    }
+
+    /// Merges `changes` into the user's sorting, without libraries that are gone or that the
+    /// user cannot see, and without the default, which needs no entry.
+    async fn sort_libraries(
+        &self,
+        actor: &Actor,
+        sorts: &mut BTreeMap<String, LibrarySort>,
+        changes: BTreeMap<String, LibrarySort>,
+    ) -> Result<()> {
+        if changes.keys().any(|id| id.parse::<i64>().is_err()) {
+            return Err(Error::Validation("librarySort has an invalid library id".into()));
+        }
+        sorts.extend(changes);
+        let visible: HashSet<String> = LibrariesRepo::new(self.db.clone())
+            .list()
+            .await?
+            .into_iter()
+            .filter(|library| actor.can_access_library(library.id))
+            .map(|library| library.id.0.to_string())
+            .collect();
+        let default = LibrarySort { field: SortField::Title, order: SortOrder::Asc };
+        sorts.retain(|id, sort| visible.contains(id) && *sort != default);
+        Ok(())
     }
 
     pub async fn update_home_layout(

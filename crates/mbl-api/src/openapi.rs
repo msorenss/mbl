@@ -110,6 +110,7 @@ use crate::routes::{
         mbl_db::repo::items::SortField,
         mbl_db::repo::items::SortOrder,
         mbl_db::repo::users::UserPreferences,
+        mbl_db::repo::users::LibrarySort,
         mbl_db::repo::users::SubtitleStylePreferences,
         mbl_db::repo::users::UpdateUserPreferences,
         mbl_db::repo::users::HomeLayoutRequest,

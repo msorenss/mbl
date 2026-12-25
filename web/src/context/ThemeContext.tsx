@@ -7,6 +7,7 @@ import {
   useContext,
 } from "solid-js";
 import { client } from "../api/client";
+import { DEFAULT_SORT, type LibrarySort, readLibrarySort } from "../utils/librarySort";
 
 export type ThemeMode = "dark" | "oled" | "light" | "high-contrast";
 export type AccentColor = "amber" | "indigo" | "emerald" | "rose" | "cyan" | "violet";
@@ -96,6 +97,9 @@ interface ThemeContextValue {
   /** Menu entries the user has hidden. */
   hiddenNav: () => string[];
   setNavLayout: (order: string[], hidden: string[]) => void;
+  /** The order the user chose for a library, on every device; titles from A when not chosen. */
+  librarySort: (libraryId: number) => LibrarySort;
+  setLibrarySort: (libraryId: number, sort: LibrarySort) => void;
   syncWithBackend: () => Promise<void>;
 }
 
@@ -110,6 +114,7 @@ const STORAGE_KEYS = {
   nightMode: "mbl.nightMode",
   audioOffsetMs: "mbl.audioOffsetMs",
   navOrder: "mbl.navOrder",
+  librarySort: "mbl.librarySort",
   hiddenNav: "mbl.hiddenNav",
 };
 
@@ -122,6 +127,20 @@ function readList(key: string): string[] {
   } catch {
     return [];
   }
+}
+
+function readSorts(): Record<string, LibrarySort> {
+  try {
+    return readLibrarySort(JSON.parse(localStorage.getItem(STORAGE_KEYS.librarySort) ?? "null"));
+  } catch {
+    return {};
+  }
+}
+
+function writeSorts(sorts: Record<string, LibrarySort>) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.librarySort, JSON.stringify(sorts));
+  } catch {}
 }
 
 function writeList(key: string, list: string[]) {
@@ -165,6 +184,7 @@ export function ThemeProvider(props: ParentProps) {
   );
   const [navOrder, setNavOrderSignal] = createSignal<string[]>(readList(STORAGE_KEYS.navOrder));
   const [hiddenNav, setHiddenNavSignal] = createSignal<string[]>(readList(STORAGE_KEYS.hiddenNav));
+  const [librarySorts, setLibrarySorts] = createSignal(readSorts());
   const [audioOffsetMs, setAudioOffsetMsSignal] = createSignal<number>(
     typeof localStorage !== "undefined"
       ? Number.parseInt(localStorage.getItem(STORAGE_KEYS.audioOffsetMs) || "0", 10) || 0
@@ -211,6 +231,7 @@ export function ThemeProvider(props: ParentProps) {
     subtitleStyle?: SubtitleStyle;
     navOrder?: string[];
     hiddenNav?: string[];
+    librarySort?: Record<string, LibrarySort>;
   }) => {
     try {
       await client.PATCH("/api/v1/users/me/preferences", { body: patch });
@@ -273,6 +294,16 @@ export function ThemeProvider(props: ParentProps) {
     saveToBackend({ navOrder: order, hiddenNav: hidden });
   };
 
+  const librarySort = (libraryId: number) => librarySorts()[libraryId] ?? DEFAULT_SORT;
+
+  const setLibrarySort = (libraryId: number, sort: LibrarySort) => {
+    const sorts = { ...librarySorts(), [libraryId]: sort };
+    setLibrarySorts(sorts);
+    writeSorts(sorts);
+    // Only this library: the server keeps what other devices chose for the others.
+    saveToBackend({ librarySort: { [libraryId]: sort } });
+  };
+
   const syncWithBackend = async () => {
     try {
       const res = await client.GET("/api/v1/users/me/preferences");
@@ -287,6 +318,7 @@ export function ThemeProvider(props: ParentProps) {
           audioOffsetMs?: unknown;
           navOrder?: unknown;
           hiddenNav?: unknown;
+          librarySort?: unknown;
           subtitleStyle?: Partial<SubtitleStyle> | null;
         };
         if (d.theme) setThemeSignal(d.theme);
@@ -297,6 +329,9 @@ export function ThemeProvider(props: ParentProps) {
         if (typeof d.audioOffsetMs === "number") setAudioOffsetMsSignal(d.audioOffsetMs);
         if (Array.isArray(d.navOrder)) setNavOrderSignal(d.navOrder);
         if (Array.isArray(d.hiddenNav)) setHiddenNavSignal(d.hiddenNav);
+        const sorts = readLibrarySort(d.librarySort);
+        setLibrarySorts(sorts);
+        writeSorts(sorts);
         if (d.subtitleStyle) {
           setSubtitleStyleSignal({
             size: d.subtitleStyle.size || "md",
@@ -313,8 +348,8 @@ export function ThemeProvider(props: ParentProps) {
   };
 
   onMount(() => {
+    // AuthContext fetches the user's preferences when it knows who is signed in.
     applyAttributes();
-    syncWithBackend();
   });
 
   return (
@@ -337,6 +372,8 @@ export function ThemeProvider(props: ParentProps) {
         navOrder,
         hiddenNav,
         setNavLayout,
+        librarySort,
+        setLibrarySort,
         syncWithBackend,
       }}
     >

@@ -82,3 +82,57 @@ async fn saved_servers_are_cleaned_and_bad_addresses_refused() {
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{url}: {}", res.body);
     }
 }
+
+#[tokio::test]
+async fn library_sorting_is_merged_per_library_and_user() {
+    let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let viewer = app.create_user(&admin, "viewer").await;
+    let mut ids = Vec::new();
+    for name in ["Films", "Series"] {
+        let folder = app.media_dir(name);
+        let res = app
+            .call(
+                Method::POST,
+                "/api/v1/libraries",
+                Some(&admin),
+                Some(json!({"name": name, "kind": "movie", "paths": [folder]})),
+            )
+            .await;
+        assert!(res.status.is_success(), "{}", res.body);
+        ids.push(res.body["id"].to_string());
+    }
+    let (films, series) = (&ids[0], &ids[1]);
+    let set = async |sorts: serde_json::Value| {
+        app.call(
+            Method::PATCH,
+            "/api/v1/users/me/preferences",
+            Some(&admin),
+            Some(json!({"librarySort": sorts})),
+        )
+        .await
+    };
+    let newest = json!({"field": "added", "order": "desc"});
+    let oldest = json!({"field": "year", "order": "asc"});
+
+    assert_eq!(set(json!({films: newest})).await.body["librarySort"], json!({films: newest}));
+    // The other library keeps its sorting, and one that does not exist is left out.
+    let res = set(json!({series: oldest, "987654": newest})).await;
+    assert_eq!(res.body["librarySort"], json!({films: newest, series: oldest}));
+    // Back to titles from A: nothing to remember.
+    let res = set(json!({films: {"field": "title", "order": "asc"}})).await;
+    assert_eq!(res.body["librarySort"], json!({series: oldest}));
+
+    for bad in [
+        json!({films: {"field": "addedAt", "order": "desc"}}),
+        json!({films: {"field": "added", "order": "down"}}),
+        json!({"films": newest}),
+    ] {
+        let res = set(bad.clone()).await;
+        assert!(res.status.is_client_error(), "{bad}: {}", res.status);
+    }
+    let res = app.call(Method::GET, "/api/v1/users/me/preferences", Some(&admin), None).await;
+    assert_eq!(res.body["librarySort"], json!({series: oldest}));
+    let res = app.call(Method::GET, "/api/v1/users/me/preferences", Some(&viewer), None).await;
+    assert_eq!(res.body["librarySort"], json!({}));
+}
