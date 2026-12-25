@@ -5,6 +5,7 @@ use axum::{
     routing::{get, post},
 };
 use mbl_core::online::{OnlineSearchResponse, OnlineSource};
+use mbl_service::online::host_of;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
@@ -99,13 +100,12 @@ pub async fn search_online_sources(
     State(state): State<AppState>,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<OnlineSearchResponse>, ApiError> {
-    tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, query = %query.q, "WebTV search requested");
+    tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, "WebTV search requested");
     match state.services.online.search(&auth.actor, &query.q).await {
         Ok(res) => {
             tracing::info!(
                 target: "mbl::online",
                 user_id = auth.actor.user_id.0,
-                query = %query.q,
                 provider = %res.provider,
                 results = res.results.len(),
                 indexed = res.indexed.len(),
@@ -115,7 +115,7 @@ pub async fn search_online_sources(
             Ok(Json(res))
         }
         Err(e) => {
-            tracing::warn!(target: "mbl::online", user_id = auth.actor.user_id.0, query = %query.q, error = %e, "WebTV search failed");
+            tracing::warn!(target: "mbl::online", user_id = auth.actor.user_id.0, error = %e, "WebTV search failed");
             Err(e.into())
         }
     }
@@ -184,13 +184,12 @@ pub async fn inspect_online_source(
     State(state): State<AppState>,
     Json(request): Json<InspectOnlineSourceRequest>,
 ) -> Result<Json<OnlineSource>, ApiError> {
-    tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, url = %request.url, "WebTV source inspection requested");
+    tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, host = %host_of(&request.url), "WebTV source inspection requested");
     match state.services.online.inspect(&auth.actor, &request.url).await {
         Ok(source) => {
             tracing::info!(
                 target: "mbl::online",
-                url = %request.url,
-                title = %source.title,
+                host = %host_of(&request.url),
                 availability = ?source.availability,
                 has_media = source.media_url.is_some(),
                 detail = %source.detail,
@@ -199,7 +198,7 @@ pub async fn inspect_online_source(
             Ok(Json(source))
         }
         Err(e) => {
-            tracing::warn!(target: "mbl::online", url = %request.url, error = %e, "WebTV source inspection failed");
+            tracing::warn!(target: "mbl::online", host = %host_of(&request.url), error = %e, "WebTV source inspection failed");
             Err(e.into())
         }
     }
@@ -214,13 +213,12 @@ pub async fn start_online(
     headers: axum::http::HeaderMap,
     Json(request): Json<StartOnlinePlaybackRequest>,
 ) -> Result<Json<mbl_core::online::OnlinePlayback>, ApiError> {
-    tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, url = %request.url, "WebTV playback session requested");
+    tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, host = %host_of(&request.url), "WebTV playback session requested");
     match state.services.online.start_song(&auth, &request.url, request.song).await {
         Ok(playback) => {
             tracing::info!(
                 target: "mbl::online",
                 session_id = %playback.id,
-                stream_url = %playback.stream_url,
                 is_hls = playback.hls,
                 position = playback.position,
                 "WebTV playback session started"
@@ -229,7 +227,7 @@ pub async fn start_online(
             Ok(Json(playback))
         }
         Err(e) => {
-            tracing::warn!(target: "mbl::online", url = %request.url, error = %e, "WebTV playback start failed");
+            tracing::warn!(target: "mbl::online", host = %host_of(&request.url), error = %e, "WebTV playback start failed");
             Err(e.into())
         }
     }

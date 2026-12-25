@@ -96,6 +96,18 @@ struct CachedSearch {
     hits: Vec<Hit>,
 }
 
+/// How long a check waits for its turn; with the check's own 18 s it ends before clients give up.
+const INSPECTION_WAIT: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 10_000 });
+
+/// What the log may say about an address: its host. The rest can hold the household's IP
+/// address and signatures (YouTube's streams, in the path too) and shows what someone watched.
+pub fn host_of(url: &str) -> String {
+    Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_else(|| "(no address)".to_owned())
+}
+
 #[derive(Debug, Clone)]
 pub struct OnlineService {
     repo: OnlineRepo,
@@ -270,7 +282,7 @@ impl OnlineService {
                 .find(|c| c.query == key && c.at.elapsed() < Duration::from_secs(600))
                 .map(|c| c.hits.clone());
             if let Some(hits) = cached {
-                tracing::debug!(target: "mbl::online", query = %query, hits = hits.len(), "returning cached search results");
+                tracing::debug!(target: "mbl::online", hits = hits.len(), "returning cached search results");
                 return Ok((provider.name, hits));
             }
             let answer = match &provider.plugin {
@@ -413,7 +425,7 @@ impl OnlineService {
         } else {
             url.query_pairs_mut().append_pair("q", query);
         }
-        tracing::info!(target: "mbl::online", provider = %provider.name, query = %query, "querying search provider");
+        tracing::info!(target: "mbl::online", provider = %provider.name, "querying search provider");
         let started = Instant::now();
         let fetch = async {
             if provider.local {
@@ -509,13 +521,10 @@ impl OnlineService {
         Self::authorize(actor)?;
         self.require_enabled().await?;
         let url = public_url(raw_url)?;
-        let _permit = self
-            .inspections
-            .try_acquire()
-            .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+        let _permit = self.inspection_turn().await?;
         let mut source = source(url.as_str());
         source.checked_at = Some(mbl_core::time::now_ms());
-        tracing::info!(target: "mbl::online", url = %url, "starting online source inspection");
+        tracing::info!(target: "mbl::online", host = %host_of(url.as_str()), "starting online source inspection");
         let start = Instant::now();
         let http = self.http_with(headers);
         match tokio::time::timeout(
@@ -526,12 +535,12 @@ impl OnlineService {
         {
             Ok(Err(error @ Error::Validation(_))) => return Err(error),
             Ok(Err(error)) => {
-                tracing::warn!(target: "mbl::online", url = %source.url, error = %error, elapsed_ms = start.elapsed().as_millis(), "inspection failed with error");
+                tracing::warn!(target: "mbl::online", host = %host_of(&source.url), error = %error, elapsed_ms = start.elapsed().as_millis(), "inspection failed with error");
                 source.availability = Availability::Unavailable;
                 source.detail = "The public source could not be checked. Try again later.".into();
             }
             Err(_) => {
-                tracing::warn!(target: "mbl::online", url = %source.url, elapsed_ms = start.elapsed().as_millis(), "inspection timed out (18s)");
+                tracing::warn!(target: "mbl::online", host = %host_of(&source.url), elapsed_ms = start.elapsed().as_millis(), "inspection timed out (18s)");
                 source.availability = Availability::Unknown;
                 source.detail =
                     "The source check timed out. Playback has not been verified.".into();
@@ -539,7 +548,7 @@ impl OnlineService {
             Ok(Ok(())) => {
                 tracing::info!(
                     target: "mbl::online",
-                    url = %source.url,
+                    host = %host_of(&source.url),
                     availability = ?source.availability,
                     has_media = source.media_url.is_some(),
                     elapsed_ms = start.elapsed().as_millis(),
@@ -555,6 +564,15 @@ impl OnlineService {
         }
         self.repo.save(actor.user_id, &source).await?;
         Ok(source)
+    }
+
+    /// A place among the few checks that run at once. An app checks several results of a search
+    /// at the same time, so the rest wait for their turn instead of being refused.
+    async fn inspection_turn(&self) -> Result<tokio::sync::SemaphorePermit<'_>> {
+        match tokio::time::timeout(INSPECTION_WAIT, self.inspections.acquire()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            _ => Err(Error::RateLimited { retry_after_secs: 5 }),
+        }
     }
 
     async fn require_enabled(&self) -> Result<()> {

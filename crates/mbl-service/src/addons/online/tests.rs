@@ -359,6 +359,30 @@ async fn stale_verification_and_busy_checks_do_not_offer_old_playback() {
 }
 
 #[tokio::test]
+async fn a_check_waits_for_its_turn() {
+    let (_dir, service, _http, actor) = fixture().await;
+    let busy = service.inspections.clone().acquire_many_owned(2).await.unwrap();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(busy);
+    });
+    let checked = service.inspect(&actor, "https://example.org/new").await;
+    assert!(!matches!(checked, Err(Error::RateLimited { .. })), "{checked:?}");
+}
+
+#[test]
+fn the_log_names_only_the_host_of_an_address() {
+    for url in [
+        "https://r1.googlevideo.com/videoplayback?ip=203.0.113.7&sig=abc",
+        "https://r1.googlevideo.com/api/manifest/hls/ip/203.0.113.7/sig/abc",
+        "https://user:secret@r1.googlevideo.com/",
+    ] {
+        assert_eq!(host_of(url), "r1.googlevideo.com");
+    }
+    assert_eq!(host_of("abba waterloo"), "(no address)");
+}
+
+#[tokio::test]
 async fn inspected_metadata_and_signed_urls_are_private_to_the_inspecting_user() {
     let (dir, service, http, actor) = fixture().await;
     let path = camino::Utf8PathBuf::from_path_buf(dir.path().join("online.db")).unwrap();

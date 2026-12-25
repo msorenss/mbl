@@ -764,6 +764,7 @@ async fn request(
         None => builder,
     };
     let response = builder.send().await.map_err(|error| {
+        let error = error.without_url();
         tracing::debug!(target: "mbl::usdb", %error, "USDB request failed");
         Error::External("USDB did not answer".into())
     })?;

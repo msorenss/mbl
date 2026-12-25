@@ -4,7 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Security
+- **The log no longer holds what people search for and watch in WebTV.** It had search words, video titles and whole addresses, which for YouTube's streams include your home's public IP address and a signature. Now it names only the site, and `get_logs` for AI assistants cuts addresses in older logs too. Log files are kept for 14 days, so look through older ones before you share them.
+
 ### Fixed
+- **WebTV checks wait for their turn:** when an app checked several search results at once, all but two were refused with "too many requests".
 - **Sorting a library by date added** works in the web app; it only gave an error.
 - **The Android apps' texts for the karaoke search** are in `design/android/` in every language; the apps showed them in English.
 

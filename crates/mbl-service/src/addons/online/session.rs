@@ -158,10 +158,7 @@ impl OnlineService {
             checked.url = named.url;
             checked.title = named.title;
         }
-        let _permit = self
-            .inspections
-            .try_acquire()
-            .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+        let _permit = self.inspection_turn().await?;
         let prepared = tokio::time::timeout(Duration::from_secs(45), async {
             if checked.availability == Availability::MediaDetected {
                 // The browser fetches a single file itself and cannot send these headers.
@@ -237,10 +234,7 @@ impl OnlineService {
         let hash = self.login_identity(auth).await?;
         public_url(page)?;
         let http = self.http_with(headers);
-        let _permit = self
-            .inspections
-            .try_acquire()
-            .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+        let _permit = self.inspection_turn().await?;
         let combined = tokio::time::timeout(Duration::from_secs(45), async {
             let (video, audio) = tokio::try_join!(
                 dash::read_track(http.as_ref(), video, &[b"avc1", b"avc3"]),
