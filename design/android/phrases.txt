@@ -814,3 +814,5 @@ Speed
 Stats for nerds
 Switch profile
 This account needs its password. Sign out, then sign in with that account.
+Show on the TV's home screen
+Continue Watching, Up Next and karaoke songs from this profile. Everyone who uses the TV sees them.
