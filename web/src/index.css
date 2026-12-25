@@ -12,11 +12,21 @@
 [data-theme="high-contrast"] {
   color-scheme: dark;
   accent-color: var(--accent);
+  /* The theme's colours as text on the page or on a tint of the same colour. */
+  --accent-text: var(--accent);
+  --success-text: var(--success);
+  --warning-text: var(--warning);
+  --danger-text: var(--danger);
 }
 
 [data-theme="light"] {
   color-scheme: light;
   accent-color: var(--accent);
+  /* Bright colours are hard to read on white: mixed until every accent reaches 4.5:1. */
+  --accent-text: color-mix(in srgb, var(--accent) 50%, var(--text-primary));
+  --success-text: color-mix(in srgb, var(--success) 50%, var(--text-primary));
+  --warning-text: color-mix(in srgb, var(--warning) 50%, var(--text-primary));
+  --danger-text: color-mix(in srgb, var(--danger) 65%, var(--text-primary));
 }
 
 ::selection {
@@ -776,7 +786,7 @@ textarea {
 }
 
 .mbl-dropdown-item[data-danger="true"] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .mbl-dropdown-item[data-danger="true"][data-highlighted],
@@ -1696,7 +1706,7 @@ dialog[open],
 
 .mbl-settings-nav button[aria-current="true"] {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .mbl-settings-body {
@@ -1867,25 +1877,25 @@ dialog[open],
 .mbl-pill[data-tone="ok"] {
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 14%, transparent);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .mbl-pill[data-tone="warn"] {
   border-color: var(--warning);
   background: color-mix(in srgb, var(--warning) 14%, transparent);
-  color: var(--warning);
+  color: var(--warning-text);
 }
 
 .mbl-pill[data-tone="danger"] {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 14%, transparent);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .mbl-pill[data-tone="accent"] {
   border-color: transparent;
   background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .mbl-result {
@@ -1898,13 +1908,13 @@ dialog[open],
 .mbl-result[data-tone="ok"] {
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 10%, transparent);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .mbl-result[data-tone="error"] {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .mbl-facts {
@@ -2072,7 +2082,7 @@ dialog[open],
 }
 
 .mbl-log-lines li[data-level="error"] span {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* Shared building blocks: empty lists, card grids, code to copy. */
@@ -2142,7 +2152,7 @@ dialog[open],
   font-weight: 800;
   letter-spacing: 0.2em;
   text-align: center;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .mbl-section-title {

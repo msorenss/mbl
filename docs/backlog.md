@@ -69,16 +69,17 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
   lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
   other services' lyrics without a licence. Build it when there is a source that allows it.
-- **[build]** The Android apps' other texts in `design/android/`: 386 of the 772 in
-  MBL-Android's `clients/android/tools/ui-texts.tsv` (on `main`; English, tab, Swedish) are not
-  in `phrases.txt`; the apps show English for them in every language but Swedish. Also a few the
-  web app puts together word by word, such as "No TV channels available.".
 - **[build]** Server packages for NAS systems (Synology, QNAP, an Unraid template, a TrueNAS
   app) and possibly macOS; today there are Linux debs/tarballs, the APT repository, the
   Windows MSI and Docker.
 - **[build]** A server-side 3D/360° override per title for files without metadata or name
   tags (only if the Quest app's own per-device override is not enough; MBL-Android
   `docs/plans/quest-server-work.md`).
+- **[build]** Coloured text set directly in the web's components (about 60 files, such as error
+  lines with `color: "var(--danger)"`) is still too bright in the light theme, about 3.6:1 for
+  errors and 2:1 for amber: use `--danger-text`, `--accent-text` and so on from `index.css`, but
+  not in the players, whose ground is dark in every theme. With the indigo accent, text on its
+  own tint is 3.8:1 in the dark theme.
 
 ## 2. Built, not yet tried against the real thing
 

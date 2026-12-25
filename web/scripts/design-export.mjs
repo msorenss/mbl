@@ -152,10 +152,11 @@ async function outputs() {
       table.get(phrase).filter((t) => t === phrase).length > locales.length / 2,
   );
   // The web app can put a text together from parts it knows; a word left in English in languages
-  // this different means that it did not know them all.
+  // this different means that it did not know them all. What follows a placeholder directly, as in
+  // "{0}connect", is part of an address and stays.
   const [sv, ru] = ["sv", "ru"].map((l) => locales.findIndex(([code]) => code === l) - 1);
   const half = phrases.filter((phrase) => {
-    const words = new Set(phrase.match(/\b[a-z]{4,}\b/g));
+    const words = new Set(phrase.match(/(?<!\})\b[a-z]{4,}\b/g));
     const left = (i) => table.get(phrase)[i].match(/[A-Za-z]+/g)?.some((w) => words.has(w));
     return !sameWord.has(phrase) && left(sv) && left(ru);
   });

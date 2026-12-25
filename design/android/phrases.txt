@@ -394,3 +394,393 @@ Auto-skip ads: off
 Auto-skip ads: on
 Go back into a break to see it. Not used when you watch together.
 Skip ads automatically
+
+# From the apps, 2026-12-25: texts the web app has too.
+A team scores the average of its singers.
+Also sync watch history
+An administrator sets up Trakt under Server settings before accounts can be connected.
+Ask the assistant
+Bars
+Behind the scenes
+Best score {0}
+Blue team
+Blue team wins!
+By series
+Comments often
+Comments rarely
+Connect Trakt
+Connect your Trakt account and your own ratings sync both ways every hour. The newer rating wins, and a rating you remove here is removed on Trakt too.
+Connected to {0}
+Connected. Your ratings sync every hour.
+Could not change the recording.
+Could not delete the recording.
+Could not read the picture.
+Could not read the recordings.
+Could not save the Trakt choice.
+Could not save your rating.
+Could not start the Trakt sign-in.
+Could not start. Check the connection.
+Could not sync with Trakt.
+Delete this recording? It cannot be brought back.
+Describe a scene
+Discard the recording
+Find a series
+Find subtitles
+Green team
+Green team wins!
+It's a draw!
+Last synced {0}.
+My recordings
+New chat
+New code
+No recordings yet
+No teams
+Normal
+Not now
+Nothing found.
+Open the link and enter this code:
+Playback kept stopping, so the quality was lowered to {0}.
+Press Record in the karaoke view. Only you hear a recording until you share it.
+Press a singer to change their team
+Previously on…
+Recordings are turned off on this server.
+Recordings of songs you can open.
+Red team
+Red team wins!
+Remote control
+Rings
+Room {0}
+Saved {0} next to the track.
+Saved. You find it under Karaoke → Recordings.
+Saving the recording…
+Scene search
+Scrobble while playing
+Share
+Shared on this server
+Signed in as {0}.
+Singer {0}
+Stop and save
+Subtitle size
+Sync now
+Synced: {0} from Trakt, {1} to Trakt, {2} removed.
+Teams
+The assistant is turned off.
+The code has expired.
+The recording could not be saved.
+The recording is too long to be saved.
+The sign-in did not finish; connect again.
+There is no room left for your recordings. Delete some, then try again.
+Thinking…
+Too many devices are waiting. Try again in a few minutes.
+Trakt shows what you are watching and records it when you finish.
+Visualiser: {0}
+Waiting for Trakt…
+Watched films and episodes and where you stopped sync both ways.
+Watching together
+Wave
+Web search
+What is in this picture?
+Yellow team
+Yellow team wins!
+You are here
+You have asked a lot this hour. Try again later.
+Your rating
+Your team
+catching up
+{0} views
+{0} wins!
+⏺ Record
+
+# From the apps, 2026-12-25: texts the web app lacks are translated in own-phrases.json.
+= 2D
+3D models in the cinema
+3D over-under
+3D over-under (half)
+3D side by side
+3D side by side (half)
+6-digit code
+Account & settings
+Added by {0}
+Added the songs of {0}
+Added: {0}
+All results
+Another server…
+Around
+Around you
+Ask about your library or get tips on what to watch.
+Ask about your library, get tips on what to watch, or send a screenshot and ask about it.
+Ask the MBL assistant about this scene.
+Attached picture
+Audio sync
+Available on: {0}
+Back to the panel
+Bedroom
+Big screen
+Cast is unavailable on this device.
+Choose Sign in with another device on the TV or app, then enter the code it shows. The device is signed in to your account.
+Choose a Cast device to play on your TV.
+Cinema
+CoWatch is unavailable for this session.
+Colour
+Command sent.
+Comment frequency
+Comments show at the top of the screen.
+Connected.
+Continue from {0} min
+Continue listening
+Continuing
+Could not capture the picture.
+Could not connect to the Cast receiver.
+Could not disconnect Trakt.
+Could not load CoWatch.
+Could not load a recap from this server.
+Could not load the scene. Try again.
+Could not load this title.
+Could not open a room: {0}
+Could not open the browser.
+Could not play the recording.
+Could not play this stream.
+Could not play this track.
+Could not prepare Cast playback.
+Could not reach the assistant. Check the connection.
+Could not reach the server's watch-together groups.
+Could not reach {0}. It may only work on another network.
+Could not remove the local copy.
+Could not search USDB.
+Could not start playback. Check the server and try again.
+Could not turn it on.
+Countries
+Cut
+Default
+Deleted scene
+Disconnect Trakt?
+Done. The device signs in by itself.
+Download cancelled.
+Download failed.
+Download queued…
+Downloads
+Each address keeps its own sign-in on this device.
+Ended
+Enter the authentication code for this account.
+Everyone in the group sees the same moment: play, pause and jumps follow along. Others join from the web app or MBL on their phone or headset.
+Everyone in the group sees the same moment: play, pause and jumps follow along. Others join from the web app or MBL on their phone, TV or headset.
+Featurette
+Fetching from USDB…
+Finding the timing…
+Fit
+Flat
+Forget
+Free sources for {0} of {1} episodes.
+Getting a code…
+Guide
+Hide text style
+History: {0} watched here, {1} to Trakt, {2} places to resume.
+I am watching {0}. Tell me about it.
+= IMAX
+Interview
+Invalid playback request.
+Join a group that is watching now. To start one, open a title and choose Watch together in the player.
+Join a group that is watching now. To start one, play a title and choose Watch together at the top of the player.
+Join as a guest on {0}. You need no account; the host must let guests in.
+Join {0} ({1})
+Karaoke room {0}
+Karaoke room {0} is open
+Karaoke room {0} is open. Keep it, and the next song you start is sung in it.
+Leave the group
+Lining the lyrics up with this video…
+Listening: {0}
+Living room
+Load more
+Looking for free sources. This can take a minute.
+Looking for groups…
+Louder: {0}
+Lyrics only: no karaoke file, so no points.
+Mark as unwatched
+Match subtitles to speech
+Message
+Music room
+Negative plays the sound earlier.
+Next song in {0} s
+Next song: {0}
+Next title
+No TV channels available.
+No active players found. Open MBL in a browser or on the TV first.
+No browser available.
+No downloaded videos. Open a movie or episode and choose Download to watch it without a connection.
+No free source found
+No libraries available for this profile.
+No lists yet.
+No lyrics found for this video.
+No matches.
+No matching scenes.
+No matching titles.
+No one is watching together right now.
+No parts found. Scan the library again.
+No recordings.
+No series found.
+No subtitles found.
+No titles on your home screen yet.
+No watched episodes to recap.
+Not signed in
+Often
+On a phone or computer that is signed in to MBL, open More → Sign in a device in the app, or {0}connect in a browser, and enter this code.
+On {0}
+Only I control playback
+Only an admin can do this.
+Only on {0}
+Only {0} controls playback.
+Open source
+Original language
+Original title
+Play from the beginning
+Play next: {0}
+Play on TV
+Play on this player
+Play this on TV instead
+Playback failed
+Playback session expired.
+Playing on TV.
+Preparing TV stream…
+Privacy policy
+Queue: {0}
+Rarely
+Re-centre bed
+Re-centre picture
+Read aloud: off
+Read aloud: on
+Read comments aloud
+Read in the browser
+Recent
+Recording scheduled.
+Released
+Remote request failed
+Remove from list
+Remove the download?
+Request media
+Resume from {0}
+Save name
+Saved as the video's karaoke file.
+Saved. Playing with the new subtitles.
+Scene
+Scene search is unavailable on this server.
+Screen
+Screen angle
+Search OpenSubtitles
+Search online sources
+Search the sources again
+Searching USDB…
+Seasons and episodes
+Select an active player
+Server could not be reached.
+Server default
+Server identity changed.
+Shape
+Short
+Show AI comments on the TV
+Show less
+Showing: {0}
+Sign in with password
+Sign in {0} ({1})?
+Softer: {0}
+Someone is slow to load; going on without them
+Sometimes
+Song
+Sound & text
+Sound from the screen: off
+Sound from the screen: on
+Speak
+Start a group
+Stop TV playback
+Stretch
+Studios
+= TV
+TV error {0}
+TV is buffering…
+TV is paused
+TV is playing
+TV loaded the stream
+Terms of use
+Text size and font on TV
+The Cast device cannot reach a Tailscale address. Connect to the server with its local or public address to cast.
+The TV could not play the voices: {0}
+The TV could not play this stream (Cast error {0}).
+The TV could not show the comments.
+The TV is playing {0}
+The TV stopped with an error.
+The answer was cut off. Try again.
+The assistant could not answer.
+The assistant is not available for this profile.
+The assistant is not available. An administrator turns it on under Server settings → Assistant.
+The downloaded video is missing.
+The message is empty or too long.
+The password is right, but you have no account on this server yet. Ask its administrator to create one.
+The pictures are too large.
+The player is listed but cannot receive commands.
+The selected player is no longer available.
+The server cannot reach the directory that checks your password. Try again in a while.
+The server could not confirm the request.
+The server did not accept the picture. It may need a newer MBL version.
+The server did not prepare playback in time.
+The server may not write to the song's folder. Give MBL write access to the music folder on the server.
+The server moves the cues to where people speak, for files timed for another cut.
+The server returned an incomplete playback response.
+The server took too long to answer. Try again.
+The video already has a karaoke file.
+The video already has a karaoke file. Replace it with USDB's?
+These settings can also be changed during playback: press Up when the controls show.
+This Cast device cannot show video.
+This server cannot keep recordings yet. It needs a newer version of MBL.
+This server does not offer sign-in with another device. Update MBL or use the password.
+This source has no video MBL can play.
+USDB could not be reached, or its sign-in failed. Check the account in the server's settings.
+USDB took too long to answer. Try again.
+USDB's file could not be read as a karaoke file.
+Unavailable for this profile.
+Up next:
+Video picture
+View details
+Vocals: Backing track (AI)
+Vocals: Original
+Vocals: {0}
+Waiting for a companion to join.
+Waiting for someone to load
+Waiting for {0}
+What is happening in this scene of {0}?
+Working…
+Yes, delete "{0}"
+You are in {0}.
+You are watching together in {0}.
+Your account may not use this server. Ask its administrator for access.
+Your ratings stay in MBL.
+Your room
+Zoom
+average {0} · best {1} · {2} songs
+away
+best {0} · sung {1} times
+for the hard of hearing
+loading
+picture
+starting
+up to {0}p
+{0} (you)
+{0} chose another title
+{0} downloads
+{0} is removed from this device. It stays on the server.
+{0} joined
+{0} joined. The next song you start is sung in it.
+{0} jumped to another point
+{0} left
+{0} min left
+{0} of 5 stars
+{0} parts
+{0} paused
+{0} pressed play
+{0} song
+{0} songs
+{0} times · best {1}
+{0} titles · {1} on this device
+{0} view
+{0} watching
+🎤 Sing with the TV: join its karaoke room
+🔈 Read aloud: off
+🔊 Read aloud: on

@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format is based on 
 - **Lyrics on the TV when casting:** a song from WebTV with timed lyrics sends them to the Chromecast as subtitles, together with the video's own subtitles.
 - **Series data from TVmaze**, for each library under **Libraries → Edit**: fills in what TMDB and your NFO files leave empty for series and episodes, and works without a key. It is off until you turn it on (`tvmazeMetadata` on `/api/v1/libraries/{id}`).
 - **Teletext subtitles in recordings on Windows:** the FFmpeg that comes with MBL for Windows can now read them, as on Linux. The installer is about 50 MB larger for it.
+- **The Android apps' texts in every language:** `design/android/` now has all 772 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
 
 ### Security
 - **On Windows, other accounts on the computer can no longer read or change MBL's data.** `C:\ProgramData\MBL` holds the database, keys, backups, logs and recordings, and the installer let every account change all of it. It is now for the service and administrators only, also in existing installations once the installer (or `mbl-server service install`) has run. Opening the folder yourself needs an administrator's approval. A data folder you chose with `--data-dir` keeps the rights it has.
@@ -20,6 +21,7 @@ All notable changes to this project are documented here. The format is based on 
 - **AniList's score can be shown.** The rating settings offered it, but saving it was refused, so it never showed on title pages.
 - **AI assistants read the right part of the server's log:** the MCP tool `get_logs` ignored the time it was asked for, took a level as any line with that word in it, and gave the day's oldest lines instead of the newest.
 - **Four texts with words in another language:** "Browse" in Japanese was in Korean, also in the Android apps' texts, and one text each in Japanese, Vietnamese and Indonesian had a word in Korean or Russian.
+- **Coloured labels in the light theme** are readable: the text of status labels, results, the chosen settings group and pairing codes was bright on a nearly white ground, as low as 1.8:1 in contrast. It is now at least 5:1 with every accent colour.
 
 ## [3.0.0] - 2026-12-24
 
