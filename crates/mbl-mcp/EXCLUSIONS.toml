@@ -688,6 +688,14 @@ path = "/api/v1/online/searxng/check"
 reason = "A setup-guide check for the admin's SearXNG; no assistant use."
 
 [[exclusions]]
+path = "/api/v1/online/youtube/check"
+reason = "A button that shows the admin whether YouTube works; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/other-uploads"
+reason = "Offered in the WebTV player when a video does not start; a person picks one."
+
+[[exclusions]]
 path = "/api/v1/plugin-host/plugins/{id}"
 reason = "Plugin settings carry write-only secrets, and enabling a plugin follows the admin's approval; done in the web app."
 

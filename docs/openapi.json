@@ -10366,6 +10366,59 @@
         ]
       }
     },
+    "/api/v1/online/other-uploads": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Other uploads of a YouTube video that does not play, found with WebTV's search.",
+        "operationId": "find_other_uploads",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "description": "The video that does not play",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Its title; not needed for a song someone played before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OtherUpload"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {},
+          "429": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/playback": {
       "post": {
         "tags": [
@@ -10587,7 +10640,7 @@
           {
             "name": "file",
             "in": "path",
-            "description": "`{n}.vtt`",
+            "description": "`{n}.vtt`, or `lyrics.vtt` for the timed lyrics of the song that plays",
             "required": true,
             "schema": {
               "type": "string"
@@ -11479,6 +11532,33 @@
           "404": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/youtube/check": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Starts a known, short YouTube video the way WebTV does and stops it again, to see whether\nYouTube works (admins). It takes some seconds.",
+        "operationId": "check_youtube",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YoutubeCheck"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {}
         },
         "security": [
           {
@@ -30699,6 +30779,22 @@
           }
         }
       },
+      "OtherUpload": {
+        "type": "object",
+        "description": "Another upload of a video that does not play.",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "Paginated_ItemSummary": {
         "type": "object",
         "required": [
@@ -41074,6 +41170,32 @@
           },
           "state": {
             "type": "string"
+          }
+        }
+      },
+      "YoutubeCheck": {
+        "type": "object",
+        "description": "What playing a known YouTube video showed.",
+        "required": [
+          "ok",
+          "elapsedMs"
+        ],
+        "properties": {
+          "elapsedMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "MBL got the video's address and could read the start of its picture and sound."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it did not play, in plain words."
           }
         }
       },

@@ -29,6 +29,7 @@ export default function YoutubeCard(props: { onChanged?: () => void }) {
   /** WebTV's own switch: nothing plays while it is off. */
   const [webTvOff, setWebTvOff] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
+  const [testing, setTesting] = createSignal(false);
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,6 +96,26 @@ export default function YoutubeCard(props: { onChanged?: () => void }) {
       () => client.GET("/api/v1/plugin-host/youtube", { params: { query: { refresh: true } } }),
       (s) => (s.update ? "" : t("You have the newest versions.")),
     );
+  const test = async () => {
+    setBusy(true);
+    setTesting(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await client.POST("/api/v1/online/youtube/check");
+      if (!res.data) throw res.error;
+      if (res.data.ok)
+        setNotice(
+          `YouTube works. The test video started in ${Math.ceil(res.data.elapsedMs / 1000)} s.`,
+        );
+      else setError(res.data.problem ?? t("The test video did not play."));
+    } catch (cause) {
+      setError(apiErrorMessage(cause, t("The test video did not play.")));
+    } finally {
+      setBusy(false);
+      setTesting(false);
+    }
+  };
   const remove = () => {
     if (!window.confirm(t("Remove YouTube's programs and cookies from this computer?"))) return;
     void run(() => client.DELETE("/api/v1/plugin-host/youtube"));
@@ -227,6 +248,11 @@ export default function YoutubeCard(props: { onChanged?: () => void }) {
                 <Show when={!s().installed}>
                   <Button size="sm" disabled={busy() || working()} onClick={() => enable(s())}>
                     {t("Enable YouTube")}
+                  </Button>
+                </Show>
+                <Show when={s().state === "running" && !webTvOff()}>
+                  <Button size="sm" variant="secondary" disabled={busy()} onClick={test}>
+                    {testing() ? t("Testing…") : t("Test with a video")}
                   </Button>
                 </Show>
                 <Button
