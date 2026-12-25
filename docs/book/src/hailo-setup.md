@@ -161,8 +161,13 @@ MBL lets go of the model after 10 minutes without questions.
 
 The board holds one language or vision model at a time. While you talk with the assistant, and for two
 minutes after, MBL does not describe scenes on the board; the models then change places by themselves,
-which takes from some seconds to about a minute. Qwen2.5 1.5B is weak in languages other than English
-and Chinese.
+which takes up to about a minute.
+
+**Use English with these models.** In our trial Qwen2.5 1.5B found the right titles for four of five
+questions in English and none in Swedish, and Qwen3 1.7B did worse and was slower. For other languages,
+or for better answers, connect the assistant to Ollama on a computer with a graphics card, or to a cloud
+service. If Frigate uses the same board, its detection is slower while the assistant writes. In one
+trial Frigate restarted when one language model replaced another; MBL now pauses between them.
 
 If the board has no room for the language model, MBL unloads its scene description model and tries
 once more. If it still does not fit, the chat says so: use the smallest model, or see *Memory on the

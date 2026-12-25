@@ -98,8 +98,8 @@ const CATALOG: &[CatalogEntry] = &[
         file: "Qwen2.5-1.5B-Instruct.hef",
         role: HailoModelRole::Assistant,
         name: "Qwen2.5 1.5B",
-        description: "A small language model for the assistant, without a cloud service. Good for \
-            short questions about your library.",
+        description: "A small language model for the assistant, without a cloud service. For short \
+            questions in English about your library; it is weak in other languages.",
         recommended: false,
         min_hailort: "5.1.1",
     },
@@ -107,8 +107,8 @@ const CATALOG: &[CatalogEntry] = &[
         file: "Qwen3-1.7B-Instruct.hef",
         role: HailoModelRole::Assistant,
         name: "Qwen3 1.7B",
-        description: "A newer small language model for the assistant: slightly better answers, \
-            slightly slower.",
+        description: "A small language model for the assistant. In our trial it was slower than \
+            Qwen2.5 1.5B and found less in the library. For English only.",
         recommended: false,
         min_hailort: "5.3.0",
     },
@@ -116,7 +116,7 @@ const CATALOG: &[CatalogEntry] = &[
         file: "Qwen3-4B-Instruct-2507.hef",
         role: HailoModelRole::Assistant,
         name: "Qwen3 4B",
-        description: "The best language model for the assistant. It takes most of the \
+        description: "The largest language model for the assistant, not tried by us. It takes most of the \
             board's 8 GB, so it may not fit next to Frigate or the other models.",
         recommended: false,
         min_hailort: "5.5.0",

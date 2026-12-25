@@ -127,6 +127,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — The NPU assistant's second trial (branch `feat/hailo-setup`)
+- On the Pi 5: bare JSON never shown again (35 answers). Right library answers: Qwen2.5 1.5B 4 of 5 in English, 0 of 5 in Swedish; Qwen3 1.7B 1 of 5 in both, slower, and it repeated itself for 111 s. Neither is good enough for Swedish; the texts now say English only.
+- **Frigate restarted once** when Qwen3 was loaded right after Qwen2.5 was unloaded (`HAILO_COMMUNICATION_CLOSED`, then `HAILO_SHUTDOWN_EVENT_SIGNALED`). Cause unknown. Precautions, not tried on a board: `SETTLE` (10 s between unload and load) and `read_ahead` (the file is read before the board waits for it).
+- `repeats_from` in `local.rs` stops an answer that says the same thing three times in a row.
+- The user ended the trial there ("Nej sluta här"), as Frigate may restart: **a new trial on the Pi needs a new yes.** Not tried: the change between Qwen2-VL and a language model, Whisper next to one, long conversations with Qwen3, and the precautions above. Hailo-Ollama stays until the user decides.
+- Fast voice separation through MBL on the Pi: 7.6 s per minute of music, 3:09 song done in 37 s, about 700 MB more memory.
+
 ### 2026-12-25 — The NPU assistant after its first trial (branch `feat/hailo-setup`)
 - Tried on a Raspberry Pi 5 with a Hailo-10H and HailoRT 5.5.0 next to Frigate: the bridge builds, the model answers with streaming text (6–7 words per second in English, 4–5 in Swedish, first word after 2–3 s) and Frigate kept its 5 fps. Three faults, now fixed and **not tried again yet**:
 - Qwen2.5 1.5B writes its tool calls as bare JSON, often with rubbish after it. `local.rs` reads any object with `name` and `arguments`, holds back text that may become one, and never shows or stores it.

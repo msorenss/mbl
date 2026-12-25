@@ -153,6 +153,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### AI and quality
 
+- **[try]** **[user]** The assistant on the Hailo-10H: changing between the scene model and a language
+  model (with the pause added after Frigate restarted once), Whisper next to a language model, and
+  long conversations with Qwen3. The user ended the trial on 2026-12-25; a new one needs a new yes.
 - Hailo-Ollama against the real `hailo-ollama`.
 - A manual accessibility pass (dialog focus, screen readers, keyboard, mobile) and a
   settings/preferences pass.

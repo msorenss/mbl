@@ -259,6 +259,22 @@ fn tool_calls(raw: &str, tools: &[ToolSpec]) -> Vec<ToolCall> {
         .collect()
 }
 
+/// Where `text` starts to say the same thing over and over: at least three times in a row, 20 to
+/// 300 characters each. Gives the end of the first time.
+fn repeats_from(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let n = bytes.len();
+    let period = (20..=300).take_while(|p| p * 3 <= n).find(|p| {
+        let tail = &bytes[n - 3 * p..];
+        tail[..2 * p] == tail[*p..] && tail[..*p].iter().any(|b| *b != tail[0])
+    })?;
+    let mut end = n - 2 * period;
+    while !text.is_char_boundary(end) {
+        end += 1;
+    }
+    Some(end)
+}
+
 pub async fn chat(
     local: Arc<dyn LocalModel>,
     model: &str,
@@ -272,8 +288,11 @@ pub async fn chat(
     // The model stops at its next word when this future is dropped. (A chat in the web app is
     // finished and stored also when the person leaves the page.)
     let work = tokio::task::spawn_blocking(move || {
+        let mut written = String::new();
         local.generate(&name, &messages, max_tokens, &mut |piece| {
-            sender.send(piece.to_owned()).is_ok()
+            written.push_str(piece);
+            // A small model that starts to repeat itself does not stop on its own.
+            sender.send(piece.to_owned()).is_ok() && repeats_from(&written).is_none()
         })
     });
     let with_tools = !request.tools.is_empty();
@@ -290,6 +309,9 @@ pub async fn chat(
         }
     }
     work.await.map_err(Error::internal)??;
+    if let Some(end) = repeats_from(&raw) {
+        raw.truncate(end);
+    }
     let tool_calls = if with_tools { tool_calls(&raw, &request.tools) } else { Vec::new() };
     // What a model writes after a call is guesswork: the tool has not answered yet.
     let text = visible(if tool_calls.is_empty() { &raw } else { before_call(&raw) }, true);
@@ -407,6 +429,16 @@ mod tests {
             assert_eq!((answer.text.as_str(), answer.stop), ("", StopReason::ToolUse));
             assert!(!seen.contains('{') && !seen.contains("name"), "{seen:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_repeats_itself_is_stopped() {
+        const AGAIN: &str = " De kan vara en del av en serie, en del av en film på två delar.";
+        let model = Scripted(&["En film.", AGAIN, AGAIN, AGAIN, AGAIN, "never reached"]);
+        let answer = chat(Arc::new(model), "m", &ChatRequest::default(), None).await.unwrap();
+        assert_eq!(answer.text, format!("En film.{AGAIN}"));
+        assert!(repeats_from(&"-".repeat(200)).is_none());
+        assert!(repeats_from("Heat, Ronin and Casino. Heat is the best of them.").is_none());
     }
 
     #[tokio::test]

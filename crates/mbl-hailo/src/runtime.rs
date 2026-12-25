@@ -1781,6 +1781,35 @@ const ASSISTANT_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 
 #[cfg_attr(not(unix), allow(dead_code))]
 const CONVERSATION: std::time::Duration = std::time::Duration::from_secs(2 * 60);
 
+/// Pause between unloading one model and loading the next. In a trial on a Raspberry Pi 5 a load
+/// right after an unload broke the connection to the board and Frigate restarted; the cause is
+/// not known, so this and `read_ahead` are precautions.
+#[cfg_attr(not(unix), allow(dead_code))]
+const SETTLE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Reads a model file once, so that the board does not wait for a slow disk while it loads.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn read_ahead(path: &Path) {
+    let read = std::fs::File::open(path)
+        .and_then(|mut file| std::io::copy(&mut file, &mut std::io::sink()));
+    if let Err(error) = read {
+        tracing::debug!(%error, "could not read the NPU model ahead");
+    }
+}
+
+/// How much of the pause is left.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn settle_left(unloaded: Option<std::time::Instant>) -> std::time::Duration {
+    unloaded.map_or(std::time::Duration::ZERO, |at| SETTLE.saturating_sub(at.elapsed()))
+}
+
+/// Call before a language or vision model loads, without holding `shared()`.
+#[cfg(unix)]
+fn prepare_load(path: &Path) {
+    read_ahead(path);
+    std::thread::sleep(settle_left(shared().lock().ok().and_then(|npu| npu.unloaded_at)));
+}
+
 /// Held while a language or vision model loads or works.
 #[cfg_attr(not(unix), allow(dead_code))]
 static ONE_MODEL: Mutex<()> = Mutex::new(());
@@ -1796,6 +1825,10 @@ struct SharedNpu {
     vlm_loaded: bool,
     last_llm_use: Option<std::time::Instant>,
     llm_loaded: bool,
+    /// The language model that is loaded.
+    llm_path: Option<std::path::PathBuf>,
+    /// When a language or vision model was last unloaded.
+    unloaded_at: Option<std::time::Instant>,
     /// After a model failed to load (the board busy or out of connections, as when Frigate
     /// holds them), wait before trying again instead of hammering the board.
     vlm_retry_at: Option<std::time::Instant>,
@@ -1853,6 +1886,7 @@ fn release_idle(all: bool) {
         #[cfg(unix)]
         unix_ffi::release_vlm();
         npu.vlm_loaded = false;
+        npu.unloaded_at = Some(std::time::Instant::now());
         npu.activity.description_loaded = false;
         tracing::info!("released the NPU description model");
     }
@@ -1860,6 +1894,7 @@ fn release_idle(all: bool) {
         #[cfg(unix)]
         unix_ffi::release_llm();
         npu.llm_loaded = false;
+        npu.unloaded_at = Some(std::time::Instant::now());
         npu.activity.assistant_loaded = false;
         tracing::info!("released the NPU language model");
     }
@@ -1929,11 +1964,17 @@ fn vlm_failure_reason(code: i32, name: &str) -> String {
 
 /// Unload the scene description model, as the board holds one such model at a time.
 #[cfg(unix)]
-fn make_room_for_llm() {
+fn make_room_for_llm(path: &Path) {
     let Ok(mut npu) = shared().lock() else { return };
+    if npu.llm_loaded && npu.llm_path.as_deref() != Some(path) {
+        unix_ffi::release_llm();
+        npu.llm_loaded = false;
+        npu.unloaded_at = Some(std::time::Instant::now());
+    }
     if npu.vlm_loaded {
         unix_ffi::release_vlm();
         npu.vlm_loaded = false;
+        npu.unloaded_at = Some(std::time::Instant::now());
         npu.activity.description_loaded = false;
         tracing::info!("released the NPU description model to make room for the assistant");
     }
@@ -1949,6 +1990,7 @@ fn make_room_for_vlm() -> bool {
     if npu.llm_loaded {
         unix_ffi::release_llm();
         npu.llm_loaded = false;
+        npu.unloaded_at = Some(std::time::Instant::now());
         npu.activity.assistant_loaded = false;
         tracing::info!("released the NPU language model to make room for scene descriptions");
     }
@@ -2133,6 +2175,9 @@ impl HailoNativeRuntime {
                 }
                 Err(_) => return None,
             };
+            if !was_loaded {
+                prepare_load(&hef_path);
+            }
             let result = unix_ffi::run_vlm_describe(&hef_path, group_id, img, prompt, max_tokens);
             let mut failure: Option<String> = None;
             if let Ok(mut npu) = shared().lock() {
@@ -2149,6 +2194,7 @@ impl HailoNativeRuntime {
                         // Let go of what the bridge may hold and wait before the next try.
                         unix_ffi::release_vlm();
                         npu.vlm_loaded = false;
+                        npu.unloaded_at = Some(std::time::Instant::now());
                         npu.activity.description_loaded = false;
                         npu.vlm_failures += 1;
                         let mut delay = retry_delay(npu.vlm_failures);
@@ -2240,7 +2286,10 @@ impl HailoNativeRuntime {
             // Someone is waiting for this answer: a description under way is finished, and then
             // its model leaves the board.
             let _one = ONE_MODEL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            make_room_for_llm();
+            make_room_for_llm(hef_path);
+            if !shared().lock().is_ok_and(|npu| npu.llm_loaded) {
+                prepare_load(hef_path);
+            }
             let result =
                 unix_ffi::run_llm_chat(hef_path, group_id, messages, max_tokens, &mut |piece| {
                     npu_enabled() && on_text(piece)
@@ -2249,6 +2298,10 @@ impl HailoNativeRuntime {
             if let Ok(mut npu) = shared().lock() {
                 npu.last_llm_use = Some(std::time::Instant::now());
                 npu.llm_loaded = ok;
+                npu.llm_path = ok.then(|| hef_path.to_path_buf());
+                if !ok {
+                    npu.unloaded_at = Some(std::time::Instant::now());
+                }
                 npu.activity.assistant_loaded = ok;
             }
             match result {
@@ -2330,7 +2383,17 @@ impl HailoNativeRuntime {
 
 #[cfg(test)]
 mod retry_tests {
-    use super::retry_delay;
+    use super::{SETTLE, retry_delay, settle_left};
+
+    #[test]
+    fn a_load_waits_only_after_an_unload() {
+        assert!(settle_left(None).is_zero());
+        let now = std::time::Instant::now();
+        assert!(settle_left(Some(now)) > SETTLE / 2);
+        if let Some(earlier) = now.checked_sub(SETTLE) {
+            assert!(settle_left(Some(earlier)).is_zero());
+        }
+    }
 
     #[test]
     fn waits_longer_after_each_failure_up_to_half_an_hour() {
