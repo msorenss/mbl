@@ -127,6 +127,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — Fast voice separation, part 4 (branch `feat/hailo-setup`)
+- The user wants to choose the model with the time shown, on Windows too. "Fast" is Spleeter (`mbl-ai/src/spleeter.rs`, `SpleeterOnnx`; two networks, 512 frames of 1024 bins, own STFT with exact edges), "Best quality" is HTDemucs. The licence: the authors' paper says the code and the models are MIT.
+- `catalog/stems/models.rs`: `StemModelId`, settings `karaoke.stem_model` and `karaoke.stem_speed.<id>`; the fast one is used until the administrator chooses. The speed comes from the last song of at least 30 s, or `POST …/stem-models/{model}/measure`; until then a guide from a Raspberry Pi 5 (10 and 142 s per minute of music, two threads).
+- `StemStatus.model` and `canImprove`: a finished song is made again only when another model is asked for (`?model=best`), and the earlier result plays meanwhile. The model of older results comes from the engine's name.
+- Files from `csukuangfj/sherpa-onnx-spleeter-2stems-fp16` at a fixed revision, checked against the release archive's checksums. ONNX Runtime is installed together with a voice model.
+- Measured on the Windows PC (i7-4790K, release build, 36 s of music): Spleeter 1.6 s, HTDemucs 25 s. The "twice the song's length" from K6 was a debug build. Above 11 kHz Spleeter has no answer; the mean of its top 256 bins is used there. Not run through MBL on the Pi yet.
+
 ### 2026-12-25 — Language models on the NPU, part 2 (branch `feat/hailo-setup`)
 - `ProviderKind::Npu`: `mbl-agent/src/local.rs` (`LocalModel`, prompt cut to about 4,500 characters, tools as compact Qwen `<tools>`/`<tool_call>` text so HailoRT 5.1.1 works too, thoughts and marks never shown), `NpuLanguageModels` in `hailo_models.rs`, `mbl_hailo::chat`. `Provider::is_small()` gives short rules and five tools (`SMALL_MODEL_TOOLS`).
 - The bridge (`mbl_hailo_infer_bridge_v7`) replaced `llm_generate` with `llm_chat`: the model stays loaded (10 min idle), takes the whole conversation, streams through a callback and can be stopped. On `HAILO_RESOURCE_EXHAUSTED` the scene model is unloaded and the load tried once more.

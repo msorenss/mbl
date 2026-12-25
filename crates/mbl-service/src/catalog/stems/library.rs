@@ -61,7 +61,7 @@ fn over_limit(videos: &[SeparatedVideo], limit: u64, keep: &str) -> Vec<String> 
 }
 
 impl StemService {
-    async fn setting(&self, key: &str) -> Option<String> {
+    pub(super) async fn setting(&self, key: &str) -> Option<String> {
         mbl_db::repo::settings::SettingsRepo::new(self.db.clone()).get(key).await.ok().flatten()
     }
 

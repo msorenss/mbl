@@ -16,16 +16,18 @@ async function fetchStatus(target: StemTarget) {
 }
 
 /** Asks the server to separate `target`. */
-async function postSeparate(target: StemTarget) {
+async function postSeparate(target: StemTarget, model?: "fast" | "best") {
   return typeof target === "number"
-    ? client.POST("/api/v1/items/{id}/karaoke/stems", { params: { path: { id: target } } })
+    ? client.POST("/api/v1/items/{id}/karaoke/stems", {
+        params: { path: { id: target }, query: { model } },
+      })
     : client.POST("/api/v1/online/songs/{key}/karaoke/stems", {
-        params: { path: { key: target } },
+        params: { path: { key: target }, query: { model } },
       });
 }
 
 /**
- * Karaoke K6 for the playing track (or K7 Y5 for a video): whether HTDemucs has separated its
+ * Karaoke K6 for the playing track (or K7 Y5 for a video): whether the server has separated its
  * singer, with a check every three seconds while a separation is queued or running.
  */
 export function useStems(itemId: () => StemTarget | null) {
@@ -54,17 +56,18 @@ export function useStems(itemId: () => StemTarget | null) {
   });
   onCleanup(stopPolling);
 
-  /** Ask the server to separate the track (admins); the reason when it would not. */
-  const separate = async (): Promise<string> => {
+  /** Ask the server to separate the track (admins), again with `model` when given; the reason when it would not. */
+  const separate = async (model?: "fast" | "best"): Promise<string> => {
     const id = itemId();
     if (id === null) return "";
-    const result = await postSeparate(id);
+    const result = await postSeparate(id, model);
     if (result.data) setStatus(result.data);
     asked += 1;
     void load(id, asked);
     return result.data ? "" : apiErrorMessage(result.error, "Could not separate the voice.");
   };
-  const ready = () => status()?.state === "ready";
+  // The earlier result still plays while the song is made again.
+  const ready = () => status()?.state === "ready" || Boolean(status()?.model);
   return { status, ready, separate };
 }
 
@@ -77,4 +80,9 @@ export function stemsLabel(status: StemStatus | null): string | null {
   if (status.canSeparate && status.state === "failed") return "Try separating the voice again";
   if (status.canSeparate && status.state === "none") return "Separate the voice (AI)";
   return null;
+}
+
+/** Whether the song can be made again with the best model now. */
+export function canImprove(status: StemStatus | null): boolean {
+  return status?.state === "ready" && status.canImprove === true;
 }

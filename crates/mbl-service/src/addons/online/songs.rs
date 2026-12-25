@@ -427,20 +427,23 @@ impl OnlineService {
 
     /// Separate the video's voice in the background (admins, when turned on): the extractor
     /// plugin gives the address of its sound, which the job fetches once.
-    pub async fn separate_song(&self, actor: &Actor, key: &str) -> Result<StemStatus> {
+    pub async fn separate_song(
+        &self,
+        actor: &Actor,
+        key: &str,
+        model: Option<crate::stems::StemModelId>,
+    ) -> Result<StemStatus> {
         actor.require_admin()?;
         let song = self.song(actor, key).await?;
         let stems = self.stems()?;
         let status = stems.song_status(&song.key, true).await;
-        if !status.can_separate
-            || matches!(status.state, StemState::Queued | StemState::Running | StemState::Ready)
-        {
+        if !status.can_separate || crate::stems::StemService::nothing_to_do(&status, model) {
             // Nothing to fetch: `request_song` gives the status, or says what is missing.
             let nothing = SongAudio { url: String::new(), headers: Vec::new() };
-            return stems.request_song(&song.key, nothing).await;
+            return stems.request_song(&song.key, nothing, model).await;
         }
         let audio = self.song_audio(&song.key).await?;
-        stems.request_song(&song.key, audio).await
+        stems.request_song(&song.key, audio, model).await
     }
 
     /// The video's backing track (its sound without the singer), when separated.

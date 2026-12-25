@@ -55,6 +55,23 @@ const HTDEMUCS_FILES: [(&str, u64, &str); 2] = [
         "23a7c68669c041363caaef94641e961dc8c4e16b9891cb87f58f0e199a5e8820",
     ),
 ];
+/// Spleeter's two networks for fast voice separation (Deezer, MIT; sherpa-onnx's export), at a
+/// fixed revision and checked like HTDemucs.
+const SPLEETER_REPO: &str = "csukuangfj/sherpa-onnx-spleeter-2stems-fp16";
+const SPLEETER_REVISION: &str = "93ba771920ade509f8cbd6825b1a90856c797e08";
+const SPLEETER_DIR: &str = "spleeter";
+const SPLEETER_FILES: [(&str, u64, &str); 2] = [
+    (
+        "vocals.fp16.onnx",
+        19_681_017,
+        "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668",
+    ),
+    (
+        "accompaniment.fp16.onnx",
+        19_681_024,
+        "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0",
+    ),
+];
 const YOLO_FILE: &str = "yolo11s_640.onnx";
 const WHISPER_MODELS: &[(&str, &str, u64)] = &[
     ("ggml-base.bin", "Whisper Base", 147_951_465),
@@ -76,16 +93,44 @@ pub enum AiComponentId {
     /// HTDemucs for karaoke: the singer apart from the backing.
     #[serde(rename = "htdemucs")]
     HtDemucs,
+    /// Spleeter: the same, much faster and less thorough.
+    Spleeter,
+}
+
+/// The files voice separation runs with.
+#[derive(Debug, Clone)]
+pub struct VoiceSeparation {
+    pub library: PathBuf,
+    /// HTDemucs' network.
+    pub best: Option<PathBuf>,
+    /// Spleeter's networks for the voice and the backing.
+    pub fast: Option<(PathBuf, PathBuf)>,
+    /// Try DirectML (Windows).
+    pub directml: bool,
+}
+
+/// What downloading a model for voice separation takes.
+pub fn voice_model_bytes(fast: bool) -> u64 {
+    let files = if fast { &SPLEETER_FILES } else { &HTDEMUCS_FILES };
+    files.iter().map(|(_, size, _)| size).sum()
+}
+
+/// Every file is in `dir` in full.
+fn complete(dir: &Path, files: &[(&str, u64, &str)]) -> bool {
+    files.iter().all(|(file, size, _)| {
+        std::fs::metadata(dir.join(file)).is_ok_and(|m| m.is_file() && m.len() == *size)
+    })
 }
 
 impl AiComponentId {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::OnnxRuntime,
         Self::Yolo,
         Self::WhisperCpp,
         Self::WhisperBase,
         Self::WhisperSmall,
         Self::HtDemucs,
+        Self::Spleeter,
     ];
 
     fn parse(id: &str) -> Result<Self> {
@@ -106,6 +151,7 @@ impl AiComponentId {
             Self::WhisperBase => "whisper-base",
             Self::WhisperSmall => "whisper-small",
             Self::HtDemucs => "htdemucs",
+            Self::Spleeter => "spleeter",
         }
     }
 }
@@ -633,28 +679,35 @@ impl AiEngineService {
                 Self::models_dir(base).join(WHISPER_MODELS[1].0).is_file()
             }
             AiComponentId::HtDemucs => Self::htdemucs_model(base).is_some(),
+            AiComponentId::Spleeter => Self::spleeter_models(base).is_some(),
         }
     }
 
     /// The installed HTDemucs network, when both its files are there in full.
     fn htdemucs_model(base: &Path) -> Option<PathBuf> {
         let dir = Self::models_dir(base).join(HTDEMUCS_DIR);
-        HTDEMUCS_FILES
-            .iter()
-            .all(|(file, size, _)| {
-                std::fs::metadata(dir.join(file)).is_ok_and(|m| m.is_file() && m.len() == *size)
-            })
-            .then(|| dir.join(HTDEMUCS_FILE))
+        complete(&dir, &HTDEMUCS_FILES).then(|| dir.join(HTDEMUCS_FILE))
     }
 
-    /// ONNX Runtime and the HTDemucs network for voice separation, when both are installed;
-    /// the flag asks for DirectML (Windows).
-    pub async fn voice_separation(&self) -> Option<(PathBuf, PathBuf, bool)> {
+    /// Spleeter's networks for the voice and the backing, when both are there in full.
+    fn spleeter_models(base: &Path) -> Option<(PathBuf, PathBuf)> {
+        let dir = Self::models_dir(base).join(SPLEETER_DIR);
+        let [(voice, ..), (backing, ..)] = SPLEETER_FILES;
+        complete(&dir, &SPLEETER_FILES).then(|| (dir.join(voice), dir.join(backing)))
+    }
+
+    /// ONNX Runtime and the models for voice separation, when it and at least one are installed.
+    pub async fn voice_separation(&self) -> Option<VoiceSeparation> {
         let base = self.base_dir().await.ok()?;
         tokio::task::spawn_blocking(move || {
-            let lib = mbl_ai::onnx::library_in(&Self::ort_dir(&base))?;
-            let model = Self::htdemucs_model(&base)?;
-            Some((lib, model, windows_x64()))
+            let library = mbl_ai::onnx::library_in(&Self::ort_dir(&base))?;
+            let (best, fast) = (Self::htdemucs_model(&base), Self::spleeter_models(&base));
+            (best.is_some() || fast.is_some()).then_some(VoiceSeparation {
+                library,
+                best,
+                fast,
+                directml: windows_x64(),
+            })
         })
         .await
         .ok()
@@ -703,11 +756,21 @@ impl AiEngineService {
             },
         ];
         out.push(AiComponent {
+            id: AiComponentId::Spleeter,
+            job: AiJob::VoiceSeparation,
+            name: "Spleeter".into(),
+            description: "Fast: takes the singer apart from the backing for karaoke in well under a minute per song (MIT, Deezer). A little more of the voice is left than with HTDemucs. Runs on the processor in ONNX Runtime, which is installed with it.".into(),
+            size_bytes: Some(voice_model_bytes(true)),
+            installed: Self::installed(base, AiComponentId::Spleeter),
+            available: ort.is_some(),
+            note: ort.is_none().then(|| "ONNX Runtime publishes no build for this computer.".to_owned()),
+        });
+        out.push(AiComponent {
             id: AiComponentId::HtDemucs,
             job: AiJob::VoiceSeparation,
             name: "HTDemucs".into(),
-            description: "Takes the singer apart from the backing for karaoke: a backing track without the voice, and the melody of songs that have no UltraStar file (MIT, Meta). Runs in ONNX Runtime; a graphics card on Windows is many times faster than the processor.".into(),
-            size_bytes: Some(HTDEMUCS_FILES.iter().map(|(_, size, _)| size).sum()),
+            description: "Best quality: takes the singer apart from the backing for karaoke more cleanly than Spleeter, but takes much longer and more memory (MIT, Meta). Runs on the processor in ONNX Runtime, which is installed with it.".into(),
+            size_bytes: Some(voice_model_bytes(false)),
             installed: Self::installed(base, AiComponentId::HtDemucs),
             available: ort.is_some(),
             note: ort.is_none().then(|| "ONNX Runtime publishes no build for this computer.".to_owned()),
@@ -851,7 +914,16 @@ impl AiEngineService {
         let service = self.clone();
         let base = PathBuf::from(&status.directory);
         tokio::spawn(async move {
-            let outcome = service.fetch_component(&base, id).await;
+            // The models for voice separation are of no use without ONNX Runtime.
+            let needs_runtime = matches!(id, AiComponentId::Spleeter | AiComponentId::HtDemucs)
+                && !Self::installed(&base, AiComponentId::OnnxRuntime);
+            let outcome = async {
+                if needs_runtime {
+                    service.fetch_component(&base, AiComponentId::OnnxRuntime).await?;
+                }
+                service.fetch_component(&base, id).await
+            }
+            .await;
             if let Err(e) = &outcome {
                 tracing::warn!(target: "mbl::ai", component = id.as_str(), error = %e, "install failed");
             } else {
@@ -942,12 +1014,18 @@ impl AiEngineService {
                 }
                 Ok(())
             }
-            AiComponentId::HtDemucs => {
-                let dir = Self::models_dir(base).join(HTDEMUCS_DIR);
-                for (file, size, sha) in HTDEMUCS_FILES {
+            AiComponentId::HtDemucs | AiComponentId::Spleeter => {
+                let (dir, from, files) = if id == AiComponentId::HtDemucs {
+                    let from = format!("{HTDEMUCS_REPO}/resolve/{HTDEMUCS_REVISION}/onnx");
+                    (HTDEMUCS_DIR, from, HTDEMUCS_FILES)
+                } else {
+                    let from = format!("{SPLEETER_REPO}/resolve/{SPLEETER_REVISION}");
+                    (SPLEETER_DIR, from, SPLEETER_FILES)
+                };
+                let dir = Self::models_dir(base).join(dir);
+                for (file, size, sha) in files {
                     let target = dir.join(file);
-                    let url =
-                        format!("{hf}/{HTDEMUCS_REPO}/resolve/{HTDEMUCS_REVISION}/onnx/{file}");
+                    let url = format!("{hf}/{from}/{file}");
                     self.fetch(&url, &target).await?;
                     let t = target.clone();
                     let (len, digest) = tokio::task::spawn_blocking(move || sha256_file(&t))
@@ -1097,6 +1175,9 @@ impl AiEngineService {
             }
             AiComponentId::HtDemucs => {
                 let _ = tokio::fs::remove_dir_all(Self::models_dir(&base).join(HTDEMUCS_DIR)).await;
+            }
+            AiComponentId::Spleeter => {
+                let _ = tokio::fs::remove_dir_all(Self::models_dir(&base).join(SPLEETER_DIR)).await;
             }
         }
         self.apply().await;

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { type StemStatus, stemsLabel } from "./useStems";
+import { canImprove, type StemStatus, stemsLabel } from "./useStems";
 
 const status = (over: Partial<StemStatus>): StemStatus => ({
   itemId: 1,
@@ -21,4 +21,11 @@ it("offers a separation to admins and shows its progress", () => {
     "Try separating the voice again",
   );
   expect(stemsLabel(status({ state: "ready", notes: 3 }))).toBeNull();
+});
+
+it("offers to make a finished song again only with a better model", () => {
+  expect(canImprove(null)).toBe(false);
+  expect(canImprove(status({ state: "ready", model: "fast", canImprove: true }))).toBe(true);
+  expect(canImprove(status({ state: "ready", model: "best" }))).toBe(false);
+  expect(canImprove(status({ state: "running", model: "fast", canImprove: true }))).toBe(false);
 });

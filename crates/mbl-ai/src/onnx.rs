@@ -223,3 +223,55 @@ impl crate::stems::StemModel for HtDemucsOnnx {
         Ok((take("x_out", 0)?, take("xt_out", 1)?))
     }
 }
+
+/// Spleeter's two networks (`vocals.fp16.onnx`, `accompaniment.fp16.onnx`) in ONNX Runtime, on
+/// the processor.
+pub struct SpleeterOnnx {
+    voice: Mutex<Session>,
+    backing: Mutex<Session>,
+}
+
+impl std::fmt::Debug for SpleeterOnnx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SpleeterOnnx").finish_non_exhaustive()
+    }
+}
+
+impl SpleeterOnnx {
+    /// Open both networks with the ONNX Runtime in `library`, using `threads` of the processor.
+    pub fn open(
+        library: &Path,
+        voice: &Path,
+        backing: &Path,
+        threads: usize,
+    ) -> std::result::Result<Self, String> {
+        let env = environment(library)?;
+        let session = |model: &Path| {
+            Session::builder(env)
+                .map_err(|e| e.to_string())?
+                .with_intra_threads(threads)
+                .map_err(|e| e.to_string())?
+                .commit_from_file(model)
+                .map_err(|e| e.to_string())
+        };
+        Ok(Self { voice: Mutex::new(session(voice)?), backing: Mutex::new(session(backing)?) })
+    }
+}
+
+impl crate::spleeter::MaskModel for SpleeterOnnx {
+    fn name(&self) -> String {
+        "onnx-cpu(spleeter)".into()
+    }
+
+    fn run(&self, sizes: Vec<f32>) -> std::result::Result<(Vec<f32>, Vec<f32>), String> {
+        let sizes =
+            Tensor::from_array((crate::spleeter::SHAPE, sizes)).map_err(|e| e.to_string())?;
+        let part = |session: &Mutex<Session>| {
+            let mut session = session.lock().map_err(|_| "the model is poisoned".to_owned())?;
+            let outputs = session.run(ort::inputs![&sizes]).map_err(|e| e.to_string())?;
+            let (_, data) = outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+            Ok::<_, String>(data.to_vec())
+        };
+        Ok((part(&self.voice)?, part(&self.backing)?))
+    }
+}

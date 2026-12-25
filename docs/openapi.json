@@ -4385,7 +4385,7 @@
         "tags": [
           "browse"
         ],
-        "summary": "Separate the singer from the backing in the background (admin only; HTDemucs and ONNX\nRuntime must be installed on the AI page).",
+        "summary": "Separate the singer from the backing in the background (admin only; a model for voice\nseparation must be installed on the AI page).",
         "operationId": "separate_karaoke_stems",
         "parameters": [
           {
@@ -4395,6 +4395,19 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "`fast` or `best`; the one in use when left out. A finished separation is made again when\nit was made with the other model.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "best"
+              ]
             }
           }
         ],
@@ -6484,6 +6497,90 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/karaoke/stem-models": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The models for voice separation with their time and memory, and the one in use (admins).",
+        "operationId": "get_stem_models",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemModels"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Choose the model for new separations (admins; it must be installed).",
+        "operationId": "choose_stem_model",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseStemModel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemModels"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/karaoke/stem-models/{model}/measure": {
+      "post": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Measure how fast a model is on this computer, with a few seconds of noise (admins). Answers\nwhen done, within a minute on a Raspberry Pi 5.",
+        "operationId": "measure_stem_model",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StemModelId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StemModels"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {},
+          "422": {}
+        }
       }
     },
     "/api/v1/karaoke/top": {
@@ -11286,6 +11383,19 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "`fast` or `best`; the one in use when left out. A finished separation is made again when\nit was made with the other model.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "best"
+              ]
             }
           }
         ],
@@ -19662,7 +19772,8 @@
           "whisper-cpp",
           "whisper-base",
           "whisper-small",
-          "htdemucs"
+          "htdemucs",
+          "spleeter"
         ]
       },
       "AiDownload": {
@@ -20923,6 +21034,17 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "ChooseStemModel": {
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/StemModelId"
           }
         }
       },
@@ -36286,6 +36408,89 @@
           }
         }
       },
+      "StemModelId": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "best"
+        ]
+      },
+      "StemModelInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "installed",
+          "secondsPerMinute",
+          "measured",
+          "downloadBytes",
+          "memoryBytes",
+          "lowMemory"
+        ],
+        "properties": {
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/StemModelId"
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "Ready to use: the model and ONNX Runtime are installed."
+          },
+          "lowMemory": {
+            "type": "boolean",
+            "description": "This computer has less than twice that memory, so it may run out."
+          },
+          "measured": {
+            "type": "boolean",
+            "description": "The time was measured on this computer; otherwise it is a guide from a Raspberry Pi 5."
+          },
+          "memoryBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memory it takes while it works.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "`Spleeter` or `HTDemucs`."
+          },
+          "secondsPerMinute": {
+            "type": "number",
+            "format": "float",
+            "description": "Time for one minute of music."
+          }
+        }
+      },
+      "StemModels": {
+        "type": "object",
+        "description": "The models for voice separation and the one in use.",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "inUse": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StemModelId",
+                "description": "Used for new separations; none when nothing is installed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StemModelInfo"
+            }
+          }
+        }
+      },
       "StemState": {
         "type": "string",
         "enum": [
@@ -36305,13 +36510,17 @@
           "canSeparate"
         ],
         "properties": {
+          "canImprove": {
+            "type": "boolean",
+            "description": "The caller may have it made again with the best model (ask with `model: \"best\"`)."
+          },
           "canSeparate": {
             "type": "boolean",
             "description": "The caller may ask for a separation (an admin, with the engine installed)."
           },
           "engineInstalled": {
             "type": "boolean",
-            "description": "HTDemucs and ONNX Runtime are installed on the server."
+            "description": "A model for voice separation and ONNX Runtime are installed on the server."
           },
           "error": {
             "type": [
@@ -36322,6 +36531,17 @@
           "itemId": {
             "$ref": "#/components/schemas/ItemId",
             "description": "The track, or 0 for a video."
+          },
+          "model": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StemModelId",
+                "description": "The model that made the stored result. It can be played while this is set, also while\nthe song is made again."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "type": [
@@ -39913,7 +40133,7 @@
           },
           "engineInstalled": {
             "type": "boolean",
-            "description": "HTDemucs and ONNX Runtime are installed on the server (read only)."
+            "description": "A model for voice separation and ONNX Runtime are installed on the server (read only)."
           },
           "limitGb": {
             "type": "integer",

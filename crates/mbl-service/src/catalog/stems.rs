@@ -1,4 +1,5 @@
-//! Karaoke K6: the singer apart from the backing with HTDemucs (`mbl_ai::stems`).
+//! Karaoke K6: the singer apart from the backing with HTDemucs (`mbl_ai::stems`) or, faster,
+//! Spleeter (`mbl_ai::spleeter`); see `stems/models.rs` for the choice.
 //!
 //! An admin asks for a track (`karaoke.stems`, one job per track). The job decodes the track,
 //! separates the vocals, encodes the backing (mix minus vocals) as AAC and turns the vocals
@@ -30,7 +31,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use utoipa::ToSchema;
 
 mod library;
+mod models;
 pub use library::{SeparatedVideo, SeparatedVideos, UpdateVideoStems};
+use models::VocalModel;
+pub use models::{ChooseStemModel, StemModelId, StemModelInfo, StemModels};
 
 use crate::ai_engines::AiEngineService;
 use crate::stream::StreamService;
@@ -53,7 +57,7 @@ const VIDEO_STEMS: &str = "karaoke.video_stems";
 #[serde(rename_all = "camelCase")]
 pub struct VideoStemsSetting {
     pub enabled: bool,
-    /// HTDemucs and ONNX Runtime are installed on the server (read only).
+    /// A model for voice separation and ONNX Runtime are installed on the server (read only).
     #[serde(default)]
     pub engine_installed: bool,
     /// Videos added to a karaoke list or a room's song queue are separated before their turn.
@@ -106,10 +110,17 @@ pub struct StemStatus {
     pub progress: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// HTDemucs and ONNX Runtime are installed on the server.
+    /// A model for voice separation and ONNX Runtime are installed on the server.
     pub engine_installed: bool,
     /// The caller may ask for a separation (an admin, with the engine installed).
     pub can_separate: bool,
+    /// The model that made the stored result. It can be played while this is set, also while
+    /// the song is made again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<StemModelId>,
+    /// The caller may have it made again with the best model (ask with `model: "best"`).
+    #[serde(default)]
+    pub can_improve: bool,
     /// Notes found in the vocals, when ready.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<u32>,
@@ -128,6 +139,11 @@ struct Stored {
 }
 
 impl Stored {
+    /// Whether a separation with `model` (any, when none) would give this again.
+    fn made_by(&self, model: Option<StemModelId>) -> bool {
+        model.is_none_or(|m| m == StemModelId::of_engine(&self.engine))
+    }
+
     /// Reads `melody.json`. Version 1 had the notes' times drifting by 0.4 s in three minutes;
     /// they are put right here, so nothing has to be separated again.
     fn read(text: &str) -> Option<Self> {
@@ -147,7 +163,6 @@ enum Work {
     Failed(String),
 }
 
-type SharedModel = Arc<dyn StemModel>;
 /// True once the job should stop.
 pub type Cancelled = Arc<dyn Fn() -> bool + Send + Sync>;
 
@@ -161,10 +176,10 @@ pub struct StemService {
     plugins: Option<crate::plugin_admin::PluginAdminService>,
     /// By `item:<id>` or the video's key.
     work: Arc<Mutex<HashMap<String, Work>>>,
-    /// The opened network, by model path; opening takes seconds.
-    model: Arc<tokio::sync::Mutex<Option<(PathBuf, SharedModel)>>>,
-    /// A stand-in network (tests), used instead of the installed one.
-    stand_in: Arc<std::sync::RwLock<Option<SharedModel>>>,
+    /// The model opened last.
+    model: Arc<tokio::sync::Mutex<Option<(StemModelId, VocalModel)>>>,
+    /// Stand-in networks (tests), used instead of the installed ones.
+    stand_ins: Arc<std::sync::RwLock<Vec<(StemModelId, VocalModel)>>>,
 }
 
 impl std::fmt::Debug for StemService {
@@ -197,7 +212,7 @@ impl StemService {
             plugins: None,
             work: Arc::default(),
             model: Arc::default(),
-            stand_in: Arc::default(),
+            stand_ins: Arc::default(),
         }
     }
 
@@ -207,18 +222,21 @@ impl StemService {
     }
 
     /// Use `model` instead of the installed HTDemucs (tests use a fake network).
-    pub fn use_model(&self, model: SharedModel) {
-        if let Ok(mut slot) = self.stand_in.write() {
-            *slot = Some(model);
+    pub fn use_model(&self, model: Arc<dyn StemModel>) {
+        if let Ok(mut all) = self.stand_ins.write() {
+            all.push((StemModelId::Best, VocalModel::Best(model)));
         }
     }
 
-    fn stand_in(&self) -> Option<SharedModel> {
-        self.stand_in.read().ok().and_then(|m| m.clone())
+    /// Use `model` instead of the installed Spleeter (tests).
+    pub fn use_fast_model(&self, model: Arc<dyn mbl_ai::spleeter::MaskModel>) {
+        if let Ok(mut all) = self.stand_ins.write() {
+            all.push((StemModelId::Fast, VocalModel::Fast(model)));
+        }
     }
 
     async fn engine_installed(&self) -> bool {
-        self.stand_in().is_some() || self.ai.voice_separation().await.is_some()
+        !self.usable().await.is_empty()
     }
 
     /// `<data dir>/stems/<item>`.
@@ -278,44 +296,85 @@ impl StemService {
             error: None,
             engine_installed,
             can_separate: engine_installed && actor.is_admin,
+            model: None,
+            can_improve: false,
             notes: None,
         };
         let work = self.work.lock().ok().and_then(|w| w.get(&item_key(item)).cloned());
+        let stored = self.stored(item, &source).await;
+        self.fill(&mut status, work, stored).await;
+        Ok(status)
+    }
+
+    /// Puts the work and the stored result into `status`. While a song is made again, and after
+    /// that failed, the earlier result still plays.
+    async fn fill(&self, status: &mut StemStatus, work: Option<Work>, stored: Option<Stored>) {
+        if let Some(stored) = &stored {
+            let model = StemModelId::of_engine(&stored.engine);
+            status.state = StemState::Ready;
+            status.notes = Some(stored.notes.len() as u32);
+            status.model = Some(model);
+            status.can_improve = status.can_separate
+                && model != StemModelId::Best
+                && self.usable().await.contains(&StemModelId::Best);
+        }
         match work {
             Some(Work::Queued) => status.state = StemState::Queued,
             Some(Work::Running(p)) => {
                 status.state = StemState::Running;
                 status.progress = Some(p);
             }
-            other => {
-                if let Some(stored) = self.stored(item, &source).await {
-                    status.state = StemState::Ready;
-                    status.notes = Some(stored.notes.len() as u32);
-                } else if let Some(Work::Failed(error)) = other {
+            Some(Work::Failed(error)) => {
+                if stored.is_none() {
                     status.state = StemState::Failed;
-                    status.error = Some(error);
                 }
+                status.error = Some(error);
             }
+            None => {}
         }
-        Ok(status)
     }
 
-    /// Queue a separation (admins; the engine must be installed). A ready result is kept.
-    pub async fn request(&self, actor: &Actor, item: ItemId) -> Result<StemStatus> {
+    /// Whether asking for `model` changes nothing: it is on its way, or made with that model.
+    pub(crate) fn nothing_to_do(status: &StemStatus, model: Option<StemModelId>) -> bool {
+        match status.state {
+            StemState::Queued | StemState::Running => true,
+            StemState::Ready => model.is_none() || status.model == model,
+            StemState::None | StemState::Failed => false,
+        }
+    }
+
+    async fn check_model(&self, model: Option<StemModelId>) -> Result<()> {
+        match model {
+            Some(model) if !self.usable().await.contains(&model) => {
+                Err(Error::Validation("Install the model on the AI page first".into()))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Queue a separation (admins; the engine must be installed), with `model` or the one in
+    /// use. A ready result is kept unless another model is asked for.
+    pub async fn request(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+        model: Option<StemModelId>,
+    ) -> Result<StemStatus> {
         actor.require_admin()?;
         let status = self.status(actor, item).await?;
         if !status.engine_installed {
             return Err(Error::Validation(
-                "Install HTDemucs and ONNX Runtime on the AI page first".into(),
+                "Install a model for voice separation on the AI page first".into(),
             ));
         }
-        if matches!(status.state, StemState::Queued | StemState::Running | StemState::Ready) {
+        self.check_model(model).await?;
+        if Self::nothing_to_do(&status, model) {
             return Ok(status);
         }
         let jobs = self.jobs.as_ref().ok_or_else(|| Error::Unavailable("no job queue".into()))?;
         jobs.enqueue(
             kinds::KARAOKE_STEMS,
-            &serde_json::json!({ "itemId": item.0 }),
+            &serde_json::json!({ "itemId": item.0, "model": model }),
             Priority::Normal,
         )
         .await?;
@@ -353,40 +412,6 @@ impl StemService {
                 Some(w) => map.insert(key.to_owned(), w),
                 None => map.remove(key),
             };
-        }
-    }
-
-    async fn open_model(&self) -> Result<SharedModel> {
-        if let Some(model) = self.stand_in() {
-            return Ok(model);
-        }
-        let (lib, model, directml) =
-            self.ai.voice_separation().await.ok_or_else(|| {
-                Error::Validation("HTDemucs or ONNX Runtime is not installed".into())
-            })?;
-        let mut cached = self.model.lock().await;
-        if let Some((path, opened)) = cached.as_ref()
-            && *path == model
-        {
-            return Ok(opened.clone());
-        }
-        #[cfg(feature = "onnx")]
-        {
-            let m = model.clone();
-            let opened: SharedModel = tokio::task::spawn_blocking(move || {
-                mbl_ai::onnx::HtDemucsOnnx::open(&lib, &m, directml)
-                    .map(|o| Arc::new(o) as SharedModel)
-            })
-            .await
-            .map_err(Error::internal)?
-            .map_err(Error::External)?;
-            *cached = Some((model, opened.clone()));
-            Ok(opened)
-        }
-        #[cfg(not(feature = "onnx"))]
-        {
-            let _ = (lib, model, directml);
-            Err(Error::Unavailable("built without ONNX Runtime".into()))
         }
     }
 
@@ -453,40 +478,34 @@ impl StemService {
             error: None,
             engine_installed: setting.engine_installed,
             can_separate: admin && setting.enabled && setting.engine_installed,
+            model: None,
+            can_improve: false,
             notes: None,
         };
         let work = self.work.lock().ok().and_then(|w| w.get(key).cloned());
-        match work {
-            Some(Work::Queued) => status.state = StemState::Queued,
-            Some(Work::Running(p)) => {
-                status.state = StemState::Running;
-                status.progress = Some(p);
-            }
-            other => {
-                if let Some(stored) = self.stored_song(key).await {
-                    status.state = StemState::Ready;
-                    status.notes = Some(stored.notes.len() as u32);
-                } else if let Some(Work::Failed(error)) = other {
-                    status.state = StemState::Failed;
-                    status.error = Some(error);
-                }
-            }
-        }
+        let stored = self.stored_song(key).await;
+        self.fill(&mut status, work, stored).await;
         status
     }
 
     /// Queues a video's separation from `audio` (the caller checked the admin and the song).
-    pub async fn request_song(&self, key: &str, audio: SongAudio) -> Result<StemStatus> {
+    pub async fn request_song(
+        &self,
+        key: &str,
+        audio: SongAudio,
+        model: Option<StemModelId>,
+    ) -> Result<StemStatus> {
         let status = self.song_status(key, true).await;
         if !status.engine_installed {
             return Err(Error::Validation(
-                "Install HTDemucs and ONNX Runtime on the AI page first".into(),
+                "Install a model for voice separation on the AI page first".into(),
             ));
         }
         if !status.can_separate {
             return Err(Error::Validation("Turn on voice separation for videos first".into()));
         }
-        if matches!(status.state, StemState::Queued | StemState::Running | StemState::Ready) {
+        self.check_model(model).await?;
+        if Self::nothing_to_do(&status, model) {
             return Ok(status);
         }
         let jobs = self.jobs.as_ref().ok_or_else(|| Error::Unavailable("no job queue".into()))?;
@@ -495,7 +514,7 @@ impl StemService {
         if let Err(error) = jobs
             .enqueue(
                 kinds::KARAOKE_STEMS,
-                &serde_json::json!({ "songKey": key, "audio": audio }),
+                &serde_json::json!({ "songKey": key, "audio": audio, "model": model }),
                 Priority::Normal,
             )
             .await
@@ -543,9 +562,15 @@ impl StemService {
     }
 
     /// Separate a video now (what the job does).
-    pub async fn run_song(&self, key: &str, audio: SongAudio, cancelled: Cancelled) -> Result<()> {
+    pub async fn run_song(
+        &self,
+        key: &str,
+        audio: SongAudio,
+        model: Option<StemModelId>,
+        cancelled: Cancelled,
+    ) -> Result<()> {
         let outcome = async {
-            if self.stored_song(key).await.is_some() {
+            if self.stored_song(key).await.is_some_and(|s| s.made_by(model)) {
                 return Ok(());
             }
             let stored = Stored {
@@ -557,7 +582,7 @@ impl StemService {
                 notes: Vec::new(),
             };
             let dir = self.song_dir(key).await?;
-            self.separate_into(key, dir, Input::Url(audio), stored, cancelled).await?;
+            self.separate_into(key, dir, Input::Url(audio), stored, model, cancelled).await?;
             if let Err(error) = self.keep_within_limit(key).await {
                 tracing::warn!(target: "mbl::ai", %error, "could not clean up separated videos");
             }
@@ -569,8 +594,13 @@ impl StemService {
     }
 
     /// Separate one track now (what the job does), keeping its state for [`Self::status`].
-    pub async fn run(&self, item: ItemId, cancelled: Cancelled) -> Result<()> {
-        let outcome = self.separate(item, cancelled).await;
+    pub async fn run(
+        &self,
+        item: ItemId,
+        model: Option<StemModelId>,
+        cancelled: Cancelled,
+    ) -> Result<()> {
+        let outcome = self.separate(item, model, cancelled).await;
         self.finish(&item_key(item), &outcome);
         outcome
     }
@@ -592,9 +622,14 @@ impl StemService {
         }
     }
 
-    async fn separate(&self, item: ItemId, cancelled: Cancelled) -> Result<()> {
+    async fn separate(
+        &self,
+        item: ItemId,
+        model: Option<StemModelId>,
+        cancelled: Cancelled,
+    ) -> Result<()> {
         let source = self.source(None, item).await?;
-        if self.stored(item, &source).await.is_some() {
+        if self.stored(item, &source).await.is_some_and(|s| s.made_by(model)) {
             return Ok(());
         }
         let stored = Stored {
@@ -606,7 +641,8 @@ impl StemService {
             notes: Vec::new(),
         };
         let dir = self.dir(item).await?;
-        self.separate_into(&item_key(item), dir, Input::File(source.path), stored, cancelled).await
+        self.separate_into(&item_key(item), dir, Input::File(source.path), stored, model, cancelled)
+            .await
     }
 
     /// Decodes `input`, separates the voice, and keeps the backing and the notes in `dir`.
@@ -616,10 +652,17 @@ impl StemService {
         dir: PathBuf,
         input: Input,
         mut stored: Stored,
+        model: Option<StemModelId>,
         cancelled: Cancelled,
     ) -> Result<()> {
         self.set_work(key, Some(Work::Running(0.0)));
-        let model = self.open_model().await?;
+        let id = match model {
+            Some(id) => id,
+            None => self.in_use().await.ok_or_else(|| {
+                Error::Validation("No model for voice separation is installed".into())
+            })?,
+        };
+        let model = self.open_model(id).await?;
         let engine = model.name();
         let (left, right) = decode(self.stream.ffmpeg_bin(), &input).await?;
         let started = std::time::Instant::now();
@@ -635,12 +678,13 @@ impl StemService {
                 progress_to.set_work(&work_key, Some(Work::Running(share)));
                 !cancelled()
             };
-            let vocals = mbl_ai::stems::separate_vocals(model.as_ref(), &left, &right, &mut report);
+            let vocals = model.separate(&left, &right, &mut report);
             (left, right, vocals)
         })
         .await
         .map_err(Error::internal)?;
         let [vl, vr] = vocals.map_err(Error::External)?;
+        self.note_speed(id, left.len(), started.elapsed().as_secs_f32()).await;
         tracing::info!(target: "mbl::ai", key, engine, seconds = started.elapsed().as_secs(), "vocals separated");
 
         let notes = {
@@ -845,13 +889,17 @@ impl JobHandler for StemJobHandler {
     }
 
     async fn run(&self, ctx: JobCtx, payload: serde_json::Value) -> Result<()> {
+        let model = serde_json::from_value(payload["model"].clone()).ok();
         if let Some(key) = payload["songKey"].as_str() {
             let audio: SongAudio =
                 serde_json::from_value(payload["audio"].clone()).map_err(|_| {
                     Error::Validation("voice separation without the sound's address".into())
                 })?;
             let token = ctx.cancel.clone();
-            return self.stems.run_song(key, audio, Arc::new(move || token.is_cancelled())).await;
+            return self
+                .stems
+                .run_song(key, audio, model, Arc::new(move || token.is_cancelled()))
+                .await;
         }
         let item = ItemId(
             payload["itemId"]
@@ -859,7 +907,7 @@ impl JobHandler for StemJobHandler {
                 .ok_or_else(|| Error::Validation("voice separation without itemId".into()))?,
         );
         let token = ctx.cancel.clone();
-        self.stems.run(item, Arc::new(move || token.is_cancelled())).await
+        self.stems.run(item, model, Arc::new(move || token.is_cancelled())).await
     }
 }
 
