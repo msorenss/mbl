@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - **AI assistants read the right part of the server's log:** the MCP tool `get_logs` ignored the time it was asked for, took a level as any line with that word in it, and gave the day's oldest lines instead of the newest.
 - **Four texts with words in another language:** "Browse" in Japanese was in Korean, also in the Android apps' texts, and one text each in Japanese, Vietnamese and Indonesian had a word in Korean or Russian.
+- **Coloured labels in the light theme** are readable: the text of status labels, results, the chosen settings group and pairing codes was bright on a nearly white ground, as low as 1.8:1 in contrast. It is now at least 5:1 with every accent colour.
 
 ## [3.0.0] - 2026-12-24
 
