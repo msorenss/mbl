@@ -306,3 +306,80 @@ it("is driven by a remote in TV mode", async () => {
   expect(underneath).toHaveBeenCalledTimes(1);
   window.removeEventListener("keydown", underneath);
 });
+
+it("offers other uploads of a YouTube video that does not start", async () => {
+  vi.mocked(client.POST).mockResolvedValue({
+    error: { error: { message: "The site refused to play this video right now." } },
+    response: new Response(null, { status: 503 }),
+  } as never);
+  const upload = { url: "https://www.youtube.com/watch?v=bbbbbbbbbbb", title: "The same song" };
+  const get = vi
+    .spyOn(client, "GET")
+    .mockResolvedValue({ data: [upload], response: new Response() } as never);
+  const onPlay = vi.fn();
+  const video = { ...source, url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", title: "A song" };
+  dispose = render(
+    () => createComponent(OnlinePlayer, { source: video, onClose: () => {}, onPlay }),
+    document.body,
+  );
+  await tick();
+  const button = (text: string) =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+  button("Find another upload")!.click();
+  await tick();
+  expect(get).toHaveBeenCalledWith("/api/v1/online/other-uploads", {
+    params: { query: { url: video.url, title: "A song" } },
+  });
+  button("The same song")!.click();
+  expect(onPlay).toHaveBeenCalledWith(upload.url, upload.title);
+});
+it("sends the song's lyrics to the TV as subtitles, only when they are timed", async () => {
+  const { castManager } = await import("../utils/cast");
+  const cast = vi.spyOn(castManager, "requestCastSession").mockResolvedValue(undefined as never);
+  vi.spyOn(castManager, "subscribe").mockImplementation(((
+    listen: (state: { isCasting: boolean; isAvailable: boolean }) => void,
+  ) => {
+    listen({ isCasting: false, isAvailable: true });
+    return () => {};
+  }) as never);
+  vi.mocked(client.POST).mockResolvedValue({
+    data: { ...playback, song: { key: "youtube:aaaaaaaaaaa", title: "A song", artist: "Someone" } },
+    response: new Response(),
+  } as never);
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
+    path.endsWith("/lyrics")
+      ? {
+          data: {
+            itemId: 0,
+            synced: true,
+            source: "lrclib",
+            offsetMs: 0,
+            lines: [{ startMs: 1000, text: "La la" }],
+          },
+          response: new Response(),
+        }
+      : { error: {}, response: new Response(null, { status: 404 }) }) as never);
+  const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("WEBVTT"));
+  dispose = render(
+    () => createComponent(OnlinePlayer, { source, onClose: () => {} }),
+    document.body,
+  );
+  await tick();
+  await tick();
+  const castButton = () =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent === "Cast to TV")!;
+  castButton().click();
+  await tick();
+  await tick();
+  const track = "/api/v1/online/playback/session/subtitles/lyrics.vtt";
+  expect(cast.mock.calls[0][0]).toMatchObject({
+    subtitles: [{ index: 0, url: expect.stringContaining(track) }],
+    subtitleIndex: 0,
+  });
+
+  fetched.mockResolvedValue(new Response(null, { status: 404 }));
+  castButton().click();
+  await tick();
+  await tick();
+  expect(cast.mock.calls[1][0]).toMatchObject({ subtitles: [], subtitleIndex: null });
+});

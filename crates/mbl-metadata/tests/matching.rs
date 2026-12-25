@@ -1056,3 +1056,75 @@ async fn anime_libraries_get_anilist_text_and_score() {
     .unwrap();
     assert_eq!(score, (86.0, 100.0));
 }
+
+#[tokio::test]
+async fn tvmaze_fills_a_series_and_its_episodes_only_when_it_is_turned_on() {
+    let e = env(LibraryKind::Show).await;
+    let mut tx = e.db.write.begin().await.unwrap();
+    let show = item(e.lib, MediaKind::Show, None, "Bron");
+    let show = media::insert_item(&mut tx, &show, now_ms()).await.unwrap();
+    let mut s1 = item(e.lib, MediaKind::Season, Some(show), "Season 1");
+    s1.idx = Some(1);
+    let s1 = media::insert_item(&mut tx, &s1, now_ms()).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut ep = item(e.lib, MediaKind::Episode, Some(s1), "Episode 1");
+    ep.idx = Some(1);
+    let ep = with_file(&e, ep, "Bron/Season 1/Bron S01E01.mkv").await;
+
+    let server = MockServer::start().await;
+    let bron = json!({
+        "id": 1910, "url": "https://www.tvmaze.com/shows/1910/bron-broen", "name": "Bron",
+        "genres": ["Crime"], "status": "Ended", "premiered": "2011-09-28",
+        "rating": { "average": 8.3 }, "network": { "name": "SVT1" },
+        "externals": { "thetvdb": 252019, "imdb": "tt1733785" },
+        "summary": "<p>A body on the <b>bridge</b>.</p>"
+    });
+    Mock::given(method("GET"))
+        .and(path("/search/shows"))
+        .and(query_param("q", "Bron"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!([{ "score": 1, "show": bron }])),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/shows/1910/episodes"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            { "season": 1, "number": 1, "name": "Avsnitt 1", "airdate": "2011-09-28",
+              "summary": "<p>It begins.</p>", "rating": { "average": 7.9 } },
+            { "season": 1, "number": null, "name": "A special" }
+        ])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    mbl_db::repo::settings::SettingsRepo::new(e.db.clone())
+        .set("tvmaze_base_url", &server.uri())
+        .await
+        .unwrap();
+    let matcher = Matcher::new(e.db.clone(), None, EventBus::default());
+    let libraries = LibrariesRepo::new(e.db.clone());
+
+    matcher.match_item(show).await.unwrap();
+    assert_eq!(row(&e.db, show).await.1, None, "nothing is asked while it is off");
+    libraries.set_tvmaze_metadata(e.lib, true).await.unwrap();
+    // A library that uses only its NFO files looks nothing up.
+    let mode = mbl_db::repo::metadata::NfoMode::Only;
+    libraries.set_nfo_mode(e.lib, mode).await.unwrap();
+    matcher.match_item(show).await.unwrap();
+    assert_eq!(row(&e.db, show).await.1, None);
+
+    libraries.set_nfo_mode(e.lib, Default::default()).await.unwrap();
+    matcher.match_item(show).await.unwrap();
+    assert_eq!(row(&e.db, show).await.1.as_deref(), Some("A body on the bridge."));
+    let (title, summary, ..) = row(&e.db, ep).await;
+    assert_eq!((title.as_str(), summary.as_deref()), ("Avsnitt 1", Some("It begins.")));
+    let score: (f64, f64, String) = sqlx::query_as(
+        "SELECT value, max, url FROM item_ratings WHERE item_id = ? AND source = 'tvmaze'",
+    )
+    .bind(show)
+    .fetch_one(&e.db.read)
+    .await
+    .unwrap();
+    assert_eq!(score, (8.3, 10.0, "https://www.tvmaze.com/shows/1910/bron-broen".into()));
+}

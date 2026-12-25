@@ -688,6 +688,14 @@ path = "/api/v1/online/searxng/check"
 reason = "A setup-guide check for the admin's SearXNG; no assistant use."
 
 [[exclusions]]
+path = "/api/v1/online/youtube/check"
+reason = "A button that shows the admin whether YouTube works; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/other-uploads"
+reason = "Offered in the WebTV player when a video does not start; a person picks one."
+
+[[exclusions]]
 path = "/api/v1/plugin-host/plugins/{id}"
 reason = "Plugin settings carry write-only secrets, and enabling a plugin follows the admin's approval; done in the web app."
 
@@ -778,6 +786,10 @@ reason = "Account recovery is a human admin decision; the code or temporary pass
 [[exclusions]]
 path = "/api/v1/users/{id}/totp/disable"
 reason = "Turning off someone's two-factor authentication is a human admin decision."
+
+[[exclusions]]
+path = "/api/v1/users/{id}/sign-out"
+reason = "The tool revoke_sessions does the same."
 
 [[exclusions]]
 path = "/api/v1/items/{id}/my-rating"

@@ -194,14 +194,17 @@ fn install_service(overrides: &CliOverrides) -> anyhow::Result<()> {
         overrides.port,
     );
 
-    // Ensure default ProgramData directory exists and is accessible.
-    let data_dir = overrides.data_dir.clone().unwrap_or_else(mbl_platform::dirs::default_data_dir);
+    // MBL's own folder in ProgramData is closed to ordinary accounts. A data folder chosen by the
+    // administrator can hold other things, and keeps the rights it has.
+    let default_dir = mbl_platform::dirs::default_data_dir();
+    let data_dir = overrides.data_dir.clone().unwrap_or_else(|| default_dir.clone());
     let _ = std::fs::create_dir_all(&data_dir);
-    if let Some(parent) = data_dir.parent() {
-        // Grant BUILTIN\Users (*S-1-5-32-545) Modify rights so both service and console runs can access data.
-        let _ = Command::new("icacls.exe")
-            .args([parent.as_str(), "/grant", "*S-1-5-32-545:(OI)(CI)M", "/T", "/C", "/Q"])
-            .output();
+    if data_dir == default_dir
+        && let Some(folder) = data_dir.parent()
+        && let Err(e) =
+            mbl_platform::private_data::close(folder.as_std_path(), data_dir.as_std_path())
+    {
+        write_line(&format!("Could not close {folder} to other accounts: {e}"));
     }
 
     // Stop and remove any previous service registration so upgrades succeed cleanly.

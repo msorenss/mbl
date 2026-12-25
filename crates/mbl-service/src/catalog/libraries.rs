@@ -20,6 +20,7 @@ pub struct UpdateLibrary {
     pub paths: Option<Vec<String>>,
     pub nfo_mode: Option<mbl_db::repo::metadata::NfoMode>,
     pub anime_metadata: Option<bool>,
+    pub tvmaze_metadata: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -137,6 +138,18 @@ impl LibraryService {
             && on != existing.anime_metadata
         {
             self.repo.set_anime_metadata(id, on).await?;
+            self.jobs
+                .enqueue(
+                    kinds::METADATA_REFRESH,
+                    &serde_json::json!({ "libraryId": id }),
+                    Priority::Normal,
+                )
+                .await?;
+        }
+        if let Some(on) = patch.tvmaze_metadata
+            && on != existing.tvmaze_metadata
+        {
+            self.repo.set_tvmaze_metadata(id, on).await?;
             self.jobs
                 .enqueue(
                     kinds::METADATA_REFRESH,

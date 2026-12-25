@@ -127,6 +127,15 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-25 — After 3.0: the user's list (branch `feat/after-3.0`)
+- Cache sweep: `MaintenanceService::with_cache_dir` was never called on a server, so orphaned cache files stayed.
+- `POST /api/v1/users/{id}/sign-out` ends all sign-ins of another account; API tokens and the password stay.
+- `mbl_platform::private_data::close` replaces `icacls … Users:M` on `C:\ProgramData\MBL` (default folder only). LocalService needs its own read/traverse entry on the two outer folders, as the limited token lacks the traverse privilege; without it YouTube and SearXNG do not start. Reading that folder now takes administrator rights.
+- YouTube: `online/youtube/check` starts and stops "Me at the zoo"; `online/other-uploads` searches and drops covers, karaoke, live and so on unless the wanted title has the word too; `playback/{id}/subtitles/lyrics.vtt` for Chromecast (the web asks for it first, as a missing track stops the receiver).
+- TVmaze (`mbl-metadata/src/tvmaze.rs`), per library and off by default (`tvmazeMetadata`), no migration: found by TheTVDB/IMDb id, else exact title and year. Fills gaps only, and an episode only when the dates agree with TMDB. `tvmaze_base_url` points tests elsewhere. AniList was missing from the server's known rating sources.
+- Windows FFmpeg: `packaging/windows/get-ffmpeg.ps1` (MSI and CI) takes `ffmpeg.exe` from Gyan's full build (libzvbi) and `ffprobe.exe` from the essentials build, checked against GitHub's SHA-256. Compressed 90 + 40 MB instead of 40 + 40; both from the full build would be 180.
+- No lyrics plugin: no further source with timed lyrics and clear terms was found; the user agreed to wait.
+
 ### 2026-12-25 — The Android apps' last 386 texts (branch `feat/app-texts`)
 - All 772 texts of MBL-Android's `clients/android/tools/ui-texts.tsv` are in `design/android/phrases.txt`: 94 the web had word for word, 292 translated in `own-phrases.json`. The translations are by AI and not read by native speakers; Cebuano and Waray are the least certain.
 - `design-export.mjs` no longer takes a word right after a placeholder (`{0}connect`, an address) for an untranslated one.

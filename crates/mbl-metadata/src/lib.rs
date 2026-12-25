@@ -12,6 +12,7 @@ pub mod musicbrainz;
 mod nfo;
 pub mod opensubtitles;
 mod tmdb;
+pub mod tvmaze;
 mod worker;
 
 use mbl_db::repo::metadata::PersonCredit;

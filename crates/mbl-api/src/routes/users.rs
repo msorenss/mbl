@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/users/{id}/pin", post(set_pin))
         .route("/api/v1/users/{id}/password-reset", post(reset_password))
         .route("/api/v1/users/{id}/totp/disable", post(disable_totp))
+        .route("/api/v1/users/{id}/sign-out", post(sign_out))
         .route("/api/v1/users/{id}/pin/verify", post(verify_pin))
 }
 
@@ -90,6 +91,27 @@ pub(crate) async fn disable_totp(
 ) -> Result<StatusCode, ApiError> {
     state.services.passwords.admin_disable_totp(&auth.actor, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedOutEverywhere {
+    /// How many sign-ins ended.
+    pub sessions_ended: u64,
+}
+
+/// Sign someone else out on every device (admin), e.g. after a lost phone. Their password and
+/// API tokens stay as they are.
+#[utoipa::path(post, path = "/api/v1/users/{id}/sign-out", tag = "users", operation_id = "sign_out_user",
+    params(("id" = i64, Path)),
+    responses((status = 200, body = SignedOutEverywhere), (status = 403), (status = 404), (status = 422)))]
+pub(crate) async fn sign_out(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<UserId>,
+) -> Result<Json<SignedOutEverywhere>, ApiError> {
+    let sessions_ended = state.services.users.sign_out_everywhere(&auth.actor, id).await?;
+    Ok(Json(SignedOutEverywhere { sessions_ended }))
 }
 
 /// Create a user (admin).

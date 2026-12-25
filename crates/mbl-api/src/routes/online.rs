@@ -54,6 +54,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/online/search", get(search_online_sources))
         .route("/api/v1/online/inspect", post(inspect_online_source))
         .route("/api/v1/online/searxng/check", post(check_searxng))
+        .route("/api/v1/online/youtube/check", post(check_youtube))
+        .route("/api/v1/online/other-uploads", get(other_uploads))
         .route("/api/v1/online/history", get(online_history))
         .route("/api/v1/online/series", get(find_online_series))
         .route("/api/v1/online/series/{tmdbId}/seasons/{season}", get(online_series_season))
@@ -116,6 +118,40 @@ pub async fn search_online_sources(
 pub struct CheckSearxngRequest {
     #[serde(default)]
     pub url: Option<String>,
+}
+
+/// Starts a known, short YouTube video the way WebTV does and stops it again, to see whether
+/// YouTube works (admins). It takes some seconds.
+#[utoipa::path(post, path = "/api/v1/online/youtube/check", operation_id = "check_youtube", tag = "online",
+    responses((status = 200, body = mbl_service::online::setup::YoutubeCheck), (status = 401), (status = 403)),
+    security(("bearer_auth" = [])))]
+pub async fn check_youtube(
+    crate::extract::AdminUser(auth): crate::extract::AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<mbl_service::online::setup::YoutubeCheck>, ApiError> {
+    Ok(Json(state.services.online.check_youtube(&auth).await?))
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct OtherUploadsQuery {
+    url: String,
+    #[serde(default)]
+    title: String,
+}
+
+/// Other uploads of a YouTube video that does not play, found with WebTV's search.
+#[utoipa::path(get, path = "/api/v1/online/other-uploads", operation_id = "find_other_uploads", tag = "online",
+    params(("url" = String, Query, description = "The video that does not play"),
+           ("title" = Option<String>, Query, description = "Its title; not needed for a song someone played before")),
+    responses((status = 200, body = Vec<mbl_service::online::versions::OtherUpload>), (status = 401), (status = 403), (status = 422), (status = 429), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub async fn other_uploads(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<OtherUploadsQuery>,
+) -> Result<Json<Vec<mbl_service::online::versions::OtherUpload>>, ApiError> {
+    let online = &state.services.online;
+    Ok(Json(online.other_uploads(&auth.actor, &query.url, &query.title).await?))
 }
 
 /// One test search through SearXNG, for the setup guide (admins).
@@ -292,7 +328,7 @@ pub async fn online_resource(
     get,
     path = "/api/v1/online/playback/{id}/subtitles/{file}",
     tag = "online",
-    params(("id" = String, Path), ("file" = String, Path, description = "`{n}.vtt`"), OnlineStreamQuery),
+    params(("id" = String, Path), ("file" = String, Path, description = "`{n}.vtt`, or `lyrics.vtt` for the timed lyrics of the song that plays"), OnlineStreamQuery),
     responses(
         (status = 200, description = "A subtitle the site offers, as WebVTT", content_type = "text/vtt"),
         (status = 401),
@@ -306,13 +342,17 @@ pub async fn online_subtitle(
     Query(query): Query<OnlineStreamQuery>,
     headers: axum::http::HeaderMap,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let index: usize =
-        file.strip_suffix(".vtt").and_then(|n| n.parse().ok()).ok_or(mbl_core::Error::NotFound)?;
+    let name = file.strip_suffix(".vtt").ok_or(mbl_core::Error::NotFound)?;
     let auth = authenticate_online_stream(&state, &headers, query.token.as_deref()).await?;
-    let text = state.services.online.online_subtitle(&auth, &id, index).await?;
+    let text = if name == "lyrics" {
+        state.services.online.online_lyrics_vtt(&auth, &id).await?
+    } else {
+        let index = name.parse().map_err(|_| mbl_core::Error::NotFound)?;
+        state.services.online.online_subtitle(&auth, &id, index).await?.as_str().to_owned()
+    };
     Ok((
         [("content-type", "text/vtt; charset=utf-8"), ("cache-control", "private, no-store")],
-        text.as_str().to_owned(),
+        text,
     ))
 }
 

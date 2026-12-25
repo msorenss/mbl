@@ -9,7 +9,7 @@ type Target = {
   email?: string | null;
 };
 
-/** Admin actions for another account: reset the password, set the email, turn off 2FA. */
+/** Admin actions for another account: password, email, two-factor, signing out everywhere. */
 export default function UserAccountActions(props: { user: Target; onChanged: () => void }) {
   const [open, setOpen] = createSignal(false);
   const [mode, setMode] = createSignal<"link" | "temporary">("link");
@@ -54,6 +54,16 @@ export default function UserAccountActions(props: { user: Target; onChanged: () 
     });
     if (result.response.ok) props.onChanged();
     else alert(reason(result.error, "Could not turn off two-factor authentication."));
+  };
+
+  const signOut = async () => {
+    if (!confirm(`Sign ${props.user.username} out on every device? The password stays the same.`))
+      return;
+    const result = await client.POST("/api/v1/users/{id}/sign-out", {
+      params: { path: { id: props.user.id } },
+    });
+    if (result.response.ok) alert(`${props.user.username} is signed out on every device.`);
+    else alert(reason(result.error, "Could not sign them out."));
   };
 
   const setEmail = async () => {
@@ -101,6 +111,9 @@ export default function UserAccountActions(props: { user: Target; onChanged: () 
           Turn off 2FA
         </button>
       </Show>
+      <button type="button" style={small} onClick={() => void signOut()}>
+        Sign out everywhere
+      </button>
       <Dialog
         open={open()}
         onOpenChange={(next) => {

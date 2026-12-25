@@ -5,6 +5,8 @@ pub mod disk;
 #[cfg(windows)]
 pub mod limited;
 pub mod netfs;
+#[cfg(windows)]
+pub mod private_data;
 pub mod system;
 pub mod thermal;
 

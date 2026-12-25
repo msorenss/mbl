@@ -15,12 +15,15 @@ pub struct Library {
     pub nfo_mode: super::metadata::NfoMode,
     /// Anime metadata from AniList for this library (`libraries.settings.animeMetadata`).
     pub anime_metadata: bool,
+    /// Series data from TVmaze for this library (`libraries.settings.tvmazeMetadata`).
+    pub tvmaze_metadata: bool,
 }
 
-fn anime_of(settings: &str) -> bool {
+/// A setting that is off until someone turns it on.
+fn is_on(settings: &str, name: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(settings)
         .ok()
-        .and_then(|v| v.get("animeMetadata")?.as_bool())
+        .and_then(|v| v.get(name)?.as_bool())
         .unwrap_or(false)
 }
 
@@ -110,7 +113,8 @@ impl LibrariesRepo {
                     created_at: r.created_at,
                     last_scanned_at,
                     nfo_mode: modes.get(&r.id).map(|m| nfo_mode_of(m)).unwrap_or_default(),
-                    anime_metadata: modes.get(&r.id).is_some_and(|m| anime_of(m)),
+                    anime_metadata: modes.get(&r.id).is_some_and(|m| is_on(m, "animeMetadata")),
+                    tvmaze_metadata: modes.get(&r.id).is_some_and(|m| is_on(m, "tvmazeMetadata")),
                 }
             })
             .collect())
@@ -152,7 +156,8 @@ impl LibrariesRepo {
             paths,
             last_scanned_at,
             nfo_mode: nfo_mode_of(&settings),
-            anime_metadata: anime_of(&settings),
+            anime_metadata: is_on(&settings, "animeMetadata"),
+            tvmaze_metadata: is_on(&settings, "tvmazeMetadata"),
         }))
     }
 
@@ -181,6 +186,17 @@ impl LibrariesRepo {
     pub async fn set_anime_metadata(&self, id: LibraryId, on: bool) -> Result<()> {
         sqlx::query(
             "UPDATE libraries SET settings = json_set(settings, '$.animeMetadata', json(?)) WHERE id = ?",
+        )
+        .bind(if on { "true" } else { "false" })
+        .bind(id)
+        .execute(&self.db.write)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_tvmaze_metadata(&self, id: LibraryId, on: bool) -> Result<()> {
+        sqlx::query(
+            "UPDATE libraries SET settings = json_set(settings, '$.tvmazeMetadata', json(?)) WHERE id = ?",
         )
         .bind(if on { "true" } else { "false" })
         .bind(id)

@@ -20,6 +20,7 @@ import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } f
 import { useAmbient } from "./player/Ambient";
 import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
 import KaraokeVersions from "./player/KaraokeVersions";
+import OtherUploads from "./player/OtherUploads";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import UsdbOffer, { type UsdbFile } from "./player/UsdbOffer";
 import { stemsLabel, useStems } from "./player/useStems";
@@ -46,6 +47,9 @@ function clockTime(seconds: number): string {
   const s = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+const isYoutube = (url: string) =>
+  /^https?:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be)\//.test(url);
 
 export function OnlinePlayer(props: {
   /** Started from this song in USDB's lists, whose file the video does not have: offered. */
@@ -502,6 +506,25 @@ export function OnlinePlayer(props: {
       clearTimeout(deadline);
     }
   });
+  /** The song's timed lyrics and the site's subtitles, which the TV fetches from MBL itself. */
+  const castSubtitles = async (token: string | null) => {
+    const signed = (url: string) => (token ? `${url}?token=${encodeURIComponent(token)}` : url);
+    const tracks = subtitles().map((track, index) => ({
+      index: index + 1,
+      url: signed(track.url),
+      language: track.language,
+    }));
+    if (!session || !song() || !hasLyrics() || lyricsMode() === "off")
+      return { subtitles: tracks, subtitleIndex: null };
+    const url = signed(`/api/v1/online/playback/${session.id}/subtitles/lyrics.vtt`);
+    // Lyrics without times cannot follow the song, and a track that is not there stops the TV.
+    const there = await fetch(url, { signal: AbortSignal.timeout(5000) })
+      .then((res) => res.ok)
+      .catch(() => false);
+    return there
+      ? { subtitles: [{ index: 0, url, title: "Lyrics" }, ...tracks], subtitleIndex: 0 }
+      : { subtitles: tracks, subtitleIndex: null };
+  };
   const handleCast = async () => {
     if (isCasting()) {
       castManager.stopCasting();
@@ -515,6 +538,7 @@ export function OnlinePlayer(props: {
         streamUrl = `${streamUrl}${streamUrl.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
       }
       media?.pause?.();
+      const text = await castSubtitles(token);
       await castManager.requestCastSession(
         {
           contentId: streamUrl,
@@ -523,6 +547,7 @@ export function OnlinePlayer(props: {
           currentTime: media && Number.isFinite(media.currentTime) ? media.currentTime : 0,
           duration: media && Number.isFinite(media.duration) ? media.duration : undefined,
           contentType: session?.hls ? "application/x-mpegurl" : "video/mp4",
+          ...text,
         },
         media,
       );
@@ -761,6 +786,15 @@ export function OnlinePlayer(props: {
         }
       >
         <p role="alert">{error()}</p>
+        <Show when={!props.tv && isYoutube(props.source.url) && props.onPlay}>
+          {(play) => (
+            <OtherUploads
+              url={props.source.url}
+              title={props.source.title}
+              onPlay={(url, title) => play()(url, title)}
+            />
+          )}
+        </Show>
       </Show>
       <div
         style={{
