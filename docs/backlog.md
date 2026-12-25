@@ -75,10 +75,10 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[decide] Sign someone else out everywhere:** an administrator has no button for it.
 - **[study] Teletext subtitles on Windows** (3.0): Gyan's *essentials* FFmpeg, which the Windows
   packages ship, has no `libzvbi`. Look for a build that has it, and what it adds to the MSI.
-- **[build]** The Android apps' other texts in `design/android/`: about 280 of the 728 in
-  MBL-Android's `clients/android/tools/ui-texts.tsv` (branch `android/3.0-skip-ads`) are not in
-  the web app nor in `own-phrases.json`; the apps show English for them. Also a few the web
-  app puts together word by word, such as "No TV channels available.".
+- **[build]** The Android apps' other texts in `design/android/`: 386 of the 772 in
+  MBL-Android's `clients/android/tools/ui-texts.tsv` (on `main`; English, tab, Swedish) are not
+  in `phrases.txt`; the apps show English for them in every language but Swedish. Also a few the
+  web app puts together word by word, such as "No TV channels available.".
 - **[build]** Server packages for NAS systems (Synology, QNAP, an Unraid template, a TrueNAS
   app) and possibly macOS; today there are Linux debs/tarballs, the APT repository, the
   Windows MSI and Docker.

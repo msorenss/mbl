@@ -391,7 +391,7 @@ export const CORE_EXTRA_LOCALES: Record<string, Tuple15> = {
     "インターネット検索に失敗したかタイムアウトしました。再試行してください。",
     "인터넷 검색에 실패했거나 시간이 초과되었습니다. 다시 시도하세요.",
     "Pencarian internet gagal atau habis waktu. Coba lagi.",
-    "Tìm kiếm интернет thất bại hoặc hết thời gian. Hãy thử lại.",
+    "Tìm kiếm trên internet thất bại hoặc hết thời gian. Hãy thử lại.",
     "Internettsøket mislyktes eller tok for lang tid. Prøv igjen.",
   ],
   onlineSourceUrlLabel: [
@@ -2547,7 +2547,7 @@ export const CORE_EXTRA_LOCALES: Record<string, Tuple15> = {
     "تصفح",
     "ब्राउज़ करें",
     "浏览",
-    " 탐색",
+    "閲覧",
     "탐색",
     "Jelajahi",
     "Khám phá",
