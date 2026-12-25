@@ -41,6 +41,16 @@ class FakeYDL:
 
     def extract_info(self, url, download):
         calls.append((url, download, self.options))
+        if url.startswith("ytsearch"):
+            if "broken" in url:
+                raise RuntimeError("ERROR: HTTP Error 429")
+            return {"entries": [
+                {"id": "Sj_9CiNkkn4", "title": "ABBA - Waterloo", "channel": "ABBA", "duration": 169.0},
+                {"id": "LIVENOW0000", "title": "ABBA 24/7", "live_status": "is_live"},
+                {"id": "UCnotavideo", "title": ""},
+                {"id": "UC0123456789012345678901", "title": "ABBA (channel)"},
+                None,
+            ]}
         if url.endswith("PRIVATEVID0"):
             raise RuntimeError("ERROR: [youtube] PRIVATEVID0: Private video")
         cookies = self.options.get("cookiefile")
@@ -81,6 +91,31 @@ def request(url, **extra):
         data["separateAudio"] = True
     return {"abi": 1, "capability": "online.resolve", "call": "resolve", "requestId": "r",
             "settings": extra.get("settings", {}), "input": data}
+
+
+class SearchTests(unittest.TestCase):
+    def setUp(self):
+        server._cache.clear()
+        calls.clear()
+
+    def ask(self, **given):
+        return server.handle({"abi": 1, "capability": "online.resolve", "call": "search", "input": given})
+
+    def test_it_lists_videos_only_and_asks_once(self):
+        answer = self.ask(query="  abba   waterloo ", limit=5)
+        self.assertEqual(answer, {"ok": {"hits": [{
+            "url": "https://www.youtube.com/watch?v=Sj_9CiNkkn4",
+            "title": "ABBA - Waterloo", "summary": "ABBA", "durationMs": 169000}]}})
+        self.assertEqual(calls[0][0], "ytsearch5:abba waterloo")
+        self.assertTrue(calls[0][2]["extract_flat"])
+        self.assertEqual(self.ask(query="Abba Waterloo", limit=5), answer)
+        self.assertEqual(len(calls), 1)
+
+    def test_the_words_and_the_number_are_checked(self):
+        self.assertEqual(self.ask(query=" ")["error"]["code"], "invalid_input")
+        self.ask(query="abba", limit=5000)
+        self.assertEqual(calls[0][0], "ytsearch20:abba")
+        self.assertEqual(self.ask(query="broken")["error"]["code"], "not_found")
 
 
 class ResolveTests(unittest.TestCase):
@@ -252,7 +287,7 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(server.handle(request("https://example.com/x"))["error"]["code"], "invalid_input")
         self.assertEqual(server.handle(request("https://youtu.be/PRIVATEVID0"))["error"]["code"], "not_found")
         self.assertEqual(server.handle(request("https://youtu.be/PRIVATEVID0"))["error"]["reason"], "private")
-        self.assertEqual(server.handle(dict(request("https://youtu.be/gJErXoDixAk"), call="search"))["error"]["code"], "unsupported")
+        self.assertEqual(server.handle(dict(request("https://youtu.be/gJErXoDixAk"), call="list"))["error"]["code"], "unsupported")
 
 
 class CookieTests(unittest.TestCase):

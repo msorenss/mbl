@@ -228,8 +228,11 @@ impl KaraokeRecordingService {
 
     /// The caller may open the recording's song now.
     async fn may_open(&self, actor: &Actor, item: Option<ItemId>, key: Option<&str>) -> bool {
-        let song =
-            KaraokeSongRef { item_id: item.map(|i| i.0), song_key: key.map(ToOwned::to_owned) };
+        let song = KaraokeSongRef {
+            item_id: item.map(|i| i.0),
+            song_key: key.map(ToOwned::to_owned),
+            ..Default::default()
+        };
         self.songs.check_song(actor, &song).await.is_ok()
     }
 
@@ -300,7 +303,11 @@ impl KaraokeRecordingService {
             .songs
             .check_song(
                 actor,
-                &KaraokeSongRef { item_id: new.item_id.filter(|i| *i > 0), song_key: new.song_key },
+                &KaraokeSongRef {
+                    item_id: new.item_id.filter(|i| *i > 0),
+                    song_key: new.song_key,
+                    ..Default::default()
+                },
             )
             .await?;
 

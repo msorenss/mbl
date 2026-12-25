@@ -108,6 +108,17 @@ impl OnlineService {
     /// Plays a page or media address. A page on a site an extractor plugin handles (YouTube
     /// with the yt-dlp plugin) goes through the extractor, like an episode in "By series".
     pub async fn start_online(&self, auth: &Authenticated, url: &str) -> Result<OnlinePlayback> {
+        self.start_song(auth, url, None).await
+    }
+
+    /// Like [`Self::start_online`], for a video of the `song` the viewer chose in the karaoke
+    /// search.
+    pub async fn start_song(
+        &self,
+        auth: &Authenticated,
+        url: &str,
+        song: Option<mbl_core::online::ChosenSong>,
+    ) -> Result<OnlinePlayback> {
         let host = Url::parse(url)
             .ok()
             .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
@@ -122,6 +133,7 @@ impl OnlineService {
                 url: url.to_owned(),
                 stream_url: None,
                 series: None,
+                song,
             };
             return self.play_episode(auth, request).await;
         }

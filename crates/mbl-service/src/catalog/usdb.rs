@@ -179,7 +179,7 @@ type Charts = std::collections::HashMap<String, (i64, Vec<UsdbSong>)>;
 /// How long a USDB list is kept before it is read again.
 const CHART_FRESH_MS: i64 = 3 * 3600 * 1000;
 /// Lists kept at most (the oldest go first).
-const CHART_KEEP: usize = 64;
+const CHART_KEEP: usize = 128;
 /// Rows past this are not read (twenty pages).
 const CHART_MAX_START: u32 = 950;
 
@@ -327,6 +327,75 @@ impl UsdbService {
         self.find_songs(&artist, &title).await
     }
 
+    /// Whether an admin has connected an account.
+    pub(crate) async fn is_connected(&self) -> bool {
+        self.account().await.is_ok()
+    }
+
+    /// Songs for what someone typed: "artist - title", a title, an artist, or both in either
+    /// order. USDB asks for the two apart, so they are tried in turn, at a request a second,
+    /// until `until`. Gives what was found and what went wrong, if anything did. The caller
+    /// checks who is asking.
+    pub(crate) async fn find_by_words(
+        &self,
+        query: &str,
+        until: tokio::time::Instant,
+    ) -> (Vec<UsdbSong>, Option<Trouble>) {
+        let mut found: Vec<UsdbSong> = Vec::new();
+        let mut trouble = None;
+        for (nth, (artist, title)) in tries(query).into_iter().enumerate() {
+            // The whole text as a title and as an artist are both wanted; the rest are guesses.
+            if nth >= 2 && !found.is_empty() {
+                break;
+            }
+            match tokio::time::timeout_at(until, self.recent_songs(&artist, &title)).await {
+                Ok(Ok(songs)) => {
+                    for song in songs {
+                        if !found.iter().any(|f| f.id == song.id) {
+                            found.push(song);
+                        }
+                    }
+                }
+                Ok(Err(error)) => trouble = Some(Trouble::Failed(error)),
+                Err(_) => trouble = Some(Trouble::Timeout),
+            }
+            if trouble.is_some() {
+                break;
+            }
+        }
+        found.sort_by_key(|s| std::cmp::Reverse(s.views));
+        found.truncate(MAX_RESULTS);
+        (found, trouble)
+    }
+
+    /// [`Self::find_songs`], kept as long as a list.
+    async fn recent_songs(&self, artist: &str, title: &str) -> Result<Vec<UsdbSong>> {
+        let key = format!("search|{}|{}", artist.to_lowercase(), title.to_lowercase());
+        if let Some(songs) = self.kept(&key) {
+            return Ok(songs);
+        }
+        let songs = self.find_songs(artist, title).await?;
+        self.keep(key, &songs);
+        Ok(songs)
+    }
+
+    fn kept(&self, key: &str) -> Option<Vec<UsdbSong>> {
+        let now = mbl_core::time::now_ms();
+        let charts = self.charts.lock().ok()?;
+        charts.get(key).filter(|(at, _)| now - at < CHART_FRESH_MS).map(|(_, s)| s.clone())
+    }
+
+    fn keep(&self, key: String, songs: &[UsdbSong]) {
+        let Ok(mut charts) = self.charts.lock() else { return };
+        if charts.len() >= CHART_KEEP
+            && let Some(oldest) =
+                charts.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone())
+        {
+            charts.remove(&oldest);
+        }
+        charts.insert(key, (mbl_core::time::now_ms(), songs.to_vec()));
+    }
+
     async fn find_songs(&self, artist: &str, title: &str) -> Result<Vec<UsdbSong>> {
         let form = [
             ("interpret", artist),
@@ -354,11 +423,7 @@ impl UsdbService {
         let language = clean_query(query.language.as_deref().unwrap_or(""));
         let edition = clean_query(query.edition.as_deref().unwrap_or(""));
         let key = format!("{:?}|{language}|{edition}|{}", query.order, query.start);
-        let now = mbl_core::time::now_ms();
-        let cached = self.charts.lock().ok().and_then(|charts| {
-            charts.get(&key).filter(|(at, _)| now - at < CHART_FRESH_MS).map(|(_, s)| s.clone())
-        });
-        let songs = match cached {
+        let songs = match self.kept(&key) {
             Some(songs) => songs,
             None => {
                 let start = query.start.to_string();
@@ -375,15 +440,7 @@ impl UsdbService {
                     ("start", start.as_str()),
                 ];
                 let songs = parse_song_list(&self.page("?link=list", &form).await?);
-                if let Ok(mut charts) = self.charts.lock() {
-                    if charts.len() >= CHART_KEEP
-                        && let Some(oldest) =
-                            charts.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone())
-                    {
-                        charts.remove(&oldest);
-                    }
-                    charts.insert(key, (now, songs.clone()));
-                }
+                self.keep(key, &songs);
                 songs
             }
         };
@@ -396,7 +453,12 @@ impl UsdbService {
         Ok(UsdbChart { songs: marked, start: query.start, more })
     }
 
-    async fn chart_marks(&self, filter: &ItemFilter, song: UsdbSong) -> Result<UsdbChartSong> {
+    /// The song with what MBL has for it, as `filter` lets the caller see.
+    pub(crate) async fn chart_marks(
+        &self,
+        filter: &ItemFilter,
+        song: UsdbSong,
+    ) -> Result<UsdbChartSong> {
         use mbl_db::repo::karaoke_book as book;
         let track = book::track_named(&self.db, filter, &song.artist, &song.title).await?;
         let (track_id, origin) = match track {
@@ -485,7 +547,8 @@ impl UsdbService {
         self.videos_of(song_id).await
     }
 
-    async fn videos_of(&self, song_id: i64) -> Result<Vec<String>> {
+    /// The videos USDB's page for the song links to. The caller checks who is asking.
+    pub(crate) async fn videos_of(&self, song_id: i64) -> Result<Vec<String>> {
         let now = mbl_core::time::now_ms();
         if let Some((videos, at)) = mbl_db::repo::usdb_videos::get(&self.db, song_id).await?
             && now - at < VIDEOS_FRESH_MS
@@ -751,6 +814,43 @@ fn keep_cookie(cookies: &mut BTreeMap<String, String>, set_cookie: &str) {
 fn cookie_header(cookies: &BTreeMap<String, String>) -> Option<String> {
     (!cookies.is_empty())
         .then(|| cookies.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; "))
+}
+
+/// Why a search stopped before it was done.
+#[derive(Debug)]
+pub(crate) enum Trouble {
+    Timeout,
+    Failed(Error),
+}
+
+/// The most (artist, title) pairs tried for one search.
+const MAX_TRIES: usize = 8;
+
+/// "artist - title", split at its first dash with spaces around it.
+pub(crate) fn split_at_dash(query: &str) -> Option<(&str, &str)> {
+    [" - ", " – ", " — "]
+        .iter()
+        .find_map(|dash| query.split_once(dash))
+        .map(|(artist, title)| (artist.trim(), title.trim()))
+        .filter(|(artist, title)| !artist.is_empty() && !title.is_empty())
+}
+
+/// The (artist, title) pairs typed words can mean, the likeliest first.
+fn tries(query: &str) -> Vec<(String, String)> {
+    let query = clean_query(query);
+    let pair = |artist: &str, title: &str| (artist.to_owned(), title.to_owned());
+    if let Some((artist, title)) = split_at_dash(&query) {
+        return vec![pair(artist, title), pair(title, artist)];
+    }
+    let mut out = vec![pair("", &query), pair(&query, "")];
+    let words: Vec<&str> = query.split_whitespace().collect();
+    for cut in 1..words.len() {
+        let (first, rest) = (words[..cut].join(" "), words[cut..].join(" "));
+        out.push(pair(&first, &rest));
+        out.push(pair(&rest, &first));
+    }
+    out.truncate(MAX_TRIES);
+    out
 }
 
 fn clean_query(text: &str) -> String {

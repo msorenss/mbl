@@ -201,7 +201,11 @@ impl KaraokeHistoryService {
             if out.len() >= TOP_ROWS {
                 break;
             }
-            let song = KaraokeSongRef { item_id: r.item_id.map(|i| i.0), song_key: r.song_key };
+            let song = KaraokeSongRef {
+                item_id: r.item_id.map(|i| i.0),
+                song_key: r.song_key,
+                ..Default::default()
+            };
             let Ok(checked) = self.lists.check_song(actor, &song).await else {
                 continue;
             };

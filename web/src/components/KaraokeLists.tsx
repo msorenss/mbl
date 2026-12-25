@@ -10,8 +10,8 @@ import { Button, EmptyState, Select } from "./ui";
 type ListSummary = components["schemas"]["KaraokeList"];
 type ListDetail = components["schemas"]["KaraokeListDetail"];
 type ListSong = components["schemas"]["KaraokeListSong"];
-/** A song to add: a library track or a video by its key. */
-export type SongRef = { itemId?: number; songKey?: string };
+/** A song to add: a library track, or a video by its key (with its name when it is new). */
+export type SongRef = { itemId?: number; songKey?: string; title?: string; artist?: string };
 
 /** The account's karaoke lists, read again after a change. */
 export async function loadLists(): Promise<ListSummary[]> {
@@ -24,7 +24,8 @@ export async function loadLists(): Promise<ListSummary[]> {
  * today's evening when there is none.
  */
 export function AddToList(props: {
-  song: SongRef;
+  /** The song, or how to find it; without an answer nothing is added. */
+  song: SongRef | (() => Promise<SongRef | undefined>);
   lists: ListSummary[];
   onAdded: (list: ListSummary) => void;
 }) {
@@ -32,6 +33,8 @@ export function AddToList(props: {
   const [problem, setProblem] = createSignal("");
   const add = async (value: string) => {
     setProblem("");
+    const song = typeof props.song === "function" ? await props.song() : props.song;
+    if (!song) return;
     let id = Number(value);
     if (value === "new") {
       const made = await client
@@ -45,7 +48,7 @@ export function AddToList(props: {
     }
     if (!id) return;
     const res = await client
-      .POST("/api/v1/karaoke/lists/{id}/songs", { params: { path: { id } }, body: props.song })
+      .POST("/api/v1/karaoke/lists/{id}/songs", { params: { path: { id } }, body: song })
       .catch(() => undefined);
     if (!res?.data) {
       setProblem(apiErrorMessage(res?.error, t("Could not add the song.")));

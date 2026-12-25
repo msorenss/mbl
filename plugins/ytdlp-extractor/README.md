@@ -32,6 +32,8 @@ There are two ways to run it:
   later can skip them. They come from [SponsorBlock](https://sponsor.ajay.app/)
   (data licensed CC BY-NC-SA 4.0), which gets the first four characters of the video
   id's hash, not the video. Turn it off with the plugin setting **Skip parts without music**.
+- Searches YouTube by words for MBL's karaoke search (MBL 3.1 and later, plugin 0.6.0): it reads
+  YouTube's list of results only.
 - Never downloads videos, keeps answers for 30 minutes, runs at most two
   extractions at a time and needs the token on every call.
 

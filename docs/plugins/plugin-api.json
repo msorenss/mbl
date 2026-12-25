@@ -670,6 +670,15 @@
           "title"
         ],
         "properties": {
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long the video is, when the site's list says it (karaoke search, MBL 3.1).",
+            "minimum": 0
+          },
           "matches": {
             "oneOf": [
               {
@@ -730,7 +739,7 @@
       },
       "OnlineResolveInput": {
         "type": "object",
-        "description": "`online.resolve` → `resolve`.",
+        "description": "`online.resolve` → `resolve`. The capability has an optional second call, `search`\n([`WebSearchInput`] → [`OnlineSearchOutput`]): videos on the plugin's own site for some\nwords. MBL's karaoke search asks the plugin that handles YouTube addresses for it.",
         "required": [
           "url"
         ],

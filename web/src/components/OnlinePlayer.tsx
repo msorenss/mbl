@@ -54,6 +54,8 @@ const isYoutube = (url: string) =>
 export function OnlinePlayer(props: {
   /** Started from this song in USDB's lists, whose file the video does not have: offered. */
   usdbFile?: UsdbFile;
+  /** The song it was chosen as in the karaoke search: lyrics are looked up by its name. */
+  song?: components["schemas"]["ChosenSong"];
   source: Source;
   onClose: () => void;
   onSaved?: () => void;
@@ -442,7 +444,7 @@ export function OnlinePlayer(props: {
         session = await props.start(abort.signal);
       } else {
         const res = await client.POST("/api/v1/online/playback", {
-          body: { url: props.source.url },
+          body: { url: props.source.url, song: props.song },
           signal: abort.signal,
         });
         if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));

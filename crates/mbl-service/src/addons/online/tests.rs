@@ -951,6 +951,7 @@ async fn playing_an_episode_uses_the_provider_stream_after_verification() {
                     season: 1,
                     episode: 1,
                 }),
+                song: None,
             },
         )
         .await
@@ -976,6 +977,7 @@ async fn a_fifth_video_on_one_account_says_why_it_does_not_start() {
         url: "https://site.example.com/si/1x1".into(),
         stream_url: None,
         series: None,
+        song: None,
     };
     let mut playing = Vec::new();
     for _ in 0..4 {
@@ -1151,6 +1153,7 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
                 url: link.url.clone(),
                 stream_url: None,
                 series: None,
+                song: None,
             },
         )
         .await
@@ -1167,6 +1170,7 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
             url,
             stream_url: None,
             series: None,
+            song: None,
         };
         let error = service.play_episode(&auth, request).await.unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");
@@ -1739,4 +1743,78 @@ async fn plugins_take_part_in_the_free_search() {
     assert_eq!(found.provider, "DuckDuckGo + Example site");
     assert_eq!(http.calls.load(Ordering::SeqCst), 1);
     assert_eq!(found.results.len(), 3);
+}
+
+#[tokio::test]
+async fn a_video_is_named_after_the_song_that_was_chosen_when_it_is_one() {
+    use mbl_core::online::{ChosenSong, OnlinePlayback, OnlineSong, PlayOnlineEpisode};
+    use mbl_db::repo::{online_songs as songs, usdb_videos};
+    let (_dir, service, _http, _actor) = fixture().await;
+    let play = async |id: &str, title: &str, song: Option<(&str, &str, Option<i64>)>| {
+        let mut playback = OnlinePlayback {
+            id: "p".into(),
+            stream_url: String::new(),
+            hls: false,
+            position: 0.0,
+            expires_at: 0,
+            subtitles: Vec::new(),
+            song: None,
+            skip: Vec::new(),
+        };
+        let request = PlayOnlineEpisode {
+            provider: series::GENERIC_PROVIDER.into(),
+            url: format!("https://www.youtube.com/watch?v={id}"),
+            stream_url: None,
+            series: None,
+            song: song.map(|(artist, title, usdb_id)| ChosenSong {
+                artist: artist.into(),
+                title: title.into(),
+                usdb_id,
+            }),
+        };
+        service.note_song(&mut playback, &request, None, Some(title)).await;
+        let song = playback.song.unwrap();
+        (song.artist.unwrap_or_default(), song.title)
+    };
+    let named = |artist: &str, title: &str| (artist.to_owned(), title.to_owned());
+    let messy = "Waterloo by ABBA 1974 winner";
+    let chosen = Some(("ABBA", "Waterloo", None));
+    assert_eq!(play("AAAAAAAAAAA", messy, None).await, named("", messy));
+
+    // The new name forgets that no lyrics were found under the old one.
+    let key = "youtube:AAAAAAAAAAA";
+    songs::save_cached(&service.db, key, None, false, "", 1).await.unwrap();
+    assert_eq!(play("AAAAAAAAAAA", messy, chosen).await, named("ABBA", "Waterloo"));
+    assert!(songs::get_cached(&service.db, key).await.unwrap().is_none());
+    songs::save_cached(&service.db, key, Some("lrclib"), true, "[00:01.00]My", 1).await.unwrap();
+    play("AAAAAAAAAAA", messy, chosen).await;
+    assert!(songs::get_cached(&service.db, key).await.unwrap().is_some(), "same name, kept");
+    // Played again from a list or the history, which do not say which song it is.
+    assert_eq!(play("AAAAAAAAAAA", messy, None).await, named("ABBA", "Waterloo"));
+    assert!(songs::get_cached(&service.db, key).await.unwrap().is_some());
+
+    // Something else keeps its own name, unless USDB's page for the song links to it.
+    let other = ("BBBBBBBBBBB", "Band - Another Song");
+    assert_eq!(play(other.0, other.1, chosen).await, named("Band", "Another Song"));
+    let from_usdb = Some(("ABBA", "Waterloo", Some(7)));
+    assert_eq!(play(other.0, other.1, from_usdb).await, named("Band", "Another Song"));
+    usdb_videos::save(&service.db, 7, &[other.0.to_owned()], 1).await.unwrap();
+    assert_eq!(play(other.0, other.1, from_usdb).await, named("ABBA", "Waterloo"));
+    assert_eq!(play(other.0, other.1, None).await, named("ABBA", "Waterloo"));
+
+    // A name a video was given before anyone played it goes when the video is something else.
+    let found = OnlineSong {
+        key: "youtube:CCCCCCCCCCC".into(),
+        title: "Waterloo".into(),
+        artist: Some("ABBA".into()),
+        album: None,
+        duration_ms: None,
+        version_of: None,
+    };
+    songs::save_song(&service.db, &found, 1).await.unwrap();
+    songs::save_cached(&service.db, &found.key, Some("lrclib"), true, "[00:01.00]My", 1)
+        .await
+        .unwrap();
+    assert_eq!(play("CCCCCCCCCCC", "Band - Third Song", None).await, named("Band", "Third Song"));
+    assert!(songs::get_cached(&service.db, &found.key).await.unwrap().is_none());
 }

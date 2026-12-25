@@ -743,6 +743,129 @@ async fn fetch_provider(
     FetchOutcome::NotFound
 }
 
+/// How long LRCLIB's search may take; it is slower than looking up one song.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
+/// Its answer has the lyrics of every song in it.
+const MAX_SEARCH_BYTES: usize = 8 * 1024 * 1024;
+
+/// A song LRCLIB has lyrics for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FoundSong {
+    pub artist: String,
+    pub title: String,
+    pub album: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub synced: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LrcLibHit {
+    #[serde(default)]
+    track_name: Option<String>,
+    #[serde(default)]
+    artist_name: Option<String>,
+    #[serde(default)]
+    album_name: Option<String>,
+    #[serde(default)]
+    duration: Option<f64>,
+    #[serde(default)]
+    instrumental: bool,
+    #[serde(flatten)]
+    lyrics: LrcLibPayload,
+}
+
+/// Whether songs can be searched by their lyrics' source: online lyrics are on, with LRCLIB.
+pub(crate) async fn searches_songs(db: &Db) -> Result<bool> {
+    let config = read_config(db).await?;
+    Ok(config.enabled && !config.lrclib_url.is_empty())
+}
+
+/// Songs with lyrics on LRCLIB for some words, or for an (artist, title), each once; those
+/// whose lyrics follow the song first. The caller checks who is asking.
+pub(crate) async fn search_songs(
+    db: &Db,
+    query: &str,
+    named: Option<(&str, &str)>,
+) -> Result<Vec<FoundSong>> {
+    let config = read_config(db).await?;
+    let mut url = reqwest::Url::parse(&format!("{}/api/search", config.lrclib_url))
+        .map_err(|_| Error::Unavailable("LRCLIB's address is not valid".into()))?;
+    match named {
+        Some((artist, title)) => {
+            url.query_pairs_mut()
+                .append_pair("track_name", title)
+                .append_pair("artist_name", artist);
+        }
+        None => {
+            url.query_pairs_mut().append_pair("q", query);
+        }
+    }
+    let client = reqwest::Client::builder()
+        .user_agent(format!("MBL/{} (https://github.com/msorenss/mbl)", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(SEARCH_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .build()
+        .map_err(Error::internal)?;
+    let failed = |_| Error::External("LRCLIB did not answer".into());
+    let mut response = client.get(url).send().await.map_err(failed)?;
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(Error::RateLimited { retry_after_secs: 60 });
+    }
+    if !response.status().is_success() {
+        return Err(Error::External(format!("LRCLIB answered {}", response.status())));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(failed)? {
+        body.extend_from_slice(&chunk);
+        if body.len() > MAX_SEARCH_BYTES {
+            return Err(Error::External("LRCLIB's answer is too large".into()));
+        }
+    }
+    let hits: Vec<LrcLibHit> = serde_json::from_slice(&body)
+        .map_err(|_| Error::External("LRCLIB's answer could not be read".into()))?;
+    Ok(one_of_each(hits))
+}
+
+fn one_of_each(hits: Vec<LrcLibHit>) -> Vec<FoundSong> {
+    let filled = |text: Option<String>| {
+        text.map(|t| t.trim().chars().take(200).collect::<String>()).filter(|t| !t.is_empty())
+    };
+    let has = |text: &Option<String>| text.as_ref().is_some_and(|t| !t.trim().is_empty());
+    let name = |song: &FoundSong| {
+        format!("{} {}", song.artist, song.title)
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let mut songs: Vec<FoundSong> = hits
+        .into_iter()
+        .filter(|h| {
+            !h.instrumental && (has(&h.lyrics.synced_lyrics) || has(&h.lyrics.plain_lyrics))
+        })
+        .filter_map(|h| {
+            Some(FoundSong {
+                synced: has(&h.lyrics.synced_lyrics),
+                artist: filled(h.artist_name)?,
+                title: filled(h.track_name)?,
+                album: filled(h.album_name),
+                duration_ms: h
+                    .duration
+                    .filter(|s| s.is_finite() && *s > 0.0 && *s < 86_400.0)
+                    .map(|s| (s * 1000.0) as i64),
+            })
+        })
+        .collect();
+    // Stable: LRCLIB's order within each group.
+    songs.sort_by_key(|s| !s.synced);
+    let mut seen = std::collections::HashSet::new();
+    songs.retain(|song| seen.insert(name(song)));
+    songs
+}
+
 fn sidecar_candidates(audio: &Path) -> Vec<PathBuf> {
     ["lrc", "LRC"].iter().map(|ext| audio.with_extension(ext)).collect()
 }

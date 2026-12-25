@@ -83,6 +83,12 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether every word of `wanted` (at least one) is in `title`.
+pub(super) fn has_words(title: &str, wanted: &str) -> bool {
+    let (said, wanted) = (words(title), words(wanted));
+    !wanted.is_empty() && wanted.iter().all(|w| said.contains(w))
+}
+
 /// Whether the title says the video is made for singing to.
 pub fn is_karaoke_title(title: &str) -> bool {
     let words = words(title);
@@ -145,6 +151,26 @@ fn same_content(wanted: &str, title: &str) -> bool {
     !telling.is_empty() && found * 4 >= telling.len() * 3
 }
 
+/// Whether `title` is a cover, a live recording, several songs in one and so on, when what was
+/// asked for is not. A karaoke version is not one: it is made for singing to.
+fn is_another_kind(wanted: &str, title: &str) -> bool {
+    let (wanted, said) = (words(wanted), words(title));
+    OTHER_KIND
+        .iter()
+        .chain(SEVERAL)
+        .filter(|word| !MARKS.contains(word))
+        .any(|word| said.iter().any(|w| w == word) && !wanted.iter().any(|w| w == word))
+}
+
+/// A YouTube video found by words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundVideo {
+    pub url: String,
+    pub title: String,
+    pub song_key: String,
+    pub duration_ms: Option<u64>,
+}
+
 /// Another upload of a video that does not play.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -173,6 +199,95 @@ impl OnlineService {
             })
             .max_by_key(|(song, has_file)| (*has_file, song.title.len()))
             .map(|(song, _)| song.key))
+    }
+
+    /// Whether the caller may use sources outside the server at all (WebTV's rule).
+    pub fn may_search(actor: &Actor) -> bool {
+        Self::authorize(actor).is_ok()
+    }
+
+    /// Whether YouTube videos can be found and played: WebTV is on, and a plugin plays them.
+    pub async fn plays_youtube(&self) -> bool {
+        self.require_enabled().await.is_ok() && !self.youtube_plugins().await.is_empty()
+    }
+
+    async fn youtube_plugins(&self) -> Vec<String> {
+        match &self.plugin_admin {
+            Some(admin) => admin.host().extractors_for("www.youtube.com").await,
+            None => Vec::new(),
+        }
+    }
+
+    /// YouTube videos for some words, in YouTube's own order: asked from the plugin that plays
+    /// them (yt-dlp plugin 0.6.0), else found with WebTV's search.
+    pub async fn youtube_videos(&self, actor: &Actor, query: &str) -> Result<Vec<FoundVideo>> {
+        Self::authorize(actor)?;
+        self.require_enabled().await?;
+        let mut hits: Option<Vec<(String, String, Option<u64>)>> = None;
+        if let Some(admin) = &self.plugin_admin {
+            for id in self.youtube_plugins().await {
+                let input = WebSearchInput { query: query.to_owned(), limit: 20 };
+                let settings = admin.settings_for(&id).await;
+                let call = admin.host().call_as::<_, OnlineSearchOutput>(
+                    &id,
+                    Capability::OnlineResolve,
+                    "search",
+                    settings,
+                    &input,
+                );
+                match tokio::time::timeout(Duration::from_secs(12), call).await {
+                    Ok(Ok(found)) => {
+                        let found = found.hits.into_iter().map(|h| (h.url, h.title, h.duration_ms));
+                        hits = Some(found.collect());
+                        break;
+                    }
+                    Ok(Err(error)) => {
+                        tracing::debug!(target: "mbl::online", plugin = %id, %error, "plugin does not search YouTube");
+                    }
+                    Err(_) => {
+                        tracing::info!(target: "mbl::online", plugin = %id, "YouTube's search took too long");
+                    }
+                }
+            }
+        }
+        let hits = match hits {
+            Some(hits) => hits,
+            None => {
+                let (_, found) = self.remote_hits(&format!("{query} youtube"), query, true).await?;
+                found.into_iter().map(|h| (h.url, h.title, None)).collect()
+            }
+        };
+        let mut seen = HashSet::new();
+        Ok(hits
+            .into_iter()
+            .filter_map(|(url, title, duration_ms)| {
+                let song_key = song_key_for(&url)?;
+                let url = format!(
+                    "https://www.youtube.com/watch?v={}",
+                    super::songs::video_id(&song_key)?
+                );
+                seen.insert(song_key.clone()).then(|| FoundVideo {
+                    url,
+                    title: metadata::text(&title, 300),
+                    song_key,
+                    duration_ms,
+                })
+            })
+            .collect())
+    }
+
+    /// The videos among YouTube's that are this song, covers and live recordings last.
+    pub async fn videos_of_song(
+        &self,
+        actor: &Actor,
+        artist: &str,
+        title: &str,
+    ) -> Result<Vec<FoundVideo>> {
+        let name = format!("{artist} {title}");
+        let mut found = self.youtube_videos(actor, name.trim()).await?;
+        found.retain(|v| has_words(&v.title, title));
+        found.sort_by_key(|v| is_another_kind(&name, &v.title));
+        Ok(found)
     }
 
     /// Videos to sing the song to, found with WebTV's search.

@@ -29,6 +29,8 @@ vi.mock("../context/ThemeContext", () => ({
   useTheme: () => ({ locale: () => "en" }),
 }));
 
+vi.mock("../context/PlayerContext", () => ({ usePlayer: () => ({ playItem: vi.fn() }) }));
+
 vi.mock("../components/KaraokeBook", () => ({
   KaraokeBook: (props: {
     onSing: () => void;

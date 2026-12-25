@@ -35,6 +35,10 @@ code for the phones. While a song plays, **Up** or **Down** also lists the room,
 singing for points and the voice. Karaoke lists are made on the ordinary Karaoke page or in the
 apps.
 
+**Search** on the Karaoke screen filters the song book as you type. Choose **USDB**, **Songs with
+lyrics**, **YouTube** or **Everywhere** above the letters and press **Search** to look there too.
+OK on a song without a video shows videos to choose from; Back returns to the results.
+
 Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood.
 
 ## A dedicated TV box: `mbl-tv`

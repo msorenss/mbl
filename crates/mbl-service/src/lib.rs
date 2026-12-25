@@ -19,8 +19,9 @@ pub use addons::{online, plugin_admin, plugin_http, plugins, searxng, youtube};
 pub use ai::{ai_engines, assistant, companion, hailo_models, intelligence, speech, voices};
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
-    karaoke_lists, karaoke_recordings, libraries, lyrics, matchmaker, metadata_edit, missing,
-    music, ratings, requests, song_book, stems, subtitle_search, ultrastar, usdb,
+    karaoke_lists, karaoke_recordings, karaoke_search, libraries, lyrics, matchmaker,
+    metadata_edit, missing, music, ratings, requests, song_book, stems, subtitle_search, ultrastar,
+    usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, spotify, tmdb_account, trakt, webhooks,
@@ -163,6 +164,8 @@ pub struct Services {
     pub stems: stems::StemService,
     /// Karaoke: every song that can be sung, and where its notes come from (K7 Y6b).
     pub song_book: song_book::SongBookService,
+    /// The karaoke search: the song book, USDB, songs with lyrics and YouTube.
+    pub karaoke_search: karaoke_search::KaraokeSearchService,
     /// Karaoke lists: tracks and videos for an evening, in order (K7 Y6c).
     pub karaoke_lists: karaoke_lists::KaraokeListService,
     /// Karaoke history and top lists (K7 Y6d).
@@ -283,6 +286,12 @@ impl Services {
             .with_plugin_admin(plugin_admin.clone());
         let song_book = song_book::SongBookService::new(db.clone(), online.clone(), stems.clone());
         let karaoke_lists = karaoke_lists::KaraokeListService::new(db.clone(), online.clone());
+        let karaoke_search = karaoke_search::KaraokeSearchService::new(
+            db.clone(),
+            online.clone(),
+            usdb.clone(),
+            song_book.clone(),
+        );
         Self {
             spotify: spotify::SpotifyService::new(
                 db.clone(),
@@ -302,6 +311,7 @@ impl Services {
             usdb,
             music: music::MusicService::new(db.clone(), stream.clone(), Some(jobs.clone())),
             song_book,
+            karaoke_search,
             karaoke_lists,
             karaoke_recordings: karaoke_recordings::KaraokeRecordingService::new(
                 db.clone(),
