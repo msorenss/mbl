@@ -86,17 +86,18 @@ The web now uses one scale for page titles (`--font-size-2xl`, 28 px, 800 weight
 body (13–15 px) and labels (12 px). Font: Inter on all platforms (ship it as a
 font resource; Android's default Roboto changes the look noticeably).
 
-| Role | Web | Phone/tablet (Compose) | TV (Compose for TV) |
+| Role | Web | Phone/tablet (Compose) | TV (px at 1920, see below) |
 |---|---|---|---|
-| Page title | 28 px / 800 (22 px on phones) | `headlineMedium` 22 sp / ExtraBold; tablet 28 sp | 36 sp |
-| Card / section heading | 18 px / 700 | `titleMedium` 18 sp / Bold | 24 sp |
-| Body | 15 px | `bodyLarge` 15 sp | `tv-body` 24 sp |
-| Secondary text | 13 px | `bodyMedium` 13 sp | 18 sp |
-| Label, table header | 12 px / 700 uppercase | `labelSmall` 12 sp / Bold | 16 sp |
-| Hero title | 48 px | `displaySmall` 36 sp | 48 sp |
+| Page title | 28 px / 800 (22 px on phones) | `headlineMedium` 22 sp / ExtraBold; tablet 28 sp | 36 px |
+| Card / section heading | 18 px / 700 | `titleMedium` 18 sp / Bold | 24 px |
+| Body | 15 px | `bodyLarge` 15 sp | `tv-body` 24 px |
+| Secondary text | 13 px | `bodyMedium` 13 sp | 18 px |
+| Label, table header | 12 px / 700 uppercase | `labelSmall` 12 sp / Bold | 16 px |
+| Hero title | 48 px | `displaySmall` 36 sp | 48 px |
 
-TV sizes follow the web's TV mode, which scales from `100vw / 80` (24 px body on
-a 1920 px screen). Never go below 16 sp on TV.
+The TV column is the web's TV mode, which scales from `100vw / 80`: pixels on a 1920 px
+screen (24 px body), not sp. Android TV is 960 dp wide, so 24 px there is 12 sp. The apps
+keep the TV sizes they had.
 
 ## 5. Themes, accent and language follow the account
 
@@ -122,8 +123,8 @@ same name where possible, so a design discussion can name one thing.
 |---|---|---|---|
 | `PageHeader` (title, one line of help, actions) | `MblPageHeader(title, intro, actions)` | Title in the top app bar; actions as icon buttons or an overflow menu | Title above the content, actions as the first focus row |
 | `.mbl-card-section` + `.mbl-card-head` | `MblCard(title, subtitle, trailing) { … }` | Full-width card, 16 dp padding, radius md | Focusable card; focus = accent ring, shadow and 1.06 scale |
-| `EmptyState` (title, text, action; also loading) | `MblEmptyState(title, text, loading, action)` | Centred in the list area | Same, text 24 sp |
-| `StatusPill` (neutral, ok, accent, warn, danger) | `MblStatusPill(tone, text)` | `AssistChip`-shaped, 12 sp bold | 16 sp |
+| `EmptyState` (title, text, action; also loading) | `MblEmptyState(title, text, loading, action)` | Centred in the list area | Same, text 24 px |
+| `StatusPill` (neutral, ok, accent, warn, danger) | `MblStatusPill(tone, text)` | `AssistChip`-shaped, 12 sp bold | 16 px |
 | `.mbl-switch` (on/off settings) | Material `Switch` in a `ListItem` row | Whole row toggles | Whole row is one focus target; OK toggles |
 | `.mbl-table` (cards on phones) | `LazyColumn` of `MblCard`s on phones; a two-pane list on tablets | The web's phone layout *is* the design: title line, then "label … value" rows, actions at the bottom | Not used: admin tables are not on TV |
 | `Dialog` | `AlertDialog` / `ModalBottomSheet` | Bottom sheet for choices, dialog for confirms | Full-screen dialog with focus on the safe choice |

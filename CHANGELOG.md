@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **Four texts with words in another language:** "Browse" in Japanese was in Korean, also in the Android apps' texts, and one text each in Japanese, Vietnamese and Indonesian had a word in Korean or Russian.
+
 ## [3.0.0] - 2026-12-24
 
 ### Added
