@@ -18,9 +18,6 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Music and sound
 
-- **[decide] The cache clean-up in database maintenance** (in the CHANGELOG since `850dffbb`) has
-  never run on a server: `MaintenanceService` was not told the cache folder. Turn it on with
-  `with_cache_dir` in `mbl-service/src/lib.rs` once the user agrees, as it removes files.
 - **[try]** Karaoke step Y7: **Measure** beside **Mic delay** with real microphones, voices
   separated ahead of time with real YouTube videos, and the yt-dlp plugin's `cookies.txt`.
 - **[try]** Karaoke rooms with several real phones and voices at once (points, voices in the
@@ -70,9 +67,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- **[decide] The group Users on Windows** may read and change everything in `C:\ProgramData\MBL`:
-  `mbl-server service install` gives it that. Take it away, also on existing installations?
-- **[decide] Sign someone else out everywhere:** an administrator has no button for it.
 - **[study] Teletext subtitles on Windows** (3.0): Gyan's *essentials* FFmpeg, which the Windows
   packages ship, has no `libzvbi`. Look for a build that has it, and what it adds to the MSI.
 - **[build]** The Android apps' other texts in `design/android/`: 386 of the 772 in

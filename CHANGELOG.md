@@ -4,7 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Sign out everywhere:** an administrator can sign someone else out on every device under **Users**, for example after a lost phone, without changing their password (`POST /api/v1/users/{id}/sign-out`).
+
+### Security
+- **On Windows, other accounts on the computer can no longer read or change MBL's data.** `C:\ProgramData\MBL` holds the database, keys, backups, logs and recordings, and the installer let every account change all of it. It is now for the service and administrators only, also in existing installations once the installer (or `mbl-server service install`) has run. Opening the folder yourself needs an administrator's approval. A data folder you chose with `--data-dir` keeps the rights it has.
+
 ### Fixed
+- **Database maintenance removes cache files nothing uses any more**, as the handbook said: artwork no title uses, and subtitles, trickplay pictures and converted downloads of files that are gone. It never did on a server, as it was not told where the cache is.
 - **AI assistants read the right part of the server's log:** the MCP tool `get_logs` ignored the time it was asked for, took a level as any line with that word in it, and gave the day's oldest lines instead of the newest.
 - **Four texts with words in another language:** "Browse" in Japanese was in Korean, also in the Android apps' texts, and one text each in Japanese, Vietnamese and Indonesian had a word in Korean or Russian.
 

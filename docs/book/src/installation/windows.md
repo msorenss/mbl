@@ -72,6 +72,12 @@ winget install msorenss.mbl
 
 ## Media Storage & Folder Permissions
 
+MBL's own folder, `C:\ProgramData\MBL`, is for the service and administrators only: it holds the
+database, keys, backups and recordings. Windows asks for an administrator's approval when you
+open it, and commands such as `mbl-server.exe` that use the same data must run as administrator.
+Older installations are closed the same way when they are updated. A data folder of your
+own (`--data-dir`) keeps the rights you gave it, so choose who may open it yourself.
+
 If your library folders are stored inside a restricted Windows profile folder, ensure the service account has read permissions:
 
 ```powershell
