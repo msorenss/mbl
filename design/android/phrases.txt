@@ -815,7 +815,6 @@ Stats for nerds
 Switch profile
 This account needs its password. Sign out, then sign in with that account.
 Show on the TV's home screen
-Continue Watching, Up Next and karaoke songs from this profile. Everyone who uses the TV sees them.
 An admin can connect a USDB account under Server settings, Libraries & metadata.
 An admin has to turn on WebTV and YouTube before videos can be found here.
 An admin has to turn on WebTV, YouTube and online lyrics before songs can be found here.
@@ -831,3 +830,23 @@ The video on USDB's page
 This account can only search the song book.
 Too many searches right now. Try again in a minute.
 Type a song or an artist and press Search.
+Continue Watching, Up Next and karaoke songs from this profile. Everyone who uses the TV sees them. Google TV may not show them.
+Could not load the menu.
+Could not save the menu.
+Edit menu
+First added
+Highest rated
+Menu
+Move down: {0}
+Move up: {0}
+My highest ratings
+Newest first
+Oldest first
+Recently added
+Reset to default
+Show in menu: {0}
+Sort by
+Sort by: {0}
+Title A–Z
+Title Z–A
+Which places the menu shows, and in which order. The web and your other apps follow.
