@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **The Android apps' texts in every language:** `design/android/` now has all 772 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
+
 ### Fixed
 - **AI assistants read the right part of the server's log:** the MCP tool `get_logs` ignored the time it was asked for, took a level as any line with that word in it, and gave the day's oldest lines instead of the newest.
 - **Four texts with words in another language:** "Browse" in Japanese was in Korean, also in the Android apps' texts, and one text each in Japanese, Vietnamese and Indonesian had a word in Korean or Russian.
