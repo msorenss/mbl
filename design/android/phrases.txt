@@ -784,3 +784,33 @@ up to {0}p
 🎤 Sing with the TV: join its karaoke room
 🔈 Read aloud: off
 🔊 Read aloud: on
+Explore
+Personal
+Conversion
+Converts with
+Could not change profile. Check the PIN, or sign in again.
+Could not load the profiles. Try again, or sign in again.
+Current
+Exited with an error
+Finished
+Frame rate shown
+Method
+Network speed
+Network to the server
+Paused ahead of playback
+Quality levels
+Quality limit
+Reasons
+Restarts
+Running
+Server profile
+Server sends audio
+Server sends video
+Sound
+Source audio
+Source file
+Source video
+Speed
+Stats for nerds
+Switch profile
+This account needs its password. Sign out, then sign in with that account.
