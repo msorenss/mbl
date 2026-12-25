@@ -957,7 +957,7 @@ export function ItemDetail() {
                       <span>•</span>
                       <span>{formatDuration(item()?.durationMs)}</span>
                       <span>•</span>
-                      <span style={{ color: "var(--accent)" }}>
+                      <span style={{ color: "var(--accent-text)" }}>
                         {t("endsAt")} {endsAtTime(item()?.durationMs)}
                       </span>
                     </>

@@ -138,7 +138,7 @@ function ArrService(props: { kind: Kind }) {
         <Badge variant={enabled() ? "success" : "default"}>{enabled() ? "Active" : "Off"}</Badge>
       </Row>
       <Show when={error()}>
-        <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
+        <p role="alert" style={{ margin: 0, color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>

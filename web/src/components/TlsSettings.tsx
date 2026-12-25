@@ -316,7 +316,7 @@ export default function TlsSettings() {
               style={{
                 padding: "4px 10px",
                 background: "rgba(245, 158, 11, 0.12)",
-                color: "var(--warning)",
+                color: "var(--warning-text)",
                 border: "1px solid var(--warning)",
                 "border-radius": "999px",
                 "font-size": "12px",
@@ -331,7 +331,7 @@ export default function TlsSettings() {
             style={{
               padding: "4px 10px",
               background: "rgba(16, 185, 129, 0.12)",
-              color: "var(--success)",
+              color: "var(--success-text)",
               border: "1px solid var(--success)",
               "border-radius": "999px",
               "font-size": "12px",

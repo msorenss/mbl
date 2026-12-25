@@ -313,7 +313,7 @@ export default function AssistantSettings() {
         local model if nothing should leave your home network.
       </p>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: "0 0 12px" }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: "0 0 12px" }}>
           {error()}
         </p>
       </Show>
@@ -544,7 +544,7 @@ export default function AssistantSettings() {
                 <Show
                   when={r().ok}
                   fallback={
-                    <p style={{ color: "var(--danger)", margin: 0 }}>
+                    <p style={{ color: "var(--danger-text)", margin: 0 }}>
                       {`Could not connect: ${r().error ?? ""}`}
                     </p>
                   }

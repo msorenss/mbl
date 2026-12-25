@@ -17,16 +17,18 @@
   --success-text: var(--success);
   --warning-text: var(--warning);
   --danger-text: var(--danger);
+  --info-text: var(--info);
 }
 
 [data-theme="light"] {
   color-scheme: light;
   accent-color: var(--accent);
   /* Bright colours are hard to read on white: mixed until every accent reaches 4.5:1. */
-  --accent-text: color-mix(in srgb, var(--accent) 50%, var(--text-primary));
+  --accent-text: color-mix(in srgb, var(--accent) 48%, var(--text-primary));
   --success-text: color-mix(in srgb, var(--success) 50%, var(--text-primary));
   --warning-text: color-mix(in srgb, var(--warning) 50%, var(--text-primary));
   --danger-text: color-mix(in srgb, var(--danger) 65%, var(--text-primary));
+  --info-text: color-mix(in srgb, var(--info) 62%, var(--text-primary));
 }
 
 ::selection {

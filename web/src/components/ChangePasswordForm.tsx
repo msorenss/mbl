@@ -82,12 +82,12 @@ export default function ChangePasswordForm(props: { onDone?: () => void; current
         </Button>
       </div>
       <Show when={error()}>
-        <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
+        <p role="alert" style={{ margin: 0, color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>
       <Show when={done()}>
-        <p role="status" style={{ margin: 0, color: "var(--success)" }}>
+        <p role="status" style={{ margin: 0, color: "var(--success-text)" }}>
           Password changed. Your other devices are signed out.
         </p>
       </Show>

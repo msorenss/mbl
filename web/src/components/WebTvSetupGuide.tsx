@@ -234,7 +234,7 @@ export default function WebTvSetupGuide() {
         </p>
       </div>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: 0 }}>
           {error()}
         </p>
       </Show>
@@ -257,12 +257,12 @@ export default function WebTvSetupGuide() {
           {(check) => (
             <div role="status" style={{ display: "grid", gap: "4px" }}>
               <Show when={check().ok}>
-                <div style={{ color: "var(--success)" }}>
+                <div style={{ color: "var(--success-text)" }}>
                   {`Works: ${check().results} results in ${check().elapsedMs} ms.`}
                 </div>
               </Show>
               <Show when={check().problem}>
-                <div style={{ color: check().ok ? undefined : "var(--danger)" }}>
+                <div style={{ color: check().ok ? undefined : "var(--danger-text)" }}>
                   {check().problem}
                 </div>
               </Show>
@@ -284,7 +284,9 @@ export default function WebTvSetupGuide() {
             <summary>{t("In a container instead (Docker)…")}</summary>
             <div style={{ display: "grid", gap: "10px", "margin-top": "10px" }}>
               <Show when={container()}>
-                <span style={{ color: "var(--success)" }}>{t("The plugin is added to MBL.")}</span>
+                <span style={{ color: "var(--success-text)" }}>
+                  {t("The plugin is added to MBL.")}
+                </span>
                 <PluginUpdate />
               </Show>
               <Command text={ytdlpCommands(platform(), token())} />
@@ -338,7 +340,7 @@ export default function WebTvSetupGuide() {
                 </Show>
               </div>
               <Show when={notice()}>
-                <span role="status" style={{ color: "var(--success)" }}>
+                <span role="status" style={{ color: "var(--success-text)" }}>
                   {notice()}
                 </span>
               </Show>
@@ -346,7 +348,9 @@ export default function WebTvSetupGuide() {
                 {(check) => (
                   <span
                     role="status"
-                    style={{ color: check().problem ? "var(--danger)" : "var(--success)" }}
+                    style={{
+                      color: check().problem ? "var(--danger-text)" : "var(--success-text)",
+                    }}
                   >
                     {check().problem ?? t("The plugin answers and takes MBL's token.")}
                   </span>

@@ -152,13 +152,13 @@ export default function RatingsSettings() {
         </Show>
         <Show when={paused()}>
           {(until) => (
-            <p style={{ margin: 0, color: "var(--warning)" }}>
+            <p style={{ margin: 0, color: "var(--warning-text)" }}>
               {`Paused until ${new Date(until()).toLocaleString()}: MDBList's daily limit is used up.`}
             </p>
           )}
         </Show>
         <Show when={lastError() && !paused()}>
-          <p style={{ margin: 0, color: "var(--danger)" }}>{lastError()}</p>
+          <p style={{ margin: 0, color: "var(--danger-text)" }}>{lastError()}</p>
         </Show>
       </div>
       <fieldset style={{ border: "none", padding: 0, margin: "12px 0 0" }}>
@@ -204,7 +204,7 @@ export default function RatingsSettings() {
           )}
         </Show>
         <Show when={imdbEpisodes() && imdbError()}>
-          <p style={{ margin: "4px 0 0", color: "var(--danger)" }}>{imdbError()}</p>
+          <p style={{ margin: "4px 0 0", color: "var(--danger-text)" }}>{imdbError()}</p>
         </Show>
       </fieldset>
       <div style={{ display: "flex", gap: "8px", "margin-top": "12px", "flex-wrap": "wrap" }}>
@@ -221,12 +221,12 @@ export default function RatingsSettings() {
         </Show>
       </div>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)" }}>
+        <p role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>
       <Show when={notice()}>
-        <p role="status" style={{ color: "var(--success)" }}>
+        <p role="status" style={{ color: "var(--success-text)" }}>
           {notice()}
         </p>
       </Show>

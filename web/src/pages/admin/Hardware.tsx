@@ -294,7 +294,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                   background: "rgba(239, 68, 68, 0.14)",
                   border: "1px solid var(--danger)",
                   "border-radius": "var(--radius-md)",
-                  color: "var(--danger)",
+                  color: "var(--danger-text)",
                   "font-size": "13px",
                   "font-weight": "600",
                 }}
@@ -344,7 +344,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                       padding: "3px 10px",
                       "border-radius": "12px",
                       background: "var(--accent-light)",
-                      color: "var(--accent)",
+                      color: "var(--accent-text)",
                       "font-size": "12px",
                       "font-weight": "700",
                       "text-transform": "uppercase",
@@ -393,7 +393,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                             : "var(--bg-overlay)",
                         color:
                           rep().fingerprint.npuProfile !== "none"
-                            ? "var(--success)"
+                            ? "var(--success-text)"
                             : "var(--text-secondary)",
                         "font-weight": "600",
                         "font-size": "12px",
@@ -415,7 +415,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                           "font-weight": "600",
                           color:
                             (sysHealth()?.thermal.temperatureC ?? 0) >= 75
-                              ? "var(--danger)"
+                              ? "var(--danger-text)"
                               : "var(--text-primary)",
                         }}
                       >
@@ -491,7 +491,9 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                     <span style={{ color: "var(--text-secondary)" }}>HDR Tone Mapping:</span>
                     <span
                       style={{
-                        color: rep().capacity.canTonemap ? "var(--success)" : "var(--text-muted)",
+                        color: rep().capacity.canTonemap
+                          ? "var(--success-text)"
+                          : "var(--text-muted)",
                         "font-weight": "600",
                       }}
                     >
@@ -503,7 +505,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                     <span
                       style={{
                         color: rep().capacity.supportsAbrLadder
-                          ? "var(--success)"
+                          ? "var(--success-text)"
                           : "var(--text-muted)",
                         "font-weight": "600",
                       }}
@@ -826,7 +828,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                     background: "none",
                     border: "none",
                     padding: 0,
-                    color: "var(--accent)",
+                    color: "var(--accent-text)",
                     cursor: "pointer",
                     "font-size": "13px",
                   }}
@@ -891,7 +893,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                                   background: cap.ok
                                     ? "rgba(16, 185, 129, 0.15)"
                                     : "rgba(239, 68, 68, 0.15)",
-                                  color: cap.ok ? "var(--success)" : "var(--danger)",
+                                  color: cap.ok ? "var(--success-text)" : "var(--danger-text)",
                                 }}
                               >
                                 {cap.ok ? "PASS" : "FAIL"}
@@ -936,7 +938,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                           <tr>
                             <td class="mbl-table-title">{fail.backend}</td>
                             <td data-label={t("Codec")}>{fail.codec}</td>
-                            <td data-label={t("Reason")} style={{ color: "var(--danger)" }}>
+                            <td data-label={t("Reason")} style={{ color: "var(--danger-text)" }}>
                               {fail.reason}
                             </td>
                           </tr>

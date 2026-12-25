@@ -153,7 +153,7 @@ export default function LinkedServersSettings() {
         </div>
       </form>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)" }}>
+        <p role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>

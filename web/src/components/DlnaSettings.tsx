@@ -110,7 +110,7 @@ export default function DlnaSettings() {
         they are; if a TV cannot play a format, use the MBL app or Cast instead.
       </p>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: "0 0 12px" }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: "0 0 12px" }}>
           {error()}
         </p>
       </Show>

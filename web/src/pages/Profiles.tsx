@@ -172,7 +172,7 @@ export function Profiles() {
                   <span
                     style={{
                       "font-size": "10px",
-                      color: "var(--accent)",
+                      color: "var(--accent-text)",
                       "text-transform": "uppercase",
                       "letter-spacing": "0.05em",
                       "font-weight": "var(--font-weight-bold)",

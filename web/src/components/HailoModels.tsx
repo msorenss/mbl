@@ -164,7 +164,7 @@ export default function HailoModels() {
               </div>
             </Show>
             <Show when={a().lastError}>
-              <div style={{ "font-size": "13px", color: "var(--danger)" }}>
+              <div style={{ "font-size": "13px", color: "var(--danger-text)" }}>
                 {`Last problem: ${a().lastError}`}
               </div>
             </Show>
@@ -270,7 +270,7 @@ export default function HailoModels() {
               </For>
             </ul>
             <Show when={s().download?.finished && s().download?.error}>
-              <p role="alert" style={{ color: "var(--danger)" }}>
+              <p role="alert" style={{ color: "var(--danger-text)" }}>
                 {`${s().download?.file}: ${s().download?.error}`}
               </p>
             </Show>
@@ -278,7 +278,7 @@ export default function HailoModels() {
         )}
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)" }}>
+        <p role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>

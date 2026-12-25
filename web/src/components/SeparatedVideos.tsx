@@ -31,7 +31,7 @@ export default function SeparatedVideos(props: { limitGb: number }) {
             <span>Separated videos</span> · {found().videos.length} · {size(found().totalBytes)}
           </summary>
           <Show when={error()}>
-            <p role="alert" style={{ color: "var(--danger)", "font-size": "13px" }}>
+            <p role="alert" style={{ color: "var(--danger-text)", "font-size": "13px" }}>
               {error()}
             </p>
           </Show>

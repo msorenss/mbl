@@ -111,7 +111,7 @@ export default function LinkedContinueWatching() {
             }}
           </For>
           <Show when={castError()}>
-            <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+            <p role="alert" style={{ color: "var(--danger-text)", margin: 0 }}>
               {castError()}
             </p>
           </Show>

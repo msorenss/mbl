@@ -119,7 +119,7 @@ export default function MdbListAccount() {
               Scrobble while playing
             </label>
             <Show when={s().lastError}>
-              <p style={{ margin: 0, color: "var(--danger)" }}>{s().lastError}</p>
+              <p style={{ margin: 0, color: "var(--danger-text)" }}>{s().lastError}</p>
             </Show>
             <Row gap={2} wrap>
               <Button onClick={() => void sync()} disabled={busy()}>
@@ -133,12 +133,12 @@ export default function MdbListAccount() {
         )}
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ margin: 0, color: "var(--danger)" }}>
+        <p role="alert" style={{ margin: 0, color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>
       <Show when={notice()}>
-        <p role="status" style={{ margin: 0, color: "var(--success)" }}>
+        <p role="status" style={{ margin: 0, color: "var(--success-text)" }}>
           {notice()}
         </p>
       </Show>

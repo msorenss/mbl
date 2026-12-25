@@ -365,7 +365,10 @@ export default function Collections() {
                 >
                   <A
                     href={`/item/${item.id}`}
-                    style={{ "font-weight": "var(--font-weight-medium)", color: "var(--accent)" }}
+                    style={{
+                      "font-weight": "var(--font-weight-medium)",
+                      color: "var(--accent-text)",
+                    }}
                   >
                     {item.title}
                   </A>
