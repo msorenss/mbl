@@ -91,7 +91,7 @@ export function DropdownMenu(props: DropdownMenuProps) {
                   <Show when={item.checked && item.icon}>
                     <span
                       aria-hidden="true"
-                      style={{ color: "var(--accent)", "font-weight": "700" }}
+                      style={{ color: "var(--accent-text)", "font-weight": "700" }}
                     >
                       ✓
                     </span>

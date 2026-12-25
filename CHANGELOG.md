@@ -5,13 +5,14 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Always use USDB's karaoke file:** a switch at the USDB account under **Server settings → Libraries & metadata**. When someone opens a song or a YouTube video without a karaoke file, in any app, MBL finds it on USDB by artist, title and length and uses it. Your own files always come first, and nothing is written in the music folder (`automatic` in `/api/v1/system/usdb`).
 - **Sign out everywhere:** an administrator can sign someone else out on every device under **Users**, for example after a lost phone, without changing their password (`POST /api/v1/users/{id}/sign-out`).
 - **Test YouTube:** the YouTube card under **Administration → Plugins** has **Test with a video**, which starts a known video the way WebTV does and says why when it does not work (`POST /api/v1/online/youtube/check`).
 - **Find another upload:** when a YouTube video does not start, the player can look for other uploads of the same song or programme; you choose which one to play (`GET /api/v1/online/other-uploads`).
 - **Lyrics on the TV when casting:** a song from WebTV with timed lyrics sends them to the Chromecast as subtitles, together with the video's own subtitles.
 - **Series data from TVmaze**, for each library under **Libraries → Edit**: fills in what TMDB and your NFO files leave empty for series and episodes, and works without a key. It is off until you turn it on (`tvmazeMetadata` on `/api/v1/libraries/{id}`).
 - **Teletext subtitles in recordings on Windows:** the FFmpeg that comes with MBL for Windows can now read them, as on Linux. The installer is about 50 MB larger for it.
-- **The Android apps' texts in every language:** `design/android/` now has all 772 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
+- **The Android apps' texts in every language:** `design/android/` now has all 802 texts of the apps in the web app's 22 other languages; 386 were missing, and the apps showed them in English. The apps get them with their next version.
 - **The assistant on a Hailo-10H, run by MBL itself:** download a language model on the AI page (Qwen2.5 1.5B, Qwen3 1.7B or Qwen3 4B) and press **Use for the assistant**. No Hailo account and no other program is needed. The small models can search your library, show what you have watched and start a title.
 - **Easier setup of a Hailo board:** the AI page shows the next thing to do with the command to copy, **Install recommended** downloads the models the server lacks, and a list shows which models each HailoRT version gives. The recommended models can now be downloaded for HailoRT 5.1.1, the version Raspberry Pi packages (`POST /api/v1/hw/models/recommended`). Whisper Medium is new in the list.
 
@@ -24,7 +25,7 @@ All notable changes to this project are documented here. The format is based on 
 - **AniList's score can be shown.** The rating settings offered it, but saving it was refused, so it never showed on title pages.
 - **AI assistants read the right part of the server's log:** the MCP tool `get_logs` ignored the time it was asked for, took a level as any line with that word in it, and gave the day's oldest lines instead of the newest.
 - **Four texts with words in another language:** "Browse" in Japanese was in Korean, also in the Android apps' texts, and one text each in Japanese, Vietnamese and Indonesian had a word in Korean or Russian.
-- **Coloured labels in the light theme** are readable: the text of status labels, results, the chosen settings group and pairing codes was bright on a nearly white ground, as low as 1.8:1 in contrast. It is now at least 5:1 with every accent colour.
+- **Coloured text in the light theme** is readable: labels, badges, links, results and error messages were bright on a nearly white ground, as low as 1.8:1 in contrast. They now reach at least 4.5:1 with every accent colour.
 
 ## [3.0.0] - 2026-12-24
 

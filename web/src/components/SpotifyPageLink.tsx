@@ -10,7 +10,7 @@ export default function SpotifyPageLink(props: { children: JSX.Element }) {
   });
   return (
     <Show when={available()}>
-      <A href="/spotify" style={{ color: "var(--accent)" }}>
+      <A href="/spotify" style={{ color: "var(--accent-text)" }}>
         {props.children}
       </A>
     </Show>

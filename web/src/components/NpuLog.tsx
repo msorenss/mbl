@@ -76,7 +76,7 @@ export default function NpuLog(props: { ai?: boolean }) {
           : "What the NPU's models saw, said and heard, newest first. Updates every few seconds while open."}
       </p>
       <Show when={failed()}>
-        <p role="alert" style={{ "font-size": "13px", color: "var(--danger)" }}>
+        <p role="alert" style={{ "font-size": "13px", color: "var(--danger-text)" }}>
           {props.ai ? "Could not read the AI log." : "Could not read the NPU log."}
         </p>
       </Show>
@@ -119,7 +119,7 @@ export default function NpuLog(props: { ai?: boolean }) {
                     <Show when={line.facts}> · {line.facts}</Show>
                   </div>
                   <Show when={line.text}>
-                    <div style={{ color: problem ? "var(--danger)" : "var(--text-primary)" }}>
+                    <div style={{ color: problem ? "var(--danger-text)" : "var(--text-primary)" }}>
                       {line.text}
                     </div>
                   </Show>

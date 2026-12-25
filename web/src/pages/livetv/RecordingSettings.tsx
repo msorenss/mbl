@@ -77,7 +77,7 @@ export function RecordingSettings() {
   return (
     <Stack gap={3}>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: 0 }}>
           {error()}
         </p>
       </Show>

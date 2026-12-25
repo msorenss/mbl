@@ -462,7 +462,7 @@ export function CommandPalette(props: CommandPaletteProps) {
                         "border-radius": "var(--radius-sm)",
                         cursor: "pointer",
                         background: isSelected() ? "var(--bg-surface-hover)" : "transparent",
-                        color: isSelected() ? "var(--accent)" : "var(--text-primary)",
+                        color: isSelected() ? "var(--accent-text)" : "var(--text-primary)",
                         transition: "background var(--duration-fast) var(--ease-standard)",
                         "text-align": "left",
                       }}

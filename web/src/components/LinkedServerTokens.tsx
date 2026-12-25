@@ -137,7 +137,7 @@ export default function LinkedServerTokens() {
         </For>
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+        <p role="alert" style={{ color: "var(--danger-text)", margin: 0 }}>
           {error()}
         </p>
       </Show>

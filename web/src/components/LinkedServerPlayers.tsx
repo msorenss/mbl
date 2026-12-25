@@ -93,7 +93,7 @@ export default function LinkedServerPlayers() {
               {server.name}
             </h3>
             <Show when={server.error}>
-              <p role="status" style={{ color: "var(--danger)" }}>
+              <p role="status" style={{ color: "var(--danger-text)" }}>
                 {`Not reachable: ${server.error}`}
               </p>
             </Show>

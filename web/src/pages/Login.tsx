@@ -148,7 +148,7 @@ export function Login() {
               background: "var(--danger-light)",
               border: "1px solid var(--danger)",
               "border-radius": "var(--radius-sm)",
-              color: "var(--danger)",
+              color: "var(--danger-text)",
               "font-size": "13px",
               "margin-bottom": "18px",
             }}
@@ -321,7 +321,7 @@ export function Login() {
             style={{
               background: "none",
               border: "none",
-              color: "var(--accent)",
+              color: "var(--accent-text)",
               cursor: "pointer",
               "font-size": "13px",
             }}
@@ -334,7 +334,7 @@ export function Login() {
             style={{
               background: "none",
               border: "none",
-              color: "var(--accent)",
+              color: "var(--accent-text)",
               cursor: "pointer",
               "font-size": "13px",
             }}

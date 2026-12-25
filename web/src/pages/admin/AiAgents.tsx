@@ -372,7 +372,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
               "margin-bottom": "12px",
             }}
           >
-            <h3 style={{ margin: 0, "font-size": "18px", color: "var(--accent)" }}>
+            <h3 style={{ margin: 0, "font-size": "18px", color: "var(--accent-text)" }}>
               New agent token created
             </h3>
             <button
@@ -405,7 +405,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                 background: "var(--bg-base)",
                 border: "1px solid var(--border)",
                 "border-radius": "var(--radius-sm)",
-                color: "var(--accent)",
+                color: "var(--accent-text)",
                 "font-family": "var(--font-mono)",
                 "font-size": "14px",
               }}
@@ -462,7 +462,8 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                         "border-radius": "var(--radius-sm)",
                         border: "1px solid var(--border)",
                         background: snippetTab() === tab ? "var(--accent-light)" : "var(--bg-base)",
-                        color: snippetTab() === tab ? "var(--accent)" : "var(--text-secondary)",
+                        color:
+                          snippetTab() === tab ? "var(--accent-text)" : "var(--text-secondary)",
                         cursor: "pointer",
                       }}
                     >
@@ -839,7 +840,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                               style={{
                                 padding: "3px 8px",
                                 background: "rgba(239, 68, 68, 0.15)",
-                                color: "var(--danger)",
+                                color: "var(--danger-text)",
                                 "border-radius": "var(--radius-sm)",
                                 "font-size": "11px",
                                 "font-weight": "600",
@@ -856,7 +857,7 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                               padding: "4px 8px",
                               background: "transparent",
                               border: "1px solid var(--danger)",
-                              color: "var(--danger)",
+                              color: "var(--danger-text)",
                               "border-radius": "var(--radius-sm)",
                               "font-size": "12px",
                               cursor: "pointer",
@@ -1015,7 +1016,8 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                               entry.outcome === "ok"
                                 ? "var(--success-light)"
                                 : "var(--danger-light)",
-                            color: entry.outcome === "ok" ? "var(--success)" : "var(--danger)",
+                            color:
+                              entry.outcome === "ok" ? "var(--success-text)" : "var(--danger-text)",
                           }}
                         >
                           {entry.outcome}

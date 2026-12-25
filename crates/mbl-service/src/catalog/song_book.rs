@@ -321,9 +321,20 @@ async fn sweep(db: &Db) -> Result<usize> {
         .filter(|f| !crate::stream::is_node_path(&f.path))
         .map(|f| (f.item_id, PathBuf::from(f.path)))
         .collect();
-    let found = tokio::task::spawn_blocking(move || look(&files))
+    let mut found = tokio::task::spawn_blocking(move || look(&files))
         .await
         .map_err(mbl_core::Error::internal)?;
+    // Files MBL fetched from USDB by itself are not beside the music.
+    let mut fetched: HashMap<ItemId, String> =
+        crate::usdb::automatic::track_files(db).await?.into_iter().collect();
+    for track in found.iter_mut().filter(|f| !f.ultrastar) {
+        if let Some(text) = fetched.remove(&track.item_id) {
+            let header = mbl_parser::ultrastar::header(&text).unwrap_or_default();
+            track.ultrastar = true;
+            track.edition = header.edition;
+            track.creator = header.creator;
+        }
+    }
     repo::save_found(db, &found, mbl_core::time::now_ms()).await?;
     Ok(found.len())
 }

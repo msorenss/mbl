@@ -323,7 +323,8 @@ async fn karaoke_from_file(
             return Ok(song.song(id));
         }
     }
-    Err(Error::NotFound)
+    let fetched = crate::usdb::automatic::track_file(db, id).await?;
+    fetched.map(|file| file.song(id)).ok_or(Error::NotFound)
 }
 
 pub(crate) async fn lyrics_for_item(
@@ -369,6 +370,19 @@ async fn lyrics_from_sources(
                 });
             }
         }
+    }
+    let fetched = crate::usdb::automatic::track_file(db, id).await?;
+    if let Some(lines) = fetched.map(|file| file.lyric_lines()).filter(|l| !l.is_empty()) {
+        return Ok(LyricsResponse {
+            item_id: id,
+            song_key: None,
+            synced: true,
+            source: LyricsSource::UltraStar,
+            lines,
+            offset_ms: 0,
+            offset_auto: false,
+            timing_pending: false,
+        });
     }
     for part in media::parts_for_item(db, id).await? {
         if let Some(text) = read_sidecar(Path::new(&part.path)).await {

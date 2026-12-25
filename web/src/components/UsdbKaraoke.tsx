@@ -176,7 +176,7 @@ export default function UsdbKaraoke(props: {
             </div>
           </form>
           <Show when={error()}>
-            <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+            <p role="alert" style={{ color: "var(--danger-text)", margin: 0 }}>
               {error()}
             </p>
           </Show>
@@ -244,7 +244,9 @@ export default function UsdbKaraoke(props: {
                           </small>
                           <Show when={found.sameVideo}>
                             <br />
-                            <small style={{ color: "var(--accent)" }}>Made for this video</small>
+                            <small style={{ color: "var(--accent-text)" }}>
+                              Made for this video
+                            </small>
                           </Show>
                           <Show when={!props.songKey && found.videos}>
                             {(videos) => (

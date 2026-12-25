@@ -410,7 +410,7 @@ export default function AssistantChat() {
                             ? "var(--accent)"
                             : "var(--bg-card, rgba(0,0,0,0.05))",
                         color: line.failed
-                          ? "var(--danger)"
+                          ? "var(--danger-text)"
                           : line.role === "user"
                             ? "#fff"
                             : "var(--text-primary)",
@@ -478,7 +478,7 @@ export default function AssistantChat() {
               </For>
             </div>
             <Show when={error()}>
-              <p role="alert" style={{ margin: "0 12px", color: "var(--danger)" }}>
+              <p role="alert" style={{ margin: "0 12px", color: "var(--danger-text)" }}>
                 {error()}
               </p>
             </Show>

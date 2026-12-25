@@ -261,7 +261,7 @@ export default function Settings() {
         <div>
           <strong style={{ "font-size": "14px" }}>
             <Show when={updateInfo()?.updateAvailable} fallback={<>MBL is up to date</>}>
-              <span style={{ color: "var(--accent)" }}>
+              <span style={{ color: "var(--accent-text)" }}>
                 Update available: v{updateInfo()?.latestVersion}
               </span>
             </Show>

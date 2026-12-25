@@ -56,7 +56,7 @@ export function HubRow(props: HubRowProps) {
             <A
               href={props.linkHref}
               style={{
-                color: "var(--accent)",
+                color: "var(--accent-text)",
                 "font-size": "var(--font-size-sm)",
                 "font-weight": "var(--font-weight-medium)",
               }}

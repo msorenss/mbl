@@ -194,7 +194,7 @@ export default function ServerVoices() {
                 </For>
               </ul>
               <Show when={s().download?.finished && s().download?.error}>
-                <p role="alert" style={{ color: "var(--danger)" }}>
+                <p role="alert" style={{ color: "var(--danger-text)" }}>
                   {s().download?.error}
                 </p>
               </Show>
@@ -203,7 +203,7 @@ export default function ServerVoices() {
         )}
       </Show>
       <Show when={error()}>
-        <p role="alert" style={{ color: "var(--danger)" }}>
+        <p role="alert" style={{ color: "var(--danger-text)" }}>
           {error()}
         </p>
       </Show>

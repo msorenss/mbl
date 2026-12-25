@@ -138,6 +138,12 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - `hailo_models.rs`: `next_setup_step` (one step: `system`, `driver`, `compiler`, a command only on Raspberry Pi OS), `recommended_missing` (one model per job), `versions`, `download_recommended` (a queue that swaps to the next file under one lock, so a follower never sees a pause). Route `POST /api/v1/hw/models/recommended`, MCP exclusion.
 - `hailo_ollama.rs` keeps the last 20 lines of the program and says why it stopped; a bridge that g++ cannot build is logged. `HailoModels.tsx` read the error envelope wrongly and always showed the general text.
 
+### 2026-12-25 — USDB's karaoke file by itself (branch `feat/usdb-automatic`)
+- Setting `usdb_automatic`, field `automatic` in `/api/v1/system/usdb` (the apps hide their question about USDB's file when it is on). `catalog/usdb/automatic.rs`: the first `lyrics` or `karaoke` request for a song without an UltraStar file looks on USDB; `once` shares one lookup between requests, waits 4 s (tracks) or 8 s (videos) and lets it go on after that. The Android apps give up after 8 s on `/items/…`.
+- Migration **0067**: a track's file is kept in `usdb_track_files` (nothing is written in the music folder; read only while the switch is on), a video's with the other video files. Misses count for 30 days; any failure pauses USDB for ten minutes, until the settings are saved.
+- Matching: `spotify::matching::same_song`/`search_words`, then `fits` (the last note against the length), unless USDB's page names the very video.
+- Not tried: the real USDB. An automatic file cannot be rejected one by one yet (backlog).
+
 ### 2026-12-25 — After 3.0: the user's list (branch `feat/after-3.0`)
 - Cache sweep: `MaintenanceService::with_cache_dir` was never called on a server, so orphaned cache files stayed.
 - `POST /api/v1/users/{id}/sign-out` ends all sign-ins of another account; API tokens and the password stay.
