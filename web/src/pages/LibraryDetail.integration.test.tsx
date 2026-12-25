@@ -71,3 +71,36 @@ it("loads the next page and reloads library metadata after route changes", async
     }),
   );
 });
+
+it("sorts by the names the server knows", async () => {
+  route.id = () => "1";
+  const get = vi.spyOn(client, "GET").mockImplementation((async (path: string) => ({
+    data:
+      path === "/api/v1/libraries/{id}"
+        ? { id: 1, name: "Films", kind: "movie" }
+        : { items: [], nextCursor: null },
+    response: new Response(),
+  })) as never);
+  dispose = render(() => createComponent(LibraryDetail, {}), document.body);
+  await tick();
+  const select = [...document.querySelectorAll("select")].find((s) =>
+    s.textContent?.includes("Date added"),
+  ) as HTMLSelectElement;
+  // The words of the API's SortField.
+  expect([...select.options].map((o) => o.value)).toEqual([
+    "title",
+    "added",
+    "year",
+    "rating",
+    "myrating",
+  ]);
+  select.value = "added";
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/libraries/{id}/items",
+    expect.objectContaining({
+      params: expect.objectContaining({ query: expect.objectContaining({ sort: "added" }) }),
+    }),
+  );
+});

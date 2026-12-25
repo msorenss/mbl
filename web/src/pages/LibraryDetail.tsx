@@ -29,6 +29,14 @@ const LibraryMissing = lazy(() => import("../components/LibraryMissing"));
 type ItemSummary = components["schemas"]["ItemSummary"];
 type LibraryDto = components["schemas"]["LibraryDto"];
 type SortField = components["schemas"]["SortField"];
+/** Typed, so a name the server does not know is not accepted here. */
+const SORT_FIELDS: readonly (readonly [SortField, string])[] = [
+  ["title", "Title"],
+  ["added", "Date added"],
+  ["year", "Release year"],
+  ["rating", "Rating"],
+  ["myrating", "My rating"],
+];
 type SortOrder = components["schemas"]["SortOrder"];
 
 export function LibraryDetail() {
@@ -393,11 +401,9 @@ export function LibraryDetail() {
                 cursor: "pointer",
               }}
             >
-              <option value="title">Title</option>
-              <option value="addedAt">Date added</option>
-              <option value="year">Release year</option>
-              <option value="rating">Rating</option>
-              <option value="myrating">My rating</option>
+              <For each={SORT_FIELDS}>
+                {([value, label]) => <option value={value}>{label}</option>}
+              </For>
             </select>
           </div>
 
