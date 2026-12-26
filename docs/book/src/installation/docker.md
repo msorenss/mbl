@@ -41,6 +41,10 @@ Docker's own network. Use `network_mode: host` (Linux) instead of `ports` if you
 
 ## Intel QSV & VAAPI Hardware Acceleration
 
+Using the graphics card from a container has not been tried yet, neither this way nor with NVIDIA below. If the
+self-test under **Administration → Hardware & transcoding** does not find the card, please
+[tell us](https://github.com/msorenss/mbl/discussions).
+
 Pass the DRM render node into the container, and give MBL the group that owns it. Look the number up on
 the host, since it differs between systems:
 

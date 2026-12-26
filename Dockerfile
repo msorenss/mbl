@@ -3,24 +3,30 @@
 # --- Stage 1: Build Web Client ---
 FROM node:22-bookworm-slim AS web-builder
 WORKDIR /app/web
-RUN corepack enable && corepack prepare pnpm@latest --activate
+# The web app shows the version in Cargo.toml.
+COPY Cargo.toml /app/Cargo.toml
+RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
 # --- Stage 2: Build Rust Server ---
-FROM rust:1.85-bookworm AS rust-builder
+# The same version as in rust-toolchain.toml.
+FROM rust:1.99.1-bookworm AS rust-builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
+COPY .sqlx/ ./.sqlx/
+COPY vendor/ ./vendor/
 COPY crates/ ./crates/
 COPY xtask/ ./xtask/
 COPY packaging/ ./packaging/
 COPY docs/ ./docs/
 # The plugin repository's public key is compiled in (plugin_admin.rs).
 COPY plugins/signing.pub ./plugins/signing.pub
-# The newest version of the yt-dlp plugin MBL knows (plugin_admin/setup.rs).
-COPY plugins/ytdlp-extractor/mbl-plugin.toml ./plugins/ytdlp-extractor/mbl-plugin.toml
+# Also compiled in: the programs MBL runs for YouTube and SearXNG (addons/).
+COPY plugins/ytdlp-extractor/mbl-plugin.toml plugins/ytdlp-extractor/server.py plugins/ytdlp-extractor/programs.json ./plugins/ytdlp-extractor/
+COPY plugins/searxng/serve.py plugins/searxng/settings.yml plugins/searxng/programs.json ./plugins/searxng/
 COPY --from=web-builder /app/web/dist ./web/dist
 ENV SQLX_OFFLINE=true
 RUN cargo build --release -p mbl-server
@@ -31,7 +37,7 @@ FROM ubuntu:24.04 AS runtime
 LABEL org.opencontainers.image.title="MBL Media Server" \
       org.opencontainers.image.description="Fast, lightweight personal media server for Raspberry Pi 5 and home servers" \
       org.opencontainers.image.authors="MBL Contributors <dev@mbl.media>" \
-      org.opencontainers.image.licenses="MIT OR Apache-2.0"
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PUID=1000 \
