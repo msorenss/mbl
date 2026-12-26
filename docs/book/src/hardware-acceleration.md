@@ -18,8 +18,8 @@ scaled to 1280 px at 1.08× real time instead of 0.91×, at the same picture qua
 (PSNR) and about 12 % more bits. Other machines keep `veryfast`.
 
 HDR to SDR with NVENC uses `tonemap_cuda` on the card when FFmpeg has it. The FFmpeg
-that ships with the Windows packages (Gyan's essentials build) has no `tonemap_cuda`,
-libplacebo or OpenCL, so there MBL scales on the card (`scale_cuda`), downloads the
+that ships with the Windows packages (Gyan's full build since 3.1) has no
+`tonemap_cuda`, so there MBL scales on the card (`scale_cuda`), downloads the
 frames, tone maps them with zscale (Hable) on the processor and uploads them again for
 NVENC. HDR and Dolby Vision titles then keep their colours instead of looking pale; a
 4K title that is not scaled down costs the most processor time.
