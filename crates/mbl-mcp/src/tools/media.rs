@@ -275,8 +275,18 @@ async fn browse_items(
     let cursor = args.get("cursor").and_then(Value::as_str).map(|s| Cursor(s.to_owned()));
     let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as u32;
 
-    let query =
-        ListQuery { kind, sort, order, genre, year, unwatched, min_my_rating: None, cursor, limit };
+    let query = ListQuery {
+        kind,
+        sort,
+        order,
+        genre,
+        year,
+        unwatched,
+        min_my_rating: None,
+        playable: false,
+        cursor,
+        limit,
+    };
 
     let page = services.items.list(&caller.actor, lib_id, &query).await.map_err(|e| {
         JsonRpcError::forbidden(format!("library not accessible or not found: {e}"))

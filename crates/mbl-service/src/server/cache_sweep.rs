@@ -33,7 +33,7 @@ pub struct Keep {
 }
 
 /// The part id a cache name starts with (`12_3.vtt`, `12.speech`, `12_60000.jpg`, `12-sd.mp4`).
-fn leading_part(name: &str) -> Option<i64> {
+pub(crate) fn leading_part(name: &str) -> Option<i64> {
     let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
     let rest = &name[digits.len()..];
     if digits.is_empty()

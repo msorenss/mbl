@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-26 for release 3.2.0. This is the one list of open work: what to
+Refreshed 2026-12-26 for release 3.2.1. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -50,6 +50,10 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
+- From the read-through of the documentation (2026-12-26), reported but not checked: the MCP scope `livetv` has no tools; TOTP
+  secrets are stored as plain text; `gosu` in the Docker images may drop the groups `/dev/dri`
+  needs; `mbl-tv` is not in the Linux packages; `docs/threat-model.md` has wrong figures (mutual
+  TLS, sign-in limit, source token life, encryption, Argon2id, paths); old "6-digit" pairing texts.
 - **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
   lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
   other services' lyrics without a licence. Build it when there is a source that allows it.
@@ -68,6 +72,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Playback and devices
 
+- DLNA on a real TV, amplifier and phone app. Tried on 2026-12-26 with a strict control point of
+  our own, Windows' own UPnP client and FFmpeg as player: lists, paging, seeking, durations,
+  covers, turning it on and off. A server whose address changes while it runs is built, not tried.
 - From 3.1.0: lyrics as subtitles on a real Chromecast; the closed Windows data folder on an
   existing installation, with YouTube and SearXNG running as the service; the installer with
   the new FFmpeg pair (`packaging/windows/get-ffmpeg.ps1`).
@@ -115,8 +122,10 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Cameras (3.2.0)
 
-- A real Frigate: how long a live picture takes to start and how far behind it is, H.265
-  cameras in each player, and events and recordings from its disk.
+- H.265 cameras in each player, and the cameras on a real TV with a remote. (Live, events and
+  recordings work in the browser with a real Frigate 0.18.3 since 2026-12-26.)
+- **[build]** The time of day in the player for recordings. Frigate can leave out parts without
+  motion, so an hour may be 26 minutes long. The user wants to wait with this (2026-12-26).
 - **[build]** Recordings hour by hour in TV mode, and an RTSP stream with its own user name.
 
 ### WebTV

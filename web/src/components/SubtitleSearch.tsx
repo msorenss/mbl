@@ -80,7 +80,14 @@ export default function SubtitleSearch(props: {
     try {
       const result = await client.POST("/api/v1/items/{id}/subtitles/download", {
         params: { path: { id: props.itemId } },
-        body: { fileId: hit.fileId, language: language(), hearingImpaired: hit.hearingImpaired },
+        body: {
+          fileId: hit.fileId,
+          // Which plugin found it, and its own id for the file; without them it is OpenSubtitles'.
+          provider: hit.provider,
+          pluginFile: hit.pluginFile,
+          language: language(),
+          hearingImpaired: hit.hearingImpaired,
+        },
       });
       if (!result.data) throw new Error(reason(result.error, "Could not download the subtitle."));
       setNotice(`Saved as ${result.data.fileName}.`);

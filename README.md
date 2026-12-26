@@ -70,9 +70,9 @@ Next: the [quick start](docs/book/src/quickstart.md) and the [whole handbook](ht
 
 ## Status
 
-Current release: v3.2.0
+Current release: v3.2.1
 
-3.2.0 adds cameras from Frigate, saved WebTV videos, a WebTV screen in TV mode, and a choice of start page. Every release is described in [CHANGELOG.md](CHANGELOG.md).
+3.2.1 mends DLNA, uses the graphics card from the start and corrects large library pages. 3.2.0 adds cameras from Frigate, saved WebTV videos, a WebTV screen in TV mode, and a choice of start page. Every release is described in [CHANGELOG.md](CHANGELOG.md).
 
 ## Help and contributing
 

@@ -6,7 +6,8 @@
 //! as for signed-in users.
 
 use mbl_core::{
-    Actor, Cursor, Error, ItemId, LibraryAccess, LibraryId, MediaKind, PartId, Result, UserId,
+    Actor, Cursor, Error, ItemId, LibraryAccess, LibraryId, LibraryKind, MediaKind, PartId, Result,
+    UserId,
 };
 use mbl_db::Db;
 use mbl_db::repo::items::{self, ItemFilter, ListQuery};
@@ -139,6 +140,19 @@ impl DlnaService {
         Ok(format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]))
     }
 
+    /// Changes when a shared library was scanned, so renderers that keep listings read them anew.
+    pub async fn update_id(&self) -> u32 {
+        let Ok(settings) = self.settings().await else { return 1 };
+        let Ok(all) = LibrariesRepo::new(self.db.clone()).list().await else { return 1 };
+        all.iter()
+            .filter(|l| settings.library_ids.contains(&l.id))
+            .filter_map(|l| l.last_scanned_at)
+            .max()
+            .and_then(|ms| u32::try_from(ms / 1000).ok())
+            .unwrap_or(1)
+            .max(1)
+    }
+
     async fn active(&self) -> Result<DlnaSettings> {
         let settings = self.settings().await?;
         if settings.is_active() { Ok(settings) } else { Err(Error::NotFound) }
@@ -174,7 +188,7 @@ impl DlnaService {
             (ObjectId::Root, BrowseFlag::BrowseDirectChildren) => {
                 let mut all = Vec::new();
                 for (id, name) in self.libraries(&settings).await? {
-                    let children = items::count_top_level(&self.db, &filter, id).await?;
+                    let children = items::count_playable_top_level(&self.db, &filter, id).await?;
                     all.push(library_container(id, name, children));
                 }
                 Ok(page(all, start, count))
@@ -187,13 +201,14 @@ impl DlnaService {
                     .find(|(l, _)| *l == id)
                     .map(|(_, name)| name)
                     .ok_or(Error::NotFound)?;
-                let total = items::count_top_level(&self.db, &filter, id).await?;
+                let total = items::count_playable_top_level(&self.db, &filter, id).await?;
                 if flag == BrowseFlag::BrowseMetadata {
                     return Ok(one(library_container(id, name, total)));
                 }
                 let query = ListQuery {
                     cursor: Some(Cursor(start.to_string())),
                     limit: count,
+                    playable: true,
                     ..ListQuery::default()
                 };
                 let listed = items::list(&self.db, &filter, id, &query).await?;
@@ -225,26 +240,29 @@ impl DlnaService {
             (ObjectId::Item(id), BrowseFlag::BrowseDirectChildren) => {
                 items::detail(&self.db, &filter, id).await?.ok_or(Error::NotFound)?;
                 let children = items::children(&self.db, &filter, id).await?;
-                let total = children.len() as u32;
+                // Page over what is shown: a renderer asks for the next page by what it got.
                 let mut out = Vec::new();
-                for child in children.iter().skip(start as usize).take(count as usize) {
+                for child in &children {
                     let entry = Entry::from_summary(child, format!("I{}", id.0));
                     if let Some(didl) = self.didl(&actor, entry, renderer).await? {
                         out.push(didl);
                     }
                 }
-                Ok(BrowsePage { items: out, total })
+                Ok(page(out, start, count))
             }
         }
     }
 
-    /// Shared libraries that still exist, in the order the admin picked them.
+    /// Shared libraries that still exist, in the order the admin picked them. Books cannot be
+    /// shown over DLNA, so their libraries are left out.
     async fn libraries(&self, settings: &DlnaSettings) -> Result<Vec<(LibraryId, String)>> {
         let all = LibrariesRepo::new(self.db.clone()).list().await?;
         Ok(settings
             .library_ids
             .iter()
-            .filter_map(|id| all.iter().find(|l| l.id == *id).map(|l| (l.id, l.name.clone())))
+            .filter_map(|id| all.iter().find(|l| l.id == *id))
+            .filter(|l| l.kind != LibraryKind::Book)
+            .map(|l| (l.id, l.name.clone()))
             .collect())
     }
 
@@ -413,6 +431,16 @@ fn extension(part: &ResolvedPart) -> String {
         .map(str::to_ascii_lowercase)
         .filter(|e| !e.is_empty() && e.len() <= 5 && e.bytes().all(|b| b.is_ascii_alphanumeric()))
         .unwrap_or_else(|| "bin".into())
+}
+
+/// A new event subscription id.
+pub fn subscription_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let hash = Sha256::digest(format!("{}:{n}", mbl_core::time::now_ms()).as_bytes());
+    let h = hex(&hash[..16]);
+    format!("uuid:{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
 fn hex(bytes: &[u8]) -> String {

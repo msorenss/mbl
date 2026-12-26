@@ -425,6 +425,7 @@ impl Server {
             })
         };
         let maintenance = tokio::spawn(scheduled_maintenance(self.services.clone(), stop.clone()));
+        tokio::spawn(first_hardware_test(self.services.hw.clone(), stop.clone()));
         if let Err(e) = self.services.hailo_models.apply_saved_setting().await {
             tracing::warn!(failure = e.code(), "could not read the NPU setting");
         }
@@ -618,6 +619,26 @@ fn local_mcp_url(bind: &str, port: u16) -> String {
 
 /// Database upkeep at the hour the admin chose (checked every ten minutes), and the hourly
 /// ratings run.
+async fn first_hardware_test(
+    hw: mbl_service::HwService,
+    stop: tokio_util::sync::CancellationToken,
+) {
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => return,
+            () = tokio::time::sleep(Duration::from_secs(60)) => {}
+        }
+        match hw.selftest_if_never_run().await {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(e) => {
+                tracing::warn!(failure = e.code(), "the hardware could not be tested");
+                return;
+            }
+        }
+    }
+}
+
 async fn scheduled_maintenance(
     services: mbl_service::Services,
     stop: tokio_util::sync::CancellationToken,

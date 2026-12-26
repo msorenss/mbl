@@ -10,15 +10,21 @@ export type CameraDay = components["schemas"]["CameraDay"];
 
 const EVENTS_PER_PAGE = 30;
 
+const [settingsSaved, setSettingsSaved] = createSignal(0);
+
+/** Lets the menu ask again who may see the cameras, after an administrator changed it. */
+export const refreshCameraAccess = () => setSettingsSaved((n) => n + 1);
+
 /** Whether the menu shows the cameras to this account; undefined until it is known. */
 export function useCameraAccess(user: () => number | undefined): () => boolean | undefined {
   const [available, setAvailable] = createSignal<boolean>();
   createEffect(
-    on(user, async (id) => {
-      setAvailable(undefined);
+    on([user, settingsSaved], async ([id, saved], before) => {
+      if (id !== before?.[0]) setAvailable(undefined);
       if (id === undefined) return;
       const answer = await client.GET("/api/v1/cameras").catch(() => undefined);
-      if (user() === id) setAvailable(answer?.data?.available === true);
+      if (user() === id && settingsSaved() === saved)
+        setAvailable(answer?.data?.available === true);
     }),
   );
   return available;

@@ -57,6 +57,31 @@ async fn a_snapshot_shows_the_video_where_the_viewer_stopped() {
     assert_eq!(status, StatusCode::OK);
     assert_ne!(first, third);
 
+    // Another file in the same place: the scan keeps the part and stores the new size.
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i"])
+        .arg("color=c=red:duration=60:size=640x360:rate=10")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast"])
+        .arg(&movie)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(made.success());
+    let subtitles = app.dir.path().join("data/cache/subtitles");
+    let old = subtitles.join(format!("{}_2.vtt", fixture.movie_part_id));
+    let other = subtitles.join("999_2.vtt");
+    std::fs::write(&old, "WEBVTT").unwrap();
+    std::fs::write(&other, "WEBVTT").unwrap();
+    sqlx::query("UPDATE media_parts SET size = size + 1000 WHERE id = ?")
+        .bind(fixture.movie_part_id)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    let (status, _, replaced) = get(&app, &uri, Some(&admin)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(first, replaced, "a frame of the new file");
+    assert!(!old.exists(), "subtitles from the old file go too");
+    assert!(other.exists(), "other files keep theirs");
+
     let (status, _, _) = get(&app, &uri, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _, _) = get(&app, "/api/v1/items/999999/snapshot?at=0", Some(&admin)).await;

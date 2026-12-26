@@ -9343,6 +9343,8 @@ export interface components {
         };
         /** @description One row in `hw_capabilities` recording the result of a functional decode/encode self-test (M4.3). */
         HwCapEntry: {
+            /** @description The hardware is not in this computer, so there is nothing wrong to look into. */
+            absent?: boolean;
             backend: string;
             codec: string;
             driverFingerprint: string;

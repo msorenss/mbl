@@ -438,6 +438,8 @@ export function Setup() {
                 <option value="music">Music</option>
                 <option value="audiobook">Audiobooks</option>
                 <option value="book">Books &amp; comics</option>
+                <option value="photo">Photos</option>
+                <option value="homevideo">Home videos</option>
               </select>
             </div>
 

@@ -1133,7 +1133,7 @@ async fn m2_14_ai_agent_wizard_audit_view_and_kill_switch_lifecycle() {
 
 #[tokio::test]
 async fn m4_hw_endpoints_and_mcp_tools() {
-    let app = TestApp::new().await;
+    let (app, db, services) = TestApp::new_with_services().await;
     let admin_session = app.setup_admin().await;
 
     // 1. REST GET /api/v1/hw/report and GET /api/v1/hw/capacity
@@ -1146,6 +1146,19 @@ async fn m4_hw_endpoints_and_mcp_tools() {
     let cap_res = app.call(Method::GET, "/api/v1/hw/capacity", Some(&admin_session), None).await;
     assert_eq!(cap_res.status, StatusCode::OK);
     assert!(cap_res.body["preferredBackend"].is_string());
+
+    // The server's own first test keeps a result only when hardware can do the work, and an
+    // existing result is left alone.
+    assert!(services.hw.selftest_if_never_run().await.unwrap());
+    let rows = mbl_db::repo::hw::list_all(&db).await.unwrap();
+    let after = app.call(Method::GET, "/api/v1/hw/capacity", Some(&admin_session), None).await.body;
+    assert_eq!(after["canTranscodeVideo"], true, "{after}");
+    if !rows.is_empty() {
+        assert_ne!(after["preferredBackend"], "software");
+    }
+    assert!(services.hw.selftest_if_never_run().await.unwrap());
+    let again = mbl_db::repo::hw::list_all(&db).await.unwrap();
+    assert_eq!(rows.first().map(|r| r.tested_at), again.first().map(|r| r.tested_at));
 
     // 2. MCP tools: get_hw_report, get_transcode_capacity, run_hw_selftest, and mbl://hw/report
     let tok_res = app

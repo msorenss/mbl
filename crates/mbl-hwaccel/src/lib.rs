@@ -23,5 +23,5 @@ pub use hailo::{
 pub use selftest::{
     BadBackendFailure, BadBackendTracker, DEFAULT_BAD_BACKEND_TTL_MS, FPS_PER_STREAM_BUDGET,
     HwCapEntry, TranscodeCapacity, candidate_backends_for_profile, compute_capacity,
-    fallback_chain, run_selftest,
+    fallback_chain, hardware_absent, run_selftest,
 };
