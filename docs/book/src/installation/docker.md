@@ -7,7 +7,7 @@ The repository has a `Dockerfile` and a `docker-compose.yml` (variants for NVIDI
 ```yaml
 services:
   mbl:
-    image: ghcr.io/msorenss/mbl:latest
+    image: mbl
     container_name: mbl
     restart: unless-stopped
     ports:
