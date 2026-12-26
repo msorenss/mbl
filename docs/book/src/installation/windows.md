@@ -64,12 +64,6 @@ You can also install, start, stop, or remove the Windows background service at a
 .\mbl-server.exe service uninstall
 ```
 
-## Windows Package Manager (`winget`)
-
-```powershell
-winget install msorenss.mbl
-```
-
 ## Media Storage & Folder Permissions
 
 MBL's own folder, `C:\ProgramData\MBL`, is for the service and administrators only: it holds the

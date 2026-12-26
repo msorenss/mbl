@@ -1,20 +1,41 @@
-# Introduction to MBL
+# MBL – Media Box Lounge
 
-**MBL** (Media Box Lounge) is an open-source, ultra-efficient personal media server designed from the ground up in **Rust** and **SolidJS**.
+MBL is a free, open-source media server that you run yourself, on a Raspberry Pi 5, a Linux computer or a
+Windows PC. Films, series, music, books and photos open in a web browser, on the TV too, and everyone at
+home gets their own account. It is also made for karaoke: the TV shows the words and the notes, and phones
+are the microphones.
 
-## Why MBL?
+## Where to start
 
-For over a decade, self-hosted media enthusiasts have navigated tradeoffs between bloated legacy systems with proprietary tracking and modern but memory-heavy alternatives. MBL is built upon four foundational pillars:
+1. [Install MBL](installation/index.md) and follow the [quick start](quickstart.md).
+2. Add your folders under [Libraries](libraries.md). MBL reads the layout Kodi, Jellyfin and Plex use, so you
+   can run it beside a server you already have.
+3. Put it on the TV with [TV mode](tv-mode.md) or [Chromecast](chromecast.md).
+4. For karaoke, read [Music, photos & media breadth](media-breadth.md). Phone browsers only allow the
+   microphone over HTTPS, so set up [HTTPS](tls-certificates.md) as well.
+5. To reach MBL from outside, use Tailscale: [Remote access](remote-access.md).
 
-1. **Native Performance & Efficiency:** Written in memory-safe, asynchronous Rust (`tokio`, `axum`, `sqlx`, `sqlite3`). Idles under 45 MB of RAM and uses zero CPU during direct play and continuous virtual channels.
-2. **Raspberry Pi 5 Excellence:** Purpose-tuned for low-power ARM64 single-board computers, including V4L2/DRM hardware acceleration, thermal and under-voltage guards, tmpfs-backed zero-wear transcoding, and NPU offload via Hailo-8 and Hailo-10H.
-3. **Distributed Architecture:** Scale compute across machines with `mbl-worker` (offloading transcoding to gaming PCs or GPU servers via Wake-on-LAN) and `mbl-node` (federating remote NAS libraries with Smart Handover).
-4. **AI-First & Model Context Protocol (MCP):** Native MCP server with 83 scoped tools, OAuth 2.1 PKCE, real-time event streaming (`resources/subscribe`), multimodal AI companions for scene search, recaps and co-watching, and a built-in assistant that works with Claude, OpenAI-compatible providers, or a local Ollama.
+## Good to know first
 
-## System Components
+- MBL is young. The first release came in October 2026, and new ones come often. Keep your own copies of
+  what matters, and see [Backups](backups.md) for MBL's own.
+- The web app is the way in today. Apps for Android, Android TV, Meta Quest and Windows are being tested and
+  cannot be downloaded publicly yet.
+- MBL is AI-assisted: much of the code and this handbook is written with the help of AI tools.
 
-- **`mbl-server`:** The central media server daemon managing SQLite storage, authentication, REST/WebSocket APIs, scanner, streaming engine, and web UI.
-- **`mbl-worker`:** Lightweight transcode worker daemon for Windows and Linux with auto-pairing and pause-while-gaming GPU detection.
-- **`mbl-node`:** Autonomous edge storage node for remote NAS machines with catalog delta synchronization and LAN/WAN Smart Handover.
-- **`mbl-tv`:** an early 10-foot TV client (server discovery and settings; its interface is not finished). For TVs today, use Chromecast, DLNA or the web app.
-- **Web Interface:** Lightning-fast SolidJS single-page application with WCAG 2.2 AA accessibility, 23 languages, a command palette (`Ctrl+K`), and installable as an app (PWA) on phones and tablets.
+## What MBL is made of
+
+| Program | What it does |
+| --- | --- |
+| `mbl-server` | The server: libraries, accounts, streaming, the web app and the APIs |
+| `mbl-worker` | Optional. Lets another computer, for example a gaming PC, convert video |
+| `mbl-node` | Optional. Shares a library that lives on another machine |
+| `mbl-tray` | The icon in the notification area, on Windows and Linux desktops |
+| `mbl-tv` | An early TV client whose interface is not finished. Use TV mode instead |
+
+## Help
+
+- Questions and ideas: [Discussions](https://github.com/msorenss/mbl/discussions)
+- Something is wrong: [Troubleshooting](troubleshooting.md), then
+  [report it](https://github.com/msorenss/mbl/issues/new/choose)
+- A security problem: [how to report it privately](https://github.com/msorenss/mbl/security/policy)

@@ -83,5 +83,5 @@ is treated as removed and added. Revoking a node deletes its libraries.
 ## Smart Handover
 
 When a user requests media hosted on a federated `mbl-node`, MBL checks client network topology (`GET /api/v1/nodes/{id}/stream/handover/{itemId}`):
-- **On the same LAN:** The client is seamlessly handed over to direct-play straight from the edge node, conserving server network I/O.
+- **On the same LAN:** The client is handed over to direct play straight from the edge node, conserving server network I/O.
 - **Across WAN:** The server proxies and relays the stream securely.

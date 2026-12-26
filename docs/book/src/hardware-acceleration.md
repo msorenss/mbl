@@ -8,7 +8,7 @@ MBL features the modular `mbl-hwaccel` hardware probing engine, dynamically disc
 |---|---|---|---|---|
 | **Linux (Intel)** | VAAPI / QSV (H.264, HEVC, AV1) | QSV / VAAPI | OpenCL / VAAPI VPP | `intel-media-va-driver-non-free` |
 | **Linux (NVIDIA)** | NVDEC (H.264, HEVC, AV1) | NVENC | CUDA / nv-codec-headers | NVIDIA proprietary driver >= 525 |
-| **Raspberry Pi 5** | V4L2 M2M (H.264, HEVC) | DRM / Software x264 | DRM tonemap | Kernel 6.6+ default V4L2 drivers |
+| **Raspberry Pi 5** | HEVC (V4L2 / DRM) | None: x264 on the processor | On the processor | Kernel 6.6+ default V4L2 drivers |
 | **Windows** | D3D11VA, QSV, NVDEC, AMF | NVENC, QSV, AMF | Direct3D 11 Video Process | Vendor GPU drivers |
 
 On a Raspberry Pi (and other ARM boards) every re-encode is x264 on the CPU, as the

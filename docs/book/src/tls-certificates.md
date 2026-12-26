@@ -12,7 +12,7 @@ MBL supports three certificate modes tailored for home lab, remote, and public d
 
 ### Mode 1: MBL Local CA (Private LAN & Hostnames)
 
-For private home networks accessing MBL via LAN IP (e.g., `192.168.68.147`) or mDNS hostname (e.g., `hallon.local`, `mbl.local`).
+For private home networks accessing MBL via LAN IP (e.g., `192.168.1.10`) or mDNS hostname (e.g., `raspberrypi.local`, `mbl.local`).
 
 1. **How it works:**
    - MBL acts as its own Certificate Authority, generating a 10-year root certificate (**MBL Local CA**) and a 1-year server certificate.
@@ -45,7 +45,7 @@ For users with Tailscale enabled on their server.
    - MBL communicates directly with the local Tailscale daemon (`tailscaled`) via its LocalAPI Unix socket or Windows named pipe.
    - It fetches an officially trusted Let's Encrypt certificate pair for the node's Tailscale domain (e.g. `your-node.tailnet-xyz.ts.net`).
 2. **Benefits:**
-   - 100% publicly trusted Let's Encrypt certificate without opening any ports on your router or firewall.
+   - A publicly trusted Let's Encrypt certificate without opening any ports on your router or firewall.
    - Automatically trusted on all phones, laptops, and tablets connected to your Tailnet without installing custom CA root certificates.
 
 ---

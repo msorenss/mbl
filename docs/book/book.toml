@@ -1,20 +1,19 @@
 [book]
-authors = ["Marcus Sörensen", "MBL Contributors"]
+authors = ["The MBL contributors"]
+description = "How to install and use MBL (Media Box Lounge), a self-hosted media server."
 language = "en"
-multilingual = false
 src = "src"
-title = "MBL — Modern Personal Media Server"
+title = "MBL handbook"
 
 [output.html]
+# Published under this path by .github/workflows/pages.yml.
+site-url = "/mbl/handbook/"
 git-repository-url = "https://github.com/msorenss/mbl"
 edit-url-template = "https://github.com/msorenss/mbl/edit/main/docs/book/{path}"
-default-theme = "rust"
-preferred-dark-theme = "coal"
-mathjax-support = false
-copy-js = true
+default-theme = "light"
+preferred-dark-theme = "navy"
 
 [output.html.search]
-enable = true
 limit-results = 30
 teaser-word-count = 30
 use-boolean-and = true

@@ -32,7 +32,7 @@ mbl/
 
 ## Data Storage Philosophy
 
-- **Single Embedded Database:** MBL uses SQLite in WAL2 mode. No external PostgreSQL or MySQL dependencies required.
+- **Single Embedded Database:** MBL uses SQLite in WAL mode. No external PostgreSQL or MySQL dependencies required.
 - **ACID Transactions:** Migrations and metadata mutations execute in explicit transactions.
 - **Zero Foreign Key Violations:** Foreign keys with `ON DELETE CASCADE` ensure spotless data hygiene when media items or libraries are removed.
-- **Pragmatic Indexing:** Indexes on external IDs (`tmdb_id`, `imdb_id`), composite titles (`title, year`), and FTS5 full-text virtual tables deliver sub-millisecond search latencies.
+- **Pragmatic Indexing:** Indexes on external IDs (`tmdb_id`, `imdb_id`), composite titles (`title, year`), and FTS5 full-text virtual tables keep searches fast.
