@@ -50,10 +50,11 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- From the read-through of the documentation (2026-12-26), reported but not checked: the MCP scope `livetv` has no tools; TOTP
-  secrets are stored as plain text; `gosu` in the Docker images may drop the groups `/dev/dri`
-  needs; `mbl-tv` is not in the Linux packages; `docs/threat-model.md` has wrong figures (mutual
-  TLS, sign-in limit, source token life, encryption, Argon2id, paths); old "6-digit" pairing texts.
+- **[user]** Docker is on its way out (the user, 2026-12-27), so its images get no more work: `gosu` may
+  drop the groups `/dev/dri` needs. Decide what happens to `packaging/docker` and its handbook page.
+- **[try]** `mbl-tv` and `mbl-tv.service` from the Linux package on a Raspberry Pi without a desktop.
+- **[study]** The other stored secrets (TLS keys, the DuckDNS token, SMTP and other passwords, API keys) are
+  plain text in the database. They could use the same key file as the two-factor secrets.
 - **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
   lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
   other services' lyrics without a licence. Build it when there is a source that allows it.

@@ -1,6 +1,6 @@
 # MBL Media Server — Threat Model & Security Architecture
 
-This document defines the formal threat model, trust boundaries, asset classifications, and STRIDE risk mitigations for MBL (Milestone M10.1, aligned with PLAN §14).
+This document defines the formal threat model, trust boundaries, asset classifications, and STRIDE risk mitigations for MBL.
 
 ---
 
@@ -25,9 +25,9 @@ flowchart TB
     subgraph MBL_Host [MBL Server Host Environment]
         ReverseProxy[Reverse Proxy / TLS Terminator]
         MBLCore[MBL Server Process (Tokio)]
-        SQLite[(Encrypted / WAL SQLite DB)]
+        SQLite[(SQLite DB, two-factor secrets encrypted)]
         MediaStorage[Local Media Disks / Mounts]
-        HailoNPU[Hailo-8 / Hailo-10H NPU (/dev/hailo0)]
+        HailoNPU[Hailo-8 / Hailo-10H NPU (/dev/hailo0, /dev/h1x-0)]
     end
 
     subgraph AI_Ecosystem [AI Agents & MCP Ecosystem]
@@ -39,7 +39,7 @@ flowchart TB
     Attacker -.->|Port Scanning / SSRF / Probing| ReverseProxy
     LocalClients -->|LAN HTTP/WS| MBLCore
     ReverseProxy --> MBLCore
-    WorkerNodes <-->|mTLS / HMAC Signed URLs| MBLCore
+    WorkerNodes <-->|Worker Token / HMAC Signed URLs| MBLCore
     StorageNodes <-->|Delta Sync / Smart Handover| MBLCore
     HAPlatform <-->|MQTT (TLS / User Auth)| MBLCore
     ClaudeAgent <-->|OAuth 2.1 PKCE / Scoped Token| MCPServer
@@ -50,7 +50,7 @@ flowchart TB
 ```
 
 ### Trust Zone Boundaries:
-1. **Zone 0 (Host / Process):** MBL server process execution environment, filesystem data directory (`/var/lib/mbl` or `%APPDATA%\MBL`), and SQLite database files.
+1. **Zone 0 (Host / Process):** MBL server process execution environment, filesystem data directory (`/var/lib/mbl` or `%ProgramData%\MBL\data`), and SQLite database files.
 2. **Zone 1 (Trusted Local Network / Tailnet):** Authenticated LAN clients, Tailscale CGNAT IP addresses (`100.64.0.0/10`), registered transcode workers, and storage nodes.
 3. **Zone 2 (Untrusted Internet / WAN):** External incoming connections through port-forwarding, reverse proxies, or public networks.
 4. **Zone 3 (AI / MCP Boundary):** AI assistants and autonomous coding agents connecting via Model Context Protocol (Streamable HTTP or stdio).
@@ -61,9 +61,10 @@ flowchart TB
 
 | Asset | Sensitivity | Impact if Compromised | Protection Mechanism |
 |---|---|---|---|
-| **User Password Hashes** | High | Unauthorized account access | Argon2id with random salts (m_cost=65536, t_cost=3, p=4) |
-| **Parental PINs** | High | Bypass of kids content rating restrictions | Argon2id hashing, rate limiting, and session verification |
-| **TOTP Secrets** | High | 2FA bypass for WAN admin access | RFC 6238 Base32 secrets stored encrypted in database |
+| **User Password Hashes** | High | Unauthorized account access | Argon2id with random salts (m=19456 KiB, t=2, p=1) |
+| **Parental PINs** | High | Bypass of kids content rating restrictions | Argon2id hashing; 5 tries at once per profile, then 10 an hour |
+| **TOTP Secrets** | High | 2FA bypass for WAN admin access | Encrypted in the database with AES-256-GCM, bound to the account; the key is in `secret.key` beside the database and in no backup |
+| **Other stored secrets** (TLS private keys, the DuckDNS token, SMTP, USDB and OpenSubtitles passwords, API keys) | High | Use of those services; reading HTTPS traffic | Plain text in the database; file rights only (see 3.7) |
 | **API & Worker Tokens** | High | Unauthorized API / MCP execution | SHA-256 token hashing; plaintext shown once upon minting |
 | **Media Files on Disk** | Medium | Data theft or unauthorized file deletion | Strict canonical root path-traversal validation, sandboxing |
 | **Database Records (WAL)** | High | Corruption, loss of metadata/watch state | Atomic transactions, foreign key cascades, automatic backups |
@@ -76,21 +77,21 @@ flowchart TB
 ### 3.1 Spoofing (Identity & Origin)
 * **Tailscale Identity Spoofing:**
   - *Threat:* Malicious WAN client sets `Tailscale-User-Login` or similar headers to bypass authentication.
-  - *Mitigation:* Strict loopback check. Header-based Tailscale authentication is rejected unless the request originates strictly from the local Unix socket / Windows named pipe and validates against `mbl-remote` LocalAPI.
+  - *Mitigation:* Strict loopback check. Header-based Tailscale authentication is rejected unless the request comes from a loopback address, where Tailscale Serve connects from, and requests through Tailscale Funnel are always refused. Without the headers the peer address is looked up with Tailscale's LocalAPI.
 * **X-Forwarded-For IP Spoofing:**
-  - *Threat:* Remote attacker spoofing `X-Forwarded-For: 192.168.1.5` to trigger `admin_lan_only` bypass.
+  - *Threat:* Remote attacker spoofing `X-Forwarded-For: 192.168.1.5` to get past `admin_lan_only`.
   - *Mitigation:* The rightmost untrusted IP is used unless the immediate peer IP matches configured `trusted_proxies`.
 * **Worker & Node Impersonation:**
   - *Threat:* Rogue device on LAN joining as a GPU transcode worker.
-  - *Mitigation:* One-time pairing codes (`W-XXXX-XXXX`, 40 random bits) that expire after 15 minutes. Workers receive a cryptographically random HMAC secret and worker token.
+  - *Mitigation:* One-time pairing codes (`W-XXXX-XXXX`, 40 random bits) that expire after 15 minutes. A paired worker or node gets a random token of its own, stored as a SHA-256 hash. There is no mutual TLS: the connection is as protected as the address the worker was given (`http://` or `https://`), so workers belong on the home network or a tailnet.
 
 ### 3.2 Tampering
 * **Media Stream URL Tampering:**
   - *Threat:* Manipulating part IDs or parameters to stream arbitrary host files.
-  - *Mitigation:* Signed HMAC-SHA256 source tokens (`WorkerSourceTokenClaims`) bound to specific `part_id` and timestamp with max 60-second validity.
+  - *Mitigation:* Signed HMAC-SHA256 source tokens (`WorkerSourceTokenClaims`) bound to one worker and one `part_id`, valid for 12 hours so that a long film can be converted. Links for players are bound to an account and a `part_id` and last 6 hours. The signing key is made anew at every start and never stored.
 * **Database Injection (SQLi):**
   - *Threat:* Injecting malicious SQL in search queries or metadata fields.
-  - *Mitigation:* 100% parameterized queries via `sqlx`. Zero dynamic string concatenation for SQL statements. FTS5 search queries use structured MATCH parameters.
+  - *Mitigation:* Values are always bound as parameters through `sqlx`. Some statements are put together from parts (filters, sorting), but only from fixed text in the code. FTS5 search queries use structured MATCH parameters.
 
 ### 3.3 Repudiation
 * **Admin & MCP Audit Logging:**
@@ -98,15 +99,15 @@ flowchart TB
   - *Mitigation:* Comprehensive `mcp_audit` log recording timestamp, actor, token ID, client name, tool name, sanitized arguments, execution outcome, and duration. 90-day retention with automatic pruning.
 * **Webhook Signatures:**
   - *Threat:* Forged webhook requests triggering unintended smart home actions.
-  - *Mitigation:* HMAC-SHA256 signature calculated over request body and included in `X-MBL-Signature` header.
+  - *Mitigation:* HMAC-SHA256 signature of the request body in the `X-MBL-Signature` header, when the webhook has a secret.
 
 ### 3.4 Information Disclosure
 * **Path Traversal outside Library Roots:**
   - *Threat:* Exploiting `/api/v1/stream/direct/{partId}`, `/api/v1/images/*`, or `/api/v1/system/browse` to read `/etc/shadow` or `C:\Windows`.
-  - *Mitigation:* Component-wise canonicalization check (`mbl_service::paths::canonical_root_rules`). Every resolved file path must start with a registered library root path. Directory browsing (`/system/browse`) requires admin credentials and normalizes symlinks.
+  - *Mitigation:* Component-wise canonicalization check (`verify_under_library_roots` in `mbl-service`). Every resolved file path must start with a registered library root path. Directory browsing (`/system/browse`) requires admin credentials and normalizes symlinks.
 * **Timing Attacks:**
   - *Threat:* Side-channel timing analysis on API tokens or password verification.
-  - *Mitigation:* Constant-time comparison using `subtle::ConstantTimeEq` or Argon2id/SHA-256 fixed-length hash verification.
+  - *Mitigation:* Signatures are compared in constant time (`constant_time_eq` in `mbl-auth`), passwords and PINs through Argon2id. Tokens are looked up by their SHA-256 hash.
 * **Existence Leakage via 404 vs 403:**
   - *Threat:* Unprivileged user probing item IDs to discover titles in restricted adult or personal libraries.
   - *Mitigation:* REST API returns `404 Not Found` (rather than `403 Forbidden`) whenever an item exists but is outside the caller's permitted library ACL.
@@ -114,13 +115,13 @@ flowchart TB
 ### 3.5 Denial of Service (DoS)
 * **XML Entity Expansion & Quadratic Blowup (Billion Laughs):**
   - *Threat:* Malicious XMLTV or NFO files exhausting server memory.
-  - *Mitigation:* `quick-xml` streaming parser without external DTD/entity expansion. Hard limits on payload size (max 50 MB for XMLTV, streaming chunked reads).
+  - *Mitigation:* `quick-xml` streaming parser without external DTD/entity expansion. Hard limits on payload size (50 MB for XMLTV, 1 MB for NFO).
 * **Transcode Resource Exhaustion:**
   - *Threat:* Multiple concurrent 4K transcodes overwhelming Pi 5 CPU or GPU RAM.
-  - *Mitigation:* Max concurrency caps (`max_sessions`), ahead-throttling via SIGSTOP/SIGCONT, automatic 60-second inactivity timeouts killing orphaned FFmpeg processes, and disk quota enforcement.
+  - *Mitigation:* Max concurrency caps (`max_sessions`), ahead-throttling that pauses FFmpeg (SIGSTOP/SIGCONT, suspended threads on Windows), automatic 60-second inactivity timeouts killing orphaned FFmpeg processes, and disk quota enforcement.
 * **Brute-Force & API Rate Limiting:**
   - *Threat:* Credential stuffing against `/api/v1/auth/login` or flooding MCP endpoints.
-  - *Mitigation:* Sliding window rate limiter (max 5 failed login attempts per IP/username per 15 minutes with `Retry-After`; MCP token rate limiting at 120 calls/min and expensive operations capped at 2/min).
+  - *Mitigation:* Rate limiter (5 sign-in attempts a minute per address and per username, successful ones included, with `Retry-After`; MCP token rate limiting at 120 calls/min and expensive operations capped at 2/min).
 
 ### 3.6 Elevation of Privilege
 * **MCP Scope Escalation:**
@@ -128,15 +129,19 @@ flowchart TB
   - *Mitigation:* Two-tier authorization check: (1) Caller scope verification in MCP layer (`caller.require(Scope::Library)`), and (2) Actor authorization check in the underlying service layer.
 * **Parental Control PIN Bypass:**
   - *Threat:* Child profile attempting to remove rating ceilings or switch to admin profile.
-  - *Mitigation:* Profile switching to unmanaged users requires Argon2id master password re-authentication. PIN verification is handled server-side before issuing profile session tokens.
+  - *Mitigation:* Switching ends the current session, so going back to a full account takes its password, or its PIN when an administrator has set one. Administrators always use the password. PINs are checked on the server before a session is made.
+
+### 3.7 What is not protected
+* **The data folder.** Whoever can read all of it has the database, the key for two-factor secrets and the other secrets above. On Linux the files belong to the `mbl` account; on Windows the folder is closed to ordinary accounts. Encrypt the disk if the computer may be stolen.
+* **Backups.** They hold password hashes and every stored secret except the key for two-factor secrets. Keep them as safe as the server.
+* **Plain HTTP at home.** Without HTTPS, passwords and sessions can be read by others on the same network.
 
 ---
 
 ## 4. Security Verification Checklist
 
-- [x] OWASP Top 10 compliance audit across all REST API handlers.
-- [x] Path traversal integration tests in test suites (`tests/stream.rs`, `tests/security.rs`).
-- [x] Origin and Host header validation on WebSocket and `/mcp` endpoints.
-- [x] Constant-time token and credential comparisons.
+- [x] Path traversal integration tests in test suites (`tests/stream.rs`, unit tests in `mbl-service`).
+- [x] `Origin` is checked on `/mcp`, on WebSockets and on every change made with the session cookie.
+- [x] Constant-time comparison of signatures and credentials.
 - [x] Zero network calls to third-party telemetry or cloud services without explicit user configuration.
-- [x] Full security test suite integrated into CI.
+- [x] The security tests run in CI with the others.
