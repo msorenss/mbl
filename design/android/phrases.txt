@@ -884,3 +884,10 @@ Dog
 Cat
 Bird
 Package
+All channels
+Open on: {0}
+Day
+This device cannot show the camera's video format.
+This video could not be played here.
+Turn off the sound
+Turn on the sound
