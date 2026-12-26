@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+- **The cameras are easier to find:** administrators have **Cameras** in the menu before Frigate is connected, with **Connect Frigate** on the page. The settings are called **Cameras (Frigate)** and come first under **Server settings → Integrations**, and the menu follows as soon as they are saved.
+
 ## [3.2.0] - 2026-12-26
 
 ### Added

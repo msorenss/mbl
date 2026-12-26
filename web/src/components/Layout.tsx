@@ -304,8 +304,8 @@ export function Layout(props: { children?: JSX.Element }) {
     { href: "/karaoke", icon: "karaoke", label: () => t("Karaoke") },
     { href: "/livetv", icon: "livetv", label: () => t("liveTv") },
     { href: "/webtv", icon: "webtv", label: () => t("webtv") },
-    // Only for the accounts an administrator chose.
-    ...(cameraAccess()
+    // For the accounts an administrator chose; an administrator connects Frigate from there.
+    ...(cameraAccess() || user()?.isAdmin
       ? [{ href: "/cameras", icon: "cameras" as const, label: () => t("Cameras") }]
       : []),
   ];

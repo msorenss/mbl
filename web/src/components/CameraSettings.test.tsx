@@ -1,7 +1,8 @@
-import { createComponent } from "solid-js";
+import { createComponent, createRoot } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import client from "../api/client";
+import { useCameraAccess } from "../utils/cameras";
 import CameraSettings from "./CameraSettings";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -78,4 +79,18 @@ it("tells when only stills will work", async () => {
   expect(status).toContain("0.18.3");
   expect(status).toContain("Yard");
   expect(status).toContain("still pictures");
+});
+
+it("shows the cameras in the menu as soon as they are saved", async () => {
+  answers["/api/v1/cameras"] = { data: { available: false } };
+  vi.spyOn(client, "PUT").mockResolvedValue({ data: stored } as never);
+  const [access, stop] = createRoot((end) => [useCameraAccess(() => 1), end] as const);
+  await show();
+  expect(access()).toBe(false);
+  answers["/api/v1/cameras"] = { data: { available: true } };
+  button("Save").click();
+  await settle();
+  await settle();
+  expect(access()).toBe(true);
+  stop();
 });

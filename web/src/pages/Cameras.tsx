@@ -1,10 +1,11 @@
-import { useSearchParams } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import { CameraPlayer, type CameraVideo } from "../components/CameraPlayer";
 import { CameraStill } from "../components/CameraStill";
 import { Button, EmptyState, PageHeader, SegmentedControl, Select } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
 import {
@@ -26,6 +27,8 @@ type Tab = "live" | "events" | "recordings";
 /** The home's cameras: how it looks now, what they saw and what they recorded. */
 export default function Cameras() {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { cameras, available, problem } = useCameras(() => t("The camera does not answer."));
   const [video, setVideo] = createSignal<CameraVideo>();
@@ -38,10 +41,30 @@ export default function Cameras() {
         <p role="alert">{problem()}</p>
       </Show>
       <Show when={available() === false}>
-        <EmptyState
-          title={t("No cameras for this account")}
-          text={t("An administrator connects Frigate and chooses who may see the cameras.")}
-        />
+        <Show
+          when={user()?.isAdmin}
+          fallback={
+            <EmptyState
+              title={t("No cameras for this account")}
+              text={t("An administrator connects Frigate and chooses who may see the cameras.")}
+            />
+          }
+        >
+          <EmptyState
+            title={t("No cameras yet")}
+            text={t(
+              "Connect Frigate, the program that watches your cameras, and they show up here.",
+            )}
+            action={
+              <Button
+                variant="primary"
+                onClick={() => navigate("/admin/settings?section=integrations")}
+              >
+                {t("Connect Frigate")}
+              </Button>
+            }
+          />
+        </Show>
       </Show>
       <Show when={available() && cameras().length > 0}>
         <SegmentedControl<Tab>

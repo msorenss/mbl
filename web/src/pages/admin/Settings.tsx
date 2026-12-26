@@ -691,7 +691,7 @@ export default function Settings() {
           label: "Integrations",
           icon: "plugins",
           description:
-            "Home Assistant, Spotify, webhooks and the download services that fetch requests.",
+            "Cameras, Home Assistant, Spotify, webhooks and the download services that fetch requests.",
           content: () => (
             <>
               {links([
@@ -709,12 +709,12 @@ export default function Settings() {
                 },
               ])}
               {failedToLoad()}
+              <CameraSettings />
               {mqttCard()}
               <JellyfinSettings />
               <SpotifySettings />
               <WebhookSettings />
               <ArrSettings />
-              <CameraSettings />
               <StorageCheck />
             </>
           ),
