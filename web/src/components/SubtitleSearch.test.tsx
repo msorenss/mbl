@@ -81,3 +81,38 @@ it("shows the server's reason when searching is not possible", async () => {
   await tick();
   expect(document.querySelector("[role=alert]")?.textContent).toBe("Subtitle search is not set up");
 });
+
+it("asks the plugin that found the subtitle for the file", async () => {
+  vi.spyOn(client, "GET").mockResolvedValue({
+    data: [
+      {
+        fileId: 0,
+        provider: "example-subtitles",
+        pluginFile: "abc/12",
+        language: "sv",
+        release: "Heat.BluRay",
+        fileName: "heat.srt",
+        downloads: 0,
+        rating: 0,
+        hearingImpaired: false,
+      },
+    ],
+    response: new Response(),
+  } as never);
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: { partId: 1, streamIndex: 3, language: "sv", fileName: "Heat.sv.srt" },
+    response: new Response(),
+  } as never);
+  dispose = render(
+    () => createComponent(SubtitleSearch, { itemId: 5, title: "Heat", onClose: () => undefined }),
+    document.body,
+  );
+  await tick();
+  button("Search")?.click();
+  await tick();
+  button("Download")?.click();
+  await tick();
+  expect(post.mock.calls[0][1]).toMatchObject({
+    body: { provider: "example-subtitles", pluginFile: "abc/12" },
+  });
+});
