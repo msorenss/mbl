@@ -33,6 +33,13 @@ function button(text: string) {
   if (!match) throw new Error(`Missing button: ${text}`);
   return match;
 }
+function cardButton(text: string) {
+  const match = [...document.querySelectorAll<HTMLButtonElement>("article button")].find(
+    (b) => b.textContent?.trim() === text,
+  );
+  if (!match) throw new Error(`Missing button in the card: ${text}`);
+  return match;
+}
 function input(id: string, value: string) {
   const el = document.getElementById(id) as HTMLInputElement;
   el.value = value;
@@ -99,9 +106,7 @@ it("hides sources that cannot be verified as playable", async () => {
 it("rechecks before preview and reports Playing only after a real media event", async () => {
   await mount();
   await search();
-  document
-    .querySelector("article button")
-    ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  cardButton("Check source").click();
   await tick();
   expect(document.querySelector('section[aria-label="Checked source"]')?.textContent).toContain(
     "Season 2",
@@ -131,9 +136,7 @@ it("does not offer preview when a previously verified source becomes restricted"
     data: { ...source(), availability: "restricted", detail: "Sign-in required" },
     response: new Response(),
   } as never);
-  document
-    .querySelector("article button")
-    ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  cardButton("Check source").click();
   await tick();
   expect(document.body.textContent).toContain("Access restricted or sign-in required");
   expect(
@@ -212,9 +215,7 @@ it("shows HTTP failures and aborts outstanding calls on close", async () => {
 it("stops a preview that never loads and explains the browser failure", async () => {
   await mount();
   await search();
-  document
-    .querySelector("article button")
-    ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  cardButton("Check source").click();
   await tick();
   button("Preview").click();
   await tick();
@@ -243,9 +244,7 @@ it("lists season and episode metadata and checks the selected episode before any
     },
     response: new Response(),
   } as never);
-  document
-    .querySelector("article button")
-    ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  cardButton("Check source").click();
   await tick();
   expect(document.querySelector("ol")?.textContent).toContain("Season 2 Episode 4: Next episode");
   document.querySelector<HTMLButtonElement>("ol button")?.click();
@@ -260,9 +259,7 @@ it("lists season and episode metadata and checks the selected episode before any
 it("keeps a metadata-ready preview available while the user decides when to press play", async () => {
   await mount();
   await search();
-  document
-    .querySelector("article button")
-    ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  cardButton("Check source").click();
   await tick();
   button("Preview").click();
   await tick();
@@ -274,4 +271,38 @@ it("keeps a metadata-ready preview available while the user decides when to pres
   expect(document.querySelector('section[aria-label="Preview"]')?.textContent).toContain(
     "Use the player controls",
   );
+});
+
+it("plays what is ready at once, without a check, and shows what the search knows", async () => {
+  vi.mocked(client.GET).mockResolvedValue({
+    data: {
+      query: "abba",
+      provider: "YouTube",
+      results: [
+        {
+          ...source("video"),
+          canPlay: true,
+          channel: "ABBA",
+          durationMs: 169000,
+          thumbnail: "/api/v1/online/thumbnails/yt-Sj_9CiNkkn4",
+        },
+      ],
+      indexed: [],
+    },
+    response: new Response(),
+  } as never);
+  await mount();
+  await search("abba");
+  await tick();
+  expect(client.POST).not.toHaveBeenCalledWith("/api/v1/online/inspect", expect.anything());
+  const card = document.querySelector("article");
+  expect(card?.textContent).toContain("ABBA");
+  expect(card?.textContent).toContain("2:49");
+  const picture = card?.querySelector("img");
+  expect(picture?.getAttribute("src")).toBe("/api/v1/online/thumbnails/yt-Sj_9CiNkkn4");
+  // A picture the server has forgotten leaves no broken image, and the length stays.
+  picture?.dispatchEvent(new Event("error"));
+  expect(card?.querySelector("img")).toBeNull();
+  expect(card?.textContent).toContain("2:49");
+  expect(cardButton("▶ Play with resume")).toBeTruthy();
 });

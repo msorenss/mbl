@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
+import { useTheme } from "../context/ThemeContext";
 import { type TranslationKey, useI18n } from "../i18n";
 import { classifyStreamingProvider } from "../utils/streamingProviders";
 import { webUrl } from "../utils/webUrl";
@@ -9,6 +10,7 @@ import { KaraokeBadges, useSongMarks } from "./KaraokeMarks";
 import { OnlineHistory } from "./OnlineHistory";
 import { OnlinePlayer } from "./OnlinePlayer";
 import { OnlinePreview } from "./OnlinePreview";
+import { OnlineThumb, onlineFacts } from "./OnlineThumb";
 import { Stack } from "./ui";
 import { Button } from "./ui/Button";
 
@@ -34,7 +36,9 @@ const fieldStyle = {
 } as const;
 
 export const isOnlinePlayable = (s: Source) =>
-  (s.availability === "media_detected" && !!s.mediaUrl) || s.availability === "external_player";
+  !!s.canPlay ||
+  (s.availability === "media_detected" && !!s.mediaUrl) ||
+  s.availability === "external_player";
 
 export function OnlineSearch(
   props: {
@@ -45,6 +49,7 @@ export function OnlineSearch(
   } = {},
 ) {
   const { t } = useI18n();
+  const { locale } = useTheme();
   const [query, setQuery] = createSignal("");
   const [sourceUrl, setSourceUrl] = createSignal("");
   const [results, setResults] = createSignal<Results>();
@@ -287,8 +292,14 @@ export function OnlineSearch(
             "flex-wrap": "wrap",
           }}
         >
-          <div>
+          <OnlineThumb source={source} />
+          <div style={{ flex: "1 1 220px" }}>
             <strong style={{ "font-size": "15px" }}>{source.title}</strong>
+            <Show when={onlineFacts(source, locale())}>
+              {(facts) => (
+                <div style={{ color: "var(--text-secondary)", "font-size": "13px" }}>{facts()}</div>
+              )}
+            </Show>
             <div style={{ color: "var(--text-muted)", "font-size": "12px", "margin-top": "2px" }}>
               {info.siteName !== info.hostname ? `${info.siteName} • ` : ""}
               {info.hostname}
@@ -368,8 +379,13 @@ export function OnlineSearch(
         </Show>
 
         <p style={{ margin: 0, "font-size": "12px", color: "var(--text-muted)" }}>
-          <span>{t(availabilityKeys[source.availability])}</span>
-          {source.detail && source.detail !== "Public web result" ? ` — ${source.detail}` : ""}
+          <Show
+            when={!source.canPlay || source.availability !== "unchecked"}
+            fallback={<span>{t("Ready to play")}</span>}
+          >
+            <span>{t(availabilityKeys[source.availability])}</span>
+            {source.detail && source.detail !== "Public web result" ? ` — ${source.detail}` : ""}
+          </Show>
         </p>
 
         <Show
@@ -395,19 +411,13 @@ export function OnlineSearch(
             "margin-top": "4px",
           }}
         >
-          <Button
-            type="button"
-            size="sm"
-            disabled={checking() === source.url}
-            onClick={() => void inspect(source.url)}
+          <Show
+            when={source.availability !== "restricted" && source.availability !== "unavailable"}
           >
-            {checking() === source.url ? t("onlineChecking") : t("onlineCheck")}
-          </Button>
-
-          <Show when={isOnlinePlayable(source)}>
             <Button
               type="button"
               size="sm"
+              variant={isOnlinePlayable(source) ? "primary" : "secondary"}
               onClick={() => {
                 setPreview(undefined);
                 setPlayer(source);
@@ -416,6 +426,16 @@ export function OnlineSearch(
               ▶ {t("onlinePlay")}
             </Button>
           </Show>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={checking() === source.url}
+            onClick={() => void inspect(source.url)}
+          >
+            {checking() === source.url ? t("onlineChecking") : t("onlineCheck")}
+          </Button>
 
           <Show when={source.availability === "media_detected" && !!source.mediaUrl}>
             <Button

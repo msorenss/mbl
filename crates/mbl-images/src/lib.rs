@@ -260,6 +260,16 @@ fn decode(bytes: &[u8]) -> Result<(DynamicImage, image::ImageFormat)> {
     Ok((img, format))
 }
 
+/// A picture from elsewhere as a JPEG at most `width` wide, without storing it.
+pub fn small_jpeg(bytes: &[u8], width: u32) -> Result<Vec<u8>> {
+    let (img, _) = decode(bytes)?;
+    let img = if img.width() > width { img.thumbnail(width, width * 2) } else { img };
+    let mut out = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80);
+    img.to_rgb8().write_with_encoder(encoder).map_err(Error::internal)?;
+    Ok(out)
+}
+
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

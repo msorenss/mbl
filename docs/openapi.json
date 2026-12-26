@@ -11670,6 +11670,40 @@
         ]
       }
     },
+    "/api/v1/online/thumbnails/{key}": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The picture of a WebTV source (its `thumbnail`) as a JPEG at most 480 wide, fetched by MBL.\n404 when there is none, or when the server has forgotten the search it came from.",
+        "operationId": "online_thumbnail",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/youtube/check": {
       "post": {
         "tags": [
@@ -31011,6 +31045,17 @@
           "availability": {
             "$ref": "#/components/schemas/OnlineAvailability"
           },
+          "canPlay": {
+            "type": "boolean",
+            "description": "`POST /api/v1/online/playback` is expected to work at once, without a check first.\nOthers may still play: check them, or try and show the error."
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who published it: a YouTube channel or the like."
+          },
           "checkedAt": {
             "type": [
               "integer",
@@ -31020,6 +31065,15 @@
           },
           "detail": {
             "type": "string"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long the video is, when the search said it.",
+            "minimum": 0
           },
           "episodeNumber": {
             "type": [
@@ -31053,6 +31107,14 @@
               "null"
             ]
           },
+          "publishedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was published (UTC, milliseconds)."
+          },
           "seasonNumber": {
             "type": [
               "integer",
@@ -31072,6 +31134,13 @@
               "string",
               "null"
             ]
+          },
+          "thumbnail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A picture on this server, `/api/v1/online/thumbnails/{key}`: apps never ask the site.\nIt can answer 404 later; show none then."
           },
           "title": {
             "type": "string"

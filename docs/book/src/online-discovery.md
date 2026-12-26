@@ -55,6 +55,15 @@ The same lookup is available to AI agents as the read-only MCP tools
 `Singles Inferno`; search is not limited to drama or a predefined list of
 streaming websites. You can also paste a known public source URL.
 
+With YouTube turned on under **Administration → Plugins**, YouTube's own videos
+are among the results. They are marked **Ready to play** and come first, since
+they need no check. **Play** is on the other results too: MBL then looks for a
+stream, and says so when there is none.
+
+A result shows its picture, length, channel and date when the search knows them.
+MBL fetches the pictures itself and keeps the last 200 in memory, so browsers and
+apps never connect to the sites for them.
+
 ## What the results mean
 
 By default the server searches [Mwmbl](https://developer.mwmbl.org/). It needs no API key,

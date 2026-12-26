@@ -597,6 +597,7 @@ impl OnlineService {
         let mut rows = self.repo.history(actor.user_id).await?;
         for row in &mut rows {
             row.source = fresh(row.source.clone());
+            self.add_details(&mut row.source).await;
         }
         Ok(rows)
     }

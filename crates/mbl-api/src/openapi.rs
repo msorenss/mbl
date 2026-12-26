@@ -96,7 +96,7 @@ use crate::routes::{
         livetv::delete_virtual_channel, livetv::get_virtual_playhead,
         livetv::refresh_virtual_channel,
         plugins::list_plugins, plugins::get_plugin, plugins::update_plugin_config,
-        online::search_online_sources, online::inspect_online_source, online::check_searxng, online::check_youtube, online::other_uploads,
+        online::search_online_sources, online::inspect_online_source, online::online_thumbnail, online::check_searxng, online::check_youtube, online::other_uploads,
         online::online_history, online::start_online, online::progress_online, online::stop_online, online::online_manifest, online::online_resource, online::online_subtitle,
         online_songs::online_song, online_songs::online_song_lyrics, online_songs::online_song_karaoke, online_songs::lookup_online_songs, online_songs::online_song_stems, online_songs::separate_online_song, online_songs::online_song_backing, online_songs::online_song_high_scores, online_songs::find_online_song_usdb, online_songs::use_online_song_usdb,
         online_songs::set_online_song_offset, online_songs::find_online_song_offset, online_songs::online_song_versions, online_songs::upload_online_song_karaoke,

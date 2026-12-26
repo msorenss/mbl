@@ -62,6 +62,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/online/search", get(search_online_sources))
         .route("/api/v1/online/inspect", post(inspect_online_source))
+        .route("/api/v1/online/thumbnails/{key}", get(online_thumbnail))
         .route("/api/v1/online/searxng/check", post(check_searxng))
         .route("/api/v1/online/youtube/check", post(check_youtube))
         .route("/api/v1/online/other-uploads", get(other_uploads))
@@ -119,6 +120,24 @@ pub async fn search_online_sources(
             Err(e.into())
         }
     }
+}
+
+/// The picture of a WebTV source (its `thumbnail`) as a JPEG at most 480 wide, fetched by MBL.
+/// 404 when there is none, or when the server has forgotten the search it came from.
+#[utoipa::path(get, path = "/api/v1/online/thumbnails/{key}", tag = "online",
+    params(("key" = String, Path)),
+    responses((status = 200, content_type = "image/jpeg"), (status = 401), (status = 403), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub async fn online_thumbnail(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    axum::extract::Path(key): axum::extract::Path<String>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let picture = state.services.online.thumbnail(&auth.actor, &key).await?;
+    Ok((
+        [("content-type", "image/jpeg"), ("cache-control", "private, max-age=86400")],
+        picture.as_ref().clone(),
+    ))
 }
 
 /// SearXNG to test, or none for the saved address (or the usual local one).

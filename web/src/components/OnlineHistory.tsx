@@ -3,6 +3,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import { KaraokeBadges, useSongMarks } from "./KaraokeMarks";
+import { OnlineThumb } from "./OnlineThumb";
 import { Button } from "./ui/Button";
 export function OnlineHistory(props: {
   onPlay: (source: components["schemas"]["OnlineSource"]) => void;
@@ -43,6 +44,7 @@ export function OnlineHistory(props: {
                 margin: "0 0 8px",
               }}
             >
+              <OnlineThumb source={row.source} width="96px" />
               <Button type="button" variant="secondary" onClick={() => props.onPlay(row.source)}>
                 {row.source.title} · {Math.floor(row.position / 60)}:
                 {String(Math.floor(row.position % 60)).padStart(2, "0")}

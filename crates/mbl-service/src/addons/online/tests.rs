@@ -233,6 +233,61 @@ async fn search_deduplicates_unsafe_urls_caches_and_limits_external_requests() {
 }
 
 #[tokio::test]
+async fn results_carry_length_channel_date_and_a_picture_served_by_mbl() {
+    let (_dir, service, http, actor) = fixture().await;
+    http.search(json!([
+        {"url":"https://videos.example.org/show","title":"Show one","content":"",
+         "length":"3:45","author":"A channel","publishedDate":"2024-05-01T00:00:00",
+         "thumbnail":"//img.example.org/a.png"},
+        {"url":"https://www.youtube.com/watch?v=Sj_9CiNkkn4","title":"Show two"},
+        {"url":"https://example.org/plain","title":"Show three","length":null,"author":null,
+         "publishedDate":null,"thumbnail":"http://192.168.1.1/a.png"}
+    ]));
+    let found = service.search(&actor, "show").await.unwrap().results;
+    let one = found.iter().find(|s| s.title == "Show one").unwrap();
+    assert_eq!(one.duration_ms, Some(225_000));
+    assert_eq!(one.channel.as_deref(), Some("A channel"));
+    assert_eq!(one.published_at, Some(1_714_521_600_000));
+    let key = one.thumbnail.as_deref().unwrap().strip_prefix("/api/v1/online/thumbnails/").unwrap();
+    // The address of the picture itself is never given out.
+    assert!(!serde_json::to_string(one).unwrap().contains("img.example.org"));
+    let two = found.iter().find(|s| s.title == "Show two").unwrap();
+    assert_eq!(two.thumbnail.as_deref(), Some("/api/v1/online/thumbnails/yt-Sj_9CiNkkn4"));
+    assert!(!two.can_play, "no plugin plays YouTube here");
+    let three = found.iter().find(|s| s.title == "Show three").unwrap();
+    assert!(three.thumbnail.is_none() && three.duration_ms.is_none() && three.channel.is_none());
+
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(960, 540).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    http.set("https://img.example.org/a.png", 200, "image/png", png.into_inner());
+    let calls = http.calls.load(Ordering::SeqCst);
+    let small = service.thumbnail(&actor, key).await.unwrap();
+    assert_eq!(image::load_from_memory(&small).unwrap().width(), 480);
+    service.thumbnail(&actor, key).await.unwrap();
+    assert_eq!(http.calls.load(Ordering::SeqCst), calls + 1, "kept for the next app");
+
+    // What is not a picture, is unknown, or tries to be another address gives nothing.
+    http.set(
+        "https://i.ytimg.com/vi/Sj_9CiNkkn4/mqdefault.jpg",
+        200,
+        "image/jpeg",
+        b"<html>".to_vec(),
+    );
+    for bad in ["yt-Sj_9CiNkkn4", "yt-../../../../x", "unknown", ""] {
+        assert!(matches!(service.thumbnail(&actor, bad).await, Err(Error::NotFound)), "{bad}");
+    }
+    let mut child = actor.clone();
+    child.is_managed = true;
+    assert!(matches!(service.thumbnail(&child, key).await, Err(Error::Forbidden)));
+
+    // A check keeps what the search said.
+    http.set("https://videos.example.org/show", 200, "video/mp4", clip());
+    let checked = service.inspect(&actor, "https://videos.example.org/show").await.unwrap();
+    assert_eq!(checked.duration_ms, Some(225_000));
+    assert!(checked.can_play && checked.thumbnail.is_some());
+}
+
+#[tokio::test]
 async fn restrictions_and_disabled_plugin_apply_before_network_or_cache() {
     let (_dir, service, http, actor) = fixture().await;
     http.search(json!([]));

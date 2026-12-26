@@ -40,6 +40,23 @@ pub struct OnlineSource {
     pub media_url: Option<String>,
     pub has_video: Option<bool>,
     pub detail: String,
+    /// How long the video is, when the search said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    /// Who published it: a YouTube channel or the like.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    /// When it was published (UTC, milliseconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<i64>,
+    /// A picture on this server, `/api/v1/online/thumbnails/{key}`: apps never ask the site.
+    /// It can answer 404 later; show none then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+    /// `POST /api/v1/online/playback` is expected to work at once, without a check first.
+    /// Others may still play: check them, or try and show the error.
+    #[serde(default)]
+    pub can_play: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

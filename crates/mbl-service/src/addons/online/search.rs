@@ -189,6 +189,7 @@ pub(super) fn rank(source: &OnlineSource, query: &str) -> i32 {
     score += match source.availability {
         Availability::MediaDetected => 40,
         Availability::Restricted | Availability::Unavailable => -30,
+        _ if source.can_play => 40,
         _ => 0,
     };
     if matches!(source.kind.as_str(), "series" | "season" | "episode" | "movie") {

@@ -4422,6 +4422,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/thumbnails/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of a WebTV source (its `thumbnail`) as a JPEG at most 480 wide, fetched by MBL.
+         *     404 when there is none, or when the server has forgotten the search it came from.
+         */
+        get: operations["online_thumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/youtube/check": {
         parameters: {
             query?: never;
@@ -11218,9 +11238,21 @@ export interface components {
         };
         OnlineSource: {
             availability: components["schemas"]["OnlineAvailability"];
+            /**
+             * @description `POST /api/v1/online/playback` is expected to work at once, without a check first.
+             *     Others may still play: check them, or try and show the error.
+             */
+            canPlay?: boolean;
+            /** @description Who published it: a YouTube channel or the like. */
+            channel?: string | null;
             /** Format: int64 */
             checkedAt?: number | null;
             detail: string;
+            /**
+             * Format: int64
+             * @description How long the video is, when the search said it.
+             */
+            durationMs?: number | null;
             /** Format: int32 */
             episodeNumber?: number | null;
             episodes: components["schemas"]["OnlineEpisode"][];
@@ -11228,10 +11260,20 @@ export interface components {
             id: string;
             kind: string;
             mediaUrl?: string | null;
+            /**
+             * Format: int64
+             * @description When it was published (UTC, milliseconds).
+             */
+            publishedAt?: number | null;
             /** Format: int32 */
             seasonNumber?: number | null;
             seriesTitle?: string | null;
             summary?: string | null;
+            /**
+             * @description A picture on this server, `/api/v1/online/thumbnails/{key}`: apps never ask the site.
+             *     It can answer 404 later; show none then.
+             */
+            thumbnail?: string | null;
             title: string;
             url: string;
         };
@@ -25114,6 +25156,45 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    online_thumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
