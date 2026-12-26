@@ -357,6 +357,34 @@ async fn inspect_indexes_real_episode_metadata_and_decodes_a_media_sample() {
 }
 
 #[tokio::test]
+async fn a_long_file_with_its_index_last_is_checked_with_the_index() {
+    let (dir, service, http, actor) = fixture().await;
+    let path = dir.path().join("late.mp4");
+    // Noise without loss, so that the index lands well past the first part.
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i"])
+        .arg("color=c=gray:s=640x360:r=10,noise=alls=100:allf=t")
+        .args(["-t", "3", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0"])
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let film = std::fs::read(path).unwrap();
+    assert!(film.len() > MAX_SAMPLE + 1024 * 1024, "{}", film.len());
+    http.set("https://example.org/late.mp4", 206, "video/mp4", film.clone());
+    let result = service.inspect(&actor, "https://example.org/late.mp4").await.unwrap();
+    assert_eq!(result.availability, Availability::MediaDetected, "{}", result.detail);
+    assert_eq!(result.has_video, Some(true));
+    assert_eq!(http.calls.load(Ordering::SeqCst), 2);
+
+    // Cut before its index: still not claimed to be playable.
+    let cut = film[..MAX_SAMPLE + 1000].to_vec();
+    http.set("https://example.org/cut.mp4", 206, "video/mp4", cut);
+    let result = service.inspect(&actor, "https://example.org/cut.mp4").await.unwrap();
+    assert_eq!(result.availability, Availability::Unknown);
+}
+
+#[tokio::test]
 async fn pages_hls_restricted_and_invalid_media_never_claim_verified_playback() {
     let (_dir, service, http, actor) = fixture().await;
     for (path, code, kind, body, status) in [

@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 - **WebTV checks wait for their turn:** when an app checked several search results at once, all but two were refused with "too many requests".
+- **Video files with their index last** play in WebTV. MBL checked only the first megabytes and refused them; now it fetches the index too, without the rest of the file.
 - **Sorting a library by date added** works in the web app; it only gave an error. Titles without a year or a rating come last, also with the oldest or lowest first.
 - **Switching profile** in the web app also switches menu, language and theme; the last person's stayed until the page was reloaded.
 - **The Android apps' texts for the karaoke search** are in `design/android/` in every language; the apps showed them in English.

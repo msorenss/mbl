@@ -6,6 +6,7 @@ pub(crate) mod duckduckgo;
 mod hls;
 mod http;
 mod metadata;
+mod mp4_index;
 mod probe;
 pub(crate) mod search;
 pub mod series;
@@ -657,7 +658,7 @@ impl OnlineService {
             source.detail = "Page found. No directly verifiable video source was exposed; open the website to continue.".into();
             if let Some(media) = metadata::extract(source, &response.url, &html) {
                 let media = http.fetch(public_url(&media)?, MAX_SAMPLE, true).await?;
-                return self.check_media(source, media).await;
+                return self.check_media(http, source, media).await;
             }
             if matches!(source.kind.as_str(), "video" | "episode" | "movie")
                 || html.contains("og:video")
@@ -668,11 +669,16 @@ impl OnlineService {
             }
             Ok(())
         } else {
-            self.check_media(source, response).await
+            self.check_media(http, source, response).await
         }
     }
 
-    async fn check_media(&self, source: &mut OnlineSource, response: Fetched) -> Result<()> {
+    async fn check_media(
+        &self,
+        http: &dyn OnlineHttp,
+        source: &mut OnlineSource,
+        response: Fetched,
+    ) -> Result<()> {
         if !status(source, &response) {
             return Ok(());
         }
@@ -685,7 +691,9 @@ impl OnlineService {
                 "The video link returned a web page, not verified media. Open the source website."
                     .into();
         } else {
-            match probe::media_sample(&response.body, self.tools.as_ref()).await {
+            let joined = mp4_index::sample(http, &response).await;
+            let sample = joined.as_deref().unwrap_or(&response.body);
+            match probe::media_sample(sample, self.tools.as_ref()).await {
                 Ok(has_video) => {
                     if source.kind == "page" {
                         source.kind = if has_video { "video" } else { "audio" }.into();
