@@ -133,6 +133,8 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - **Several microphones:** `player/LocalSingers.tsx` in the room panel. Each singer is an ordinary member of the room with a socket of its own, joined by the same account, so the server needed nothing. `CarriedRoom.singers` takes them to the next song. A microphone that is missing is never replaced by the default there, as that may be another singer's.
 - Pitfall: two quick changes of microphone: the first start is superseded, not failed (`SingerMic.start` answers false).
 - MBL-Android has built its side of levels, microphones and key; the key (part B) is not started on the server, which therefore sends no `maxKey`.
+- `LyricsPanel` kept the last song's notes when the next had none (a Solid resource keeps its answer while its source is null); fixed and tested.
+- Tried in a silent browser with pretend microphones (oscillators, one of them a pair): four singers at 60 frames a second, points only from one's own microphone or side, one pulled out, Easy winning without a high score, the room and singers going on to the album's next song.
 - Not tried: real voices, a real pair of USB microphones, the limits of the levels.
 
 ### 2026-12-26 — Release v3.2.0: cameras, sorting, WebTV and own lists (branch `fix/app-texts-karaoke-search`)

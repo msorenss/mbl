@@ -3620,6 +3620,16 @@ video.mbl-ambient-video {
   min-width: 0;
   max-width: 100%;
 }
+/* The names tell two like microphones apart only at their end. */
+.mbl-karaoke-local-singer > select[name="microphone"] {
+  flex-basis: 100%;
+}
+/* The room's panel lies over the right side: the singer's controls stay clear of it. */
+@media (min-width: 1100px) {
+  .mbl-karaoke-host ~ * .mbl-karaoke-singer-bar {
+    max-width: calc(100vw - 664px);
+  }
+}
 .mbl-karaoke-queue {
   display: grid;
   gap: 6px;
