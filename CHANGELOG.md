@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **`mbl-server disable-2fa <username>`** turns off two-factor sign-in from the server's own terminal, for when the only administrator has lost their authenticator.
+- **`mbl-tv` in the Linux packages:** the program that opens TV mode full screen comes with the `mbl` package and the archives, with a unit that starts it at boot on a computer without a desktop (`mbl-tv.service`, off until you turn it on). It needs Chromium, and `cage` when there is no desktop.
 
 ### Changed
 - **AI assistants can record TV with the permission for it:** the `livetv` scope (**Live TV and recordings**) now has the tools that schedule, repeat, cancel and recover recordings. They needed `admin` before, so the scope did nothing. The same rules apply as in the app: people manage their own recordings.
