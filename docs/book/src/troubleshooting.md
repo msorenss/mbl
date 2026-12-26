@@ -2,18 +2,17 @@
 
 ## Viewing Server Logs
 
-MBL utilizes structured JSON and ANSI color logging powered by `tracing`.
-
 ```bash
 # On Linux with systemd:
 sudo journalctl -u mbl -f
 
-# Filter for errors or warnings only:
-sudo journalctl -u mbl -p err..warning
-
-# View persistent daily rotating log files:
-cat /var/lib/mbl/logs/mbl.log
+# Errors and warnings only:
+sudo journalctl -u mbl | grep -E 'WARN|ERROR'
 ```
+
+MBL also writes a log file per day, `mbl.<date>.log`, and keeps the last 14: in `/var/lib/mbl/logs` on
+Linux and `C:\ProgramData\MBL\data\logs` on Windows. With `json = true` under `[log]` in `mbl.toml` the
+lines are JSON.
 
 **Administration → Diagnostic logs** shows the server's latest events (the last
 1,000 since it started), the browser's API and playback errors and the Cast
@@ -27,10 +26,7 @@ request headers or query strings.
   ```bash
   sudo usermod -aG render,video mbl
   ```
-- Run the built-in self-test:
-  ```bash
-  mbl-server hw test
-  ```
+- Press **Run self-test** under **Administration → Hardware & transcoding**. It shows which encoders work and why the others do not. MBL does not use the graphics card until it has passed this test; before version 3.2.1 the test never ran by itself.
 
 ### 2. Live TV Tuner Not Found
 - Verify HDHomeRun UDP broadcast isn't blocked by host firewall:
@@ -44,11 +40,11 @@ request headers or query strings.
   ```bash
   ls -la /var/run/tailscale/tailscaled.sock
   ```
-- Run reachability test via MCP tool `run_reachability_test` to distinguish between CGNAT, Double NAT, or direct public routing.
+- Run **Administration → Network & remote access → Remote access → Run diagnostics**. It tells CGNAT, double NAT, a missing port forward and a wrong DNS name apart, see [Remote access](remote-access.md#network-diagnostics).
 
 ### 4. Library Folder Access & Permissions ("path is not readable")
 
-MBL runs as a dedicated, unprivileged system account (`mbl` on Linux, `NT AUTHORITY\NetworkService` on Windows) for security. When adding media libraries located inside a user's home folder or external drive, the service account must have read and execute permissions on both the target folder and its parent directories.
+On Linux MBL runs as a user of its own, `mbl`, without administrator rights. When a library is inside someone's home folder or on an external drive, that user must be allowed to read the folder and to pass through the folders above it.
 
 #### Linux (Debian, Ubuntu, Raspberry Pi OS)
 
@@ -78,11 +74,15 @@ If storing media in your personal user directory (e.g., `/home/username/Media` o
 
 #### Windows
 
-On Windows, the `MBLService` runs under the `NetworkService` account. Personal user folders (e.g. `C:\Users\<User>\Videos`) restrict access by default.
+The Windows service `MblServer` runs as **LocalSystem**, which can normally read every local drive and folder, also
+`C:\Users\<name>\Videos`. If a folder is refused anyway, give the system account the right to read it, in PowerShell as
+administrator:
 
-1. **Grant read permissions via PowerShell (Admin):**
-   ```powershell
-   icacls "C:\Users\username\Videos" /grant "NETWORK SERVICE:(OI)(CI)RX"
-   ```
-2. **Dedicated Drives:**
-   Placing media on a secondary drive (e.g. `D:\Media` or `E:\Movies`) usually grants read access to all system services automatically without modifying ACLs.
+```powershell
+icacls "D:\Media" /grant "*S-1-5-18:(OI)(CI)RX"
+```
+
+**Network shares** are different. Drive letters such as `Z:` belong to the person who is signed in, and the service does not
+have them: use the full address, `\\nas\media`. LocalSystem also reaches the network as the computer, not as you, so a
+share that asks for a user name and password refuses it. Either let the share be read without signing in, or run
+`mbl-server.exe` under your own account instead of as a service.

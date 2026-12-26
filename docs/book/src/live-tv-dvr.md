@@ -69,7 +69,7 @@ marked failed.
 
 When a file is finished, the server checks it with ffprobe and stores the real
 duration, tracks and format. The recording is added to the **TV recordings**
-library automatically. On the **DVR Recordings** tab, choose **Play**; the
+library automatically. On the **Recordings** tab, choose **Play**; the
 normal player is used, with resume, quality, audio tracks and history.
 Recordings in progress and failed ones cannot be played. The list refreshes
 every ten seconds while the tab is open.
@@ -104,7 +104,7 @@ next to it, so every player can show them without encoding the picture. That hap
 background, waits while someone is watching, and can take a few minutes for a long recording.
 Only the teletext pages the channel names as subtitles are read. It needs an FFmpeg with
 `libzvbi`, as in Debian's and most Linux packages; without it, teletext is left out. The FFmpeg
-that comes with MBL for **Windows** has it from the version after 3.0. Checked with hand-made
+that comes with MBL for **Windows** has it from version 3.1.0. Checked with hand-made
 broadcasts only, not yet with a real channel.
 
 ## Ad breaks
@@ -150,7 +150,7 @@ pending jobs get a source error.
 
 ## Series rules and retention
 
-**New Series Rule** can be limited to a channel, a season, episodic programmes
+**New series rule** can be limited to a channel, a season, episodic programmes
 and the guide's "new" flag. The server matches the next 14 days every 15
 seconds, also after new guide imports. Overlapping rules do not make several
 copies for the same profile, and reimporting the guide does not make
@@ -158,7 +158,7 @@ duplicates.
 
 A schedule conflict is shown as **Failed** with the reason; when there is
 capacity, the owner can choose **Retry** before the programme ends. A
-cancelled airing is not added back by its rule. **Delete Rule** cancels pending
+cancelled airing is not added back by its rule. **Delete rule** cancels pending
 jobs but keeps running and finished recordings.
 
 **Keep latest saved recordings** removes older saved Completed/Partial files
@@ -242,13 +242,13 @@ whole archive.
 ## Virtual channels
 
 A virtual channel airs titles from your libraries around the clock. Under
-**Administration → Live TV & DVR → Virtual channels → Create Virtual Channel**, pick the libraries and
+**Administration → Live TV & DVR → Virtual channels → Create virtual channel**, pick the libraries and
 rules (kinds, genres, years, lowest rating, added in the last days, words in the
 title, order and at most how many titles), and whether the channel plays in order
 or shuffled (the shuffle is the same every time). A show airs its episodes in
 order. Only titles with a file and a known length air.
 
-**Watch Channel**, and ▶ in the guide, start the title airing now at the
+**Watch channel**, and ▶ in the guide, start the title airing now at the
 channel's place and play on into the next titles, so each title runs to its end
 before the next starts. **Refresh** fills a channel again with new titles that
 match its rules. Deleting a channel also removes it from the guide.

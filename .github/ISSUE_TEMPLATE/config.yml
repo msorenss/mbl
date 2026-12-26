@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/msorenss/mbl/discussions/categories/q-a
+    about: How do I...? Why does it...? Other people can answer too.
+  - name: Suggest something
+    url: https://github.com/msorenss/mbl/discussions/categories/ideas
+    about: Ideas for MBL. Look first whether someone has had the same one.
+  - name: Report a security problem
+    url: https://github.com/msorenss/mbl/security/policy
+    about: Please report it privately, not as an issue.

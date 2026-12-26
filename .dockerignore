@@ -1,0 +1,19 @@
+# Only what is in the repository goes into the image build: no build output,
+# local data, passwords or tokens.
+.git
+.claude
+.dev
+.pnpm-store
+**/node_modules
+**/target
+**/dist
+**/__pycache__
+**/.env
+**/*.local.yml
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.log
+fuzz
+sites
+test-media

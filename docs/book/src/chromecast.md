@@ -3,7 +3,7 @@
 The web player casts with the Google Cast Web Sender SDK and falls back to the
 browser's Remote Playback API (AirPlay and similar, depending on the browser).
 Verified devices, known limits and the troubleshooting flow are in the
-[Cast runbook](../../audits/cast-runbook.md).
+[Cast runbook](https://github.com/msorenss/mbl/blob/main/docs/audits/cast-runbook.md).
 
 ## The MBL receiver
 
@@ -13,7 +13,7 @@ browser that had saved the old test id `422EE6A6` is moved to the new one. The
 Google Default Media Receiver (`CC1AD845`) can still be chosen under
 **Administration → Network & remote access → TVs & Cast → Google Cast receiver → Cast receiver application (advanced)**; it works, but gets
 the safe 720p30 profile and cannot show companion comments. The receiver
-itself is described in [the receiver notes](../../cast-receiver.md).
+itself is described in [the receiver notes](https://github.com/msorenss/mbl/blob/main/docs/cast-receiver.md).
 
 When a session starts, the sender asks the receiver what it can decode
 (resolution, frame rate and H.264 profile, probed with the device's own
@@ -77,7 +77,7 @@ Songs and audiobook parts cast like films, from the player's Cast button:
 
 With MBL's receiver, the AI companion's comments appear on the TV (at most
 three bubbles for 15 seconds, namespace `urn:x-cast:com.mbl.companion`). Turn it
-on with **Show companion comments on the TV** in the player. When MBL is
+on in the player's chat, with **Show comments** → **On the TV**. When MBL is
 reached over HTTPS, the receiver fetches the comments itself with a token valid
 only for that session (8 hours), so they keep coming when the phone sleeps, and
 reads them aloud with the server's voice when reading aloud is on. On a plain

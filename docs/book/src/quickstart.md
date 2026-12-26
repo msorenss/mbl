@@ -1,39 +1,45 @@
 # Quick Start Guide
 
-Once MBL is installed and running, open your modern web browser to:
+When MBL is installed and running, open it in a web browser. On the same computer that is:
 
 ```
 http://localhost:8420
 ```
 
-## Step 1: Initial Administrator Account Setup
+From another device, use the server's name or address instead of `localhost`.
 
-On first launch, you are greeted by the Setup Wizard:
-1. Enter your preferred administrator **Username** and secure **Password**.
-2. Optionally configure server display name and regional language settings.
-3. Submit to initialize the cryptographic master key and create your initial admin token.
+## 1. The setup wizard
 
-## Step 2: Creating Your First Library
+The first visit opens a wizard with four steps:
 
-1. Navigate to **Libraries** (`/libraries`) in the sidebar or press `Ctrl+K` and type `New Library`.
-2. Enter a library name, e.g. `Movies` or `TV Shows`.
-3. Select the library kind (`movie`, `show`, `music`, `photos`).
-4. Select or enter the filesystem directory containing your media.
-5. Click **Create & Scan**.
+1. **Create the administrator.** Choose a user name and a password.
+2. **Add your first library.** Give it a name, choose what it contains and pick the folders on the
+   server. MBL needs permission to read them; if it says that a path is not readable, see
+   [Troubleshooting](troubleshooting.md#4-library-folder-access--permissions-path-is-not-readable).
+3. **Metadata.** Descriptions and posters for films and series come from TMDB and need a free API key.
+   You can add it later under **Administration → Server settings → Libraries & metadata**. Without one, MBL
+   uses file names, embedded tags and NFO files.
+4. **All set.** MBL starts the first scan. Titles appear while it works.
 
-MBL immediately launches background filesystem indexing, metadata matching, and artwork fetching.
+## 2. More libraries
 
-## Step 3: Client Playback
+Open **Libraries** and choose **Add library**. See [Libraries and scanning](libraries.md) for the
+kinds, how to name files, and when MBL looks for new ones.
 
-You can stream directly in your browser, or:
-- **Install the web app:** on a phone or tablet, use the browser's *Add to Home screen* / *Install* to get MBL as an app.
-- **Cast to a TV:** press the Cast button in the player or **Cast to TV** on a title page (see [Chromecast](chromecast.md)).
+## 3. Watch and listen
+
+Play in the browser, or:
+
+- **Install the web app:** on a phone or tablet, use the browser's *Add to Home screen* / *Install* to get MBL as an app. Most browsers only offer this over [HTTPS](tls-certificates.md).
+- **On the TV:** open [TV mode](tv-mode.md) in the TV's browser, or press the Cast button in the player or **Cast to TV** on a title page (see [Chromecast](chromecast.md)).
+- **DLNA / UPnP players:** turn on **DLNA for TVs** under **Administration → Network & remote access → TVs & Cast** and choose libraries; smart TVs on the home network can then browse and play them.
+- **Jellyfin apps:** an administrator can turn on support for them, see [Jellyfin apps](jellyfin-apps.md).
 - **Subsonic clients:** Symfonium, DSub or Feishin can browse music at `http://<server-ip>:8420/rest/` with your user name and password (plain-password or "legacy" sign-in in the app); playback through them is not there yet.
-- **DLNA / UPnP Players:** Turn on **DLNA for TVs** in server settings and choose libraries; smart TVs on the home network can then browse and play them.
 
 ## Next steps
 
-- Add the TMDB API key under **Server settings** for posters and descriptions.
+- With a graphics card in the server, look under **Administration → Hardware & transcoding** that it passed the self-test. Before version 3.2.1 you have to press **Run self-test** there first, see [Hardware acceleration](hardware-acceleration.md).
 - Invite people from **Users** with a one-time link, or add managed profiles with a PIN and an age limit.
-- Turn on the [AI assistant](assistant.md) and the [watch companion](ai-companion.md).
+- Set up [HTTPS](tls-certificates.md) if phones are to be microphones for karaoke.
+- Turn on the [AI assistant](assistant.md) and the [watch companion](ai-companion.md), if you want them.
 - Check [database maintenance](backups.md#scheduled-maintenance); it runs nightly and keeps automatic backups.

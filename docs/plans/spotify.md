@@ -1,7 +1,7 @@
 # Spotify in MBL: what is possible, and a plan
 
-The user, 2026-12-22, when the M9 demo source was removed: "vi vill ha en riktig spotify plugin
-åtminstone". S1–S3 are built (2026-12-23, see *Status*). Spotify's rules below were read on 2026-12-22 (the policy in its
+The user, 2026-12-22, when the M9 demo source was removed: "we want a real Spotify plugin
+at least". S1–S3 are built (2026-12-23, see *Status*). Spotify's rules below were read on 2026-12-22 (the policy in its
 version effective 2027-01-07); how they apply to MBL is our reading, not legal advice.
 
 ## What Spotify allows
@@ -50,7 +50,7 @@ karaoke, visualiser and radio. S3 last, if at all: Spotify's app already does it
 
 ## Karaoke
 
-The user, 2026-12-23: "Fundera på om vi kan få med karaoke via spotify också". Not over Spotify's
+The user, 2026-12-23: "Think about whether we can have karaoke through Spotify too". Not over Spotify's
 own sound: lyrics (III.5), pictures in time with the music (III.6) and games (III.2) are all
 ruled out. What is possible, and part of S1, is to let a Spotify playlist choose the songs: MBL
 finds them in its own song book (tracks with a karaoke file, timed lyrics or a separated voice,

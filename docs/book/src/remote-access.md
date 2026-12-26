@@ -1,22 +1,24 @@
 # Remote Access, Tailscale & Network Security
 
-MBL eliminates the need for complex port-forwarding and exposure to public internet attacks by deeply integrating with **Tailscale** and zero-trust networking.
+The easiest way to reach MBL away from home is **Tailscale**, a private network between your own devices: no port has to be opened on the router, and strangers cannot reach the server at all. [Tailscale Funnel](#tailscale-funnel) or a [certificate and a forwarded port](tls-certificates.md) also work, for people who do not have Tailscale.
 
-## Tailscale LocalAPI Integration (`mbl-remote`)
+## Tailscale
 
-MBL communicates with the local Tailscale daemon via Unix domain socket (`/var/run/tailscale/tailscaled.sock`) or Windows named pipe (`\\.\pipe\ProtectedPrefix\Administrators\Tailscale\tailscaled`):
+When Tailscale runs on the server, MBL talks to it through its local socket (Linux) or named pipe (Windows):
 
-1. **Automatic Node Detection:** Reads the server's Tailscale IP (`100.64.0.0/10` CGNAT range) and MagicDNS FQDN.
-2. **Zero-Configuration Authentication:** Clients accessing the server over a Tailnet can authenticate using Tailscale identity headers verified against the local daemon (`POST /api/v1/auth/tailscale`), preventing spoofing.
-3. **No Inbound Open Ports:** The server remains invisible to port scanners on the public internet.
+1. **Address:** MBL reads the server's Tailscale address and name, and shows them under **Administration → Network & remote access → Remote access**.
+2. **Certificate:** it can fetch a trusted certificate for that name, see [HTTPS](tls-certificates.md#mode-2-tailscale-https-tsnet).
+3. **Sign-in (off by default):** with **Enable Tailscale identity sign-in**, people on the tailnet can sign in with their Tailscale identity. MBL asks the local Tailscale service who they are, so the identity cannot be made up.
 
-## Network Classification & Admin LAN Guard
+## Where a request comes from
 
-Every incoming request is categorized into one of four trust tiers based on source IP and trusted proxy headers:
-- `Loopback` (`127.0.0.1`, `::1`)
-- `Lan` (RFC 1918 `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`)
-- `Tailscale` (`100.64.0.0/10` CGNAT)
-- `Wan` (Public Internet)
+MBL sorts every request into one of three networks:
+
+| Network | Addresses |
+|---|---|
+| Home (LAN) | This computer, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local addresses and private IPv6 addresses |
+| Tailscale | `100.64.0.0/10` and `fd7a:115c:a1e0::/48` |
+| Internet (WAN) | Everything else |
 
 ### Behind a reverse proxy
 
@@ -35,8 +37,11 @@ public_url = "https://mbl.example.com"
 
 Set `public_url` too, so links in QR codes and emails use the public name.
 
-### Admin LAN-Only Policy
-By default, administrative endpoints (`/api/v1/users`, `/api/v1/settings`, `/api/v1/mcp`) and dangerous mutations are strictly barred on `Wan` connections unless explicitly relaxed by the admin with mandatory TOTP 2FA.
+### Administration from the internet
+
+**Restrict administration to LAN and tailnet** is on from the start: everything that needs an administrator is then refused from the internet. If you turn it off, administrators can work from outside, but only accounts with [two-factor authentication](users.md#signing-in) can sign in as an administrator from there.
+
+The [MCP server](mcp-ai-agents.md) is closed to the internet in the same way, with a setting of its own.
 
 ## Network diagnostics
 
@@ -61,7 +66,7 @@ Funnel makes MBL reachable from the internet at the machine's Tailscale address
 public IP. It works behind CGNAT. Traffic goes through Tailscale's relays, which limit bandwidth,
 so it suits friends, phones and [friend accounts](friends.md) better than 4K films.
 
-Turn it on under **Administration → Network → Remote access → Tailscale Funnel**. MBL adds one
+Turn it on under **Administration → Network & remote access → Remote access → Tailscale Funnel**. MBL adds one
 entry to the machine's Tailscale Serve configuration (HTTPS port 443, or 8443/10000 if 443 is
 taken by something else) that sends `/` to MBL, and removes only that entry when you turn it
 off. The card says what is missing when it cannot:
@@ -75,12 +80,12 @@ off. The card says what is missing when it cannot:
 Requests through Funnel always count as **WAN**, whatever address they seem to come from: admin
 pages stay closed to them, Tailscale sign-in is refused, and the WAN upload limit applies.
 
-## Fair WAN Bandwidth Sharing
+## Sharing the upload bandwidth
 
-When external users stream simultaneously over WAN, MBL enforces a strict bandwidth cap (`wan_upload_limit_kbps`) with dynamic fair-share rebalancing. If upload bandwidth is saturated, active transcode streams are downgraded gracefully to prevent buffering for other users.
+**WAN upload limit** on the same page is the most MBL sends to the internet in total, in Mbit/s (20 from the start, 0 for no limit). All streams to the internet share it.
 
----
+When someone outside starts playing, MBL divides the limit by the number of streams to the internet and uses that, or at most 8 Mbit/s, as the highest quality for the new stream. Streams that are already running keep the quality they started with.
 
-## HTTPS & Encrypted Connections
+## HTTPS
 
-For details on generating Local CA certificates, provisioning Let's Encrypt certificates via Tailscale LocalAPI, or loading custom ACME PEM certificates, see the dedicated [HTTPS, TLS & Certificate Management](tls-certificates.md) guide.
+For certificates, from MBL itself, Tailscale, Let's Encrypt or your own, see [HTTPS, TLS & Certificate Management](tls-certificates.md).

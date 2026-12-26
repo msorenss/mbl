@@ -368,7 +368,7 @@ container, when YouTube is turned on in the app.
 
 `plugins/package.sh <folder>` builds a plugin for `wasm32-unknown-unknown` and
 packs `mbl-plugin.toml`, the `.wasm` file and `README.md` into
-`plugins/dist/<id>-<version>.zip`, ready for **Upload**.
+`plugins/dist/<id>-<version>.zip`, ready for **Install from file…**.
 
 ## Rules MBL enforces
 

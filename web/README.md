@@ -1,28 +1,41 @@
-## Usage
+# MBL's web app
 
-```bash
-$ npm install # or pnpm install or yarn install
+The interface of MBL for browsers, phones and [TV mode](../docs/book/src/tv-mode.md): SolidJS, TypeScript, Kobalte and hls.js,
+built with Vite and checked with Biome. `cargo build` puts the finished `dist` folder into the server program, so
+the web app has to be built first for a release build.
+
+## Developing
+
+You need Node.js and [pnpm](https://pnpm.io), and an MBL server to talk to.
+
+```sh
+pnpm install
+pnpm dev
 ```
 
-### Learn more on the [Solid Website](https://solidjs.com) and come chat with us on our [Discord](https://discord.com/invite/solidjs)
+Open <http://localhost:3000>. API calls go to the server at `http://localhost:8420`; set `MBL_API` for another
+address and `MBL_DEV_PORT` for another port.
 
-## Available Scripts
+| Command | What it does |
+|---|---|
+| `pnpm lint` / `pnpm lint:fix` | Checks, or corrects, formatting and common mistakes |
+| `pnpm test` | Runs the tests |
+| `pnpm build` | Checks the types and builds to `dist` |
+| `pnpm bundle:check` | Checks that the first download stays within its size budget |
+| `pnpm gen:api` | Makes `src/api/schema.d.ts` from `docs/openapi.json` |
+| `pnpm design:export` | Writes the texts and icons the native apps use to `design/` |
 
-In the project directory, you can run:
+`just web-check` in the root of the repository runs lint, tests, build and the size check.
 
-### `npm run dev`
+## Where things are
 
-Runs the app in the development mode.<br>
-Open [http://localhost:5173](http://localhost:5173) to view it in the browser.
+| Folder | Contents |
+|---|---|
+| `src/pages` | One file per page; `src/pages/admin` is the administration |
+| `src/components` | Shared parts; `ui` has the building blocks, `player` the player |
+| `src/tv` | TV mode |
+| `src/i18n` | Texts and translations |
+| `src/utils` | Logic without an interface, with its tests |
+| `cast-receiver` | MBL's own [Google Cast receiver](../docs/cast-receiver.md) |
 
-### `npm run build`
-
-Builds the app for production to the `dist` folder.<br>
-It correctly bundles Solid in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.<br>
-Your app is ready to be deployed!
-
-## Deployment
-
-Learn more about deploying your application with the [documentations](https://vite.dev/guide/static-deploy.html)
+Every text a person can read needs a translation; a test stops texts that are missing one.

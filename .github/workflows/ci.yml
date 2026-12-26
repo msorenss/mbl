@@ -30,6 +30,7 @@ jobs:
       - name: MBL's plugins
         run: for manifest in plugins/*/Cargo.toml; do cargo test --manifest-path "$manifest" || exit 1; done
       - run: python3 -m unittest discover -s plugins -p test_build_repository.py
+      - run: docs/book/check-links.py
       - uses: EmbarkStudios/cargo-deny-action@v2
 
   test-linux:
