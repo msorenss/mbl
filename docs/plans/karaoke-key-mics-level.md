@@ -39,8 +39,13 @@ the element that already plays the backing track in step with the song.
 
 ## Global constraints
 
-- Released apps read rooms strictly: every new field is optional and left out at its default.
-  `a_room_keeps_what_older_apps_read` must pass with its field lists unchanged.
+- Released apps must go on reading rooms: every new field is optional and left out at its default,
+  but for two that tell an app what the server can do, always there as `maxTeams` is:
+  `hasLevels: true` (Task 1) and `maxKey: 6` (Task 7). Only those two are added to the field list
+  in `a_room_keeps_what_older_apps_read`. The Android apps ignore fields they do not know (0.6.0).
+- An app without `hasLevels` scores on Normal and hides the level, or Easy would count as a high
+  score there. Without `maxKey` it hides the key in rooms. An older server ignores `level` and
+  `followsKey` in `singer`, and a `key` message, without closing the socket.
 - Migrations that are merged are never edited. The next free number is **0070** (2026-12-26); check
   again when starting.
 - A new route needs a unique `operation_id`, `docs/openapi.json`, `pnpm gen:api` and an entry in
@@ -90,7 +95,8 @@ migration `0070_karaoke_level.sql`. Tests beside each, and `crates/mbl-server/te
       `hits(note, 60.4, "hard")` is true; a rap note is hit at every level.
 - [ ] Write the failing Rust tests. `easy_is_ranked_but_not_a_high_score`: Ann gets 9,000 on Easy
       and Bo 5,000 on Normal. The ranking is Ann, Bo with `level: "easy"` on Ann, the high scores
-      hold only Bo, and `newRecord` is false. `a_room_keeps_what_older_apps_read` is untouched.
+      hold only Bo, and `newRecord` is false.
+      `a_room_keeps_what_older_apps_read` gets `hasLevels` and nothing else.
 - [ ] Run `pnpm -C web test karaokeScore` and `cargo nextest run -p mbl-service karaoke`; both fail.
 - [ ] Add the migration: `level TEXT NOT NULL DEFAULT 'normal'` on `karaoke_history_members`,
       `karaoke_scores` and `online_karaoke_scores`.
@@ -255,7 +261,7 @@ void; reset(): void; url(): string | null }`, and `keyShift` on `LyricsPanel` an
 left out at 0; an optional `followsKey: bool` in `singer` and `KaraokeMember`, left out when false.
 
 - [ ] Write the failing tests: a member who is not host gets Forbidden; a new song sets the key to
-      0; a room at key 0 has the fields it has today; the host's panel names a singer without
+      0; a room at key 0 has `maxKey` and otherwise the fields it had; the host's panel names a singer without
       `followsKey` beside the key, already at key 0, and names nobody when all follow.
 - [ ] Run `cargo nextest run -p mbl-service karaoke` and `pnpm -C web test KaraokeHost`; both fail.
 - [ ] Implement. The host sends `key` when `playing()` changes. Joined devices and local singers
