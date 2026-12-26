@@ -4,13 +4,42 @@ import { pitchClassDistance } from "./pitch";
 type Voice = components["schemas"]["KaraokeVoice"];
 type Note = components["schemas"]["KaraokeNote"];
 
+/** How strict the points are, chosen by each singer. */
+export type KaraokeLevel = "easy" | "normal" | "hard";
+
 /** UltraStar pitch 0 is middle C (MIDI 60). */
 export const ULTRASTAR_C4 = 60;
 /** A song is worth 10 000 points: 9 000 for the notes, 1 000 for whole lines. */
 const NOTE_POINTS = 9000;
 const LINE_POINTS = 1000;
 /** Semitones off (octave ignored) that still count as right. */
-const TOLERANCE = 1;
+export const LEVEL_TOLERANCE: Record<KaraokeLevel, number> = { easy: 2, normal: 1, hard: 0.5 };
+
+export const LEVEL_NAMES: Record<KaraokeLevel, string> = {
+  easy: "Easy",
+  normal: "Normal",
+  hard: "Hard",
+};
+
+const LEVEL_KEY = "mbl.karaoke.level";
+
+/** The level last chosen on this device. */
+export function storedLevel(): KaraokeLevel {
+  try {
+    const value = localStorage.getItem(LEVEL_KEY);
+    return value === "easy" || value === "hard" ? value : "normal";
+  } catch {
+    return "normal";
+  }
+}
+
+export function storeLevel(level: KaraokeLevel) {
+  try {
+    localStorage.setItem(LEVEL_KEY, level);
+  } catch {
+    // Private mode: the level lasts for this song only.
+  }
+}
 
 interface Scored {
   note: Note;
@@ -23,11 +52,12 @@ const counts = (note: Note) => note.kind !== "freestyle" && note.durationMs > 0;
 const isRap = (note: Note) => note.kind === "rap" || note.kind === "rapGolden";
 const isGolden = (note: Note) => note.kind === "golden" || note.kind === "rapGolden";
 
-/** Does `midi` (what was sung) count for `note`? */
-export function hits(note: Note, midi: number | null): boolean {
+/** Does `midi` (what was sung) count for `note` on this level? */
+export function hits(note: Note, midi: number | null, level: KaraokeLevel = "normal"): boolean {
   if (midi === null || !counts(note)) return false;
   if (isRap(note)) return true;
-  return Math.abs(pitchClassDistance(midi, note.pitch + ULTRASTAR_C4)) <= TOLERANCE;
+  const off = Math.abs(pitchClassDistance(midi, note.pitch + ULTRASTAR_C4));
+  return off <= LEVEL_TOLERANCE[level];
 }
 
 /**
@@ -39,8 +69,10 @@ export class KaraokeScorer {
   private readonly notes: Scored[];
   private readonly totalWeight: number;
   private readonly lineCount: number;
+  private readonly level: KaraokeLevel;
 
-  constructor(voice: Voice) {
+  constructor(voice: Voice, level: KaraokeLevel = "normal") {
+    this.level = level;
     this.notes = voice.lines.flatMap((line, index) =>
       line.notes.filter(counts).map((note) => ({
         note,
@@ -78,7 +110,7 @@ export class KaraokeScorer {
    */
   add(ms: number, midi: number | null, spanMs: number): boolean {
     const scored = this.find(ms);
-    if (!scored || !hits(scored.note, midi)) return false;
+    if (!scored || !hits(scored.note, midi, this.level)) return false;
     scored.hitMs = Math.min(scored.note.durationMs, scored.hitMs + spanMs);
     return true;
   }

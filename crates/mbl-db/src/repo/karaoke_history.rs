@@ -25,6 +25,8 @@ pub struct MemberRow {
     pub score: i64,
     /// The team they sang for (0–3), in a room with teams.
     pub team: Option<i64>,
+    /// How strict the points were: `easy`, `normal` or `hard`. Easy is in no top list.
+    pub level: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,14 +78,15 @@ pub async fn record(db: &Db, song: &NewSung, members: &[MemberRow]) -> Result<i6
     .await?;
     for m in members {
         sqlx::query(
-            "INSERT INTO karaoke_history_members (history_id, user_id, name, score, team)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO karaoke_history_members (history_id, user_id, name, score, team, level)
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(id)
         .bind(m.user_id.map(|u| u.0))
         .bind(&m.name)
         .bind(m.score)
         .bind(m.team)
+        .bind(&m.level)
         .execute(&mut *tx)
         .await?;
     }
@@ -129,7 +132,8 @@ pub async fn history(
         return Ok(out);
     }
     let mut q: QueryBuilder<Sqlite> = QueryBuilder::new(
-        "SELECT history_id, user_id, name, score, team FROM karaoke_history_members WHERE history_id IN (",
+        "SELECT history_id, user_id, name, score, team, level FROM karaoke_history_members
+         WHERE history_id IN (",
     );
     let mut ids = q.separated(", ");
     for song in &out {
@@ -145,6 +149,7 @@ pub async fn history(
                 name: m.get("name"),
                 score: m.get("score"),
                 team: m.get("team"),
+                level: m.get("level"),
             });
         }
     }
@@ -157,7 +162,7 @@ pub async fn top_singers(db: &Db, since: i64, limit: i64) -> Result<Vec<SingerRo
         "SELECT m.user_id, MAX(m.name) AS name, COUNT(*) AS songs, MAX(m.score) AS best,
                 SUM(m.score) AS total
          FROM karaoke_history_members m JOIN karaoke_history h ON h.id = m.history_id
-         WHERE m.score > 0 AND h.sung_at >= ?1
+         WHERE m.score > 0 AND m.level <> 'easy' AND h.sung_at >= ?1
          GROUP BY CASE WHEN m.user_id IS NULL THEN 'g:' || m.name ELSE 'u:' || m.user_id END
          ORDER BY CAST(SUM(m.score) AS REAL) / COUNT(*) DESC, COUNT(*) DESC, MAX(m.name)
          LIMIT ?2",
@@ -196,7 +201,7 @@ pub async fn top_songs(db: &Db, since: i64, limit: i64) -> Result<Vec<SongRow>> 
     let rows = sqlx::query(
         "SELECT h.item_id, h.song_key, MAX(h.title) AS title, COUNT(*) AS times,
                 COALESCE(MAX((SELECT MAX(m.score) FROM karaoke_history_members m
-                              WHERE m.history_id = h.id)), 0) AS best,
+                              WHERE m.history_id = h.id AND m.level <> 'easy')), 0) AS best,
                 MAX(h.sung_at) AS last_sung_at
          FROM karaoke_history h
          WHERE h.sung_at >= ?1 AND (h.item_id IS NOT NULL OR h.song_key IS NOT NULL)
@@ -216,7 +221,7 @@ pub async fn my_best(db: &Db, user: UserId, since: i64, limit: i64) -> Result<Ve
         "SELECT h.item_id, h.song_key, MAX(h.title) AS title, COUNT(*) AS times,
                 MAX(m.score) AS best, MAX(h.sung_at) AS last_sung_at
          FROM karaoke_history_members m JOIN karaoke_history h ON h.id = m.history_id
-         WHERE m.user_id = ?1 AND m.score > 0 AND h.sung_at >= ?2
+         WHERE m.user_id = ?1 AND m.score > 0 AND m.level <> 'easy' AND h.sung_at >= ?2
            AND (h.item_id IS NOT NULL OR h.song_key IS NOT NULL)
          GROUP BY h.item_id, h.song_key
          ORDER BY MAX(m.score) DESC, MAX(h.sung_at) DESC LIMIT ?3",

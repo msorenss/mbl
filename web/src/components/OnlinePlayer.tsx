@@ -19,6 +19,7 @@ import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import { useAmbient } from "./player/Ambient";
 import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
+import type { KaraokeSong } from "./player/KaraokeNotes";
 import KaraokeVersions from "./player/KaraokeVersions";
 import OtherUploads from "./player/OtherUploads";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
@@ -135,6 +136,8 @@ export function OnlinePlayer(props: {
   const [timingFound, setTimingFound] = createSignal(false);
   const [findingTiming, setFindingTiming] = createSignal(false);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
+  /** The song's notes, for singers with a microphone at this device. */
+  const [notes, setNotes] = createSignal<KaraokeSong | null>(null);
   const [lyricsOffsetError, setLyricsOffsetError] = createSignal("");
   // A karaoke version's timing is found in the background: ask again, for two minutes at most.
   let timingChecks = 0;
@@ -728,6 +731,8 @@ export function OnlinePlayer(props: {
                   clock={() => media.currentTime * 1000}
                   music={ownStream() ? () => media : undefined}
                   playing={playing()}
+                  wantNotes={hostingRoom()}
+                  onNotes={setNotes}
                 />
               </div>
             )}
@@ -742,6 +747,7 @@ export function OnlinePlayer(props: {
               clock={() => media.currentTime * 1000}
               playing={playing()}
               media={() => media}
+              notes={notes()}
               onClose={() => setHostingRoom(false)}
               onLeaveForSong={() => props.onClose()}
             />

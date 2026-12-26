@@ -21,10 +21,13 @@ import {
   memberColour,
   queuedMembers,
 } from "../../utils/karaokeRoom";
+import { LEVEL_NAMES } from "../../utils/karaokeScore";
 import { readSignal, VoiceMixer, voiceLevel } from "../../utils/karaokeVoice";
 import { Button } from "../ui";
+import type { KaraokeSong } from "./KaraokeNotes";
 import { TeamBoard, TeamSetup } from "./KaraokeTeams";
 import KaraokeWinner from "./KaraokeWinner";
+import LocalSingers, { type CarriedSinger } from "./LocalSingers";
 
 /** Who waits for a turn, the next singer first. */
 export function SingerQueue(props: { room: KaraokeRoom; me?: string }) {
@@ -135,6 +138,9 @@ export function Leaderboard(props: {
               {member.singing ? "🎤 " : ""}
               {props.voices?.includes(member.id) ? "🔊 " : ""}
               {member.name}
+              <Show when={member.level && member.level !== "normal"}>
+                <small class="mbl-karaoke-level">{LEVEL_NAMES[member.level ?? "normal"]}</small>
+              </Show>
             </span>
             <strong>{member.score.toLocaleString()}</strong>
           </li>
@@ -201,6 +207,8 @@ type CarriedRoom = {
   /** The volumes set for the voices, which stay the same for the next song. */
   voiceVolume?: number;
   levels?: Record<string, number>;
+  /** Singers with a microphone at this device. */
+  singers?: CarriedSinger[];
 };
 let carryNext = false;
 let carried: CarriedRoom | null = null;
@@ -232,6 +240,8 @@ export default function KaraokeHost(props: {
   songKey?: string;
   clock: () => number;
   playing: boolean;
+  /** The song's notes, for singers with a microphone at this device. */
+  notes?: KaraokeSong | null;
   /** The player's media element: singers' voices are mixed into its audio graph. */
   media?: () => HTMLMediaElement | undefined;
   /** Opened to let other devices follow the song (lyrics and progress), not to sing. */
@@ -310,6 +320,9 @@ export default function KaraokeHost(props: {
       playing: props.playing,
     });
 
+  /** Singers at this device: those the last player handed over, then as they are now. */
+  let singers: CarriedSinger[] = [];
+
   let membership: { room: KaraokeRoom; memberId: string } | null = null;
   /** The handed-over room while its host is still this account's member; else a new room. */
   const openRoom = async () => {
@@ -322,6 +335,8 @@ export default function KaraokeHost(props: {
       if (res.data && host?.id === handed.memberId) {
         setVoiceVolume(handed.voiceVolume ?? 0.9);
         setLevels(handed.levels ?? {});
+        const members = res.data.members.map((m) => m.id);
+        singers = (handed.singers ?? []).filter((s) => members.includes(s.memberId));
         return { room: res.data, memberId: host.id };
       }
     }
@@ -398,6 +413,7 @@ export default function KaraokeHost(props: {
         at: Date.now(),
         voiceVolume: voiceVolume(),
         levels: levels(),
+        singers,
       };
       link?.close();
       return;
@@ -448,6 +464,20 @@ export default function KaraokeHost(props: {
                 onMove={(memberId, team) => link?.send({ type: "team", team, memberId })}
               />
             </Show>
+            <Show when={!props.follow}>
+              <LocalSingers
+                code={r().code}
+                song={props.notes ?? null}
+                subject={props.songKey ?? String(props.itemId)}
+                clock={props.clock}
+                playing={props.playing}
+                carried={singers}
+                onSingers={(list) => {
+                  singers = list;
+                }}
+                carrying={() => carryNext}
+              />
+            </Show>
             <SongQueue
               room={r()}
               me={membership?.memberId}
@@ -489,7 +519,14 @@ export default function KaraokeHost(props: {
                   <For each={(highScores() ?? []).slice(0, 3)}>
                     {(entry) => (
                       <li>
-                        <span>{entry.name}</span>
+                        <span>
+                          {entry.name}
+                          <Show when={entry.level && entry.level !== "normal"}>
+                            <small class="mbl-karaoke-level">
+                              {LEVEL_NAMES[entry.level ?? "normal"]}
+                            </small>
+                          </Show>
+                        </span>
                         <strong>{entry.score.toLocaleString()}</strong>
                       </li>
                     )}

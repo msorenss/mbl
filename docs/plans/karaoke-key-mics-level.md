@@ -7,7 +7,8 @@
 people can sing at one computer, and a song can be moved to a key that suits the voice.
 
 **Why:** a comparison on 2026-12-26 found these three missing next to Nightingale, UltraStar
-Deluxe and AllKaraoke. The user asked for a plan the same day ("Ja, gör en plan"). Nothing is built.
+Deluxe and AllKaraoke. The user asked for a plan the same day ("Yes, make a plan"), and then for Part A ("Yes, build
+part A"). Part A is built on `feat/karaoke-level-mics`; Part B is not started.
 
 **Architecture:** the microphone loop moves out of `KaraokeSinger.tsx` into a class that also
 serves extra singers. Extra singers at one computer are ordinary room members, so teams, turns,
@@ -89,23 +90,23 @@ migration `0070_karaoke_level.sql`. Tests beside each, and `crates/mbl-server/te
   `singer`, in `KaraokeMember`, `KaraokeRanked` and `KaraokeHighScore`, left out when Normal.
 - `onSinging(singing, voice, level)`.
 
-- [ ] Write the failing tests. `karaokeScore.test.ts`, for a note at pitch 0 (MIDI 60):
+- [x] Write the failing tests. `karaokeScore.test.ts`, for a note at pitch 0 (MIDI 60):
       `hits(note, 62, "easy")` and `hits(note, 61, "normal")` are true;
       `hits(note, 62, "normal")` and `hits(note, 60.6, "hard")` are false;
       `hits(note, 60.4, "hard")` is true; a rap note is hit at every level.
-- [ ] Write the failing Rust tests. `easy_is_ranked_but_not_a_high_score`: Ann gets 9,000 on Easy
+- [x] Write the failing Rust tests. `easy_is_ranked_but_not_a_high_score`: Ann gets 9,000 on Easy
       and Bo 5,000 on Normal. The ranking is Ann, Bo with `level: "easy"` on Ann, the high scores
       hold only Bo, and `newRecord` is false.
       `a_room_keeps_what_older_apps_read` gets `hasLevels` and nothing else.
-- [ ] Run `pnpm -C web test karaokeScore` and `cargo nextest run -p mbl-service karaoke`; both fail.
-- [ ] Add the migration: `level TEXT NOT NULL DEFAULT 'normal'` on `karaoke_history_members`,
+- [x] Run `pnpm -C web test karaokeScore` and `cargo nextest run -p mbl-service karaoke`; both fail.
+- [x] Add the migration: `level TEXT NOT NULL DEFAULT 'normal'` on `karaoke_history_members`,
       `karaoke_scores` and `online_karaoke_scores`.
-- [ ] Implement. `finish` leaves Easy out of what it records as high scores, and `new_record` is
+- [x] Implement. `finish` leaves Easy out of what it records as high scores, and `new_record` is
       false when the winner sang on Easy. `top_songs` and `my_best` leave out `level = 'easy'`.
-- [ ] Add a **Level** select beside **Part** (Easy, Normal, Hard). A change starts the points over,
+- [x] Add a **Level** select beside **Part** (Easy, Normal, Hard). A change starts the points over,
       as a change of part does. The level shows after the name on the board when it is not Normal.
-- [ ] Regenerate OpenAPI and the types, translate, run both suites and `cargo xtask openapi-check`.
-- [ ] Commit: `feat(karaoke): easy, normal and hard points`.
+- [x] Regenerate OpenAPI and the types, translate, run both suites and `cargo xtask openapi-check`.
+- [x] Commit: `feat(karaoke): easy, normal and hard points`.
 
 ### Task 2: choose the microphone
 
@@ -125,20 +126,20 @@ migration `0070_karaoke_level.sql`. Tests beside each, and `crates/mbl-server/te
   readonly latencyMs: number; onEnded: () => void; stop(): void }`: the AudioContext, analyser,
   channel splitter and latency sum that are in `KaraokeSinger.start` today.
 
-- [ ] Write the failing tests: the constraints for the default, for one device and for its left
+- [x] Write the failing tests: the constraints for the default, for one device and for its left
       side; a two-channel device gives "both", "left" and "right"; `openMic` with a device that is
       gone (`OverconstrainedError` or `NotFoundError`) opens the default, gives `fellBack: true`
       and leaves `storedMic()` as it was; `NotAllowedError` is thrown on.
-- [ ] Run `pnpm -C web test microphones singerMic`; it fails.
-- [ ] Implement, and move the loop from `KaraokeSinger.tsx` to `SingerMic`. The existing
+- [x] Run `pnpm -C web test microphones singerMic`; it fails.
+- [x] Implement, and move the loop from `KaraokeSinger.tsx` to `SingerMic`. The existing
       `KaraokeSinger.test.tsx` must pass unchanged.
-- [ ] Add a **Microphone** select, shown when there is more than one choice. Browsers give the names
+- [x] Add a **Microphone** select, shown when there is more than one choice. Browsers give the names
       only after the microphone is allowed, so the list is read again after the first start and on
       `devicechange`. When `fellBack` is true, show "{0} is not connected. The computer's own
       microphone is used."
-- [ ] Use the same choice in recording, **Measure** and **Sing on the TV**. The mic delay is kept
+- [x] Use the same choice in recording, **Measure** and **Sing on the TV**. The mic delay is kept
       per microphone: `mbl.karaoke.delay.<deviceId>`, falling back to the old key.
-- [ ] Translate, run `XDG_RUNTIME_DIR=/tmp just web-check`, commit:
+- [x] Translate, run `XDG_RUNTIME_DIR=/tmp just web-check`, commit:
       `feat(karaoke): choose the microphone`.
 
 ### Task 3: several microphones at one computer
@@ -152,17 +153,17 @@ migration `0070_karaoke_level.sql`. Tests beside each, and `crates/mbl-server/te
 playing: boolean })`. Each singer joins with `POST /karaoke/rooms/{code}/join` and has a
 `KaraokeRoomClient` of its own. One account may join more than once, so the server needs no change.
 
-- [ ] Write the failing tests with two pretend microphones: two singers send a `singer` message each
+- [x] Write the failing tests with two pretend microphones: two singers send a `singer` message each
       with their own names, and points only from their own microphone; a microphone already in use
       is not offered again; when one track ends, that singer sends `singing: false`, a message
       names the microphone and the other's points go on; removing a singer calls `leave`; there is
       no **Add** button at four singers.
-- [ ] Run `pnpm -C web test LocalSingers`; it fails.
-- [ ] Implement under **Microphones on this device** in the room panel: name, microphone, level and
+- [x] Run `pnpm -C web test LocalSingers`; it fails.
+- [x] Implement under **Microphones on this device** in the room panel: name, microphone, level and
       part per singer, **Add a singer** and **Remove**, all with `data-tv-action`.
-- [ ] Keep the singers when the room goes on to the next song: `CarriedRoom` gets
+- [x] Keep the singers when the room goes on to the next song: `CarriedRoom` gets
       `singers: { memberId, name, mic, level, voice }[]`. Test that no new member joins.
-- [ ] Update the handbook (`docs/book/src/media-breadth.md`), translate, run the web check, commit:
+- [x] Update the handbook (`docs/book/src/media-breadth.md`), translate, run the web check, commit:
       `feat(karaoke): several microphones at one computer`.
 
 Phones and tablets often allow only one microphone at a time. The second then shows the browser's
@@ -267,6 +268,12 @@ left out at 0; an optional `followsKey: bool` in `singer` and `KaraokeMember`, l
 - [ ] Implement. The host sends `key` when `playing()` changes. Joined devices and local singers
       use `room.key` as `keyShift` and send `followsKey: true`. The panel's text:
       "{0}'s app cannot follow a changed key and would get the wrong points."
+- [ ] From the Android session, which has built its side (2026-12-26): `followsKey` comes with
+      `singer`, so name only members who sing or have points. Send the room back after every
+      `key`, as the TV app repeats it until the room's value is right; it sends the key only when
+      the room's clock has gone over to the new song. The apps' recordings hold the voice alone:
+      played over the song in its original key they would be wrong, so recordings need an optional
+      `key` (not built anywhere).
 - [ ] Run all karaoke tests, the web check and OpenAPI; commit:
       `feat(karaoke): singers in a room follow the key`.
 

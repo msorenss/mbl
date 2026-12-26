@@ -5,6 +5,8 @@
  * audio graph with a volume and a little reverb.
  */
 
+import { openMicStream, storedMic } from "./microphones";
+
 /** What goes through the room's `signal` messages. */
 export type VoiceSignal =
   | { kind: "sdp"; sdp: RTCSessionDescriptionInit }
@@ -93,6 +95,7 @@ function safeStorage(): Storage | null {
 export class VoiceSender {
   private pc: RTCPeerConnection | null = null;
   private stream: MediaStream | null = null;
+  private release: () => void = () => {};
   /** Whether the microphone's sound goes out; off sends silence on the same connection. */
   private live = true;
 
@@ -108,11 +111,15 @@ export class VoiceSender {
 
   async start() {
     this.stop(false);
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const mic = await openMicStream(storedMic(), {
       // For a voice that is heard: cancel the echo of the room, keep the level even.
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
     });
-    await this.connect(this.stream);
+    this.stream = mic.stream;
+    this.release = mic.release;
+    await this.connect(mic.stream);
   }
 
   /**
@@ -167,7 +174,8 @@ export class VoiceSender {
     if (this.pc && tell) this.send({ kind: "bye" });
     this.pc?.close();
     this.pc = null;
-    for (const track of this.stream?.getTracks() ?? []) track.stop();
+    this.release();
+    this.release = () => {};
     this.stream = null;
   }
 }

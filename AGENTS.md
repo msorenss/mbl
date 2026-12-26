@@ -127,6 +127,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-26 — Karaoke levels and microphones, part A of [the plan](docs/plans/karaoke-key-mics-level.md) (branch `feat/karaoke-level-mics`)
+- **Level:** `KaraokeLevel` in `streaming/karaoke.rs` (easy, normal, hard = 2, 1 and 0.5 semitones; the limits are in the clients, web `LEVEL_TOLERANCE`). Migration **0070** (`level` on the two score tables and the history's members). `level` is left out of JSON at normal, so released apps read rooms as before; `hasLevels` tells apps that the server takes it. A level is only read when `singing` is true, and another one sets that member's score to 0. Easy is ranked and in the history, never a high score, a record or in top lists.
+- **Microphone:** `utils/microphones.ts` (list, choice, delay per microphone, one side of a pair) and `utils/singerMic.ts` (one singer's microphone and pitch). The recorder, **Sing on the TV** and **Measure** use the same choice.
+- **Several microphones:** `player/LocalSingers.tsx` in the room panel. Each singer is an ordinary member of the room with a socket of its own, joined by the same account, so the server needed nothing. `CarriedRoom.singers` takes them to the next song. A microphone that is missing is never replaced by the default there, as that may be another singer's.
+- Pitfall: two quick changes of microphone: the first start is superseded, not failed (`SingerMic.start` answers false).
+- MBL-Android has built its side of levels, microphones and key; the key (part B) is not started on the server, which therefore sends no `maxKey`.
+- Not tried: real voices, a real pair of USB microphones, the limits of the levels.
+
 ### 2026-12-26 — Release v3.2.0: cameras, sorting, WebTV and own lists (branch `fix/app-texts-karaoke-search`)
 - **Cameras** (`mbl-service/src/cameras/`): `frigate.rs` signs in and reads, `viewing.rs` hands out viewings. Frigate is only read. A client never gets its address, account or password: stills, clips and live pictures come from MBL. Tables: migration 0069 (`camera_viewers`); administrators always may.
 - Live comes from Frigate's RTSP restream (8554 at the same host unless told otherwise) through FFmpeg as HLS, one relay per stream however many watch, stopped 30 s after the last file fetch. No picture is encoded again, so H.265 needs a player that knows it; the web falls back to stills.

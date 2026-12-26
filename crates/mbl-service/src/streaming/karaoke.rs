@@ -65,6 +65,41 @@ pub struct KaraokeClock {
     pub at_ms: i64,
 }
 
+/// How far from the right note still gives points, chosen by each singer. The device that
+/// scores holds the limits. Easy counts in the ranking and the history, but is no high score.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum KaraokeLevel {
+    Easy,
+    #[default]
+    Normal,
+    Hard,
+}
+
+impl KaraokeLevel {
+    /// The name it is saved under.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Easy => "easy",
+            Self::Normal => "normal",
+            Self::Hard => "hard",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "easy" => Self::Easy,
+            "hard" => Self::Hard,
+            _ => Self::Normal,
+        }
+    }
+
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` gives a reference
+    pub fn is_normal(&self) -> bool {
+        *self == Self::Normal
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct KaraokeMember {
@@ -84,6 +119,9 @@ pub struct KaraokeMember {
     /// The member's team (0–3); absent without one, or when the room has no teams.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team: Option<u8>,
+    /// How strict the points are; absent on normal.
+    #[serde(default, skip_serializing_if = "KaraokeLevel::is_normal")]
+    pub level: KaraokeLevel,
 }
 
 /// A team in a room. It scores the average of its singers, so a larger team does not win by
@@ -132,6 +170,9 @@ pub struct KaraokeRanked {
     pub name: String,
     pub colour: u8,
     pub score: u32,
+    /// How strict the points are; absent on normal.
+    #[serde(default, skip_serializing_if = "KaraokeLevel::is_normal")]
+    pub level: KaraokeLevel,
 }
 
 /// The ranking of a finished song, shown as the winner screen.
@@ -163,6 +204,9 @@ pub struct KaraokeHighScore {
     pub sung_at: i64,
     /// Sung by the asking account.
     pub mine: bool,
+    /// How strict the points are; absent on normal.
+    #[serde(default, skip_serializing_if = "KaraokeLevel::is_normal")]
+    pub level: KaraokeLevel,
 }
 
 /// A song waiting for its turn in a room (karaoke K7 Y6c): a library track (`itemId`) or a
@@ -203,6 +247,9 @@ pub struct KaraokeRoom {
     /// How many teams this server lets a room have; absent on servers without teams.
     #[serde(default)]
     pub max_teams: u8,
+    /// This server keeps each singer's `level`; absent on servers without levels.
+    #[serde(default)]
+    pub has_levels: bool,
     /// The room's teams with their points in this song, in order; absent without teams.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub teams: Vec<KaraokeTeam>,
@@ -249,9 +296,16 @@ pub enum KaraokeClientMessage {
         position_ms: i64,
         playing: bool,
     },
-    /// The member starts or stops singing, with a name and a part.
+    /// The member starts or stops singing, with a name and a part, and the level when it is
+    /// not normal. Another level starts the member's points over.
     #[serde(rename_all = "camelCase")]
-    Singer { name: String, singing: bool, voice: u8 },
+    Singer {
+        name: String,
+        singing: bool,
+        voice: u8,
+        #[serde(default, skip_serializing_if = "KaraokeLevel::is_normal")]
+        level: KaraokeLevel,
+    },
     /// The singer's points so far in this song.
     #[serde(rename_all = "camelCase")]
     Score { score: u32 },
@@ -340,6 +394,7 @@ struct Member {
     singing: bool,
     voice: u8,
     score: u32,
+    level: KaraokeLevel,
     team: Option<u8>,
     connection: Option<(u64, mpsc::Sender<KaraokeServerMessage>)>,
     disconnected_at: Option<i64>,
@@ -384,6 +439,7 @@ impl Room {
                     colour: m.colour,
                     guest: m.guest_token.is_some(),
                     team: m.team,
+                    level: m.level,
                 })
                 .collect(),
             queue: self.queue.clone(),
@@ -391,6 +447,7 @@ impl Room {
             guests: self.guests,
             result: self.result.clone(),
             max_teams: MAX_TEAMS,
+            has_levels: true,
             teams: team_scores(0..self.teams, &self.points()),
         }
     }
@@ -608,6 +665,7 @@ impl KaraokeService {
             singing: false,
             voice: 0,
             score: 0,
+            level: KaraokeLevel::Normal,
             team: None,
             connection: None,
             disconnected_at: Some(now),
@@ -688,6 +746,7 @@ impl KaraokeService {
             singing: false,
             voice: 0,
             score: 0,
+            level: KaraokeLevel::Normal,
             team: None,
             connection: None,
             disconnected_at: Some(now),
@@ -759,6 +818,7 @@ impl KaraokeService {
                 score: u32::try_from(row.score.clamp(0, i64::from(MAX_SCORE))).unwrap_or(0),
                 sung_at: row.sung_at,
                 mine: row.user_id == Some(actor.user_id),
+                level: KaraokeLevel::from_name(&row.level),
             })
             .collect())
     }
@@ -779,6 +839,7 @@ impl KaraokeService {
                 score: u32::try_from(row.score.clamp(0, i64::from(MAX_SCORE))).unwrap_or(0),
                 sung_at: row.sung_at,
                 mine: row.user_id == Some(actor.user_id),
+                level: KaraokeLevel::from_name(&row.level),
             })
             .collect())
     }
@@ -916,13 +977,18 @@ impl KaraokeService {
                 }
                 return Ok(());
             }
-            KaraokeClientMessage::Singer { name, singing, voice } => {
+            KaraokeClientMessage::Singer { name, singing, voice, level } => {
                 let name = clean_name(&name);
                 if !name.is_empty() {
                     me.name = name;
                 }
                 me.singing = singing;
                 me.voice = voice.min(1);
+                // Points stay on the level they were sung on: who stops singing may leave it out.
+                if singing && me.level != level {
+                    me.level = level;
+                    me.score = 0;
+                }
                 room.place_singers();
             }
             KaraokeClientMessage::Score { score } => {
@@ -1111,14 +1177,20 @@ impl KaraokeService {
                     name: m.name.clone(),
                     colour: m.colour,
                     score: m.score,
+                    level: m.level,
                 })
                 .collect();
             ranking.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.name.cmp(&b.name)));
-            let scores: Vec<(Option<UserId>, String, i64)> = room
+            let scores: Vec<mbl_db::repo::karaoke_scores::NewScore> = room
                 .members
                 .iter()
-                .filter(|m| m.score > 0)
-                .map(|m| (m.user, m.name.clone(), i64::from(m.score)))
+                .filter(|m| m.score > 0 && m.level != KaraokeLevel::Easy)
+                .map(|m| mbl_db::repo::karaoke_scores::NewScore {
+                    user_id: m.user,
+                    name: m.name.clone(),
+                    score: i64::from(m.score),
+                    level: m.level.name().to_owned(),
+                })
                 .collect();
             // Everyone in the room for the history (karaoke K7 Y6d); 0 is "did not sing".
             let members: Vec<mbl_db::repo::karaoke_history::MemberRow> = room
@@ -1129,6 +1201,7 @@ impl KaraokeService {
                     name: m.name.clone(),
                     score: i64::from(m.score),
                     team: m.team.map(i64::from),
+                    level: m.level.name().to_owned(),
                 })
                 .collect();
             let teams = team_ranking(room.points());
@@ -1174,7 +1247,10 @@ impl KaraokeService {
                 None => mbl_db::repo::karaoke_scores::record(db, item, &scores, now_ms()).await,
             };
             match saved {
-                Ok(best) => new_record = best.is_none_or(|b| i64::from(top.score) > b),
+                Ok(best) => {
+                    new_record = top.level != KaraokeLevel::Easy
+                        && best.is_none_or(|b| i64::from(top.score) > b);
+                }
                 Err(e) => tracing::warn!(error = %e, "karaoke scores were not saved"),
             }
         }
@@ -1381,7 +1457,12 @@ mod tests {
                 &who(2),
                 &code,
                 &phone.member_id,
-                KaraokeClientMessage::Singer { name: "Ann\u{7}".into(), singing: true, voice: 4 },
+                KaraokeClientMessage::Singer {
+                    name: "Ann\u{7}".into(),
+                    singing: true,
+                    voice: 4,
+                    level: KaraokeLevel::Normal,
+                },
             )
             .await
             .unwrap();
@@ -1591,6 +1672,7 @@ mod tests {
             name: name.into(),
             singing: true,
             voice: 0,
+            level: KaraokeLevel::Normal,
         };
         let team = |team, member_id| KaraokeClientMessage::Team { team, member_id };
         let teams_of = |room: &KaraokeRoom| {
@@ -1641,6 +1723,37 @@ mod tests {
         assert!(room.teams.is_empty());
     }
 
+    #[tokio::test]
+    async fn a_level_is_shown_only_when_it_is_not_normal() {
+        let s = service();
+        let host = s.create(&actor(1), "TV", ItemId(5), 0).await.unwrap();
+        let code = host.room.code.clone();
+        let ann = s.join(&actor(2), "Ann", &code).await.unwrap().member_id;
+        // What an app sends: with a level, and without one as released apps do.
+        let sing = |level: &str| {
+            let json = format!(r#"{{"type":"singer","name":"","singing":true,"voice":0{level}}}"#);
+            serde_json::from_str::<KaraokeClientMessage>(&json).unwrap()
+        };
+        let shown = |room: KaraokeRoom| {
+            assert!(room.has_levels);
+            serde_json::to_value(room).unwrap()["members"][1].get("level").cloned()
+        };
+        s.handle(&who(2), &code, &ann, sing(r#","level":"easy""#)).await.unwrap();
+        assert_eq!(shown(s.get(&actor(1), &code).await.unwrap()), Some("easy".into()));
+        s.handle(&who(2), &code, &ann, KaraokeClientMessage::Score { score: 700 }).await.unwrap();
+        s.handle(&who(1), &code, &host.member_id, KaraokeClientMessage::Finished).await.unwrap();
+        let result = s.get(&actor(1), &code).await.unwrap().result.unwrap();
+        assert_eq!(serde_json::to_value(&result).unwrap()["ranking"][0]["level"], "easy");
+        // Stopping without naming the level keeps the points on easy.
+        let stop = r#"{"type":"singer","name":"","singing":false,"voice":0}"#;
+        s.handle(&who(2), &code, &ann, KaraokeClientMessage::Score { score: 400 }).await.unwrap();
+        s.handle(&who(2), &code, &ann, serde_json::from_str(stop).unwrap()).await.unwrap();
+        assert_eq!(shown(s.get(&actor(1), &code).await.unwrap()), Some("easy".into()));
+        s.handle(&who(2), &code, &ann, sing("")).await.unwrap();
+        assert_eq!(s.get(&actor(1), &code).await.unwrap().members[1].score, 0);
+        assert_eq!(shown(s.get(&actor(1), &code).await.unwrap()), None);
+    }
+
     /// Apps that are out read a room by these names and types, and drop it silently when they
     /// cannot. New fields may be added; none of these may change.
     #[tokio::test]
@@ -1658,11 +1771,23 @@ mod tests {
             keys.sort();
             keys
         };
-        // Without teams a room has one field more than before, which says there could be.
+        // Without teams and levels a room has two fields more than before, which say there could
+        // be.
         let plain = serde_json::to_value(s.get(&actor(1), &code).await.unwrap()).unwrap();
         assert_eq!(
             keys(&plain),
-            ["clock", "code", "guests", "maxTeams", "members", "queue", "result", "songs", "title"]
+            [
+                "clock",
+                "code",
+                "guests",
+                "hasLevels",
+                "maxTeams",
+                "members",
+                "queue",
+                "result",
+                "songs",
+                "title"
+            ]
         );
         assert_eq!(
             keys(&plain["members"][0]),

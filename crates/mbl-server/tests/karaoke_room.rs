@@ -333,3 +333,90 @@ async fn guests_sing_and_a_finished_song_keeps_its_high_scores() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     server.abort();
 }
+
+/// Easy is ranked and in the history, but is no high score, no record and in no top list.
+#[tokio::test]
+async fn easy_is_ranked_but_not_a_high_score() {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let anna = app.create_user(&admin, "anna").await;
+    let music = app.media_dir("Music");
+    let library = app
+        .call(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({"name": "Music", "kind": "music", "paths": [music]})),
+        )
+        .await;
+    let song: i64 = sqlx::query_scalar(
+        "INSERT INTO media_items (library_id, kind, title, sort_title, added_at, updated_at)
+         VALUES (?, 'track', 'Made-up song', 'made-up song', 100, 100) RETURNING id",
+    )
+    .bind(library.body["id"].as_i64().unwrap())
+    .fetch_one(&db.write)
+    .await
+    .unwrap();
+    let created = app
+        .call(Method::POST, "/api/v1/karaoke/rooms", Some(&admin), Some(json!({"itemId": song})))
+        .await;
+    let code = created.body["room"]["code"].as_str().unwrap().to_owned();
+    let host = created.body["memberId"].as_str().unwrap().to_owned();
+    let joined = app
+        .call(Method::POST, &format!("/api/v1/karaoke/rooms/{code}/join"), Some(&anna), None)
+        .await;
+    let phone = joined.body["memberId"].as_str().unwrap().to_owned();
+    let actor_of = |admin: bool| {
+        let db = db.clone();
+        async move {
+            let id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE is_admin = ?")
+                .bind(admin)
+                .fetch_one(&db.read)
+                .await
+                .unwrap();
+            let user = mbl_core::UserId(id);
+            mbl_db::repo::access::actor_for_user(&db, user).await.unwrap().unwrap()
+        }
+    };
+    let send = |who: mbl_core::Actor, member: String, message: Value| {
+        let (karaoke, code) = (services.karaoke.clone(), code.clone());
+        async move {
+            let caller = mbl_service::karaoke::Caller::User(who);
+            let message = serde_json::from_value(message).unwrap();
+            karaoke.handle(&caller, &code, &member, message).await.unwrap();
+        }
+    };
+    let (ann, bo) = (actor_of(false).await, actor_of(true).await);
+    let sing = |name: &str, level: &str| json!({"type": "singer", "name": name, "singing": true, "voice": 0, "level": level});
+    send(ann.clone(), phone.clone(), sing("Ann", "easy")).await;
+    send(ann.clone(), phone.clone(), json!({"type": "score", "score": 9_000})).await;
+    send(bo.clone(), host.clone(), sing("Bo", "hard")).await;
+    send(bo.clone(), host.clone(), json!({"type": "score", "score": 5_000})).await;
+    send(bo, host, json!({"type": "finished"})).await;
+
+    let room =
+        app.call(Method::GET, &format!("/api/v1/karaoke/rooms/{code}"), Some(&admin), None).await;
+    let result = &room.body["result"];
+    assert_eq!(result["ranking"][0]["name"], "Ann");
+    assert_eq!(result["ranking"][0]["level"], "easy");
+    assert_eq!(result["ranking"][1]["level"], "hard");
+    assert_eq!(result["newRecord"], false);
+
+    let scores = app
+        .call(Method::GET, &format!("/api/v1/items/{song}/karaoke/scores"), Some(&admin), None)
+        .await;
+    let scores = scores.body.as_array().unwrap().clone();
+    assert_eq!(scores.len(), 1, "{scores:?}");
+    assert_eq!((&scores[0]["name"], &scores[0]["level"]), (&json!("Bo"), &json!("hard")));
+
+    let history = app.call(Method::GET, "/api/v1/karaoke/history", Some(&anna), None).await;
+    let singers = &history.body["songs"][0]["singers"];
+    assert_eq!((&singers[0]["name"], &singers[0]["level"]), (&json!("Ann"), &json!("easy")));
+    let top = app.call(Method::GET, "/api/v1/karaoke/top?period=all", Some(&anna), None).await;
+    assert_eq!(top.status, StatusCode::OK, "{}", top.body);
+    let names: Vec<_> =
+        top.body["singers"].as_array().unwrap().iter().map(|s| s["name"].clone()).collect();
+    assert_eq!(names, [json!("Bo")]);
+    assert_eq!(top.body["songs"][0]["best"], 5_000);
+    assert_eq!(top.body["mine"], json!([]));
+}

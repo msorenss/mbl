@@ -80,6 +80,7 @@ import PlayerXRay from "./PlayerXRay";
 import { useAmbient } from "./player/Ambient";
 import { createHls } from "./player/createHls";
 import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/KaraokeHost";
+import type { KaraokeSong } from "./player/KaraokeNotes";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
@@ -328,6 +329,8 @@ export function Player(props: PlayerProps) {
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
+  /** The song's notes, for singers with a microphone at this device. */
+  const [notes, setNotes] = createSignal<KaraokeSong | null>(null);
   const [lyricsOffsetError, setLyricsOffsetError] = createSignal("");
   const changeLyricsOffset = async (offsetMs: number) => {
     setLyricsOffsetError("");
@@ -2684,6 +2687,7 @@ export function Player(props: PlayerProps) {
               playing={isPlaying()}
               media={() => videoRef}
               follow={followRoom()}
+              notes={notes()}
               onClose={() => setHostingRoom(false)}
             />
           </Show>
@@ -2700,6 +2704,8 @@ export function Player(props: PlayerProps) {
             music={() => videoRef}
             playing={isPlaying()}
             melody={stems.ready()}
+            wantNotes={hostingRoom()}
+            onNotes={setNotes}
           />
         </section>
       </Show>

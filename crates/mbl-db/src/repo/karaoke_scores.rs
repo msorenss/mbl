@@ -13,12 +13,23 @@ pub struct KaraokeScoreRow {
     pub name: String,
     pub score: i64,
     pub sung_at: i64,
+    /// `normal` or `hard`: easy points are not kept.
+    pub level: String,
+}
+
+/// A singer's points in a finished song.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewScore {
+    pub user_id: Option<UserId>,
+    pub name: String,
+    pub score: i64,
+    pub level: String,
 }
 
 /// The song's best scores, highest first (earlier wins a tie).
 pub async fn top(db: &Db, item: ItemId) -> Result<Vec<KaraokeScoreRow>> {
-    let rows: Vec<(Option<i64>, String, i64, i64)> = sqlx::query_as(
-        "SELECT user_id, name, score, sung_at FROM karaoke_scores WHERE item_id = ?
+    let rows: Vec<(Option<i64>, String, i64, i64, String)> = sqlx::query_as(
+        "SELECT user_id, name, score, sung_at, level FROM karaoke_scores WHERE item_id = ?
          ORDER BY score DESC, sung_at, id LIMIT ?",
     )
     .bind(item.0)
@@ -27,11 +38,12 @@ pub async fn top(db: &Db, item: ItemId) -> Result<Vec<KaraokeScoreRow>> {
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(user_id, name, score, sung_at)| KaraokeScoreRow {
+        .map(|(user_id, name, score, sung_at, level)| KaraokeScoreRow {
             user_id: user_id.map(UserId),
             name,
             score,
             sung_at,
+            level,
         })
         .collect())
 }
@@ -41,7 +53,7 @@ pub async fn top(db: &Db, item: ItemId) -> Result<Vec<KaraokeScoreRow>> {
 pub async fn record(
     db: &Db,
     item: ItemId,
-    scores: &[(Option<UserId>, String, i64)],
+    scores: &[NewScore],
     sung_at: i64,
 ) -> Result<Option<i64>> {
     let mut tx = db.write.begin().await?;
@@ -50,15 +62,17 @@ pub async fn record(
             .bind(item.0)
             .fetch_one(&mut *tx)
             .await?;
-    for (user, name, score) in scores {
+    for s in scores {
         sqlx::query(
-            "INSERT INTO karaoke_scores (item_id, user_id, name, score, sung_at) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO karaoke_scores (item_id, user_id, name, score, sung_at, level)
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(item.0)
-        .bind(user.map(|u| u.0))
-        .bind(name)
-        .bind(score)
+        .bind(s.user_id.map(|u| u.0))
+        .bind(&s.name)
+        .bind(s.score)
         .bind(sung_at)
+        .bind(&s.level)
         .execute(&mut *tx)
         .await?;
     }

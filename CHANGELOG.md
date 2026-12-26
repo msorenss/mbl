@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Karaoke levels:** each singer chooses **Easy**, **Normal** or **Hard**, which decides how close to the right note counts. Points on Easy are ranked but are no high score (`level` in rooms, results, high scores and history; `hasLevels` tells apps that the server knows levels).
+- **Choose the microphone** for karaoke, also one side of a pair on one USB plug. The mic delay is kept for each microphone.
+- **Several microphones at one computer:** up to four people sing in a karaoke room from the device that plays the music.
+
 ## [3.2.0] - 2026-12-26
 
 ### Added

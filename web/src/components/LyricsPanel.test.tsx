@@ -200,3 +200,36 @@ it("renders karaoke stage with waiting dots, word highlighting, and exit", async
   exit?.click();
   expect(onExitKaraoke).toHaveBeenCalledTimes(1);
 });
+
+it("hands over the notes of this song only, never the last one's", async () => {
+  const notes = { minPitch: 0, maxPitch: 1, voices: [] };
+  vi.spyOn(client, "GET").mockImplementation((async (
+    path: string,
+    init: { params: { path: { id: number } } },
+  ) => {
+    if (path.endsWith("/lyrics")) {
+      const source = init.params.path.id === 1 ? "ultraStar" : "sidecar";
+      return { data: { source, synced: true, lines } };
+    }
+    return { data: notes };
+  }) as never);
+  const told: unknown[] = [];
+  const [id, setId] = createSignal(1);
+  dispose = render(
+    () =>
+      createComponent(LyricsPanel, {
+        get itemId() {
+          return id();
+        },
+        positionMs: () => 0,
+        wantNotes: true,
+        onNotes: (song) => told.push(song),
+      } as never),
+    document.body.appendChild(document.createElement("div")),
+  );
+  for (let n = 0; n < 5; n++) await tick();
+  expect(told.at(-1)).toEqual(notes);
+  setId(2);
+  for (let n = 0; n < 5; n++) await tick();
+  expect(told.at(-1)).toBeNull();
+});
