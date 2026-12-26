@@ -16,7 +16,6 @@ import { usePlayer } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
 import { arrangeNav } from "../utils/navLayout";
-import { useStartPage } from "../utils/startPage";
 import {
   type Direction,
   directionFor,
@@ -75,9 +74,6 @@ export function TvShell(props: { children?: JSX.Element }) {
   const { activeItem, videoRequest } = usePlayer();
   const { navOrder, hiddenNav } = useTheme();
   // Home for what TV mode has no page of its own for.
-  useStartPage("/tv", (page) =>
-    ["/karaoke", "/webtv", "/search"].includes(page) ? `/tv${page}` : undefined,
-  );
   const [libraries, setLibraries] = createSignal<Library[]>([]);
   let main: HTMLElement | undefined;
   let frame: HTMLDivElement | undefined;

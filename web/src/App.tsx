@@ -2,6 +2,7 @@ import { Navigate, Route, Router, type RouteSectionProps } from "@solidjs/router
 import { type JSX, lazy, Show } from "solid-js";
 import { AuthGuard } from "./components/AuthGuard";
 import { Layout } from "./components/Layout";
+import { StartGate } from "./components/StartGate";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { PlayerProvider } from "./context/PlayerContext";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -93,7 +94,9 @@ export function App() {
                 component={(props: RouteSectionProps) => (
                   <AuthGuard>
                     <MustChangeGate>
-                      <TvShell>{props.children}</TvShell>
+                      <StartGate tv>
+                        <TvShell>{props.children}</TvShell>
+                      </StartGate>
                     </MustChangeGate>
                   </AuthGuard>
                 )}
@@ -111,7 +114,9 @@ export function App() {
                 component={(props: RouteSectionProps) => (
                   <AuthGuard>
                     <MustChangeGate>
-                      <Layout>{props.children}</Layout>
+                      <StartGate>
+                        <Layout>{props.children}</Layout>
+                      </StartGate>
                     </MustChangeGate>
                   </AuthGuard>
                 )}

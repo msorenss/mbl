@@ -358,6 +358,9 @@ export function ThemeProvider(props: ParentProps) {
       }
     } catch {
       // not logged in yet or offline
+    } finally {
+      // Home waits for this: without an answer it is the start page.
+      setStartPageSignal((page) => page ?? "/");
     }
   };
 
