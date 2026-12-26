@@ -65,6 +65,8 @@ export function OnlinePlayer(props: {
   onEnded?: () => void;
   /** TV mode: fills the screen, starts by itself in karaoke and is driven by a remote. */
   tv?: boolean;
+  /** How the lyrics start in TV mode; karaoke when left out. */
+  lyrics?: LyricsViewMode;
   /** Plays another video in place of this one (a karaoke version of the song). */
   onPlay?: (url: string, title: string) => void;
 }) {
@@ -92,7 +94,7 @@ export function OnlinePlayer(props: {
   const [song, setSong] = createSignal<Song | null>(null);
   const [hasLyrics, setHasLyrics] = createSignal(false);
   const [lyricsMode, setLyricsMode] = createSignal<LyricsViewMode>(
-    props.tv ? "karaoke" : lyricsViewMode(),
+    props.tv ? (props.lyrics ?? "karaoke") : lyricsViewMode(),
   );
   const chooseLyricsMode = (mode: LyricsViewMode) => {
     if (!props.tv) setLyricsViewMode(mode);

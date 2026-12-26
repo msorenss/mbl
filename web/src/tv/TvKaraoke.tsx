@@ -36,7 +36,7 @@ import {
 } from "../utils/karaokeSearch";
 import { videoSource } from "../utils/karaokeVideo";
 import { focusElement } from "./spatialNav";
-import { KEYS } from "./TvSearch";
+import { TvKeys } from "./TvKeys";
 import { useTv } from "./TvShell";
 
 type Shelf = "book" | "lists" | "history" | "top";
@@ -511,59 +511,11 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
               data-tv-focus
               data-tv-key="input"
             />
-            <div class="tv-keys">
-              <For each={KEYS}>
-                {(k) => (
-                  <button
-                    type="button"
-                    class="tv-key"
-                    data-tv-focus
-                    data-tv-key={`key-${k}`}
-                    onClick={() => setQuery(query() + k.toLowerCase())}
-                  >
-                    {k}
-                  </button>
-                )}
-              </For>
-              <button
-                type="button"
-                class="tv-key wide"
-                data-tv-focus
-                data-tv-key="key-space"
-                onClick={() => setQuery(`${query()} `)}
-              >
-                {t("Space")}
-              </button>
-              <button
-                type="button"
-                class="tv-key wide"
-                data-tv-focus
-                data-tv-key="key-back"
-                onClick={() => setQuery(query().slice(0, -1))}
-              >
-                ⌫
-              </button>
-              <button
-                type="button"
-                class="tv-key wide"
-                data-tv-focus
-                data-tv-key="key-clear"
-                onClick={() => setQuery("")}
-              >
-                {t("Clear")}
-              </button>
-              <Show when={searchesOut()}>
-                <button
-                  type="button"
-                  class="tv-key wide"
-                  data-tv-focus
-                  data-tv-key="key-search"
-                  onClick={startSearch}
-                >
-                  🔍 {t("search")}
-                </button>
-              </Show>
-            </div>
+            <TvKeys
+              value={query()}
+              onChange={setQuery}
+              onSearch={searchesOut() ? startSearch : undefined}
+            />
           </div>
         </Show>
         <Show when={props.choosing && videos()} fallback={results()}>

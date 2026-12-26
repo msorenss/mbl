@@ -190,7 +190,7 @@ export function TvShell(props: { children?: JSX.Element }) {
   // The user's own menu order. Libraries always stay: they are what TV mode is for.
   const tabs = () =>
     arrangeNav(
-      [{ href: "/libraries" }, { href: "/karaoke" }, { href: "/search" }],
+      [{ href: "/libraries" }, { href: "/karaoke" }, { href: "/webtv" }, { href: "/search" }],
       navOrder(),
       hiddenNav().filter((href) => href !== "/libraries"),
     ).flatMap(({ href }) =>
@@ -202,7 +202,9 @@ export function TvShell(props: { children?: JSX.Element }) {
           }))
         : href === "/karaoke"
           ? [{ path: "/tv/karaoke", key: "tab-karaoke", label: t("Karaoke") }]
-          : [{ path: "/tv/search", key: "tab-search", label: t("search") }],
+          : href === "/webtv"
+            ? [{ path: "/tv/webtv", key: "tab-webtv", label: t("webtv") }]
+            : [{ path: "/tv/search", key: "tab-search", label: t("search") }],
     );
 
   return (

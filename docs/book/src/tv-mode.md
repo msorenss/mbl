@@ -25,11 +25,11 @@ audio tracks (when there is more than one) and subtitles. The arrows move in it,
 Back closes it. Use the TV's own volume buttons for volume.
 
 The top bar has **Home**, one entry per library (photo libraries are left out), **Karaoke**,
-**Search** and **Settings**. Settings switches profile (a PIN is typed on on-screen digits), sets the subtitle
+**WebTV**, **Search** and **Settings**. Settings switches profile (a PIN is typed on on-screen digits), sets the subtitle
 size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard. A show's page starts the
 next episode to watch; Back returns to the card you came from.
 
-The entries follow the order chosen with **Edit menu** in the web app, and Karaoke and Search can be
+The entries follow the order chosen with **Edit menu** in the web app, and Karaoke, WebTV and Search can be
 hidden there. A library has a row of ways to sort it above its titles; press one again to turn the
 order around. MBL remembers it for each library.
 
@@ -42,6 +42,12 @@ apps.
 **Search** on the Karaoke screen filters the song book as you type. Choose **USDB**, **Songs with
 lyrics**, **YouTube** or **Everywhere** above the letters and press **Search** to look there too.
 OK on a song without a video shows videos to choose from; Back returns to the results.
+
+**WebTV** searches the web: write with the letters or a keyboard and press **Search**. OK plays a
+video at once; MBL looks for its stream and says so when there is none. Pages that need a sign-in
+are left out, since a TV cannot open them. Before a search the screen lists what you played, and
+OK goes on from where you were. Back closes the video and returns to its card. Lyrics are off to
+begin with; **Up** or **Down** turns them on. Searching by series is on the ordinary WebTV page.
 
 Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood.
 

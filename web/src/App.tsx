@@ -59,6 +59,7 @@ const TvLibrary = lazy(() => import("./tv/TvLibrary"));
 const TvItem = lazy(() => import("./tv/TvItem"));
 const TvSearch = lazy(() => import("./tv/TvSearch"));
 const TvKaraoke = lazy(() => import("./tv/TvKaraoke"));
+const TvWebTv = lazy(() => import("./tv/TvWebTv"));
 const TvSettings = lazy(() => import("./tv/TvSettings"));
 
 /** After an administrator set a temporary password, ask for a new one before anything else. */
@@ -101,6 +102,7 @@ export function App() {
                 <Route path="/library/:id" component={TvLibrary} />
                 <Route path="/item/:id" component={TvItem} />
                 <Route path="/karaoke" component={TvKaraoke} />
+                <Route path="/webtv" component={TvWebTv} />
                 <Route path="/search" component={TvSearch} />
                 <Route path="/settings" component={TvSettings} />
               </Route>
