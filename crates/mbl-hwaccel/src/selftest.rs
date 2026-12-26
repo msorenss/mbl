@@ -31,9 +31,26 @@ pub struct HwCapEntry {
     pub ok: bool,
     pub fps: Option<f64>,
     pub error: Option<String>,
+    /// The hardware is not in this computer, so there is nothing wrong to look into.
+    #[serde(default)]
+    pub absent: bool,
     pub ffmpeg_hash: String,
     pub driver_fingerprint: String,
     pub tested_at: i64,
+}
+
+const NO_INTEL_GPU: &str = "No Intel graphics in this computer";
+
+/// Whether a failed test says that the hardware, or its driver, is not there at all.
+pub fn hardware_absent(error: Option<&str>) -> bool {
+    const SIGNS: [&str; 5] = [
+        NO_INTEL_GPU,
+        "Failed to find d3d11va adapter by vendor id",
+        "Cannot load nvcuda.dll",
+        "Cannot load libcuda.so.1",
+        "amfrt64.dll failed to open",
+    ];
+    error.is_some_and(|error| SIGNS.iter().any(|sign| error.contains(sign)))
 }
 
 /// Record of a runtime transcode backend failure tracked with a TTL (M4.9).
@@ -351,12 +368,7 @@ pub fn run_selftest(
 ) -> Vec<HwCapEntry> {
     let mut entries = Vec::new();
     let now = now_ms();
-    let mut candidates = candidate_backends_for_profile(fp.profile, probe);
-    if !may_have_intel_gpu(fp) {
-        // FFmpeg builds ship QSV everywhere; testing it on a machine without an Intel GPU
-        // only fills the table with failures.
-        candidates.retain(|b| b != "qsv");
-    }
+    let candidates = candidate_backends_for_profile(fp.profile, probe);
     let sample_dir = tempfile::tempdir();
     let decode_samples = [("h264", "libx264"), ("hevc", "libx265")].map(|(codec, encoder)| {
         let sample = sample_dir.as_ref().map_err(ToString::to_string).and_then(|dir| {
@@ -366,18 +378,26 @@ pub fn run_selftest(
     });
 
     for backend in candidates {
+        // FFmpeg builds bring every backend, also for hardware that is not here. One answer is
+        // enough then. The rows stay, as they keep the backend out of the fallback chain.
+        let mut absent =
+            (backend == "qsv" && !may_have_intel_gpu(fp)).then(|| NO_INTEL_GPU.to_owned());
         // 1. Decode test (h264 + hevc)
         for (decode_codec, sample) in &decode_samples {
-            let (ok, fps, error) = match sample {
-                Ok(path) => run_single_decode_test(ffmpeg_bin, &backend, path),
-                Err(error) => (false, None, Some(error.clone())),
+            let (ok, fps, error) = match (&absent, sample) {
+                (Some(error), _) | (None, Err(error)) => (false, None, Some(error.clone())),
+                (None, Ok(path)) => run_single_decode_test(ffmpeg_bin, &backend, path),
             };
+            if !ok && hardware_absent(error.as_deref()) {
+                absent.clone_from(&error);
+            }
             entries.push(HwCapEntry {
                 backend: backend.clone(),
                 codec: (*decode_codec).to_owned(),
                 operation: "decode".to_owned(),
                 ok,
                 fps,
+                absent: hardware_absent(error.as_deref()),
                 error,
                 ffmpeg_hash: probe.binary_hash.clone(),
                 driver_fingerprint: fp.driver_fingerprint.clone(),
@@ -391,13 +411,17 @@ pub fn run_selftest(
             encode_codecs.push("h264".to_owned());
         }
         for encode_codec in encode_codecs {
-            let (ok, fps, error) = run_single_encode_test(ffmpeg_bin, &backend, &encode_codec);
+            let (ok, fps, error) = match &absent {
+                Some(error) => (false, None, Some(error.clone())),
+                None => run_single_encode_test(ffmpeg_bin, &backend, &encode_codec),
+            };
             entries.push(HwCapEntry {
                 backend: backend.clone(),
                 codec: encode_codec,
                 operation: "encode".to_owned(),
                 ok,
                 fps,
+                absent: hardware_absent(error.as_deref()),
                 error,
                 ffmpeg_hash: probe.binary_hash.clone(),
                 driver_fingerprint: fp.driver_fingerprint.clone(),
@@ -415,6 +439,7 @@ pub fn run_selftest(
             operation: "inference".to_owned(),
             ok,
             fps,
+            absent: hardware_absent(error.as_deref()),
             error,
             ffmpeg_hash: probe.binary_hash.clone(),
             driver_fingerprint: fp.driver_fingerprint.clone(),
@@ -842,6 +867,7 @@ mod tests {
             ok: true,
             fps: Some(155.0),
             error: None,
+            absent: false,
             ffmpeg_hash: "hash1".to_owned(),
             driver_fingerprint: fp.driver_fingerprint.clone(),
             tested_at: 100,
@@ -864,5 +890,32 @@ mod tests {
         let cap_after_fail = compute_capacity(&fp, &probe, &results, &tracker, 0);
         assert_eq!(cap_after_fail.preferred_backend, fallback[0]);
         assert_eq!(cap_after_fail.fallback_backends, fallback[1..]);
+    }
+
+    #[test]
+    fn hardware_that_is_not_here_is_told_from_hardware_that_fails() {
+        let missing = "[D3D11VA @ 0000020798ef3800] Failed to find d3d11va adapter by vendor id \
+                       0x8086\nDevice creation failed: -1313558101.";
+        assert!(hardware_absent(Some(missing)));
+        assert!(!hardware_absent(Some("Driver does not support the required nvenc API version")));
+        assert!(!hardware_absent(None));
+
+        // It is not run, but its rows keep it out of the chain of backends to try.
+        let mut fp = detect_fingerprint_from_root(Path::new("/nonexistent-root"), "x86_64", None);
+        fp.profile = PlatformProfile::X86Nvidia;
+        fp.dxgi_adapters = vec![crate::fingerprint::DxgiAdapter {
+            name: "GPU".into(),
+            vendor_id: 0x10de,
+            device_id: 1,
+            dedicated_video_memory_bytes: 0,
+        }];
+        let mut probe = FfmpegProbeCaps::default();
+        probe.encoders.push("h264_qsv".into());
+        let rows = run_selftest(Path::new("no-such-ffmpeg"), &fp, &probe);
+        let qsv: Vec<_> = rows.iter().filter(|r| r.backend == "qsv").collect();
+        assert!(!qsv.is_empty() && qsv.iter().all(|r| r.absent && !r.ok));
+        let chain =
+            fallback_chain(fp.profile, &probe, &rows, &BadBackendTracker::default(), "h264");
+        assert_eq!(chain, ["software"]);
     }
 }

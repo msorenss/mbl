@@ -13,7 +13,7 @@ use mbl_db::repo::settings::SettingsRepo;
 use mbl_hwaccel::{
     BadBackendFailure, BadBackendTracker, FfmpegProbeCaps, HailoConfig, HailoRuntimeStatus,
     HardwareFingerprint, HwCapEntry, NpuCoordinator, TranscodeCapacity, compute_capacity,
-    detect_fingerprint, probe_ffmpeg, run_selftest,
+    detect_fingerprint, hardware_absent, probe_ffmpeg, run_selftest,
 };
 use mbl_playback::HwSummary;
 use serde::{Deserialize, Serialize};
@@ -286,6 +286,7 @@ fn rows_to_entries(rows: Vec<HwCapabilityRow>) -> Vec<HwCapEntry> {
             operation: r.operation,
             ok: r.ok,
             fps: r.fps,
+            absent: hardware_absent(r.error.as_deref()),
             error: r.error,
             ffmpeg_hash: r.ffmpeg_hash,
             driver_fingerprint: r.driver_fingerprint,
@@ -327,6 +328,7 @@ mod tests {
             ok: true,
             fps: Some(100.0),
             error: None,
+            absent: false,
             ffmpeg_hash: "binary".into(),
             driver_fingerprint: "driver".into(),
             tested_at: 100_000_000,

@@ -220,6 +220,23 @@ it("lists vision models with their graphics memory and pulls one into Ollama", a
   });
 });
 
+it("hides models that need a graphics card where none was found", async () => {
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
+    path === "/api/v1/hw/ai/vision-models"
+      ? { data: vision({ gpu: null, otherLoaded: [] }), response: new Response() }
+      : { data: status(), response: new Response() }) as never);
+  dispose = render(() => createComponent(AiEngines, {}), document.body);
+  for (let i = 0; i < 4; i++) await tick();
+  const list = document.querySelector("[data-testid=vision-models]");
+  const names = () =>
+    [...(list?.querySelectorAll("[data-model]") ?? [])].map((m) => m.getAttribute("data-model"));
+  // What is already in Ollama stays.
+  expect(names()).toEqual(["qwen2.5vl:7b"]);
+  [...(list?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Show all")?.click();
+  await tick();
+  expect(names()).toHaveLength(3);
+});
+
 it("edits the scene question and what the model is told", async () => {
   vi.spyOn(client, "GET").mockImplementation((async (path: string) =>
     path === "/api/v1/hw/ai/vision-models"

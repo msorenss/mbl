@@ -2,7 +2,7 @@ import { render } from "solid-js/web";
 import { describe, expect, it, vi } from "vitest";
 import client from "../../api/client";
 import { ToastProvider } from "../../context/ToastContext";
-import { deviceSummary, Hardware, hardwareSections } from "./Hardware";
+import { absentHardware, deviceSummary, Hardware, hardwareSections } from "./Hardware";
 
 // The NPU models section has its own test.
 vi.mock("../../components/HailoModels", () => ({ default: () => null }));
@@ -88,6 +88,8 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
         } else {
           expect(alert).toBeUndefined();
         }
+        // The whole error is folded away on a row of its own.
+        expect(container.querySelector("details:not([open])")?.textContent).toContain(error);
       } finally {
         dispose();
         get.mockRestore();
@@ -349,4 +351,13 @@ describe("Admin Hardware Acceleration UI (M4.15)", () => {
     expect(deviceSummary(base as never)).toBe("None");
     expect(deviceSummary(withHailo as never)).toBe("1 Hailo");
   });
+});
+
+it("names hardware that is not in the computer once, not as failures", () => {
+  const cap = (backend: string, absent: boolean) => ({ backend, absent, ok: false });
+  const report = {
+    capabilities: [cap("nvenc", false), cap("qsv", true), cap("qsv", true)],
+  } as unknown as Parameters<typeof absentHardware>[0];
+  expect(absentHardware(report)).toBe("Intel Quick Sync");
+  expect(absentHardware({ ...report, capabilities: [] })).toBe("");
 });

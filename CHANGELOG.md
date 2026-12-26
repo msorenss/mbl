@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Changed
 - **The cameras are easier to find:** administrators have **Cameras** in the menu before Frigate is connected, with **Connect Frigate** on the page. The settings are called **Cameras (Frigate)** and come first under **Server settings → Integrations**, and the menu follows as soon as they are saved.
+- **AI without a graphics card:** vision models that need a graphics card are hidden when the server has none that MBL knows of, for example on a Raspberry Pi. **Show all** brings them back.
+
+### Fixed
+- **Library pages:** the next row of posters no longer covers titles and years when the cards are wide.
+- **Hardware & transcoding:** hardware that is not in the computer, such as Intel graphics beside an NVIDIA card, is named once instead of listed as failed, and FFmpeg is asked about it once. A real failure keeps its place, with the whole message under **Show details**.
 
 ## [3.2.0] - 2026-12-26
 

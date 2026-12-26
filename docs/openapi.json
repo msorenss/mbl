@@ -25197,6 +25197,10 @@
           "testedAt"
         ],
         "properties": {
+          "absent": {
+            "type": "boolean",
+            "description": "The hardware is not in this computer, so there is nothing wrong to look into."
+          },
           "backend": {
             "type": "string"
           },

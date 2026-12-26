@@ -37,6 +37,19 @@ export function deviceSummary(report: HwReport): string {
   return parts.length > 0 ? parts.join(", ") : "None";
 }
 
+const BACKEND_NAMES: Record<string, string> = {
+  nvenc: "NVIDIA",
+  qsv: "Intel Quick Sync",
+  d3d11Amf: "AMD AMF",
+  vaapi: "VA-API",
+};
+
+/** Hardware that FFmpeg knows but that is not in this computer, by name. */
+export function absentHardware(report: HwReport): string {
+  const absent = report.capabilities.filter((cap) => cap.absent).map((cap) => cap.backend);
+  return [...new Set(absent)].map((backend) => BACKEND_NAMES[backend] ?? backend).join(", ");
+}
+
 function nvencDriverWarning(report: HwReport) {
   const failure = report.capabilities.find(
     (cap) =>
@@ -123,10 +136,11 @@ export function Hardware(props: { embedded?: boolean } = {}) {
       const { data, error } = await client.POST("/api/v1/hw/test");
       if (data && !error) {
         await loadReport();
-        const okCount = data.capabilities.filter((c) => c.ok).length;
+        const present = data.capabilities.filter((c) => !c.absent);
+        const okCount = present.filter((c) => c.ok).length;
         showToast({
           title: "Self-Test complete",
-          message: `${okCount}/${data.capabilities.length} capability checks passed (preferred: ${data.capacity.preferredBackend})`,
+          message: `${okCount}/${present.length} capability checks passed (preferred: ${data.capacity.preferredBackend})`,
           type: "success",
         });
       } else {
@@ -857,7 +871,6 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                       <th>Operation</th>
                       <th>Status</th>
                       <th>Throughput (FPS)</th>
-                      <th>Details / Error</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -865,50 +878,69 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                       when={rep().capabilities.length > 0}
                       fallback={
                         <tr>
-                          <td colSpan={6} style={{ color: "var(--text-muted)" }}>
+                          <td colSpan={5} style={{ color: "var(--text-muted)" }}>
                             No self-test results recorded yet. Click "Run self-test" to benchmark
                             available backends.
                           </td>
                         </tr>
                       }
                     >
-                      <For each={rep().capabilities}>
+                      <For each={rep().capabilities.filter((cap) => !cap.absent)}>
                         {(cap) => (
-                          <tr>
-                            <td class="mbl-table-title">{cap.backend}</td>
-                            <td
-                              data-label={t("Codec")}
-                              style={{ "font-family": "var(--font-mono)" }}
-                            >
-                              {cap.codec}
-                            </td>
-                            <td data-label={t("Operation")}>{cap.operation}</td>
-                            <td data-label={t("Status")}>
-                              <span
-                                style={{
-                                  padding: "2px 8px",
-                                  "border-radius": "10px",
-                                  "font-size": "11px",
-                                  "font-weight": "600",
-                                  background: cap.ok
-                                    ? "rgba(16, 185, 129, 0.15)"
-                                    : "rgba(239, 68, 68, 0.15)",
-                                  color: cap.ok ? "var(--success-text)" : "var(--danger-text)",
-                                }}
+                          <>
+                            <tr>
+                              <td class="mbl-table-title">{cap.backend}</td>
+                              <td
+                                data-label={t("Codec")}
+                                style={{ "font-family": "var(--font-mono)" }}
                               >
-                                {cap.ok ? "PASS" : "FAIL"}
-                              </span>
-                            </td>
-                            <td data-label={t("Throughput (FPS)")}>
-                              {cap.fps != null ? `${cap.fps.toFixed(1)} fps` : "—"}
-                            </td>
-                            <td
-                              data-label={t("Details / Error")}
-                              style={{ color: "var(--text-muted)" }}
-                            >
-                              {cap.error || "OK"}
-                            </td>
-                          </tr>
+                                {cap.codec}
+                              </td>
+                              <td data-label={t("Operation")}>{cap.operation}</td>
+                              <td data-label={t("Status")}>
+                                <span
+                                  style={{
+                                    padding: "2px 8px",
+                                    "border-radius": "10px",
+                                    "font-size": "11px",
+                                    "font-weight": "600",
+                                    background: cap.ok
+                                      ? "rgba(16, 185, 129, 0.15)"
+                                      : "rgba(239, 68, 68, 0.15)",
+                                    color: cap.ok ? "var(--success-text)" : "var(--danger-text)",
+                                  }}
+                                >
+                                  {cap.ok ? "PASS" : "FAIL"}
+                                </span>
+                              </td>
+                              <td data-label={t("Throughput (FPS)")}>
+                                {cap.fps != null ? `${cap.fps.toFixed(1)} fps` : "—"}
+                              </td>
+                            </tr>
+                            <Show when={!cap.ok && cap.error}>
+                              <tr>
+                                <td colSpan={5}>
+                                  <details>
+                                    <summary style={{ cursor: "pointer", "font-size": "13px" }}>
+                                      Show details
+                                    </summary>
+                                    <div
+                                      style={{
+                                        "margin-top": "8px",
+                                        color: "var(--text-muted)",
+                                        "font-family": "var(--font-mono)",
+                                        "font-size": "12px",
+                                        "white-space": "pre-wrap",
+                                        "overflow-wrap": "anywhere",
+                                      }}
+                                    >
+                                      {cap.error}
+                                    </div>
+                                  </details>
+                                </td>
+                              </tr>
+                            </Show>
+                          </>
                         )}
                       </For>
                     </Show>
@@ -916,6 +948,16 @@ export function Hardware(props: { embedded?: boolean } = {}) {
                 </table>
               </div>
             </div>
+
+            <Show when={absentHardware(rep())}>
+              {(names) => (
+                <p class="mbl-help" data-testid="hw-absent" style={{ margin: 0 }}>
+                  <span>Not in this computer</span>
+                  {": "}
+                  <span>{names()}</span>
+                </p>
+              )}
+            </Show>
 
             {/* Recent Backend Failures */}
             <Show when={rep().recentFailures.length > 0}>
