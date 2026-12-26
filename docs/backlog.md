@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-25 for release 3.1.0. This is the one list of open work: what to
+Refreshed 2026-12-26 for release 3.2.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in

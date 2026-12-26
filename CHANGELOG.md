@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-26
+
 ### Added
 - **Cameras from Frigate:** see the home's cameras live, what they saw and what they recorded, in the web app and in TV mode. An administrator connects Frigate under **Server settings** and chooses which accounts may look. MBL fetches everything itself, so apps never get Frigate's address or password, and nothing is changed in Frigate (`/api/v1/cameras`; [guide](docs/book/src/cameras.md)).
 - **A library remembers how you sort it**, on every device and for each person (`librarySort` in `/api/v1/users/me/preferences`). TV mode can sort libraries too. Dates, years and ratings start with the newest or best.
