@@ -115,8 +115,10 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Cameras (3.2.0)
 
-- A real Frigate: how long a live picture takes to start and how far behind it is, H.265
-  cameras in each player, and events and recordings from its disk.
+- H.265 cameras in each player, and the cameras on a real TV with a remote. (Live, events and
+  recordings work in the browser with a real Frigate 0.18.3 since 2026-12-26.)
+- **[build]** The time of day in the player for recordings. Frigate can leave out parts without
+  motion, so an hour may be 26 minutes long. The user wants to wait with this (2026-12-26).
 - **[build]** Recordings hour by hour in TV mode, and an RTSP stream with its own user name.
 
 ### WebTV
