@@ -314,9 +314,18 @@ pub struct ListQuery {
     pub unwatched: bool,
     /// Only titles the viewer rated at least this (1–10).
     pub min_my_rating: Option<i64>,
+    /// Only folders and titles with a file that is there; no books.
+    pub playable: bool,
     pub cursor: Option<Cursor>,
     pub limit: u32,
 }
+
+/// Folders, and titles with at least one file that is not missing.
+const PLAYABLE: &str = " AND i.kind NOT IN ('book', 'collection') \
+    AND (i.kind IN ('show', 'season', 'artist', 'album', 'audiobook') OR EXISTS ( \
+        SELECT 1 FROM media_versions v JOIN media_parts p ON p.version_id = v.id \
+        WHERE p.missing_since IS NULL AND (v.item_id = i.id \
+            OR v.id IN (SELECT version_id FROM item_versions WHERE item_id = i.id))))";
 
 /// One page of a library. Cursors are opaque offsets.
 pub async fn list(
@@ -353,6 +362,9 @@ pub async fn list(
     if let Some(year) = q.year {
         qb.push(" AND i.year = ").push_bind(year);
     }
+    if q.playable {
+        qb.push(PLAYABLE);
+    }
     if q.unwatched {
         qb.push(" AND COALESCE(w.view_count, 0) = 0");
     }
@@ -382,13 +394,18 @@ pub async fn list(
     Ok(Paginated { items, next_cursor, total: None })
 }
 
-/// Number of top-level items `list` would return for `library` without paging or filters.
-pub async fn count_top_level(db: &Db, filter: &ItemFilter, library: LibraryId) -> Result<u32> {
+/// Number of top-level items `list` returns for `library` with only `playable` set.
+pub async fn count_playable_top_level(
+    db: &Db,
+    filter: &ItemFilter,
+    library: LibraryId,
+) -> Result<u32> {
     let mut qb = QueryBuilder::new("SELECT COUNT(*) FROM media_items i WHERE 1 = 1");
     filter.push_acl(&mut qb);
     push_available_series(&mut qb);
     qb.push(" AND i.library_id = ").push_bind(library.0);
     qb.push(" AND i.parent_id IS NULL AND i.kind != 'extra'");
+    qb.push(PLAYABLE);
     let count: i64 = qb.build_query_scalar().fetch_one(&db.read).await?;
     Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }

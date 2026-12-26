@@ -128,6 +128,53 @@ async fn dlna_shares_only_chosen_libraries_and_ratings() {
     assert_eq!(media.headers[header::CONTENT_TYPE], "video/mp4");
     assert_eq!(text(&media), "synt");
 
+    // Windows' UPnP client needs SERVER, most of all in the answer to SUBSCRIBE.
+    assert!(description.headers[header::SERVER].to_str().unwrap().contains("UPnP/1.0"));
+    let mut ids = Vec::new();
+    for sid in [None, None, Some("uuid:mine")] {
+        let mut req = Request::builder()
+            .method(Method::from_bytes(b"SUBSCRIBE").unwrap())
+            .uri("/dlna/connection_events");
+        if let Some(sid) = sid {
+            req = req.header("sid", sid);
+        }
+        let res = app.send(req.body(Body::empty()).unwrap()).await;
+        assert!(res.headers.contains_key(header::SERVER));
+        ids.push(res.headers["sid"].to_str().unwrap().to_owned());
+    }
+    assert_ne!(ids[0], ids[1], "each subscription has its own id");
+    assert_eq!(ids[2], "uuid:mine", "a renewal keeps its id");
+
+    let connection = |id: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/dlna/connection_control")
+            .header(
+                "SOAPACTION",
+                "\"urn:schemas-upnp-org:service:ConnectionManager:1#GetCurrentConnectionInfo\"",
+            )
+            .body(Body::from(format!("<ConnectionID>{id}</ConnectionID>")))
+            .unwrap()
+    };
+    let info = text(&app.send(connection("0")).await);
+    assert!(info.contains("<Direction>Output</Direction>"), "{info}");
+    assert!(text(&app.send(connection("7")).await).contains("<errorCode>706</errorCode>"));
+
+    // A title whose file is gone is not counted either, or paging would lose its place.
+    sqlx::query("UPDATE media_parts SET missing_since = 1 WHERE id = ?")
+        .bind(seeded.movie_part_id)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    let listing = text(&browse(&app, &format!("L{lib}"), "BrowseDirectChildren").await);
+    assert!(!listing.contains(&movie_url), "{listing}");
+    assert!(listing.contains("<NumberReturned>1</NumberReturned><TotalMatches>1</TotalMatches>"));
+    sqlx::query("UPDATE media_parts SET missing_since = NULL WHERE id = ?")
+        .bind(seeded.movie_part_id)
+        .execute(&db.write)
+        .await
+        .unwrap();
+
     // A rating ceiling hides the R-rated movie from browse and from media requests.
     sqlx::query("UPDATE media_items SET content_rating = 'R' WHERE id = ?")
         .bind(seeded.movie_id)

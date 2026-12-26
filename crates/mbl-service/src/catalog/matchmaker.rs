@@ -340,6 +340,7 @@ impl MatchmakerService {
                     year: None,
                     unwatched: false,
                     min_my_rating: None,
+                    playable: false,
                     cursor: None,
                     limit: 200,
                 };

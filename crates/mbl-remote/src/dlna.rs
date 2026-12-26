@@ -174,11 +174,31 @@ pub fn connection_manager_scpd() -> String {
                 &[("Source", "out", "SourceProtocolInfo"), ("Sink", "out", "SinkProtocolInfo")],
             ),
             ("GetCurrentConnectionIDs", &[("ConnectionIDs", "out", "CurrentConnectionIDs")]),
+            (
+                "GetCurrentConnectionInfo",
+                &[
+                    ("ConnectionID", "in", "A_ARG_TYPE_ConnectionID"),
+                    ("RcsID", "out", "A_ARG_TYPE_RcsID"),
+                    ("AVTransportID", "out", "A_ARG_TYPE_AVTransportID"),
+                    ("ProtocolInfo", "out", "A_ARG_TYPE_ProtocolInfo"),
+                    ("PeerConnectionManager", "out", "A_ARG_TYPE_ConnectionManager"),
+                    ("PeerConnectionID", "out", "A_ARG_TYPE_ConnectionID"),
+                    ("Direction", "out", "A_ARG_TYPE_Direction"),
+                    ("Status", "out", "A_ARG_TYPE_ConnectionStatus"),
+                ],
+            ),
         ],
         &[
             ("SourceProtocolInfo", "string", true),
             ("SinkProtocolInfo", "string", true),
             ("CurrentConnectionIDs", "string", true),
+            ("A_ARG_TYPE_ConnectionStatus", "string", false),
+            ("A_ARG_TYPE_ConnectionManager", "string", false),
+            ("A_ARG_TYPE_Direction", "string", false),
+            ("A_ARG_TYPE_ProtocolInfo", "string", false),
+            ("A_ARG_TYPE_ConnectionID", "i4", false),
+            ("A_ARG_TYPE_AVTransportID", "i4", false),
+            ("A_ARG_TYPE_RcsID", "i4", false),
         ],
     )
 }
@@ -315,12 +335,42 @@ pub fn escape_xml(s: &str) -> String {
     out
 }
 
+/// Replace the five named entities and numeric character references; anything else stays.
 fn unescape_xml(s: &str) -> String {
-    s.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let entity = rest.find(';').map(|end| (&rest[1..end], end));
+        let decoded = entity.and_then(|(name, end)| {
+            let c = match name {
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                "amp" => '&',
+                _ => {
+                    let number = name.strip_prefix('#')?;
+                    let code = match number.strip_prefix(['x', 'X']) {
+                        Some(hex) => u32::from_str_radix(hex, 16),
+                        None => number.parse(),
+                    };
+                    char::from_u32(code.ok()?)?
+                }
+            };
+            Some((c, end))
+        });
+        if let Some((c, end)) = decoded {
+            out.push(c);
+            rest = &rest[end + 1..];
+        } else {
+            out.push('&');
+            rest = &rest[1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Search targets this server answers to, in announcement order.
@@ -402,7 +452,9 @@ pub fn notify(nt: &str, udn: &str, location: &str, alive: bool) -> String {
     }
 }
 
-fn server_header() -> String {
+/// `SERVER` value for discovery and HTTP answers. Windows' UPnP client gives up on a server
+/// that leaves it out of the answer to `SUBSCRIBE`.
+pub fn server_header() -> String {
     format!("{}/1.0 UPnP/1.0 DLNADOC/1.50 MBL/{}", std::env::consts::OS, env!("CARGO_PKG_VERSION"))
 }
 
@@ -481,6 +533,10 @@ mod tests {
         assert_eq!(soap_arg(body, "SortCriteria").as_deref(), Some(""));
         assert_eq!(soap_arg(body, "Missing"), None);
         assert_eq!(
+            soap_arg("<a>&#48; &#x41; &amp;lt; & &nope; &#xD800;</a>", "a").as_deref(),
+            Some("0 A &lt; & &nope; &#xD800;")
+        );
+        assert_eq!(
             soap_arg("<a:Filter>dc:title&amp;x</a:Filter>", "Filter").as_deref(),
             Some("dc:title&x")
         );
@@ -529,7 +585,15 @@ mod tests {
                 && xml.contains("uuid:abc")
         );
         assert!(content_directory_scpd().contains("<name>Browse</name>"));
-        assert!(connection_manager_scpd().contains("<name>GetProtocolInfo</name>"));
+        let connections = connection_manager_scpd();
+        assert!(connections.contains("<name>GetProtocolInfo</name>"));
+        // Every argument names a declared state variable; strict clients refuse the service else.
+        for scpd in [connections, content_directory_scpd()] {
+            for part in scpd.split("<relatedStateVariable>").skip(1) {
+                let name = part.split('<').next().unwrap();
+                assert!(scpd.contains(&format!("\"><name>{name}</name><dataType>")), "{name}");
+            }
+        }
         assert_eq!(duration(3_723_004), "1:02:03.004");
         assert_eq!(
             DlnaRendererProfile::from_user_agent("SEC_HHP_[TV] Samsung Q60/1.0"),

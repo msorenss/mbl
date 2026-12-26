@@ -50,6 +50,14 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
+- From the read-through of the documentation (2026-12-26). Read in the code: the graphics card is
+  not used until somebody has run the hardware self-test, and nothing in the web app says so; the
+  dialog for a new library lacks Photos and Home videos and offers "Other / Mixed", which the
+  server refuses.
+- From the same read-through, reported but not checked: the MCP scope `livetv` has no tools; TOTP
+  secrets are stored as plain text; `gosu` in the Docker images may drop the groups `/dev/dri`
+  needs; `mbl-tv` is not in the Linux packages; `docs/threat-model.md` has wrong figures (mutual
+  TLS, sign-in limit, source token life, encryption, Argon2id, paths); old "6-digit" pairing texts.
 - **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
   lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
   other services' lyrics without a licence. Build it when there is a source that allows it.
@@ -68,6 +76,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Playback and devices
 
+- DLNA on a real TV, amplifier and phone app. Tried on 2026-12-26 with a strict control point of
+  our own, Windows' own UPnP client and FFmpeg as player: lists, paging, seeking, durations,
+  covers, turning it on and off. A server whose address changes while it runs is built, not tried.
 - From 3.1.0: lyrics as subtitles on a real Chromecast; the closed Windows data folder on an
   existing installation, with YouTube and SearXNG running as the service; the installer with
   the new FFmpeg pair (`packaging/windows/get-ffmpeg.ps1`).

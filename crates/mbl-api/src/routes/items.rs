@@ -101,6 +101,7 @@ async fn list(
         year: p.year,
         unwatched: p.unwatched.unwrap_or(false),
         min_my_rating: p.min_my_rating,
+        playable: false,
         cursor: p.cursor.map(Cursor),
         limit: p.limit.unwrap_or(50),
     };
