@@ -449,7 +449,11 @@ export function OnlinePlayer(props: {
           body: { url: props.source.url, song: props.song },
           signal: abort.signal,
         });
-        if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
+        if (!res.data) {
+          // Without the kind of error in front, which says nothing to the viewer.
+          const why = apiErrorMessage(res.error, t("onlinePlayerError"));
+          throw new Error(t(why.replace(/^unavailable: /, "")));
+        }
         session = res.data;
       }
       setSubtitles(session.subtitles ?? []);

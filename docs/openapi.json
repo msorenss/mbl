@@ -39724,6 +39724,12 @@
               "$ref": "#/components/schemas/SavedServer"
             }
           },
+          "startPage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "subtitleStyle": {
             "oneOf": [
               {
@@ -40184,6 +40190,11 @@
             },
             "description": "Other MBL servers (or other addresses of this one) the user switches to from Settings.",
             "default": []
+          },
+          "startPage": {
+            "type": "string",
+            "description": "The menu entry (its path, as in `navOrder`) the app opens on; `/` is Home. An app that\nhas no such page, or not for this user, opens Home. It applies when the app is opened\nand when another person takes over; Home in the menu is always Home.",
+            "default": "/"
           },
           "subtitleStyle": {
             "$ref": "#/components/schemas/SubtitleStylePreferences",

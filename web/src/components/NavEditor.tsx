@@ -1,6 +1,8 @@
 import { createSignal, For, Show } from "solid-js";
 import { useTheme } from "../context/ThemeContext";
+import { useI18n } from "../i18n";
 import { ALWAYS_VISIBLE, arrangeNav, moveInOrder } from "../utils/navLayout";
+import { START_PAGES } from "../utils/startPage";
 import { AppIcon, type AppIconName, Button, Dialog, Row, Stack } from "./ui";
 
 interface Link {
@@ -17,7 +19,10 @@ export default function NavEditor(props: {
   groups: { title: string; links: Link[] }[];
   onClose: () => void;
 }) {
-  const { navOrder, hiddenNav, setNavLayout } = useTheme();
+  const { t } = useI18n();
+  const { navOrder, hiddenNav, setNavLayout, startPage, setStartPage } = useTheme();
+  const startLinks = () =>
+    props.groups.flatMap((g) => g.links).filter((l) => START_PAGES.includes(l.href));
   const [dragging, setDragging] = createSignal<string>();
 
   const groupOrder = (links: Link[]) =>
@@ -65,6 +70,31 @@ export default function NavEditor(props: {
       description="Choose which entries the menu shows and in which order. Drag an entry, or use the arrows."
     >
       <Stack gap={4}>
+        <label style={{ display: "grid", gap: "4px" }}>
+          <strong>{t("Start page")}</strong>
+          <span style={{ color: "var(--text-secondary)", "font-size": "13px" }}>
+            {t("What MBL opens on, here and in your apps.")}
+          </span>
+          <select
+            value={startPage() ?? "/"}
+            onChange={(e) => setStartPage(e.currentTarget.value)}
+            style={{
+              padding: "8px 10px",
+              background: "var(--bg-base)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border)",
+              "border-radius": "var(--radius-sm)",
+            }}
+          >
+            <For each={startLinks()}>
+              {(link) => (
+                <option value={link.href} selected={link.href === (startPage() ?? "/")}>
+                  {link.label()}
+                </option>
+              )}
+            </For>
+          </select>
+        </label>
         <For each={props.groups}>
           {(group) => (
             <section>
@@ -154,7 +184,13 @@ export default function NavEditor(props: {
           )}
         </For>
         <Row gap={2} justify="flex-end">
-          <Button variant="secondary" onClick={() => setNavLayout([], [])}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setNavLayout([], []);
+              setStartPage("/");
+            }}
+          >
             Reset to default
           </Button>
           <Button onClick={() => props.onClose()}>Done</Button>

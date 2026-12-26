@@ -7,6 +7,7 @@ const theme = vi.hoisted(() => ({
   order: [] as string[],
   hidden: [] as string[],
   setNavLayout: vi.fn(),
+  setStartPage: vi.fn(),
 }));
 vi.mock("../context/ThemeContext", async () => {
   const { createSignal } = await import("solid-js");
@@ -16,6 +17,8 @@ vi.mock("../context/ThemeContext", async () => {
     useTheme: () => ({
       navOrder: order,
       hiddenNav: hidden,
+      startPage: () => "/livetv",
+      setStartPage: theme.setStartPage,
       setNavLayout: (o: string[], h: string[]) => {
         theme.setNavLayout(o, h);
         setOrder(o);
@@ -64,5 +67,12 @@ it("hides entries, reorders them and resets", async () => {
     .find((b) => b.textContent === "Reset to default")
     ?.click();
   expect(theme.setNavLayout).toHaveBeenLastCalledWith([], []);
+  expect(theme.setStartPage).toHaveBeenLastCalledWith("/");
   expect(labels()).toEqual(["Home", "Libraries", "Live TV"]);
+
+  const start = document.querySelector("select") as HTMLSelectElement;
+  expect(start.value).toBe("/livetv");
+  start.value = "/libraries";
+  start.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(theme.setStartPage).toHaveBeenLastCalledWith("/libraries");
 });

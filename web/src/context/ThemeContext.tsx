@@ -94,6 +94,9 @@ interface ThemeContextValue {
   setAudioOffsetMs: (ms: number) => void;
   /** Menu entries (paths) in the user's order. */
   navOrder: () => string[];
+  /** The page MBL opens on; undefined until this person's preferences have come. */
+  startPage: () => string | undefined;
+  setStartPage: (page: string) => void;
   /** Menu entries the user has hidden. */
   hiddenNav: () => string[];
   setNavLayout: (order: string[], hidden: string[]) => void;
@@ -184,6 +187,7 @@ export function ThemeProvider(props: ParentProps) {
   );
   const [navOrder, setNavOrderSignal] = createSignal<string[]>(readList(STORAGE_KEYS.navOrder));
   const [hiddenNav, setHiddenNavSignal] = createSignal<string[]>(readList(STORAGE_KEYS.hiddenNav));
+  const [startPage, setStartPageSignal] = createSignal<string>();
   const [librarySorts, setLibrarySorts] = createSignal(readSorts());
   const [audioOffsetMs, setAudioOffsetMsSignal] = createSignal<number>(
     typeof localStorage !== "undefined"
@@ -231,6 +235,7 @@ export function ThemeProvider(props: ParentProps) {
     subtitleStyle?: SubtitleStyle;
     navOrder?: string[];
     hiddenNav?: string[];
+    startPage?: string;
     librarySort?: Record<string, LibrarySort>;
   }) => {
     try {
@@ -294,6 +299,11 @@ export function ThemeProvider(props: ParentProps) {
     saveToBackend({ navOrder: order, hiddenNav: hidden });
   };
 
+  const setStartPage = (page: string) => {
+    setStartPageSignal(page);
+    saveToBackend({ startPage: page });
+  };
+
   const librarySort = (libraryId: number) => librarySorts()[libraryId] ?? DEFAULT_SORT;
 
   const setLibrarySort = (libraryId: number, sort: LibrarySort) => {
@@ -305,6 +315,7 @@ export function ThemeProvider(props: ParentProps) {
   };
 
   const syncWithBackend = async () => {
+    setStartPageSignal(undefined);
     try {
       const res = await client.GET("/api/v1/users/me/preferences");
       if (res.data) {
@@ -318,6 +329,7 @@ export function ThemeProvider(props: ParentProps) {
           audioOffsetMs?: unknown;
           navOrder?: unknown;
           hiddenNav?: unknown;
+          startPage?: unknown;
           librarySort?: unknown;
           subtitleStyle?: Partial<SubtitleStyle> | null;
         };
@@ -329,6 +341,8 @@ export function ThemeProvider(props: ParentProps) {
         if (typeof d.audioOffsetMs === "number") setAudioOffsetMsSignal(d.audioOffsetMs);
         if (Array.isArray(d.navOrder)) setNavOrderSignal(d.navOrder);
         if (Array.isArray(d.hiddenNav)) setHiddenNavSignal(d.hiddenNav);
+        // An older server has none.
+        setStartPageSignal(typeof d.startPage === "string" ? d.startPage : "/");
         const sorts = readLibrarySort(d.librarySort);
         setLibrarySorts(sorts);
         writeSorts(sorts);
@@ -372,6 +386,8 @@ export function ThemeProvider(props: ParentProps) {
         navOrder,
         hiddenNav,
         setNavLayout,
+        startPage,
+        setStartPage,
         librarySort,
         setLibrarySort,
         syncWithBackend,

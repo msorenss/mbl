@@ -17,25 +17,35 @@ async fn the_menu_layout_is_saved_per_user() {
     let res = app.call(Method::GET, "/api/v1/users/me/preferences", Some(&admin), None).await;
     assert_eq!(res.body["navOrder"], json!([]));
     assert_eq!(res.body["hiddenNav"], json!([]));
+    assert_eq!(res.body["startPage"], "/");
 
     let res = app
         .call(
             Method::PATCH,
             "/api/v1/users/me/preferences",
             Some(&admin),
-            Some(json!({"navOrder": ["/livetv", " /search", "/livetv"], "hiddenNav": ["/webtv"]})),
+            Some(json!({"navOrder": ["/livetv", " /search", "/livetv"], "hiddenNav": ["/webtv"], "startPage": "/karaoke"})),
         )
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
     // Trimmed and without duplicates.
     assert_eq!(res.body["navOrder"], json!(["/livetv", "/search"]));
     assert_eq!(res.body["hiddenNav"], json!(["/webtv"]));
+    assert_eq!(res.body["startPage"], "/karaoke");
     // Other preferences are untouched; another user has their own menu.
     assert_eq!(res.body["theme"], "dark");
     let res = app.call(Method::GET, "/api/v1/users/me/preferences", Some(&viewer), None).await;
     assert_eq!(res.body["hiddenNav"], json!([]));
+    assert_eq!(res.body["startPage"], "/");
 
-    for bad in [json!({"hiddenNav": ["livetv"]}), json!({"navOrder": ["/a b"]})] {
+    for bad in [
+        json!({"hiddenNav": ["livetv"]}),
+        json!({"navOrder": ["/a b"]}),
+        json!({"startPage": ""}),
+        json!({"startPage": "https://example.org"}),
+        json!({"startPage": " //example.org"}),
+        json!({"startPage": "/\\example.org"}),
+    ] {
         let res =
             app.call(Method::PATCH, "/api/v1/users/me/preferences", Some(&admin), Some(bad)).await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);

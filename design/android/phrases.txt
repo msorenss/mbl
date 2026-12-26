@@ -851,3 +851,6 @@ Title A–Z
 Title Z–A
 Which places the menu shows, and in which order. The web and your other apps follow.
 Ready to play
+Start page
+What MBL opens on, here and in your apps.
+MBL found no video it can play on this page.

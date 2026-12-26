@@ -84,7 +84,8 @@ Theme, accent, language (23 languages), subtitle style and playback choices
 follow your account between devices. **Edit menu** at the bottom of the menu
 (on a phone under **More**) reorders and hides the menu entries (drag, or use the
 arrows), for example with Karaoke first; **Reset to default** brings back the
-usual order. The start page cannot be hidden. TV mode follows the same order.
+usual order. Home cannot be hidden. TV mode follows the same order. **Start page**, also under
+**Edit menu**, is what MBL opens on, for example Karaoke or WebTV; Home in the menu still goes Home.
 
 Each library also remembers how you sort it: by title, date added, release year,
 rating or your own rating, in either direction. The choice is yours alone and

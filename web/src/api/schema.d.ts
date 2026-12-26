@@ -13885,6 +13885,7 @@ export interface components {
             nightMode?: boolean | null;
             reducedMotion?: boolean | null;
             savedServers?: components["schemas"]["SavedServer"][] | null;
+            startPage?: string | null;
             subtitleStyle?: components["schemas"]["SubtitleStylePreferences"] | null;
             theme?: string | null;
         };
@@ -14078,6 +14079,13 @@ export interface components {
              * @default []
              */
             savedServers: components["schemas"]["SavedServer"][];
+            /**
+             * @description The menu entry (its path, as in `navOrder`) the app opens on; `/` is Home. An app that
+             *     has no such page, or not for this user, opens Home. It applies when the app is opened
+             *     and when another person takes over; Home in the menu is always Home.
+             * @default /
+             */
+            startPage: string;
             /**
              * @default {
              *       "background": "dim",

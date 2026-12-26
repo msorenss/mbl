@@ -67,6 +67,10 @@ pub struct UserPreferences {
     pub nav_order: Vec<String>,
     /// Menu entries the user has hidden.
     pub hidden_nav: Vec<String>,
+    /// The menu entry (its path, as in `navOrder`) the app opens on; `/` is Home. An app that
+    /// has no such page, or not for this user, opens Home. It applies when the app is opened
+    /// and when another person takes over; Home in the menu is always Home.
+    pub start_page: String,
     /// How the user sorts each library, by library id; a library missing here is sorted by
     /// title from A.
     #[serde(deserialize_with = "known_sorts")]
@@ -120,6 +124,7 @@ impl Default for UserPreferences {
             hidden_hubs: Vec::new(),
             nav_order: Vec::new(),
             hidden_nav: Vec::new(),
+            start_page: "/".to_owned(),
             library_sort: BTreeMap::new(),
             saved_servers: Vec::new(),
             companion_personality: String::new(),
@@ -141,6 +146,7 @@ pub struct UpdateUserPreferences {
     pub hidden_hubs: Option<Vec<String>>,
     pub nav_order: Option<Vec<String>>,
     pub hidden_nav: Option<Vec<String>>,
+    pub start_page: Option<String>,
     /// Only the libraries to change; the others keep their sorting. `title` and `asc` is the
     /// default and is then left out of the answer, as are libraries the user cannot see.
     pub library_sort: Option<BTreeMap<String, LibrarySort>>,

@@ -307,6 +307,13 @@ impl UserService {
         if let Some(hidden) = patch.hidden_nav {
             prefs.hidden_nav = clean_nav_paths(hidden, "hiddenNav")?;
         }
+        if let Some(page) = patch.start_page {
+            // Apps go here by themselves, so it must stay a path on this server.
+            if page.trim_start().starts_with("//") || page.contains('\\') {
+                return Err(Error::Validation("startPage has an invalid entry".into()));
+            }
+            prefs.start_page = clean_nav_paths(vec![page], "startPage")?.remove(0);
+        }
         if let Some(changes) = patch.library_sort {
             self.sort_libraries(actor, &mut prefs.library_sort, changes).await?;
         }

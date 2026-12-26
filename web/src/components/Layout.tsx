@@ -29,6 +29,7 @@ import {
   isStandaloneApp,
   promptInstallPwa,
 } from "../utils/pwa";
+import { useStartPage } from "../utils/startPage";
 import { CommandPalette, useCommandPalette } from "./CommandPalette";
 import { ErrorBoundary } from "./ErrorBoundary";
 import {
@@ -95,6 +96,7 @@ export function Layout(props: { children?: JSX.Element }) {
     navOrder,
     hiddenNav,
   } = useTheme();
+  useStartPage("/", (page) => page);
   const visible = <T extends { href: string }>(links: readonly T[]) =>
     arrangeNav(links, navOrder(), hiddenNav());
   const [navEditorOpen, setNavEditorOpen] = createSignal(false);

@@ -16,7 +16,15 @@ import { usePlayer } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
 import { arrangeNav } from "../utils/navLayout";
-import { directionFor, focusElement, focusFirst, isBack, moveFocus } from "./spatialNav";
+import { useStartPage } from "../utils/startPage";
+import {
+  type Direction,
+  directionFor,
+  focusElement,
+  focusFirst,
+  isBack,
+  moveFocus,
+} from "./spatialNav";
 import "./tv.css";
 
 type Library = components["schemas"]["LibraryDto"];
@@ -37,6 +45,18 @@ export function useTv() {
   return ctx;
 }
 
+/** Left and right move the caret in a text field, and leave the field from its ends. */
+export function caretMoves(
+  field: Pick<HTMLInputElement, "value" | "selectionStart" | "selectionEnd">,
+  dir: Direction,
+): boolean {
+  if (dir === "up" || dir === "down") return false;
+  const { selectionStart: start, selectionEnd: end } = field;
+  // A field that does not tell where its caret is keeps the arrows, unless it is empty.
+  if (start === null || end === null || start !== end) return field.value !== "";
+  return dir === "left" ? start > 0 : end < field.value.length;
+}
+
 /** Libraries the TV mode can browse (photos need a pointer; music plays fine). */
 export function tvLibraries(all: Library[]) {
   return all.filter((l) => l.kind !== "photo");
@@ -54,6 +74,10 @@ export function TvShell(props: { children?: JSX.Element }) {
   const navigate = useNavigate();
   const { activeItem, videoRequest } = usePlayer();
   const { navOrder, hiddenNav } = useTheme();
+  // Home for what TV mode has no page of its own for.
+  useStartPage("/tv", (page) =>
+    ["/karaoke", "/webtv", "/search"].includes(page) ? `/tv${page}` : undefined,
+  );
   const [libraries, setLibraries] = createSignal<Library[]>([]);
   let main: HTMLElement | undefined;
   let frame: HTMLDivElement | undefined;
@@ -166,8 +190,7 @@ export function TvShell(props: { children?: JSX.Element }) {
     const typing = target?.matches("input, textarea, [contenteditable='true']") ?? false;
     const dir = directionFor(e);
     if (dir) {
-      // In a text field left/right move the caret.
-      if (typing && (dir === "left" || dir === "right")) return;
+      if (typing && caretMoves(target as HTMLInputElement, dir)) return;
       e.preventDefault();
       if (frame) moveFocus(frame, dir);
       return;

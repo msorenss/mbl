@@ -172,7 +172,9 @@ impl OnlineService {
                 return Ok((None, checked.media_url.clone().ok_or(Error::NotFound)?));
             }
             if checked.availability != Availability::ExternalPlayer {
-                return Err(Error::Unavailable("No supported playable source was verified".into()));
+                return Err(Error::Unavailable(
+                    "MBL found no video it can play on this page.".into(),
+                ));
             }
             let mut response = http.fetch(public_url(url)?, hls::MAX_PLAYLIST_BYTES, false).await?;
             if is_html(&response) {
