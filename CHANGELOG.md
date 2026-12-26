@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Cameras from Frigate:** see the home's cameras live, what they saw and what they recorded, in the web app and in TV mode. An administrator connects Frigate under **Server settings** and chooses which accounts may look. MBL fetches everything itself, so apps never get Frigate's address or password, and nothing is changed in Frigate (`/api/v1/cameras`; [guide](docs/book/src/cameras.md)).
 - **A library remembers how you sort it**, on every device and for each person (`librarySort` in `/api/v1/users/me/preferences`). TV mode can sort libraries too. Dates, years and ratings start with the newest or best.
 - **WebTV results show picture, length, channel and date** when the search knows them (`thumbnail`, `durationMs`, `channel`, `publishedAt`). MBL fetches the pictures and makes them small, so apps never connect to the sites. YouTube's own videos are among the results when the YouTube program is on, and what plays at once comes first and needs no check (`canPlay`). **Play** is on every result.
 - **WebTV in TV mode:** search with the remote, see pictures, length and channel, start with one press and go on with what you played.
@@ -19,6 +20,7 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - **WebTV checks wait for their turn:** when an app checked several search results at once, all but two were refused with "too many requests".
 - **Video files with their index last** play in WebTV. MBL checked only the first megabytes and refused them; now it fetches the index too, without the rest of the file.
+- **Continue watching in WebTV shows the video's name** also for videos started by their address, such as karaoke in the apps; it showed the whole address. Older entries get their name too.
 - **Sorting a library by date added** works in the web app; it only gave an error. Titles without a year or a rating come last, also with the oldest or lowest first.
 - **Switching profile** in the web app also switches menu, language and theme; the last person's stayed until the page was reloaded.
 - **The Android apps' texts for the karaoke search** are in `design/android/` in every language; the apps showed them in English.

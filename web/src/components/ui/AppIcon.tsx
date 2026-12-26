@@ -6,6 +6,7 @@ export type AppIconName =
   | "search"
   | "livetv"
   | "webtv"
+  | "cameras"
   | "karaoke"
   | "collections"
   | "requests"
@@ -136,6 +137,15 @@ export function AppIcon(props: AppIconProps) {
             <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
             <path d="M12 17.5V21" />
             <path d="M8.5 21h7" />
+          </>
+        );
+      case "cameras":
+        return (
+          <>
+            <path d="M3 7.5l13-3.5 1.6 6-13 3.5z" />
+            <path d="M17 7.7l3.5-.9.8 3-3.5.9" />
+            <path d="M9 12.5V17a2 2 0 0 1-2 2H3" />
+            <path d="M3 16v6" />
           </>
         );
       case "webtv":

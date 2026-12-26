@@ -9,7 +9,7 @@ import { useStartPage } from "../utils/startPage";
 export function StartGate(props: { tv?: boolean; children: JSX.Element }) {
   const ready = props.tv
     ? useStartPage("/tv", (page) =>
-        ["/karaoke", "/webtv", "/search"].includes(page) ? `/tv${page}` : undefined,
+        ["/karaoke", "/webtv", "/cameras", "/search"].includes(page) ? `/tv${page}` : undefined,
       )
     : useStartPage("/", (page) => page);
   return <Show when={ready()}>{props.children}</Show>;

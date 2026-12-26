@@ -3,6 +3,7 @@ pub mod access;
 pub mod artwork;
 pub mod assistant;
 pub mod books;
+pub mod cameras;
 pub mod collections;
 pub mod downloads;
 pub mod dvr;

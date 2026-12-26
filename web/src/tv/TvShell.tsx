@@ -12,9 +12,11 @@ import {
 } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import { useAuth } from "../context/AuthContext";
 import { usePlayer } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
+import { useCameraAccess } from "../utils/cameras";
 import { arrangeNav } from "../utils/navLayout";
 import {
   type Direction,
@@ -73,6 +75,8 @@ export function TvShell(props: { children?: JSX.Element }) {
   const navigate = useNavigate();
   const { activeItem, videoRequest } = usePlayer();
   const { navOrder, hiddenNav } = useTheme();
+  const { user } = useAuth();
+  const cameraAccess = useCameraAccess(() => user()?.id);
   // Home for what TV mode has no page of its own for.
   const [libraries, setLibraries] = createSignal<Library[]>([]);
   let main: HTMLElement | undefined;
@@ -209,7 +213,13 @@ export function TvShell(props: { children?: JSX.Element }) {
   // The user's own menu order. Libraries always stay: they are what TV mode is for.
   const tabs = () =>
     arrangeNav(
-      [{ href: "/libraries" }, { href: "/karaoke" }, { href: "/webtv" }, { href: "/search" }],
+      [
+        { href: "/libraries" },
+        { href: "/karaoke" },
+        { href: "/webtv" },
+        ...(cameraAccess() ? [{ href: "/cameras" }] : []),
+        { href: "/search" },
+      ],
       navOrder(),
       hiddenNav().filter((href) => href !== "/libraries"),
     ).flatMap(({ href }) =>
@@ -223,7 +233,9 @@ export function TvShell(props: { children?: JSX.Element }) {
           ? [{ path: "/tv/karaoke", key: "tab-karaoke", label: t("Karaoke") }]
           : href === "/webtv"
             ? [{ path: "/tv/webtv", key: "tab-webtv", label: t("webtv") }]
-            : [{ path: "/tv/search", key: "tab-search", label: t("search") }],
+            : href === "/cameras"
+              ? [{ path: "/tv/cameras", key: "tab-cameras", label: t("Cameras") }]
+              : [{ path: "/tv/search", key: "tab-search", label: t("search") }],
     );
 
   return (

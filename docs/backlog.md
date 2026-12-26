@@ -113,8 +113,15 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   both ways, revoking the token, "Continue watching" from the other server, casting its
   titles.
 
+### Cameras (3.2.0)
+
+- A real Frigate: how long a live picture takes to start and how far behind it is, H.265
+  cameras in each player, and events and recordings from its disk.
+- **[build]** Recordings hour by hour in TV mode, and an RTSP stream with its own user name.
+
 ### WebTV
 
+- WebTV in TV mode on a real TV with a remote, and MP4 files with their index last from real sites.
 - Cast and away-from-home playback of combined YouTube video and audio.
 - A real `subtitles` plugin (YouTube subtitles through the yt-dlp extractor were tried on
   the Pi 2026-12-10).

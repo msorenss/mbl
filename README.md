@@ -19,6 +19,7 @@ Key capabilities include:
 - Hardware-accelerated transcoding for Pi, Intel, and NVIDIA
 - Local-first remote access with Tailscale-aware networking
 - Live TV, DVR, virtual channels, and plugin-based streaming sources
+- The home's cameras from Frigate: live, events and recordings, for the accounts you choose
 - AI-powered scene search, tagging, recaps, and watch-companion features
 - Web UI plus MCP tooling for automation and admin workflows
 

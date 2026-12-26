@@ -1379,6 +1379,551 @@
         }
       }
     },
+    "/api/v1/cameras": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "list_cameras",
+        "responses": {
+          "200": {
+            "description": "The cameras this account may see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/events": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_events",
+        "parameters": [
+          {
+            "name": "camera",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "description": "Frigate's name, e.g. `person`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only events that started before this time (ms), for the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most 100; 30 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What Frigate saw, latest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraEvent"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/events/{id}/picture": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_event_picture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "large",
+            "in": "query",
+            "description": "The whole picture instead of the cut-out",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event's picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No picture"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/events/{id}/play": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "play_camera_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event's recording",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraViewing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "Nothing recorded"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/settings": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "get_camera_settings",
+        "responses": {
+          "200": {
+            "description": "How Frigate is reached and who may see its cameras",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "update_camera_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCameraSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; whoever is watching starts again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only"
+          },
+          "422": {
+            "description": "An address or the password is missing or wrong"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/test": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "test_camera_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCameraConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Frigate answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraConnectionReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only"
+          },
+          "503": {
+            "description": "Frigate did not answer or refused the sign-in"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/viewings/{viewing}": {
+      "delete": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "stop_camera",
+        "parameters": [
+          {
+            "name": "viewing",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopped, or gone already"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/live": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "play_camera_live",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "small",
+            "in": "query",
+            "description": "The smaller stream, when the camera has one",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The live picture is ready. It is let go 30 seconds after the last file was fetched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraViewing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No such camera"
+          },
+          "503": {
+            "description": "No live stream; show stills"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/recordings": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_recordings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "description": "IANA name, e.g. Europe/Stockholm; UTC when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Days and hours with recordings, latest day first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraDay"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No such camera"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/recordings/play": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "play_camera_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayRecording"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was recorded in that time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraViewing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "Nothing recorded"
+          },
+          "422": {
+            "description": "Longer than a day, or in the future"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/still": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_still",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "description": "Height wanted; the nearest of a few sizes is sent",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No such camera"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/collections": {
       "get": {
         "tags": [
@@ -14729,6 +15274,47 @@
         ]
       }
     },
+    "/api/v1/stream/cameras/{viewing}/{file}": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "A viewing's playlist or media. The address is the key, so it must not be logged.",
+        "operationId": "camera_file",
+        "parameters": [
+          {
+            "name": "viewing",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HLS playlist or media"
+          },
+          "401": {
+            "description": "The login that started it is gone"
+          },
+          "403": {
+            "description": "The account may no longer see the cameras"
+          },
+          "404": {
+            "description": "Not watched any more, or no such file"
+          }
+        }
+      }
+    },
     "/api/v1/stream/cover/{partId}": {
       "get": {
         "tags": [
@@ -20988,6 +21574,255 @@
           }
         },
         "additionalProperties": false
+      },
+      "Camera": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "live",
+          "smallLive"
+        ],
+        "properties": {
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Has a live stream. Without one, show stills."
+          },
+          "name": {
+            "type": "string"
+          },
+          "smallLive": {
+            "type": "boolean",
+            "description": "Has a smaller live stream too."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Size of the still, to give it the right shape before it has come.",
+            "minimum": 0
+          }
+        }
+      },
+      "CameraConnectionReport": {
+        "type": "object",
+        "required": [
+          "version",
+          "cameras",
+          "liveReachable"
+        ],
+        "properties": {
+          "cameras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            }
+          },
+          "liveReachable": {
+            "type": "boolean",
+            "description": "False: stills, events and recordings work, but live pictures do not."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "CameraDay": {
+        "type": "object",
+        "description": "The hours of a day that have something recorded.",
+        "required": [
+          "day",
+          "hours"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "`2026-12-26`, in the time zone that was asked for."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameraHour"
+            }
+          }
+        }
+      },
+      "CameraEvent": {
+        "type": "object",
+        "description": "Something Frigate saw, e.g. a person.",
+        "required": [
+          "id",
+          "camera",
+          "label",
+          "start",
+          "hasClip"
+        ],
+        "properties": {
+          "camera": {
+            "type": "string"
+          },
+          "end": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "None while it is still going on."
+          },
+          "hasClip": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Frigate's name for it, e.g. `person`."
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How sure Frigate was, 0 to 1."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who or what more precisely, e.g. a known face or a parcel service."
+          }
+        }
+      },
+      "CameraHour": {
+        "type": "object",
+        "required": [
+          "hour",
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "CameraList": {
+        "type": "object",
+        "description": "What the signed-in account may see.",
+        "required": [
+          "available",
+          "cameras"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False: hide the cameras in the menu. They are off, or not for this account."
+          },
+          "cameras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            }
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the list is empty although the cameras are available."
+          }
+        }
+      },
+      "CameraSettings": {
+        "type": "object",
+        "description": "How MBL reaches Frigate, and who may see its cameras. The password is never sent out.",
+        "required": [
+          "enabled",
+          "url",
+          "user",
+          "hasPassword",
+          "streamUrl",
+          "allowSelfSigned",
+          "viewers"
+        ],
+        "properties": {
+          "allowSelfSigned": {
+            "type": "boolean",
+            "description": "Accept a certificate that Frigate made itself."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "streamUrl": {
+            "type": "string",
+            "description": "Where the cameras' live streams are; empty for port 8554 at the same host."
+          },
+          "url": {
+            "type": "string",
+            "description": "Frigate's address, e.g. `http://192.168.1.10:8971`."
+          },
+          "user": {
+            "type": "string",
+            "description": "Empty for Frigate's port without sign-in."
+          },
+          "viewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserId"
+            },
+            "description": "Accounts that may see the cameras. Administrators always may."
+          }
+        }
+      },
+      "CameraViewing": {
+        "type": "object",
+        "description": "Something to play. Fetching its files keeps it; delete it when done.",
+        "required": [
+          "viewingId",
+          "streamUrl",
+          "live"
+        ],
+        "properties": {
+          "live": {
+            "type": "boolean"
+          },
+          "streamUrl": {
+            "type": "string",
+            "description": "HLS playlist on this server. The address itself is the key: send no token with it."
+          },
+          "viewingId": {
+            "type": "string"
+          }
+        }
       },
       "Capability": {
         "type": "string",
@@ -32043,6 +32878,24 @@
           }
         }
       },
+      "PlayRecording": {
+        "type": "object",
+        "description": "A part of what a camera recorded, at most a day long.",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PlaybackAudioTrack": {
         "type": "object",
         "description": "Audio streams available in the selected media version.",
@@ -37902,6 +38755,33 @@
           }
         }
       },
+      "TestCameraConnection": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "allowSelfSigned": {
+            "type": "boolean"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Leave out to use the stored password."
+          },
+          "streamUrl": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        }
+      },
       "TestEmailRequest": {
         "type": "object",
         "required": [
@@ -39047,6 +39927,43 @@
               "type": "string"
             },
             "description": "Unchanged when left out."
+          }
+        }
+      },
+      "UpdateCameraSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "url"
+        ],
+        "properties": {
+          "allowSelfSigned": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New password; leave out to keep the stored one."
+          },
+          "streamUrl": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "viewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserId"
+            }
           }
         }
       },

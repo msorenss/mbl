@@ -861,3 +861,26 @@ Recent searches
 Clear searches
 Recent channels
 Could not save the video.
+Cameras
+Live
+Events
+Camera
+All cameras
+What was seen
+Everything
+Nothing seen
+Nothing recorded
+Opening the camera…
+The camera does not answer.
+Showing still pictures instead.
+No picture right now
+No cameras for this account
+An administrator connects Frigate and chooses who may see the cameras.
+Person
+Car
+Bicycle
+Motorcycle
+Dog
+Cat
+Bird
+Package

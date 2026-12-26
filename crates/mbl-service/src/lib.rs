@@ -6,6 +6,7 @@
 pub mod accounts;
 pub mod addons;
 pub mod ai;
+pub mod cameras;
 pub mod catalog;
 mod installer;
 pub mod integrations;
@@ -47,6 +48,7 @@ pub use auth::{
     AuthService, Authenticated, AuthenticatedApiToken, CreateApiTokenRequest, CreateInviteRequest,
     CreatedApiToken, DeviceInfo, LoginRequest, LoginResult, RegisterInviteRequest,
 };
+pub use cameras::CameraService;
 pub use collections::{
     CollectionRow, CollectionService, CreateCollectionRequest, CreatePlaylistRequest, PlaylistRow,
     PlaylistService, ReorderItemsRequest, UpdateCollectionRequest, UpdatePlaylistRequest,
@@ -181,6 +183,7 @@ pub struct Services {
     pub matchmaker: MatchmakerService,
     pub workers: WorkerService,
     pub nodes: RemoteNodeService,
+    pub cameras: CameraService,
     pub livetv: LiveTvService,
     pub plugins: PluginService,
     pub online: OnlineService,
@@ -241,6 +244,7 @@ impl Services {
         let matchmaker = MatchmakerService::new(db_arc.clone()).with_events(events.clone());
         let workers = WorkerService::new(db_arc.clone());
         let nodes = RemoteNodeService::new(db_arc.clone());
+        let cameras = CameraService::new(db.clone(), stream.clone());
         let livetv = LiveTvService::new(db_arc.clone());
         let plugins = PluginService::new(db_arc.clone());
         let import = ImportService::new(db_arc.clone());
@@ -377,6 +381,7 @@ impl Services {
             matchmaker,
             workers,
             nodes,
+            cameras,
             livetv,
             plugins,
             online,

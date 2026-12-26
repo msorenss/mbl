@@ -22,6 +22,7 @@ import {
 } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { localizeDomSubtree, SUPPORTED_LOCALES, useI18n } from "../i18n";
+import { useCameraAccess } from "../utils/cameras";
 import { arrangeNav } from "../utils/navLayout";
 import {
   canInstallPwa,
@@ -294,7 +295,8 @@ export function Layout(props: { children?: JSX.Element }) {
     return cur === path || cur.startsWith(`${path}/`);
   };
 
-  const browseLinks: NavItemDef[] = [
+  const cameraAccess = useCameraAccess(() => user()?.id);
+  const browseLinks = (): NavItemDef[] => [
     { href: "/", icon: "home", label: () => t("home") },
     { href: "/libraries", icon: "libraries", label: () => t("libraries") },
     { href: "/search", icon: "search", label: () => t("search") },
@@ -302,6 +304,10 @@ export function Layout(props: { children?: JSX.Element }) {
     { href: "/karaoke", icon: "karaoke", label: () => t("Karaoke") },
     { href: "/livetv", icon: "livetv", label: () => t("liveTv") },
     { href: "/webtv", icon: "webtv", label: () => t("webtv") },
+    // Only for the accounts an administrator chose.
+    ...(cameraAccess()
+      ? [{ href: "/cameras", icon: "cameras" as const, label: () => t("Cameras") }]
+      : []),
   ];
 
   const personalLinks: NavItemDef[] = [
@@ -435,7 +441,7 @@ export function Layout(props: { children?: JSX.Element }) {
 
   const isMoreRouteActive = () =>
     personalLinks.some((l) => isNavActive(l.href)) ||
-    visible(browseLinks)
+    visible(browseLinks())
       .slice(4)
       .some((l) => isNavActive(l.href)) ||
     isNavActive("/profiles") ||
@@ -554,7 +560,7 @@ export function Layout(props: { children?: JSX.Element }) {
           >
             {t("browse")}
           </div>
-          <For each={visible(browseLinks)}>{renderSidebarLink}</For>
+          <For each={visible(browseLinks())}>{renderSidebarLink}</For>
 
           <div class="mbl-sidebar-rail-divider" aria-hidden="true" />
           <div
@@ -1017,7 +1023,7 @@ export function Layout(props: { children?: JSX.Element }) {
             "z-index": 50,
           }}
         >
-          <For each={visible(browseLinks).slice(0, 4)}>
+          <For each={visible(browseLinks()).slice(0, 4)}>
             {(tab) => {
               const active = () => isNavActive(tab.href);
               return (
@@ -1102,7 +1108,7 @@ export function Layout(props: { children?: JSX.Element }) {
         <Suspense>
           <NavEditor
             groups={[
-              { title: t("browse"), links: browseLinks },
+              { title: t("browse"), links: browseLinks() },
               { title: t("personal"), links: personalLinks },
               ...(user()?.isAdmin ? [{ title: t("admin"), links: adminLinks }] : []),
             ]}
@@ -1130,7 +1136,7 @@ export function Layout(props: { children?: JSX.Element }) {
             <For
               each={[
                 // Browse entries that do not fit in the bottom bar, then the personal ones.
-                ...visible(browseLinks).slice(4),
+                ...visible(browseLinks()).slice(4),
                 ...visible(personalLinks),
                 {
                   href: "/profiles",

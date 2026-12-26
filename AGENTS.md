@@ -127,6 +127,16 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-26 — Release v3.2.0: cameras, sorting, WebTV and own lists (branch `fix/app-texts-karaoke-search`)
+- **Cameras** (`mbl-service/src/cameras/`): `frigate.rs` signs in and reads, `viewing.rs` hands out viewings. Frigate is only read. A client never gets its address, account or password: stills, clips and live pictures come from MBL. Tables: migration 0069 (`camera_viewers`); administrators always may.
+- Live comes from Frigate's RTSP restream (8554 at the same host unless told otherwise) through FFmpeg as HLS, one relay per stream however many watch, stopped 30 s after the last file fetch. No picture is encoded again, so H.265 needs a player that knows it; the web falls back to stills.
+- `/api/v1/stream/cameras/{viewing}/{file}` needs no header: the address is the key (Steam's player and Chromecast cannot send headers). The sign-in and the right to see cameras are still checked for each file.
+- WebTV: results carry picture, length, channel, date and `canPlay`; pictures go through MBL. Saved videos and searches: migration 0068. Searches and addresses are kept out of the log.
+- Sorting per library, `startPage` and the menu order are in the user's preferences, so every client can follow them.
+- Locked for the apps: `librarySort`, `startPage`, the WebTV fields, `/online/saved`, `/online/searches`, `/livetv/recent`, `/cameras`.
+- Tried in a browser with a pretend Frigate (sign-in, stills, events, recordings, live over RTSP), also with the arrow keys in TV mode. **Not tried:** a real Frigate, a real TV with a remote, recent channels with a real tuner. The user's own cameras need their yes first.
+- The next new migration is 0070. Tag `v3.2.0` on the merge commit; check the packages, the APT repository and Pages.
+
 ### 2026-12-25 — Hailo-Ollama removed (branch `feat/hailo-setup`)
 - The user's decision: Hailo-Ollama goes, and the assistant on the NPU stays as an **experiment** (badge on the AI page, a note in the assistant's settings, never on by itself).
 - `move_from_hailo_ollama` (at startup) moves an assistant that used the Hailo-Ollama MBL started, known by the setting `hailo_ollama_autostart`, to `ProviderKind::Npu`. If something still answers on port 8000 it is somebody's own and is left alone. The files in `<data>/hailo-ollama` are never deleted by MBL; the handbook says how.

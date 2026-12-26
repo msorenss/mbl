@@ -80,6 +80,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::workers::router())
         .merge(routes::nodes::router())
         .merge(routes::livetv::router())
+        .merge(routes::cameras::router())
         .merge(routes::plugins::router())
         .merge(routes::online::router())
         .merge(routes::online_songs::router())

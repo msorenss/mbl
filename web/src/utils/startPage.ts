@@ -4,7 +4,15 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 
 /** The menu entries the app can open on. */
-export const START_PAGES = ["/", "/libraries", "/search", "/karaoke", "/livetv", "/webtv"];
+export const START_PAGES = [
+  "/",
+  "/libraries",
+  "/search",
+  "/karaoke",
+  "/livetv",
+  "/webtv",
+  "/cameras",
+];
 
 /** Whose app has been opened in this browser tab: Home stays Home after that. */
 const KEY = "mbl.opened";
