@@ -30,6 +30,12 @@ Phone browsers only allow the microphone over HTTPS, so set that up before the g
 - **For the whole home:** accounts, child profiles with an age limit, invitations, and access from outside through Tailscale.
 - **For those who tinker:** Home Assistant, a REST API, plugins, single sign-on, extra computers that convert video, and an MCP server for AI agents.
 
+### Apps on the way
+
+![The Android TV app's start page, and the Android phone app in a karaoke room](docs/images/android-apps.png)
+
+Apps for Android phones, Android TV, Meta Quest and Windows are being tested. They cannot be downloaded publicly yet; the picture shows test version 0.6.0 for Android.
+
 Already have Jellyfin or Plex? Keep it. MBL can read the same folders, so you can try both side by side.
 
 ## Install
@@ -56,7 +62,7 @@ Next: the [quick start](docs/book/src/quickstart.md) and the [whole handbook](do
 ## Good to know first
 
 - MBL is young: the first release came in October 2026, and new ones come often. Keep your own copies of what matters; MBL also makes [backups](docs/book/src/backups.md) of its database.
-- The web app is the way in today. Apps for Android phones, Android TV, Meta Quest and Windows are being tested and cannot be downloaded publicly yet.
+- The web app is the way in today, on phones, computers and TVs with a modern browser. The apps are still being tested.
 - MBL can answer apps made for Jellyfin, such as Findroid and Swiftfin, once you turn that on, but none of them has been tried against a real MBL server. [Which apps](docs/book/src/jellyfin-apps.md)
 - A Raspberry Pi 5 has no video encoder. Films your device can play are sent as they are; a conversion to 1080p takes about all the Pi can give. An Intel or NVIDIA graphics chip handles more.
 - For access from outside, use Tailscale rather than an open port. [Remote access](docs/book/src/remote-access.md)
