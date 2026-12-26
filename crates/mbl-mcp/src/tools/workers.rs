@@ -59,7 +59,7 @@ pub fn definitions() -> Vec<RegisteredTool> {
             scope: Scope::Admin,
             definition: ToolDefinition {
                 name: "pair_worker".into(),
-                description: "Generate a one-time 6-digit pairing code valid for 15 minutes to register a new GPU transcode worker.".into(),
+                description: "Generate a one-time pairing code (W-XXXX-XXXX) valid for 15 minutes to register a new GPU transcode worker.".into(),
                 input_schema: json!({
                     "type": "object",
                     "properties": {},

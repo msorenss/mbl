@@ -124,7 +124,7 @@ impl WorkerService {
         &self.db
     }
 
-    /// Generate a 6-digit pairing code valid for 15 minutes.
+    /// Generate a one-time pairing code (`W-XXXX-XXXX`) valid for 15 minutes.
     pub async fn generate_pairing_code(&self, actor: &Actor) -> Result<String> {
         actor.require_admin()?;
         let code = new_pairing_code("W")?;

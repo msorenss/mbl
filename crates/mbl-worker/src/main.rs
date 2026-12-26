@@ -25,7 +25,7 @@ enum Commands {
         /// Base URL of the central MBL server (e.g. http://192.168.1.50:8420)
         #[arg(long)]
         server: String,
-        /// One-time pairing code generated on the server (e.g. W-123456)
+        /// One-time pairing code generated on the server (e.g. W-AB2C-D3EF)
         #[arg(long)]
         code: String,
         /// Friendly name for this worker (defaults to the host name)
