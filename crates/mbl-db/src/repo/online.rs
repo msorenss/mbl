@@ -129,6 +129,24 @@ impl OnlineRepo {
             })
             .collect()
     }
+
+    /// What a video started by its address was called when it played: the name the statistics
+    /// keep, with the artist or the series first. None when only the address is known.
+    pub async fn played_title(&self, owner: UserId, source_id: &str) -> Result<Option<String>> {
+        let row: Option<(String, Option<String>)> = sqlx::query_as(
+            "SELECT title, parent_title FROM online_plays WHERE user_id = ? AND source_id = ? \
+             AND title <> '' AND title NOT LIKE 'http://%' AND title NOT LIKE 'https://%' \
+             ORDER BY started_at DESC LIMIT 1",
+        )
+        .bind(owner)
+        .bind(source_id)
+        .fetch_optional(&self.db.read)
+        .await?;
+        Ok(row.map(|(title, parent)| match parent.filter(|p| !p.trim().is_empty()) {
+            Some(parent) => format!("{parent} – {title}"),
+            None => title,
+        }))
+    }
 }
 
 impl OnlineRepo {

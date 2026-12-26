@@ -831,6 +831,25 @@ async fn real_hls_relay_is_login_bound_and_resume_survives_session_recreation() 
         .unwrap();
     service.stop_online(&auth, &playback.id).await.unwrap();
     assert!(service.online_manifest(&auth, &playback.id, None).await.is_err());
+    // Nothing knows a name yet, so the address stands; once the statistics have one it is used,
+    // and the place in the video stays.
+    let named = service.online_history(&actor).await.unwrap().remove(0).source;
+    assert_eq!(named.title, named.url);
+    let song = mbl_db::repo::online::OnlinePlay {
+        source_id: named.id.clone(),
+        kind: "song",
+        title: "Waterloo".into(),
+        parent_title: Some("ABBA".into()),
+        site: "example.org".into(),
+        started_at: 1,
+        played_ms: 500,
+        duration_ms: 1000,
+        method: "directStream",
+        device: None,
+        network: None,
+    };
+    service.repo.record_play(actor.user_id, &song).await.unwrap();
+    assert_eq!(service.online_history(&actor).await.unwrap()[0].source.title, "ABBA – Waterloo");
     let playback = service.start_online(&auth, "https://example.org/show.m3u8").await.unwrap();
     assert_eq!(playback.position, 0.5);
     assert_eq!(service.online_history(&actor).await.unwrap()[0].position, 0.5);

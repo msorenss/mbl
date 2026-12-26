@@ -600,6 +600,12 @@ impl OnlineService {
         for row in &mut rows {
             row.source = fresh(row.source.clone());
             self.add_details(&mut row.source).await;
+            // Started by its address alone, as the apps do with a karaoke video.
+            if row.source.title == row.source.url
+                && let Some(title) = self.repo.played_title(actor.user_id, &row.source.id).await?
+            {
+                row.source.title = title;
+            }
         }
         Ok(rows)
     }
