@@ -2558,6 +2558,7 @@ dependencies = [
 name = "mbl-db"
 version = "3.2.1"
 dependencies = [
+ "aws-lc-rs",
  "camino",
  "mbl-core",
  "mbl-probe",

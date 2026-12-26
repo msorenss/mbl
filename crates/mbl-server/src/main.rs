@@ -35,6 +35,12 @@ enum Command {
         #[command(subcommand)]
         action: ServiceAction,
     },
+    /// Turn off two-factor sign-in for an account, when nobody can sign in to do it.
+    #[command(name = "disable-2fa")]
+    DisableTwoFactor {
+        /// The name the account signs in with.
+        username: String,
+    },
     /// Run a program with fewer rights than the service; MBL uses this for the programs it downloads.
     #[cfg(windows)]
     #[command(name = mbl_platform::limited::SUBCOMMAND, hide = true)]
@@ -58,6 +64,11 @@ fn main() -> anyhow::Result<()> {
     match cli.command.as_ref().unwrap_or(&Command::Run) {
         Command::Openapi => print_openapi(),
         Command::Service { action } => winservice::handle_service_command(action, overrides),
+        Command::DisableTwoFactor { username } => {
+            let done = mbl_server::two_factor::disable(&overrides, username)?;
+            writeln!(std::io::stdout(), "{done}")?;
+            Ok(())
+        }
         #[cfg(windows)]
         Command::RunLimited { own_account, program, command } => {
             run_limited(*own_account, program, command)

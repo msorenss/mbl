@@ -199,7 +199,7 @@ impl AuthService {
                 user
             }
         };
-        let totp = access::get_user_totp(&self.db, user.id).await?.is_some_and(|(_, on)| on);
+        let totp = access::has_user_totp(&self.db, user.id).await?;
         let email_codes = crate::email::EmailService::new(self.db.clone())
             .login_code_address(user.id)
             .await?
@@ -334,7 +334,7 @@ impl AuthService {
 
     /// Like [`Self::login_with_options`], but a failure that happens after the password was
     /// accepted carries a reason the client may show (`totp_required`, `totp_invalid`,
-    /// `admin_totp_setup_required`, `directory_not_allowed`, `directory_no_account`). Before the
+    /// `totp_unreadable`, `admin_totp_setup_required`, `directory_not_allowed`, `directory_no_account`). Before the
     /// password is correct nothing is revealed about the name; `directory_unavailable` is said
     /// for every name when the LDAP directory does not work.
     pub async fn login_explained(
@@ -349,7 +349,10 @@ impl AuthService {
         let (user, _) = self.check_password(username.trim(), password).await?;
 
         // Check TOTP 2FA
-        let totp_info = access::get_user_totp(&self.db, user.id).await.map_err(plain)?;
+        let totp_info = access::get_user_totp(&self.db, user.id).await.map_err(|error| {
+            let unreadable = matches!(error, Error::Unavailable(_));
+            (error, unreadable.then_some("totp_unreadable"))
+        })?;
         let (totp_secret, totp_enabled) = totp_info.unwrap_or((None, false));
 
         // M6.3: Admins on WAN connections require TOTP 2FA

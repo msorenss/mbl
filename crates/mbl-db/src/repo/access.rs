@@ -5,6 +5,7 @@ use sqlx::Row;
 use utoipa::ToSchema;
 
 use crate::Db;
+use crate::secrets::totp_context;
 
 /// Current profile policy, shared by authenticated requests and background DVR jobs.
 pub async fn actor_for_user(db: &Db, id: UserId) -> Result<Option<mbl_core::Actor>> {
@@ -174,6 +175,7 @@ pub async fn get_user_pin_hash(db: &Db, user_id: UserId) -> Result<Option<String
 
 /// Begin enrollment only while no active factor exists, atomically with the write.
 pub async fn begin_user_totp_setup(db: &Db, user_id: UserId, secret: &str) -> Result<bool> {
+    let secret = db.shared.secrets.seal(&totp_context(user_id.0), secret)?;
     let result = sqlx::query("UPDATE users SET totp_secret = ? WHERE id = ? AND totp_enabled = 0")
         .bind(secret)
         .bind(user_id.0)
@@ -188,6 +190,7 @@ pub async fn set_user_totp(
     secret: Option<&str>,
     enabled: bool,
 ) -> Result<()> {
+    let secret = secret.map(|s| db.shared.secrets.seal(&totp_context(user_id.0), s)).transpose()?;
     sqlx::query("UPDATE users SET totp_secret = ?, totp_enabled = ? WHERE id = ?")
         .bind(secret)
         .bind(if enabled { 1_i64 } else { 0_i64 })
@@ -197,16 +200,30 @@ pub async fn set_user_totp(
     Ok(())
 }
 
+/// Whether an authenticator app is required. Works without the key, unlike [`get_user_totp`].
+pub async fn has_user_totp(db: &Db, user_id: UserId) -> Result<bool> {
+    let enabled: Option<i64> = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = ?")
+        .bind(user_id.0)
+        .fetch_optional(&db.read)
+        .await?;
+    Ok(enabled.is_some_and(|e| e != 0))
+}
+
+/// The authenticator's secret and whether it is in use. `Unavailable` when it cannot be
+/// decrypted.
 pub async fn get_user_totp(db: &Db, user_id: UserId) -> Result<Option<(Option<String>, bool)>> {
     let row = sqlx::query("SELECT totp_secret, totp_enabled FROM users WHERE id = ?")
         .bind(user_id.0)
         .fetch_optional(&db.read)
         .await?;
-    Ok(row.map(|r| {
+    row.map(|r| {
         let secret: Option<String> = r.get("totp_secret");
         let enabled: bool = r.get::<i64, _>("totp_enabled") != 0;
-        (secret, enabled)
-    }))
+        let secret =
+            secret.map(|s| db.shared.secrets.open(&totp_context(user_id.0), &s)).transpose()?;
+        Ok((secret, enabled))
+    })
+    .transpose()
 }
 
 pub async fn get_item_content_rating(db: &Db, item_id: ItemId) -> Result<Option<String>> {

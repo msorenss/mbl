@@ -2,6 +2,15 @@
 
 Everything MBL knows (accounts, libraries, watch history, settings) is in one SQLite database. A backup is a copy of that database. It does **not** contain your media files, nor artwork, karaoke recordings and models beside the database, so back up what you cannot get again yourself.
 
+## The key file
+
+The secrets of people's authenticator apps are encrypted in the database. The key is in `secret.key`, beside the database (`/var/lib/mbl/secret.key`, or `C:\ProgramData\MBL\data\secret.key` on Windows). MBL makes it by itself and never puts it in a backup.
+
+- **Copy it once, and keep the copy somewhere other than your backups.** Whoever has both can work out the codes.
+- Without the right key everything else in a restored backup works, but accounts with an authenticator app cannot sign in with their password. MBL says so on the sign-in page and in the log, and keeps the accounts as they are until you put the file back and restart.
+- If the key is gone for good, turn two-factor sign-in off for the account [with a command](users.md#when-no-administrator-can-sign-in). It can then be set up again. MBL makes a new key when it restarts and no account depends on the old one.
+- Backups made by 3.2.1 and older hold these secrets as plain text. The nightly ones are replaced after a while; delete others you do not need.
+
 ## Online Hot Backups (`VACUUM INTO`)
 
 A backup can be made while the server is running. The nightly maintenance below makes them by itself; with MCP, the tool `create_backup` makes one at once. It uses SQLite's `VACUUM INTO`, producing a clean, defragmented snapshot next to the database in `backups/` (for example `/var/lib/mbl/backups`).
@@ -33,7 +42,11 @@ sudo cp /path/to/backup.db /var/lib/mbl/mbl.db
 # 3. Remove stale WAL and SHM files
 sudo rm -f /var/lib/mbl/mbl.db-wal /var/lib/mbl/mbl.db-shm
 
-# 4. Fix permissions and start service
-sudo chown mbl:mbl /var/lib/mbl/mbl.db
+# 4. On a new computer: put back the key file too
+sudo cp /path/to/secret.key /var/lib/mbl/secret.key
+
+# 5. Fix permissions and start service
+sudo chown mbl:mbl /var/lib/mbl/mbl.db /var/lib/mbl/secret.key
+sudo chmod 600 /var/lib/mbl/secret.key
 sudo systemctl start mbl
 ```

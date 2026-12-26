@@ -243,3 +243,128 @@ async fn settings_are_cached_and_every_write_is_seen() {
         .unwrap();
     assert_eq!(a.get("j").await.unwrap().as_deref(), Some("x"));
 }
+
+async fn add_user(db: &Db, name: &str) -> mbl_core::UserId {
+    let id = sqlx::query(
+        "INSERT INTO users (username, display_name, password_hash, is_admin, created_at) \
+         VALUES (?, ?, 'x', 0, 0)",
+    )
+    .bind(name)
+    .bind(name)
+    .execute(&db.write)
+    .await
+    .unwrap()
+    .last_insert_rowid();
+    mbl_core::UserId(id)
+}
+
+/// Whether the text is anywhere in a file of the folder, backups included.
+fn on_disk(dir: &std::path::Path, text: &str) -> bool {
+    std::fs::read_dir(dir).unwrap().any(|entry| {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            return on_disk(&path, text);
+        }
+        std::fs::read(&path).unwrap().windows(text.len()).any(|w| w == text.as_bytes())
+    })
+}
+
+#[tokio::test]
+async fn plain_two_factor_secrets_are_encrypted_when_the_server_starts() {
+    const SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+    let dir = tempfile::tempdir().unwrap();
+    let path = temp_db_path(&dir);
+    let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+    let user = add_user(&db, "anna").await;
+    sqlx::query("UPDATE users SET totp_secret = ?, totp_enabled = 1")
+        .bind(SECRET)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    // As from an older version: there is no key yet.
+    db.close().await;
+    std::fs::remove_file(dir.path().join(mbl_db::KEY_FILE)).unwrap();
+    assert!(on_disk(dir.path(), SECRET));
+
+    let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+    let read = access::get_user_totp(&db, user).await.unwrap().unwrap();
+    assert_eq!(read, (Some(SECRET.to_owned()), true));
+    let backup = dir.path().join("copy.db");
+    mbl_db::repo::maintenance::backup_into(&db, backup.to_str().unwrap()).await.unwrap();
+    db.close().await;
+    assert!(!on_disk(dir.path(), SECRET), "the plain text is still in a file");
+
+    // The same key is used the next time.
+    let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+    assert_eq!(access::get_user_totp(&db, user).await.unwrap().unwrap().0.unwrap(), SECRET);
+}
+
+#[tokio::test]
+async fn the_backup_before_a_migration_has_no_plain_two_factor_secret() {
+    const SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+    let dir = tempfile::tempdir().unwrap();
+    let path = temp_db_path(&dir);
+    let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+    add_user(&db, "anna").await;
+    sqlx::query("UPDATE users SET totp_secret = ?").bind(SECRET).execute(&db.write).await.unwrap();
+    // A migration is waiting. Running it twice may fail; only the backup matters here.
+    sqlx::query(
+        "DELETE FROM _sqlx_migrations WHERE version = (SELECT MAX(version) FROM _sqlx_migrations)",
+    )
+    .execute(&db.write)
+    .await
+    .unwrap();
+    db.close().await;
+    if let Ok(db) = Db::connect(&path, &DbOptions::default()).await {
+        db.close().await;
+    }
+    let backups = dir.path().join("backups");
+    assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 1);
+    assert!(!on_disk(&backups, SECRET));
+}
+
+#[tokio::test]
+async fn two_factor_secrets_need_their_own_key_and_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = temp_db_path(&dir);
+    let key = dir.path().join(mbl_db::KEY_FILE);
+    let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+    let (anna, bo) = (add_user(&db, "anna").await, add_user(&db, "bo").await);
+    access::set_user_totp(&db, anna, Some("ANNA"), true).await.unwrap();
+    // Copied to another account it is of no use.
+    sqlx::query("UPDATE users SET totp_secret = (SELECT totp_secret FROM users WHERE id = ?1) WHERE id = ?2")
+        .bind(anna.0)
+        .bind(bo.0)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    assert!(access::get_user_totp(&db, bo).await.is_err());
+    db.close().await;
+
+    let right = std::fs::read(&key).unwrap();
+    for wrong in [None, Some(vec![7u8; 32]), Some(b"short".to_vec())] {
+        match &wrong {
+            None => std::fs::remove_file(&key).unwrap(),
+            Some(bytes) => std::fs::write(&key, bytes).unwrap(),
+        }
+        let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+        let read = access::get_user_totp(&db, anna).await;
+        assert!(matches!(read, Err(mbl_core::Error::Unavailable(_))), "{read:?}");
+        assert!(access::has_user_totp(&db, anna).await.unwrap());
+        db.close().await;
+        // The file is left as it was, so that the right one can be put back.
+        assert_eq!(std::fs::read(&key).ok(), wrong);
+    }
+    std::fs::write(&key, &right).unwrap();
+    let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+    assert_eq!(access::get_user_totp(&db, anna).await.unwrap().unwrap().0.unwrap(), "ANNA");
+
+    // With nothing left that depends on a lost key, a new one is made.
+    access::set_user_totp(&db, anna, None, false).await.unwrap();
+    db.close().await;
+    std::fs::remove_file(&key).unwrap();
+    let db = Db::connect(&path, &DbOptions::default()).await.unwrap();
+    assert!(access::begin_user_totp_setup(&db, anna, "NEW").await.unwrap());
+    assert_eq!(access::get_user_totp(&db, anna).await.unwrap().unwrap().0.unwrap(), "NEW");
+    assert_ne!(std::fs::read(&key).unwrap(), right);
+}
