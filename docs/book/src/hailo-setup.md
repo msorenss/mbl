@@ -87,7 +87,7 @@ slightly ahead at counting things. Hailo's builds use 4-bit weights, so the gap 
 differ. With Frigate on the same board, Qwen3-VL 2B is the practical choice.
 
 Object detection uses YOLO. If Frigate is installed, MBL uses Frigate's compiled YOLO models from
-its `model_cache`; otherwise pick a `.hef` with **Choose .hef** on the same page.
+its `model_cache`; otherwise pick a `.hef` with **Select .hef** on the same page.
 
 ## 3. Check that it works
 

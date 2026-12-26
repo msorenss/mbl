@@ -1,6 +1,10 @@
 # Hardware Acceleration & Transcoding
 
-When a video has to be converted, MBL uses the graphics card if it can. It looks for graphics cards, video encoders and NPUs when it starts, and tries each encoder before using it.
+When a video has to be converted, MBL can use the graphics card instead of the processor.
+
+> **Run the self-test once.** MBL converts on the processor until an administrator has pressed **Run self-test** under
+> **Administration → Hardware & transcoding**. After that it uses the best encoder that passed. Run it again when you
+> have changed the graphics card, its driver or FFmpeg.
 
 ## What MBL can use
 

@@ -26,7 +26,7 @@ request headers or query strings.
   ```bash
   sudo usermod -aG render,video mbl
   ```
-- Press **Run self-test** under **Administration → Hardware & transcoding**. It shows which encoders work and why the others do not.
+- Press **Run self-test** under **Administration → Hardware & transcoding**. It shows which encoders work and why the others do not. MBL does not use the graphics card at all until this has been run once.
 
 ### 2. Live TV Tuner Not Found
 - Verify HDHomeRun UDP broadcast isn't blocked by host firewall:
