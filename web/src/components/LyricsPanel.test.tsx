@@ -223,7 +223,7 @@ it("hands over the notes of this song only, never the last one's", async () => {
         },
         positionMs: () => 0,
         wantNotes: true,
-        onNotes: (song) => told.push(song),
+        onNotes: (song: unknown) => told.push(song),
       } as never),
     document.body.appendChild(document.createElement("div")),
   );
