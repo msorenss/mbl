@@ -13,9 +13,10 @@ Every tool needs a scope, and a token only shows the tools its scopes allow:
 | `library` | `scan_library`, `refresh_metadata`, `create_collection`, `add_to_collection` |
 | `users` | `create_user`, `update_user_permissions`, `create_invite` |
 | `remote` | `get_remote_access_status`, `run_reachability_test`, `update_remote_policy` |
-| `admin` | everything, including `schedule_recording`, `create_series_rule`, `create_backup`, `run_maintenance`, `restart_server`, `pair_worker` and the import of Plex and Jellyfin history |
+| `livetv` | `schedule_recording`, `create_series_rule`, `cancel_recording`, `recover_recording` |
+| `admin` | everything, including `create_backup`, `run_maintenance`, `restart_server`, `pair_worker` and the import of Plex and Jellyfin history |
 
-An agent never gets more than the person the token belongs to: library access and age limits apply. Tools that change something take `dry_run` to show what would happen, and those that remove something also need `confirm: true`.
+An agent never gets more than the person the token belongs to: library access and age limits apply, and only an administrator can cancel or delete someone else's recording. Tools that change something take `dry_run` to show what would happen, and those that remove something also need `confirm: true`.
 
 - **From the internet** the MCP server is closed. `allow_wan = true` under `[mcp]` in `mbl.toml` opens it; it cannot be opened over MCP itself.
 - **Limits:** 120 calls a minute per token, and 2 a minute for the heaviest tools.

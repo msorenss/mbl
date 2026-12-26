@@ -511,3 +511,42 @@ async fn policy_failure_during_capture_reaps_the_child_without_publishing_a_part
     #[cfg(not(target_os = "linux"))]
     let _ = pid;
 }
+
+#[tokio::test]
+async fn the_live_tv_scope_manages_only_ones_own_recordings() {
+    let (app, db, services, admin, ch) = fixture("http://127.0.0.1:1/unused", 512, None).await;
+    let child = app.create_user(&admin, "own-recordings").await;
+    let starts = now_ms() + 3_600_000;
+    let program = programme(&db, ch, "Mine", starts, starts + 60_000).await;
+    let live_tv = |actor: Actor| mbl_mcp::Caller {
+        scopes: mbl_auth::tokens::ScopeSet::new([mbl_auth::tokens::Scope::LiveTv]),
+        ..caller(actor)
+    };
+    let own = live_tv(services.auth.authenticate(&child).await.unwrap().actor);
+    let args = json!({"channel_id": ch, "program_id": program, "title": "Mine",
+        "start_time": starts, "end_time": starts + 60_000, "confirm": true});
+    let run = |name: &'static str, args: serde_json::Value, who: mbl_mcp::Caller| {
+        let (db, services) = (db.clone(), services.clone());
+        async move { mbl_mcp::execute_tool(name, &args, &who, &db, &services, None, None).await }
+    };
+    let made = run("schedule_recording", args.clone(), own.clone()).await.unwrap();
+    assert!(!made.is_error, "{:?}", made.structured_content);
+
+    // An administrator's recording cannot be touched with the child's token.
+    let other = programme(&db, ch, "Theirs", starts + 600_000, starts + 660_000).await;
+    let res = app
+        .call(Method::POST, "/api/v1/livetv/recordings", Some(&admin), Some(request(ch, other)))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let cancel = json!({"recording_id": res.body["id"], "confirm": true});
+    let refused = run("cancel_recording", cancel, own).await;
+    assert!(refused.is_err() || refused.is_ok_and(|r| r.is_error));
+    let mine = run(
+        "cancel_recording",
+        json!({"recording_id": made.structured_content.unwrap()["id"], "confirm": true}),
+        live_tv(services.auth.authenticate(&child).await.unwrap().actor),
+    )
+    .await
+    .unwrap();
+    assert!(!mine.is_error, "{:?}", mine.structured_content);
+}

@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 - **`mbl-server disable-2fa <username>`** turns off two-factor sign-in from the server's own terminal, for when the only administrator has lost their authenticator.
 
+### Changed
+- **AI assistants can record TV with the permission for it:** the `livetv` scope (**Live TV and recordings**) now has the tools that schedule, repeat, cancel and recover recordings. They needed `admin` before, so the scope did nothing. The same rules apply as in the app: people manage their own recordings.
+
 ## [3.2.1] - 2026-12-26
 
 ### Changed
