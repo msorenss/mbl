@@ -850,3 +850,4 @@ Sort by: {0}
 Title A–Z
 Title Z–A
 Which places the menu shows, and in which order. The web and your other apps follow.
+Ready to play
