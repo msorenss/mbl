@@ -105,7 +105,11 @@ export function LibraryDetail() {
       return rows().length;
     },
     getScrollElement: () => parentRef || null,
-    estimateSize: () => 290, // poster height ~240px + title ~40px + gap 10px
+    // A guess until the row is measured: the picture (square for music) and the text under it.
+    estimateSize: () => {
+      const card = (containerWidth() - 16 * (columnCount() - 1)) / columnCount();
+      return Math.round(card * (isMusic() ? 1 : 1.5)) + 72;
+    },
     overscan: 3,
   });
 
@@ -200,8 +204,13 @@ export function LibraryDetail() {
 
     updateWidth();
     window.addEventListener("resize", updateWidth);
+    // The width also changes when the menu is folded, without the window changing.
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(updateWidth);
+    if (parentRef) observer?.observe(parentRef);
 
     onCleanup(() => {
+      observer?.disconnect();
       window.removeEventListener("resize", updateWidth);
     });
   });
@@ -232,11 +241,6 @@ export function LibraryDetail() {
             Retry
           </button>
         </p>
-      </Show>
-      <Show when={nextCursor()}>
-        <button type="button" disabled={loading()} onClick={() => loadItems(true)}>
-          {loading() ? "Loading…" : "Load more items"}
-        </button>
       </Show>
       {/* Header bar */}
       <div
@@ -296,7 +300,8 @@ export function LibraryDetail() {
             }}
           >
             <span>
-              {items().length} {items().length === 1 ? "item" : "items"} in library
+              {items().length}
+              {nextCursor() ? "+" : ""} {items().length === 1 ? "item" : "items"} in library
             </span>
             <Show when={library()?.lastScannedAt}>
               <span>•</span>
@@ -474,7 +479,7 @@ export function LibraryDetail() {
         }}
       >
         <Show
-          when={!loading()}
+          when={!loading() || items().length > 0}
           fallback={
             <div style={{ padding: "40px 0", color: "var(--text-muted)", "text-align": "center" }}>
               Loading items...
@@ -507,23 +512,25 @@ export function LibraryDetail() {
             >
               <For each={rowVirtualizer.getVirtualItems()}>
                 {(virtualRow) => {
-                  const rowItems = rows()[virtualRow.index] || [];
+                  const rowItems = () => rows()[virtualRow.index] || [];
                   return (
                     <div
+                      data-index={virtualRow.index}
+                      ref={(row) => queueMicrotask(() => rowVirtualizer.measureElement(row))}
                       style={{
                         position: "absolute",
                         top: 0,
                         left: 0,
                         width: "100%",
-                        height: `${virtualRow.size}px`,
                         transform: `translateY(${virtualRow.start}px)`,
                         display: "grid",
                         "grid-template-columns": `repeat(${columnCount()}, minmax(0, 1fr))`,
+                        "align-items": "start",
                         gap: "16px",
-                        padding: "0 4px",
+                        padding: "0 4px 16px",
                       }}
                     >
-                      <For each={rowItems}>
+                      <For each={rowItems()}>
                         {(item) =>
                           isMusic() ? (
                             <MusicCard item={item} onPlay={() => void playMusic(item)} />
@@ -536,6 +543,13 @@ export function LibraryDetail() {
                   );
                 }}
               </For>
+            </div>
+          </Show>
+          <Show when={nextCursor()}>
+            <div style={{ padding: "8px 4px 24px", "text-align": "center" }}>
+              <button type="button" disabled={loading()} onClick={() => loadItems(true)}>
+                {loading() ? "Loading…" : "Load more items"}
+              </button>
             </div>
           </Show>
         </Show>

@@ -29,6 +29,17 @@ pub fn router() -> Router<AppState> {
         .route("/dlna/connection_events", any(events))
         .route("/dlna/media/{file}", get(media).head(media))
         .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(axum::middleware::map_response(upnp_headers))
+}
+
+/// Headers UPnP asks for in every answer. Without `SERVER` on `SUBSCRIBE`, Windows cannot
+/// read the services at all.
+async fn upnp_headers(mut response: Response) -> Response {
+    if let Ok(server) = HeaderValue::from_str(&dlna::server_header()) {
+        response.headers_mut().insert(header::SERVER, server);
+    }
+    response.headers_mut().insert("ext", HeaderValue::from_static(""));
+    response
 }
 
 /// The connecting peer's address. Without connection info (in-process tests) it is loopback.
@@ -148,7 +159,10 @@ async fn content_directory_control(
         Some("GetSortCapabilities") => {
             respond("GetSortCapabilities", &[("SortCaps", String::new())])
         }
-        Some("GetSystemUpdateID") => respond("GetSystemUpdateID", &[("Id", "1".into())]),
+        Some("GetSystemUpdateID") => {
+            let id = state.services.dlna.update_id().await;
+            respond("GetSystemUpdateID", &[("Id", id.to_string())])
+        }
         Some("Browse") => {
             let arg = |name| dlna::soap_arg(&body, name);
             let number = |name| arg(name).map_or(Some(0), |v| v.trim().parse::<u32>().ok());
@@ -169,7 +183,7 @@ async fn content_directory_control(
                         ("Result", escape_xml(&dlna::didl_lite(&page.items))),
                         ("NumberReturned", page.items.len().to_string()),
                         ("TotalMatches", page.total.to_string()),
-                        ("UpdateID", "1".into()),
+                        ("UpdateID", state.services.dlna.update_id().await.to_string()),
                     ],
                 ),
                 Err(Error::NotFound) => fault(701, "No such object"),
@@ -188,6 +202,7 @@ async fn connection_manager_control(
     State(state): State<AppState>,
     Peer(peer): Peer,
     headers: HeaderMap,
+    body: String,
 ) -> Response {
     if let Err(status) = guard(&state, peer).await {
         return status.into_response();
@@ -206,8 +221,21 @@ async fn connection_manager_control(
                 "audio/mpeg",
                 "audio/mp4",
                 "audio/flac",
+                "audio/ogg",
+                "audio/opus",
+                "audio/wav",
+                "audio/aac",
+                "video/quicktime",
+                "video/x-ms-wmv",
                 "image/jpeg",
                 "image/png",
+                "image/gif",
+                "image/webp",
+                "image/bmp",
+                "image/tiff",
+                "image/avif",
+                "image/heic",
+                "image/heif",
             ]
             .map(dlna::protocol_info)
             .join(",");
@@ -226,23 +254,50 @@ async fn connection_manager_control(
                 &[("ConnectionIDs", "0".into())],
             ),
         ),
+        // Files are plain HTTP downloads, so there is only the one standing connection.
+        Some("GetCurrentConnectionInfo") => {
+            let id = dlna::soap_arg(&body, "ConnectionID");
+            if id.as_deref().map(str::trim) != Some("0") {
+                return fault(706, "Invalid connection reference");
+            }
+            let args = [
+                ("RcsID", "-1"),
+                ("AVTransportID", "-1"),
+                ("ProtocolInfo", ""),
+                ("PeerConnectionManager", ""),
+                ("PeerConnectionID", "-1"),
+                ("Direction", "Output"),
+                ("Status", "OK"),
+            ]
+            .map(|(name, value)| (name, value.to_owned()));
+            xml(StatusCode::OK, dlna::soap_response(service, "GetCurrentConnectionInfo", &args))
+        }
         _ => fault(401, "Invalid Action"),
     }
 }
 
 /// GENA subscriptions are accepted so renderers that require them keep working; no events
 /// are sent because the content tree has no live update counter.
-async fn events(State(state): State<AppState>, Peer(peer): Peer, method: Method) -> Response {
+async fn events(
+    State(state): State<AppState>,
+    Peer(peer): Peer,
+    method: Method,
+    request: HeaderMap,
+) -> Response {
     if let Err(status) = guard(&state, peer).await {
         return status.into_response();
     }
     match method.as_str() {
         "SUBSCRIBE" => {
-            let sid = format!("uuid:{}", state.services.dlna.udn().await.unwrap_or_default());
+            // A renewal names its subscription; a new one gets an id of its own.
+            let sid = request
+                .get("sid")
+                .cloned()
+                .or_else(|| HeaderValue::from_str(&mbl_service::dlna::subscription_id()).ok());
             let mut response = StatusCode::OK.into_response();
             let headers = response.headers_mut();
-            if let Ok(value) = HeaderValue::from_str(&sid) {
-                headers.insert("sid", value);
+            if let Some(sid) = sid {
+                headers.insert("sid", sid);
             }
             headers.insert("timeout", HeaderValue::from_static("Second-1800"));
             headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("0"));

@@ -9,9 +9,17 @@ import Cameras from "./Cameras";
 
 const mocks = vi.hoisted(() => ({
   router: [] as unknown[],
+  admin: false,
+  navigate: vi.fn(),
   played: undefined as CameraVideo | undefined,
 }));
-vi.mock("@solidjs/router", () => ({ useSearchParams: () => mocks.router }));
+vi.mock("@solidjs/router", () => ({
+  useNavigate: () => mocks.navigate,
+  useSearchParams: () => mocks.router,
+}));
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({ user: () => ({ id: 1, isAdmin: mocks.admin }) }),
+}));
 vi.mock("../context/ThemeContext", () => ({ useTheme: () => ({ locale: () => "en" }) }));
 vi.mock("../components/CameraPlayer", () => ({
   CameraPlayer: (props: { video: CameraVideo }) => {
@@ -48,6 +56,7 @@ const show = async (tab?: string) => {
 
 beforeEach(() => {
   mocks.played = undefined;
+  mocks.admin = false;
   const camera = { width: 640, height: 360, live: true, smallLive: true };
   answers = {
     "/api/v1/cameras": {
@@ -136,4 +145,16 @@ it("plays an hour of what was recorded", async () => {
     params: { path: { id: "Yard" } },
     body: { start, end },
   });
+});
+
+it("takes an administrator to the settings when Frigate is not connected", async () => {
+  answers["/api/v1/cameras"] = { data: { available: false, problem: null, cameras: [] } };
+  await show();
+  expect(button("Connect Frigate")).toBeUndefined();
+  expect(document.body.textContent).toContain("No cameras for this account");
+  dispose?.();
+  mocks.admin = true;
+  await show();
+  button("Connect Frigate")?.click();
+  expect(mocks.navigate).toHaveBeenCalledWith("/admin/settings?section=integrations");
 });

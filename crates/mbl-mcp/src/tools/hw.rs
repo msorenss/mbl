@@ -233,11 +233,12 @@ async fn run_hw_selftest(
 
     match services.hw.run_selftest(&caller.actor).await {
         Ok(res) => {
-            let ok_count = res.capabilities.iter().filter(|c| c.ok).count();
+            let present = res.capabilities.iter().filter(|c| !c.absent);
+            let ok_count = present.clone().filter(|c| c.ok).count();
             let summary = format!(
                 "Self-test complete: {}/{} capability probes succeeded, preferred backend={}, max sessions={}",
                 ok_count,
-                res.capabilities.len(),
+                present.count(),
                 res.capacity.preferred_backend,
                 res.capacity.max_video_sessions
             );

@@ -3,6 +3,7 @@ import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
+import { refreshCameraAccess } from "../utils/cameras";
 import { Badge, Button, Row } from "./ui";
 
 type Report = components["schemas"]["CameraConnectionReport"];
@@ -89,7 +90,8 @@ export default function CameraSettings() {
       setHasPassword(answer.data.hasPassword);
       setActive(answer.data.enabled);
       setViewers(answer.data.viewers);
-      setNotice(t("Saved. The menu changes the next time MBL is opened."));
+      refreshCameraAccess();
+      setNotice(t("Saved."));
     });
   const toggle = (id: number, on: boolean) =>
     setViewers((list) => (on ? [...list, id] : list.filter((other) => other !== id)));
@@ -101,7 +103,7 @@ export default function CameraSettings() {
       aria-label={t("Cameras")}
     >
       <Row gap={2} align="center">
-        <h2 style={{ margin: 0 }}>{t("Cameras")}</h2>
+        <h2 style={{ margin: 0 }}>{t("Cameras (Frigate)")}</h2>
         <Badge variant={active() ? "success" : "default"}>{active() ? t("On") : t("Off")}</Badge>
       </Row>
       <p style={{ margin: 0 }}>

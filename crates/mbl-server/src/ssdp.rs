@@ -20,6 +20,8 @@ const MULTICAST: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 const PORT: u16 = 1900;
 const ANNOUNCE_EVERY: Duration = Duration::from_secs(15 * 60);
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
+/// How often to look for a new address (DHCP, another network, a cable plugged in).
+const NETWORK_EVERY: Duration = Duration::from_secs(30);
 
 /// A LAN interface the server is announced on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,12 +96,14 @@ async fn announce(
     let ifaces = lan_interfaces(only);
     if ifaces.is_empty() {
         tracing::warn!("DLNA discovery unavailable: no LAN interface");
+        wait(&stop).await;
         return;
     }
     let listener = match listen(&ifaces) {
         Ok(socket) => Arc::new(socket),
         Err(error) => {
             tracing::warn!(%error, "DLNA discovery unavailable: UDP port 1900 could not be opened");
+            wait(&stop).await;
             return;
         }
     };
@@ -121,9 +125,17 @@ async fn announce(
     send_all(true).await;
     let mut next_announce = tokio::time::Instant::now() + Duration::from_secs(3);
     let mut buf = vec![0_u8; 2048];
+    let mut network = tokio::time::interval(NETWORK_EVERY);
     loop {
         tokio::select! {
             () = stop.cancelled() => break,
+            _ = network.tick() => {
+                // The supervisor starts again with the new addresses.
+                if lan_interfaces(only) != ifaces {
+                    tracing::info!("the network changed: DLNA discovery starts again");
+                    break;
+                }
+            }
             () = tokio::time::sleep_until(next_announce) => {
                 send_all(true).await;
                 next_announce = tokio::time::Instant::now() + ANNOUNCE_EVERY;
@@ -157,20 +169,50 @@ async fn announce(
     tracing::info!("DLNA discovery stopped");
 }
 
+/// Pause before the next try, so a computer without a network does not fill the log.
+async fn wait(stop: &CancellationToken) {
+    tokio::select! {
+        () = stop.cancelled() => {}
+        () = tokio::time::sleep(NETWORK_EVERY) => {}
+    }
+}
+
+/// Addresses that only work on a cable without a router are used only when there is no other.
+fn prefer_routed(ifaces: Vec<Iface>) -> Vec<Iface> {
+    if ifaces.iter().all(|i| i.ip.is_link_local()) {
+        return ifaces;
+    }
+    ifaces.into_iter().filter(|i| !i.ip.is_link_local()).collect()
+}
+
 /// Non-loopback IPv4 interfaces on private networks, skipping container and VPN bridges.
 fn lan_interfaces(only: Option<Ipv4Addr>) -> Vec<Iface> {
     let Ok(addrs) = if_addrs::get_if_addrs() else { return Vec::new() };
-    let skip = ["docker", "br-", "veth", "virbr", "tailscale", "tun", "wg", "zt", "cni", "flannel"];
-    addrs
+    let skip = [
+        "docker",
+        "br-",
+        "veth",
+        "virbr",
+        "tailscale",
+        "tun",
+        "wg",
+        "zt",
+        "cni",
+        "flannel",
+        "vEthernet",
+    ];
+    let found = addrs
         .into_iter()
-        .filter(|a| !a.is_loopback() && !skip.iter().any(|p| a.name.starts_with(p)))
+        .filter(|a| !a.is_loopback() && a.oper_status != if_addrs::IfOperStatus::Down)
+        .filter(|a| !skip.iter().any(|p| a.name.starts_with(p)))
         .filter_map(|a| match a.addr {
             if_addrs::IfAddr::V4(v4) => Some(Iface { ip: v4.ip, netmask: v4.netmask }),
             if_addrs::IfAddr::V6(_) => None,
         })
         .filter(|i| classify_ip(IpAddr::V4(i.ip)) == NetworkClass::Lan)
         .filter(|i| only.is_none_or(|ip| ip == i.ip))
-        .collect()
+        .collect();
+    prefer_routed(found)
 }
 
 /// Shared UDP 1900 socket joined to the SSDP group on every interface.
@@ -216,6 +258,7 @@ fn jitter_ms(max: u64) -> u64 {
 fn http_date() -> String {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc2822)
+        .map(|date| date.replace("+0000", "GMT"))
         .unwrap_or_default()
 }
 
@@ -234,9 +277,17 @@ mod tests {
     }
 
     #[test]
+    fn addresses_without_a_router_come_last() {
+        let iface = |ip: [u8; 4]| Iface { ip: ip.into(), netmask: Ipv4Addr::new(255, 255, 0, 0) };
+        let (lan, own) = (iface([192, 168, 1, 5]), iface([169, 254, 7, 7]));
+        assert_eq!(prefer_routed(vec![own, lan]), vec![lan]);
+        assert_eq!(prefer_routed(vec![own]), vec![own]);
+    }
+
+    #[test]
     fn date_header_format() {
         let date = http_date();
-        assert!(date.ends_with(" +0000"), "{date}");
+        assert!(date.ends_with(" GMT"), "{date}");
         assert_eq!(date.split(' ').count(), 6, "{date}");
     }
 }

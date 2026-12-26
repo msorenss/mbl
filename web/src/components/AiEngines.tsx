@@ -73,6 +73,7 @@ export default function AiEngines() {
   const [vision, setVision] = createSignal<Vision | null>(null);
   const [videoStems, setVideoStems] = createSignal<VideoStems | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const [allModels, setAllModels] = createSignal(false);
   let pulling = false;
 
   const loadVision = async () => {
@@ -247,6 +248,18 @@ export default function AiEngines() {
     const d = status()?.download;
     return d && !d.finished ? d : null;
   };
+
+  /** Without a known graphics card, only the models already in Ollama are worth showing. */
+  const noCard = (v: Vision) => v.ollamaLocal && !v.gpu;
+  const shownModels = (v: Vision) =>
+    v.models.filter(
+      (m) =>
+        allModels() ||
+        !noCard(v) ||
+        m.installed ||
+        m.selected ||
+        running()?.component === `ollama:${m.name}`,
+    );
 
   const share = () => {
     const d = running();
@@ -537,7 +550,7 @@ export default function AiEngines() {
                       gap: "8px",
                     }}
                   >
-                    <For each={v().models}>
+                    <For each={shownModels(v())}>
                       {(m) => (
                         <li
                           data-model={m.name}
@@ -647,6 +660,14 @@ export default function AiEngines() {
                       )}
                     </For>
                   </ul>
+                  <Show when={shownModels(v()).length < v().models.length}>
+                    <p style={{ margin: "0 0 8px", "font-size": "13px" }}>
+                      <span>The other models need a graphics card and are hidden.</span>{" "}
+                      <Button size="sm" variant="secondary" onClick={() => setAllModels(true)}>
+                        Show all
+                      </Button>
+                    </p>
+                  </Show>
                   <Show when={v().otherLoaded.length > 0}>
                     <p style={{ margin: "0 0 8px", "font-size": "12px" }}>
                       {`Also loaded: ${v()
@@ -654,10 +675,12 @@ export default function AiEngines() {
                         .join(", ")}`}
                     </p>
                   </Show>
-                  <p style={{ margin: 0, "font-size": "12px", color: "var(--text-muted)" }}>
-                    Estimates for a 4096-token context. Transcoding and other programs also use
-                    graphics memory.
-                  </p>
+                  <Show when={!noCard(v()) || allModels()}>
+                    <p style={{ margin: 0, "font-size": "12px", color: "var(--text-muted)" }}>
+                      Estimates for a 4096-token context. Transcoding and other programs also use
+                      graphics memory.
+                    </p>
+                  </Show>
                 </div>
               )}
             </Show>

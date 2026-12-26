@@ -9,6 +9,24 @@ All notable changes to this project are documented here. The format is based on 
 - **Choose the microphone** for karaoke, also one side of a pair on one USB plug. The mic delay is kept for each microphone.
 - **Several microphones at one computer:** up to four people sing in a karaoke room from the device that plays the music.
 
+## [3.2.1] - 2026-12-26
+
+### Changed
+- **The cameras are easier to find:** administrators have **Cameras** in the menu before Frigate is connected, with **Connect Frigate** on the page. The settings are called **Cameras (Frigate)** and come first under **Server settings → Integrations**, and the menu follows as soon as they are saved.
+- **AI without a graphics card:** vision models that need a graphics card are hidden when the server has none that MBL knows of, for example on a Raspberry Pi. **Show all** brings them back.
+
+### Fixed
+- **The graphics card is used from the start:** a new server transcoded on the processor until an administrator had run the hardware self-test. It now tests the hardware by itself a minute after it starts, once, and keeps the result when the hardware can do the work.
+- **The hardware self-test on Windows** no longer says "ffmpeg binary not found" for every encoder when FFmpeg is found through the search path.
+- **New library:** **Photos** and **Home videos** can be chosen. **Other / Mixed**, which the server refused, is gone.
+- **DLNA with Windows:** programs that use Windows' own UPnP client found the server but could not open it.
+- **DLNA lists:** a title whose file is missing no longer makes a TV show another title twice or miss one. Libraries with books, which cannot be played over DLNA, are left out.
+- **DLNA discovery** follows when the server gets a new address or its network comes up later, and no longer announces addresses that nobody can reach. A TV that keeps its lists reads them again after a library scan.
+- **Subtitles from a plugin** can be downloaded in the web app. It asked OpenSubtitles for them instead.
+- **A replaced video file:** the picture under **Continue watching** and the subtitles inside the file no longer come from the old version.
+- **Library pages:** the next row of posters no longer covers titles and years when the cards are wide. In large libraries **Load more items** is at the end of the list, not above the heading, and the list keeps its place while more is fetched.
+- **Hardware & transcoding:** hardware that is not in the computer, such as Intel graphics beside an NVIDIA card, is named once instead of listed as failed, and FFmpeg is asked about it once. A real failure keeps its place, with the whole message under **Show details**.
+
 ## [3.2.0] - 2026-12-26
 
 ### Added

@@ -7,13 +7,13 @@ password, and MBL changes nothing in Frigate.
 ## Setting it up
 
 1. In Frigate, make an account with the role **viewer**. MBL needs no more than that.
-2. In MBL, open **Server settings → Integrations** and find **Cameras**.
+2. In MBL, open **Cameras** in the menu and press **Connect Frigate**, or go to **Server settings → Integrations → Cameras (Frigate)**.
 3. Enter Frigate's address, for example `http://192.168.1.10:8971`, and the account.
 4. Press **Test connection**. It shows Frigate's version, the cameras and whether the live streams can be reached.
 5. Choose the accounts that may see the cameras. Administrators always may.
 6. Turn on **Show the cameras in MBL** and save.
 
-**Cameras** then comes in the menu, also in TV mode, for the chosen accounts only. It can be
+**Cameras** then comes in the menu, also in TV mode, for the chosen accounts only. Administrators always have it in the web app's menu. It can be
 the page MBL opens on (**Edit menu → Start page**).
 
 ### Which address

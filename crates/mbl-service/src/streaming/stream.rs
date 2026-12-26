@@ -206,6 +206,7 @@ impl StreamService {
                     .map(|s| (s.kind, s.codec, s.external_path))
             });
 
+        self.forget_replaced(part.id, part.size, &part.path).await;
         let (kind, codec, external_path) = found.ok_or(Error::NotFound)?;
         if kind != StreamKind::Subtitle {
             return Err(Error::NotFound);
@@ -272,6 +273,38 @@ impl StreamService {
         }
     }
 
+    /// Remove frames, subtitles and the speech map made from an earlier file of this part. A part
+    /// keeps its id when its file is replaced, for example by a better version of the film. The
+    /// size the files were made for is kept beside them.
+    async fn forget_replaced(&self, part_id: PartId, size: i64, media: &str) {
+        let root = self.subtitle_cache_dir();
+        let subtitles = root.join("subtitles");
+        let stamp = subtitles.join(format!("{}.size", part_id.0));
+        let known = tokio::fs::read_to_string(&stamp).await.ok();
+        if known.as_deref() == Some(size.to_string().as_str()) {
+            return;
+        }
+        for dir in [&subtitles, &root.join("snapshots")] {
+            let Ok(mut entries) = tokio::fs::read_dir(dir).await else { continue };
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let name = entry.file_name();
+                let ours = name.to_str().is_some_and(|name| {
+                    crate::cache_sweep::leading_part(name) == Some(part_id.0)
+                        && !name.ends_with(".tmp")
+                });
+                // Without a stamp (made by an older version) the file's age has to tell.
+                if ours
+                    && (known.is_some() || !cache_is_current(&entry.path(), Path::new(media)).await)
+                {
+                    let _ = tokio::fs::remove_file(entry.path()).await;
+                }
+            }
+        }
+        if tokio::fs::create_dir_all(&subtitles).await.is_ok() {
+            let _ = tokio::fs::write(&stamp, size.to_string()).await;
+        }
+    }
+
     fn subtitle_cache_dir(&self) -> PathBuf {
         self.cache_dir.clone().unwrap_or_else(|| std::env::temp_dir().join("mbl-subtitle-cache"))
     }
@@ -295,6 +328,7 @@ impl StreamService {
         need_speech: bool,
     ) -> Result<usize> {
         let part = media::part_for_stream(&self.db, part_id).await?.ok_or(Error::NotFound)?;
+        self.forget_replaced(part_id, part.size, &part.path).await;
         let streams = media::streams_for_part(&self.db, part_id).await?;
         let text: Vec<_> = streams
             .iter()
@@ -535,6 +569,7 @@ impl StreamService {
             .find(|p| p.missing_since.is_none())
             .ok_or(Error::NotFound)?;
         let part = self.resolve_part(actor, first.id).await?;
+        self.forget_replaced(first.id, first.size, &first.path).await;
         let mut at = at_ms.max(0) / SNAPSHOT_STEP_MS * SNAPSHOT_STEP_MS;
         if let Some(duration) = part.duration_ms.filter(|d| *d > 2_000) {
             at = at.min(duration - 2_000);

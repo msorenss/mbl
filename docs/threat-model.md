@@ -82,7 +82,7 @@ flowchart TB
   - *Mitigation:* The rightmost untrusted IP is used unless the immediate peer IP matches configured `trusted_proxies`.
 * **Worker & Node Impersonation:**
   - *Threat:* Rogue device on LAN joining as a GPU transcode worker.
-  - *Mitigation:* One-time 6-digit numeric pairing codes with short expiration. Workers receive a cryptographically random HMAC secret and worker token.
+  - *Mitigation:* One-time pairing codes (`W-XXXX-XXXX`, 40 random bits) that expire after 15 minutes. Workers receive a cryptographically random HMAC secret and worker token.
 
 ### 3.2 Tampering
 * **Media Stream URL Tampering:**

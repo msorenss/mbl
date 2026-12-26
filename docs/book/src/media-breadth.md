@@ -88,6 +88,7 @@ A movie night can also be planned: choose **When** and who to **Invite** before 
 - Only devices on the local network are answered (by their real address; forwarding headers are ignored). Tailscale and internet clients are refused.
 - TVs find the server through SSDP on UDP port 1900 and fetch descriptions and media over the server's HTTP port (8420 by default). Turning DLNA on or off takes effect within a few seconds, without a restart.
 - Folders follow the library: movies directly, TV shows as show → season → episode, music as artist → album → track.
+- Books, and titles whose file is missing, are left out.
 - Files are sent as they are, with seeking. There is no transcoding for DLNA yet: if a TV cannot play a format (for example some MKV files or audio codecs), play it with Cast or an MBL app instead.
 - Not yet: cover art, subtitles in the TV's own player, search, and change notifications (the TV sees new titles when it browses again).
 

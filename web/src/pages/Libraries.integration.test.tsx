@@ -69,3 +69,21 @@ it("warns about an existing filesystem root and shows the actual save error", as
   );
   expect(document.body.textContent).not.toContain("[object Object]");
 });
+it("offers every kind of library the server knows, and no other", async () => {
+  await mount();
+  [...document.querySelectorAll("button")]
+    .find((b) => b.textContent?.includes("Add library"))
+    ?.click();
+  await tick();
+  const kinds = [...document.querySelectorAll<HTMLOptionElement>("#lib-kind option")];
+  // The words of the API's LibraryKind.
+  expect(kinds.map((o) => o.value).sort()).toEqual([
+    "audiobook",
+    "book",
+    "homevideo",
+    "movie",
+    "music",
+    "photo",
+    "show",
+  ]);
+});
