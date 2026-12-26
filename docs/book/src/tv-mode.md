@@ -57,7 +57,9 @@ Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood
 
 ## A dedicated TV box: `mbl-tv`
 
-`mbl-tv` opens TV mode full screen in Chromium, Chrome or Edge, without any browser controls:
+`mbl-tv` opens TV mode full screen in Chromium, Chrome or Edge, without any browser controls. It comes with the
+Windows packages. The Linux packages do not have it yet: build it from the source with `cargo build --release -p mbl-tv`,
+or start the browser yourself with `chromium --kiosk http://<server>:8420/tv`.
 
 ```bash
 mbl-tv --server http://192.168.1.20:8420
@@ -83,8 +85,9 @@ sudo apt install chromium cage
 cage -s -- mbl-tv
 ```
 
-The MBL Pi image has a ready service for this, `mbl-tv.service`, which starts `cage` with
-`mbl-tv` on the first screen at boot:
+To start it at boot, use the unit
+[`mbl-tv.service`](https://github.com/msorenss/mbl/blob/main/packaging/pi-gen/stage-mbl/files/mbl-tv.service)
+from the repository: copy it to `/etc/systemd/system/`, check that `mbl-tv` is in `/usr/bin`, and turn it on:
 
 ```bash
 sudo systemctl enable --now mbl-tv.service

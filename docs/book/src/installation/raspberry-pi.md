@@ -9,16 +9,16 @@ the Pi can give. See [Hardware acceleration](../hardware-acceleration.md#quality
 ## Hardware Prerequisites & Recommendations
 
 1. **Power Supply:** Official Raspberry Pi 27W USB-C Power Supply (delivers 5V @ 5A with active PD negotiation).
-2. **Cooling:** Active Cooler or Argon NEO 5 case to ensure sustained turbo clocks during high-bitrate remuxing.
-3. **Storage:** NVMe SSD via Raspberry Pi M.2 HAT+ (drastically improves thumbnail seeking and metadata indexing).
-4. **NPU Accelerator (Optional):** Hailo-8 or Hailo-10H M.2 AI module on `/dev/hailo0` for local multimodal scene search.
+2. **Cooling:** an active cooler, so the Pi does not slow down while it converts video.
+3. **Storage:** NVMe SSD via Raspberry Pi M.2 HAT+ (artwork, seek previews and the database are much quicker than on an SD card).
+4. **NPU Accelerator (Optional):** a Hailo-8 or Hailo-10H, for example an AI HAT+, finds people and objects in the picture. The Hailo-10H can also describe scenes and turn speech into text.
 
 ## Pi 5 Specific Optimizations
 
 - **HEVC decoding:** the Pi 5 decodes HEVC in hardware, which MBL uses when FFmpeg supports it.
 - **Transcoding in memory:** with at least 4 GB of RAM, MBL writes transcoding segments to `/run/mbl/transcode` (tmpfs, made by `RuntimeDirectory=mbl` in the service unit and cleared when MBL stops) instead of the disk, capped at a quarter of the RAM and half of the free space there. This spares the SD card and keeps it free for the database. A `transcode_dir` set in the configuration is used as is.
 - **Sharing the SD card:** if Frigate or another recorder writes to the same SD card, the card can stall for seconds and MBL waits with it. MBL keeps settings in memory and its database connections open, but the real fix is to put recordings, or MBL's `/var/lib/mbl`, on an NVMe or USB SSD.
-- **Thermal & Voltage Guard:** Built-in telemetry samples `/sys/class/thermal/thermal_zone0/temp` and `vcgencmd get_throttled`. If throttling is detected, background transcode jobs and metadata deep analysis are dynamically paused.
+- **Thermal & Voltage Guard:** Built-in telemetry samples `/sys/class/thermal/thermal_zone0/temp` and `vcgencmd get_throttled`. While the Pi is slowed down by heat or low voltage, MBL waits with background work.
 
 ## Installing
 

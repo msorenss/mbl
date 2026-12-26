@@ -12,9 +12,8 @@ recognition. Most of it is a one-off; the models themselves are installed from M
 | **Hailo-8 / 8L** | AI HAT+, AI Kit | Objects and people in the picture (YOLO). No scene sentences or speech: those models need the Hailo-10H's own memory |
 | None | | The companion still works from dialogue and metadata; the "picture" is only a rough colour guess, marked as such |
 
-On Windows or a PC without a Hailo, MBL has no NPU path yet. The assistant itself can still run
-on the graphics card through a local model server such as Ollama, see
-[AI Watch Companion](ai-companion.md).
+Without a Hailo board, for example on a Windows PC, a graphics card or the processor can do the same jobs, see
+[AI without a Hailo NPU](ai-without-npu.md).
 
 ## 1. Fit the board and follow MBL
 
@@ -92,12 +91,12 @@ its `model_cache`; otherwise pick a `.hef` with **Choose .hef** on the same page
 
 ## 3. Check that it works
 
-- **Hardware** shows the NPU's temperature and load, and the self-test includes an NPU run.
+- **Administration → Hardware & transcoding** shows the NPU's temperature and load, and the self-test includes an NPU run.
 - In the player chat, turn on **Screenshots to the AI** (or just ask the built-in companion what
   is going on): the context then includes what is on screen. The first scene sentence takes
   about 45 seconds while the model loads; after that 6–11 seconds per frame on a Raspberry Pi 5.
 - **Talk** in a chat should say "Speech is recognized on this server" in its tooltip.
-- **Hardware → AI models for the NPU → NPU log** shows what the models do, newest first: the
+- **Administration → AI → Engines & models → AI models for the NPU → NPU log** shows what the models do, newest first: the
   objects YOLO found, the vision model's scene sentences, what Whisper heard, model loads and
   failures, each with the model file, the place in the film and how long it took. It updates every
   few seconds while open and keeps the latest 300 events since MBL started (also
@@ -130,10 +129,10 @@ MBL is careful about this:
   "vdma channels" because Frigate holds the board), MBL steps back instead of trying again for
   every frame: detection waits 2 minutes, scene descriptions 5, 10, 20 and then 30 minutes, and
   the description model is released. Turning **Let MBL use the NPU** off and on starts over.
-- **Let MBL use the NPU** on the Hardware page turns it off completely; MBL then releases
+- **Let MBL use the NPU** on the same page turns it off completely; MBL then releases
   everything at once and the companion works from dialogue and metadata only. Turn it off if
   Frigate needs the board to itself.
-- The Hardware page shows what MBL has loaded right now, how many frames, descriptions and
+- The page also shows what MBL has loaded right now, how many frames, descriptions and
   transcriptions it has done since it started and the last problem, so you can see whether the
   NPU is doing anything useful.
 

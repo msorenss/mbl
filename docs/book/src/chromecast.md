@@ -77,7 +77,7 @@ Songs and audiobook parts cast like films, from the player's Cast button:
 
 With MBL's receiver, the AI companion's comments appear on the TV (at most
 three bubbles for 15 seconds, namespace `urn:x-cast:com.mbl.companion`). Turn it
-on with **Show companion comments on the TV** in the player. When MBL is
+on in the player's chat, with **Show comments** → **On the TV**. When MBL is
 reached over HTTPS, the receiver fetches the comments itself with a token valid
 only for that session (8 hours), so they keep coming when the phone sleeps, and
 reads them aloud with the server's voice when reading aloud is on. On a plain

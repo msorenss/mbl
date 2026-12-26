@@ -1,6 +1,7 @@
-# WebDrama: internet discovery and source checks
+# WebTV: video from the internet
 
-Enable **WebDrama** under **Administration → Plugins → Online sources**, then open **WebTV**.
+**WebTV** finds and plays video from the web beside your own library. It is off until an administrator turns
+it on: **WebDrama**, WebTV's built-in source, under **Administration → Plugins → Online sources**. Then open **WebTV** in the menu.
 There are two ways to search.
 
 ## By series (since 1.5.0)
@@ -66,9 +67,8 @@ apps never connect to the sites for them.
 
 ## What the results mean
 
-By default the server searches [Mwmbl](https://developer.mwmbl.org/). It needs no API key,
-but its index and anonymous quota limit coverage. Results can include reviews,
-news and unrelated pages; a web result is not a promise of a streaming source.
+Which search engine answers depends on the [search settings](#search-provider-settings); without any setup it is
+DuckDuckGo. Results can include reviews, news and unrelated pages; a web result is not a promise of a streaming source.
 The query is sent to the search provider only when you submit the form.
 Repeated queries are cached for ten minutes; external requests are limited to
 one per second. A provider failure is displayed rather than replaced by demo
@@ -124,17 +124,16 @@ removes their documents. The server does not automatically crawl episode links.
 
 Public web content has no trusted parental ratings or local-library ACLs.
 Managed profiles, profiles with an age ceiling and non-admin profiles restricted
-to selected libraries cannot use internet discovery. The WebDrama enable switch
-also gates REST and MCP access. Only public HTTP(S) addresses on standard ports
+to selected libraries cannot use internet discovery. While WebDrama is off, the REST
+and MCP routes are closed too. Only public HTTP(S) addresses on standard ports
 are fetched; private/reserved destinations, credentials in URLs and private
 redirects are rejected. Page scripts are not executed. Inspection sample checks
 use bounded local snapshots and do not follow playlists; the online player's
 separate HLS preparation is described below.
 
 Direct previews do not save viewing position. Use **Play with resume** for the
-online player and its per-account history. Website sign-in, DRM, subtitle extraction, site-specific adapters,
-automatic episode continuation, Cast, server transcoding and ML title matching
-remain separate work. No restriction bypass is attempted.
+online player and its per-account history. MBL does not sign in to websites, play DRM-protected video or
+convert online video to other formats, and it does not try to get round any restriction.
 
 REST endpoints are `GET /api/v1/online/search?q=...` and
 `POST /api/v1/online/inspect` with a JSON `url` field. The equivalent MCP tools
@@ -143,7 +142,7 @@ external metadata as data. The API reference documents the response schemas.
 
 ## Search provider settings
 
-Administrators can open **Search settings** inside the WebDrama dialog and choose:
+Administrators find **Search settings** under **Administration → Plugins → Online sources** and choose:
 
 - **Automatic** (the default since 1.5.0): see the order below.
 - **SearXNG** only, at the address you enter.
@@ -224,7 +223,7 @@ streaming services that carry a show.
 show in your region, from TMDB's watch-provider data (JustWatch). Free services
 are marked *free*. **Where to watch ↗** opens TMDB's page with a link to each
 service. Most of them need a subscription and DRM, so MBL only links to them.
-The region is **Region for "Available on"** in the WebDrama search settings when
+The region is **Region for "Available on"** in the search settings when
 set, otherwise the **Age-rating country** under **Server settings**, otherwise
 US. Press **Search again** to see a change.
 
@@ -234,7 +233,7 @@ The plugin **Official YouTube channels** (`se.mbl.youtube-official`, built from
 `plugins/youtube-official`) finds full episodes that broadcasters upload
 themselves: KBS, MBC, JTBC, ABS-CBN and other verified channels. Uploads from
 other channels are ignored. Install `plugins/dist/se.mbl.youtube-official-*.zip`
-under **Administration → Plugins → Upload** and approve `www.youtube.com`.
+under **Administration → Plugins → Install from file…** and approve `www.youtube.com`.
 
 On its own, its episodes show **Open on the site ↗**: MBL cannot read YouTube's
 player. Add the **yt-dlp extractor** to play them in MBL.
@@ -292,17 +291,15 @@ completion. Reopening a source checks it again and restores the saved position.
 Changed title/series/season/episode metadata resets resume instead of applying an
 older episode's position. Failed sources keep their previous saved position.
 
-**Recently played online** appears inside the WebDrama dialog and refreshes after
-Close. It lists the latest 20 entries; up to 200 per account are retained with
+**Recently played online** is on the WebTV page and refreshes when a video is closed. It lists the latest 20 entries; up to 200 per account are retained with
 metadata independently of the discovery cache, and removed with the account.
-This online history is separate from local-library item IDs and Home hubs.
+It is separate from the library's **Continue watching** and **Up next**. [Statistics](statistics.md) count both.
 
 **Save video**, on a search result or in the player, keeps a video under **Saved videos** in WebTV, on every
 device you sign in on (at most 500). MBL also remembers your last 20 searches; **Clear searches** forgets them.
 Both belong to your account and are not shown to anyone else. Emptying the search field brings the lists back.
 Apps use `/api/v1/online/saved` and `/api/v1/online/searches`; the last channels in Live TV are in
 `/api/v1/livetv/recent`.
-It is not yet unified with library Continue Watching or Up Next.
 
 REST: POST `/api/v1/online/playback`, PATCH/DELETE
 `/api/v1/online/playback/{id}`, authenticated manifest/resource GETs, and GET

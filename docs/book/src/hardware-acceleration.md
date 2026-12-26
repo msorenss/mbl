@@ -1,15 +1,15 @@
 # Hardware Acceleration & Transcoding
 
-MBL features the modular `mbl-hwaccel` hardware probing engine, dynamically discovering available GPUs, NPUs, and media encoders on the host machine.
+When a video has to be converted, MBL uses the graphics card if it can. It looks for graphics cards, video encoders and NPUs when it starts, and tries each encoder before using it.
 
-## Supported Acceleration Frameworks
+## What MBL can use
 
 | Platform | Decoders | Encoders | HDR Tone Mapping | Driver Requirement |
 |---|---|---|---|---|
-| **Linux (Intel)** | VAAPI / QSV (H.264, HEVC, AV1) | QSV / VAAPI | OpenCL / VAAPI VPP | `intel-media-va-driver-non-free` |
-| **Linux (NVIDIA)** | NVDEC (H.264, HEVC, AV1) | NVENC | CUDA / nv-codec-headers | NVIDIA proprietary driver >= 525 |
+| **Linux (Intel)** | VAAPI / QSV (H.264, HEVC, AV1) | QSV / VAAPI | On the graphics card (VAAPI or QSV) | `intel-media-va-driver-non-free` |
+| **Linux (NVIDIA)** | NVDEC (H.264, HEVC, AV1) | NVENC | On the card with CUDA, when FFmpeg has it | NVIDIA's own driver, as new as FFmpeg's NVENC asks for |
 | **Raspberry Pi 5** | HEVC (V4L2 / DRM) | None: x264 on the processor | On the processor | Kernel 6.6+ default V4L2 drivers |
-| **Windows** | D3D11VA, QSV, NVDEC, AMF | NVENC, QSV, AMF | Direct3D 11 Video Process | Vendor GPU drivers |
+| **Windows** | D3D11VA, QSV, NVDEC | NVENC, QSV, AMF | On the card with QSV; otherwise see below | The card maker's own driver |
 
 On a Raspberry Pi (and other ARM boards) every re-encode is x264 on the CPU, as the
 Pi 5 has no video encoder. MBL uses the `superfast` preset with CRF 23 there instead
@@ -26,14 +26,12 @@ NVENC. HDR and Dolby Vision titles then keep their colours instead of looking pa
 
 ## Hardware Capabilities Self-Test
 
-MBL includes an automated self-test framework executing real micro-transcode tests on device nodes:
-
-Run it with **Run self-test** on **Administration → Hardware & transcoding**, `POST /api/v1/hw/test`
+The self-test converts a short clip with each encoder and shows which ones work. Run it with **Run self-test** on **Administration → Hardware & transcoding**, `POST /api/v1/hw/test`
 or the MCP tool `run_hw_selftest`. A new run replaces earlier results. When an NVENC
 test fails because the NVIDIA driver is too old for the bundled FFmpeg, the page shows
 the installed and the required driver version.
 
-Results are persisted in the `hw_capabilities` table and visualized in the Web Admin dashboard (`/admin/hardware`).
+The results are kept until the next run.
 
 ## Quality levels
 

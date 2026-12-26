@@ -1,38 +1,64 @@
-# Architecture & Philosophy
+# Architecture
 
-MBL is organized as a Cargo workspace with clean separation of concerns across focused, single-responsibility crates.
+MBL is one server program and a web app that is built into it. The code is a Cargo workspace of 31 crates, each with one job.
 
 ## Workspace Layout
 
 ```
 mbl/
 ├── crates/
-│   ├── mbl-core/         # Fundamental IDs, types, models, errors and utilities
-│   ├── mbl-db/           # SQLite migrations, schema definitions, and repository queries
-│   ├── mbl-auth/         # Argon2id, JWT, API tokens, OAuth 2.1 PKCE, TOTP 2FA
-│   ├── mbl-scanner/      # Filesystem scanner, inotify watcher, media parser
-│   ├── mbl-probe/        # ffprobe wrapper and media format inspection
-│   ├── mbl-metadata/     # TMDB, TVDB, MusicBrainz, OpenSubtitles clients & NFO parser
-│   ├── mbl-hwaccel/      # Hardware fingerprinting: VAAPI, QSV, NVENC, V4L2, AMF, D3D11
-│   ├── mbl-transcode/    # FFmpeg pipeline builder, HDR tone mapping, ABR ladder
-│   ├── mbl-stream/       # HLS fMP4 segmenter, range streaming, audio transcode
-│   ├── mbl-service/      # Domain business logic: library, playback, users, livetv, import
-│   ├── mbl-api/          # Axum HTTP routes, WebSocket hubs, OpenAPI 3.1 generator
-│   ├── mbl-mcp/          # Model Context Protocol server, tools, audit logging, OAuth
-│   ├── mbl-remote/       # Tailscale LocalAPI client, network classifier, bandwidth arbiter
-│   ├── mbl-analysis/     # EBU R128 loudness, speech VAD, subtitle auto-sync
-│   ├── mbl-hailo/        # Hailo-8 / Hailo-10H NPU cooperative scheduler & Ollama bridge
-│   ├── mbl-worker/       # Standalone transcode worker daemon
-│   ├── mbl-node/         # Standalone remote library edge storage daemon
-│   └── mbl-server/       # Integrated executable combining server components
-├── web/                  # SolidJS frontend, Biome linter, Tailwind CSS, i18n
-├── packaging/            # Systemd units, WiX MSI installers, Docker multi-arch
-└── fuzz/                 # libfuzzer targets and property-based fuzzing suite
+│   ├── mbl-server/       # The server program: configuration, start, web app, scheduled work
+│   ├── mbl-api/          # HTTP routes, WebSockets, the OpenAPI document, Jellyfin and Subsonic APIs
+│   ├── mbl-mcp/          # Model Context Protocol server: tools, OAuth, audit log
+│   ├── mbl-service/      # The rules: libraries, accounts, playback, karaoke, live TV, AI, integrations
+│   ├── mbl-db/           # SQLite: migrations and queries
+│   ├── mbl-core/         # Shared types, IDs and errors
+│   ├── mbl-auth/         # Argon2id passwords, sessions, API tokens, TOTP
+│   ├── mbl-jobs/         # Background job queue that survives restarts
+│   ├── mbl-parser/       # Reads titles, seasons and episodes from file names
+│   ├── mbl-scanner/      # Walks and watches the library folders
+│   ├── mbl-probe/        # What a media file contains (ffprobe)
+│   ├── mbl-metadata/     # TMDB, TVmaze, AniList, MusicBrainz, OpenSubtitles, NFO files
+│   ├── mbl-images/       # Fetches, resizes and caches artwork
+│   ├── mbl-books/        # EPUB, CBZ and PDF
+│   ├── mbl-playback/     # Device profiles; decides between direct play, remux and transcoding
+│   ├── mbl-stream/       # Sends files and HLS streams
+│   ├── mbl-transcode/    # Builds and runs FFmpeg pipelines
+│   ├── mbl-hwaccel/      # Finds graphics cards, video encoders and NPUs
+│   ├── mbl-analysis/     # Loudness, speech, intros, seek previews, melody, ad breaks
+│   ├── mbl-ai/           # Scene descriptions, objects, speech and voice separation
+│   ├── mbl-agent/        # Language model providers for the assistant
+│   ├── mbl-hailo/        # Models on a Hailo NPU
+│   ├── mbl-plugins/      # Runs WASM and external plugins
+│   ├── mbl-remote/       # Tailscale, network classes, DLNA, MQTT, bandwidth
+│   ├── mbl-platform/     # Differences between operating systems
+│   ├── mbl-ui-kit/       # Design tokens for native programs
+│   ├── mbl-cli/          # Command-line helper, for example MCP over stdio
+│   ├── mbl-tray/         # Icon in the notification area
+│   ├── mbl-tv/           # Opens TV mode full screen in a browser
+│   ├── mbl-worker/       # Converts video on another computer
+│   └── mbl-node/         # Shares a library from another computer
+├── web/                  # The web app: SolidJS, Kobalte, TanStack Query, hls.js, Biome
+├── design/               # Design tokens, icons and texts shared with the native apps
+├── plugins/              # Plugins and their signed repository
+├── packaging/            # systemd, Debian, Windows MSI, Docker, Raspberry Pi image
+└── fuzz/                 # Fuzzing targets
 ```
 
-## Data Storage Philosophy
+The apps for Android, Android TV, Meta Quest and Windows are in a repository of their own and use the same HTTP API as the web app.
 
-- **Single Embedded Database:** MBL uses SQLite in WAL mode. No external PostgreSQL or MySQL dependencies required.
-- **ACID Transactions:** Migrations and metadata mutations execute in explicit transactions.
-- **Zero Foreign Key Violations:** Foreign keys with `ON DELETE CASCADE` ensure spotless data hygiene when media items or libraries are removed.
-- **Pragmatic Indexing:** Indexes on external IDs (`tmdb_id`, `imdb_id`), composite titles (`title, year`), and FTS5 full-text virtual tables keep searches fast.
+## How a request travels
+
+Routes (`mbl-api`) and MCP tools (`mbl-mcp`) only translate: they call `mbl-service`, which checks who is asking and what that person may see, and reads and writes through `mbl-db`. That way a new route cannot forget the access rules.
+
+FFmpeg always runs as a separate process, so a damaged media file cannot take the server down with it.
+
+## Data Storage
+
+- **One SQLite database** in WAL mode, with one writer and several readers. There is no database server to install.
+- **Migrations** run by themselves at start. A migration that has been released is never changed.
+- **Foreign keys** remove what belongs to a title or library when it is deleted.
+- **Search** uses SQLite's full-text index (FTS5).
+- **Your media files are read, not changed.** MBL writes next to them (a karaoke file, subtitles) or deletes them only when someone with the right to do so asks for it.
+
+Decisions and the reasons for them are in the [architecture decision records](https://github.com/msorenss/mbl/tree/main/docs/adr).
