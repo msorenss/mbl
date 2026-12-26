@@ -127,6 +127,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-26 — README, handbook on the web, SECURITY.md (branch `docs/handbook-on-the-web`)
+- README rewritten with pictures (PR 77): made-up films and an own song, never the user's library or cameras. The GitHub page got a new description, link and topics; Discussions is on.
+- `pages.yml` builds the handbook with mdBook (version and checksum pinned) into `<pages-url>/handbook`, in a folder of its own beside the receiver, `apt` and `plugins`; `docs/book/front-page.html` leads there. A change in `docs/book` publishes the whole site again.
+- `docs/book/check-links.py` runs in CI: a link out of `docs/book/src` must be a full github.com address.
+- Claims that did not hold were taken out of the handbook: ready-made Docker images, `winget`, a video encoder on the Pi 5. Write only what has been tried.
+- The user's decisions: MBL is called "AI-assisted"; the Android apps come only through Google Play; no store text mentions YouTube.
+
 ### 2026-12-26 — Release v3.2.0: cameras, sorting, WebTV and own lists (branch `fix/app-texts-karaoke-search`)
 - **Cameras** (`mbl-service/src/cameras/`): `frigate.rs` signs in and reads, `viewing.rs` hands out viewings. Frigate is only read. A client never gets its address, account or password: stills, clips and live pictures come from MBL. Tables: migration 0069 (`camera_viewers`); administrators always may.
 - Live comes from Frigate's RTSP restream (8554 at the same host unless told otherwise) through FFmpeg as HLS, one relay per stream however many watch, stopped 30 s after the last file fetch. No picture is encoded again, so H.265 needs a player that knows it; the web falls back to stills.
