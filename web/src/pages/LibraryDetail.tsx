@@ -242,11 +242,6 @@ export function LibraryDetail() {
           </button>
         </p>
       </Show>
-      <Show when={nextCursor()}>
-        <button type="button" disabled={loading()} onClick={() => loadItems(true)}>
-          {loading() ? "Loading…" : "Load more items"}
-        </button>
-      </Show>
       {/* Header bar */}
       <div
         style={{
@@ -305,7 +300,8 @@ export function LibraryDetail() {
             }}
           >
             <span>
-              {items().length} {items().length === 1 ? "item" : "items"} in library
+              {items().length}
+              {nextCursor() ? "+" : ""} {items().length === 1 ? "item" : "items"} in library
             </span>
             <Show when={library()?.lastScannedAt}>
               <span>•</span>
@@ -483,7 +479,7 @@ export function LibraryDetail() {
         }}
       >
         <Show
-          when={!loading()}
+          when={!loading() || items().length > 0}
           fallback={
             <div style={{ padding: "40px 0", color: "var(--text-muted)", "text-align": "center" }}>
               Loading items...
@@ -547,6 +543,13 @@ export function LibraryDetail() {
                   );
                 }}
               </For>
+            </div>
+          </Show>
+          <Show when={nextCursor()}>
+            <div style={{ padding: "8px 4px 24px", "text-align": "center" }}>
+              <button type="button" disabled={loading()} onClick={() => loadItems(true)}>
+                {loading() ? "Loading…" : "Load more items"}
+              </button>
             </div>
           </Show>
         </Show>
