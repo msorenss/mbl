@@ -38,7 +38,7 @@ Play in the browser, or:
 
 ## Next steps
 
-- With a graphics card in the server, press **Run self-test** under **Administration → Hardware & transcoding**. Until then MBL converts video on the processor, see [Hardware acceleration](hardware-acceleration.md).
+- With a graphics card in the server, look under **Administration → Hardware & transcoding** that it passed the self-test. Before version 3.2.1 you have to press **Run self-test** there first, see [Hardware acceleration](hardware-acceleration.md).
 - Invite people from **Users** with a one-time link, or add managed profiles with a PIN and an age limit.
 - Set up [HTTPS](tls-certificates.md) if phones are to be microphones for karaoke.
 - Turn on the [AI assistant](assistant.md) and the [watch companion](ai-companion.md), if you want them.

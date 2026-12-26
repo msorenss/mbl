@@ -2,9 +2,14 @@
 
 When a video has to be converted, MBL can use the graphics card instead of the processor.
 
-> **Run the self-test once.** MBL converts on the processor until an administrator has pressed **Run self-test** under
-> **Administration → Hardware & transcoding**. After that it uses the best encoder that passed. Run it again when you
-> have changed the graphics card, its driver or FFmpeg.
+> **The self-test decides.** MBL converts on the processor until the hardware has passed the self-test, and then uses the
+> best encoder that passed.
+>
+> - **Since 3.2.1** the server runs the test by itself, once, about a minute after it starts, if nobody has run it. If the
+>   hardware does not pass, MBL stays with the processor and tries again only when FFmpeg or the driver has changed.
+> - **In 3.2.0 and earlier** an administrator has to press **Run self-test** under **Administration → Hardware & transcoding**.
+>
+> In every version, press **Run self-test** yourself after changing the graphics card.
 
 ## What MBL can use
 

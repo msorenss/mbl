@@ -13,9 +13,10 @@ Quick Start
        ffmpeg_path = "C:\\path\\to\\ffmpeg.exe"
        ffprobe_path = "C:\\path\\to\\ffprobe.exe"
 
-   Graphics card: MBL converts video on the processor until you have pressed
-   "Run self-test" under Administration > Hardware & transcoding. Run it again
-   after updating the driver or changing FFmpeg. If FFmpeg reports an NVENC API version mismatch,
+   Graphics card: MBL uses it once it has passed the self-test. Since 3.2.1 the
+   server runs the test by itself about a minute after the first start. You can
+   run it again with "Run self-test" under Administration > Hardware &
+   transcoding, for example after changing the card, its driver or FFmpeg. If FFmpeg reports an NVENC API version mismatch,
    use a driver that meets the minimum in the error or configure a compatible
    FFmpeg build using the paths above. MBL uses software encoding when no
    compatible hardware encoder passes the test.

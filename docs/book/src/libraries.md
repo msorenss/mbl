@@ -5,9 +5,8 @@ music, audiobooks, books and comics, photos, and home videos. Create one under *
 folder picker browses the server's file system. The MBL service needs read access to the folders (see
 [Troubleshooting](troubleshooting.md#4-library-folder-access--permissions-path-is-not-readable)).
 
-> **Photos and home videos:** the list in the web app does not have these two kinds yet, and **Other / Mixed** there is
-> refused by the server. Until that is mended, create such a library with the REST API: `POST /api/v1/libraries` with
-> `{"name": "Photos", "kind": "photo", "paths": ["/srv/photos"]}` (or `"homevideo"`), signed in as an administrator.
+> **Version 3.2.0 and earlier:** the web app's list lacks photos and home videos, and **Other / Mixed** there is refused by
+> the server. Update to 3.2.1, or create such a library with the REST API: `POST /api/v1/libraries`.
 
 ## Scanning
 
