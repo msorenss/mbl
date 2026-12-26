@@ -1,25 +1,22 @@
 MBL Media Server for Windows (v3.2.0)
 =====================================
 
-Welcome to MBL! MBL is a high-performance, lightweight personal media server.
+MBL is a media server you run yourself: films, series, music, books, photos and
+karaoke in your browser and on your TV.
 
 Quick Start
 -----------
-1. Built-in FFmpeg:
-   FFmpeg and FFprobe static binaries are bundled directly in the MBL installer
-   and placed into the bin\ folder alongside mbl-server.exe. No separate FFmpeg
-   installation is required for library scanning, audio probing, or video transcoding!
-       winget install Gyan.FFmpeg
-   - Option B: Download from https://ffmpeg.org/download.html and add ffmpeg.exe
-     and ffprobe.exe to your system PATH.
-   - Option C: Place ffmpeg.exe and ffprobe.exe in the same folder as mbl-server.exe
-     or configure their paths in mbl.toml:
+1. FFmpeg:
+   ffmpeg.exe and ffprobe.exe are included and lie next to mbl-server.exe, so there
+   is nothing to install. To use another build, give its path in mbl.toml:
        [transcode]
        ffmpeg_path = "C:\\path\\to\\ffmpeg.exe"
        ffprobe_path = "C:\\path\\to\\ffprobe.exe"
 
-   NVIDIA encoding: Run the Hardware self-test in MBL after updating the
-   driver or changing FFmpeg. If FFmpeg reports an NVENC API version mismatch,
+   Graphics card: MBL uses it once it has passed the self-test. Since 3.2.1 the
+   server runs the test by itself about a minute after the first start. You can
+   run it again with "Run self-test" under Administration > Hardware &
+   transcoding, for example after changing the card, its driver or FFmpeg. If FFmpeg reports an NVENC API version mismatch,
    use a driver that meets the minimum in the error or configure a compatible
    FFmpeg build using the paths above. MBL uses software encoding when no
    compatible hardware encoder passes the test.
@@ -61,15 +58,16 @@ Model Context Protocol (MCP)
 ----------------------------
 MBL includes a built-in MCP server at http://localhost:8420/mcp for AI assistants.
 To connect Claude Desktop, Cursor, or VS Code, generate an API token in the web UI under
-Admin > AI Agents.
+Administration > AI > Agents & MCP.
 
 Distributed Worker and Library Node
 -----------------------------------
+- Create the codes in MBL under Administration > Hardware & transcoding > Workers & nodes.
 - Pair a transcode worker with the server:
-  .\mbl-worker.exe pair --server http://localhost:8420 --code W-123456
+  .\mbl-worker.exe pair --server http://localhost:8420 --code W-XXXX-XXXX
 - Start the paired worker:
   .\mbl-worker.exe run --config worker.json
 - Pair a library node (replace the URL with an address reachable by LAN clients):
-  .\mbl-node.exe pair --server http://localhost:8420 --code N-123456 --base-url http://192.168.1.20:8420
+  .\mbl-node.exe pair --server http://localhost:8420 --code N-XXXX-XXXX --base-url http://192.168.1.20:8430
 - Start the paired node:
   .\mbl-node.exe run --config node.json

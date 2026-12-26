@@ -19,7 +19,7 @@ MBL uses a distributed node topology where a lightweight central server (such as
                  +-------------------+---------------------+
                                      |
               +----------------------+----------------------+
-              | Mutual TLS / Auth                           | Mutual TLS / Delta Sync
+              | Token + signed URLs                         | Token + signed URLs
               v                                             v
 +-------------------------------+             +-------------------------------+
 |    mbl-worker (GPU Worker)    |             |    mbl-node (Federated Node)  |
@@ -36,9 +36,9 @@ MBL uses a distributed node topology where a lightweight central server (such as
 
 To maintain strict security across LAN and tailnet boundaries:
 1. **No arbitrary shell execution:** The central server **never** sends shell command lines or raw FFmpeg argument strings to workers. It sends a strictly typed `WorkerJobSpec`.
-2. **Mutual Authentication:** Workers and Nodes authenticate using scoped bearer tokens or mTLS with pinned SHA-256 certificate fingerprints exchanged during pairing.
-3. **Signed Source Range URLs:** Workers access source media via short-lived HMAC-signed HTTP URLs (`/api/v1/stream/worker/source/{partId}?token=...`), preventing workers from browsing or traversing server filesystems.
-4. **Segment Upload Scoping:** Workers upload rendered `.m4s` HLS segments via `PUT /api/v1/stream/hls/{sessionId}/segments/{filename}` restricted to the session ID assigned to that worker.
+2. **Tokens:** Workers and nodes sign in with a bearer token of their own, given at pairing, that opens only their routes. There is no mutual TLS: the traffic is as protected as the address it uses, HTTP or HTTPS.
+3. **Signed Source Range URLs:** Workers read source media through HMAC-signed HTTP URLs that are bound to the worker and the file and expire after 12 hours (`/api/v1/stream/worker/source/{partId}?token=...`), preventing workers from browsing or traversing server filesystems.
+4. **Segment Upload Scoping:** Workers upload their output with `PUT /api/v1/workers/jobs/{jobId}/files/{rendition}/{file}`, which only takes the expected file names for a running job of that worker.
 
 ---
 
@@ -49,13 +49,13 @@ A one-time pairing flow registers a new worker:
 1. **Admin generates pairing code:**
    - Admin in Web UI or via MCP `pair_worker` calls:
      `POST /api/v1/workers/pairing-code`
-   - Server returns a 6-character code (e.g. `W-749201`) valid for 15 minutes.
+   - Server returns a code such as `W-7K3M-QX9P`, valid for 15 minutes and for one use.
 2. **Worker submits pairing request** (after running its encoder self-test):
    - Worker CLI or service invokes:
      `POST /api/v1/workers/pair`
      ```json
      {
-       "pairingCode": "W-749201",
+       "pairingCode": "W-7K3M-QX9P",
        "name": "Gaming PC (RTX 4080)",
        "hostname": "desktop-gaming",
        "macAddress": "00:1A:2B:3C:4D:5E",
@@ -66,8 +66,7 @@ A one-time pairing flow registers a new worker:
          "supportedVideoEncoders": ["h264_nvenc", "hevc_nvenc", "av1_nvenc"],
          "supportsHardwareTonemap": true,
          "maxConcurrentSessions": 5
-       },
-       "clientCertFingerprint": "sha256:abcd..."
+       }
      }
      ```
 3. **Server validates and registers:**
@@ -76,10 +75,12 @@ A one-time pairing flow registers a new worker:
      {
        "workerId": 1,
        "authToken": "mbl_wrk_7a8b9c...",
-       "serverVersion": "0.6.0",
+       "serverVersion": "3.2.0",
        "serverName": "Living Room Server"
      }
      ```
+
+The request also has an optional field `clientCertFingerprint`, which is stored but not used.
 
 ---
 

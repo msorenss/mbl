@@ -1,0 +1,58 @@
+name: Something is wrong
+description: MBL does not do what it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Write in English or Swedish. Everyone can read this, so leave out passwords, addresses and names.
+        For a security problem, use the [private report](https://github.com/msorenss/mbl/security/policy) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open ...
+        2. Press ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: MBL version
+      description: At the bottom of the menu in the web app.
+      placeholder: "3.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: What does the server run on?
+      options:
+        - Raspberry Pi
+        - Debian or Ubuntu
+        - Windows
+        - Docker
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Where did you see it?
+      description: The browser or app, and the device.
+      placeholder: Firefox on Windows, Chrome on an Android phone, Chromecast ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        From Administration → Logs. The log can hold search words, addresses and your public IP: read it and
+        take those out before you paste it.
+      render: text

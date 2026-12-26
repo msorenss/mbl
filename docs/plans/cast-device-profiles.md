@@ -254,6 +254,6 @@ Checked 2026-11-12:
 
 Code: `web/src/utils/cast.ts`, `castProfile.ts`, `castReceiver.ts`,
 `Player.tsx`, `castDiagnostics.ts`, `crates/mbl-playback/src/profile.rs`,
-`cast_profiles.rs`, `decide.rs`, `crates/mbl-service/src/playback.rs`
+`cast_profiles.rs`, `decide.rs`, `crates/mbl-service/src/streaming/playback.rs`
 (`cast_encode_bounds`), `crates/mbl-transcode/src/args.rs`, `session.rs`,
 `crates/mbl-stream/src/hls/`.

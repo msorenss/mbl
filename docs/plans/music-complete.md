@@ -1,7 +1,7 @@
 # Music, finished: artwork, metadata, quick start, karaoke
 
-The user, 2026-12-19: "vi gör klart allt med musik först. album covers och artister? Metadata
-för det också. Så kör klart musik och karaoke innan vi börjar något annat." Branch
+The user, 2026-12-19: "we finish everything with music first. Album covers and artists? Metadata
+for that too. So finish music and karaoke before we start anything else." Branch
 `feat/karaoke-lyrics` (karaoke view `7073a5f`, online lyrics `4814a2e`).
 
 ## What is missing today (checked 2026-12-19)

@@ -1,10 +1,11 @@
-# Installation Overview
+# Installation overview
 
-MBL provides first-class native distribution packages across all major platforms and hardware architectures:
+| Your computer | How |
+| --- | --- |
+| [Raspberry Pi 5](raspberry-pi.md) | `.deb` package for Raspberry Pi OS (64-bit), from MBL's package repository |
+| [Debian and Ubuntu](linux.md) | `.deb` package for `amd64` and `arm64`, from the same repository |
+| [Windows](windows.md) | MSI installer or a ZIP archive, 64-bit |
+| [Docker](docker.md) | A `Dockerfile` you build yourself; no ready-made image is published yet |
 
-- **[Debian & Ubuntu (Linux)](linux.md):** Official `.deb` packages with systemd unit files, user isolation, and dynamic library support.
-- **[Docker & Compose](docker.md):** Multi-arch container images (`amd64`, `arm64`) with pre-configured NVIDIA NVENC, Intel VAAPI, and Tailscale sidecar profiles.
-- **[Raspberry Pi 5](raspberry-pi.md):** Native ARM64 `.deb` package and custom `pi-gen` pre-baked OS images with V4L2/DRM and Hailo NPU support.
-- **[Windows & MSI Installer](windows.md):** WiX-built native 64-bit installer with background Windows Service, system tray manager, and DirectX 11 / NVENC acceleration.
-
-Choose your target environment from the left sidebar to get started.
+FFmpeg is installed along with the packages. When MBL runs, open `http://<the computer's name or address>:8420` and go on with
+the [quick start](../quickstart.md).

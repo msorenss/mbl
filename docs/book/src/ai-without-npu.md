@@ -18,7 +18,7 @@ which engine does each job right now.
 ## Scene sentences with Ollama
 
 1. Install [Ollama](https://ollama.com) on the server (or another computer on the LAN).
-2. On the Hardware page, check **Address** (it defaults to the assistant's Ollama, otherwise
+2. Under **Administration → AI → Engines & models → AI without an NPU**, check **Address** (it defaults to the assistant's Ollama, otherwise
    `http://127.0.0.1:11434`).
 3. Under **Vision models**, pick a model and press **Install**. MBL asks Ollama to download it and
    shows the progress; the first model you install becomes the scene model. **Use** switches to

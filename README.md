@@ -34,7 +34,7 @@ Phone browsers only allow the microphone over HTTPS, so set that up before the g
 
 ![The Android TV app's start page, and the Android phone app in a karaoke room](docs/images/android-apps.png)
 
-Apps for Android phones, Android TV, Meta Quest and Windows are being tested. They cannot be downloaded publicly yet; the picture shows test version 0.6.0 for Android.
+Apps for Android phones, Android TV, Meta Quest and Windows are being tested. They cannot be downloaded publicly yet; the Android apps will come through Google Play. The picture shows test version 0.6.0 for Android.
 
 Already have Jellyfin or Plex? Keep it. MBL can read the same folders, so you can try both side by side.
 
@@ -57,11 +57,12 @@ Then open `http://<the computer's name or address>:8420` and follow the setup.
 
 **Docker:** there is a `Dockerfile`, but no ready-made image yet, so you build it yourself. See [Docker](docs/book/src/installation/docker.md).
 
-Next: the [quick start](docs/book/src/quickstart.md) and the [whole handbook](docs/book/src/SUMMARY.md).
+Next: the [quick start](docs/book/src/quickstart.md) and the [whole handbook](https://msorenss.github.io/mbl/handbook/).
 
 ## Good to know first
 
 - MBL is young: the first release came in October 2026, and new ones come often. Keep your own copies of what matters; MBL also makes [backups](docs/book/src/backups.md) of its database.
+- MBL is AI-assisted: much of the code and the documentation is written with the help of AI tools. The tests run on every change, on Linux and Windows.
 - The web app is the way in today, on phones, computers and TVs with a modern browser. The apps are still being tested.
 - MBL can answer apps made for Jellyfin, such as Findroid and Swiftfin, once you turn that on, but none of them has been tried against a real MBL server. [Which apps](docs/book/src/jellyfin-apps.md)
 - A Raspberry Pi 5 has no video encoder. Films your device can play are sent as they are; a conversion to 1080p takes about all the Pi can give. An Intel or NVIDIA graphics chip handles more.
@@ -75,14 +76,17 @@ Current release: v3.2.0
 
 ## Help and contributing
 
-Found a bug or missing something? [Open an issue](https://github.com/msorenss/mbl/issues) and say which version and device you use. Logs can hold search words and addresses, so read them before you paste them.
+- **Questions and ideas:** [Discussions](https://github.com/msorenss/mbl/discussions)
+- **Something is wrong:** [report it](https://github.com/msorenss/mbl/issues/new/choose). Logs can hold search words and addresses, so read them before you paste them.
+- **A security problem:** [report it privately](SECURITY.md)
 
 Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md). You can also support the project on [Patreon](https://www.patreon.com/c/Msorenss).
 
 <details>
 <summary><strong>Build it yourself</strong></summary>
 
-MBL is written in Rust, with a web app in SolidJS.
+MBL is written in Rust, with a web app in SolidJS. How big it is and what takes up the code is in the
+[handbook](docs/book/src/architecture.md#how-big-is-mbl).
 
 Requirements:
 
@@ -91,7 +95,7 @@ Requirements:
 - `cargo-nextest`
 - `cargo-deny`
 - `sqlx-cli`
-- FFmpeg 6.1+
+- FFmpeg (MBL is developed with version 7)
 
 ```sh
 just check           # format, clippy, and test suite
@@ -120,7 +124,7 @@ just gen-media --quick  # generate the synthetic test library in test-media/out
 
 ### Documents
 
-- [docs/book](docs/book) — the handbook
+- [docs/book](docs/book) — the handbook's source
 - [docs/openapi.json](docs/openapi.json) — the REST API (OpenAPI 3.1)
 - [docs/adr](docs/adr) — architecture decisions
 - [docs/threat-model.md](docs/threat-model.md) — security model

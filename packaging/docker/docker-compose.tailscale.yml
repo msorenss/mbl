@@ -20,7 +20,8 @@ services:
 
   # MBL Media Server attached to Tailscale network
   mbl:
-    image: ghcr.io/msorenss/mbl:latest
+    # Build it first: docker build -t mbl .
+    image: mbl:latest
     container_name: mbl-server
     network_mode: service:tailscale
     depends_on:

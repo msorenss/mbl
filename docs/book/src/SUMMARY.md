@@ -1,7 +1,7 @@
 # Summary
 
 [Introduction](introduction.md)
-[Architecture & Philosophy](architecture.md)
+[Architecture](architecture.md)
 
 # Getting Started
 - [Installation Overview](installation/index.md)
@@ -23,7 +23,7 @@
 - [Distributed Nodes & Workers](distributed-workers.md)
 - [Live TV, EPG & DVR](live-tv-dvr.md)
 - [Cameras from Frigate](cameras.md)
-- [WebDrama: internet discovery & source checks](online-discovery.md)
+- [WebTV: video from the internet](online-discovery.md)
 - [Music, Photos & Media Breadth](media-breadth.md)
 - [Spotify](spotify.md)
 - [Audiobooks, books and comics](books-and-audiobooks.md)

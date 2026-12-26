@@ -8,6 +8,10 @@ password form.
 Single sign-on is added to passwords; it does not replace them. Every account keeps its MBL
 password, and the first administrator should keep theirs as a way back in.
 
+> **How far this is tried:** MBL's own tests sign in through a small stand-in provider. The steps for each provider
+> below follow its documentation and have not been tried with the real one yet. If something differs, please
+> [tell us](https://github.com/msorenss/mbl/discussions).
+
 This chapter is long because SSO setups usually fail on small details: an exact redirect
 address, a slash at the end of the issuer, a group name written differently, or a reverse
 proxy that changes what MBL thinks its own address is. Read sections 1–3 once, then follow
@@ -181,7 +185,7 @@ and passwords.
 
 ## 4. Authentik
 
-Tested against Authentik 2024.x/2025.x. The names of menu items may differ slightly between
+Written for Authentik 2024 and 2025. The names of menu items may differ slightly between
 versions.
 
 1. In the Authentik admin interface open **Applications → Applications** and choose
@@ -222,7 +226,7 @@ In MBL:
 
 ## 5. Authelia
 
-Tested against Authelia 4.38 and 4.39. Authelia is configured in its YAML file. OpenID
+Written for Authelia 4.38 and later. Authelia is configured in its YAML file. OpenID
 Connect needs an HMAC secret and a signing key under `identity_providers.oidc` (see Authelia's
 own guide for generating them). Then add a client:
 
@@ -285,7 +289,7 @@ In MBL:
 
 ## 6. Keycloak
 
-Tested against Keycloak 24–26.
+Written for Keycloak 24 and later.
 
 1. Choose the realm (not `master` for normal users), then **Clients → Create client**.
 2. **General settings:** client type **OpenID Connect**, client ID `mbl`, name `MBL`.
@@ -584,14 +588,14 @@ The MBL Android app, Jellyfin apps, DLNA, the MCP server and the CLI do not do S
   providers whose users cannot set an unverified address of someone else (Google, and your own
   Authentik/Keycloak if self-registration is off or verifies email).
 - MBL logs every SSO sign-in, refusal and role change under the log target `mbl::oidc`
-  (**Administration → Logs**). Tokens and codes are never logged.
+  (**Administration → Diagnostic logs**). Tokens and codes are never logged.
 
 ## 14. Troubleshooting
 
 ### Errors shown in MBL
 
 When a sign-in fails, the person is sent back to the login page (or to the Account page when
-linking) with a message. The full reason is always in **Administration → Logs**: filter on
+linking) with a message. The full reason is always in **Administration → Diagnostic logs**: filter on
 `oidc`.
 
 | Message (key in the address) | Usual cause | Fix |
@@ -668,4 +672,4 @@ The sign-in is tied to the browser with the cookie `mbl_oidc` (path `/api/v1/aut
 2. Try in a private window with the browser's developer tools open (**Network** tab, "Preserve
    log"). Follow the redirects: `…/start`, then the provider, then `…/callback`, then `/sso`
    or `/login?sso_error=…`.
-3. Read the `mbl::oidc` lines in **Administration → Logs** at the same time.
+3. Read the `mbl::oidc` lines in **Administration → Diagnostic logs** at the same time.

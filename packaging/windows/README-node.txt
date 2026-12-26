@@ -14,8 +14,9 @@ Requirements
 
 1. Pair with the server (elevated PowerShell, so the configuration can be written to
    %ProgramData%\MBL\node.json). Create a code in MBL under
-   Administration -> Distributed Nodes -> Pair Storage Node, then:
-       .\mbl-node.exe pair --server http://<MBL-SERVER>:8420 --code N-123456 --base-url http://<THIS-PC-IP>:8430 --name "Gaming PC"
+   Administration -> Hardware & transcoding -> Workers & nodes ->
+   Pair storage node, then:
+       .\mbl-node.exe pair --server http://<MBL-SERVER>:8420 --code N-XXXX-XXXX --base-url http://<THIS-PC-IP>:8430 --name "Gaming PC"
 
 2. Share folders (one per library type):
        .\mbl-node.exe library add --name Movies --kind movie --path D:\Movies

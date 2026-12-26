@@ -1,10 +1,14 @@
 # Migrating from Plex & Jellyfin
 
-MBL provides dedicated migration services (`ImportService`) and REST / MCP endpoints to import watch histories, play counts, and resume points from existing Plex or Jellyfin installations.
+MBL can take over what you have watched, how many times, and where you stopped, from Plex or Jellyfin. You give it an exported JSON file; it does not connect to the other server.
+
+You do not have to choose between them: MBL reads the same folder layout, so it can run beside the server you have.
+
+The easiest way is [the account page](#import-from-the-web-account-page). The formats below are the same for the page, the REST API and the MCP tools `import_plex_history` and `import_jellyfin_history`.
 
 ## Migrating from Plex
 
-Export your Plex watch history or extract view records via Plex API tokens, then post the payload to:
+Export your watch history from Plex as JSON in this form and send it to:
 
 ```bash
 POST /api/v1/import/plex
@@ -28,9 +32,9 @@ Payload structure:
 }
 ```
 
-- MBL matches items primarily against external metadata identifiers (`tmdb_id`, `imdb_id`, `tvdb_id`).
-- If identifiers are missing, a fuzzy title and release year fallback is executed.
-- Watch states and history logs (`method = 'import'`, `client = 'plex'`) are updated automatically.
+- MBL matches titles by their TMDB, IMDb or TVDB id first.
+- Without an id it compares the title and the year.
+- Imported plays are marked as imported and are not counted in the [statistics](statistics.md).
 
 ## Migrating from Jellyfin
 
@@ -61,13 +65,12 @@ Payload structure:
 }
 ```
 
-MBL automatically converts Jellyfin playback position ticks (10,000 ticks = 1 ms) to millisecond offsets and upserts the user's watch state.
+Positions are in Jellyfin's ticks (10,000 ticks are 1 ms); MBL converts them.
 
 ## Import from the web account page
 
-Open **Account & security → Import watch history**. Choose Plex or Jellyfin,
+Open **Account & security → Ratings & history → Import watch history**. Choose Plex or Jellyfin,
 then select a JSON file smaller than 1 MB containing an `items` array in the
 format shown on the page. The importer matches your existing library and updates
 the signed-in account's watch state. The result lists matched and unmatched titles.
-This uploads an exported JSON file; it does not connect to a Plex/Jellyfin server.
 If the server rejects the import, the selected file remains available for retry.

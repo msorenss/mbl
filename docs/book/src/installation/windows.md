@@ -1,6 +1,6 @@
 # Installing on Windows
 
-MBL provides an official **WiX-based MSI Installer** (`mbl-<version>-windows-x86_64.msi`) as well as a standalone portable `.zip` archive.
+MBL for Windows comes as an installer, `mbl-<version>-windows-x86_64.msi`, and as a `.zip` archive you can run from any folder.
 
 ## Installation via MSI Wizard
 
@@ -14,7 +14,7 @@ MBL provides an official **WiX-based MSI Installer** (`mbl-<version>-windows-x86
      - **Tray icon at sign-in:** Starts MBL's icon in the notification area when anyone signs in to Windows.
      - **Transcode Worker (`mbl-worker.exe`):** Distributed hardware transcode worker.
      - **Federated Library Node (`mbl-node.exe`):** Remote storage node.
-     - **MBL TV 10-foot Client (`mbl-tv.exe`):** an early TV client; its interface is not finished.
+     - **MBL TV 10-foot Client (`mbl-tv.exe`):** opens [TV mode](../tv-mode.md) full screen in Chrome or Edge, for a computer connected to the TV.
 
 FFmpeg (`ffmpeg.exe`, `ffprobe.exe`, GPL-3.0, with its licence and source notice) and `mbl-cli.exe` are installed next to the server.
 
@@ -64,12 +64,6 @@ You can also install, start, stop, or remove the Windows background service at a
 .\mbl-server.exe service uninstall
 ```
 
-## Windows Package Manager (`winget`)
-
-```powershell
-winget install msorenss.mbl
-```
-
 ## Media Storage & Folder Permissions
 
 MBL's own folder, `C:\ProgramData\MBL`, is for the service and administrators only: it holds the
@@ -78,14 +72,8 @@ open it, and commands such as `mbl-server.exe` that use the same data must run a
 Older installations are closed the same way when they are updated. A data folder of your
 own (`--data-dir`) keeps the rights you gave it, so choose who may open it yourself.
 
-If your library folders are stored inside a restricted Windows profile folder, ensure the service account has read permissions:
-
-```powershell
-# Run PowerShell as Administrator:
-icacls "C:\Users\<Username>\Videos" /grant "*S-1-5-18:(OI)(CI)RX" /grant "NETWORK SERVICE:(OI)(CI)RX"
-```
-
-Dedicated secondary drives (e.g. `D:\Media`) typically inherit read access for system services automatically.
+The service runs as LocalSystem and can normally read all local folders and drives. For folders it cannot read, and for
+network shares, see [Troubleshooting](../troubleshooting.md#windows).
 
 ## Hardware Acceleration on Windows
 

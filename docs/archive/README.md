@@ -19,6 +19,5 @@ only list of open work.
 | [backlog-done-2026.md](backlog-done-2026.md) | Finished backlog items up to 2.5.0 and what the user tried 2026-12-10 (archived 2026-12-16) |
 | [agents-log-2026.md](agents-log-2026.md) | The AGENTS.md handoff log up to release 2.0.0 (archived 2026-12-14) |
 
-Still active plans: [Windows AI parity](../plans/windows-ai-parity.md),
-[Cast device profiles](../plans/cast-device-profiles.md) (physical acceptance P5) and
-[Quest](../plans/quest-client.md) (MBL-Android repository).
+Newer plans are in [docs/plans](../plans/). Most of them are built; each says how far it came, and what is
+left is in the [backlog](../backlog.md). The apps themselves are planned in the MBL-Android repository, which is private.

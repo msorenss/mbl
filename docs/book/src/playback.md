@@ -142,10 +142,10 @@ pass, by a background job after a scan (`media.subtitles`). The player shows
 
 The player's settings sheet has the subtitle options next to quality, audio
 and sync (on narrow screens they stack): size, font, colour, background and
-**Match subtitles to speech**. The same options are on the title page under
+**Match subtitles to the speech**. The same options are on the title page under
 **Subtitle settings**. They are saved with your account and sent to Cast.
 
-**Match subtitles to speech** compares the subtitle timing with where people
+**Match subtitles to the speech** compares the subtitle timing with where people
 speak in the audio and shifts it when the subtitles are early or late (within
 ±30 seconds), or made for another frame rate (25 vs 23.976 fps). Subtitles
 already in time are left as they are. The first time for a film the server
