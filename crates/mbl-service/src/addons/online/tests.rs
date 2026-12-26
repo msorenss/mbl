@@ -357,6 +357,32 @@ async fn inspect_indexes_real_episode_metadata_and_decodes_a_media_sample() {
 }
 
 #[tokio::test]
+async fn a_saved_video_keeps_what_the_search_said_about_it() {
+    let (_dir, service, http, actor) = fixture().await;
+    http.search(json!([{"url":"https://example.org/film","title":"A film","content":""}]));
+    let found = service.search(&actor, "film").await.unwrap().results.remove(0);
+    let hit = Hit {
+        duration_ms: Some(60_000),
+        channel: Some("The channel".into()),
+        thumbnail: Some("https://example.org/film.jpg".into()),
+        ..serde_json::from_value(json!({"url":found.url,"title":found.title})).unwrap()
+    };
+    service.remember_details(&found.id, &hit).await;
+    let saved = service.save_video(&actor, &found.url, Some(&found.title)).await.unwrap();
+    assert_eq!(saved.source.id, found.id);
+    // After a restart the server has forgotten the search, but not what was saved.
+    let later = OnlineService { details: Default::default(), ..service.clone() };
+    let videos = later.saved_videos(&actor).await.unwrap();
+    assert_eq!(videos.len(), 1);
+    let source = &videos[0].source;
+    assert_eq!((source.title.as_str(), source.duration_ms), ("A film", Some(60_000)));
+    assert_eq!(source.channel.as_deref(), Some("The channel"));
+    let picture = format!("/api/v1/online/thumbnails/{}", source.id);
+    assert_eq!(source.thumbnail.as_deref(), Some(picture.as_str()));
+    assert_eq!(source.availability, Availability::Unchecked);
+}
+
+#[tokio::test]
 async fn a_long_file_with_its_index_last_is_checked_with_the_index() {
     let (dir, service, http, actor) = fixture().await;
     let path = dir.path().join("late.mp4");

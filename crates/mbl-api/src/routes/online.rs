@@ -4,7 +4,7 @@ use axum::{
     extract::{Query, State},
     routing::{get, post},
 };
-use mbl_core::online::{OnlineSearchResponse, OnlineSource};
+use mbl_core::online::{OnlineRecentSearch, OnlineSavedVideo, OnlineSearchResponse, OnlineSource};
 use mbl_service::online::host_of;
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -67,6 +67,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/online/youtube/check", post(check_youtube))
         .route("/api/v1/online/other-uploads", get(other_uploads))
         .route("/api/v1/online/history", get(online_history))
+        .route("/api/v1/online/saved", get(saved_videos).post(save_video))
+        .route("/api/v1/online/saved/{id}", axum::routing::delete(remove_saved_video))
+        .route("/api/v1/online/searches", get(recent_searches).delete(forget_searches))
         .route("/api/v1/online/series", get(find_online_series))
         .route("/api/v1/online/series/{tmdbId}/seasons/{season}", get(online_series_season))
         .route("/api/v1/online/series/play", post(play_online_episode))
@@ -104,6 +107,7 @@ pub async fn search_online_sources(
     tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, "WebTV search requested");
     match state.services.online.search(&auth.actor, &query.q).await {
         Ok(res) => {
+            state.services.online.note_search(&auth.actor, &res.query).await;
             tracing::info!(
                 target: "mbl::online",
                 user_id = auth.actor.user_id.0,
@@ -379,6 +383,83 @@ pub async fn online_subtitle(
         [("content-type", "text/vtt; charset=utf-8"), ("cache-control", "private, no-store")],
         text,
     ))
+}
+
+/// The videos this account saved, latest first. They need a check or a start as search results do.
+#[utoipa::path(get, path = "/api/v1/online/saved", tag = "online",
+    responses((status = 200, body = Vec<OnlineSavedVideo>), (status = 401), (status = 403), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub async fn saved_videos(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<OnlineSavedVideo>>, ApiError> {
+    Ok(Json(state.services.online.saved_videos(&auth.actor).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SaveVideoRequest {
+    /// The page, as in a search result's `url`.
+    pub url: String,
+    /// The title shown for it; MBL's own is used when it has one.
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+/// Saves a video to the account. Saving it again changes nothing in the order.
+#[utoipa::path(post, path = "/api/v1/online/saved", tag = "online", request_body = SaveVideoRequest,
+    responses((status = 200, body = OnlineSavedVideo), (status = 401), (status = 403), (status = 422, description = "Not a public address, or 500 videos are saved already"), (status = 503)),
+    security(("bearer_auth" = [])))]
+pub async fn save_video(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Json(request): Json<SaveVideoRequest>,
+) -> Result<Json<OnlineSavedVideo>, ApiError> {
+    let online = &state.services.online;
+    Ok(Json(online.save_video(&auth.actor, &request.url, request.title.as_deref()).await?))
+}
+
+/// Removes a saved video; `id` is its source's `id`.
+#[utoipa::path(delete, path = "/api/v1/online/saved/{id}", tag = "online", params(("id" = String, Path)),
+    responses((status = 204), (status = 401), (status = 404)),
+    security(("bearer_auth" = [])))]
+pub async fn remove_saved_video(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    state.services.online.remove_saved_video(&auth.actor, &id).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// What this account searched for in WebTV, latest first (at most 20). No one else sees it.
+#[utoipa::path(get, path = "/api/v1/online/searches", tag = "online",
+    responses((status = 200, body = Vec<OnlineRecentSearch>), (status = 401), (status = 403)),
+    security(("bearer_auth" = [])))]
+pub async fn recent_searches(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<OnlineRecentSearch>>, ApiError> {
+    Ok(Json(state.services.online.recent_searches(&auth.actor).await?))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ForgetSearchesQuery {
+    #[serde(default)]
+    q: Option<String>,
+}
+
+/// Forgets one search, or all of them without `q`.
+#[utoipa::path(delete, path = "/api/v1/online/searches", tag = "online",
+    params(("q" = Option<String>, Query, description = "The search to forget; all of them when left out")),
+    responses((status = 204), (status = 401)),
+    security(("bearer_auth" = [])))]
+pub async fn forget_searches(
+    AuthUser(auth): AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<ForgetSearchesQuery>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    state.services.online.forget_searches(&auth.actor, query.q.as_deref()).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get,path="/api/v1/online/history",tag="online",responses((status=200,body=Vec<mbl_core::online::OnlineHistoryEntry>),(status=401),(status=403),(status=503)),security(("bearer_auth"=[])))]

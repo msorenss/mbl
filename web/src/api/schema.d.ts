@@ -3246,6 +3246,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/livetv/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The channels this account watched last, latest first (at most 12), on every device. */
+        get: operations["recent_channels"];
+        put?: never;
+        post?: never;
+        /** Forgets which channels this account watched. */
+        delete: operations["forget_channels"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/livetv/recordings": {
         parameters: {
             query?: never;
@@ -4082,6 +4100,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The videos this account saved, latest first. They need a check or a start as search results do. */
+        get: operations["saved_videos"];
+        put?: never;
+        /** Saves a video to the account. Saving it again changes nothing in the order. */
+        post: operations["save_video"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/saved/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a saved video; `id` is its source's `id`. */
+        delete: operations["remove_saved_video"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/search": {
         parameters: {
             query?: never;
@@ -4093,6 +4146,24 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this account searched for in WebTV, latest first (at most 20). No one else sees it. */
+        get: operations["recent_searches"];
+        put?: never;
+        post?: never;
+        /** Forgets one search, or all of them without `q`. */
+        delete: operations["forget_searches"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11139,6 +11210,12 @@ export interface components {
             /** Format: int32 */
             pages: number;
         };
+        /** @description Something someone searched for in WebTV. */
+        OnlineRecentSearch: {
+            query: string;
+            /** Format: int64 */
+            searchedAt: number;
+        };
         /** @description A show watched online, for the "Online series" row on Home. */
         OnlineRecentSeries: {
             /** Format: int32 */
@@ -11151,6 +11228,12 @@ export interface components {
             tmdbId: number;
             /** Format: int64 */
             updatedAt: number;
+        };
+        /** @description A video someone saved in WebTV. */
+        OnlineSavedVideo: {
+            /** Format: int64 */
+            savedAt: number;
+            source: components["schemas"]["OnlineSource"];
         };
         OnlineSearchResponse: {
             indexed: components["schemas"]["OnlineSource"][];
@@ -12178,6 +12261,12 @@ export interface components {
             locator: string;
             /** Format: double */
             progress: number;
+        };
+        SaveVideoRequest: {
+            /** @description The title shown for it; MBL's own is used when it has one. */
+            title?: string | null;
+            /** @description The page, as in a search result's `url`. */
+            url: string;
         };
         /** @description A server address the user saved for quick switching. */
         SavedServer: {
@@ -21895,6 +21984,54 @@ export interface operations {
             };
         };
     };
+    recent_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_recordings: {
         parameters: {
             query?: {
@@ -24239,6 +24376,122 @@ export interface operations {
             };
         };
     };
+    saved_videos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineSavedVideo"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVideoRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineSavedVideo"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a public address, or 500 videos are saved already */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_saved_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     search_online_sources: {
         parameters: {
             query: {
@@ -24286,6 +24539,63 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recent_searches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineRecentSearch"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_searches: {
+        parameters: {
+            query?: {
+                /** @description The search to forget; all of them when left out */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

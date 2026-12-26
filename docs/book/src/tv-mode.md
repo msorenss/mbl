@@ -47,7 +47,8 @@ OK on a song without a video shows videos to choose from; Back returns to the re
 video at once; MBL looks for its stream and says so when there is none. Pages that need a sign-in
 are left out, since a TV cannot open them. Before a search the screen lists what you played, and
 OK goes on from where you were. Back closes the video and returns to its card. Lyrics are off to
-begin with; **Up** or **Down** turns them on. Searching by series is on the ordinary WebTV page.
+begin with; **Up** or **Down** turns them on. Searching by series is on the ordinary WebTV page. Your last searches
+and saved videos are there too; **Up** or **Down** while a video plays has **Save video**.
 
 Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood.
 

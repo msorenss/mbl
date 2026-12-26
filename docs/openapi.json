@@ -8197,6 +8197,51 @@
         ]
       }
     },
+    "/api/v1/livetv/recent": {
+      "get": {
+        "tags": [
+          "livetv"
+        ],
+        "summary": "The channels this account watched last, latest first (at most 12), on every device.",
+        "operationId": "recent_channels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "livetv"
+        ],
+        "summary": "Forgets which channels this account watched.",
+        "operationId": "forget_channels",
+        "responses": {
+          "204": {},
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/livetv/recordings": {
       "get": {
         "tags": [
@@ -10790,6 +10835,105 @@
         ]
       }
     },
+    "/api/v1/online/saved": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The videos this account saved, latest first. They need a check or a start as search results do.",
+        "operationId": "saved_videos",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OnlineSavedVideo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Saves a video to the account. Saving it again changes nothing in the order.",
+        "operationId": "save_video",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVideoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineSavedVideo"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {
+            "description": "Not a public address, or 500 videos are saved already"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/saved/{id}": {
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Removes a saved video; `id` is its source's `id`.",
+        "operationId": "remove_saved_video",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/search": {
       "get": {
         "tags": [
@@ -10826,6 +10970,63 @@
           },
           "429": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/searches": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "What this account searched for in WebTV, latest first (at most 20). No one else sees it.",
+        "operationId": "recent_searches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OnlineRecentSearch"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Forgets one search, or all of them without `q`.",
+        "operationId": "forget_searches",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The search to forget; all of them when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {}
         },
         "security": [
           {
@@ -30700,6 +30901,23 @@
           }
         }
       },
+      "OnlineRecentSearch": {
+        "type": "object",
+        "description": "Something someone searched for in WebTV.",
+        "required": [
+          "query",
+          "searchedAt"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "searchedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OnlineRecentSeries": {
         "type": "object",
         "description": "A show watched online, for the \"Online series\" row on Home.",
@@ -30737,6 +30955,23 @@
           "updatedAt": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OnlineSavedVideo": {
+        "type": "object",
+        "description": "A video someone saved in WebTV.",
+        "required": [
+          "source",
+          "savedAt"
+        ],
+        "properties": {
+          "savedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OnlineSource"
           }
         }
       },
@@ -34213,6 +34448,25 @@
           "progress": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "SaveVideoRequest": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title shown for it; MBL's own is used when it has one."
+          },
+          "url": {
+            "type": "string",
+            "description": "The page, as in a search result's `url`."
           }
         }
       },

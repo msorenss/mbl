@@ -8,6 +8,7 @@ mod http;
 mod metadata;
 mod mp4_index;
 mod probe;
+mod saved;
 pub(crate) mod search;
 pub mod series;
 mod session;

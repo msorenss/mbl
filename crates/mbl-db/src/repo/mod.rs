@@ -37,6 +37,7 @@ pub mod oidc;
 pub mod online;
 pub mod online_songs;
 pub mod optimization;
+pub mod own_lists;
 pub mod password_resets;
 pub mod people;
 pub mod photos;

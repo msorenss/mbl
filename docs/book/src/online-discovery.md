@@ -296,6 +296,12 @@ older episode's position. Failed sources keep their previous saved position.
 Close. It lists the latest 20 entries; up to 200 per account are retained with
 metadata independently of the discovery cache, and removed with the account.
 This online history is separate from local-library item IDs and Home hubs.
+
+**Save video**, on a search result or in the player, keeps a video under **Saved videos** in WebTV, on every
+device you sign in on (at most 500). MBL also remembers your last 20 searches; **Clear searches** forgets them.
+Both belong to your account and are not shown to anyone else. Emptying the search field brings the lists back.
+Apps use `/api/v1/online/saved` and `/api/v1/online/searches`; the last channels in Live TV are in
+`/api/v1/livetv/recent`.
 It is not yet unified with library Continue Watching or Up Next.
 
 REST: POST `/api/v1/online/playback`, PATCH/DELETE

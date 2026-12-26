@@ -69,6 +69,8 @@ export function OnlinePlayer(props: {
   lyrics?: LyricsViewMode;
   /** Plays another video in place of this one (a karaoke version of the song). */
   onPlay?: (url: string, title: string) => void;
+  /** Saves the video to the account, or removes it again; no button when left out. */
+  save?: { saved: boolean; toggle: () => void };
 }) {
   const { t } = useI18n();
   const [error, setError] = createSignal("");
@@ -264,6 +266,7 @@ export function OnlinePlayer(props: {
     setTvBar(true);
     tvBarTimer = setTimeout(() => setTvBar(false), 4000);
   };
+  const saveLabel = () => (props.save?.saved ? "Remove from saved" : "Save video");
   const openTvRows = () => {
     tvButtons = tvActions(section);
     const rows = tvActionRows(tvButtons);
@@ -277,6 +280,7 @@ export function OnlinePlayer(props: {
         { kind: "lyrics", index: 0, label: "Karaoke", selected: karaoke() },
         { kind: "lyrics", index: 1, label: "Hide lyrics", selected: !karaoke() },
       );
+    if (props.save) rows.push({ kind: "save", index: 0, label: t(saveLabel()), selected: false });
     for (const [index, mode] of ambient.modes().entries())
       rows.push({
         kind: "ambient",
@@ -297,6 +301,7 @@ export function OnlinePlayer(props: {
     setTvRows(undefined);
     if (!row || row.selected) return;
     if (row.kind === "action") tvButtons[row.index]?.click();
+    else if (row.kind === "save") props.save?.toggle();
     else if (row.kind === "ambient") ambient.choose(ambient.modes()[row.index]);
     else if (row.kind === "vocals") setBacking(row.index === 1);
     else chooseLyricsMode(row.index === 0 ? "karaoke" : "off");
@@ -898,6 +903,13 @@ export function OnlinePlayer(props: {
         <Button type="button" variant="secondary" onClick={toggleFullscreen}>
           {fullscreen() ? "Exit full screen" : "Full screen"}
         </Button>
+        <Show when={props.save}>
+          {(save) => (
+            <Button type="button" variant="secondary" onClick={() => save().toggle()}>
+              {t(saveLabel())}
+            </Button>
+          )}
+        </Show>
         <Show when={parts().length > 0 && !isCasting()}>
           <label style={{ display: "inline-flex", gap: "6px", "align-items": "center" }}>
             <input

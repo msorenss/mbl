@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format is based on 
 - **A library remembers how you sort it**, on every device and for each person (`librarySort` in `/api/v1/users/me/preferences`). TV mode can sort libraries too. Dates, years and ratings start with the newest or best.
 - **WebTV results show picture, length, channel and date** when the search knows them (`thumbnail`, `durationMs`, `channel`, `publishedAt`). MBL fetches the pictures and makes them small, so apps never connect to the sites. YouTube's own videos are among the results when the YouTube program is on, and what plays at once comes first and needs no check (`canPlay`). **Play** is on every result.
 - **WebTV in TV mode:** search with the remote, see pictures, length and channel, start with one press and go on with what you played.
+- **Save videos in WebTV** and find them on every device, also in TV mode (`/api/v1/online/saved`). WebTV also remembers your last searches, which only you see and can clear (`/api/v1/online/searches`).
+- **Recent channels** in Live TV: the channels you watched last, on every device (`/api/v1/livetv/recent`).
 - **Start page:** choose under **Edit menu** what MBL opens on, for example Karaoke or WebTV. It is saved with your account (`startPage`), so your apps can follow it.
 - **Edit menu** has its own row at the bottom of the menu, and under **More** on a phone; it was hidden in the user menu. TV mode follows the order you choose, so Karaoke can come first there too.
 

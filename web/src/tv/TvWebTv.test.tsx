@@ -105,7 +105,7 @@ const searchFor = async (letters: string) => {
 it("searches with the letters, moves on to the first video and plays it with one press", async () => {
   await mount();
   await searchFor("ABBA");
-  expect(get).toHaveBeenLastCalledWith(
+  expect(get).toHaveBeenCalledWith(
     "/api/v1/online/search",
     expect.objectContaining({ params: { query: { q: "abba" } } }),
   );
@@ -183,4 +183,30 @@ it("lists each playable address once", () => {
       indexed: [twice, source("gone", { availability: "unavailable" }), source("c")],
     }).map((s) => s.id),
   ).toEqual(["a", "c"]);
+});
+
+it("offers saved videos and earlier searches to the remote", async () => {
+  const lists: Record<string, unknown> = {
+    "/api/v1/online/history": history,
+    "/api/v1/online/saved": { data: [{ source: source("kept"), savedAt: 1 }] },
+    "/api/v1/online/searches": { data: [{ query: "abba", searchedAt: 1 }] },
+  };
+  get.mockImplementation((async (path: string) => lists[path] ?? found) as never);
+  await mount();
+  key("saved-kept")?.focus();
+  key("saved-kept")?.click();
+  await tick();
+  expect(player()?.dataset.url).toBe("https://www.example.org/kept");
+  player()?.click();
+  await tick();
+  expect(document.activeElement).toBe(key("saved-kept"));
+  // The pressed button goes away; the remote ends on the first video.
+  key("search-abba")?.focus();
+  key("search-abba")?.click();
+  await tick();
+  expect(get).toHaveBeenCalledWith(
+    "/api/v1/online/search",
+    expect.objectContaining({ params: { query: { q: "abba" } } }),
+  );
+  expect(document.activeElement).toBe(key("hit-a"));
 });

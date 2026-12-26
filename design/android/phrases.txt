@@ -854,3 +854,10 @@ Ready to play
 Start page
 What MBL opens on, here and in your apps.
 MBL found no video it can play on this page.
+Save video
+Remove from saved
+Saved videos
+Recent searches
+Clear searches
+Recent channels
+Could not save the video.

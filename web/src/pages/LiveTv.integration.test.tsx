@@ -977,3 +977,31 @@ it("does not duplicate pending retry previews or confirm a late response after l
   expect(client.POST).toHaveBeenCalledTimes(1);
   expect(ui.toast).not.toHaveBeenCalled();
 });
+
+it("lists the channels watched last in the guide and starts one", async () => {
+  const original = vi.mocked(client.GET).getMockImplementation() as unknown as (
+    path: string,
+    options?: unknown,
+  ) => unknown;
+  vi.mocked(client.GET).mockImplementation((path, options) =>
+    path === "/api/v1/livetv/recent"
+      ? (Promise.resolve({
+          data: [
+            { id: 7, channelNumber: "7", name: "Seven", canPlay: true },
+            { id: 8, channelNumber: "8", name: "Eight", canPlay: false },
+          ],
+          response: new Response(),
+        }) as never)
+      : (original(path, options) as never),
+  );
+  await mount();
+  const channel = (name: string) =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === name);
+  expect(channel("8 Eight")?.disabled).toBe(true);
+  channel("7 Seven")?.click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.GET).toHaveBeenCalledWith(
+    "/api/v1/livetv/stream/{channelId}",
+    expect.objectContaining({ params: { path: { channelId: 7 } } }),
+  );
+});

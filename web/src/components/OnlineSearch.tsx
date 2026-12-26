@@ -8,6 +8,7 @@ import { classifyStreamingProvider } from "../utils/streamingProviders";
 import { webUrl } from "../utils/webUrl";
 import { KaraokeBadges, useSongMarks } from "./KaraokeMarks";
 import { OnlineHistory } from "./OnlineHistory";
+import { RecentSearches, SavedVideos, useRecentSearches, useSavedVideos } from "./OnlineOwnLists";
 import { OnlinePlayer } from "./OnlinePlayer";
 import { OnlinePreview } from "./OnlinePreview";
 import { OnlineThumb, onlineFacts } from "./OnlineThumb";
@@ -81,6 +82,8 @@ export function OnlineSearch(
   );
   const [preview, setPreview] = createSignal<Source>();
   const [error, setError] = createSignal("");
+  const mine = useSavedVideos(setError);
+  const recent = useRecentSearches();
   const [verified, setVerified] = createSignal<Source[]>([]);
   const [verifying, setVerifying] = createSignal(false);
   const [resultsTab, setResultsTab] = createSignal<"verified" | "all">("verified");
@@ -180,6 +183,7 @@ export function OnlineSearch(
         `[WebTV] Leverantör "${res.data.provider}" returnerade ${res.data.results.length} träffar och ${res.data.indexed.length} indexerade`,
       );
       setResults(res.data);
+      void recent.load();
       setSearching(false);
       void songMarks.lookup([...res.data.results, ...res.data.indexed].map((s) => s.url));
       await verifyCandidates(res.data, version, abort.signal);
@@ -194,6 +198,16 @@ export function OnlineSearch(
         setSearching(false);
       }
     }
+  };
+  // Back to the saved and recent videos.
+  const clearSearch = () => {
+    searchVersion++;
+    searchRequest?.abort();
+    clearTimeout(searchDeadline);
+    setSearching(false);
+    setVerifying(false);
+    setVerified([]);
+    setResults(undefined);
   };
   const inspect = async (url: string, openPreview = false) => {
     if (!webUrl(url)) {
@@ -437,6 +451,15 @@ export function OnlineSearch(
             {checking() === source.url ? t("onlineChecking") : t("onlineCheck")}
           </Button>
 
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => void mine.toggle(source)}
+          >
+            {t(mine.saved(source.url) ? "Remove from saved" : "Save video")}
+          </Button>
+
           <Show when={source.availability === "media_detected" && !!source.mediaUrl}>
             <Button
               type="button"
@@ -501,6 +524,10 @@ export function OnlineSearch(
               onClose={() => setPlayer(undefined)}
               onSaved={() => setHistoryVersion((v) => v + 1)}
               onPlay={(url, title) => setPlayer(pageSource(url, title))}
+              save={{
+                saved: !!mine.saved(source.url),
+                toggle: () => void mine.toggle(source),
+              }}
             />
           </div>
         )}
@@ -519,16 +546,6 @@ export function OnlineSearch(
           </div>
         )}
       </Show>
-      <For each={[historyVersion()]}>
-        {() => (
-          <OnlineHistory
-            onPlay={(source) => {
-              setPreview(undefined);
-              setPlayer(source);
-            }}
-          />
-        )}
-      </For>
       <Show when={props.admin}>
         <p class="mbl-help">
           {t("Search providers for WebTV are set up under")}{" "}
@@ -549,7 +566,10 @@ export function OnlineSearch(
         <input
           id="online-query"
           value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            if (!e.currentTarget.value.trim()) clearSearch();
+          }}
           placeholder="Single’s Inferno"
           minlength={2}
           maxlength={160}
@@ -653,6 +673,34 @@ export function OnlineSearch(
             </Show>
           </section>
         )}
+      </Show>
+      <Show when={!results() && !searching()}>
+        <RecentSearches
+          searches={recent.searches()}
+          onSearch={(text) => {
+            setQuery(text);
+            void search();
+          }}
+          onClear={() => void recent.clear()}
+        />
+        <SavedVideos
+          videos={mine.videos()}
+          onPlay={(source) => {
+            setPreview(undefined);
+            setPlayer(source);
+          }}
+          onRemove={(source) => void mine.toggle(source)}
+        />
+        <For each={[historyVersion()]}>
+          {() => (
+            <OnlineHistory
+              onPlay={(source) => {
+                setPreview(undefined);
+                setPlayer(source);
+              }}
+            />
+          )}
+        </For>
       </Show>
       <Show when={results()} keyed>
         {(response) => (

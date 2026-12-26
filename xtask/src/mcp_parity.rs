@@ -124,6 +124,11 @@ pub fn run(root: &Utf8Path) -> anyhow::Result<()> {
             "/api/v1/users/{id}/pin" => mcp_tool_names.contains("update_user_permissions"),
             "/api/v1/users/me/home-layout"
             | "/api/v1/users/me/preferences"
+            // A person's own lists, kept by the apps.
+            | "/api/v1/online/saved"
+            | "/api/v1/online/saved/{id}"
+            | "/api/v1/online/searches"
+            | "/api/v1/livetv/recent"
             | "/api/v1/users/profiles" => true,
             "/api/v1/invites" => mcp_tool_names.contains("create_invite"),
             "/api/v1/invites/{id}" => mcp_tool_names.contains("create_invite"),

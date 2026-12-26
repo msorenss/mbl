@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
+import { useRecentSearches, useSavedVideos } from "../components/OnlineOwnLists";
 import { OnlinePlayer } from "../components/OnlinePlayer";
 import { onlineFacts } from "../components/OnlineThumb";
 import { useTheme } from "../context/ThemeContext";
@@ -100,6 +101,8 @@ export default function TvWebTv() {
   const [watched, setWatched] = createSignal<Watched[]>([]);
   const [searching, setSearching] = createSignal(false);
   const [error, setError] = createSignal("");
+  const mine = useSavedVideos(setError);
+  const recent = useRecentSearches();
   let request: AbortController | undefined;
   let disposed = false;
   onCleanup(() => {
@@ -158,6 +161,7 @@ export default function TvWebTv() {
       else {
         const sources = tvSources(res.data);
         setFound(sources);
+        void recent.load();
         // On to the first video, unless the remote has moved meanwhile.
         const first = sources[0] && card(`hit-${sources[0].id}`);
         if (first && document.activeElement === from) focusElement(first);
@@ -167,6 +171,14 @@ export default function TvWebTv() {
     } finally {
       if (request === mine) setSearching(false);
     }
+  };
+
+  const searchAgain = (text: string) => {
+    setText(text);
+    // The button goes away with the list; the first video then takes the focus from the field.
+    const field = card("input");
+    if (field) focusElement(field);
+    void search();
   };
 
   // The video plays over the page. The address is replaced, so Back in the list leaves the page.
@@ -219,26 +231,73 @@ export default function TvWebTv() {
         <Show
           when={found()}
           fallback={
-            <Show when={!searching() && watched().length > 0}>
-              <section class="tv-row">
-                <h2>{t("onlineRecent")}</h2>
-                <div class="tv-grid tv-videos">
-                  <For each={watched()}>
-                    {(row) => (
-                      <VideoCard
-                        source={row.source}
-                        key={`recent-${row.source.id}`}
-                        progress={
-                          row.duration > 0
-                            ? Math.min(100, (row.position / row.duration) * 100)
-                            : undefined
-                        }
-                        onPlay={() => play(row.source, `recent-${row.source.id}`)}
-                      />
-                    )}
-                  </For>
-                </div>
-              </section>
+            <Show when={!searching()}>
+              <Show when={recent.searches().length > 0}>
+                <section class="tv-row">
+                  <h2>{t("Recent searches")}</h2>
+                  <div class="tv-actions">
+                    <For each={recent.searches().slice(0, 6)}>
+                      {(row) => (
+                        <button
+                          type="button"
+                          class="tv-button"
+                          data-tv-focus
+                          data-tv-key={`search-${row.query}`}
+                          onClick={() => searchAgain(row.query)}
+                        >
+                          {row.query}
+                        </button>
+                      )}
+                    </For>
+                    <button
+                      type="button"
+                      class="tv-button"
+                      data-tv-focus
+                      data-tv-key="clear-searches"
+                      onClick={() => void recent.clear().then(keepFocus)}
+                    >
+                      {t("Clear searches")}
+                    </button>
+                  </div>
+                </section>
+              </Show>
+              <Show when={mine.videos().length > 0}>
+                <section class="tv-row">
+                  <h2>{t("Saved videos")}</h2>
+                  <div class="tv-grid tv-videos">
+                    <For each={mine.videos()}>
+                      {(row) => (
+                        <VideoCard
+                          source={row.source}
+                          key={`saved-${row.source.id}`}
+                          onPlay={() => play(row.source, `saved-${row.source.id}`)}
+                        />
+                      )}
+                    </For>
+                  </div>
+                </section>
+              </Show>
+              <Show when={watched().length > 0}>
+                <section class="tv-row">
+                  <h2>{t("onlineRecent")}</h2>
+                  <div class="tv-grid tv-videos">
+                    <For each={watched()}>
+                      {(row) => (
+                        <VideoCard
+                          source={row.source}
+                          key={`recent-${row.source.id}`}
+                          progress={
+                            row.duration > 0
+                              ? Math.min(100, (row.position / row.duration) * 100)
+                              : undefined
+                          }
+                          onPlay={() => play(row.source, `recent-${row.source.id}`)}
+                        />
+                      )}
+                    </For>
+                  </div>
+                </section>
+              </Show>
             </Show>
           }
         >
@@ -268,6 +327,7 @@ export default function TvWebTv() {
             tv
             lyrics="off"
             source={source}
+            save={{ saved: !!mine.saved(source.url), toggle: () => void mine.toggle(source) }}
             onSaved={() => void loadWatched()}
             onClose={() => setParams({ play: undefined, title: undefined }, { replace: true })}
           />

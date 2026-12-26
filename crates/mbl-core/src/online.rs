@@ -137,6 +137,22 @@ pub struct OnlineHistoryEntry {
     pub updated_at: i64,
 }
 
+/// A video someone saved in WebTV.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineSavedVideo {
+    pub source: OnlineSource,
+    pub saved_at: i64,
+}
+
+/// Something someone searched for in WebTV.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineRecentSearch {
+    pub query: String,
+    pub searched_at: i64,
+}
+
 /// A show to pick when searching by series (from TMDB).
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]

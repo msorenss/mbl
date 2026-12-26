@@ -113,6 +113,28 @@ impl OnlineService {
         };
     }
 
+    pub(super) async fn picture_of(&self, id: &str) -> Option<String> {
+        let known = self.details.known.lock().await;
+        known.entries.get(id).and_then(|k| k.picture.as_ref()).map(Url::to_string)
+    }
+
+    /// Takes back what was kept with a saved video, unless a later search said more.
+    pub(super) async fn recall_details(&self, source: &OnlineSource, picture: Option<&str>) {
+        let Some(picture) = picture.and_then(picture_url) else {
+            return;
+        };
+        let mut known = self.details.known.lock().await;
+        if !known.entries.contains_key(&source.id) {
+            let kept = Known {
+                duration_ms: source.duration_ms,
+                channel: source.channel.clone(),
+                published_at: source.published_at,
+                picture: Some(picture),
+            };
+            known.insert(source.id.clone(), kept);
+        }
+    }
+
     /// The picture behind [`OnlineSource::thumbnail`], as a small JPEG.
     pub async fn thumbnail(&self, actor: &Actor, key: &str) -> Result<Arc<Vec<u8>>> {
         Self::authorize(actor)?;

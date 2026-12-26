@@ -6,6 +6,13 @@ import type { components } from "../api/schema";
 import { OnlineSearch } from "./OnlineSearch";
 
 vi.mock("./OnlineHistory", () => ({ OnlineHistory: () => null }));
+// Tested in OnlineOwnLists.test.tsx; here every request is one the search made.
+vi.mock("./OnlineOwnLists", () => ({
+  useSavedVideos: () => ({ videos: () => [], saved: () => undefined, toggle: () => {} }),
+  useRecentSearches: () => ({ searches: () => [], load: () => {}, clear: () => {} }),
+  RecentSearches: () => null,
+  SavedVideos: () => null,
+}));
 vi.mock("../context/ThemeContext", () => ({ useTheme: () => ({ locale: () => "en" }) }));
 type Source = components["schemas"]["OnlineSource"];
 const source = (id = "first", checked = false): Source => ({

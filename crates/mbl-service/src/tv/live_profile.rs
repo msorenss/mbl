@@ -4,6 +4,7 @@ use mbl_core::livetv::{Channel, EpgGridResponse, EpgProgram, Tuner};
 use mbl_core::{Actor, ChannelId, Error, ProgramId, Result, SessionId, UserId, time::now_ms};
 use mbl_db::repo::access;
 use mbl_db::repo::livetv;
+use mbl_db::repo::own_lists;
 use mbl_db::repo::sessions::SessionsRepo;
 
 #[derive(Debug, Clone)]
@@ -132,6 +133,25 @@ impl LiveTvService {
             .into_iter()
             .map(|c| channel_for(actor, c))
             .collect())
+    }
+    /// The channels a person watched last, latest first.
+    pub async fn recent_channels(&self, actor: &Actor) -> Result<Vec<Channel>> {
+        let recent = own_lists::channels(&self.db, actor.user_id).await?;
+        if recent.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut channels = self.list_channels_for(actor, false).await?;
+        channels.retain(|c| recent.contains(&c.id));
+        channels.sort_by_key(|c| recent.iter().position(|id| *id == c.id));
+        Ok(channels)
+    }
+    pub async fn note_channel(&self, actor: &Actor, id: ChannelId) {
+        if let Err(error) = own_lists::note_channel(&self.db, actor.user_id, id, now_ms()).await {
+            tracing::warn!(%error, "could not remember the channel");
+        }
+    }
+    pub async fn forget_channels(&self, actor: &Actor) -> Result<()> {
+        own_lists::forget_channels(&self.db, actor.user_id).await
     }
     pub async fn get_channel_for(&self, actor: &Actor, id: ChannelId) -> Result<Channel> {
         let channel = self.get_channel(id).await?;

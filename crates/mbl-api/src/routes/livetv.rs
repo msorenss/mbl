@@ -79,6 +79,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/livetv/tuners/m3u", post(import_m3u))
         // Channels
         .route("/api/v1/livetv/channels", get(list_channels))
+        .route("/api/v1/livetv/recent", get(recent_channels).delete(forget_channels))
         .route(
             "/api/v1/livetv/channels/{id}",
             get(get_channel).patch(update_channel).delete(delete_channel),
@@ -411,6 +412,29 @@ async fn import_xmltv(
     Ok(Json(ImportCountResponse { count }))
 }
 
+/// The channels this account watched last, latest first (at most 12), on every device.
+#[utoipa::path(get, path = "/api/v1/livetv/recent", tag = "livetv",
+    responses((status = 200, body = Vec<Channel>), (status = 401)),
+    security(("bearer_auth" = [])))]
+async fn recent_channels(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<Channel>>, ApiError> {
+    Ok(Json(state.services.livetv.recent_channels(&auth.actor).await?))
+}
+
+/// Forgets which channels this account watched.
+#[utoipa::path(delete, path = "/api/v1/livetv/recent", tag = "livetv",
+    responses((status = 204), (status = 401)),
+    security(("bearer_auth" = [])))]
+async fn forget_channels(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    state.services.livetv.forget_channels(&auth.actor).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
 // ---------------------------------------------------------------------------
 // Live Stream Engine Handlers
 // ---------------------------------------------------------------------------
@@ -439,6 +463,9 @@ async fn resolve_live_stream(
         .livetv
         .resolve_live_stream(auth.session_id, ChannelId(channel_id), lease.session_id.as_deref())
         .await?;
+    if lease.session_id.is_none() {
+        state.services.livetv.note_channel(&auth.actor, ChannelId(channel_id)).await;
+    }
     let mut response = axum::response::IntoResponse::into_response(Json(info));
     response.headers_mut().insert(
         axum::http::header::CACHE_CONTROL,
