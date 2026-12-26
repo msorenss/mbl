@@ -1,8 +1,9 @@
 # Official YouTube channels (MBL plugin)
 
 Finds full episodes that broadcasters upload to their own YouTube channels and lists
-them in WebTV → By series. MBL cannot play YouTube itself, so each episode opens on
-YouTube ("Plays on YouTube").
+them in WebTV → By series. By itself this plugin only finds them, and each episode opens on
+YouTube ("Plays on YouTube"). With YouTube turned on in MBL (**Administration → Plugins → Enable
+YouTube**) or the [yt-dlp extractor](../ytdlp-extractor/README.md) they play in MBL.
 
 Trusted channels: a built-in list (KBS WORLD TV, KBS Drama, MBC DRAMA, MBCentertainment,
 JTBC Drama, ABS-CBN Entertainment), any channel IDs you add under **Extra channel IDs**,

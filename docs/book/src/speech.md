@@ -12,7 +12,7 @@ while the button shows **Listening…**.
 
 - With a Whisper model on a Hailo-10H (`Whisper-Base.hef` or `Whisper-Small.hef`
   in `/var/lib/mbl/models`), speech is recognised on the server and never
-  leaves the house. Install the model from the Hardware page, see
+  leaves the house. Install the model under **Administration → AI → Engines & models**, see
   [Setting up a Hailo NPU](hailo-setup.md).
 - Without the NPU (Windows, PCs), whisper.cpp does the same on the server once it
   and a `ggml` model are installed, see

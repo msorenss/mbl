@@ -1,9 +1,12 @@
 # Libraries and scanning
 
-A library is a name, a kind (movies, TV shows, music or photos) and one or more
-folders. Create one under **Libraries**; the folder picker browses the server's
-file system. The MBL service needs read access to the folders (see
+A library is a name, a kind and one or more folders. The kinds are movies, TV shows,
+music, audiobooks, books and comics, photos, and home videos. Create one under **Libraries → Add library**; the
+folder picker browses the server's file system. The MBL service needs read access to the folders (see
 [Troubleshooting](troubleshooting.md#4-library-folder-access--permissions-path-is-not-readable)).
+
+> **Version 3.2.0 and earlier:** the web app's list lacks photos and home videos, and **Other / Mixed** there is refused by
+> the server. Update to 3.2.1, or create such a library with the REST API: `POST /api/v1/libraries`.
 
 ## Scanning
 
@@ -15,11 +18,11 @@ in it is marked missing.
 
 **Server settings → Libraries & metadata → Library scanning & automation**:
 
-- **Scan when files change** watches the folders and scans the changed folder
+- **Scan when changes are detected** watches the folders and scans the changed folder
   shortly after a change.
-- **Periodic scan** every 15 minutes, 30 minutes, 1, 6 or 24 hours, or off.
-- **Fetch missing metadata** queues a TMDB/MusicBrainz match for new titles
-  without metadata after each scan.
+- **Periodic auto-scan interval**: every 15 minutes, 30 minutes, 1, 6 or 24 hours, or off.
+- **Automatically query metadata for items without metadata** looks titles without metadata up in TMDB or
+  MusicBrainz after each scan.
 
 The library page shows **Last scanned** and the progress of a running scan,
 and **Refresh TMDB** fetches metadata and artwork again. After a scan, background

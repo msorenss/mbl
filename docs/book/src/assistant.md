@@ -15,7 +15,7 @@ palette (`Ctrl+K`) that match nothing else become **Ask the assistant: "…"**.
   language model on the board, with nothing else to install, see
   [The assistant on the NPU](hailo-setup.md#the-assistant-on-the-npu).
 - **Ollama** and **LM Studio** run on your own machines and need no key.
-- **Custom server** takes any OpenAI-compatible address.
+- **Other OpenAI-compatible server** takes any such address.
 - **Claude Code** and **Other agent program** run a program on the server
   instead of calling a model directly (see below).
 
@@ -53,7 +53,8 @@ profiles cannot use it.
 Under **What the assistant may do**, an administrator chooses which kinds of
 tools the chat gets, separately for administrators and for other users:
 playback, libraries and collections, Live TV, and for administrators also
-users, remote access or everything. Reading is always on. Other users can never
+users, remote access or everything. (Live TV has no tools of its own yet: the guide and the list of
+recordings can always be read, and scheduling a recording needs everything.) Reading is always on. Other users can never
 get admin, user or remote tools, and the assistant never has more rights than
 the person asking.
 

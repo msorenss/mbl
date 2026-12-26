@@ -1,12 +1,10 @@
 # Backups & Disaster Recovery
 
-MBL relies on a clean, single-file SQLite database with write-ahead logging (WAL), making backups fast, consistent, and corruption-free.
+Everything MBL knows (accounts, libraries, watch history, settings) is in one SQLite database. A backup is a copy of that database. It does **not** contain your media files, nor artwork, karaoke recordings and models beside the database, so back up what you cannot get again yourself.
 
 ## Online Hot Backups (`VACUUM INTO`)
 
-Backups can be performed while the server is actively streaming and scanning without locking readers or writers:
-
-With MCP, the tool `create_backup` makes one. It uses SQLite's `VACUUM INTO`, producing a clean, defragmented snapshot next to the database in `backups/` (for example `/var/lib/mbl/backups`).
+A backup can be made while the server is running. The nightly maintenance below makes them by itself; with MCP, the tool `create_backup` makes one at once. It uses SQLite's `VACUUM INTO`, producing a clean, defragmented snapshot next to the database in `backups/` (for example `/var/lib/mbl/backups`).
 
 ## Scheduled maintenance
 

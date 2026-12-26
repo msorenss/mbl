@@ -73,7 +73,8 @@ moved to the new one.
   receiver with `node web/scripts/package-cast-receiver.mjs _site --relative`
   and deploys it to GitHub Pages when receiver files change on `main`, on
   manual dispatch, and after every successful run of the Release workflow (the
-  same site holds the APT repository, see `packaging/apt/README.md`). GitHub
+  same site holds the APT repository, see `packaging/apt/README.md`, the
+  plugin repository and the handbook). GitHub
   Pages must use **GitHub Actions** as its source. Release tags themselves are
   not a trigger: the github-pages environment only accepts the default branch.
 - The receiver URL registered in the Cast Developer Console is
@@ -96,8 +97,8 @@ moved to the new one.
 4. Public use needs stable HTTPS hosting with a trusted certificate. A
    self-signed certificate is not trusted by the TV because you accepted it in
    your browser.
-5. Enter the app id under **Administration → Server settings → Cast receiver
-   application (advanced)**. It is a setting in this browser. Disconnect Cast
+5. Enter the app id under **Administration → Network & remote access → TVs & Cast → Google Cast
+   receiver**. It is a setting in this browser. Disconnect Cast
    before changing it; the button reloads the page. To ship it to everyone,
    build with `VITE_MBL_CAST_APP_ID=<app id>`.
 6. The Default Media Receiver (`CC1AD845`) can be chosen as a compatibility

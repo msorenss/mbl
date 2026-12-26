@@ -20,8 +20,8 @@ linked, so one server's web app can see and control the other's players.
   its library from the same page).
 - While you control one of its players, the companion's comments about what it
   plays pop up on your remote, as for local players.
-- The user menu has **Open <name>**, which opens the linked server's web app.
-- **Home** shows **Continue watching on <name>** for each linked server: what
+- The user menu has **Open &lt;name&gt;**, which opens the linked server's web app.
+- **Home** shows **Continue watching on &lt;name&gt;** for each linked server: what
   you started there. A card opens the title on that server; **Cast** (when a
   Chromecast is around) sends it to the Chromecast through this browser. The
   Chromecast then plays from the other server, which keeps your place there.

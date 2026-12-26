@@ -1,8 +1,8 @@
 # Karaoke: lyrics that lead, quieter vocals, scores, every device
 
-The user (2026-12-19): "hur svårt är det med riktig progress med betoning på det ordet som ska
-sjungas … Skulle det kunna gå att få att man tävlar med poäng … Hade varit nice om alla
-enheter kunde vara med från webb, mobile och vr". Then: lyrics should also be visible during
+The user (2026-12-19): "how hard is real progress, with the word to be sung standing
+out … Could people compete for points … It would be nice if every device could take part, web,
+mobile and VR". Then: lyrics should also be visible during
 ordinary music playback, not only in karaoke.
 
 What exists before this plan (branch `feat/karaoke-lyrics`): synced lyrics from `.lrc`
@@ -150,10 +150,10 @@ file; the audio must already be in the library.
 - Not yet tried with the real model (only with a stand-in network in the tests), nor on
   Android/Quest.
 
-### K7 — Karaoke on YouTube videos (proposal, the user 2026-12-20)
+### K7 — Karaoke on YouTube videos (asked for 2026-12-20, released in v2.11.0)
 
-The user: "kan vi även köra karaoke på youtube videor? … knyta hela den logiken vi har nu
-till videor på youtube". **Y1–Y5 built 2026-12-21** (branch `feat/karaoke-youtube`).
+The user: "can we also do karaoke on YouTube videos? … tie all the logic we have now
+to videos on YouTube". **Y1–Y5 built 2026-12-21** (branch `feat/karaoke-youtube`).
 
 **Why it is mostly reuse.** YouTube already plays through MBL: the yt-dlp extractor plugin
 finds the stream and the server relays it on the same origin
@@ -224,12 +224,12 @@ About a week and a half for the web; Y1–Y2 are enough for a first version to s
   `…/karaoke/backing` feeds "Vocals: Backing track (AI)" in the WebTV player
   (`utils/backingTrack`, the video's sound cut off in the audio graph).
 
-### Y6 — Finding, keeping and ranking karaoke songs (proposal, the user 2026-12-21)
+### Y6 — Finding, keeping and ranking karaoke songs (asked for 2026-12-21, released in v2.12.0)
 
-After the first evening with YouTube karaoke on the TV app, the user: "Det är svårt att veta
-vilket sökresultat är usdb och har texter. Sen spellistor, historik osv. Topplista är något vi
-vill ha med Android-apparna också." The web has none of this either, and the server has no
-routes for it; the apps follow once it is there (MBL-Android `docs/plans/karaoke-and-music.md`).
+After the first evening with YouTube karaoke on the TV app, the user: "It is hard to know
+which search result is USDB and has lyrics. Then playlists, history and so on. A top list is something
+we want in the Android apps too." When this was written the web had none of it either; the apps
+follow once it is there (MBL-Android `docs/plans/karaoke-and-music.md`).
 
 **What is missing**
 
@@ -244,7 +244,7 @@ routes for it; the apps follow once it is there (MBL-Android `docs/plans/karaoke
    (a USDB page already read names it). Either a `karaoke` object on each result of
    `GET /api/v1/online/search`, or `POST /api/v1/online/songs/lookup` with the result addresses
    (one call after the search, so the search itself stays as fast as now).
-2. **A song book.** `GET /api/v1/karaoke/songs?q=&sort=recent|popular|name` lists what can be
+2. **A song book** (built as `GET /api/v1/karaoke/book`). It lists what can be
    sung: library tracks with an UltraStar file or synced lyrics, and videos from
    `online_songs` with a file or lyrics, each with artist, title, what it has (as in 1), times
    sung, last sung and best score. One list for tracks and videos (`SongRef`: `itemId` or
@@ -350,7 +350,7 @@ Y6a first: it answers the user's first point and is the cheapest. The Android, T
 apps take each step as it lands (the same badges in WebTV search, the song book under
 **Karaoke**, the song queue in the room, the top lists beside the room's leaderboard).
 
-### Y7 — Timing, reliability and finishing touches (proposal, 2026-12-21)
+### Y7 — Timing, reliability and finishing touches (planned 2026-12-21, released in v2.13.0)
 
 Found while building Y1–Y5 and testing them on the Windows server (v2.11.0).
 

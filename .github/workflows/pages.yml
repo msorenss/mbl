@@ -1,13 +1,14 @@
 name: Pages
 
-# Publishes the GitHub Pages site, which holds two things:
+# Publishes the GitHub Pages site, which holds:
+# - the handbook (docs/book) at <pages-url>/handbook; the front page leads there;
 # - the static Cast receiver at <pages-url>/cast-receiver/index.html (the Cast application
 #   registered with Google points there);
 # - the signed APT repository at <pages-url>/apt (packaging/apt/README.md), made from the
 #   .deb files of the latest releases;
 # - MBL's plugin repository at <pages-url>/plugins/manifest.json (the WASM plugins in
 #   plugins/), which MBL lists in its plugin catalogue by default.
-# A Pages deployment replaces the whole site, so both are always built together.
+# A Pages deployment replaces the whole site, so all of it is always built together.
 #
 # Runs from main: the github-pages environment only accepts the default branch, so a new
 # release reaches the APT repository through workflow_run after the Release workflow.
@@ -25,6 +26,7 @@ on:
       - web/pnpm-lock.yaml
       - packaging/apt/**
       - plugins/**
+      - docs/book/**
       # Built into the DuckDuckGo plugin too.
       - crates/mbl-service/src/addons/online/duckduckgo.rs
       - .github/workflows/pages.yml
@@ -45,6 +47,8 @@ concurrency:
 env:
   # How many of the newest releases stay installable from the APT repository.
   APT_KEEP_RELEASES: 3
+  MDBOOK_VERSION: 0.5.4
+  MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
 
 jobs:
   deploy:
@@ -67,6 +71,19 @@ jobs:
       - run: pnpm -C web build
       - run: node web/scripts/package-cast-receiver.mjs _site --relative
       - run: touch _site/.nojekyll
+
+      # In a folder of its own, so that no page can take the place of the receiver, the APT
+      # repository or the plugin list.
+      - name: Build the handbook
+        run: |
+          docs/book/check-links.py
+          archive="$RUNNER_TEMP/mdbook.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors -o "$archive" \
+            "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${MDBOOK_SHA256}  ${archive}" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" mdbook
+          "$RUNNER_TEMP/mdbook" build docs/book --dest-dir "$PWD/_site/handbook"
+          cp docs/book/front-page.html _site/index.html
 
       - name: Build the plugin repository
         env:
