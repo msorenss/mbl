@@ -2,6 +2,7 @@ import { A } from "@solidjs/router";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import client from "../../api/client";
 import ArrSettings from "../../components/ArrSettings";
+import CameraSettings from "../../components/CameraSettings";
 import EmailSettings from "../../components/EmailSettings";
 import JellyfinSettings from "../../components/JellyfinSettings";
 import LdapSettings from "../../components/LdapSettings";
@@ -713,6 +714,7 @@ export default function Settings() {
               <SpotifySettings />
               <WebhookSettings />
               <ArrSettings />
+              <CameraSettings />
               <StorageCheck />
             </>
           ),

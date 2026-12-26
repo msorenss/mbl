@@ -2,6 +2,7 @@ import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import client from "../api/client";
+import { ThemeProvider } from "../context/ThemeContext";
 import { LibraryDetail } from "./LibraryDetail";
 
 const route = vi.hoisted(() => ({ id: (): string => "1" }));
@@ -27,7 +28,14 @@ afterEach(() => {
   dispose?.();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
+  localStorage.clear();
 });
+const page = () =>
+  createComponent(ThemeProvider, {
+    get children() {
+      return createComponent(LibraryDetail, {});
+    },
+  });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 it("loads the next page and reloads library metadata after route changes", async () => {
   const [id, setId] = createSignal("1");
@@ -44,7 +52,7 @@ it("loads the next page and reloads library metadata after route changes", async
       response: new Response(),
     } as never;
   });
-  dispose = render(() => createComponent(LibraryDetail, {}), document.body);
+  dispose = render(page, document.body);
   await tick();
   const more = [...document.querySelectorAll("button")].find((b) =>
     b.textContent?.includes("Load more"),
@@ -70,4 +78,57 @@ it("loads the next page and reloads library metadata after route changes", async
       }),
     }),
   );
+});
+
+it("sorts by the names the server knows and saves the choice for this library", async () => {
+  route.id = () => "1";
+  const get = vi.spyOn(client, "GET").mockImplementation((async (path: string) => ({
+    data:
+      path === "/api/v1/libraries/{id}"
+        ? { id: 1, name: "Films", kind: "movie" }
+        : { items: [], nextCursor: null },
+    response: new Response(),
+  })) as never);
+  const patch = vi
+    .spyOn(client, "PATCH")
+    .mockResolvedValue({ data: {}, response: new Response() } as never);
+  dispose = render(page, document.body);
+  await tick();
+  const select = [...document.querySelectorAll("select")].find((s) =>
+    s.textContent?.includes("Date added"),
+  ) as HTMLSelectElement;
+  // The words of the API's SortField.
+  expect([...select.options].map((o) => o.value)).toEqual([
+    "title",
+    "added",
+    "year",
+    "rating",
+    "myrating",
+  ]);
+  select.value = "added";
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/libraries/{id}/items",
+    expect.objectContaining({
+      params: expect.objectContaining({
+        query: expect.objectContaining({ sort: "added", order: "desc" }),
+      }),
+    }),
+  );
+  expect(patch).toHaveBeenCalledWith("/api/v1/users/me/preferences", {
+    body: { librarySort: { 1: { field: "added", order: "desc" } } },
+  });
+
+  // Another library keeps its own order; coming back finds this one's.
+  dispose();
+  route.id = () => "2";
+  dispose = render(page, document.body);
+  await tick();
+  expect(document.querySelector("select")?.value).toBe("title");
+  dispose();
+  route.id = () => "1";
+  dispose = render(page, document.body);
+  await tick();
+  expect(document.querySelector("select")?.value).toBe("added");
 });

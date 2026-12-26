@@ -55,6 +55,15 @@ The same lookup is available to AI agents as the read-only MCP tools
 `Singles Inferno`; search is not limited to drama or a predefined list of
 streaming websites. You can also paste a known public source URL.
 
+With YouTube turned on under **Administration → Plugins**, YouTube's own videos
+are among the results. They are marked **Ready to play** and come first, since
+they need no check. **Play** is on the other results too: MBL then looks for a
+stream, and says so when there is none.
+
+A result shows its picture, length, channel and date when the search knows them.
+MBL fetches the pictures itself and keeps the last 200 in memory, so browsers and
+apps never connect to the sites for them.
+
 ## What the results mean
 
 By default the server searches [Mwmbl](https://developer.mwmbl.org/). It needs no API key,
@@ -287,6 +296,12 @@ older episode's position. Failed sources keep their previous saved position.
 Close. It lists the latest 20 entries; up to 200 per account are retained with
 metadata independently of the discovery cache, and removed with the account.
 This online history is separate from local-library item IDs and Home hubs.
+
+**Save video**, on a search result or in the player, keeps a video under **Saved videos** in WebTV, on every
+device you sign in on (at most 500). MBL also remembers your last 20 searches; **Clear searches** forgets them.
+Both belong to your account and are not shown to anyone else. Emptying the search field brings the lists back.
+Apps use `/api/v1/online/saved` and `/api/v1/online/searches`; the last channels in Live TV are in
+`/api/v1/livetv/recent`.
 It is not yet unified with library Continue Watching or Up Next.
 
 REST: POST `/api/v1/online/playback`, PATCH/DELETE

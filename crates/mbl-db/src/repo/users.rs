@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use mbl_core::{Result, UserId};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::items::{SortField, SortOrder};
 use crate::{Db, map_unique};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -55,16 +58,47 @@ pub struct UserPreferences {
     pub home_layout: Vec<String>,
     /// Hub keys hidden by the user on the Home screen.
     pub hidden_hubs: Vec<String>,
-    /// Menu entries (their paths, e.g. `"/livetv"`) in the user's order; entries missing
-    /// here keep their default place after the ordered ones.
+    /// Menu entries (their paths) in the user's order; entries missing here keep their
+    /// default place after the ordered ones. The menu everyone has: `/`, `/libraries`,
+    /// `/search`, `/karaoke`, `/livetv` and `/webtv`; and under Personal `/collections`,
+    /// `/discover`, `/matchmaker`, `/together`, `/requests`, `/remote`, `/stats` and
+    /// `/account`. Administrators also have `/admin` and paths below it. Keep entries you do
+    /// not know when you save: other apps and later versions may.
     pub nav_order: Vec<String>,
     /// Menu entries the user has hidden.
     pub hidden_nav: Vec<String>,
+    /// The menu entry (its path, as in `navOrder`) the app opens on; `/` is Home. An app that
+    /// has no such page, or not for this user, opens Home. It applies when the app is opened
+    /// and when another person takes over; Home in the menu is always Home.
+    pub start_page: String,
+    /// How the user sorts each library, by library id; a library missing here is sorted by
+    /// title from A.
+    #[serde(deserialize_with = "known_sorts")]
+    pub library_sort: BTreeMap<String, LibrarySort>,
     /// Other MBL servers (or other addresses of this one) the user switches to from Settings.
     pub saved_servers: Vec<SavedServer>,
     /// How the built-in watch companion should talk to this user ("talk like a cowboy in
     /// Italian"); empty for the server's default. MBL's own rules always come first.
     pub companion_personality: String,
+}
+
+/// How a library is sorted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct LibrarySort {
+    pub field: SortField,
+    pub order: SortOrder,
+}
+
+/// Leaves out what this version does not know, so that one new way to sort does not lose the
+/// user's other preferences after going back to an older MBL.
+fn known_sorts<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<BTreeMap<String, LibrarySort>, D::Error> {
+    let raw = BTreeMap::<String, serde_json::Value>::deserialize(d)?;
+    Ok(raw
+        .into_iter()
+        .filter_map(|(id, sort)| Some((id, serde_json::from_value(sort).ok()?)))
+        .collect())
 }
 
 /// A server address the user saved for quick switching.
@@ -90,6 +124,8 @@ impl Default for UserPreferences {
             hidden_hubs: Vec::new(),
             nav_order: Vec::new(),
             hidden_nav: Vec::new(),
+            start_page: "/".to_owned(),
+            library_sort: BTreeMap::new(),
             saved_servers: Vec::new(),
             companion_personality: String::new(),
         }
@@ -110,6 +146,10 @@ pub struct UpdateUserPreferences {
     pub hidden_hubs: Option<Vec<String>>,
     pub nav_order: Option<Vec<String>>,
     pub hidden_nav: Option<Vec<String>>,
+    pub start_page: Option<String>,
+    /// Only the libraries to change; the others keep their sorting. `title` and `asc` is the
+    /// default and is then left out of the answer, as are libraries the user cannot see.
+    pub library_sort: Option<BTreeMap<String, LibrarySort>>,
     pub saved_servers: Option<Vec<SavedServer>>,
     /// At most 500 characters; empty uses the server's default.
     pub companion_personality: Option<String>,

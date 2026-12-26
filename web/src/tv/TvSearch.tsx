@@ -3,12 +3,10 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import { TvCard } from "./TvCard";
+import { TvKeys } from "./TvKeys";
 import { useTv } from "./TvShell";
 
 type ItemSummary = components["schemas"]["ItemSummary"];
-
-/** On-screen letters for remotes without a keyboard. */
-export const KEYS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"];
 
 /** Search results the TV can open: whole titles, not single episodes or tracks first. */
 export function tvResults(groups: { items: ItemSummary[] }[]) {
@@ -62,48 +60,7 @@ export default function TvSearch() {
           data-tv-focus
           data-tv-key="input"
         />
-        <div class="tv-keys">
-          <For each={KEYS}>
-            {(k) => (
-              <button
-                type="button"
-                class="tv-key"
-                data-tv-focus
-                data-tv-key={`key-${k}`}
-                onClick={() => update(query() + k.toLowerCase())}
-              >
-                {k}
-              </button>
-            )}
-          </For>
-          <button
-            type="button"
-            class="tv-key wide"
-            data-tv-focus
-            data-tv-key="key-space"
-            onClick={() => update(`${query()} `)}
-          >
-            {t("Space")}
-          </button>
-          <button
-            type="button"
-            class="tv-key wide"
-            data-tv-focus
-            data-tv-key="key-back"
-            onClick={() => update(query().slice(0, -1))}
-          >
-            ⌫
-          </button>
-          <button
-            type="button"
-            class="tv-key wide"
-            data-tv-focus
-            data-tv-key="key-clear"
-            onClick={() => update("")}
-          >
-            {t("Clear")}
-          </button>
-        </div>
+        <TvKeys value={query()} onChange={update} />
       </div>
       <div>
         <Show when={searched() && results().length === 0}>

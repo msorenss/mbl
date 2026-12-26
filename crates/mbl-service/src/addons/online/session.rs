@@ -158,10 +158,7 @@ impl OnlineService {
             checked.url = named.url;
             checked.title = named.title;
         }
-        let _permit = self
-            .inspections
-            .try_acquire()
-            .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+        let _permit = self.inspection_turn().await?;
         let prepared = tokio::time::timeout(Duration::from_secs(45), async {
             if checked.availability == Availability::MediaDetected {
                 // The browser fetches a single file itself and cannot send these headers.
@@ -175,7 +172,9 @@ impl OnlineService {
                 return Ok((None, checked.media_url.clone().ok_or(Error::NotFound)?));
             }
             if checked.availability != Availability::ExternalPlayer {
-                return Err(Error::Unavailable("No supported playable source was verified".into()));
+                return Err(Error::Unavailable(
+                    "MBL found no video it can play on this page.".into(),
+                ));
             }
             let mut response = http.fetch(public_url(url)?, hls::MAX_PLAYLIST_BYTES, false).await?;
             if is_html(&response) {
@@ -237,10 +236,7 @@ impl OnlineService {
         let hash = self.login_identity(auth).await?;
         public_url(page)?;
         let http = self.http_with(headers);
-        let _permit = self
-            .inspections
-            .try_acquire()
-            .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+        let _permit = self.inspection_turn().await?;
         let combined = tokio::time::timeout(Duration::from_secs(45), async {
             let (video, audio) = tokio::try_join!(
                 dash::read_track(http.as_ref(), video, &[b"avc1", b"avc3"]),
@@ -603,6 +599,13 @@ impl OnlineService {
         let mut rows = self.repo.history(actor.user_id).await?;
         for row in &mut rows {
             row.source = fresh(row.source.clone());
+            self.add_details(&mut row.source).await;
+            // Started by its address alone, as the apps do with a karaoke video.
+            if row.source.title == row.source.url
+                && let Some(title) = self.repo.played_title(actor.user_id, &row.source.id).await?
+            {
+                row.source.title = title;
+            }
         }
         Ok(rows)
     }

@@ -3,7 +3,7 @@ import type { components } from "../api/schema";
 import { episodeLabel, progressPercent } from "./TvCard";
 import { heroImage } from "./TvItem";
 import { tvResults } from "./TvSearch";
-import { tvLibraries } from "./TvShell";
+import { caretMoves, tvLibraries } from "./TvShell";
 
 type ItemSummary = components["schemas"]["ItemSummary"];
 const item = (id: number, kind: ItemSummary["kind"]) =>
@@ -14,6 +14,19 @@ it("labels episodes and shows progress only for started titles", () => {
   expect(episodeLabel({ kind: "movie", idx: null, parentIdx: null })).toBeNull();
   expect(progressPercent({ viewOffsetMs: 0, durationMs: 1000 })).toBeNull();
   expect(progressPercent({ viewOffsetMs: 250, durationMs: 1000 })).toBe(25);
+});
+
+it("leaves a text field from its ends and moves the caret inside it", () => {
+  const field = (value: string, at: number | null, to = at) =>
+    ({ value, selectionStart: at, selectionEnd: to }) as Parameters<typeof caretMoves>[0];
+  expect(caretMoves(field("", 0), "right")).toBe(false);
+  expect(caretMoves(field("abba", 4), "right")).toBe(false);
+  expect(caretMoves(field("abba", 2), "right")).toBe(true);
+  expect(caretMoves(field("abba", 4), "left")).toBe(true);
+  expect(caretMoves(field("abba", 0), "left")).toBe(false);
+  expect(caretMoves(field("abba", 0, 4), "right")).toBe(true);
+  expect(caretMoves(field("a@b", null), "right")).toBe(true);
+  expect(caretMoves(field("abba", 2), "down")).toBe(false);
 });
 
 it("puts films and shows first in search results", () => {

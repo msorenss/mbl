@@ -815,4 +815,79 @@ Stats for nerds
 Switch profile
 This account needs its password. Sign out, then sign in with that account.
 Show on the TV's home screen
-Continue Watching, Up Next and karaoke songs from this profile. Everyone who uses the TV sees them.
+An admin can connect a USDB account under Server settings, Libraries & metadata.
+An admin has to turn on WebTV and YouTube before videos can be found here.
+An admin has to turn on WebTV, YouTube and online lyrics before songs can be found here.
+Choose a video
+Could not search here right now.
+Everywhere
+Found no video of this song.
+It took too long, so some songs may be missing.
+Search for a song or an artist
+Show all {0} songs
+Songs with lyrics
+The video on USDB's page
+This account can only search the song book.
+Too many searches right now. Try again in a minute.
+Type a song or an artist and press Search.
+Continue Watching, Up Next and karaoke songs from this profile. Everyone who uses the TV sees them. Google TV may not show them.
+Could not load the menu.
+Could not save the menu.
+Edit menu
+First added
+Highest rated
+Menu
+Move down: {0}
+Move up: {0}
+My highest ratings
+Newest first
+Oldest first
+Recently added
+Reset to default
+Show in menu: {0}
+Sort by
+Sort by: {0}
+Title A–Z
+Title Z–A
+Which places the menu shows, and in which order. The web and your other apps follow.
+Ready to play
+Start page
+What MBL opens on, here and in your apps.
+MBL found no video it can play on this page.
+Save video
+Remove from saved
+Saved videos
+Recent searches
+Clear searches
+Recent channels
+Could not save the video.
+Cameras
+Live
+Events
+Camera
+All cameras
+What was seen
+Everything
+Nothing seen
+Nothing recorded
+Opening the camera…
+The camera does not answer.
+Showing still pictures instead.
+No picture right now
+No cameras for this account
+An administrator connects Frigate and chooses who may see the cameras.
+Person
+Car
+Bicycle
+Motorcycle
+Dog
+Cat
+Bird
+Package
+All channels
+Open on: {0}
+Day
+This device cannot show the camera's video format.
+This video could not be played here.
+Turn off the sound
+Turn on the sound

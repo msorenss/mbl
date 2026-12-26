@@ -20,11 +20,69 @@ pub(crate) struct LiveRelay {
     directory: tempfile::TempDir,
 }
 impl LiveRelay {
+    /// Re-encodes a Live TV source to what every player shows.
     pub(crate) fn spawn(
         ffmpeg: &Path,
         root: &Path,
         source: &str,
         capacity: VideoCapacity,
+        duration_ms: Option<i64>,
+    ) -> Result<Arc<Self>> {
+        let mut command = Command::new(ffmpeg);
+        command.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-protocol_whitelist", "http,https,tcp,tls,crypto", "-rw_timeout", "10000000", "-i", source,
+            "-map", "0:v:0?", "-map", "0:a:0?",
+            "-vf", "bwdif=mode=send_frame:parity=auto:deint=interlaced,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p",
+            "-r", "25", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
+            "-b:v", "2500k", "-maxrate", "3000k", "-bufsize", "6000k", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-threads", "2",
+            "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k", "-hls_time", "2"]);
+        Self::start(command, root, Some(capacity), duration_ms)
+    }
+
+    /// Repackages a camera's stream without touching the picture, so it needs no encoder.
+    pub(crate) fn spawn_camera(ffmpeg: &Path, root: &Path, source: &str) -> Result<Arc<Self>> {
+        let mut command = Command::new(ffmpeg);
+        command.args([
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-protocol_whitelist",
+            "rtsp,rtp,udp,tcp",
+            // Over TCP: lost packets would show as grey blocks.
+            "-rtsp_transport",
+            "tcp",
+            "-timeout",
+            "10000000",
+            "-fflags",
+            "+genpts",
+            "-i",
+            source,
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-ac",
+            "2",
+            "-ar",
+            "48000",
+            "-b:a",
+            "96k",
+            "-hls_time",
+            "1",
+        ]);
+        Self::start(command, root, None, None)
+    }
+
+    fn start(
+        mut command: Command,
+        root: &Path,
+        capacity: Option<VideoCapacity>,
         duration_ms: Option<i64>,
     ) -> Result<Arc<Self>> {
         std::fs::create_dir_all(root).map_err(Error::internal)?;
@@ -35,19 +93,27 @@ impl LiveRelay {
             .to_str()
             .ok_or_else(|| Error::Validation("Non-UTF-8 live HLS directory".into()))?;
         let output_dir = mbl_transcode::args::ffmpeg_path(output_dir);
-        let mut command = Command::new(ffmpeg);
-        command.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-            "-protocol_whitelist", "http,https,tcp,tls,crypto", "-rw_timeout", "10000000", "-i", source,
-            "-map", "0:v:0?", "-map", "0:a:0?",
-            "-vf", "bwdif=mode=send_frame:parity=auto:deint=interlaced,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p",
-            "-r", "25", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
-            "-b:v", "2500k", "-maxrate", "3000k", "-bufsize", "6000k", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-threads", "2",
-            "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k",
-            "-f", "hls", "-hls_time", "2", "-hls_list_size", "6", "-hls_delete_threshold", "2",
-            "-hls_flags", "delete_segments+independent_segments+temp_file", "-hls_segment_type", "fmp4",
-            "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename"])
+        command
+            .args([
+                "-f",
+                "hls",
+                "-hls_list_size",
+                "6",
+                "-hls_delete_threshold",
+                "2",
+                "-hls_flags",
+                "delete_segments+independent_segments+temp_file",
+                "-hls_segment_type",
+                "fmp4",
+                "-hls_fmp4_init_filename",
+                "init.mp4",
+                "-hls_segment_filename",
+            ])
             .arg(format!("{output_dir}/seg_%09d.m4s"))
-            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
         // Bound fast/catch-up sources as well as real-time tuner feeds.
         if let Some(duration) = duration_ms {
             command.args(["-t", &format!("{:.3}", duration as f64 / 1000.0)]);
@@ -57,11 +123,7 @@ impl LiveRelay {
             Error::Unavailable(format!("could not start live encoder: {error}"))
         })?;
         Ok(Arc::new(Self {
-            state: Mutex::new(State {
-                child: Some(child),
-                closed: false,
-                capacity: Some(capacity),
-            }),
+            state: Mutex::new(State { child: Some(child), closed: false, capacity }),
             directory,
         }))
     }
@@ -73,6 +135,12 @@ impl LiveRelay {
                 Ok(None) => false,
                 Err(_) => true,
             })
+    }
+    /// FFmpeg is gone, for whatever reason. A camera's stream should never end by itself.
+    pub(crate) async fn ended(&self) -> bool {
+        let mut state = self.state.lock().await;
+        state.closed
+            || state.child.as_mut().is_none_or(|child| !matches!(child.try_wait(), Ok(None)))
     }
     pub(crate) async fn prepare(&self) -> Result<()> {
         tokio::time::timeout(Duration::from_secs(15), async {

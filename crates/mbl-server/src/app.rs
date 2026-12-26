@@ -193,6 +193,8 @@ pub(crate) async fn build_runtime(
         .with_recordings(paths.data.join("recordings").into_std_path_buf(), tools)
         .with_recording_storage(config.dvr.policy()?)
         .with_jobs(runner.queue());
+    state.services.cameras =
+        state.services.cameras.clone().with_stream(state.services.stream.clone());
     state.services.hw = mbl_service::HwService::new(db.clone(), state.services.stream.clone());
     state.services.intelligence =
         state.services.intelligence.with_stream(state.services.stream.clone());
@@ -350,6 +352,7 @@ impl Server {
         let playback = spawn_playback_maintenance(
             self.services.playback.clone(),
             self.services.livetv.clone(),
+            self.services.cameras.clone(),
             stop.clone(),
         );
         let recordings = tokio::spawn(crate::recorder::run(
@@ -532,6 +535,7 @@ impl Server {
         spawn_playback_maintenance(
             self.services.playback.clone(),
             self.services.livetv.clone(),
+            self.services.cameras.clone(),
             stop,
         );
         Ok((self.router, self.db))
@@ -556,6 +560,7 @@ impl Server {
 fn spawn_playback_maintenance(
     playback: mbl_service::PlaybackService,
     livetv: mbl_service::LiveTvService,
+    cameras: mbl_service::CameraService,
     stop: CancellationToken,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
@@ -565,10 +570,11 @@ fn spawn_playback_maintenance(
             tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
-                _ = interval.tick() => { livetv.maintain().await; playback.maintain_sessions().await; },
+                _ = interval.tick() => { livetv.maintain().await; cameras.maintain().await; playback.maintain_sessions().await; },
             }
         }
         livetv.shutdown().await;
+        cameras.shutdown().await;
         playback.shutdown().await;
     })
 }

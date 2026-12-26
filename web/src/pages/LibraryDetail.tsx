@@ -20,16 +20,16 @@ import { PosterCard } from "../components/PosterCard";
 import { Row, SegmentedControl } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { usePlayer } from "../context/PlayerContext";
+import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
+import { SORT_FIELDS, type SortField, sortBy } from "../utils/librarySort";
 import { formatRelativeTime } from "../utils/time";
 
 const LibraryMissing = lazy(() => import("../components/LibraryMissing"));
 
 type ItemSummary = components["schemas"]["ItemSummary"];
 type LibraryDto = components["schemas"]["LibraryDto"];
-type SortField = components["schemas"]["SortField"];
-type SortOrder = components["schemas"]["SortOrder"];
 
 export function LibraryDetail() {
   const params = useParams();
@@ -48,8 +48,9 @@ export function LibraryDetail() {
   let requestVersion = 0;
   const [loading, setLoading] = createSignal(true);
   const [isRefreshing, setIsRefreshing] = createSignal(false);
-  const [sortField, setSortField] = createSignal<SortField>("title");
-  const [sortOrder, setSortOrder] = createSignal<SortOrder>("asc");
+  const { librarySort, setLibrarySort } = useTheme();
+  const sortField = createMemo(() => librarySort(libraryId()).field);
+  const sortOrder = createMemo(() => librarySort(libraryId()).order);
   const [unwatchedOnly, setUnwatchedOnly] = createSignal(false);
   // Music libraries list albums (default) or artists; the choice is kept in the browser.
   const MUSIC_VIEW_KEY = "mbl.music.view";
@@ -381,7 +382,9 @@ export function LibraryDetail() {
             <span style={{ "font-size": "13px", color: "var(--text-secondary)" }}>Sort:</span>
             <select
               value={sortField()}
-              onChange={(e) => setSortField(e.currentTarget.value as SortField)}
+              onChange={(e) =>
+                setLibrarySort(libraryId(), sortBy(e.currentTarget.value as SortField))
+              }
               style={{
                 padding: "6px 10px",
                 background: "var(--bg-card)",
@@ -393,18 +396,21 @@ export function LibraryDetail() {
                 cursor: "pointer",
               }}
             >
-              <option value="title">Title</option>
-              <option value="addedAt">Date added</option>
-              <option value="year">Release year</option>
-              <option value="rating">Rating</option>
-              <option value="myrating">My rating</option>
+              <For each={SORT_FIELDS}>
+                {([value, label]) => <option value={value}>{t(label)}</option>}
+              </For>
             </select>
           </div>
 
           {/* Sort Order Toggle */}
           <button
             type="button"
-            onClick={() => setSortOrder(sortOrder() === "asc" ? "desc" : "asc")}
+            onClick={() =>
+              setLibrarySort(libraryId(), {
+                field: sortField(),
+                order: sortOrder() === "asc" ? "desc" : "asc",
+              })
+            }
             title={
               sortOrder() === "asc"
                 ? "Ascending (click for descending)"

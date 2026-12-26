@@ -172,7 +172,16 @@ export function GuideTab(props: { onWatch: WatchChannel; refresh: Accessor<numbe
       showToast({ title: "Error", message: "Failed to create series rule", type: "error" });
     }
   };
-  onMount(() => void loadEpg());
+  // The channels this account watched last, on any device.
+  const [recent, setRecent] = createSignal<Channel[]>([]);
+  const loadRecent = async () => {
+    const res = await client.GET("/api/v1/livetv/recent").catch(() => undefined);
+    if (!liveDisposed && Array.isArray(res?.data)) setRecent(res.data);
+  };
+  onMount(() => {
+    void loadEpg();
+    void loadRecent();
+  });
   // The shell asks for a fresh guide when a programme's viewing window ends.
   createEffect((first: boolean) => {
     props.refresh();
@@ -183,6 +192,29 @@ export function GuideTab(props: { onWatch: WatchChannel; refresh: Accessor<numbe
   return (
     <>
       <Stack gap={5}>
+        <Show when={recent().length > 0}>
+          <section aria-label={t("Recent channels")}>
+            <h3 style={{ margin: "0 0 8px", "font-size": "16px" }}>{t("Recent channels")}</h3>
+            <Row gap={2} style={{ "flex-wrap": "wrap" }}>
+              <For each={recent()}>
+                {(channel) => (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!channel.canPlay}
+                    onClick={() =>
+                      void props.onWatch(channel).then((started) => {
+                        if (started) void loadRecent();
+                      })
+                    }
+                  >
+                    {channel.channelNumber} {channel.name}
+                  </Button>
+                )}
+              </For>
+            </Row>
+          </section>
+        </Show>
         {/* Guide Controls Bar */}
         <div
           style={{

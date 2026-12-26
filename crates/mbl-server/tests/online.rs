@@ -149,3 +149,72 @@ async fn online_player_routes_preserve_auth_profile_and_private_address_checks()
         );
     }
 }
+
+#[tokio::test]
+async fn saved_videos_and_searches_belong_to_the_account() {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    let other = app.create_user(&admin, "Other").await;
+    let (saved, searches) = ("/api/v1/online/saved", "/api/v1/online/searches");
+    for url in [saved, searches, "/api/v1/livetv/recent"] {
+        let res = app.call(Method::GET, url, None, None).await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{url}");
+    }
+    let save = |url: &str| json!({"url": url, "title": "  A   film "});
+    let first = app
+        .call(Method::POST, saved, Some(&admin), Some(save("https://example.org/one#part")))
+        .await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    assert_eq!(first.body["source"]["title"], "A film");
+    assert_eq!(first.body["source"]["url"], "https://example.org/one");
+    let local =
+        app.call(Method::POST, saved, Some(&admin), Some(save("http://127.0.0.1/film.mp4"))).await;
+    assert_eq!(local.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Saving again keeps its place and does not make two of it.
+    let again =
+        app.call(Method::POST, saved, Some(&admin), Some(save("https://example.org/one"))).await;
+    assert_eq!(again.body["savedAt"], first.body["savedAt"]);
+    let list = app.call(Method::GET, saved, Some(&admin), None).await;
+    assert_eq!(list.body.as_array().unwrap().len(), 1);
+    assert_eq!(app.call(Method::GET, saved, Some(&other), None).await.body, json!([]));
+    let one = format!("{saved}/{}", first.body["source"]["id"].as_str().unwrap());
+    let res = app.call(Method::DELETE, &one, Some(&other), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let res = app.call(Method::DELETE, &one, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert_eq!(app.call(Method::GET, saved, Some(&admin), None).await.body, json!([]));
+
+    let actor = services.auth.authenticate(&admin).await.unwrap().actor;
+    for n in 0..25 {
+        services.online.note_search(&actor, &format!("Search {n}")).await;
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    services.online.note_search(&actor, "SEARCH 10").await;
+    let list = app.call(Method::GET, searches, Some(&admin), None).await.body;
+    assert_eq!(list.as_array().unwrap().len(), 20);
+    assert_eq!(list[0]["query"], "SEARCH 10");
+    assert_eq!(list[1]["query"], "Search 24");
+    assert_eq!(app.call(Method::GET, searches, Some(&other), None).await.body, json!([]));
+    let one = format!("{searches}?q=search%2024");
+    let res = app.call(Method::DELETE, &one, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let list = app.call(Method::GET, searches, Some(&admin), None).await.body;
+    assert_eq!((list.as_array().unwrap().len(), &list[1]["query"]), (19, &json!("Search 23")));
+    app.call(Method::DELETE, searches, Some(&admin), None).await;
+    assert_eq!(app.call(Method::GET, searches, Some(&admin), None).await.body, json!([]));
+
+    // A restricted profile has no WebTV, but can always clear what it left behind.
+    let id = services.auth.authenticate(&other).await.unwrap().actor.user_id;
+    sqlx::query("UPDATE users SET is_managed=1,content_rating_ceiling='PG' WHERE id=?")
+        .bind(id.0)
+        .execute(&db.write)
+        .await
+        .unwrap();
+    for url in [saved, searches] {
+        let res = app.call(Method::GET, url, Some(&other), None).await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN, "{url}");
+    }
+    let res = app.call(Method::DELETE, searches, Some(&other), None).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+}

@@ -2,6 +2,7 @@ import { Navigate, Route, Router, type RouteSectionProps } from "@solidjs/router
 import { type JSX, lazy, Show } from "solid-js";
 import { AuthGuard } from "./components/AuthGuard";
 import { Layout } from "./components/Layout";
+import { StartGate } from "./components/StartGate";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { PlayerProvider } from "./context/PlayerContext";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -52,6 +53,7 @@ const Settings = lazy(() => import("./pages/admin/Settings"));
 const Logs = lazy(() => import("./pages/admin/Logs"));
 const Plugins = lazy(() => import("./pages/admin/Plugins"));
 const LiveTv = lazy(() => import("./pages/LiveTv"));
+const Cameras = lazy(() => import("./pages/Cameras"));
 const WebTv = lazy(() => import("./pages/WebTv"));
 const TvShell = lazy(() => import("./tv/TvShell"));
 const TvHome = lazy(() => import("./tv/TvHome"));
@@ -59,6 +61,8 @@ const TvLibrary = lazy(() => import("./tv/TvLibrary"));
 const TvItem = lazy(() => import("./tv/TvItem"));
 const TvSearch = lazy(() => import("./tv/TvSearch"));
 const TvKaraoke = lazy(() => import("./tv/TvKaraoke"));
+const TvCameras = lazy(() => import("./tv/TvCameras"));
+const TvWebTv = lazy(() => import("./tv/TvWebTv"));
 const TvSettings = lazy(() => import("./tv/TvSettings"));
 
 /** After an administrator set a temporary password, ask for a new one before anything else. */
@@ -92,7 +96,9 @@ export function App() {
                 component={(props: RouteSectionProps) => (
                   <AuthGuard>
                     <MustChangeGate>
-                      <TvShell>{props.children}</TvShell>
+                      <StartGate tv>
+                        <TvShell>{props.children}</TvShell>
+                      </StartGate>
                     </MustChangeGate>
                   </AuthGuard>
                 )}
@@ -101,6 +107,8 @@ export function App() {
                 <Route path="/library/:id" component={TvLibrary} />
                 <Route path="/item/:id" component={TvItem} />
                 <Route path="/karaoke" component={TvKaraoke} />
+                <Route path="/webtv" component={TvWebTv} />
+                <Route path="/cameras" component={TvCameras} />
                 <Route path="/search" component={TvSearch} />
                 <Route path="/settings" component={TvSettings} />
               </Route>
@@ -109,7 +117,9 @@ export function App() {
                 component={(props: RouteSectionProps) => (
                   <AuthGuard>
                     <MustChangeGate>
-                      <Layout>{props.children}</Layout>
+                      <StartGate>
+                        <Layout>{props.children}</Layout>
+                      </StartGate>
                     </MustChangeGate>
                   </AuthGuard>
                 )}
@@ -122,6 +132,7 @@ export function App() {
                 <Route path="/search" component={Search} />
                 <Route path="/livetv" component={LiveTv} />
                 <Route path="/webtv" component={WebTv} />
+                <Route path="/cameras" component={Cameras} />
                 <Route path="/collections" component={Collections} />
                 <Route path="/spotify" component={Spotify} />
                 <Route path="/account" component={Account} />

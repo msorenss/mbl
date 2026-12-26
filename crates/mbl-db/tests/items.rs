@@ -116,6 +116,26 @@ async fn list_sorts_filters_and_paginates() {
         titles(&items::list(&f.db, &all, f.movies, &by_year).await.unwrap().items),
         ["Alien", "Heat", "The Matrix"]
     );
+    // A title without a year or a rating comes last, whichever way the list is turned, also
+    // when it is read in pages.
+    sqlx::query("UPDATE media_items SET year = NULL, rating = NULL WHERE title = 'Heat'")
+        .execute(&f.db.write)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE media_items SET rating = 7.5 WHERE title IN ('Alien', 'The Matrix')")
+        .execute(&f.db.write)
+        .await
+        .unwrap();
+    for sort in [SortField::Year, SortField::Rating] {
+        for order in [SortOrder::Asc, SortOrder::Desc] {
+            let mut q = ListQuery { sort, order: Some(order), limit: 2, ..Default::default() };
+            let first = items::list(&f.db, &all, f.movies, &q).await.unwrap();
+            assert!(!titles(&first.items).contains(&"Heat"), "{sort:?} {order:?}");
+            q.cursor = first.next_cursor;
+            let last = items::list(&f.db, &all, f.movies, &q).await.unwrap();
+            assert_eq!(titles(&last.items), ["Heat"], "{sort:?} {order:?}");
+        }
+    }
 
     let crime = ListQuery { genre: Some("crime".into()), limit: 10, ..Default::default() };
     let hits = items::list(&f.db, &all, f.movies, &crime).await.unwrap().items;

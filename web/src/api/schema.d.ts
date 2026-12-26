@@ -699,6 +699,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cameras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_cameras"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["camera_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/events/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["camera_event_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/events/{id}/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["play_camera_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_camera_settings"];
+        put: operations["update_camera_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_camera_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/viewings/{viewing}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["stop_camera"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/{id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["play_camera_live"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/{id}/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["camera_recordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/{id}/recordings/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["play_camera_recording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/{id}/still": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["camera_still"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections": {
         parameters: {
             query?: never;
@@ -3246,6 +3422,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/livetv/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The channels this account watched last, latest first (at most 12), on every device. */
+        get: operations["recent_channels"];
+        put?: never;
+        post?: never;
+        /** Forgets which channels this account watched. */
+        delete: operations["forget_channels"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/livetv/recordings": {
         parameters: {
             query?: never;
@@ -4082,6 +4276,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The videos this account saved, latest first. They need a check or a start as search results do. */
+        get: operations["saved_videos"];
+        put?: never;
+        /** Saves a video to the account. Saving it again changes nothing in the order. */
+        post: operations["save_video"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/saved/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a saved video; `id` is its source's `id`. */
+        delete: operations["remove_saved_video"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/search": {
         parameters: {
             query?: never;
@@ -4093,6 +4322,24 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this account searched for in WebTV, latest first (at most 20). No one else sees it. */
+        get: operations["recent_searches"];
+        put?: never;
+        post?: never;
+        /** Forgets one search, or all of them without `q`. */
+        delete: operations["forget_searches"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4414,6 +4661,26 @@ export interface paths {
          *     is played borrows this song's lyrics and karaoke file, lined up by the music.
          */
         get: operations["find_online_song_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/thumbnails/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of a WebTV source (its `thumbnail`) as a JPEG at most 480 wide, fetched by MBL.
+         *     404 when there is none, or when the server has forgotten the search it came from.
+         */
+        get: operations["online_thumbnail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5489,6 +5756,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["stream_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stream/cameras/{viewing}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A viewing's playlist or media. The address is the key, so it must not be logged. */
+        get: operations["camera_file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7977,6 +8261,91 @@ export interface components {
             mp4: components["schemas"]["BrowserCodec"][];
             webm: components["schemas"]["BrowserCodec"][];
         };
+        Camera: {
+            /** Format: int32 */
+            height?: number | null;
+            id: string;
+            /** @description Has a live stream. Without one, show stills. */
+            live: boolean;
+            name: string;
+            /** @description Has a smaller live stream too. */
+            smallLive: boolean;
+            /**
+             * Format: int32
+             * @description Size of the still, to give it the right shape before it has come.
+             */
+            width?: number | null;
+        };
+        CameraConnectionReport: {
+            cameras: components["schemas"]["Camera"][];
+            /** @description False: stills, events and recordings work, but live pictures do not. */
+            liveReachable: boolean;
+            version: string;
+        };
+        /** @description The hours of a day that have something recorded. */
+        CameraDay: {
+            /** @description `2026-12-26`, in the time zone that was asked for. */
+            day: string;
+            hours: components["schemas"]["CameraHour"][];
+        };
+        /** @description Something Frigate saw, e.g. a person. */
+        CameraEvent: {
+            camera: string;
+            /**
+             * Format: int64
+             * @description None while it is still going on.
+             */
+            end?: number | null;
+            hasClip: boolean;
+            id: string;
+            /** @description Frigate's name for it, e.g. `person`. */
+            label: string;
+            /**
+             * Format: double
+             * @description How sure Frigate was, 0 to 1.
+             */
+            score?: number | null;
+            /** Format: int64 */
+            start: number;
+            /** @description Who or what more precisely, e.g. a known face or a parcel service. */
+            subLabel?: string | null;
+        };
+        CameraHour: {
+            /** Format: int32 */
+            events: number;
+            /** Format: int32 */
+            hour: number;
+        };
+        /** @description What the signed-in account may see. */
+        CameraList: {
+            /** @description False: hide the cameras in the menu. They are off, or not for this account. */
+            available: boolean;
+            cameras: components["schemas"]["Camera"][];
+            /** @description Why the list is empty although the cameras are available. */
+            problem?: string | null;
+        };
+        /** @description How MBL reaches Frigate, and who may see its cameras. The password is never sent out. */
+        CameraSettings: {
+            /** @description Accept a certificate that Frigate made itself. */
+            allowSelfSigned: boolean;
+            enabled: boolean;
+            hasPassword: boolean;
+            /** @description Where the cameras' live streams are; empty for port 8554 at the same host. */
+            streamUrl: string;
+            /** @description Frigate's address, e.g. `http://192.168.1.10:8971`. */
+            url: string;
+            /** @description Empty for Frigate's port without sign-in. */
+            user: string;
+            /** @description Accounts that may see the cameras. Administrators always may. */
+            viewers: components["schemas"]["UserId"][];
+        };
+        /** @description Something to play. Fetching its files keeps it; delete it when done. */
+        CameraViewing: {
+            live: boolean;
+            /** @description HLS playlist on this server. The address itself is the key: send no token with it. */
+            streamUrl: string;
+            viewingId: string;
+        };
         /**
          * @description An extension point a plugin implements. Serialized as its dotted name.
          * @enum {string}
@@ -10076,6 +10445,11 @@ export interface components {
              */
             pendingItems: number;
         };
+        /** @description How a library is sorted. */
+        LibrarySort: {
+            field: components["schemas"]["SortField"];
+            order: components["schemas"]["SortOrder"];
+        };
         LinkLdapAccountRequest: {
             /** @description The person's user name in the directory. */
             directoryName: string;
@@ -11114,6 +11488,12 @@ export interface components {
             /** Format: int32 */
             pages: number;
         };
+        /** @description Something someone searched for in WebTV. */
+        OnlineRecentSearch: {
+            query: string;
+            /** Format: int64 */
+            searchedAt: number;
+        };
         /** @description A show watched online, for the "Online series" row on Home. */
         OnlineRecentSeries: {
             /** Format: int32 */
@@ -11126,6 +11506,12 @@ export interface components {
             tmdbId: number;
             /** Format: int64 */
             updatedAt: number;
+        };
+        /** @description A video someone saved in WebTV. */
+        OnlineSavedVideo: {
+            /** Format: int64 */
+            savedAt: number;
+            source: components["schemas"]["OnlineSource"];
         };
         OnlineSearchResponse: {
             indexed: components["schemas"]["OnlineSource"][];
@@ -11213,9 +11599,21 @@ export interface components {
         };
         OnlineSource: {
             availability: components["schemas"]["OnlineAvailability"];
+            /**
+             * @description `POST /api/v1/online/playback` is expected to work at once, without a check first.
+             *     Others may still play: check them, or try and show the error.
+             */
+            canPlay?: boolean;
+            /** @description Who published it: a YouTube channel or the like. */
+            channel?: string | null;
             /** Format: int64 */
             checkedAt?: number | null;
             detail: string;
+            /**
+             * Format: int64
+             * @description How long the video is, when the search said it.
+             */
+            durationMs?: number | null;
             /** Format: int32 */
             episodeNumber?: number | null;
             episodes: components["schemas"]["OnlineEpisode"][];
@@ -11223,10 +11621,20 @@ export interface components {
             id: string;
             kind: string;
             mediaUrl?: string | null;
+            /**
+             * Format: int64
+             * @description When it was published (UTC, milliseconds).
+             */
+            publishedAt?: number | null;
             /** Format: int32 */
             seasonNumber?: number | null;
             seriesTitle?: string | null;
             summary?: string | null;
+            /**
+             * @description A picture on this server, `/api/v1/online/thumbnails/{key}`: apps never ask the site.
+             *     It can answer 404 later; show none then.
+             */
+            thumbnail?: string | null;
             title: string;
             url: string;
         };
@@ -11413,6 +11821,13 @@ export interface components {
             song?: components["schemas"]["ChosenSong"] | null;
             streamUrl?: string | null;
             url: string;
+        };
+        /** @description A part of what a camera recorded, at most a day long. */
+        PlayRecording: {
+            /** Format: int64 */
+            end: number;
+            /** Format: int64 */
+            start: number;
         };
         /** @description Audio streams available in the selected media version. */
         PlaybackAudioTrack: {
@@ -12131,6 +12546,12 @@ export interface components {
             locator: string;
             /** Format: double */
             progress: number;
+        };
+        SaveVideoRequest: {
+            /** @description The title shown for it; MBL's own is used when it has one. */
+            title?: string | null;
+            /** @description The page, as in a search result's `url`. */
+            url: string;
         };
         /** @description A server address the user saved for quick switching. */
         SavedServer: {
@@ -13244,6 +13665,14 @@ export interface components {
             apiKey?: string | null;
             url: string;
         };
+        TestCameraConnection: {
+            allowSelfSigned?: boolean;
+            /** @description Leave out to use the stored password. */
+            password?: string | null;
+            streamUrl?: string;
+            url: string;
+            user?: string;
+        };
         TestEmailRequest: {
             /** @description Where to send the test message. */
             to: string;
@@ -13588,6 +14017,16 @@ export interface components {
             /** @description Unchanged when left out. */
             userScopes?: string[] | null;
         };
+        UpdateCameraSettings: {
+            allowSelfSigned?: boolean;
+            enabled: boolean;
+            /** @description New password; leave out to keep the stored one. */
+            password?: string | null;
+            streamUrl?: string;
+            url: string;
+            user?: string;
+            viewers?: components["schemas"]["UserId"][];
+        };
         UpdateChannelRequest: {
             channelNumber?: string | null;
             epgChannelId?: string | null;
@@ -13826,11 +14265,19 @@ export interface components {
             hiddenHubs?: string[] | null;
             hiddenNav?: string[] | null;
             homeLayout?: string[] | null;
+            /**
+             * @description Only the libraries to change; the others keep their sorting. `title` and `asc` is the
+             *     default and is then left out of the answer, as are libraries the user cannot see.
+             */
+            librarySort?: {
+                [key: string]: components["schemas"]["LibrarySort"];
+            } | null;
             locale?: string | null;
             navOrder?: string[] | null;
             nightMode?: boolean | null;
             reducedMotion?: boolean | null;
             savedServers?: components["schemas"]["SavedServer"][] | null;
+            startPage?: string | null;
             subtitleStyle?: components["schemas"]["SubtitleStylePreferences"] | null;
             theme?: string | null;
         };
@@ -13993,13 +14440,25 @@ export interface components {
              */
             homeLayout: string[];
             /**
+             * @description How the user sorts each library, by library id; a library missing here is sorted by
+             *     title from A.
+             * @default {}
+             */
+            librarySort: {
+                [key: string]: components["schemas"]["LibrarySort"];
+            };
+            /**
              * @description `"en" | "sv" | "de"`, default `"en"`.
              * @default en
              */
             locale: string;
             /**
-             * @description Menu entries (their paths, e.g. `"/livetv"`) in the user's order; entries missing
-             *     here keep their default place after the ordered ones.
+             * @description Menu entries (their paths) in the user's order; entries missing here keep their
+             *     default place after the ordered ones. The menu everyone has: `/`, `/libraries`,
+             *     `/search`, `/karaoke`, `/livetv` and `/webtv`; and under Personal `/collections`,
+             *     `/discover`, `/matchmaker`, `/together`, `/requests`, `/remote`, `/stats` and
+             *     `/account`. Administrators also have `/admin` and paths below it. Keep entries you do
+             *     not know when you save: other apps and later versions may.
              * @default []
              */
             navOrder: string[];
@@ -14012,6 +14471,13 @@ export interface components {
              * @default []
              */
             savedServers: components["schemas"]["SavedServer"][];
+            /**
+             * @description The menu entry (its path, as in `navOrder`) the app opens on; `/` is Home. An app that
+             *     has no such page, or not for this user, opens Home. It applies when the app is opened
+             *     and when another person takes over; Home in the menu is always Home.
+             * @default /
+             */
+            startPage: string;
             /**
              * @default {
              *       "background": "dim",
@@ -15816,6 +16282,430 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_cameras: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cameras this account may see */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraList"];
+                };
+            };
+        };
+    };
+    camera_events: {
+        parameters: {
+            query?: {
+                camera?: string;
+                /** @description Frigate's name, e.g. `person`. */
+                label?: string;
+                /** @description Only events that started before this time (ms), for the next page. */
+                before?: number;
+                /** @description At most 100; 30 when left out. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What Frigate saw, latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraEvent"][];
+                };
+            };
+            /** @description Not for this account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    camera_event_picture: {
+        parameters: {
+            query?: {
+                /** @description The whole picture instead of the cut-out */
+                large?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event's picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": number[];
+                };
+            };
+            /** @description Not for this account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No picture */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    play_camera_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event's recording */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraViewing"];
+                };
+            };
+            /** @description Not for this account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing recorded */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_camera_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How Frigate is reached and who may see its cameras */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraSettings"];
+                };
+            };
+            /** @description Administrators only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_camera_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCameraSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved; whoever is watching starts again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraSettings"];
+                };
+            };
+            /** @description Administrators only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An address or the password is missing or wrong */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_camera_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestCameraConnection"];
+            };
+        };
+        responses: {
+            /** @description Frigate answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraConnectionReport"];
+                };
+            };
+            /** @description Administrators only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Frigate did not answer or refused the sign-in */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    stop_camera: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viewing: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped, or gone already */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    play_camera_live: {
+        parameters: {
+            query?: {
+                /** @description The smaller stream, when the camera has one */
+                small?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The live picture is ready. It is let go 30 seconds after the last file was fetched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraViewing"];
+                };
+            };
+            /** @description Not for this account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such camera */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No live stream; show stills */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    camera_recordings: {
+        parameters: {
+            query?: {
+                /** @description IANA name, e.g. Europe/Stockholm; UTC when left out */
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Days and hours with recordings, latest day first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraDay"][];
+                };
+            };
+            /** @description Not for this account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such camera */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    play_camera_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayRecording"];
+            };
+        };
+        responses: {
+            /** @description What was recorded in that time */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraViewing"];
+                };
+            };
+            /** @description Not for this account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing recorded */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Longer than a day, or in the future */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    camera_still: {
+        parameters: {
+            query?: {
+                /** @description Height wanted; the nearest of a few sizes is sent */
+                height?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": number[];
+                };
+            };
+            /** @description Not for this account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such camera */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -21821,6 +22711,54 @@ export interface operations {
             };
         };
     };
+    recent_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_recordings: {
         parameters: {
             query?: {
@@ -24165,6 +25103,122 @@ export interface operations {
             };
         };
     };
+    saved_videos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineSavedVideo"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVideoRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineSavedVideo"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a public address, or 500 videos are saved already */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_saved_video: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     search_online_sources: {
         parameters: {
             query: {
@@ -24212,6 +25266,63 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recent_searches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineRecentSearch"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_searches: {
+        parameters: {
+            query?: {
+                /** @description The search to forget; all of them when left out */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25090,6 +26201,45 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    online_thumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27625,6 +28775,48 @@ export interface operations {
                 content: {
                     "audio/ogg": unknown;
                 };
+            };
+        };
+    };
+    camera_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viewing: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description HLS playlist or media */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The login that started it is gone */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The account may no longer see the cameras */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not watched any more, or no such file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

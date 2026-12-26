@@ -124,6 +124,24 @@ pub fn run(root: &Utf8Path) -> anyhow::Result<()> {
             "/api/v1/users/{id}/pin" => mcp_tool_names.contains("update_user_permissions"),
             "/api/v1/users/me/home-layout"
             | "/api/v1/users/me/preferences"
+            // The home's cameras are for people's own eyes, not for AI tools.
+            | "/api/v1/cameras"
+            | "/api/v1/cameras/settings"
+            | "/api/v1/cameras/test"
+            | "/api/v1/cameras/events"
+            | "/api/v1/cameras/events/{id}/picture"
+            | "/api/v1/cameras/events/{id}/play"
+            | "/api/v1/cameras/viewings/{viewing}"
+            | "/api/v1/cameras/{id}/still"
+            | "/api/v1/cameras/{id}/live"
+            | "/api/v1/cameras/{id}/recordings"
+            | "/api/v1/cameras/{id}/recordings/play"
+            | "/api/v1/stream/cameras/{viewing}/{file}"
+            // A person's own lists, kept by the apps.
+            | "/api/v1/online/saved"
+            | "/api/v1/online/saved/{id}"
+            | "/api/v1/online/searches"
+            | "/api/v1/livetv/recent"
             | "/api/v1/users/profiles" => true,
             "/api/v1/invites" => mcp_tool_names.contains("create_invite"),
             "/api/v1/invites/{id}" => mcp_tool_names.contains("create_invite"),

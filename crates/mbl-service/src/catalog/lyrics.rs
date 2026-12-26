@@ -712,6 +712,7 @@ async fn fetch_provider(
     let response = match client.get(url).send().await {
         Ok(res) => res,
         Err(error) => {
+            let error = error.without_url();
             tracing::debug!(provider = source_key(source), %error, "online lyrics request failed");
             return FetchOutcome::TransientError;
         }

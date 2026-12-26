@@ -284,7 +284,7 @@ pub(crate) fn push_available_series(qb: &mut QueryBuilder<Sqlite>) {
     qb.push("))");
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum SortField {
     #[default]
@@ -296,7 +296,7 @@ pub enum SortField {
     MyRating,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum SortOrder {
     Asc,
@@ -362,8 +362,9 @@ pub async fn list(
     let (column, default_order) = match q.sort {
         SortField::Title => ("i.sort_title COLLATE NOCASE", SortOrder::Asc),
         SortField::Added => ("i.added_at", SortOrder::Desc),
-        SortField::Year => ("i.year", SortOrder::Desc),
-        SortField::Rating => ("i.rating", SortOrder::Desc),
+        // Titles without a year or a rating come last, whichever way the list is turned.
+        SortField::Year => ("i.year IS NULL, i.year", SortOrder::Desc),
+        SortField::Rating => ("i.rating IS NULL, i.rating", SortOrder::Desc),
         SortField::MyRating => ("ur.rating IS NULL, ur.rating", SortOrder::Desc),
     };
     let dir = match q.order.unwrap_or(default_order) {

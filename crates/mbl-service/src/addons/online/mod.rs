@@ -1,11 +1,14 @@
 //! Internet title discovery and bounded public-source inspection, independent of private libraries.
 mod ahead;
 mod dash;
+mod details;
 pub(crate) mod duckduckgo;
 mod hls;
 mod http;
 mod metadata;
+mod mp4_index;
 mod probe;
+mod saved;
 pub(crate) mod search;
 pub mod series;
 mod session;
@@ -38,12 +41,21 @@ use crate::PluginService;
 const SEARCH_URL: &str = "https://api.mwmbl.org/api/v2/search/";
 const MAX_SAMPLE: usize = 4 * 1024 * 1024;
 
-#[derive(Debug, Clone, Deserialize)]
+/// A search hit; the fields are named as in SearXNG's answer.
+#[derive(Debug, Clone, Default, Deserialize)]
 struct Hit {
     url: String,
     title: String,
     #[serde(default)]
     content: String,
+    #[serde(default, rename = "length", deserialize_with = "details::length")]
+    duration_ms: Option<u64>,
+    #[serde(default, rename = "author", deserialize_with = "details::words")]
+    channel: Option<String>,
+    #[serde(default, rename = "publishedDate", deserialize_with = "details::date")]
+    published_at: Option<i64>,
+    #[serde(default, deserialize_with = "details::words")]
+    thumbnail: Option<String>,
 }
 #[derive(Deserialize)]
 struct SearchDocument {
@@ -69,6 +81,24 @@ struct BraveResult {
     title: String,
     #[serde(default)]
     description: String,
+    #[serde(default, deserialize_with = "details::date")]
+    page_age: Option<i64>,
+    #[serde(default)]
+    video: BraveVideo,
+    #[serde(default)]
+    thumbnail: BravePicture,
+}
+#[derive(Deserialize, Default)]
+struct BraveVideo {
+    #[serde(default, deserialize_with = "details::length")]
+    duration: Option<u64>,
+    #[serde(default, deserialize_with = "details::words")]
+    creator: Option<String>,
+}
+#[derive(Deserialize, Default)]
+struct BravePicture {
+    #[serde(default, deserialize_with = "details::words")]
+    src: Option<String>,
 }
 impl BraveDocument {
     fn hits(self) -> Vec<Hit> {
@@ -76,7 +106,15 @@ impl BraveDocument {
             .results
             .into_iter()
             .chain(self.videos.results)
-            .map(|r| Hit { url: r.url, title: r.title, content: r.description })
+            .map(|r| Hit {
+                url: r.url,
+                title: r.title,
+                content: r.description,
+                duration_ms: r.video.duration,
+                channel: r.video.creator,
+                published_at: r.page_age,
+                thumbnail: r.thumbnail.src,
+            })
             .collect()
     }
 }
@@ -85,7 +123,13 @@ fn plugin_hits(out: OnlineSearchOutput, most: usize) -> Vec<Hit> {
     out.hits
         .into_iter()
         .take(most)
-        .map(|h| Hit { url: h.url, title: h.title, content: h.summary.unwrap_or_default() })
+        .map(|h| Hit {
+            url: h.url,
+            title: h.title,
+            content: h.summary.unwrap_or_default(),
+            duration_ms: h.duration_ms,
+            ..Hit::default()
+        })
         .collect()
 }
 
@@ -96,6 +140,18 @@ struct CachedSearch {
     hits: Vec<Hit>,
 }
 
+/// How long a check waits for its turn; with the check's own 18 s it ends before clients give up.
+const INSPECTION_WAIT: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 10_000 });
+
+/// What the log may say about an address: its host. The rest can hold the household's IP
+/// address and signatures (YouTube's streams, in the path too) and shows what someone watched.
+pub fn host_of(url: &str) -> String {
+    Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_else(|| "(no address)".to_owned())
+}
+
 #[derive(Debug, Clone)]
 pub struct OnlineService {
     repo: OnlineRepo,
@@ -103,6 +159,7 @@ pub struct OnlineService {
     searches: Arc<Mutex<VecDeque<CachedSearch>>>,
     last_search: Arc<Mutex<Option<Instant>>>,
     inspections: Arc<Semaphore>,
+    details: details::Details,
     plugins: PluginService,
     tools: Option<mbl_probe::FfTools>,
     db: Db,
@@ -135,6 +192,7 @@ impl OnlineService {
             searches: Arc::new(Mutex::new(VecDeque::new())),
             last_search: Arc::new(Mutex::new(None)),
             inspections: Arc::new(Semaphore::new(2)),
+            details: Default::default(),
             plugin_admin: None,
             searxng: Default::default(),
             seasons: Arc::new(Mutex::new(Default::default())),
@@ -219,16 +277,21 @@ impl OnlineService {
                 item.title = url.host_str().unwrap_or("Source").into();
             }
             item.summary = (!hit.content.is_empty()).then(|| metadata::text(&hit.content, 1000));
+            self.remember_details(&item.id, &hit).await;
             if let Some(indexed) = self.repo.get(actor.user_id, &item.id).await? {
                 item = fresh(indexed);
             }
+            self.add_details(&mut item).await;
             results.push(item);
         }
         results.sort_by_key(|s| std::cmp::Reverse(search::rank(s, &query)));
         results.truncate(20);
         let visible: HashSet<_> = results.iter().map(|s| s.id.as_str()).collect();
-        let indexed =
+        let mut indexed: Vec<_> =
             personal.into_iter().filter(|s| !visible.contains(s.id.as_str())).take(20).collect();
+        for source in &mut indexed {
+            self.add_details(source).await;
+        }
         self.require_enabled().await?;
         Ok(OnlineSearchResponse { query, provider, results, indexed, warning })
     }
@@ -270,7 +333,7 @@ impl OnlineService {
                 .find(|c| c.query == key && c.at.elapsed() < Duration::from_secs(600))
                 .map(|c| c.hits.clone());
             if let Some(hits) = cached {
-                tracing::debug!(target: "mbl::online", query = %query, hits = hits.len(), "returning cached search results");
+                tracing::debug!(target: "mbl::online", hits = hits.len(), "returning cached search results");
                 return Ok((provider.name, hits));
             }
             let answer = match &provider.plugin {
@@ -364,7 +427,8 @@ impl OnlineService {
     }
 
     /// What plugins that know a site of their own (`online.search`) find for a free search,
-    /// all asked at once. One that fails or is slow only costs its own hits.
+    /// all asked at once, and YouTube's own search. One that fails or is slow only costs its
+    /// own hits.
     async fn site_hits(&self, query: &str) -> Vec<(String, Vec<Hit>)> {
         let Some(admin) = &self.plugin_admin else { return Vec::new() };
         let plugins = self.running_plugins(Capability::OnlineSearch).await;
@@ -390,7 +454,12 @@ impl OnlineService {
                 (!hits.is_empty()).then_some((name, hits))
             }
         });
-        futures_util::future::join_all(asking).await.into_iter().flatten().collect()
+        let youtube = async {
+            let hits = self.youtube_hits(query, 10, Duration::from_secs(8)).await?;
+            (!hits.is_empty()).then(|| ("YouTube".to_owned(), hits))
+        };
+        let (sites, youtube) = tokio::join!(futures_util::future::join_all(asking), youtube);
+        sites.into_iter().flatten().chain(youtube).collect()
     }
 
     async fn query_provider(
@@ -413,7 +482,7 @@ impl OnlineService {
         } else {
             url.query_pairs_mut().append_pair("q", query);
         }
-        tracing::info!(target: "mbl::online", provider = %provider.name, query = %query, "querying search provider");
+        tracing::info!(target: "mbl::online", provider = %provider.name, "querying search provider");
         let started = Instant::now();
         let fetch = async {
             if provider.local {
@@ -452,7 +521,7 @@ impl OnlineService {
             }
             let hits: Vec<_> = duckduckgo::parse(&html)
                 .into_iter()
-                .map(|f| Hit { url: f.url, title: f.title, content: f.snippet })
+                .map(|f| Hit { url: f.url, title: f.title, content: f.snippet, ..Hit::default() })
                 .collect();
             tracing::info!(target: "mbl::online", provider = %provider.name, hits = hits.len(), elapsed_ms = started.elapsed().as_millis(), "received hits from search provider");
             return Ok(hits);
@@ -509,13 +578,10 @@ impl OnlineService {
         Self::authorize(actor)?;
         self.require_enabled().await?;
         let url = public_url(raw_url)?;
-        let _permit = self
-            .inspections
-            .try_acquire()
-            .map_err(|_| Error::RateLimited { retry_after_secs: 1 })?;
+        let _permit = self.inspection_turn().await?;
         let mut source = source(url.as_str());
         source.checked_at = Some(mbl_core::time::now_ms());
-        tracing::info!(target: "mbl::online", url = %url, "starting online source inspection");
+        tracing::info!(target: "mbl::online", host = %host_of(url.as_str()), "starting online source inspection");
         let start = Instant::now();
         let http = self.http_with(headers);
         match tokio::time::timeout(
@@ -526,12 +592,12 @@ impl OnlineService {
         {
             Ok(Err(error @ Error::Validation(_))) => return Err(error),
             Ok(Err(error)) => {
-                tracing::warn!(target: "mbl::online", url = %source.url, error = %error, elapsed_ms = start.elapsed().as_millis(), "inspection failed with error");
+                tracing::warn!(target: "mbl::online", host = %host_of(&source.url), error = %error, elapsed_ms = start.elapsed().as_millis(), "inspection failed with error");
                 source.availability = Availability::Unavailable;
                 source.detail = "The public source could not be checked. Try again later.".into();
             }
             Err(_) => {
-                tracing::warn!(target: "mbl::online", url = %source.url, elapsed_ms = start.elapsed().as_millis(), "inspection timed out (18s)");
+                tracing::warn!(target: "mbl::online", host = %host_of(&source.url), elapsed_ms = start.elapsed().as_millis(), "inspection timed out (18s)");
                 source.availability = Availability::Unknown;
                 source.detail =
                     "The source check timed out. Playback has not been verified.".into();
@@ -539,7 +605,7 @@ impl OnlineService {
             Ok(Ok(())) => {
                 tracing::info!(
                     target: "mbl::online",
-                    url = %source.url,
+                    host = %host_of(&source.url),
                     availability = ?source.availability,
                     has_media = source.media_url.is_some(),
                     elapsed_ms = start.elapsed().as_millis(),
@@ -553,8 +619,18 @@ impl OnlineService {
         {
             source.episodes.pop();
         }
+        self.add_details(&mut source).await;
         self.repo.save(actor.user_id, &source).await?;
         Ok(source)
+    }
+
+    /// A place among the few checks that run at once. An app checks several results of a search
+    /// at the same time, so the rest wait for their turn instead of being refused.
+    async fn inspection_turn(&self) -> Result<tokio::sync::SemaphorePermit<'_>> {
+        match tokio::time::timeout(INSPECTION_WAIT, self.inspections.acquire()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            _ => Err(Error::RateLimited { retry_after_secs: 5 }),
+        }
     }
 
     async fn require_enabled(&self) -> Result<()> {
@@ -583,7 +659,7 @@ impl OnlineService {
             source.detail = "Page found. No directly verifiable video source was exposed; open the website to continue.".into();
             if let Some(media) = metadata::extract(source, &response.url, &html) {
                 let media = http.fetch(public_url(&media)?, MAX_SAMPLE, true).await?;
-                return self.check_media(source, media).await;
+                return self.check_media(http, source, media).await;
             }
             if matches!(source.kind.as_str(), "video" | "episode" | "movie")
                 || html.contains("og:video")
@@ -594,11 +670,16 @@ impl OnlineService {
             }
             Ok(())
         } else {
-            self.check_media(source, response).await
+            self.check_media(http, source, response).await
         }
     }
 
-    async fn check_media(&self, source: &mut OnlineSource, response: Fetched) -> Result<()> {
+    async fn check_media(
+        &self,
+        http: &dyn OnlineHttp,
+        source: &mut OnlineSource,
+        response: Fetched,
+    ) -> Result<()> {
         if !status(source, &response) {
             return Ok(());
         }
@@ -611,7 +692,9 @@ impl OnlineService {
                 "The video link returned a web page, not verified media. Open the source website."
                     .into();
         } else {
-            match probe::media_sample(&response.body, self.tools.as_ref()).await {
+            let joined = mp4_index::sample(http, &response).await;
+            let sample = joined.as_deref().unwrap_or(&response.body);
+            match probe::media_sample(sample, self.tools.as_ref()).await {
                 Ok(has_video) => {
                     if source.kind == "page" {
                         source.kind = if has_video { "video" } else { "audio" }.into();
@@ -699,6 +782,11 @@ fn source(url: &str) -> OnlineSource {
         media_url: None,
         has_video: None,
         detail: "Search result; playback has not been checked.".into(),
+        duration_ms: None,
+        channel: None,
+        published_at: None,
+        thumbnail: None,
+        can_play: false,
     }
 }
 fn fresh(mut source: OnlineSource) -> OnlineSource {

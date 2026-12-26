@@ -211,11 +211,56 @@ impl OnlineService {
         self.require_enabled().await.is_ok() && !self.youtube_plugins().await.is_empty()
     }
 
-    async fn youtube_plugins(&self) -> Vec<String> {
+    pub(super) async fn youtube_plugins(&self) -> Vec<String> {
         match &self.plugin_admin {
             Some(admin) => admin.host().extractors_for("www.youtube.com").await,
             None => Vec::new(),
         }
+    }
+
+    /// YouTube's own search, asked from the plugin that plays its videos (yt-dlp plugin 0.6.0).
+    /// `None` when no plugin answered.
+    pub(super) async fn youtube_hits(
+        &self,
+        query: &str,
+        limit: u32,
+        patience: Duration,
+    ) -> Option<Vec<Hit>> {
+        let admin = self.plugin_admin.as_ref()?;
+        for id in self.youtube_plugins().await {
+            let input = WebSearchInput { query: query.to_owned(), limit };
+            let settings = admin.settings_for(&id).await;
+            let call = admin.host().call_as::<_, OnlineSearchOutput>(
+                &id,
+                Capability::OnlineResolve,
+                "search",
+                settings,
+                &input,
+            );
+            match tokio::time::timeout(patience, call).await {
+                Ok(Ok(found)) => {
+                    let hits = found.hits.into_iter().take(limit as usize);
+                    return Some(
+                        hits.map(|h| Hit {
+                            url: h.url,
+                            title: h.title,
+                            duration_ms: h.duration_ms,
+                            // This search has the channel as its summary.
+                            channel: h.summary,
+                            ..Hit::default()
+                        })
+                        .collect(),
+                    );
+                }
+                Ok(Err(error)) => {
+                    tracing::debug!(target: "mbl::online", plugin = %id, %error, "plugin does not search YouTube");
+                }
+                Err(_) => {
+                    tracing::info!(target: "mbl::online", plugin = %id, "YouTube's search took too long");
+                }
+            }
+        }
+        None
     }
 
     /// YouTube videos for some words, in YouTube's own order: asked from the plugin that plays
@@ -223,54 +268,24 @@ impl OnlineService {
     pub async fn youtube_videos(&self, actor: &Actor, query: &str) -> Result<Vec<FoundVideo>> {
         Self::authorize(actor)?;
         self.require_enabled().await?;
-        let mut hits: Option<Vec<(String, String, Option<u64>)>> = None;
-        if let Some(admin) = &self.plugin_admin {
-            for id in self.youtube_plugins().await {
-                let input = WebSearchInput { query: query.to_owned(), limit: 20 };
-                let settings = admin.settings_for(&id).await;
-                let call = admin.host().call_as::<_, OnlineSearchOutput>(
-                    &id,
-                    Capability::OnlineResolve,
-                    "search",
-                    settings,
-                    &input,
-                );
-                match tokio::time::timeout(Duration::from_secs(12), call).await {
-                    Ok(Ok(found)) => {
-                        let found = found.hits.into_iter().map(|h| (h.url, h.title, h.duration_ms));
-                        hits = Some(found.collect());
-                        break;
-                    }
-                    Ok(Err(error)) => {
-                        tracing::debug!(target: "mbl::online", plugin = %id, %error, "plugin does not search YouTube");
-                    }
-                    Err(_) => {
-                        tracing::info!(target: "mbl::online", plugin = %id, "YouTube's search took too long");
-                    }
-                }
-            }
-        }
-        let hits = match hits {
+        let hits = match self.youtube_hits(query, 20, Duration::from_secs(12)).await {
             Some(hits) => hits,
-            None => {
-                let (_, found) = self.remote_hits(&format!("{query} youtube"), query, true).await?;
-                found.into_iter().map(|h| (h.url, h.title, None)).collect()
-            }
+            None => self.remote_hits(&format!("{query} youtube"), query, true).await?.1,
         };
         let mut seen = HashSet::new();
         Ok(hits
             .into_iter()
-            .filter_map(|(url, title, duration_ms)| {
-                let song_key = song_key_for(&url)?;
+            .filter_map(|hit| {
+                let song_key = song_key_for(&hit.url)?;
                 let url = format!(
                     "https://www.youtube.com/watch?v={}",
                     super::songs::video_id(&song_key)?
                 );
                 seen.insert(song_key.clone()).then(|| FoundVideo {
                     url,
-                    title: metadata::text(&title, 300),
+                    title: metadata::text(&hit.title, 300),
                     song_key,
-                    duration_ms,
+                    duration_ms: hit.duration_ms,
                 })
             })
             .collect())

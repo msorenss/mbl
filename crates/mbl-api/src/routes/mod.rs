@@ -2,6 +2,7 @@ pub mod ai_engines;
 pub mod assistant;
 pub mod auth;
 pub mod books;
+pub mod cameras;
 pub mod collections;
 pub mod companion;
 pub mod deletion;

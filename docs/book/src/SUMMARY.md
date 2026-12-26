@@ -22,6 +22,7 @@
 - [HTTPS, TLS & Certificates](tls-certificates.md)
 - [Distributed Nodes & Workers](distributed-workers.md)
 - [Live TV, EPG & DVR](live-tv-dvr.md)
+- [Cameras from Frigate](cameras.md)
 - [WebDrama: internet discovery & source checks](online-discovery.md)
 - [Music, Photos & Media Breadth](media-breadth.md)
 - [Spotify](spotify.md)

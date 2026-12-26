@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "3.1.0"
+    "version": "3.2.0"
   },
   "paths": {
     "/.well-known/oauth-authorization-server": {
@@ -1377,6 +1377,551 @@
           },
           "404": {}
         }
+      }
+    },
+    "/api/v1/cameras": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "list_cameras",
+        "responses": {
+          "200": {
+            "description": "The cameras this account may see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/events": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_events",
+        "parameters": [
+          {
+            "name": "camera",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "description": "Frigate's name, e.g. `person`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only events that started before this time (ms), for the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most 100; 30 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What Frigate saw, latest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraEvent"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/events/{id}/picture": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_event_picture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "large",
+            "in": "query",
+            "description": "The whole picture instead of the cut-out",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event's picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No picture"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/events/{id}/play": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "play_camera_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event's recording",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraViewing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "Nothing recorded"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/settings": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "get_camera_settings",
+        "responses": {
+          "200": {
+            "description": "How Frigate is reached and who may see its cameras",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "update_camera_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCameraSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; whoever is watching starts again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only"
+          },
+          "422": {
+            "description": "An address or the password is missing or wrong"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/test": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "test_camera_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCameraConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Frigate answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraConnectionReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only"
+          },
+          "503": {
+            "description": "Frigate did not answer or refused the sign-in"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/viewings/{viewing}": {
+      "delete": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "stop_camera",
+        "parameters": [
+          {
+            "name": "viewing",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopped, or gone already"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/live": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "play_camera_live",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "small",
+            "in": "query",
+            "description": "The smaller stream, when the camera has one",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The live picture is ready. It is let go 30 seconds after the last file was fetched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraViewing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No such camera"
+          },
+          "503": {
+            "description": "No live stream; show stills"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/recordings": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_recordings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "description": "IANA name, e.g. Europe/Stockholm; UTC when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Days and hours with recordings, latest day first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraDay"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No such camera"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/recordings/play": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "play_camera_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayRecording"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was recorded in that time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraViewing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "Nothing recorded"
+          },
+          "422": {
+            "description": "Longer than a day, or in the future"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/still": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "operationId": "camera_still",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "description": "Height wanted; the nearest of a few sizes is sent",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not for this account"
+          },
+          "404": {
+            "description": "No such camera"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/collections": {
@@ -8197,6 +8742,51 @@
         ]
       }
     },
+    "/api/v1/livetv/recent": {
+      "get": {
+        "tags": [
+          "livetv"
+        ],
+        "summary": "The channels this account watched last, latest first (at most 12), on every device.",
+        "operationId": "recent_channels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "livetv"
+        ],
+        "summary": "Forgets which channels this account watched.",
+        "operationId": "forget_channels",
+        "responses": {
+          "204": {},
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/livetv/recordings": {
       "get": {
         "tags": [
@@ -10790,6 +11380,105 @@
         ]
       }
     },
+    "/api/v1/online/saved": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The videos this account saved, latest first. They need a check or a start as search results do.",
+        "operationId": "saved_videos",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OnlineSavedVideo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Saves a video to the account. Saving it again changes nothing in the order.",
+        "operationId": "save_video",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVideoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineSavedVideo"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "422": {
+            "description": "Not a public address, or 500 videos are saved already"
+          },
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/saved/{id}": {
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Removes a saved video; `id` is its source's `id`.",
+        "operationId": "remove_saved_video",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/search": {
       "get": {
         "tags": [
@@ -10826,6 +11515,63 @@
           },
           "429": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/searches": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "What this account searched for in WebTV, latest first (at most 20). No one else sees it.",
+        "operationId": "recent_searches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OnlineRecentSearch"
+                  }
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Forgets one search, or all of them without `q`.",
+        "operationId": "forget_searches",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The search to forget; all of them when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {}
         },
         "security": [
           {
@@ -11662,6 +12408,40 @@
           "404": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/online/thumbnails/{key}": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The picture of a WebTV source (its `thumbnail`) as a JPEG at most 480 wide, fetched by MBL.\n404 when there is none, or when the server has forgotten the search it came from.",
+        "operationId": "online_thumbnail",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
         },
         "security": [
           {
@@ -14492,6 +15272,47 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/stream/cameras/{viewing}/{file}": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "A viewing's playlist or media. The address is the key, so it must not be logged.",
+        "operationId": "camera_file",
+        "parameters": [
+          {
+            "name": "viewing",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HLS playlist or media"
+          },
+          "401": {
+            "description": "The login that started it is gone"
+          },
+          "403": {
+            "description": "The account may no longer see the cameras"
+          },
+          "404": {
+            "description": "Not watched any more, or no such file"
+          }
+        }
       }
     },
     "/api/v1/stream/cover/{partId}": {
@@ -20753,6 +21574,255 @@
           }
         },
         "additionalProperties": false
+      },
+      "Camera": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "live",
+          "smallLive"
+        ],
+        "properties": {
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Has a live stream. Without one, show stills."
+          },
+          "name": {
+            "type": "string"
+          },
+          "smallLive": {
+            "type": "boolean",
+            "description": "Has a smaller live stream too."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Size of the still, to give it the right shape before it has come.",
+            "minimum": 0
+          }
+        }
+      },
+      "CameraConnectionReport": {
+        "type": "object",
+        "required": [
+          "version",
+          "cameras",
+          "liveReachable"
+        ],
+        "properties": {
+          "cameras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            }
+          },
+          "liveReachable": {
+            "type": "boolean",
+            "description": "False: stills, events and recordings work, but live pictures do not."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "CameraDay": {
+        "type": "object",
+        "description": "The hours of a day that have something recorded.",
+        "required": [
+          "day",
+          "hours"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "`2026-12-26`, in the time zone that was asked for."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameraHour"
+            }
+          }
+        }
+      },
+      "CameraEvent": {
+        "type": "object",
+        "description": "Something Frigate saw, e.g. a person.",
+        "required": [
+          "id",
+          "camera",
+          "label",
+          "start",
+          "hasClip"
+        ],
+        "properties": {
+          "camera": {
+            "type": "string"
+          },
+          "end": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "None while it is still going on."
+          },
+          "hasClip": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Frigate's name for it, e.g. `person`."
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How sure Frigate was, 0 to 1."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who or what more precisely, e.g. a known face or a parcel service."
+          }
+        }
+      },
+      "CameraHour": {
+        "type": "object",
+        "required": [
+          "hour",
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "CameraList": {
+        "type": "object",
+        "description": "What the signed-in account may see.",
+        "required": [
+          "available",
+          "cameras"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False: hide the cameras in the menu. They are off, or not for this account."
+          },
+          "cameras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            }
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the list is empty although the cameras are available."
+          }
+        }
+      },
+      "CameraSettings": {
+        "type": "object",
+        "description": "How MBL reaches Frigate, and who may see its cameras. The password is never sent out.",
+        "required": [
+          "enabled",
+          "url",
+          "user",
+          "hasPassword",
+          "streamUrl",
+          "allowSelfSigned",
+          "viewers"
+        ],
+        "properties": {
+          "allowSelfSigned": {
+            "type": "boolean",
+            "description": "Accept a certificate that Frigate made itself."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "streamUrl": {
+            "type": "string",
+            "description": "Where the cameras' live streams are; empty for port 8554 at the same host."
+          },
+          "url": {
+            "type": "string",
+            "description": "Frigate's address, e.g. `http://192.168.1.10:8971`."
+          },
+          "user": {
+            "type": "string",
+            "description": "Empty for Frigate's port without sign-in."
+          },
+          "viewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserId"
+            },
+            "description": "Accounts that may see the cameras. Administrators always may."
+          }
+        }
+      },
+      "CameraViewing": {
+        "type": "object",
+        "description": "Something to play. Fetching its files keeps it; delete it when done.",
+        "required": [
+          "viewingId",
+          "streamUrl",
+          "live"
+        ],
+        "properties": {
+          "live": {
+            "type": "boolean"
+          },
+          "streamUrl": {
+            "type": "string",
+            "description": "HLS playlist on this server. The address itself is the key: send no token with it."
+          },
+          "viewingId": {
+            "type": "string"
+          }
+        }
       },
       "Capability": {
         "type": "string",
@@ -27492,6 +28562,22 @@
           }
         }
       },
+      "LibrarySort": {
+        "type": "object",
+        "description": "How a library is sorted.",
+        "required": [
+          "field",
+          "order"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/SortField"
+          },
+          "order": {
+            "$ref": "#/components/schemas/SortOrder"
+          }
+        }
+      },
       "LinkLdapAccountRequest": {
         "type": "object",
         "required": [
@@ -30650,6 +31736,23 @@
           }
         }
       },
+      "OnlineRecentSearch": {
+        "type": "object",
+        "description": "Something someone searched for in WebTV.",
+        "required": [
+          "query",
+          "searchedAt"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "searchedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OnlineRecentSeries": {
         "type": "object",
         "description": "A show watched online, for the \"Online series\" row on Home.",
@@ -30687,6 +31790,23 @@
           "updatedAt": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OnlineSavedVideo": {
+        "type": "object",
+        "description": "A video someone saved in WebTV.",
+        "required": [
+          "source",
+          "savedAt"
+        ],
+        "properties": {
+          "savedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OnlineSource"
           }
         }
       },
@@ -30995,6 +32115,17 @@
           "availability": {
             "$ref": "#/components/schemas/OnlineAvailability"
           },
+          "canPlay": {
+            "type": "boolean",
+            "description": "`POST /api/v1/online/playback` is expected to work at once, without a check first.\nOthers may still play: check them, or try and show the error."
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who published it: a YouTube channel or the like."
+          },
           "checkedAt": {
             "type": [
               "integer",
@@ -31004,6 +32135,15 @@
           },
           "detail": {
             "type": "string"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long the video is, when the search said it.",
+            "minimum": 0
           },
           "episodeNumber": {
             "type": [
@@ -31037,6 +32177,14 @@
               "null"
             ]
           },
+          "publishedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was published (UTC, milliseconds)."
+          },
           "seasonNumber": {
             "type": [
               "integer",
@@ -31056,6 +32204,13 @@
               "string",
               "null"
             ]
+          },
+          "thumbnail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A picture on this server, `/api/v1/online/thumbnails/{key}`: apps never ask the site.\nIt can answer 404 later; show none then."
           },
           "title": {
             "type": "string"
@@ -31720,6 +32875,24 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "PlayRecording": {
+        "type": "object",
+        "description": "A part of what a camera recorded, at most a day long.",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -34128,6 +35301,25 @@
           "progress": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "SaveVideoRequest": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title shown for it; MBL's own is used when it has one."
+          },
+          "url": {
+            "type": "string",
+            "description": "The page, as in a search result's `url`."
           }
         }
       },
@@ -37563,6 +38755,33 @@
           }
         }
       },
+      "TestCameraConnection": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "allowSelfSigned": {
+            "type": "boolean"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Leave out to use the stored password."
+          },
+          "streamUrl": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        }
+      },
       "TestEmailRequest": {
         "type": "object",
         "required": [
@@ -38711,6 +39930,43 @@
           }
         }
       },
+      "UpdateCameraSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "url"
+        ],
+        "properties": {
+          "allowSelfSigned": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New password; leave out to keep the stored one."
+          },
+          "streamUrl": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "viewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserId"
+            }
+          }
+        }
+      },
       "UpdateChannelRequest": {
         "type": "object",
         "properties": {
@@ -39590,6 +40846,19 @@
               "type": "string"
             }
           },
+          "librarySort": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Only the libraries to change; the others keep their sorting. `title` and `asc` is the\ndefault and is then left out of the answer, as are libraries the user cannot see.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LibrarySort"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "locale": {
             "type": [
               "string",
@@ -39625,6 +40894,12 @@
             "items": {
               "$ref": "#/components/schemas/SavedServer"
             }
+          },
+          "startPage": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "subtitleStyle": {
             "oneOf": [
@@ -40047,6 +41322,17 @@
             "description": "Ordered hub keys (`\"continueWatching\"`, `\"upNext\"`, `\"recentlyAdded.<id>\"`).",
             "default": []
           },
+          "librarySort": {
+            "type": "object",
+            "description": "How the user sorts each library, by library id; a library missing here is sorted by\ntitle from A.",
+            "default": {},
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LibrarySort"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "locale": {
             "type": "string",
             "description": "`\"en\" | \"sv\" | \"de\"`, default `\"en\"`.",
@@ -40057,7 +41343,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Menu entries (their paths, e.g. `\"/livetv\"`) in the user's order; entries missing\nhere keep their default place after the ordered ones.",
+            "description": "Menu entries (their paths) in the user's order; entries missing here keep their\ndefault place after the ordered ones. The menu everyone has: `/`, `/libraries`,\n`/search`, `/karaoke`, `/livetv` and `/webtv`; and under Personal `/collections`,\n`/discover`, `/matchmaker`, `/together`, `/requests`, `/remote`, `/stats` and\n`/account`. Administrators also have `/admin` and paths below it. Keep entries you do\nnot know when you save: other apps and later versions may.",
             "default": []
           },
           "nightMode": {
@@ -40075,6 +41361,11 @@
             },
             "description": "Other MBL servers (or other addresses of this one) the user switches to from Settings.",
             "default": []
+          },
+          "startPage": {
+            "type": "string",
+            "description": "The menu entry (its path, as in `navOrder`) the app opens on; `/` is Home. An app that\nhas no such page, or not for this user, opens Home. It applies when the app is opened\nand when another person takes over; Home in the menu is always Home.",
+            "default": "/"
           },
           "subtitleStyle": {
             "$ref": "#/components/schemas/SubtitleStylePreferences",

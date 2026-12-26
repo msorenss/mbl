@@ -1,6 +1,16 @@
-import { createContext, createSignal, type JSX, onMount, useContext } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  type JSX,
+  on,
+  onMount,
+  useContext,
+} from "solid-js";
 import client, { setStoredToken } from "../api/client";
 import type { components } from "../api/schema";
+import { useOptionalTheme } from "./ThemeContext";
 
 export type UserDto = components["schemas"]["UserDto"];
 
@@ -27,6 +37,16 @@ export function AuthProvider(props: { children: JSX.Element }) {
   const [needsSetup, setNeedsSetup] = createSignal(false);
   // Why the last sign-in failed after the password was accepted (two-factor states).
   const [loginReason, setLoginReason] = createSignal<string | null>(null);
+
+  // The menu, language and sorting belong to the person: fetch them at sign-in and whenever
+  // someone else takes over, or the last person's stay until the page is reloaded.
+  const theme = useOptionalTheme();
+  const userId = createMemo(() => user()?.id);
+  createEffect(
+    on(userId, (id) => {
+      if (id !== undefined) void theme?.syncWithBackend();
+    }),
+  );
 
   const checkSetup = async () => {
     try {

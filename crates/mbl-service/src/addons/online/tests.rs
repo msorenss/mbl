@@ -233,6 +233,61 @@ async fn search_deduplicates_unsafe_urls_caches_and_limits_external_requests() {
 }
 
 #[tokio::test]
+async fn results_carry_length_channel_date_and_a_picture_served_by_mbl() {
+    let (_dir, service, http, actor) = fixture().await;
+    http.search(json!([
+        {"url":"https://videos.example.org/show","title":"Show one","content":"",
+         "length":"3:45","author":"A channel","publishedDate":"2024-05-01T00:00:00",
+         "thumbnail":"//img.example.org/a.png"},
+        {"url":"https://www.youtube.com/watch?v=Sj_9CiNkkn4","title":"Show two"},
+        {"url":"https://example.org/plain","title":"Show three","length":null,"author":null,
+         "publishedDate":null,"thumbnail":"http://192.168.1.1/a.png"}
+    ]));
+    let found = service.search(&actor, "show").await.unwrap().results;
+    let one = found.iter().find(|s| s.title == "Show one").unwrap();
+    assert_eq!(one.duration_ms, Some(225_000));
+    assert_eq!(one.channel.as_deref(), Some("A channel"));
+    assert_eq!(one.published_at, Some(1_714_521_600_000));
+    let key = one.thumbnail.as_deref().unwrap().strip_prefix("/api/v1/online/thumbnails/").unwrap();
+    // The address of the picture itself is never given out.
+    assert!(!serde_json::to_string(one).unwrap().contains("img.example.org"));
+    let two = found.iter().find(|s| s.title == "Show two").unwrap();
+    assert_eq!(two.thumbnail.as_deref(), Some("/api/v1/online/thumbnails/yt-Sj_9CiNkkn4"));
+    assert!(!two.can_play, "no plugin plays YouTube here");
+    let three = found.iter().find(|s| s.title == "Show three").unwrap();
+    assert!(three.thumbnail.is_none() && three.duration_ms.is_none() && three.channel.is_none());
+
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(960, 540).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    http.set("https://img.example.org/a.png", 200, "image/png", png.into_inner());
+    let calls = http.calls.load(Ordering::SeqCst);
+    let small = service.thumbnail(&actor, key).await.unwrap();
+    assert_eq!(image::load_from_memory(&small).unwrap().width(), 480);
+    service.thumbnail(&actor, key).await.unwrap();
+    assert_eq!(http.calls.load(Ordering::SeqCst), calls + 1, "kept for the next app");
+
+    // What is not a picture, is unknown, or tries to be another address gives nothing.
+    http.set(
+        "https://i.ytimg.com/vi/Sj_9CiNkkn4/mqdefault.jpg",
+        200,
+        "image/jpeg",
+        b"<html>".to_vec(),
+    );
+    for bad in ["yt-Sj_9CiNkkn4", "yt-../../../../x", "unknown", ""] {
+        assert!(matches!(service.thumbnail(&actor, bad).await, Err(Error::NotFound)), "{bad}");
+    }
+    let mut child = actor.clone();
+    child.is_managed = true;
+    assert!(matches!(service.thumbnail(&child, key).await, Err(Error::Forbidden)));
+
+    // A check keeps what the search said.
+    http.set("https://videos.example.org/show", 200, "video/mp4", clip());
+    let checked = service.inspect(&actor, "https://videos.example.org/show").await.unwrap();
+    assert_eq!(checked.duration_ms, Some(225_000));
+    assert!(checked.can_play && checked.thumbnail.is_some());
+}
+
+#[tokio::test]
 async fn restrictions_and_disabled_plugin_apply_before_network_or_cache() {
     let (_dir, service, http, actor) = fixture().await;
     http.search(json!([]));
@@ -302,6 +357,60 @@ async fn inspect_indexes_real_episode_metadata_and_decodes_a_media_sample() {
 }
 
 #[tokio::test]
+async fn a_saved_video_keeps_what_the_search_said_about_it() {
+    let (_dir, service, http, actor) = fixture().await;
+    http.search(json!([{"url":"https://example.org/film","title":"A film","content":""}]));
+    let found = service.search(&actor, "film").await.unwrap().results.remove(0);
+    let hit = Hit {
+        duration_ms: Some(60_000),
+        channel: Some("The channel".into()),
+        thumbnail: Some("https://example.org/film.jpg".into()),
+        ..serde_json::from_value(json!({"url":found.url,"title":found.title})).unwrap()
+    };
+    service.remember_details(&found.id, &hit).await;
+    let saved = service.save_video(&actor, &found.url, Some(&found.title)).await.unwrap();
+    assert_eq!(saved.source.id, found.id);
+    // After a restart the server has forgotten the search, but not what was saved.
+    let later = OnlineService { details: Default::default(), ..service.clone() };
+    let videos = later.saved_videos(&actor).await.unwrap();
+    assert_eq!(videos.len(), 1);
+    let source = &videos[0].source;
+    assert_eq!((source.title.as_str(), source.duration_ms), ("A film", Some(60_000)));
+    assert_eq!(source.channel.as_deref(), Some("The channel"));
+    let picture = format!("/api/v1/online/thumbnails/{}", source.id);
+    assert_eq!(source.thumbnail.as_deref(), Some(picture.as_str()));
+    assert_eq!(source.availability, Availability::Unchecked);
+}
+
+#[tokio::test]
+async fn a_long_file_with_its_index_last_is_checked_with_the_index() {
+    let (dir, service, http, actor) = fixture().await;
+    let path = dir.path().join("late.mp4");
+    // Noise without loss, so that the index lands well past the first part.
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i"])
+        .arg("color=c=gray:s=640x360:r=10,noise=alls=100:allf=t")
+        .args(["-t", "3", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0"])
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let film = std::fs::read(path).unwrap();
+    assert!(film.len() > MAX_SAMPLE + 1024 * 1024, "{}", film.len());
+    http.set("https://example.org/late.mp4", 206, "video/mp4", film.clone());
+    let result = service.inspect(&actor, "https://example.org/late.mp4").await.unwrap();
+    assert_eq!(result.availability, Availability::MediaDetected, "{}", result.detail);
+    assert_eq!(result.has_video, Some(true));
+    assert_eq!(http.calls.load(Ordering::SeqCst), 2);
+
+    // Cut before its index: still not claimed to be playable.
+    let cut = film[..MAX_SAMPLE + 1000].to_vec();
+    http.set("https://example.org/cut.mp4", 206, "video/mp4", cut);
+    let result = service.inspect(&actor, "https://example.org/cut.mp4").await.unwrap();
+    assert_eq!(result.availability, Availability::Unknown);
+}
+
+#[tokio::test]
 async fn pages_hls_restricted_and_invalid_media_never_claim_verified_playback() {
     let (_dir, service, http, actor) = fixture().await;
     for (path, code, kind, body, status) in [
@@ -356,6 +465,30 @@ async fn stale_verification_and_busy_checks_do_not_offer_old_playback() {
         Err(Error::RateLimited { .. })
     ));
     assert_eq!(http.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_check_waits_for_its_turn() {
+    let (_dir, service, _http, actor) = fixture().await;
+    let busy = service.inspections.clone().acquire_many_owned(2).await.unwrap();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(busy);
+    });
+    let checked = service.inspect(&actor, "https://example.org/new").await;
+    assert!(!matches!(checked, Err(Error::RateLimited { .. })), "{checked:?}");
+}
+
+#[test]
+fn the_log_names_only_the_host_of_an_address() {
+    for url in [
+        "https://r1.googlevideo.com/videoplayback?ip=203.0.113.7&sig=abc",
+        "https://r1.googlevideo.com/api/manifest/hls/ip/203.0.113.7/sig/abc",
+        "https://user:secret@r1.googlevideo.com/",
+    ] {
+        assert_eq!(host_of(url), "r1.googlevideo.com");
+    }
+    assert_eq!(host_of("abba waterloo"), "(no address)");
 }
 
 #[tokio::test]
@@ -698,6 +831,25 @@ async fn real_hls_relay_is_login_bound_and_resume_survives_session_recreation() 
         .unwrap();
     service.stop_online(&auth, &playback.id).await.unwrap();
     assert!(service.online_manifest(&auth, &playback.id, None).await.is_err());
+    // Nothing knows a name yet, so the address stands; once the statistics have one it is used,
+    // and the place in the video stays.
+    let named = service.online_history(&actor).await.unwrap().remove(0).source;
+    assert_eq!(named.title, named.url);
+    let song = mbl_db::repo::online::OnlinePlay {
+        source_id: named.id.clone(),
+        kind: "song",
+        title: "Waterloo".into(),
+        parent_title: Some("ABBA".into()),
+        site: "example.org".into(),
+        started_at: 1,
+        played_ms: 500,
+        duration_ms: 1000,
+        method: "directStream",
+        device: None,
+        network: None,
+    };
+    service.repo.record_play(actor.user_id, &song).await.unwrap();
+    assert_eq!(service.online_history(&actor).await.unwrap()[0].source.title, "ABBA – Waterloo");
     let playback = service.start_online(&auth, "https://example.org/show.m3u8").await.unwrap();
     assert_eq!(playback.position, 0.5);
     assert_eq!(service.online_history(&actor).await.unwrap()[0].position, 0.5);

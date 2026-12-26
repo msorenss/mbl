@@ -450,6 +450,17 @@ textarea {
     transform var(--duration-fast) var(--ease-standard);
 }
 
+/* The menu's last row is a button, not a page. */
+.mbl-nav-edit {
+  width: 100%;
+  margin-top: 14px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .mbl-nav-link:hover {
   background-color: var(--bg-surface-hover);
   color: var(--text-primary);
@@ -3661,4 +3672,97 @@ video.mbl-ambient-video {
   margin: 0;
   font-weight: 700;
   color: var(--accent, #f5a524);
+}
+
+/* The home's cameras */
+.cameras-page {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.cameras-page > * {
+  max-width: 100%;
+}
+.camera-grid {
+  width: 100%;
+  justify-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-4);
+}
+.camera-card {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.camera-card:disabled {
+  cursor: default;
+}
+.camera-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--bg-surface);
+}
+.camera-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+.camera-name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  font-weight: var(--font-weight-semibold);
+}
+.camera-name small {
+  font-weight: normal;
+  color: var(--text-secondary);
+}
+.camera-filters,
+.camera-hours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.camera-hours small {
+  margin-inline-start: var(--space-2);
+  color: var(--accent);
+}
+.camera-player {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #fff;
+}
+.camera-player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-4) var(--space-3);
+}
+.camera-player-note {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+}
+.camera-video {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
 }

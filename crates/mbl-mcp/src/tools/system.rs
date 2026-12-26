@@ -255,7 +255,30 @@ fn read_log_lines(dir: &Path, filter: &LogFilter, limit: usize) -> Vec<String> {
             break;
         }
     }
-    found.iter().map(|line| redact_log_line(line)).collect()
+    found.iter().map(|line| redact_log_line(&hosts_only(line))).collect()
+}
+
+/// Web addresses cut to their host. Logs written before MBL 3.1.1 hold whole addresses, with
+/// the household's IP address and signatures in them.
+fn hosts_only(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find("://") {
+        let (before, after) = rest.split_at(at + 3);
+        out.push_str(before);
+        let end = after
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '\\' | ')' | '>' | ','))
+            .unwrap_or(after.len());
+        let (address, next) = after.split_at(end);
+        let host = &address[..address.find(['/', '?', '#']).unwrap_or(address.len())];
+        out.push_str(host.rsplit('@').next().unwrap_or(host));
+        if host.len() < address.len() {
+            out.push_str("/…");
+        }
+        rest = next;
+    }
+    out.push_str(rest);
+    out
 }
 
 fn redact_log_line(line: &str) -> String {
@@ -306,6 +329,21 @@ fn redact_json_value(v: &mut Value) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_in_older_logs_are_cut_to_their_host() {
+        assert_eq!(
+            hosts_only(
+                "failed url=https://r1.example.com/videoplayback?ip=203.0.113.7&sig=abc error=x"
+            ),
+            "failed url=https://r1.example.com/… error=x"
+        );
+        assert_eq!(
+            hosts_only(r#"{"a":"http://me:pw@nas.local:8096","b":"rtsp://cam/1"}"#),
+            r#"{"a":"http://nas.local:8096","b":"rtsp://cam/…"}"#
+        );
+        assert_eq!(hosts_only("no address: 12:30"), "no address: 12:30");
+    }
 
     const YESTERDAY: &str = "\
 2026-12-24T23:59:58.000000Z  INFO mbl_server: one

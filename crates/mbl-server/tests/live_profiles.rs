@@ -302,6 +302,14 @@ async fn newly_restricted_profiles_cannot_reuse_unbounded_encoders() {
     let playing = start(&app, &admin, channel).await;
     assert_eq!(playing.status, StatusCode::OK, "{}", playing.body);
     assert!(playing.body.get("accessEndsAt").is_none());
+    // The channel is now among the last ones, for this person only.
+    let recent = "/api/v1/livetv/recent";
+    let list = app.call(Method::GET, recent, Some(&admin), None).await.body;
+    assert_eq!((list.as_array().unwrap().len(), &list[0]["id"]), (1, &json!(channel)));
+    let other = app.create_user(&admin, "SomeoneElse").await;
+    assert_eq!(app.call(Method::GET, recent, Some(&other), None).await.body, json!([]));
+    app.call(Method::DELETE, recent, Some(&admin), None).await;
+    assert_eq!(app.call(Method::GET, recent, Some(&admin), None).await.body, json!([]));
     let owner = services.auth.authenticate(&admin).await.unwrap().actor.user_id;
     sqlx::query("UPDATE users SET is_admin=0,content_rating_ceiling='PG' WHERE id=?")
         .bind(owner.0)

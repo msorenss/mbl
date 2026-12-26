@@ -108,6 +108,7 @@ const KEEP_ENGLISH = new Set([
   "mbl-node run",
   "mbl-worker pair --server",
   "mbl.sidebarMode",
+  "rtsp://192.168.1.10:8554",
   "sha256=",
   "themoviedb.org/settings/api",
   "useAuth must be used within AuthProvider",

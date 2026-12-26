@@ -2,13 +2,16 @@ import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import client from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
+import { useTheme } from "../context/ThemeContext";
 import { type TranslationKey, useI18n } from "../i18n";
 import { classifyStreamingProvider } from "../utils/streamingProviders";
 import { webUrl } from "../utils/webUrl";
 import { KaraokeBadges, useSongMarks } from "./KaraokeMarks";
 import { OnlineHistory } from "./OnlineHistory";
+import { RecentSearches, SavedVideos, useRecentSearches, useSavedVideos } from "./OnlineOwnLists";
 import { OnlinePlayer } from "./OnlinePlayer";
 import { OnlinePreview } from "./OnlinePreview";
+import { OnlineThumb, onlineFacts } from "./OnlineThumb";
 import { Stack } from "./ui";
 import { Button } from "./ui/Button";
 
@@ -34,7 +37,9 @@ const fieldStyle = {
 } as const;
 
 export const isOnlinePlayable = (s: Source) =>
-  (s.availability === "media_detected" && !!s.mediaUrl) || s.availability === "external_player";
+  !!s.canPlay ||
+  (s.availability === "media_detected" && !!s.mediaUrl) ||
+  s.availability === "external_player";
 
 export function OnlineSearch(
   props: {
@@ -45,6 +50,7 @@ export function OnlineSearch(
   } = {},
 ) {
   const { t } = useI18n();
+  const { locale } = useTheme();
   const [query, setQuery] = createSignal("");
   const [sourceUrl, setSourceUrl] = createSignal("");
   const [results, setResults] = createSignal<Results>();
@@ -76,6 +82,8 @@ export function OnlineSearch(
   );
   const [preview, setPreview] = createSignal<Source>();
   const [error, setError] = createSignal("");
+  const mine = useSavedVideos(setError);
+  const recent = useRecentSearches();
   const [verified, setVerified] = createSignal<Source[]>([]);
   const [verifying, setVerifying] = createSignal(false);
   const [resultsTab, setResultsTab] = createSignal<"verified" | "all">("verified");
@@ -175,6 +183,7 @@ export function OnlineSearch(
         `[WebTV] Leverantör "${res.data.provider}" returnerade ${res.data.results.length} träffar och ${res.data.indexed.length} indexerade`,
       );
       setResults(res.data);
+      void recent.load();
       setSearching(false);
       void songMarks.lookup([...res.data.results, ...res.data.indexed].map((s) => s.url));
       await verifyCandidates(res.data, version, abort.signal);
@@ -189,6 +198,16 @@ export function OnlineSearch(
         setSearching(false);
       }
     }
+  };
+  // Back to the saved and recent videos.
+  const clearSearch = () => {
+    searchVersion++;
+    searchRequest?.abort();
+    clearTimeout(searchDeadline);
+    setSearching(false);
+    setVerifying(false);
+    setVerified([]);
+    setResults(undefined);
   };
   const inspect = async (url: string, openPreview = false) => {
     if (!webUrl(url)) {
@@ -287,8 +306,14 @@ export function OnlineSearch(
             "flex-wrap": "wrap",
           }}
         >
-          <div>
+          <OnlineThumb source={source} />
+          <div style={{ flex: "1 1 220px" }}>
             <strong style={{ "font-size": "15px" }}>{source.title}</strong>
+            <Show when={onlineFacts(source, locale())}>
+              {(facts) => (
+                <div style={{ color: "var(--text-secondary)", "font-size": "13px" }}>{facts()}</div>
+              )}
+            </Show>
             <div style={{ color: "var(--text-muted)", "font-size": "12px", "margin-top": "2px" }}>
               {info.siteName !== info.hostname ? `${info.siteName} • ` : ""}
               {info.hostname}
@@ -368,8 +393,13 @@ export function OnlineSearch(
         </Show>
 
         <p style={{ margin: 0, "font-size": "12px", color: "var(--text-muted)" }}>
-          <span>{t(availabilityKeys[source.availability])}</span>
-          {source.detail && source.detail !== "Public web result" ? ` — ${source.detail}` : ""}
+          <Show
+            when={!source.canPlay || source.availability !== "unchecked"}
+            fallback={<span>{t("Ready to play")}</span>}
+          >
+            <span>{t(availabilityKeys[source.availability])}</span>
+            {source.detail && source.detail !== "Public web result" ? ` — ${source.detail}` : ""}
+          </Show>
         </p>
 
         <Show
@@ -395,19 +425,13 @@ export function OnlineSearch(
             "margin-top": "4px",
           }}
         >
-          <Button
-            type="button"
-            size="sm"
-            disabled={checking() === source.url}
-            onClick={() => void inspect(source.url)}
+          <Show
+            when={source.availability !== "restricted" && source.availability !== "unavailable"}
           >
-            {checking() === source.url ? t("onlineChecking") : t("onlineCheck")}
-          </Button>
-
-          <Show when={isOnlinePlayable(source)}>
             <Button
               type="button"
               size="sm"
+              variant={isOnlinePlayable(source) ? "primary" : "secondary"}
               onClick={() => {
                 setPreview(undefined);
                 setPlayer(source);
@@ -416,6 +440,25 @@ export function OnlineSearch(
               ▶ {t("onlinePlay")}
             </Button>
           </Show>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={checking() === source.url}
+            onClick={() => void inspect(source.url)}
+          >
+            {checking() === source.url ? t("onlineChecking") : t("onlineCheck")}
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => void mine.toggle(source)}
+          >
+            {t(mine.saved(source.url) ? "Remove from saved" : "Save video")}
+          </Button>
 
           <Show when={source.availability === "media_detected" && !!source.mediaUrl}>
             <Button
@@ -481,6 +524,10 @@ export function OnlineSearch(
               onClose={() => setPlayer(undefined)}
               onSaved={() => setHistoryVersion((v) => v + 1)}
               onPlay={(url, title) => setPlayer(pageSource(url, title))}
+              save={{
+                saved: !!mine.saved(source.url),
+                toggle: () => void mine.toggle(source),
+              }}
             />
           </div>
         )}
@@ -499,16 +546,6 @@ export function OnlineSearch(
           </div>
         )}
       </Show>
-      <For each={[historyVersion()]}>
-        {() => (
-          <OnlineHistory
-            onPlay={(source) => {
-              setPreview(undefined);
-              setPlayer(source);
-            }}
-          />
-        )}
-      </For>
       <Show when={props.admin}>
         <p class="mbl-help">
           {t("Search providers for WebTV are set up under")}{" "}
@@ -529,7 +566,10 @@ export function OnlineSearch(
         <input
           id="online-query"
           value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            if (!e.currentTarget.value.trim()) clearSearch();
+          }}
           placeholder="Single’s Inferno"
           minlength={2}
           maxlength={160}
@@ -633,6 +673,34 @@ export function OnlineSearch(
             </Show>
           </section>
         )}
+      </Show>
+      <Show when={!results() && !searching()}>
+        <RecentSearches
+          searches={recent.searches()}
+          onSearch={(text) => {
+            setQuery(text);
+            void search();
+          }}
+          onClear={() => void recent.clear()}
+        />
+        <SavedVideos
+          videos={mine.videos()}
+          onPlay={(source) => {
+            setPreview(undefined);
+            setPlayer(source);
+          }}
+          onRemove={(source) => void mine.toggle(source)}
+        />
+        <For each={[historyVersion()]}>
+          {() => (
+            <OnlineHistory
+              onPlay={(source) => {
+                setPreview(undefined);
+                setPlayer(source);
+              }}
+            />
+          )}
+        </For>
       </Show>
       <Show when={results()} keyed>
         {(response) => (
