@@ -85,7 +85,8 @@ Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md). You can also suppor
 <details>
 <summary><strong>Build it yourself</strong></summary>
 
-MBL is written in Rust, with a web app in SolidJS.
+MBL is written in Rust, with a web app in SolidJS. How big it is and what takes up the code is in the
+[handbook](docs/book/src/architecture.md#how-big-is-mbl).
 
 Requirements:
 

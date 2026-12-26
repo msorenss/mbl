@@ -47,6 +47,34 @@ mbl/
 
 The apps for Android, Android TV, Meta Quest and Windows are in a repository of their own and use the same HTTP API as the web app.
 
+## How big is MBL?
+
+About **286,000 lines** on 26 December 2026: 216,000 lines of program and 70,000 lines of tests. Empty lines are not counted, comments are.
+
+| Part | Lines | Share |
+|---|---:|---:|
+| Server and its helper programs (Rust) | 142,000 | 50 % |
+| Web app (TypeScript and CSS) | 70,000 | 24 % |
+| Scripts and database definitions | 4,000 | 1 % |
+| Tests for the server | 50,000 | 18 % |
+| Tests for the web app | 20,000 | 7 % |
+
+Not in those figures: 85,000 lines of translations, 34,000 lines of API types that are generated, 15,000 lines of documentation, other people's code, and the apps, which are in their own repository.
+
+What takes the most space in the Rust code:
+
+| Area | Lines |
+|---|---:|
+| The rules in `mbl-service`: library and karaoke, add-ons and WebTV, AI, playback, integrations, accounts, live TV, cameras | 55,000 |
+| HTTP routes, with the Jellyfin and Subsonic APIs (`mbl-api`) | 19,000 |
+| Database queries (`mbl-db`) | 15,000 |
+| Video and sound: FFmpeg, graphics cards, streaming, analysis (six crates) | 11,000 |
+| Tools for AI agents (`mbl-mcp`) | 9,000 |
+| AI models and the Hailo NPU (three crates) | 6,000 |
+| Everything else | 26,000 |
+
+`scripts/count-lines.py` in the repository counts again.
+
 ## How a request travels
 
 Routes (`mbl-api`) and MCP tools (`mbl-mcp`) only translate: they call `mbl-service`, which checks who is asking and what that person may see, and reads and writes through `mbl-db`. That way a new route cannot forget the access rules.
