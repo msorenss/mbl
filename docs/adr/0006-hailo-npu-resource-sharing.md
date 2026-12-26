@@ -1,7 +1,12 @@
 # 0006. Hailo NPU Media & AI Resource Sharing
 
-- Status: Accepted
+- Status: Accepted, partly out of date (see below)
 - Date: 2026-10-25
+
+> **Note 2026-12-26:** the decision to share the board still holds, but not every detail. HailoRT 5 has no
+> `hailort_service`: each program is a client of a server on the board, so MBL connects when it needs a model and
+> lets go when it is idle. Since 2026-12-25 MBL runs language models on the board itself and no longer starts
+> Hailo-Ollama. See [Setting up a Hailo NPU](../book/src/hailo-setup.md).
 
 ## Context
 Users deploying MBL on a Raspberry Pi 5 (or x86 mini-PC) equipped with a Hailo-8, Hailo-8L, or Hailo-10H AI accelerator rarely dedicate the NPU solely to their media server. In typical home-lab setups, the NPU is shared with latency-sensitive or long-running co-tenants—for example:

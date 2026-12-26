@@ -741,7 +741,7 @@
   - Extended `SystemSettingsDto` and `UpdateSystemSettingsRequest` (`GET` / `PATCH /api/v1/system/settings` in `crates/mbl-api/src/routes/system.rs`) with `hailo_vision_hef_path`, `hailo_vlm_hef_path`, `hailo_llm_hef_path`, and `hailo_whisper_hef_path` (validated to ensure `.hef` extension and file existence on disk, persisted in SQLite `settings`).
   - Added runtime override state (`HailoModelOverrides`, `set_hailo_model_overrides`, `get_hailo_model_overrides`, `invalidate_hailo_telemetry_cache`) in `crates/mbl-hwaccel/src/hailo.rs`, synced in `HwService::get_report` (`crates/mbl-service/src/hw.rs`).
   - Added `HailoNativeRuntime::ensure_vision_session` (`crates/mbl-hailo/src/runtime.rs`) which tracks the active `.hef` `PathBuf` alongside `UnixHailoSession` and automatically hot-reloads the NPU session in-memory whenever the user selects a different `.hef` file in the UI (no server restart required).
-  - Created `web/src/components/HefModelPickerDialog.tsx` and added `📁 Välj .hef` ("Choose .hef"; later English) buttons for all four model slots (`Vision HEF Model`, `GenAI VLM HEF`, `GenAI LLM HEF`, `Whisper ASR HEF`) in `web/src/pages/admin/Hardware.tsx`, with quick-jump buttons (`/usr/share/hailo-models`, `/var/lib/mbl/models`, `/usr/share/hailo-ollama/models/blobs`, `/`), file sizes, manual path input, and one-click reset to automatic discovery.
+  - Created `web/src/components/HefModelPickerDialog.tsx` and added `📁 Choose .hef` buttons for all four model slots (`Vision HEF Model`, `GenAI VLM HEF`, `GenAI LLM HEF`, `Whisper ASR HEF`) in `web/src/pages/admin/Hardware.tsx`, with quick-jump buttons (`/usr/share/hailo-models`, `/var/lib/mbl/models`, `/usr/share/hailo-ollama/models/blobs`, `/`), file sizes, manual path input, and one-click reset to automatic discovery.
 - **Verification:**
   - `cargo test -p mbl-hwaccel -p mbl-hailo`: 19/19 tests passed (including live Hailo-10H hardware probe, `yolov11s.hef` image inference, and GenAI VLM/LLM/Whisper discovery).
   - `just web-check`: Biome clean, 222/222 Vitest tests passed across 43 test files, `tsc -b` clean, initial JS bundle 51.81 KB gzip (<= 150 KB budget).
@@ -1346,7 +1346,7 @@
   - `cargo xtask tokens --check`: OK
   - `just web-check`: Biome (0 errors), Vitest (22 tests), `tsc -b`, Vite build: OK
 
-- Next step: begin **M11.1** in [`IMPLEMENTATION.md`](IMPLEMENTATION.md) (native Android mobile & tablet app with Compose and Media3/ExoPlayer).
+- Next step: begin **M11.1** in [`IMPLEMENTATION.md`](../../IMPLEMENTATION.md) (native Android mobile & tablet app with Compose and Media3/ExoPlayer).
 
 ### 2026-10-25 — Milestone M4 (Hardware Acceleration) & Release `v0.3.0`
 

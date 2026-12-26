@@ -89,7 +89,7 @@ This plan summarises the review of MBL's playback architecture (server and web c
 - **Fix:** `ReaderStream::with_capacity(file.take(length), 128 * 1024)`.
 
 ### Bottleneck 4: FFmpeg killed and restarted when resuming
-- **File:** [`crates/mbl-service/src/playback.rs`](../../crates/mbl-service/src/playback.rs).
+- **File:** [`crates/mbl-service/src/streaming/playback.rs`](../../crates/mbl-service/src/streaming/playback.rs).
 - **Problem:** when resuming (`start_ms > 0`) with copied video, the code forced `initial_seg = 0` to prepare segment 0 for Cast probing. When the web player then asked for the real segment (for example 300 at minute 30), `session.rs` saw it was outside the head window, killed FFmpeg and started it again at minute 30.
 - **Fix:** start the pipeline at the requested segment when the client asks for `start_ms > 0` and is not a Chromecast.
 

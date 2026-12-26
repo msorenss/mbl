@@ -12,8 +12,9 @@ Quick Start
 
 2. Pair with your MBL server (elevated PowerShell, so the configuration can be written to
    %ProgramData%\MBL\worker.json):
-   Create a pairing code in MBL under Administration -> Distributed Nodes -> Pair Transcode Worker.
-       .\mbl-worker.exe pair --server http://<YOUR_MBL_SERVER>:8420 --code <CODE> --name "Gaming PC"
+   Create a pairing code in MBL under Administration -> Hardware & transcoding ->
+   Workers & nodes -> Pair transcode worker.
+       .\mbl-worker.exe pair --server http://<YOUR_MBL_SERVER>:8420 --code W-XXXX-XXXX --name "Gaming PC"
    Pairing tests the GPU and CPU encoders first; this can take a minute.
 
 3. Run the worker:

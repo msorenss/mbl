@@ -45,7 +45,8 @@ took 8.5 s. MBL then played the start, 60 % and the end of three videos (1080p, 
 sound); a lookup took 9–14 s on the busy Pi. The program was back 5 s after it was killed, and
 nothing was left running when the server was killed. Turning off and removing left no files.
 
-Not tried: Windows, above all as the installed service with its own account; the published list
+Not tried when this was written: Windows, above all as the installed service with its own account (the user has
+since installed it that way); the published list
 (it is published when the branch reaches `main`; until then MBL uses the one compiled in); cookies
 from a real account.
 

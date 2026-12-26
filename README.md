@@ -94,7 +94,7 @@ Requirements:
 - `cargo-nextest`
 - `cargo-deny`
 - `sqlx-cli`
-- FFmpeg 6.1+
+- FFmpeg (MBL is developed with version 7)
 
 ```sh
 just check           # format, clippy, and test suite

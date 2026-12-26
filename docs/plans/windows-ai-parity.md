@@ -50,12 +50,12 @@ with a YOLO-shaped stand-in model). W5 waits for the RTX 4060. What was built:
   the browser prefers Microsoft's neural ("Natural") voices.
 - Service `mbl-service::ai_engines` (settings `ai_ollama_url`, `ai_ollama_model`,
   `ai_objects_enabled`, `ai_speech_model`; downloads into `<data dir>/ai`), REST `/api/v1/hw/ai…`,
-  web `AiEngines.tsx` on the Hardware page.
+  web `AiEngines.tsx` on the AI page.
 
 ## Phases
 
 1. **W0 – Engine abstraction.** A `SceneEngine` and `SpeechEngine` interface in `mbl-service`
-   with the Hailo implementation behind it; status on the Hardware page says which engine does
+   with the Hailo implementation behind it; status on the AI page says which engine does
    what. No behaviour change on the Pi.
 2. **W1 – Ollama scene sentences.** Use the assistant's Ollama connection (or a separate address)
    with a vision model; same prompt and 60-second reuse as on the NPU; one request at a time,
@@ -64,7 +64,7 @@ with a YOLO-shaped stand-in model). W5 waits for the RTX 4060. What was built:
 3. **W2 – Objects with ONNX Runtime.** Ship or download `onnxruntime` with the DirectML provider
    on Windows (CUDA/ROCm optional on Linux), YOLOv11s ONNX (AGPL-3.0, Ultralytics, which
    matches MBL's licence), same output as the Hailo path.
-4. **W3 – whisper.cpp.** Installer on the Hardware page like the NPU models (program + `ggml`
+4. **W3 – whisper.cpp.** Installer on the AI page like the NPU models (program + `ggml`
    model per size), Vulkan when a card is present, CPU otherwise; same `/speech/transcribe`.
 5. **W4 – Piper on Windows.** Test the existing installer with the `.zip` build and the voices;
    add the Microsoft speech voices as a second browser-side option where present.

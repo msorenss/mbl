@@ -1,5 +1,10 @@
 # MBL Implementation Plan (agent-executable)
 
+> **Status 2026-12-26:** this is the original task list, kept as history. Its milestones were finished during
+> 2026 and the numbers and technology in it can be out of date. For what MBL does today, read the
+> [handbook](docs/book/src/SUMMARY.md); for what is left, the [backlog](docs/backlog.md); for what changed, the
+> [changelog](CHANGELOG.md). Do not pick tasks from here.
+
 This document turns [PLAN.md](PLAN.md) into an ordered list of small, verifiable tasks. It starts with the MVP and continues up to v1.0 and beyond. It is written so that a coding agent (or a human) can pick up the next unchecked task and complete it without guessing.
 
 ---
@@ -1430,8 +1435,8 @@ Added local bounded Cast event timeline in Stats with copied JSON, localized UI,
 
 ### 2026-11-01 — WebTV Embedded Playback, Direct Actions & Chromecast TV Casting
 - Evaluated WebTV search behavior across popular Korean dramas (*Crash Landing on You*, *Queen of Tears*, *Squid Game*, *The Glory*, *Vincenzo*); commercial K-dramas are Widevine-protected/paywalled on subscription services, and MBL's inspection engine reliably flags non-video/paywalled pages as `external_page` to prevent broken playback links.
-- Added direct "▶ Spela" (Play) and "Förhandsgranska" (Preview) action buttons on verified source cards in `OnlineSearch.tsx`, fixed filtering for `external_player` sources (e.g. valid open HLS feeds), and preserved verified states on re-inspection.
-- Added Google Chromecast and TV casting support to `OnlinePlayer.tsx` via `castManager`, displaying a dedicated "📺 Casta till TV" button, casting status banner, remote play/pause controls, and disconnect action.
+- Added direct "▶ Play" and "Preview" action buttons on verified source cards in `OnlineSearch.tsx`, fixed filtering for `external_player` sources (e.g. valid open HLS feeds), and preserved verified states on re-inspection.
+- Added Google Chromecast and TV casting support to `OnlinePlayer.tsx` via `castManager`, displaying a dedicated "📺 Cast to TV" button, casting status banner, remote play/pause controls, and disconnect action.
 - Added URL token query authentication (`OnlineStreamQuery { token: Option<String> }`) to `/api/v1/online/playback/{id}/index.m3u8` and `/resource/{index}` in `mbl-api`, and propagated `?token=` parameters into `#EXT-X-MAP:URI` and segment URLs in `mbl-service`, enabling Chromecast Default Media Receiver to fetch authenticated streams without custom HTTP headers. Added CORS preflight and headers for Chromecast receiver origins.
 - Verification: 216/216 Vitest passed across 42 test files, Biome clean, `tsc -b` clean, bundle size 51.58 KB gzip (<= 150 KB budget), `cargo clippy --workspace --all-targets -- -D warnings` clean (0 warnings, 0 errors), 24/24 online tests passed, `cargo xtask openapi-check` up to date, and `cargo xtask mcp-parity` 100.0% (165/165 endpoints).
 
@@ -1446,7 +1451,7 @@ Added local bounded Cast event timeline in Stats with copied JSON, localized UI,
   - Tier 2 (pure C `libhailort.so` FFI via `dlopen`) for universal `hailo_identify` / `hailo_get_chip_temperature` probing and Hailo-8/8L C VStreams fallback.
   - Direct C++ HailoRT GenAI (`hailo/genai/vlm/vlm.hpp`, `hailo/genai/llm/llm.hpp`, `hailo/genai/speech2text/speech2text.hpp`) entry points for `hailort::genai::VLM` (`Qwen3-VL-2B-Instruct.hef`, `Qwen2-VL-2B-Instruct.hef`, `Qwen3-VL-4B-Instruct.hef`), `hailort::genai::LLM` (`Qwen3-1.7B-Instruct.hef`, `Qwen2.5-1.5B-Instruct.hef`, `Gemma4-E2B-Instruct.hef`, `Llama3.2-1B-Instruct.hef`, `DeepSeek-R1-Distill-Qwen-1.5B.hef`, `Qwen3-4B-Instruct-2507.hef`), and `hailort::genai::Speech2Text` (`Whisper-Tiny`/`Base`/`Small`/`Medium.hef`).
 - Fixed `detect_hailo_co_tenants` (`crates/mbl-hwaccel/src/hailo.rs`) to detect truncated 15-char `/proc/<pid>/comm` (`frigate.detecto`) and `/proc/<pid>/cmdline`, added live telemetry (`firmware_version`, `temperature_c`, `nnc_utilization_percent`, `ram_used_mb`, `ram_total_mb`, `on_die_voltage_mv`), added Hailo NPU self-test to `POST /api/v1/hw/test`, and updated `MediaIntelligenceService::index_item_scenes` (`crates/mbl-service/src/intelligence.rs`) to extract real 640x640 video keyframes via `ffmpeg`.
-- Added `.hef` file filtering (`?ext=hef`) to `GET /api/v1/system/browse` (`crates/mbl-service/src/paths.rs`, `crates/mbl-api/src/routes/libraries.rs`), persisted `.hef` model path overrides in `GET`/`PATCH /api/v1/system/settings` (`crates/mbl-api/src/routes/system.rs`), and added `HefModelPickerDialog.tsx` + `📁 Välj .hef` buttons in `web/src/pages/admin/Hardware.tsx` with automatic in-memory hot-reload of the active NPU session.
+- Added `.hef` file filtering (`?ext=hef`) to `GET /api/v1/system/browse` (`crates/mbl-service/src/paths.rs`, `crates/mbl-api/src/routes/libraries.rs`), persisted `.hef` model path overrides in `GET`/`PATCH /api/v1/system/settings` (`crates/mbl-api/src/routes/system.rs`), and added `HefModelPickerDialog.tsx` + `📁 Choose .hef` buttons in `web/src/pages/admin/Hardware.tsx` with automatic in-memory hot-reload of the active NPU session.
 - Verification: 19/19 `mbl-hwaccel` & `mbl-hailo` tests passed (including live Hailo-10H NPU inference), 222/222 Vitest tests passed, Biome clean, `tsc -b` clean, initial JS bundle 51.81 KB gzip (<= 150 KB budget), Clippy `-D warnings` clean, OpenAPI and MCP parity 100.0% (165/165 endpoints). Uncommitted in working tree per user request while testing local build.
 
 ### 2026-11-03 — Android client server prerequisites (M11.1 S1–S7)

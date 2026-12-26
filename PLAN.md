@@ -4,6 +4,11 @@
 >
 > Step-by-step implementation tasks: [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
+> **Status 2026-12-26:** this is the plan MBL started from, kept as history. Several things became different: TV mode
+> is part of the web app ([ADR 0008](docs/adr/0008-tv-mode-in-the-web-app.md)) instead of a native program, the phone and headset
+> apps are in a repository of their own, and karaoke and the Jellyfin API were added later. For what MBL
+> does today, read the [handbook](docs/book/src/SUMMARY.md); for what is left, the [backlog](docs/backlog.md).
+
 ---
 
 ## 1. Vision and Goals
