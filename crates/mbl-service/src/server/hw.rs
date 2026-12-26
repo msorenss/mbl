@@ -35,6 +35,13 @@ pub struct HwReport {
     pub hailo: HailoRuntimeStatus,
 }
 
+/// Setting: the FFmpeg and hardware the server has tested by itself.
+const TRIED_KEY: &str = "hw_selftest_tried";
+
+fn hardware_can_transcode(capacity: &TranscodeCapacity) -> bool {
+    capacity.preferred_backend != "software" && capacity.can_transcode_video
+}
+
 /// Response returned when triggering a hardware self-test (`POST /api/v1/hw/test` and `run_hw_selftest`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -176,15 +183,70 @@ impl HwService {
         let started_ms = now_ms();
         let job_id = jobs_repo.insert("hw.selftest", "{}", 10, started_ms).await?;
 
+        let (probe, entries) = self.measure().await?;
+        self.store(&entries).await?;
+        jobs_repo.finish(job_id, DONE, None, now_ms()).await?;
+
+        let capacity = compute_capacity(
+            &self.fingerprint,
+            &probe,
+            &entries,
+            &self.tracker,
+            self.active_video_sessions(),
+        );
+
+        Ok(HwSelftestResponse { job_id, capabilities: entries, capacity })
+    }
+
+    /// Run the self-test by itself on a server where nobody has: playback uses the graphics card
+    /// only after a test. Kept only when hardware can do the work; a slow or busy processor must
+    /// not make the server stop transcoding. Then the same computer and FFmpeg are not tried
+    /// again. Returns `false` while somebody is watching a transcoded video: try again later.
+    pub async fn selftest_if_never_run(&self) -> Result<bool> {
+        if !hw::list_all(&self.db).await?.is_empty() {
+            return Ok(true);
+        }
+        if self.active_video_sessions() > 0 {
+            return Ok(false);
+        }
+        let ffmpeg_bin = self.resolve_ffmpeg_bin();
+        let probe = blocking(move || Ok(probe_ffmpeg(&ffmpeg_bin))).await?;
+        if probe.encoders.is_empty() {
+            return Ok(true); // No FFmpeg: the next start looks again.
+        }
+        let settings = SettingsRepo::new(self.db.clone());
+        let this = format!("{}|{}", probe.binary_hash, self.fingerprint.driver_fingerprint);
+        if settings.get(TRIED_KEY).await? == Some(this.clone()) {
+            return Ok(true);
+        }
+        let (probe, entries) = self.measure().await?;
+        let capacity = compute_capacity(&self.fingerprint, &probe, &entries, &self.tracker, 0);
+        let useful = hardware_can_transcode(&capacity);
+        // An administrator may have run the test meanwhile; that result stays.
+        if useful && hw::list_all(&self.db).await?.is_empty() {
+            self.store(&entries).await?;
+        }
+        settings.set(TRIED_KEY, &this).await?;
+        tracing::info!(
+            backend = %capacity.preferred_backend,
+            used = useful,
+            "hardware tested for the first time"
+        );
+        Ok(true)
+    }
+
+    async fn measure(&self) -> Result<(FfmpegProbeCaps, Vec<HwCapEntry>)> {
         let ffmpeg_bin = self.resolve_ffmpeg_bin();
         let fp = (*self.fingerprint).clone();
-        let (probe, entries) = blocking(move || {
+        blocking(move || {
             let probe = probe_ffmpeg(&ffmpeg_bin);
             let entries = run_selftest(&ffmpeg_bin, &fp, &probe);
             Ok((probe, entries))
         })
-        .await?;
+        .await
+    }
 
+    async fn store(&self, entries: &[HwCapEntry]) -> Result<()> {
         let db_rows: Vec<HwCapabilityRow> = entries
             .iter()
             .map(|e| HwCapabilityRow {
@@ -202,17 +264,7 @@ impl HwService {
 
         hw::replace_all(&self.db, &db_rows).await?;
         self.tracker.clear();
-        jobs_repo.finish(job_id, DONE, None, now_ms()).await?;
-
-        let capacity = compute_capacity(
-            &self.fingerprint,
-            &probe,
-            &entries,
-            &self.tracker,
-            self.active_video_sessions(),
-        );
-
-        Ok(HwSelftestResponse { job_id, capabilities: entries, capacity })
+        Ok(())
     }
 
     /// Conservative admission for a two-level Cast ladder. A recent matching
@@ -318,6 +370,25 @@ fn cast_benchmark_matches(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_test_is_kept_only_when_hardware_can_do_the_work() {
+        let capacity = |backend: &str, can| TranscodeCapacity {
+            preferred_backend: backend.into(),
+            fallback_backends: vec![],
+            encode_codecs: vec!["h264".into()],
+            can_tonemap: false,
+            supports_abr_ladder: false,
+            max_video_sessions: 1,
+            active_video_sessions: 0,
+            available_video_sessions: 1,
+            can_transcode_video: can,
+        };
+        assert!(hardware_can_transcode(&capacity("nvenc", true)));
+        assert!(!hardware_can_transcode(&capacity("nvenc", false)), "too slow");
+        assert!(!hardware_can_transcode(&capacity("software", true)));
+        assert!(!hardware_can_transcode(&capacity("software", false)), "a slow processor");
+    }
 
     #[test]
     fn cast_ladder_requires_recent_matching_successful_measurement() {

@@ -576,12 +576,18 @@ fn run_single_decode_test(
     execute_timed_ffmpeg(cmd, SELFTEST_FRAMES)
 }
 
+/// Whether a program given with its folder is not there. A bare name (`ffmpeg`, or `ffmpeg.exe` on
+/// Windows) is found through PATH when it is started.
+fn binary_missing(bin: &Path) -> bool {
+    bin.parent().is_some_and(|dir| !dir.as_os_str().is_empty()) && !bin.exists()
+}
+
 fn run_single_encode_test(
     ffmpeg_bin: &Path,
     backend: &str,
     codec: &str,
 ) -> (bool, Option<f64>, Option<String>) {
-    if !ffmpeg_bin.exists() && ffmpeg_bin != Path::new("ffmpeg") {
+    if binary_missing(ffmpeg_bin) {
         return (false, None, Some("ffmpeg binary not found".to_owned()));
     }
 
@@ -793,6 +799,17 @@ mod tests {
     use super::*;
     use crate::ffmpeg::parse_from_outputs;
     use crate::fingerprint::detect_fingerprint_from_root;
+
+    #[test]
+    fn ffmpeg_from_the_search_path_is_not_missing() {
+        assert!(!binary_missing(Path::new("ffmpeg")));
+        assert!(!binary_missing(Path::new("ffmpeg.exe")));
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("ffmpeg.exe");
+        assert!(binary_missing(&bin));
+        std::fs::write(&bin, "").unwrap();
+        assert!(!binary_missing(&bin));
+    }
 
     #[test]
     fn qsv_is_tested_only_with_an_intel_adapter() {

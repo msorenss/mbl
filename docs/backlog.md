@@ -50,11 +50,7 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 
 ### Library, sign-in and packaging
 
-- From the read-through of the documentation (2026-12-26). Read in the code: the graphics card is
-  not used until somebody has run the hardware self-test, and nothing in the web app says so; the
-  dialog for a new library lacks Photos and Home videos and offers "Other / Mixed", which the
-  server refuses.
-- From the same read-through, reported but not checked: the MCP scope `livetv` has no tools; TOTP
+- From the read-through of the documentation (2026-12-26), reported but not checked: the MCP scope `livetv` has no tools; TOTP
   secrets are stored as plain text; `gosu` in the Docker images may drop the groups `/dev/dri`
   needs; `mbl-tv` is not in the Linux packages; `docs/threat-model.md` has wrong figures (mutual
   TLS, sign-in limit, source token life, encryption, Argon2id, paths); old "6-digit" pairing texts.

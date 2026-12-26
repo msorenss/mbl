@@ -9,6 +9,9 @@ All notable changes to this project are documented here. The format is based on 
 - **AI without a graphics card:** vision models that need a graphics card are hidden when the server has none that MBL knows of, for example on a Raspberry Pi. **Show all** brings them back.
 
 ### Fixed
+- **The graphics card is used from the start:** a new server transcoded on the processor until an administrator had run the hardware self-test. It now tests the hardware by itself a minute after it starts, once, and keeps the result when the hardware can do the work.
+- **The hardware self-test on Windows** no longer says "ffmpeg binary not found" for every encoder when FFmpeg is found through the search path.
+- **New library:** **Photos** and **Home videos** can be chosen. **Other / Mixed**, which the server refused, is gone.
 - **DLNA with Windows:** programs that use Windows' own UPnP client found the server but could not open it.
 - **DLNA lists:** a title whose file is missing no longer makes a TV show another title twice or miss one. Libraries with books, which cannot be played over DLNA, are left out.
 - **DLNA discovery** follows when the server gets a new address or its network comes up later, and no longer announces addresses that nobody can reach. A TV that keeps its lists reads them again after a library scan.
