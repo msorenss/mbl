@@ -24,7 +24,10 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   TV's speakers, echo), and karaoke files from the real USDB.
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
-- **[build]** Karaoke key change, part B of [the plan](plans/karaoke-key-mics-level.md).
+- **[try]** Karaoke in another key with real songs and singers: does −3 or +3 sound right, do the
+  points hold, and how long does a song take on a Raspberry Pi?
+- **[build]** Karaoke recordings that hold only the voice need the key they were sung in: played
+  over the song in its own key they are wrong. Needs an optional `key` from the apps.
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).

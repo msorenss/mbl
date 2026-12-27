@@ -21,10 +21,12 @@ import { useAmbient } from "./player/Ambient";
 import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
 import type { KaraokeSong } from "./player/KaraokeNotes";
 import KaraokeVersions from "./player/KaraokeVersions";
+import KeyControl from "./player/KeyControl";
 import OtherUploads from "./player/OtherUploads";
 import RejectUsdbFile from "./player/RejectUsdbFile";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import UsdbOffer, { type UsdbFile } from "./player/UsdbOffer";
+import { useKey } from "./player/useKey";
 import { canImprove, stemsLabel, useStems } from "./player/useStems";
 import { useVideoVisualizer } from "./player/VideoVisualizer";
 import UsdbKaraoke from "./UsdbKaraoke";
@@ -190,6 +192,12 @@ export function OnlinePlayer(props: {
   const [backing, setBacking] = createSignal(false);
   const [stemsError, setStemsError] = createSignal("");
   const [videoStems, setVideoStems] = createSignal<VideoStems | null>(null);
+  // Another key, made by the server from the backing track (the video's own sound is not kept).
+  const songKey = useKey(
+    () =>
+      backing() && stems.ready() && ownStream() && !isCasting() ? (song()?.key ?? null) : null,
+    () => "backing",
+  );
   const applyBacking = () => {
     if (!media || isCasting()) return;
     const key = song()?.key;
@@ -204,10 +212,10 @@ export function OnlinePlayer(props: {
     setBackingTrack(
       graph,
       media,
-      `/api/v1/online/songs/${encodeURIComponent(key)}/karaoke/backing`,
+      songKey.url() ?? `/api/v1/online/songs/${encodeURIComponent(key)}/karaoke/backing`,
     );
   };
-  createEffect(on([backing, stems.ready, ownStream], applyBacking, { defer: true }));
+  createEffect(on([backing, stems.ready, ownStream, songKey.url], applyBacking, { defer: true }));
   // Notes from the voice count once ready: the karaoke view loads them again.
   createEffect(
     on(
@@ -734,6 +742,7 @@ export function OnlinePlayer(props: {
                   clock={() => media.currentTime * 1000}
                   music={ownStream() ? () => media : undefined}
                   playing={playing()}
+                  keyShift={songKey.playing()}
                   wantNotes={hostingRoom()}
                   onNotes={setNotes}
                 />
@@ -749,6 +758,7 @@ export function OnlinePlayer(props: {
               songKey={current().key}
               clock={() => media.currentTime * 1000}
               playing={playing()}
+              keyShift={songKey.playing()}
               media={() => media}
               notes={notes()}
               onClose={() => setHostingRoom(false)}
@@ -908,6 +918,8 @@ export function OnlinePlayer(props: {
               <option value="backing">Backing track (AI)</option>
             </select>
           </label>
+          {/* Only the backing track can change key, so a press goes over to it. */}
+          <KeyControl songKey={songKey} onPress={() => setBacking(true)} />
         </Show>
         <Button type="button" variant="secondary" onClick={toggleFullscreen}>
           {fullscreen() ? "Exit full screen" : "Full screen"}

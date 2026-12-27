@@ -128,6 +128,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-27 — Karaoke in another key, rejecting USDB's file, lists on TV (branch `feat/karaoke-key`)
+- **Key:** `catalog/karaoke_key.rs` makes the song or its backing track in another key with FFmpeg (`rubberband`, else `asetrate` and `atempo`), one file at a time, kept in `<cache>/karaoke-key/` up to 500 MB. `POST`/`GET …/karaoke/key` for tracks and videos; a video has its backing only. Web `player/useKey.ts` and `KeyControl.tsx`. **Scored pitch = measured pitch − key** (`keyShift`); the bars stay.
+- **The audio graph** is now source → `music` → [vocal cut] → `input` → [night mode] → analyser. What replaces the song goes into `music`, so the vocal cut works on it too.
+- **Rooms:** message `key` (host only, −6 to 6), `KaraokeRoom.key` (absent at 0), `maxKey` always, `followsKey` in `singer` and on members. A new song sets the key to 0, so a host sends it once the room's clock is on that song; everyone gets the room after each `key`.
+- **Reject:** lyrics carry `usdbFile` when MBL keeps the file itself; `DELETE …/karaoke/usdb?songId=` (admin) takes it away only if it is the one in use, and `usdb_rejected` (migration **0072**) keeps it from being fetched for that song again.
+- Not in it: recordings do not say which key they were sung in (backlog).
+- Migrations: 0071 belongs to MBL Server's branch and 0073 to the cameras.
+
 ### 2026-12-27 — Release v3.3.0: two-factor secrets, karaoke levels and microphones (branch `feat/after-3.2.1`)
 - **Two-factor secrets** are sealed in `mbl-db/src/secrets.rs` (AES-256-GCM, bound to the account's id, prefix `v1.`). The key is `secret.key` beside the database. `prepare()` runs in `Db::connect` before the backup that a migration makes, and encrypts what is still plain text. A missing key is never replaced while an account depends on it: sign-in answers 503 `totp_unreadable`. `mbl-server disable-2fa <username>` is the way back in.
 - **`Db` must not grow:** it is copied into nearly every service, and one more field made seven test programs run out of stack in debug builds. Shared things go in `Shared`, behind one `Arc`.

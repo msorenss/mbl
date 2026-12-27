@@ -1168,6 +1168,22 @@ path = "/api/v1/items/{id}/karaoke/backing"
 reason = "Audio file (the backing track) for the web player's karaoke mode; not JSON."
 
 [[exclusions]]
+path = "/api/v1/items/{id}/karaoke/key"
+reason = "The karaoke player asks every second while the server makes the song in another key; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/karaoke/key/audio"
+reason = "An audio file the karaoke player streams; not JSON."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/key"
+reason = "The WebTV player asks every second while the server makes the backing track in another key; no assistant use."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/key/audio"
+reason = "An audio file the WebTV player streams; not JSON."
+
+[[exclusions]]
 path = "/api/v1/online/songs/{key}/karaoke/stems"
 reason = "Voice separation for a video in the WebTV player (admin starts it, the player polls it); no assistant use."
 

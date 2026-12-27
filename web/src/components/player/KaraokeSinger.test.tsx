@@ -238,3 +238,34 @@ it("says so when the chosen microphone is missing, and when it is pulled out", a
   expect(document.querySelector(".mbl-karaoke-score")).toBeNull();
   localStorage.clear();
 });
+
+it("takes the key off the voice: three semitones lower is on the note in a song played so", async () => {
+  // The note is D sharp; the singer sings the C three semitones below it.
+  const [key, setKey] = createSignal(0);
+  let clock = 1000;
+  dispose = render(
+    () => (
+      <KaraokeSinger
+        song={song(3)}
+        timeMs={clock}
+        clock={() => clock}
+        playing
+        remoteSound
+        keyShift={key()}
+      />
+    ),
+    document.body.appendChild(document.createElement("div")),
+  );
+  document.querySelector<HTMLButtonElement>("button")?.click();
+  await vi.waitFor(() => expect(frame).toBeDefined());
+  const sing = () => {
+    for (let n = 0; n < 40; n++) {
+      clock += 50;
+      frame?.();
+    }
+    return Number(document.querySelector(".mbl-karaoke-score")?.textContent?.replace(/\D/g, ""));
+  };
+  expect(sing()).toBe(0);
+  setKey(-3);
+  expect(sing()).toBeGreaterThan(0);
+});

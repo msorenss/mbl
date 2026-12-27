@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
 
+use crate::karaoke_key::MAX_KEY;
 use crate::syncplay::TitleCheck;
 
 pub const MAX_ROOMS: usize = 32;
@@ -63,6 +64,11 @@ pub struct KaraokeClock {
     pub playing: bool,
     /// Server time (ms since 1970) when `position_ms` was true.
     pub at_ms: i64,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` gives a reference
+fn is_own_key(key: &i8) -> bool {
+    *key == 0
 }
 
 /// How far from the right note still gives points, chosen by each singer. The device that
@@ -122,6 +128,10 @@ pub struct KaraokeMember {
     /// How strict the points are; absent on normal.
     #[serde(default, skip_serializing_if = "KaraokeLevel::is_normal")]
     pub level: KaraokeLevel,
+    /// The member's app takes the room's `key` off the pitch it measures; absent when it does
+    /// not, and then a changed key gives it the wrong points.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows_key: bool,
 }
 
 /// A team in a room. It scores the average of its singers, so a larger team does not win by
@@ -250,6 +260,14 @@ pub struct KaraokeRoom {
     /// This server keeps each singer's `level`; absent on servers without levels.
     #[serde(default)]
     pub has_levels: bool,
+    /// How far this server lets the host change the key, up or down; absent on servers that do
+    /// not know keys.
+    #[serde(default)]
+    pub max_key: i8,
+    /// Semitones the song is played above (or below) its own key: singers' apps take it off the
+    /// pitch they measure. Absent in the song's own key.
+    #[serde(default, skip_serializing_if = "is_own_key")]
+    pub key: i8,
     /// The room's teams with their points in this song, in order; absent without teams.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub teams: Vec<KaraokeTeam>,
@@ -305,6 +323,9 @@ pub enum KaraokeClientMessage {
         voice: u8,
         #[serde(default, skip_serializing_if = "KaraokeLevel::is_normal")]
         level: KaraokeLevel,
+        /// The app takes the room's `key` off the pitch it measures.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        follows_key: bool,
     },
     /// The singer's points so far in this song.
     #[serde(rename_all = "camelCase")]
@@ -346,6 +367,11 @@ pub enum KaraokeClientMessage {
     /// sings without having chosen a team is put in the smallest.
     #[serde(rename_all = "camelCase")]
     Teams { count: u8 },
+    /// Host only: the song now plays this many semitones above its own key (−6 to 6; 0 is its
+    /// own). A new song starts in its own key, so send it once the room's clock is on that song.
+    /// Everyone gets the room after each of these, also when nothing changed.
+    #[serde(rename_all = "camelCase")]
+    Key { semitones: i8 },
     /// The member changes to a team (0–3); the host may move another member (`memberId`).
     #[serde(rename_all = "camelCase")]
     Team {
@@ -395,6 +421,7 @@ struct Member {
     voice: u8,
     score: u32,
     level: KaraokeLevel,
+    follows_key: bool,
     team: Option<u8>,
     connection: Option<(u64, mpsc::Sender<KaraokeServerMessage>)>,
     disconnected_at: Option<i64>,
@@ -414,6 +441,8 @@ struct Room {
     result: Option<KaraokeResult>,
     /// 0 without teams.
     teams: u8,
+    /// Semitones from the song's own key.
+    key: i8,
     /// When the room was made: its code comes back later for another room.
     started_at: i64,
     touched_at: i64,
@@ -440,6 +469,7 @@ impl Room {
                     guest: m.guest_token.is_some(),
                     team: m.team,
                     level: m.level,
+                    follows_key: m.follows_key,
                 })
                 .collect(),
             queue: self.queue.clone(),
@@ -448,6 +478,8 @@ impl Room {
             result: self.result.clone(),
             max_teams: MAX_TEAMS,
             has_levels: true,
+            max_key: MAX_KEY,
+            key: self.key,
             teams: team_scores(0..self.teams, &self.points()),
         }
     }
@@ -666,6 +698,7 @@ impl KaraokeService {
             voice: 0,
             score: 0,
             level: KaraokeLevel::Normal,
+            follows_key: false,
             team: None,
             connection: None,
             disconnected_at: Some(now),
@@ -681,6 +714,7 @@ impl KaraokeService {
             guests: false,
             result: None,
             teams: 0,
+            key: 0,
             clock: KaraokeClock {
                 item_id: item,
                 song_key,
@@ -747,6 +781,7 @@ impl KaraokeService {
             voice: 0,
             score: 0,
             level: KaraokeLevel::Normal,
+            follows_key: false,
             team: None,
             connection: None,
             disconnected_at: Some(now),
@@ -977,7 +1012,7 @@ impl KaraokeService {
                 }
                 return Ok(());
             }
-            KaraokeClientMessage::Singer { name, singing, voice, level } => {
+            KaraokeClientMessage::Singer { name, singing, voice, level, follows_key } => {
                 let name = clean_name(&name);
                 if !name.is_empty() {
                     me.name = name;
@@ -989,6 +1024,7 @@ impl KaraokeService {
                     me.level = level;
                     me.score = 0;
                 }
+                me.follows_key = follows_key || (!singing && me.follows_key);
                 room.place_singers();
             }
             KaraokeClientMessage::Score { score } => {
@@ -1025,6 +1061,15 @@ impl KaraokeService {
                     return Err(Error::Validation(format!("choose 2 to {MAX_TEAMS} teams")));
                 }
                 room.set_teams(count);
+            }
+            KaraokeClientMessage::Key { semitones } => {
+                if !is_host {
+                    return Err(Error::Forbidden);
+                }
+                if semitones.unsigned_abs() > MAX_KEY.unsigned_abs() {
+                    return Err(Error::Validation(format!("the key goes {MAX_KEY} up or down")));
+                }
+                room.key = semitones;
             }
             KaraokeClientMessage::Team { team, member_id } => {
                 let id = member_id.unwrap_or_else(|| member.to_owned());
@@ -1087,6 +1132,7 @@ impl KaraokeService {
                 };
                 room.touched_at = now;
                 if new_song {
+                    room.key = 0;
                     for m in &mut room.members {
                         m.score = 0;
                     }
@@ -1462,6 +1508,7 @@ mod tests {
                     singing: true,
                     voice: 4,
                     level: KaraokeLevel::Normal,
+                    follows_key: false,
                 },
             )
             .await
@@ -1673,6 +1720,7 @@ mod tests {
             singing: true,
             voice: 0,
             level: KaraokeLevel::Normal,
+            follows_key: false,
         };
         let team = |team, member_id| KaraokeClientMessage::Team { team, member_id };
         let teams_of = |room: &KaraokeRoom| {
@@ -1754,6 +1802,48 @@ mod tests {
         assert_eq!(shown(s.get(&actor(1), &code).await.unwrap()), None);
     }
 
+    #[tokio::test]
+    async fn the_host_changes_the_key_until_the_next_song() {
+        let s = service();
+        let host = s.create(&actor(1), "TV", ItemId(5), 0).await.unwrap();
+        let (code, tv) = (host.room.code.clone(), host.member_id.clone());
+        let ann = s.join(&actor(2), "Ann", &code).await.unwrap().member_id;
+        let room = async || s.get(&actor(1), &code).await.unwrap();
+        let json = async || serde_json::to_value(room().await).unwrap();
+        let key = |semitones| KaraokeClientMessage::Key { semitones };
+        assert!(matches!(s.handle(&who(2), &code, &ann, key(1)).await, Err(Error::Forbidden)));
+        for far in [7, -7, i8::MIN] {
+            assert!(s.handle(&who(1), &code, &tv, key(far)).await.is_err(), "{far}");
+        }
+        assert_eq!(json().await["maxKey"], 6);
+        assert!(json().await.get("key").is_none());
+        s.handle(&who(1), &code, &tv, key(-3)).await.unwrap();
+        assert_eq!(json().await["key"], -3);
+
+        // An app says that it follows; one that is out does not, and stopping changes nothing.
+        let sing = |singing: bool, more: &str| {
+            let json =
+                format!(r#"{{"type":"singer","name":"","singing":{singing},"voice":0{more}}}"#);
+            serde_json::from_str::<KaraokeClientMessage>(&json).unwrap()
+        };
+        s.handle(&who(2), &code, &ann, sing(true, "")).await.unwrap();
+        assert!(json().await["members"][1].get("followsKey").is_none());
+        s.handle(&who(2), &code, &ann, sing(true, r#","followsKey":true"#)).await.unwrap();
+        s.handle(&who(2), &code, &ann, sing(false, "")).await.unwrap();
+        assert_eq!(json().await["members"][1]["followsKey"], true);
+
+        let clock = |item| KaraokeClientMessage::Clock {
+            item_id: ItemId(item),
+            song_key: None,
+            position_ms: 10,
+            playing: true,
+        };
+        s.handle(&who(1), &code, &tv, clock(5)).await.unwrap();
+        assert_eq!(room().await.key, -3);
+        s.handle(&who(1), &code, &tv, clock(6)).await.unwrap();
+        assert_eq!(room().await.key, 0);
+    }
+
     /// Apps that are out read a room by these names and types, and drop it silently when they
     /// cannot. New fields may be added; none of these may change.
     #[tokio::test]
@@ -1771,8 +1861,8 @@ mod tests {
             keys.sort();
             keys
         };
-        // Without teams and levels a room has two fields more than before, which say there could
-        // be.
+        // Without teams, levels and a changed key a room has three fields more than before, which
+        // say there could be.
         let plain = serde_json::to_value(s.get(&actor(1), &code).await.unwrap()).unwrap();
         assert_eq!(
             keys(&plain),
@@ -1781,6 +1871,7 @@ mod tests {
                 "code",
                 "guests",
                 "hasLevels",
+                "maxKey",
                 "maxTeams",
                 "members",
                 "queue",

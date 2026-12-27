@@ -111,6 +111,12 @@ pub fn sweep(cache: &Path, keep: &Keep, now: SystemTime, apply: bool) -> CacheSw
         name.ends_with(".mp4") && gone(name) && !kept.contains(&downloads.join(name))
     });
 
+    // A song in another key that was being made when the server stopped. Finished ones have a
+    // size limit of their own (`karaoke_key`).
+    sweep_files(&cache.join(crate::karaoke_key::FOLDER), cutoff, apply, &mut out, |name| {
+        name.ends_with(".part")
+    });
+
     // Trickplay: one folder per part, with a folder per revision inside.
     if let Some(entries) = real_dir(&cache.join("trickplay")) {
         for entry in entries.flatten() {
@@ -196,6 +202,8 @@ mod tests {
             ("trickplay/9/r1/manifest.json", false),
             ("downloads/9-sd.mp4", false),
             ("downloads/1-sd.mp4", true),
+            ("karaoke-key/a.part", false),
+            ("karaoke-key/a.m4a", true),
         ];
         for (path, _) in files {
             write(&c.join(path), 10);
@@ -217,7 +225,7 @@ mod tests {
         assert_eq!(sweep(c, &keep, SystemTime::now(), true), CacheSweep::default());
 
         let preview = sweep(c, &keep, later, false);
-        assert_eq!(preview, CacheSweep { files: 8, bytes: 6 * 10 + 100 + 20 });
+        assert_eq!(preview, CacheSweep { files: 9, bytes: 7 * 10 + 100 + 20 });
         assert!(c.join("subtitles/9_2.vtt").exists());
 
         assert_eq!(sweep(c, &keep, later, true), preview);

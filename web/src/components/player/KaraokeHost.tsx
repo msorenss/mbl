@@ -117,6 +117,11 @@ export function SongQueue(props: {
   );
 }
 
+/** The singers whose apps take no notice of the key, by name. */
+export function cannotFollowKey(members: readonly KaraokeMember[]): string[] {
+  return members.filter((m) => (m.singing || m.score > 0) && !m.followsKey).map((m) => m.name);
+}
+
 /** Members on the leaderboard, highest first, with who is singing now. */
 export function Leaderboard(props: {
   members: readonly KaraokeMember[];
@@ -240,6 +245,8 @@ export default function KaraokeHost(props: {
   songKey?: string;
   clock: () => number;
   playing: boolean;
+  /** Semitones the song plays above its own key: the singers' devices follow it. */
+  keyShift?: number;
   /** The song's notes, for singers with a microphone at this device. */
   notes?: KaraokeSong | null;
   /** The player's media element: singers' voices are mixed into its audio graph. */
@@ -305,9 +312,23 @@ export default function KaraokeHost(props: {
       return res.data ?? [];
     },
   );
+  /**
+   * Gives the room the key the song plays in, when it has another. Said again at each answer
+   * until it is right, but only once the room is on this song: a new one starts in its own key.
+   */
+  const sendKey = () => {
+    const now = room();
+    const semitones = props.keyShift ?? 0;
+    if (!now || (now.key ?? 0) === semitones) return;
+    const here = props.songKey
+      ? now.clock.songKey === props.songKey
+      : !now.clock.songKey && now.clock.itemId === props.itemId;
+    if (here) link?.send({ type: "key", semitones });
+  };
   const onRoom = (next: KaraokeRoom) => {
     if (next.result && next.result.id !== room()?.result?.id) void refetchScores();
     setRoom(next);
+    sendKey();
     mixer?.keepOnly(next.members.map((m) => m.id));
   };
 
@@ -393,6 +414,7 @@ export default function KaraokeHost(props: {
   const isPlaying = (song: KaraokeQueuedSong) =>
     song.songKey ? song.songKey === props.songKey : !props.songKey && song.itemId === props.itemId;
 
+  createEffect(on(() => props.keyShift, sendKey, { defer: true }));
   const timer = window.setInterval(report, 1000);
   // Play, pause, a seek (a jump in position) or the next song: tell the room at once.
   createEffect(
@@ -456,6 +478,15 @@ export default function KaraokeHost(props: {
             >
               <TeamBoard room={r()} />
               <Leaderboard members={r().members} voices={voices()} />
+              <Show when={!props.follow}>
+                <For each={cannotFollowKey(r().members)}>
+                  {(name) => (
+                    <small>
+                      {`${name}'s app cannot follow a changed key and would get the wrong points.`}
+                    </small>
+                  )}
+                </For>
+              </Show>
             </Show>
             <Show when={!props.follow}>
               <TeamSetup
@@ -471,6 +502,7 @@ export default function KaraokeHost(props: {
                 subject={props.songKey ?? String(props.itemId)}
                 clock={props.clock}
                 playing={props.playing}
+                keyShift={r().key ?? 0}
                 carried={singers}
                 onSingers={(list) => {
                   singers = list;

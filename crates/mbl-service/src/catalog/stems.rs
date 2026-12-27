@@ -191,6 +191,7 @@ impl std::fmt::Debug for StemService {
 /// The file a track is separated from.
 struct Source {
     path: PathBuf,
+    length: Option<std::time::Duration>,
     size: u64,
     modified_ms: i64,
 }
@@ -267,7 +268,13 @@ impl StemService {
             if let Ok(meta) = tokio::fs::metadata(&path).await
                 && meta.is_file()
             {
-                return Ok(Source { size: meta.len(), modified_ms: modified_ms(&meta), path });
+                let length = detail.duration_ms.and_then(|ms| u64::try_from(ms).ok());
+                return Ok(Source {
+                    size: meta.len(),
+                    modified_ms: modified_ms(&meta),
+                    path,
+                    length: length.map(std::time::Duration::from_millis),
+                });
             }
         }
         Err(Error::NotFound)
@@ -397,6 +404,15 @@ impl StemService {
                 .map(|l| l.lines.iter().filter_map(|l| l.start_ms).collect())
                 .unwrap_or_default();
         Ok(song_from_notes(item, &stored.notes, &starts))
+    }
+
+    /// The track's own file and its length, for a caller who may see the title.
+    pub(crate) async fn song_file(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+    ) -> Result<(PathBuf, Option<std::time::Duration>)> {
+        self.source(Some(actor), item).await.map(|s| (s.path, s.length))
     }
 
     /// The backing track's file, for a caller who may see the title.

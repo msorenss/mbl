@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Karaoke in another key:** **Key −** and **Key +** in the karaoke view move a song up to six semitones either way at the same speed, and the points follow. In a karaoke room the key counts for everyone, and the panel names singers whose app cannot follow it (`/karaoke/key` for tracks and videos; `key`, `maxKey` and `followsKey` in rooms).
 - **Take away a wrong karaoke file from USDB:** administrators press **Wrong karaoke file** in the player. The file goes for everyone and is not fetched for that song again (`DELETE …/karaoke/usdb`, `usdbFile` in the lyrics).
 - **TV mode:** **Add to list** on the Karaoke screen puts songs in a karaoke list, also songs found in the karaoke search.
 

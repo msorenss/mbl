@@ -201,6 +201,8 @@ export default function LyricsPanel(props: {
   playing?: boolean;
   /** For a karaoke room member: the music plays elsewhere; scores go to the room. */
   remoteSound?: boolean;
+  /** Semitones the music plays above the song's own key (KaraokeSinger). */
+  keyShift?: number;
   /** The element the music plays in here, so a recording can have it too. */
   music?: () => HTMLMediaElement | undefined;
   onSinging?: (singing: boolean, voice: number, level: KaraokeLevel) => void;
@@ -400,6 +402,7 @@ export default function LyricsPanel(props: {
                   clock={props.clock}
                   playing={props.playing}
                   remoteSound={props.remoteSound}
+                  keyShift={props.keyShift}
                   subject={subject()}
                   onSinging={props.onSinging}
                   onScore={(points) => {
