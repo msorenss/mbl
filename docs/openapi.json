@@ -4877,6 +4877,41 @@
           "422": {},
           "503": {}
         }
+      },
+      "delete": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Takes away the karaoke file MBL fetched for the track from USDB by itself (admin only), and\ndoes not fetch that one for it again. The next one that fits is looked for when the track's\nlyrics or notes are asked for; a file can still be chosen or uploaded by hand.",
+        "operationId": "reject_usdb_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "songId",
+            "in": "query",
+            "description": "The USDB song the file is from (`usdbFile` in the lyrics).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The track does not use that file"
+          }
+        }
       }
     },
     "/api/v1/items/{id}/lyrics": {
@@ -12243,6 +12278,45 @@
           "409": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Takes away the video's karaoke file from USDB (admin only), and does not fetch that one for it\nagain by itself. The next one that fits is looked for when the song's lyrics or notes are asked\nfor; a file can still be chosen or uploaded by hand.",
+        "operationId": "reject_online_song_usdb_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "songId",
+            "in": "query",
+            "description": "The USDB song the file is from (`usdbFile` in the lyrics).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The video does not use that file"
+          }
         },
         "security": [
           {
@@ -29447,6 +29521,14 @@
           "timingPending": {
             "type": "boolean",
             "description": "MBL is comparing a karaoke version with the original: ask again in a few seconds."
+          },
+          "usdbFile": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The USDB song whose karaoke file the words come from, when MBL keeps that file itself (it\ndoes not lie beside the music). An admin can take it away: `DELETE …/karaoke/usdb`."
           }
         }
       },

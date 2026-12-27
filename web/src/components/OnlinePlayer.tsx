@@ -22,6 +22,7 @@ import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
 import type { KaraokeSong } from "./player/KaraokeNotes";
 import KaraokeVersions from "./player/KaraokeVersions";
 import OtherUploads from "./player/OtherUploads";
+import RejectUsdbFile from "./player/RejectUsdbFile";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import UsdbOffer, { type UsdbFile } from "./player/UsdbOffer";
 import { canImprove, stemsLabel, useStems } from "./player/useStems";
@@ -133,6 +134,7 @@ export function OnlinePlayer(props: {
   const auth = useOptionalAuth();
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
   const [timingFound, setTimingFound] = createSignal(false);
   const [findingTiming, setFindingTiming] = createSignal(false);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
@@ -725,6 +727,7 @@ export function OnlinePlayer(props: {
                     setLyricsOffset(ms);
                     setTimingFound(found);
                   }}
+                  onUsdbFile={setUsdbFile}
                   onPending={checkTiming}
                   revision={lyricsRevision()}
                   onExitKaraoke={() => chooseLyricsMode("inline")}
@@ -969,6 +972,16 @@ export function OnlinePlayer(props: {
               songKey={current().key}
               onSaved={() => setLyricsRevision((n) => n + 1)}
             />
+            <Show when={usdbFile()}>
+              {(file) => (
+                <RejectUsdbFile
+                  itemId={0}
+                  songKey={current().key}
+                  file={file()}
+                  onRejected={() => setLyricsRevision((n) => n + 1)}
+                />
+              )}
+            </Show>
             <Show when={videoStems()?.engineInstalled}>
               <Show
                 when={videoStems()?.enabled}

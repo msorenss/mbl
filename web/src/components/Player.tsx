@@ -84,6 +84,7 @@ import type { KaraokeSong } from "./player/KaraokeNotes";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
+import RejectUsdbFile from "./player/RejectUsdbFile";
 import { StillWatching } from "./player/StillWatching";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import { UpNext } from "./player/UpNext";
@@ -328,6 +329,7 @@ export function Player(props: PlayerProps) {
   const auth = useOptionalAuth();
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
   /** The song's notes, for singers with a microphone at this device. */
   const [notes, setNotes] = createSignal<KaraokeSong | null>(null);
@@ -2698,6 +2700,7 @@ export function Player(props: PlayerProps) {
             onSeek={(seconds) => seekTo(seconds)}
             onAvailability={setHasLyrics}
             onOffset={setLyricsOffset}
+            onUsdbFile={setUsdbFile}
             revision={lyricsRevision()}
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
@@ -3392,6 +3395,17 @@ export function Player(props: PlayerProps) {
                       >
                         {lyricsOffsetError()}
                       </small>
+                    </Show>
+                    <Show when={usdbFile()}>
+                      {(file) => (
+                        <div style={{ "grid-column": "1 / -1" }}>
+                          <RejectUsdbFile
+                            itemId={mediaItemId()}
+                            file={file()}
+                            onRejected={() => setLyricsRevision((n) => n + 1)}
+                          />
+                        </div>
+                      )}
                     </Show>
                   </Show>
                 </Show>

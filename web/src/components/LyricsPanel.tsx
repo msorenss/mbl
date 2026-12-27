@@ -213,6 +213,8 @@ export default function LyricsPanel(props: {
   revision?: number;
   /** The track's lyrics shift as the server applied it, and whether MBL found it itself. */
   onOffset?: (offsetMs: number, found: boolean) => void;
+  /** The USDB song the words' file is from, when MBL keeps the file and an admin can reject it. */
+  onUsdbFile?: (file: number | null) => void;
   /** Fetch the notes in the other layouts too: singers at this device score with them. */
   wantNotes?: boolean;
   /** Told when the song's notes are fetched, or null when it has none. */
@@ -251,6 +253,7 @@ export default function LyricsPanel(props: {
     const data = lyrics();
     props.onAvailability?.(Boolean(data && data.lines.length > 0));
     props.onOffset?.(data?.offsetMs ?? 0, data?.offsetAuto === true);
+    props.onUsdbFile?.(data?.usdbFile ?? null);
     if (data?.timingPending) props.onPending?.();
   });
   // Notes (pitch bars), only fetched for karaoke and only when the lyrics came from an

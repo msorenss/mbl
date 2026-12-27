@@ -55,6 +55,8 @@ pub(crate) struct WantedSong {
     pub duration_ms: Option<i64>,
     /// The YouTube video that is played, when it is one.
     pub video: Option<String>,
+    /// USDB songs whose files an administrator took away from this song.
+    pub rejected: Vec<i64>,
 }
 
 /// Whether the switch is on (and there is an account to use).
@@ -65,13 +67,15 @@ async fn is_on(db: &Db) -> Result<bool> {
         && repo.get(KEY_PASSWORD).await?.is_some_and(|p| !p.is_empty()))
 }
 
-/// The file MBL fetched for the track by itself, while the switch is on.
-pub(crate) async fn track_file(db: &Db, item: ItemId) -> Result<Option<UltraStar>> {
+/// The file MBL fetched for the track by itself, while the switch is on, and the USDB song it
+/// is from.
+pub(crate) async fn track_file(db: &Db, item: ItemId) -> Result<Option<(UltraStar, Option<i64>)>> {
     if !is_on(db).await? {
         return Ok(None);
     }
-    let text = repo::track(db, item).await?.and_then(|row| row.text);
-    Ok(text.and_then(|text| crate::ultrastar::parse(&text)))
+    let Some(row) = repo::track(db, item).await? else { return Ok(None) };
+    let file = row.text.and_then(|text| crate::ultrastar::parse(&text));
+    Ok(file.map(|file| (file, row.usdb_id)))
 }
 
 /// The tracks with a file MBL fetched by itself, while the switch is on.
@@ -135,22 +139,47 @@ impl UsdbService {
         {
             return Ok(false);
         }
+        Ok(!self.has_own_file(item).await?)
+    }
+
+    /// Whether a karaoke file lies beside the track's audio.
+    async fn has_own_file(&self, item: ItemId) -> Result<bool> {
         for part in media::parts_for_item(&self.db, item).await? {
             if crate::ultrastar::find_for(Path::new(&part.path)).await.is_some() {
-                return Ok(false);
+                return Ok(true);
             }
         }
-        Ok(true)
+        Ok(false)
+    }
+
+    /// Takes away the file MBL fetched for the track by itself from USDB song `song_id`, and
+    /// does not fetch that one for it again (admins). The next one that fits is looked for when
+    /// the song is asked for again. Not found when the track uses another file.
+    pub async fn reject_for_track(&self, actor: &Actor, item: ItemId, song_id: i64) -> Result<()> {
+        actor.require_admin()?;
+        items::detail(&self.db, &ItemFilter::for_user(actor), item)
+            .await?
+            .ok_or(Error::NotFound)?;
+        // A file beside the music is somebody's own and goes first.
+        if self.has_own_file(item).await?
+            || !repo::reject_track(&self.db, item, song_id, mbl_core::time::now_ms()).await?
+        {
+            return Err(Error::NotFound);
+        }
+        tracing::info!(target: "mbl::usdb", item = item.0, song = song_id, "karaoke file rejected");
+        Ok(())
     }
 
     async fn fetch_for_track(&self, item: ItemId) -> Result<()> {
         let meta = mbl_db::repo::lyrics::track_lookup_meta(&self.db, item).await?;
+        let rejected = repo::rejected_for_track(&self.db, item).await?;
         let wanted = meta.and_then(|meta| {
             Some(WantedSong {
                 artist: meta.artist?,
                 title: meta.title,
                 duration_ms: meta.duration_secs.and_then(|s| i64::try_from(s * 1000).ok()),
                 video: None,
+                rejected,
             })
         });
         let found = match &wanted {
@@ -173,14 +202,18 @@ impl UsdbService {
     }
 
     /// The song's file on USDB: the one made for the video that is played, else the most viewed
-    /// of those with the same artist, title and kind of recording whose length fits.
+    /// of those with the same artist, title and kind of recording whose length fits. Those an
+    /// administrator took away from the song are left out.
     pub(crate) async fn find_file(&self, wanted: &WantedSong) -> Result<Option<(i64, String)>> {
         let (artist, title) = search_words(&wanted.artist, &wanted.title);
         if artist.is_empty() || title.is_empty() {
             return Ok(None);
         }
         let mut songs = self.find_songs(&artist, &title).await?;
-        songs.retain(|s| same_song((&s.artist, &s.title), (&wanted.artist, &wanted.title)));
+        songs.retain(|s| {
+            !wanted.rejected.contains(&s.id)
+                && same_song((&s.artist, &s.title), (&wanted.artist, &wanted.title))
+        });
         songs.sort_by_key(|s| std::cmp::Reverse(s.views));
         songs.truncate(MAX_CANDIDATES);
         let mut same_video = false;

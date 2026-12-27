@@ -69,8 +69,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   `docs/plans/quest-server-work.md`).
 - **[build]** Contrast in the dark theme: with the indigo accent, text is about 3:1 to 3.8:1, and
   white text on the accent colour is hard to read in the assistant's chat and the setup steps.
-- **[build]** Reject a karaoke file MBL fetched from USDB by itself: today an admin has to choose
-  or upload another file, or turn the switch off.
 
 ## 2. Built, not yet tried against the real thing
 

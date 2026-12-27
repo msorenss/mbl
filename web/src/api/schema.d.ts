@@ -2035,7 +2035,12 @@ export interface paths {
         put?: never;
         /** Fetches a USDB song's karaoke file and saves it next to the track's audio (admin only). */
         post: operations["use_usdb_karaoke_file"];
-        delete?: never;
+        /**
+         * Takes away the karaoke file MBL fetched for the track from USDB by itself (admin only), and
+         *     does not fetch that one for it again. The next one that fits is looked for when the track's
+         *     lyrics or notes are asked for; a file can still be chosen or uploaded by hand.
+         */
+        delete: operations["reject_usdb_karaoke_file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4598,7 +4603,12 @@ export interface paths {
         put?: never;
         /** Fetches a USDB song's karaoke file and keeps it as the video's (admin only). */
         post: operations["use_online_song_usdb_file"];
-        delete?: never;
+        /**
+         * Takes away the video's karaoke file from USDB (admin only), and does not fetch that one for it
+         *     again by itself. The next one that fits is looked for when the song's lyrics or notes are asked
+         *     for; a file can still be chosen or uploaded by hand.
+         */
+        delete: operations["reject_online_song_usdb_file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10747,6 +10757,12 @@ export interface components {
             synced: boolean;
             /** @description MBL is comparing a karaoke version with the original: ask again in a few seconds. */
             timingPending?: boolean;
+            /**
+             * Format: int64
+             * @description The USDB song whose karaoke file the words come from, when MBL keeps that file itself (it
+             *     does not lie beside the music). An admin can take it away: `DELETE …/karaoke/usdb`.
+             */
+            usdbFile?: number | null;
         };
         /** @description Admin settings for optional online lyrics lookup (Karalyr → LRCLIB). */
         LyricsSettings: {
@@ -19470,6 +19486,41 @@ export interface operations {
             };
         };
     };
+    reject_usdb_karaoke_file: {
+        parameters: {
+            query: {
+                /** @description The USDB song the file is from (`usdbFile` in the lyrics). */
+                songId: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The track does not use that file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     lyrics: {
         parameters: {
             query?: never;
@@ -26048,6 +26099,41 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reject_online_song_usdb_file: {
+        parameters: {
+            query: {
+                /** @description The USDB song the file is from (`usdbFile` in the lyrics). */
+                songId: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The video does not use that file */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
