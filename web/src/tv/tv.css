@@ -224,6 +224,12 @@
   overflow: hidden;
   margin: 0 0 1em;
 }
+fieldset.tv-actions {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
 .tv-actions {
   display: flex;
   gap: calc(var(--tv-unit) * 0.8);

@@ -189,6 +189,9 @@ export default function TvSearch() {
           </p>
         </Show>
         <Show when={searched() && results().length === 0}>
+          <Show when={everywhere.searched()}>
+            <h2>{t("libraries")}</h2>
+          </Show>
           <p class="tv-note">{t("No results found")}</p>
         </Show>
         <div class="tv-grid">

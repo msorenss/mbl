@@ -3,6 +3,8 @@ import type { components } from "../api/schema";
 import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
 import { type FoundIn, placeName, type useSearchEverywhere } from "../utils/searchEverywhere";
+import { webUrl } from "../utils/webUrl";
+import { isOnlinePlayable } from "./OnlineSearch";
 import { OnlineThumb, onlineFacts } from "./OnlineThumb";
 import { Button } from "./ui";
 
@@ -25,6 +27,7 @@ export function SearchPlaces(props: { search: ReturnType<typeof useSearchEverywh
           margin: "12px 0 0",
           padding: 0,
           border: "none",
+          background: "none",
         }}
       >
         <For each={props.search.places()}>
@@ -98,7 +101,22 @@ export function WebTvFound(props: {
                     .join(" · ")}
                 </div>
               </div>
-              <Button size="sm" onClick={() => props.onPlay(source)}>
+              {/* Another page may still have a video MBL finds, but nothing is promised. */}
+              <Show when={!isOnlinePlayable(source)}>
+                <a
+                  href={webUrl(source.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "var(--accent-text)", "font-size": "13px" }}
+                >
+                  {t("onlineOpen")}
+                </a>
+              </Show>
+              <Button
+                size="sm"
+                variant={isOnlinePlayable(source) ? "primary" : "secondary"}
+                onClick={() => props.onPlay(source)}
+              >
                 ▶ {t("onlinePlay")}
               </Button>
             </li>

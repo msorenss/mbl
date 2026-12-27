@@ -272,18 +272,28 @@ export function Search() {
           <Show
             when={totalResultsCount() > 0}
             fallback={
-              <div
-                style={{
-                  padding: "48px 24px",
-                  "text-align": "center",
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border)",
-                  "border-radius": "var(--radius-md)",
-                  color: "var(--text-muted)",
-                }}
+              <Show
+                when={everywhere.searched()}
+                fallback={
+                  <div
+                    style={{
+                      padding: "48px 24px",
+                      "text-align": "center",
+                      background: "var(--bg-surface)",
+                      border: "1px solid var(--border)",
+                      "border-radius": "var(--radius-md)",
+                      color: "var(--text-muted)",
+                    }}
+                  >
+                    No results found matching "{query()}".
+                  </div>
+                }
               >
-                No results found matching "{query()}".
-              </div>
+                <h2 style={{ margin: "0 0 4px", "font-size": "17px" }}>{t("libraries")}</h2>
+                <p style={{ margin: 0, color: "var(--text-secondary)", "font-size": "13px" }}>
+                  {t("No results found")}
+                </p>
+              </Show>
             }
           >
             <div style={{ display: "flex", "flex-direction": "column", gap: "36px" }}>

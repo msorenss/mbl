@@ -176,14 +176,18 @@ it("says why when WebTV is off, and when nothing was found", async () => {
   expect(document.body.textContent).toContain("No results found");
 });
 
-it("lists each playable address once", () => {
+it("lists each playable address once, the ones MBL surely can play first", () => {
   const twice = source("a");
   expect(
     playableSources({
       results: [twice, source("x", { url: "file:///etc/passwd" })],
-      indexed: [twice, source("gone", { availability: "unavailable" }), source("c")],
+      indexed: [
+        twice,
+        source("gone", { availability: "unavailable" }),
+        source("c", { canPlay: true }),
+      ],
     }).map((s) => s.id),
-  ).toEqual(["a", "c"]);
+  ).toEqual(["c", "a"]);
 });
 
 it("offers saved videos and earlier searches to the remote", async () => {

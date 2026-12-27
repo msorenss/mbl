@@ -292,9 +292,9 @@ export function CommandPalette(props: CommandPaletteProps) {
             },
           ]
         : [];
-    // The search page also looks in karaoke and WebTV.
+    // The search page also looks in karaoke and WebTV. After the assistant: Enter asks it.
     if (question.length >= 2)
-      ask.unshift({
+      ask.push({
         id: "search-everywhere",
         category: t("search"),
         label: `${t("search")}: ${question}`,

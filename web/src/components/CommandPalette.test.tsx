@@ -61,4 +61,5 @@ it("offers nothing to ask while the assistant is off", async () => {
   );
   await type("Anything with Al Pacino?");
   expect(document.body.textContent).not.toContain("Ask the assistant");
+  expect(document.body.textContent).toContain("Search: Anything with Al Pacino?");
 });
