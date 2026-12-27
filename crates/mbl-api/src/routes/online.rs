@@ -30,12 +30,17 @@ pub struct StartOnlinePlaybackRequest {
     /// The song the viewer chose in the karaoke search: lyrics are looked up for it.
     #[serde(default)]
     pub song: Option<mbl_core::online::ChosenSong>,
+    /// The Cast profile of the receiver that will show it, by the same names as for the
+    /// library's videos: MBL then picks a stream it takes. Nothing is re-encoded.
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct OnlineStreamQuery {
-    /// Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers.
+    /// The playback's `castToken`, for a player that cannot send a sign-in (a Chromecast). A
+    /// sign-in token is taken too, for older apps.
     pub token: Option<String>,
 }
 
@@ -237,7 +242,8 @@ pub async fn start_online(
     Json(request): Json<StartOnlinePlaybackRequest>,
 ) -> Result<Json<mbl_core::online::OnlinePlayback>, ApiError> {
     tracing::info!(target: "mbl::online", user_id = auth.actor.user_id.0, host = %host_of(&request.url), "WebTV playback session requested");
-    match state.services.online.start_song(&auth, &request.url, request.song).await {
+    match state.services.online.start_for(&auth, &request.url, request.song, request.profile).await
+    {
         Ok(playback) => {
             tracing::info!(
                 target: "mbl::online",
@@ -278,16 +284,23 @@ pub async fn stop_online(
 }
 async fn authenticate_online_stream(
     state: &AppState,
+    id: &str,
     headers: &axum::http::HeaderMap,
     query_token: Option<&str>,
 ) -> mbl_core::Result<mbl_service::Authenticated> {
+    let query_token = query_token.map(str::trim).filter(|t| !t.is_empty());
+    if let Some(tok) = query_token
+        && let Some(viewer) = state.services.online.cast_viewer(id, tok).await
+    {
+        return Ok(viewer);
+    }
     if let Some(tok) = crate::extract::bearer_token(headers) {
         return state.services.auth.authenticate(&tok).await;
     }
     if let Some(tok) = crate::extract::cookie(headers, crate::extract::SESSION_COOKIE) {
         return state.services.auth.authenticate(&tok).await;
     }
-    if let Some(tok) = query_token.map(str::trim).filter(|t| !t.is_empty()) {
+    if let Some(tok) = query_token {
         return state.services.auth.authenticate(tok).await;
     }
     Err(mbl_core::Error::Unauthorized)
@@ -307,7 +320,7 @@ pub async fn online_manifest(
     Query(query): Query<OnlineStreamQuery>,
     headers: axum::http::HeaderMap,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let auth = authenticate_online_stream(&state, &headers, query.token.as_deref()).await?;
+    let auth = authenticate_online_stream(&state, &id, &headers, query.token.as_deref()).await?;
     let is_cast = query.token.is_some();
     tracing::info!(
         target: "mbl::online",
@@ -341,7 +354,7 @@ pub async fn online_resource(
     Query(query): Query<OnlineStreamQuery>,
     headers: axum::http::HeaderMap,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let auth = authenticate_online_stream(&state, &headers, query.token.as_deref()).await?;
+    let auth = authenticate_online_stream(&state, &id, &headers, query.token.as_deref()).await?;
     let body = state.services.online.online_resource(&auth, &id, index).await?;
     tracing::debug!(
         target: "mbl::online",
@@ -372,7 +385,7 @@ pub async fn online_subtitle(
     headers: axum::http::HeaderMap,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
     let name = file.strip_suffix(".vtt").ok_or(mbl_core::Error::NotFound)?;
-    let auth = authenticate_online_stream(&state, &headers, query.token.as_deref()).await?;
+    let auth = authenticate_online_stream(&state, &id, &headers, query.token.as_deref()).await?;
     let text = if name == "lyrics" {
         state.services.online.online_lyrics_vtt(&auth, &id).await?
     } else {

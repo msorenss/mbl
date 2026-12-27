@@ -6,9 +6,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Search everywhere:** the general search, in the web app and in TV mode, also looks in karaoke and WebTV when you press **Search**. Each place has its own switch, saved on the account (`GET /api/v1/search/sources`, preference `hiddenSearchSources`).
+- **WebTV and karaoke videos in a size the Chromecast can show:** when you cast, MBL asks for a video within the receiver's limits, for example 720p for a Nest Hub, without re-encoding. When there is none, it uses the smallest (`profile` in the request and `height` in the answer of `POST /api/v1/online/playback`).
 
 ### Security
 - **Stored passwords and keys are encrypted in the database:** HTTPS private keys, and the passwords, keys and tokens of e-mail, DuckDNS, Trakt, Spotify, TMDB, MDBList, OpenSubtitles, USDB, Frigate, MQTT, sign-in providers, friends' servers, nodes, webhooks and plugins. They use the key file `secret.key`, like the authenticator apps since 3.3.0, and old values are encrypted at the first start. Keep a copy of the file somewhere other than your backups. An older version cannot read the new values.
+- **Cast of WebTV and karaoke videos:** the Chromecast gets a key that opens that video alone and ends with it, not the account's sign-in (`castToken` in the answer of `POST /api/v1/online/playback`). Addresses in the detailed log no longer include what follows the question mark.
 - Password hashes an early version stored for Subsonic apps, and nothing used, are removed.
 
 ### Fixed

@@ -61,7 +61,7 @@ export function OnlinePlayer(props: {
   onClose: () => void;
   onSaved?: () => void;
   /** Starts the session another way (for example a series episode); defaults to the source URL. */
-  start?: (signal: AbortSignal) => Promise<Session>;
+  start?: (signal: AbortSignal, profile?: string) => Promise<Session>;
   /** Called after playback reached the end, for example to play the next episode. */
   onEnded?: () => void;
   /** TV mode: fills the screen, starts by itself in karaoke and is driven by a remote. */
@@ -92,6 +92,8 @@ export function OnlinePlayer(props: {
     ownStream,
   );
   let session: Session | undefined;
+  // What the TV plays, when it needs another picture size than this device.
+  let castSession: Session | undefined;
   const [subtitles, setSubtitles] = createSignal<NonNullable<Session["subtitles"]>>([]);
   // A music video MBL knows as a song (karaoke K7): its lyrics follow the video.
   const [song, setSong] = createSignal<Song | null>(null);
@@ -414,19 +416,29 @@ export function OnlinePlayer(props: {
     media.removeAttribute("src");
     media.load();
   };
+  const endSession = (id: string) =>
+    client
+      .DELETE("/api/v1/online/playback/{id}", {
+        params: { path: { id } },
+        signal: AbortSignal.timeout(5000),
+        keepalive: true,
+      })
+      .then(
+        () => {},
+        () => {},
+      );
+  const endCastSession = () => {
+    if (castSession) void endSession(castSession.id);
+    castSession = undefined;
+  };
   const release = () => {
     if (closed) return;
     closed = true;
+    endCastSession();
     const id = session?.id;
     if (id)
       void pending.finally(async () => {
-        await client
-          .DELETE("/api/v1/online/playback/{id}", {
-            params: { path: { id } },
-            signal: AbortSignal.timeout(5000),
-            keepalive: true,
-          })
-          .catch(() => {});
+        await endSession(id);
         props.onSaved?.();
       });
   };
@@ -443,6 +455,7 @@ export function OnlinePlayer(props: {
       `[OnlinePlayer] Initializing player for "${props.source.title}" (${props.source.url})`,
     );
     const unsubCast = castManager.subscribe((cState) => {
+      if (isCasting() && !cState.isCasting) endCastSession();
       setIsCasting(cState.isCasting);
       setIsCastAvailable(cState.isAvailable);
       setCastDevice(cState.deviceName);
@@ -450,20 +463,7 @@ export function OnlinePlayer(props: {
     onCleanup(unsubCast);
     section.scrollIntoView?.({ block: "nearest" });
     try {
-      if (props.start) {
-        session = await props.start(abort.signal);
-      } else {
-        const res = await client.POST("/api/v1/online/playback", {
-          body: { url: props.source.url, song: props.song },
-          signal: abort.signal,
-        });
-        if (!res.data) {
-          // Without the kind of error in front, which says nothing to the viewer.
-          const why = apiErrorMessage(res.error, t("onlinePlayerError"));
-          throw new Error(t(why.replace(/^unavailable: /, "")));
-        }
-        session = res.data;
-      }
+      session = await startSession(abort.signal);
       setSubtitles(session.subtitles ?? []);
       setSong(session.song ?? null);
       setParts(session.skip ?? []);
@@ -471,13 +471,7 @@ export function OnlinePlayer(props: {
         `[OnlinePlayer] Session started: id=${session.id}, HLS=${session.hls}, resumePos=${session.position}s`,
       );
       if (disposed) {
-        void client
-          .DELETE("/api/v1/online/playback/{id}", {
-            params: { path: { id: session.id } },
-            signal: AbortSignal.timeout(5000),
-            keepalive: true,
-          })
-          .catch(() => {});
+        endSession(session.id);
         return;
       }
       loadDeadline = setTimeout(() => fail(t("onlinePlayerError")), 20000);
@@ -487,6 +481,15 @@ export function OnlinePlayer(props: {
       );
       heartbeat = setInterval(() => {
         if (!sending) progress();
+        // The TV's own session only has to be kept alive; the place is saved with this one.
+        if (castSession && Number.isFinite(media.duration))
+          void client
+            .PATCH("/api/v1/online/playback/{id}", {
+              params: { path: { id: castSession.id } },
+              body: { ...snapshot(), heartbeatOnly: true },
+              signal: AbortSignal.timeout(15000),
+            })
+            .catch(() => {});
       }, 10000);
       if (session.hls) {
         const url = new URL(session.streamUrl, location.href);
@@ -522,17 +525,32 @@ export function OnlinePlayer(props: {
       clearTimeout(deadline);
     }
   });
+  /** Starts the video: with a Cast profile, in a picture size that receiver takes. */
+  const startSession = async (signal: AbortSignal, profile?: string): Promise<Session> => {
+    if (props.start) return props.start(signal, profile);
+    const res = await client.POST("/api/v1/online/playback", {
+      body: { url: props.source.url, song: props.song, profile },
+      signal,
+    });
+    if (!res.data) {
+      // Without the kind of error in front, which says nothing to the viewer.
+      const why = apiErrorMessage(res.error, t("onlinePlayerError"));
+      throw new Error(t(why.replace(/^unavailable: /, "")));
+    }
+    return res.data;
+  };
+  /** The TV reads the stream itself. This key opens nothing but this video. */
+  const forCast = (on: Session, url: string) => `${url}?token=${encodeURIComponent(on.castToken)}`;
   /** The song's timed lyrics and the site's subtitles, which the TV fetches from MBL itself. */
-  const castSubtitles = async (token: string | null) => {
-    const signed = (url: string) => (token ? `${url}?token=${encodeURIComponent(token)}` : url);
-    const tracks = subtitles().map((track, index) => ({
+  const castSubtitles = async (on: Session) => {
+    const tracks = (on.subtitles ?? []).map((track, index) => ({
       index: index + 1,
-      url: signed(track.url),
+      url: forCast(on, track.url),
       language: track.language,
     }));
-    if (!session || !song() || !hasLyrics() || lyricsMode() === "off")
+    if (!song() || !hasLyrics() || lyricsMode() === "off")
       return { subtitles: tracks, subtitleIndex: null };
-    const url = signed(`/api/v1/online/playback/${session.id}/subtitles/lyrics.vtt`);
+    const url = forCast(on, `/api/v1/online/playback/${on.id}/subtitles/lyrics.vtt`);
     // Lyrics without times cannot follow the song, and a track that is not there stops the TV.
     const there = await fetch(url, { signal: AbortSignal.timeout(5000) })
       .then((res) => res.ok)
@@ -541,34 +559,44 @@ export function OnlinePlayer(props: {
       ? { subtitles: [{ index: 0, url, title: "Lyrics" }, ...tracks], subtitleIndex: 0 }
       : { subtitles: tracks, subtitleIndex: null };
   };
+  const castMedia = async (on: Session) => ({
+    contentId: on.hls ? forCast(on, on.streamUrl) : on.streamUrl,
+    title: props.source.title,
+    subtitle: props.source.seriesTitle || undefined,
+    currentTime: Number.isFinite(media.currentTime) ? media.currentTime : 0,
+    duration: Number.isFinite(media.duration) ? media.duration : undefined,
+    contentType: on.hls ? "application/x-mpegurl" : "video/mp4",
+    ...(await castSubtitles(on)),
+  });
+  /** The session the TV plays: a smaller one of its own when this one is too much for it. */
+  const sessionFor = async (own: Session, profile: string, maxHeight: number) => {
+    if (own.height && own.height <= maxHeight) return own;
+    const smaller = await startSession(abort.signal, profile).catch(() => null);
+    if (!smaller) return own;
+    endCastSession();
+    if (closed) endSession(smaller.id);
+    else castSession = smaller;
+    return smaller;
+  };
   const handleCast = async () => {
     if (isCasting()) {
       castManager.stopCasting();
       return;
     }
+    const own = session;
+    if (!own) return;
     setCastConnecting(true);
     try {
-      let streamUrl = session?.streamUrl || props.source.mediaUrl || props.source.url;
-      const token = getStoredToken();
-      if (session?.hls && token && !streamUrl.includes("token=")) {
-        streamUrl = `${streamUrl}${streamUrl.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
-      }
-      media?.pause?.();
-      const text = await castSubtitles(token);
-      await castManager.requestCastSession(
-        {
-          contentId: streamUrl,
-          title: props.source.title,
-          subtitle: props.source.seriesTitle || undefined,
-          currentTime: media && Number.isFinite(media.currentTime) ? media.currentTime : 0,
-          duration: media && Number.isFinite(media.duration) ? media.duration : undefined,
-          contentType: session?.hls ? "application/x-mpegurl" : "video/mp4",
-          ...text,
-        },
+      media.pause();
+      const casting = await castManager.requestCastSession(
+        await castMedia(own),
         media,
+        async (receiver) => castMedia(await sessionFor(own, receiver.profile, receiver.maxHeight)),
       );
+      if (!casting) endCastSession();
     } catch {
       // Handled by castManager
+      endCastSession();
     } finally {
       setCastConnecting(false);
     }

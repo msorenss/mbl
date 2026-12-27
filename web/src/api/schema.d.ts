@@ -11499,8 +11499,20 @@ export interface components {
             updatedAt: number;
         };
         OnlinePlayback: {
+            /**
+             * @description Lets a player that cannot send a sign-in, such as a Chromecast, read this playback's
+             *     stream and subtitles: add `?token=` with it to their addresses. It opens nothing else and
+             *     ends with the playback. Never give such a player the account's own token.
+             */
+            castToken: string;
             /** Format: int64 */
             expiresAt: number;
+            /**
+             * Format: int32
+             * @description The picture's height, when it is known. With a Cast profile in the request it can still be
+             *     more than the receiver takes: then the video had nothing smaller.
+             */
+            height?: number | null;
             hls: boolean;
             id: string;
             /** Format: double */
@@ -11857,6 +11869,11 @@ export interface components {
         PlayMethod: "directPlay" | "directStream" | "transcode";
         /** @description Play one episode source. */
         PlayOnlineEpisode: {
+            /**
+             * @description The Cast profile of the receiver that will show it, by the same names as for the
+             *     library's videos: MBL then picks a stream it takes. Nothing is re-encoded.
+             */
+            profile?: string | null;
             provider: string;
             series?: components["schemas"]["OnlineSeriesProgress"] | null;
             song?: components["schemas"]["ChosenSong"] | null;
@@ -13254,6 +13271,11 @@ export interface components {
             next?: string | null;
         };
         StartOnlinePlaybackRequest: {
+            /**
+             * @description The Cast profile of the receiver that will show it, by the same names as for the
+             *     library's videos: MBL then picks a stream it takes. Nothing is re-encoded.
+             */
+            profile?: string | null;
             song?: components["schemas"]["ChosenSong"] | null;
             url: string;
         };
@@ -25031,7 +25053,10 @@ export interface operations {
     online_manifest: {
         parameters: {
             query?: {
-                /** @description Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers. */
+                /**
+                 * @description The playback's `castToken`, for a player that cannot send a sign-in (a Chromecast). A
+                 *     sign-in token is taken too, for older apps.
+                 */
                 token?: string;
             };
             header?: never;
@@ -25073,7 +25098,10 @@ export interface operations {
     online_resource: {
         parameters: {
             query?: {
-                /** @description Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers. */
+                /**
+                 * @description The playback's `castToken`, for a player that cannot send a sign-in (a Chromecast). A
+                 *     sign-in token is taken too, for older apps.
+                 */
                 token?: string;
             };
             header?: never;
@@ -25127,7 +25155,10 @@ export interface operations {
     online_subtitle: {
         parameters: {
             query?: {
-                /** @description Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers. */
+                /**
+                 * @description The playback's `castToken`, for a player that cannot send a sign-in (a Chromecast). A
+                 *     sign-in token is taken too, for older apps.
+                 */
                 token?: string;
             };
             header?: never;

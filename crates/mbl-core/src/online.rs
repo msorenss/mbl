@@ -77,6 +77,14 @@ pub struct OnlinePlayback {
     pub hls: bool,
     pub position: f64,
     pub expires_at: i64,
+    /// Lets a player that cannot send a sign-in, such as a Chromecast, read this playback's
+    /// stream and subtitles: add `?token=` with it to their addresses. It opens nothing else and
+    /// ends with the playback. Never give such a player the account's own token.
+    pub cast_token: String,
+    /// The picture's height, when it is known. With a Cast profile in the request it can still be
+    /// more than the receiver takes: then the video had nothing smaller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
     /// Subtitles the site offers (from a plugin), as WebVTT served by MBL.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subtitles: Vec<OnlineSubtitleTrack>,
@@ -252,6 +260,10 @@ pub struct PlayOnlineEpisode {
     /// The song the viewer chose in the karaoke search, for a video of it.
     #[serde(default)]
     pub song: Option<ChosenSong>,
+    /// The Cast profile of the receiver that will show it, by the same names as for the
+    /// library's videos: MBL then picks a stream it takes. Nothing is re-encoded.
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 /// The song a viewer chose before a video of it started: its lyrics are looked up by this name

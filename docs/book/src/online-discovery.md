@@ -303,6 +303,10 @@ Both belong to your account and are not shown to anyone else. Emptying the searc
 Apps use `/api/v1/online/saved` and `/api/v1/online/searches`; the last channels in Live TV are in
 `/api/v1/livetv/recent`.
 
+For a Chromecast, send its `profile` when starting a playback, and add the answer's
+`castToken` as `?token=` to the stream and subtitle addresses. `height` is the
+picture's height, when known.
+
 REST: POST `/api/v1/online/playback`, PATCH/DELETE
 `/api/v1/online/playback/{id}`, authenticated manifest/resource GETs, and GET
 `/api/v1/online/history`. MCP `get_online_history` reads the caller's history.
