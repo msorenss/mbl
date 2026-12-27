@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format is based on 
 - **Stored passwords and keys are encrypted in the database:** HTTPS private keys, and the passwords, keys and tokens of e-mail, DuckDNS, Trakt, Spotify, TMDB, MDBList, OpenSubtitles, USDB, Frigate, MQTT, sign-in providers, friends' servers, nodes, webhooks and plugins. They use the key file `secret.key`, like the authenticator apps since 3.3.0, and old values are encrypted at the first start. Keep a copy of the file somewhere other than your backups. An older version cannot read the new values.
 - **Cast of WebTV and karaoke videos:** the Chromecast gets a key that opens that video alone and ends with it, not the account's sign-in (`castToken` in the answer of `POST /api/v1/online/playback`). Addresses in the detailed log no longer include what follows the question mark.
 - Password hashes an early version stored for Subsonic apps, and nothing used, are removed.
+- **The tray icon on Linux:** another program on the desktop could make it stop answering, through a flaw in a library (RUSTSEC-2026-0724, `zbus` 6.9).
 
 ### Fixed
 - **Colours that were hard to read:** text in indigo, rose and violet on dark pages, and text on the accent colour in the assistant's chat, the setup steps, the player and the profile picture. A test now measures the contrast.

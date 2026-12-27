@@ -33,7 +33,7 @@ impl ksni::Tray for MblTray {
         ToolTip { title: "MBL".into(), description: self.state.label(), ..Default::default() }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
         open_page(&self.base, PAGES[0].path);
     }
 
@@ -44,7 +44,7 @@ impl ksni::Tray for MblTray {
                 let path = page.path;
                 StandardItem {
                     label: page.label.into(),
-                    activate: Box::new(move |tray: &mut Self| open_page(&tray.base, path)),
+                    activate: Box::new(move |tray: &mut Self, _| open_page(&tray.base, path)),
                     ..Default::default()
                 }
                 .into()
@@ -58,7 +58,7 @@ impl ksni::Tray for MblTray {
         items.push(
             StandardItem {
                 label: "Quit tray icon".into(),
-                activate: Box::new(|_: &mut Self| std::process::exit(0)),
+                activate: Box::new(|_: &mut Self, _| std::process::exit(0)),
                 ..Default::default()
             }
             .into(),

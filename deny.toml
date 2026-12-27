@@ -3,11 +3,6 @@ all-features = false
 
 [advisories]
 ignore = [
-    # zbus 6 merged zvariant/zbus_names into itself; ksni 0.3.8 (mbl-tray) still needs
-    # zbus 5 and no newer ksni exists. Unmaintained notices, not vulnerabilities.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant: merged into zbus 6; ksni needs zbus 5" },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names: merged into zbus 6; ksni needs zbus 5" },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: merged into zbus 6; ksni needs zbus 5" },
     # paste is a compile-time macro used by lofty (pictures inside music files); it runs only
     # while building. Unmaintained notice, not a vulnerability.
     { id = "RUSTSEC-2024-0436", reason = "paste: build-time macro of lofty; no newer lofty without it" },
