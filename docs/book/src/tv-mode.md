@@ -58,7 +58,7 @@ Samsung (Tizen) and LG (webOS) send their own code for Back; both are understood
 ## A dedicated TV box: `mbl-tv`
 
 `mbl-tv` opens TV mode full screen in Chromium, Chrome or Edge, without any browser controls. It comes with the
-Windows packages and, after 3.2.1, with the Linux ones. The browser itself is not included. Without `mbl-tv`, start the
+Windows packages and, since 3.3.0, with the Linux ones. The browser itself is not included. Without `mbl-tv`, start the
 browser with `chromium --kiosk http://<server>:8420/tv`.
 
 ```bash
