@@ -21761,13 +21761,15 @@
       },
       "CameraSettings": {
         "type": "object",
-        "description": "How MBL reaches Frigate, and who may see its cameras. The password is never sent out.",
+        "description": "How MBL reaches Frigate, and who may see its cameras. The passwords are never sent out.",
         "required": [
           "enabled",
           "url",
           "user",
           "hasPassword",
           "streamUrl",
+          "streamUser",
+          "hasStreamPassword",
           "allowSelfSigned",
           "viewers"
         ],
@@ -21782,9 +21784,16 @@
           "hasPassword": {
             "type": "boolean"
           },
+          "hasStreamPassword": {
+            "type": "boolean"
+          },
           "streamUrl": {
             "type": "string",
             "description": "Where the cameras' live streams are; empty for port 8554 at the same host."
+          },
+          "streamUser": {
+            "type": "string",
+            "description": "Empty when the live streams need no sign-in."
           },
           "url": {
             "type": "string",
@@ -38807,7 +38816,17 @@
             ],
             "description": "Leave out to use the stored password."
           },
+          "streamPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Password for the live streams; leave out to use the stored one."
+          },
           "streamUrl": {
+            "type": "string"
+          },
+          "streamUser": {
             "type": "string"
           },
           "url": {
@@ -39986,7 +40005,17 @@
             ],
             "description": "New password; leave out to keep the stored one."
           },
+          "streamPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Password for the live streams; leave out to use the stored one."
+          },
           "streamUrl": {
+            "type": "string"
+          },
+          "streamUser": {
             "type": "string"
           },
           "url": {

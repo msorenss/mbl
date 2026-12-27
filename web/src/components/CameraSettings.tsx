@@ -19,6 +19,9 @@ export default function CameraSettings() {
   const [password, setPassword] = createSignal("");
   const [hasPassword, setHasPassword] = createSignal(false);
   const [streamUrl, setStreamUrl] = createSignal("");
+  const [streamUser, setStreamUser] = createSignal("");
+  const [streamPassword, setStreamPassword] = createSignal("");
+  const [hasStreamPassword, setHasStreamPassword] = createSignal(false);
   const [selfSigned, setSelfSigned] = createSignal(false);
   const [viewers, setViewers] = createSignal<number[]>([]);
   const [accounts, setAccounts] = createSignal<Account[]>([]);
@@ -46,6 +49,8 @@ export default function CameraSettings() {
     setUser(s.user);
     setHasPassword(s.hasPassword);
     setStreamUrl(s.streamUrl);
+    setStreamUser(s.streamUser);
+    setHasStreamPassword(s.hasStreamPassword);
     setSelfSigned(s.allowSelfSigned);
     setViewers(s.viewers);
     setLoaded(true);
@@ -56,6 +61,8 @@ export default function CameraSettings() {
     user: user().trim(),
     password: password() || undefined,
     streamUrl: streamUrl().trim(),
+    streamUser: streamUser().trim(),
+    streamPassword: streamPassword() || undefined,
     allowSelfSigned: selfSigned(),
   });
   const run = async (action: () => Promise<void>) => {
@@ -88,6 +95,8 @@ export default function CameraSettings() {
       }
       setPassword("");
       setHasPassword(answer.data.hasPassword);
+      setStreamPassword("");
+      setHasStreamPassword(answer.data.hasStreamPassword);
       setActive(answer.data.enabled);
       setViewers(answer.data.viewers);
       refreshCameraAccess();
@@ -157,6 +166,28 @@ export default function CameraSettings() {
           onInput={(e) => setStreamUrl(e.currentTarget.value)}
         />
       </div>
+      <div class="mbl-field">
+        <label for="camera-stream-user">{t("User name for the live streams (optional)")}</label>
+        <input
+          id="camera-stream-user"
+          value={streamUser()}
+          autocomplete="off"
+          onInput={(e) => setStreamUser(e.currentTarget.value)}
+        />
+      </div>
+      <Show when={streamUser().trim()}>
+        <div class="mbl-field">
+          <label for="camera-stream-password">{t("Password for the live streams")}</label>
+          <input
+            id="camera-stream-password"
+            type="password"
+            value={streamPassword()}
+            autocomplete="new-password"
+            placeholder={hasStreamPassword() ? t("Saved. Leave empty to keep it.") : ""}
+            onInput={(e) => setStreamPassword(e.currentTarget.value)}
+          />
+        </div>
+      </Show>
       <Show when={url().trim().startsWith("https:")}>
         <label>
           <input

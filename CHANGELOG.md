@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Recordings in TV mode:** the Cameras screen has what each camera recorded, hour by hour, for the remote.
+- **Live streams with their own sign-in:** cameras whose RTSP streams in Frigate need a user name and a password have a live picture too (**Server settings → Integrations → Cameras (Frigate)**).
 
 ## [3.3.0] - 2026-12-27
 

@@ -8324,14 +8324,17 @@ export interface components {
             /** @description Why the list is empty although the cameras are available. */
             problem?: string | null;
         };
-        /** @description How MBL reaches Frigate, and who may see its cameras. The password is never sent out. */
+        /** @description How MBL reaches Frigate, and who may see its cameras. The passwords are never sent out. */
         CameraSettings: {
             /** @description Accept a certificate that Frigate made itself. */
             allowSelfSigned: boolean;
             enabled: boolean;
             hasPassword: boolean;
+            hasStreamPassword: boolean;
             /** @description Where the cameras' live streams are; empty for port 8554 at the same host. */
             streamUrl: string;
+            /** @description Empty when the live streams need no sign-in. */
+            streamUser: string;
             /** @description Frigate's address, e.g. `http://192.168.1.10:8971`. */
             url: string;
             /** @description Empty for Frigate's port without sign-in. */
@@ -13688,7 +13691,10 @@ export interface components {
             allowSelfSigned?: boolean;
             /** @description Leave out to use the stored password. */
             password?: string | null;
+            /** @description Password for the live streams; leave out to use the stored one. */
+            streamPassword?: string | null;
             streamUrl?: string;
+            streamUser?: string;
             url: string;
             user?: string;
         };
@@ -14041,7 +14047,10 @@ export interface components {
             enabled: boolean;
             /** @description New password; leave out to keep the stored one. */
             password?: string | null;
+            /** @description Password for the live streams; leave out to use the stored one. */
+            streamPassword?: string | null;
             streamUrl?: string;
+            streamUser?: string;
             url: string;
             user?: string;
             viewers?: components["schemas"]["UserId"][];
