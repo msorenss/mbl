@@ -10,7 +10,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
 import { clock } from "../utils/clips";
 import { videoSource } from "../utils/karaokeVideo";
-import { webUrl } from "../utils/webUrl";
+import { playableSources } from "../utils/onlineSources";
 import { focusElement } from "./spatialNav";
 import { TvKeys } from "./TvKeys";
 import { useTv } from "./TvShell";
@@ -18,21 +18,10 @@ import { useTv } from "./TvShell";
 type Source = components["schemas"]["OnlineSource"];
 type Watched = components["schemas"]["OnlineHistoryEntry"];
 
-/** What a TV can try to play: a page that needs a sign-in or is gone only opens in a browser. */
-export function tvSources(found: { results: Source[]; indexed: Source[] }): Source[] {
-  const seen = new Set<string>();
-  return [...found.results, ...found.indexed].filter((s) => {
-    if (s.availability === "restricted" || s.availability === "unavailable") return false;
-    if (!webUrl(s.url) || seen.has(s.url)) return false;
-    seen.add(s.url);
-    return true;
-  });
-}
-
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
 /** A video as a 16:9 card; OK plays it. */
-function VideoCard(props: {
+export function VideoCard(props: {
   source: Source;
   key: string;
   /** How far it was watched, 0–100. */
@@ -159,7 +148,7 @@ export default function TvWebTv() {
       if (mine.signal.aborted) return;
       if (!res.data) setError(apiErrorMessage(res.error, t("onlineSearchError")));
       else {
-        const sources = tvSources(res.data);
+        const sources = playableSources(res.data);
         setFound(sources);
         void recent.load();
         // On to the first video, unless the remote has moved meanwhile.

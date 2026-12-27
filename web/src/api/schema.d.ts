@@ -5591,6 +5591,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a search can look beside the libraries (karaoke and WebTV), in the order to show it, and
+         *     why a place is closed. Each is asked by itself, at the address its id names, and when the user
+         *     asks for it rather than while they type: the words leave the server. What the user has turned
+         *     off is in their preferences, `hiddenSearchSources`.
+         */
+        get: operations["list_search_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/seasons/{id}/detect-intros": {
         parameters: {
             query?: never;
@@ -12662,6 +12684,17 @@ export interface components {
             items: components["schemas"]["ItemSummary"][];
             kind: components["schemas"]["MediaKind"];
         };
+        /**
+         * @description Places the general search can look beside the libraries.
+         * @enum {string}
+         */
+        SearchSource: "karaokeLibrary" | "karaokeUsdb" | "karaokeSongs" | "karaokeYoutube" | "webtv";
+        /** @description A place for the general search, and whether the caller can search it now. */
+        SearchSourceStatus: {
+            available: boolean;
+            id: components["schemas"]["SearchSource"];
+            reason?: components["schemas"]["KaraokeSearchNote"] | null;
+        };
         /** @description What a test search through SearXNG showed. */
         SearxngCheck: {
             /** @description The address tested (the SearXNG MBL runs, the saved one, or SearXNG's usual local address). */
@@ -14283,6 +14316,7 @@ export interface components {
             companionPersonality?: string | null;
             hiddenHubs?: string[] | null;
             hiddenNav?: string[] | null;
+            hiddenSearchSources?: string[] | null;
             homeLayout?: string[] | null;
             /**
              * @description Only the libraries to change; the others keep their sorting. `title` and `asc` is the
@@ -14453,6 +14487,13 @@ export interface components {
              * @default []
              */
             hiddenNav: string[];
+            /**
+             * @description Places the general search leaves out for this user, by their id in
+             *     `/api/v1/search/sources`; everything else that is available is searched. Keep ids you do
+             *     not know when you save: other apps and later versions may.
+             * @default []
+             */
+            hiddenSearchSources: string[];
             /**
              * @description Ordered hub keys (`"continueWatching"`, `"upNext"`, `"recentlyAdded.<id>"`).
              * @default []
@@ -28430,6 +28471,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchGroup"][];
+                };
+            };
+        };
+    };
+    list_search_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSourceStatus"][];
                 };
             };
         };

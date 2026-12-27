@@ -206,6 +206,11 @@ impl OnlineService {
         Self::authorize(actor).is_ok()
     }
 
+    /// Whether an admin has turned WebTV on.
+    pub async fn is_on(&self) -> bool {
+        self.require_enabled().await.is_ok()
+    }
+
     /// Whether YouTube videos can be found and played: WebTV is on, and a plugin plays them.
     pub async fn plays_youtube(&self) -> bool {
         self.require_enabled().await.is_ok() && !self.youtube_plugins().await.is_empty()

@@ -26,7 +26,8 @@ Back closes it. Use the TV's own volume buttons for volume.
 
 The top bar has **Home**, one entry per library (photo libraries are left out), **Karaoke**,
 **WebTV**, **Search** and **Settings**. Settings switches profile (a PIN is typed on on-screen digits), sets the subtitle
-size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard. A show's page starts the
+size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard, and
+looks in [karaoke and WebTV too](online-discovery.md#search-everywhere) when you press **Search**. A show's page starts the
 next episode to watch; Back returns to the card you came from.
 
 The entries follow the order chosen with **Edit menu** in the web app, and Karaoke, WebTV and Search can be

@@ -316,6 +316,9 @@ impl UserService {
         if let Some(changes) = patch.library_sort {
             self.sort_libraries(actor, &mut prefs.library_sort, changes).await?;
         }
+        if let Some(hidden) = patch.hidden_search_sources {
+            prefs.hidden_search_sources = clean_source_ids(hidden)?;
+        }
         self.users.set_preferences(actor.user_id, &prefs).await?;
         Ok(prefs)
     }
@@ -606,6 +609,22 @@ fn clean_saved_servers(
         let url = parsed.origin().ascii_serialization();
         if !out.iter().any(|s| s.url == url) {
             out.push(mbl_db::repo::users::SavedServer { name, url });
+        }
+    }
+    Ok(out)
+}
+
+/// Ids this version does not know are kept: a newer app or a later version may.
+fn clean_source_ids(ids: Vec<String>) -> Result<Vec<String>> {
+    let known_form =
+        |id: &String| (1..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric());
+    if ids.len() > 32 || !ids.iter().all(known_form) {
+        return Err(Error::Validation("hiddenSearchSources has an invalid entry".into()));
+    }
+    let mut out: Vec<String> = Vec::new();
+    for id in ids {
+        if !out.contains(&id) {
+            out.push(id);
         }
     }
     Ok(out)

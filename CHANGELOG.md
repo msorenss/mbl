@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Search everywhere:** the general search, in the web app and in TV mode, also looks in karaoke and WebTV when you press **Search**. Each place has its own switch, saved on the account (`GET /api/v1/search/sources`, preference `hiddenSearchSources`).
+
+### Fixed
+- **Colours that were hard to read:** text in indigo, rose and violet on dark pages, and text on the accent colour in the assistant's chat, the setup steps, the player and the profile picture. A test now measures the contrast.
+
 ## [3.3.0] - 2026-12-27
 
 ### Security

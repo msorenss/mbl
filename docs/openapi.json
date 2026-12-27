@@ -14841,6 +14841,34 @@
         }
       }
     },
+    "/api/v1/search/sources": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Where a search can look beside the libraries (karaoke and WebTV), in the order to show it, and\nwhy a place is closed. Each is asked by itself, at the address its id names, and when the user\nasks for it rather than while they type: the words leave the server. What the user has turned\noff is in their preferences, `hiddenSearchSources`.",
+        "operationId": "list_search_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchSourceStatus"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/seasons/{id}/detect-intros": {
       "post": {
         "tags": [
@@ -35637,6 +35665,44 @@
           }
         }
       },
+      "SearchSource": {
+        "type": "string",
+        "description": "Places the general search can look beside the libraries.",
+        "enum": [
+          "karaokeLibrary",
+          "karaokeUsdb",
+          "karaokeSongs",
+          "karaokeYoutube",
+          "webtv"
+        ]
+      },
+      "SearchSourceStatus": {
+        "type": "object",
+        "description": "A place for the general search, and whether the caller can search it now.",
+        "required": [
+          "id",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/SearchSource"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KaraokeSearchNote",
+                "description": "Why it is not available."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SearxngCheck": {
         "type": "object",
         "description": "What a test search through SearXNG showed.",
@@ -40873,6 +40939,15 @@
               "type": "string"
             }
           },
+          "hiddenSearchSources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "homeLayout": {
             "type": [
               "array",
@@ -41348,6 +41423,14 @@
               "type": "string"
             },
             "description": "Menu entries the user has hidden.",
+            "default": []
+          },
+          "hiddenSearchSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Places the general search leaves out for this user, by their id in\n`/api/v1/search/sources`; everything else that is available is searched. Keep ids you do\nnot know when you save: other apps and later versions may.",
             "default": []
           },
           "homeLayout": {

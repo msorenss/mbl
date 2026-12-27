@@ -1204,6 +1204,10 @@ path = "/api/v1/karaoke/book"
 reason = "The karaoke song book for the WebTV Karaoke tab (what can be sung, where its notes come from); a list for people, no assistant use."
 
 [[exclusions]]
+path = "/api/v1/search/sources"
+reason = "Which places the general search offers this account beside the libraries; only its search field uses it."
+
+[[exclusions]]
 path = "/api/v1/karaoke/search"
 reason = "The karaoke search a person types in on the Karaoke page and in the apps, one source at a time; no assistant use."
 

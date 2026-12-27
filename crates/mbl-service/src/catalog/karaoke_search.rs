@@ -101,6 +101,33 @@ pub struct KaraokeSourceStatus {
     pub reason: Option<KaraokeSearchNote>,
 }
 
+/// Places the general search can look beside the libraries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchSource {
+    /// `/api/v1/karaoke/search?source=library`
+    KaraokeLibrary,
+    /// `/api/v1/karaoke/search?source=usdb`
+    KaraokeUsdb,
+    /// `/api/v1/karaoke/search?source=songs`
+    KaraokeSongs,
+    /// `/api/v1/karaoke/search?source=youtube`
+    KaraokeYoutube,
+    /// `/api/v1/online/search`: the search engines and the plugins that find videos.
+    Webtv,
+}
+
+/// A place for the general search, and whether the caller can search it now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchSourceStatus {
+    pub id: SearchSource,
+    pub available: bool,
+    /// Why it is not available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<KaraokeSearchNote>,
+}
+
 #[derive(Debug, Clone, Deserialize, ToSchema, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct KaraokeSearchQuery {
@@ -257,6 +284,44 @@ impl KaraokeSearchService {
             let reason = self.closed(actor, id).await?;
             out.push(KaraokeSourceStatus { id, available: reason.is_none(), reason });
         }
+        Ok(out)
+    }
+
+    /// What the general search can ask beside the libraries, in the order to show it.
+    pub async fn everywhere(&self, actor: &Actor) -> Result<Vec<SearchSourceStatus>> {
+        let mut out: Vec<_> = self
+            .sources(actor)
+            .await?
+            .into_iter()
+            .map(|source| SearchSourceStatus {
+                id: match source.id {
+                    KaraokeSource::Library => SearchSource::KaraokeLibrary,
+                    KaraokeSource::Usdb => SearchSource::KaraokeUsdb,
+                    KaraokeSource::Songs => SearchSource::KaraokeSongs,
+                    KaraokeSource::Youtube => SearchSource::KaraokeYoutube,
+                },
+                available: source.available,
+                reason: source.reason,
+            })
+            .collect();
+        let reason = if !OnlineService::may_search(actor) {
+            Some(KaraokeSearchNote::new(
+                KaraokeSearchNoteCode::AdminOnly,
+                "This account may not search outside the server",
+            ))
+        } else if !self.online.is_on().await {
+            Some(KaraokeSearchNote::new(
+                KaraokeSearchNoteCode::NotConfigured,
+                "An admin has not turned on WebTV yet",
+            ))
+        } else {
+            None
+        };
+        out.push(SearchSourceStatus {
+            id: SearchSource::Webtv,
+            available: reason.is_none(),
+            reason,
+        });
         Ok(out)
     }
 

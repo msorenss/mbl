@@ -146,3 +146,24 @@ async fn library_sorting_is_merged_per_library_and_user() {
     let res = app.call(Method::GET, "/api/v1/users/me/preferences", Some(&viewer), None).await;
     assert_eq!(res.body["librarySort"], json!({}));
 }
+
+#[tokio::test]
+async fn places_left_out_of_the_search_are_saved_per_user() {
+    let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let viewer = app.create_user(&admin, "viewer").await;
+    let path = "/api/v1/users/me/preferences";
+    let res = app.call(Method::GET, path, Some(&admin), None).await;
+    assert_eq!(res.body["hiddenSearchSources"], json!([]));
+    // One this version does not know is kept.
+    let hidden = json!({"hiddenSearchSources": ["webtv", "later", "webtv"]});
+    let res = app.call(Method::PATCH, path, Some(&admin), Some(hidden)).await;
+    assert_eq!(res.body["hiddenSearchSources"], json!(["webtv", "later"]), "{}", res.body);
+    let res = app.call(Method::GET, path, Some(&viewer), None).await;
+    assert_eq!(res.body["hiddenSearchSources"], json!([]));
+    for bad in [json!([""]), json!(["a b"]), json!(["x".repeat(41)]), json!(vec!["a"; 33])] {
+        let body = json!({"hiddenSearchSources": bad});
+        let res = app.call(Method::PATCH, path, Some(&admin), Some(body)).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    }
+}

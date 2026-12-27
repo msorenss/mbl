@@ -4,6 +4,8 @@
 it on: **WebDrama**, WebTV's built-in source, under **Administration → Plugins → Online sources**. Then open **WebTV** in the menu.
 There are two ways to search.
 
+The general **Search** can look in WebTV too: see [Search everywhere](#search-everywhere).
+
 ## By series (since 1.5.0)
 
 **By series** starts from the show's own episode list, not from free text.
@@ -305,3 +307,15 @@ REST: POST `/api/v1/online/playback`, PATCH/DELETE
 `/api/v1/online/playback/{id}`, authenticated manifest/resource GETs, and GET
 `/api/v1/online/history`. MCP `get_online_history` reads the caller's history.
 Interactive session/relay routes are documented MCP exclusions.
+
+## Search everywhere
+
+The general **Search**, in the web app and in TV mode, looks through your libraries while you type. Press
+**Search** to look in karaoke (the song book, USDB, songs with lyrics and YouTube) and in WebTV as well.
+WebTV's part includes the search engines and the plugins that find videos. Each place shows its results when it
+answers, and a video plays on the search page.
+
+The buttons under the search field choose which places are asked. They are all on to begin with, and your choice
+is saved on your account. Only places an administrator has set up are shown, and an account that may not search
+outside the server has the song book only. Your words are sent to these places when you press **Search**, not
+while you type.

@@ -261,6 +261,33 @@ async fn the_sources_say_what_is_missing_and_who_may_use_them() {
 }
 
 #[tokio::test]
+async fn the_general_search_lists_karaoke_and_webtv() {
+    let t = start().await;
+    let list = async || {
+        let got = t.app.call(Method::GET, "/api/v1/search/sources", Some(&t.anna), None).await;
+        assert_eq!(got.status, StatusCode::OK, "{}", got.body);
+        got.body.as_array().unwrap().clone()
+    };
+    let codes = |list: &[Value]| -> Vec<Value> {
+        list.iter().map(|s| s["reason"]["code"].clone()).collect()
+    };
+    let before = list().await;
+    let ids: Vec<_> = before.iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["karaokeLibrary", "karaokeUsdb", "karaokeSongs", "karaokeYoutube", "webtv"]);
+    let closed = |code: &str| [&[Value::Null][..], &vec![json!(code); 4]].concat();
+    assert_eq!(codes(&before), closed("notConfigured"));
+
+    t.connect_all().await;
+    assert!(list().await.iter().all(|s| s["available"] == true));
+
+    sqlx::query("UPDATE users SET content_rating_ceiling = 7 WHERE username = 'anna'")
+        .execute(&t.db.write)
+        .await
+        .unwrap();
+    assert_eq!(codes(&list().await), closed("adminOnly"));
+}
+
+#[tokio::test]
 async fn usdb_is_searched_by_whatever_was_typed() {
     let t = start().await;
     t.connect_all().await;

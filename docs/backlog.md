@@ -25,6 +25,7 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
 - **[build]** **Add to list** in TV mode's karaoke search; the web page and the apps have it.
+- **[try]** The general search in karaoke and WebTV with the real services, and in TV mode with a remote.
 - **[build]** Karaoke key change, part B of [the plan](plans/karaoke-key-mics-level.md).
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
@@ -67,8 +68,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[build]** A server-side 3D/360° override per title for files without metadata or name
   tags (only if the Quest app's own per-device override is not enough; MBL-Android
   `docs/plans/quest-server-work.md`).
-- **[build]** Contrast in the dark theme: with the indigo accent, text is about 3:1 to 3.8:1, and
-  white text on the accent colour is hard to read in the assistant's chat and the setup steps.
 - **[build]** Reject a karaoke file MBL fetched from USDB by itself: today an admin has to choose
   or upload another file, or turn the switch off.
 

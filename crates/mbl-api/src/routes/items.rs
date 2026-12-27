@@ -6,6 +6,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use mbl_core::{Cursor, ItemId, LibraryId, MediaKind, Paginated, PartId};
 use mbl_db::repo::items::{ItemDetail, ItemSummary, ListQuery, SortField, SortOrder};
+use mbl_service::karaoke_search::SearchSourceStatus;
 use mbl_service::{Hub, PlaybackPreview, PlaybackProfileInput, PlaybackRequest, SearchGroup};
 use serde::{Deserialize, Serialize};
 use utoipa::IntoParams;
@@ -33,6 +34,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/items/{id}/watched", post(mark_watched).delete(mark_unwatched))
         .route("/api/v1/items/{id}/my-rating", put(set_my_rating))
         .route("/api/v1/search", get(search))
+        .route("/api/v1/search/sources", get(everywhere))
         .route("/api/v1/hubs/home", get(home))
 }
 
@@ -288,6 +290,20 @@ async fn search(
     Query(p): Query<SearchParams>,
 ) -> Result<Json<Vec<SearchGroup>>, ApiError> {
     Ok(Json(state.services.items.search(&auth.actor, &p.q).await?))
+}
+
+/// Where a search can look beside the libraries (karaoke and WebTV), in the order to show it, and
+/// why a place is closed. Each is asked by itself, at the address its id names, and when the user
+/// asks for it rather than while they type: the words leave the server. What the user has turned
+/// off is in their preferences, `hiddenSearchSources`.
+#[utoipa::path(get, path = "/api/v1/search/sources", operation_id = "list_search_sources",
+    tag = "browse", responses((status = 200, body = [SearchSourceStatus])),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn everywhere(
+    State(state): State<AppState>,
+    AuthUser(auth): AuthUser,
+) -> Result<Json<Vec<SearchSourceStatus>>, ApiError> {
+    Ok(Json(state.services.karaoke_search.everywhere(&auth.actor).await?))
 }
 
 /// Home screen hubs: Continue Watching, Up Next, Recently Added per library.

@@ -4,7 +4,8 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import client from "../api/client";
 import type { components } from "../api/schema";
-import TvWebTv, { tvSources } from "./TvWebTv";
+import { playableSources } from "../utils/onlineSources";
+import TvWebTv from "./TvWebTv";
 
 type Source = components["schemas"]["OnlineSource"];
 type Params = Record<string, string | undefined>;
@@ -178,7 +179,7 @@ it("says why when WebTV is off, and when nothing was found", async () => {
 it("lists each playable address once", () => {
   const twice = source("a");
   expect(
-    tvSources({
+    playableSources({
       results: [twice, source("x", { url: "file:///etc/passwd" })],
       indexed: [twice, source("gone", { availability: "unavailable" }), source("c")],
     }).map((s) => s.id),

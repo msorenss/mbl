@@ -42,7 +42,7 @@ import { useTv } from "./TvShell";
 type Shelf = "book" | "lists" | "history" | "top";
 type Kind = "all" | "notes" | "tracks" | "videos";
 type Period = components["schemas"]["KaraokeTopPeriod"];
-type Song = {
+export type Song = {
   itemId?: number | null;
   url?: string | null;
   title: string;
@@ -543,7 +543,11 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
 }
 
 /** What one source found, or why it found nothing. */
-function Found(props: { group: SearchGroup; onSing: (song: Song, key: string) => void }) {
+export function Found(props: {
+  group: SearchGroup;
+  name?: string;
+  onSing: (song: Song, key: string) => void;
+}) {
   const { t } = useI18n();
   const rows = createMemo<Row[]>(() =>
     (props.group.hits ?? []).map((hit) => ({
@@ -559,7 +563,7 @@ function Found(props: { group: SearchGroup; onSing: (song: Song, key: string) =>
   );
   return (
     <section class="tv-row" aria-busy={props.group.hits === undefined}>
-      <h2>{t(SOURCE_NAMES[props.group.source])}</h2>
+      <h2>{props.name ?? t(SOURCE_NAMES[props.group.source])}</h2>
       <Show when={props.group.hits === undefined}>
         <p class="tv-note" role="status">
           {t("Searching…")}
