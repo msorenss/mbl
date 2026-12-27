@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-27
+
 ### Security
 - **Two-factor secrets are encrypted in the database.** They were stored as plain text, so a copy of the database, such as a backup, was enough to work out someone's codes. The key is in a new file beside the database, `secret.key`. Secrets that are already there are encrypted when the server starts, and nobody has to set up their authenticator again. **Keep a copy of `secret.key` apart from your backups:** a backup restored without it cannot check the codes ([guide](docs/book/src/backups.md#the-key-file)). Backups made before this version still hold the secrets as plain text, and an older version of MBL cannot read the encrypted ones.
 
