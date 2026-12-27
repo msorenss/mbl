@@ -10,7 +10,7 @@ use crate::melody::MelodyNote;
 pub const METHOD: u32 = 1;
 
 /// A singer may be this much before the line's time.
-const EARLY_MS: u64 = 300;
+const EARLY_MS: u64 = 150;
 /// The longest a line goes on: this, and this much for each syllable.
 const LINE_BASE_MS: u64 = 1_500;
 const SYLLABLE_MAX_MS: u64 = 600;
@@ -153,20 +153,13 @@ fn cut_to(mut pieces: Vec<MelodyNote>, wanted: usize) -> Vec<MelodyNote> {
 }
 
 /// The first piece of each syllable: every syllable gets one or more pieces in a row, so that
-/// few pauses and leaps fall inside a syllable and each starts about where its letters say.
-fn lay_out(syllables: &[Syllable], pieces: &[MelodyNote]) -> Vec<usize> {
+/// few pauses and leaps fall inside a syllable and each starts about where its letters say,
+/// when the words are sung evenly over `span` (start and length in ms).
+fn lay_out(syllables: &[Syllable], pieces: &[MelodyNote], span: (u64, f32)) -> Vec<usize> {
     let (n, m) = (syllables.len(), pieces.len());
-    let total: f32 = pieces.iter().map(|p| p.duration_ms as f32).sum();
     let letters: f32 = syllables.iter().map(|s| s.weight).sum();
-    let mut sung = 0.0;
-    let at: Vec<f32> = pieces
-        .iter()
-        .map(|p| {
-            let before = sung / total;
-            sung += p.duration_ms as f32;
-            before
-        })
-        .collect();
+    let at: Vec<f32> =
+        pieces.iter().map(|p| (p.start_ms as f32 - span.0 as f32) / span.1).collect();
     let mut told = 0.0;
     let expected: Vec<f32> = syllables
         .iter()
@@ -247,12 +240,17 @@ fn sing(text: String, pieces: &[MelodyNote], out: &mut Vec<MadeNote>) {
     }
 }
 
-/// Lays the words between two times on the notes there.
-fn lay_words(words: &[TimedWord], notes: &[MelodyNote], out: &mut Vec<MadeNote>) -> usize {
+/// Lays the words between two times on the notes there. They start at `start` and are sung in
+/// `length` ms, or until the last note when that is sooner.
+fn lay_words(
+    words: &[TimedWord],
+    notes: &[MelodyNote],
+    (start, length): (u64, f32),
+    out: &mut Vec<MadeNote>,
+) -> usize {
     let mut parts = line_syllables(words);
-    if parts.is_empty() || notes.is_empty() {
-        return 0;
-    }
+    let Some(last) = notes.last().filter(|_| !parts.is_empty()) else { return 0 };
+    let span = (start, length.min(end(last).saturating_sub(start) as f32).max(200.0));
     let pieces = cut_to(notes.to_vec(), parts.len());
     // Too little singing for the words: syllables share a note.
     while parts.len() > pieces.len() {
@@ -266,12 +264,29 @@ fn lay_words(words: &[TimedWord], notes: &[MelodyNote], out: &mut Vec<MadeNote>)
         parts[at - 1].text.push_str(&next.text);
         parts[at - 1].weight += next.weight;
     }
-    let first = lay_out(&parts, &pieces);
+    let first = lay_out(&parts, &pieces, span);
     for (s, part) in parts.into_iter().enumerate() {
         let to = first.get(s + 1).copied().unwrap_or(pieces.len());
         sing(part.text, &pieces[first[s]..to], out);
     }
     words.len()
+}
+
+/// How long the song takes for a letter, by its faster lines: the time to the next line often
+/// has a pause in it. `None` with a single line.
+fn pace(lines: &[TimedLine]) -> Option<f32> {
+    let sung: Vec<&TimedLine> = lines.iter().filter(|l| !l.words.is_empty()).collect();
+    let mut paces: Vec<f32> = sung
+        .windows(2)
+        .filter(|pair| pair[1].start_ms > pair[0].start_ms)
+        .map(|pair| (pair[1].start_ms - pair[0].start_ms) as f32 / weight(&pair[0].words))
+        .collect();
+    paces.sort_by(f32::total_cmp);
+    paces.get(paces.len() / 4).copied()
+}
+
+fn weight(words: &[TimedWord]) -> f32 {
+    line_syllables(words).iter().map(|s| s.weight).sum::<f32>().max(1.0)
 }
 
 /// Makes the file. `lines` in the order they are sung, `notes` as [`crate::melody::melody`]
@@ -280,6 +295,7 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
     let mut made = Vec::new();
     let (mut words, mut covered) = (0, 0);
     let mut next_note = 0;
+    let pace = pace(lines);
     for (i, line) in lines.iter().enumerate() {
         if line.words.is_empty() {
             continue;
@@ -321,10 +337,16 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
                     }
                     at += 1;
                 }
-                covered += lay_words(std::slice::from_ref(word), &mine, &mut out);
+                covered += lay_words(
+                    std::slice::from_ref(word),
+                    &mine,
+                    (mine.first().map_or(start, |n| n.start_ms), f32::INFINITY),
+                    &mut out,
+                );
             }
         } else {
-            covered += lay_words(&line.words, here, &mut out);
+            let length = pace.map_or(f32::INFINITY, |p| p * weight(&line.words));
+            covered += lay_words(&line.words, here, (line.start_ms, length), &mut out);
         }
         if !out.is_empty() {
             made.push(out);
