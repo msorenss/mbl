@@ -175,6 +175,62 @@ async fn a_downloaded_subtitle_becomes_a_track() {
     assert_eq!(res.body["fileName"], "Heat (1995).sv.1.srt");
 }
 
+/// A title with an optimised copy: the subtitle belongs to the file that plays.
+#[tokio::test]
+async fn a_downloaded_subtitle_lands_on_the_file_that_plays() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let seeded = seed_playback_fixtures(&app, &db, &admin).await;
+    let copy = common::add_optimized_copy(&app, &db, seeded.movie_id).await;
+    let (base, _) = fake_opensubtitles().await;
+    mbl_db::repo::settings::SettingsRepo::new(db.clone())
+        .set("opensubtitles_base_url", &base)
+        .await
+        .unwrap();
+    let res = app
+        .call(
+            Method::PUT,
+            "/api/v1/system/opensubtitles",
+            Some(&admin),
+            Some(json!({ "apiKey": "key", "username": "anna", "password": "secret" })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let path = format!("/api/v1/items/{}/subtitles/download", seeded.movie_id);
+
+    // Without a part: the original, which playback prefers too.
+    let res = app
+        .call(Method::POST, &path, Some(&admin), Some(json!({ "fileId": 7, "language": "sv" })))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+    assert_eq!(res.body["partId"], seeded.movie_part_id);
+    assert_eq!(res.body["fileName"], "Heat (1995).sv.srt");
+
+    // The copy, when that is what plays.
+    let res = app
+        .call(
+            Method::POST,
+            &path,
+            Some(&admin),
+            Some(json!({ "fileId": 7, "language": "sv", "partId": copy })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+    assert_eq!(res.body["partId"], copy);
+    assert_eq!(res.body["fileName"], "Heat (1995).optimized-h264.sv.srt");
+
+    // A file of another title is refused.
+    let res = app
+        .call(
+            Method::POST,
+            &path,
+            Some(&admin),
+            Some(json!({ "fileId": 7, "language": "sv", "partId": 999_999 })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.body);
+}
+
 /// Milliseconds at the start of every cue in an SRT file.
 fn srt_starts(srt: &str) -> Vec<i64> {
     srt.lines()

@@ -43,6 +43,8 @@ export function reason(error: unknown, fallback: string): string {
  */
 export default function SubtitleSearch(props: {
   itemId: number;
+  /** The file that plays, which the subtitle belongs to; the original when left out. */
+  partId?: number;
   title: string;
   onClose: () => void;
   onDownloaded?: (track: DownloadedTrack) => void;
@@ -87,6 +89,7 @@ export default function SubtitleSearch(props: {
           pluginFile: hit.pluginFile,
           language: language(),
           hearingImpaired: hit.hearingImpaired,
+          partId: props.partId,
         },
       });
       if (!result.data) throw new Error(reason(result.error, "Could not download the subtitle."));

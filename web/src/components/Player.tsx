@@ -2288,6 +2288,7 @@ export function Player(props: PlayerProps) {
         <Suspense>
           <SubtitleSearch
             itemId={mediaItemId()}
+            partId={playbackData()?.partId ?? mediaPartId()}
             title={mediaTitle() || ""}
             onClose={() => setFindingSubtitles(false)}
             onDownloaded={(track) => {

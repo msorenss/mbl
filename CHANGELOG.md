@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- **Downloaded subtitles and subtitles made with Whisper** land on the file that plays. For a film with an optimised copy they were saved with the copy while the original played, so the track could not be chosen. `POST …/subtitles/download` and `…/subtitles/generate` take an optional `partId`, and the progress of a generation tells which file it is for.
+
 ## [3.4.0] - 2026-12-27
 
 ### Added

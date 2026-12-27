@@ -9034,6 +9034,7 @@ export interface components {
             hearingImpaired?: boolean;
             /** @description Language of the file (`sv`, `en`…), used in the file name. */
             language: string;
+            partId?: components["schemas"]["PartId"] | null;
             pluginFile?: string | null;
             /** @description The plugin that found the file (from the search hit); OpenSubtitles when left out. */
             provider?: string | null;
@@ -9277,6 +9278,7 @@ export interface components {
         GenerateSubtitlesRequest: {
             /** @description The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect. */
             language: string;
+            partId?: components["schemas"]["PartId"] | null;
         };
         /** @enum {string} */
         GenerationState: "running" | "done" | "failed" | "cancelled";
@@ -13718,6 +13720,8 @@ export interface components {
             finishedAt?: number | null;
             itemId: components["schemas"]["ItemId"];
             language: string;
+            /** @description The file the track belongs to. */
+            partId: components["schemas"]["PartId"];
             /**
              * Format: float
              * @description 0–1, by the place in the film.

@@ -24102,6 +24102,17 @@
             "type": "string",
             "description": "Language of the file (`sv`, `en`…), used in the file name."
           },
+          "partId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartId",
+                "description": "The file that plays (`partId` of the playback); the original when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pluginFile": {
             "type": [
               "string",
@@ -24863,6 +24874,17 @@
           "language": {
             "type": "string",
             "description": "The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect."
+          },
+          "partId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartId",
+                "description": "The file that plays (`partId` of the playback); the original when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -38775,6 +38797,7 @@
         "description": "How a subtitle generation is going.",
         "required": [
           "itemId",
+          "partId",
           "state",
           "language",
           "engine",
@@ -38817,6 +38840,10 @@
           },
           "language": {
             "type": "string"
+          },
+          "partId": {
+            "$ref": "#/components/schemas/PartId",
+            "description": "The file the track belongs to."
           },
           "progress": {
             "type": "number",

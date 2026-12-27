@@ -32,6 +32,11 @@ use crate::auth::AuthService;
 use crate::stream::{StreamService, verify_under_library_roots};
 use crate::watch::WatchService;
 
+/// The order playback tries a title's files in: originals before the copies MBL optimised.
+pub(crate) fn originals_first(parts: &mut [media::StreamPart]) {
+    parts.sort_by_key(|p| p.path.contains(".optimized-"));
+}
+
 const DEFAULT_SEGMENT_SECS: u32 = 6;
 /// Segment length when the video is encoded (not for Cast). A seek restarts FFmpeg at the
 /// target, and the player waits until the first segment (hls.js) or ~5 s (ExoPlayer) is
@@ -465,7 +470,7 @@ impl PlaybackService {
         let available: Vec<media::StreamPart> =
             parts.iter().filter(|p| p.missing_since.is_none()).cloned().collect();
         let mut candidates = if available.is_empty() { parts } else { available };
-        candidates.sort_by_key(|p| p.path.contains(".optimized-"));
+        originals_first(&mut candidates);
         let first = candidates.first().cloned().ok_or(Error::NotFound)?;
         let first_info = self.load_media_info(&first).await?;
         let first_dec = decide(&first_info, profile, ctx);

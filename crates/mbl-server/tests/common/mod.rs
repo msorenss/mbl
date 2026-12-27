@@ -131,6 +131,34 @@ pub struct SeededShow {
     pub movie_part_id: i64,
 }
 
+/// A copy of the film "Heat" as MBL's optimiser leaves it: a version of its own beside the
+/// original, listed first. Gives the part's id.
+pub async fn add_optimized_copy(app: &TestApp, db: &mbl_db::Db, movie_id: i64) -> i64 {
+    let path =
+        std::path::Path::new(&app.media_dir("Movies")).join("Heat (1995).optimized-h264.mp4");
+    std::fs::write(&path, b"synthetic mp4 content").unwrap();
+    let version: i64 = sqlx::query_scalar(
+        "INSERT INTO media_versions (item_id, container, video_codec, audio_codec, width, height, is_optimized)
+         VALUES (?, 'mp4', 'h264', 'aac', 1280, 720, 1) RETURNING id",
+    )
+    .bind(movie_id)
+    .fetch_one(&db.write)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO media_parts (version_id, path, size, mtime, duration_ms, probe, chapters, part_index)
+         SELECT ?, ?, 21, 1, p.duration_ms, p.probe, '[]', 0
+         FROM media_parts p JOIN media_versions v ON v.id = p.version_id
+         WHERE v.item_id = ? AND v.is_optimized = 0 RETURNING id",
+    )
+    .bind(version)
+    .bind(path.to_str().unwrap())
+    .bind(movie_id)
+    .fetch_one(&db.write)
+    .await
+    .unwrap()
+}
+
 pub async fn seed_playback_fixtures(app: &TestApp, db: &mbl_db::Db, admin: &str) -> SeededShow {
     let movies_dir = app.media_dir("Movies");
     let movie_path = std::path::Path::new(&movies_dir).join("Heat (1995).mp4");
