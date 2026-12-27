@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **The time of day in camera recordings:** the player shows what time it was, also in TV mode and when you point at the seek bar. Where Frigate left out a time without motion, the clock jumps and the seek bar has a mark (`parts` in the answers that start a recording or an event). It needs Frigate 0.13 or later.
+
 ## [3.4.0] - 2026-12-27
 
 ### Added

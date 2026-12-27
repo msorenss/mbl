@@ -3810,3 +3810,72 @@ video.mbl-ambient-video {
   min-height: 0;
   object-fit: contain;
 }
+.camera-timeline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom));
+  font-variant-numeric: tabular-nums;
+}
+.camera-timeline-tv {
+  font-size: 24px;
+}
+.camera-timeline-tv input {
+  pointer-events: none;
+}
+.camera-timeline button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  line-height: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.camera-clock,
+.camera-position {
+  white-space: nowrap;
+}
+.camera-position {
+  color: #c9ced6;
+}
+.camera-seek {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.camera-seek input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.camera-gap {
+  position: absolute;
+  width: 3px;
+  height: 16px;
+  background: #fff;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.camera-pointed {
+  position: absolute;
+  bottom: 24px;
+  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.85);
+  border-radius: var(--radius-sm);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  .camera-timeline {
+    flex-wrap: wrap;
+  }
+  .camera-seek {
+    order: -1;
+    flex-basis: 100%;
+  }
+}

@@ -6,6 +6,8 @@ password, and MBL changes nothing in Frigate.
 
 ## Setting it up
 
+You need Frigate 0.13 or later.
+
 1. In Frigate, make an account with the role **viewer**. MBL needs no more than that.
 2. In MBL, open **Cameras** in the menu and press **Connect Frigate**, or go to **Server settings → Integrations → Cameras (Frigate)**.
 3. Enter Frigate's address, for example `http://192.168.1.10:8971`, and the account.
@@ -46,6 +48,11 @@ MBL server can see it in the list of running programs.
 **Events** lists what Frigate saw, with a picture, and plays the recording when there is one. **Recordings** lists the days and
 hours that have been recorded. What there is to see depends on how long Frigate keeps it. TV mode shows the cameras, the
 latest events and the recordings.
+
+The player shows what time it was, beside the position in the video and when you point at the seek bar. Frigate can leave
+out times when nothing moved, so an hour may be a much shorter video: the clock then jumps, and a white mark in the seek bar shows
+where. The time is in your device's time zone and can be a second or two off the clock in the camera's own picture. When Frigate
+does not say when a recording was made, only the position is shown.
 
 ## Who sees what
 
