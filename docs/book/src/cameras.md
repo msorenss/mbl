@@ -39,8 +39,8 @@ H.264 in the camera to avoid that. Streams that need a user name of their own (`
 ## Events and recordings
 
 **Events** lists what Frigate saw, with a picture, and plays the recording when there is one. **Recordings** lists the days and
-hours that have been recorded. What there is to see depends on how long Frigate keeps it. TV mode shows the cameras and the
-latest events.
+hours that have been recorded. What there is to see depends on how long Frigate keeps it. TV mode shows the cameras, the
+latest events and the recordings.
 
 ## Who sees what
 

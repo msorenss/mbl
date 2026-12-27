@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Recordings in TV mode:** the Cameras screen has what each camera recorded, hour by hour, for the remote.
+
 ## [3.3.0] - 2026-12-27
 
 ### Security
