@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Take away a wrong karaoke file from USDB:** administrators press **Wrong karaoke file** in the player. The file goes for everyone and is not fetched for that song again (`DELETE …/karaoke/usdb`, `usdbFile` in the lyrics).
+- **TV mode:** **Add to list** on the Karaoke screen puts songs in a karaoke list, also songs found in the karaoke search.
 
 ## [3.3.0] - 2026-12-27
 

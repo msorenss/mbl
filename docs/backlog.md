@@ -24,7 +24,6 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   TV's speakers, echo), and karaoke files from the real USDB.
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
-- **[build]** **Add to list** in TV mode's karaoke search; the web page and the apps have it.
 - **[build]** Karaoke key change, part B of [the plan](plans/karaoke-key-mics-level.md).
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
