@@ -83,6 +83,10 @@ pub(super) async fn media_sample(bytes: &[u8], tools: Option<&mbl_probe::FfTools
             "-v",
             "error",
             "-xerror",
+            // The sample ends in the middle of a frame. Some versions of FFmpeg read on to it
+            // when frames are large, and -xerror would then stop at a film that plays.
+            "-fflags",
+            "+discardcorrupt",
             "-threads",
             "1",
             "-protocol_whitelist",

@@ -5,36 +5,36 @@ import {
   For,
   on,
   onCleanup,
+  onMount,
   Show,
   untrack,
 } from "solid-js";
-import { KaraokeScorer, rating } from "../../utils/karaokeScore";
+import {
+  type KaraokeLevel,
+  KaraokeScorer,
+  LEVEL_NAMES,
+  rating,
+  storedLevel,
+  storeLevel,
+} from "../../utils/karaokeScore";
 import { measureMicDelay } from "../../utils/micDelay";
-import { detectPitch, hzToMidi } from "../../utils/pitch";
+import {
+  DEFAULT_MIC,
+  listMicrophones,
+  type MicChoice,
+  micName,
+  sameMic,
+  storeDelay,
+  storedDelay,
+  storedMic,
+  storeMic,
+} from "../../utils/microphones";
+import { SingerMic } from "../../utils/singerMic";
 import { Button } from "../ui";
 import KaraokeNotes, { type KaraokeSong, type SungPitch } from "./KaraokeNotes";
 
-const DELAY_KEY = "mbl.karaoke.delay";
 /** Pitch samples kept for drawing the singer's line. */
 const TRAIL_MS = 12_000;
-
-/** Extra delay the singer set for this device (ms), added to the measured one. */
-export function storedDelay(): number {
-  try {
-    const value = Number(localStorage.getItem(DELAY_KEY));
-    return Number.isFinite(value) ? Math.max(-500, Math.min(1000, value)) : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function storeDelay(ms: number) {
-  try {
-    localStorage.setItem(DELAY_KEY, String(ms));
-  } catch {
-    // Private mode: the delay lasts for this song only.
-  }
-}
 
 /** Why the microphone could not be used, in words for the singer. */
 export function micProblem(error: unknown, secure: boolean): string {
@@ -44,6 +44,11 @@ export function micProblem(error: unknown, secure: boolean): string {
     return "The microphone was not allowed. Allow it for this site and try again.";
   if (name === "NotFoundError") return "No microphone was found.";
   return "The microphone could not be started.";
+}
+
+/** What a singer reads when their microphone is not there. */
+export function notConnected(mic: MicChoice): string {
+  return `${mic.label} is not connected. The default microphone is used.`;
 }
 
 /**
@@ -59,8 +64,8 @@ export default function KaraokeSinger(props: {
   playing?: boolean;
   /** The music plays on another device (a karaoke room): no speaker delay on this one. */
   remoteSound?: boolean;
-  /** Told when singing starts or stops (with the part) and as the score grows. */
-  onSinging?: (singing: boolean, voice: number) => void;
+  /** Told when singing starts or stops (with the part and the level) and as the score grows. */
+  onSinging?: (singing: boolean, voice: number, level: KaraokeLevel) => void;
   onScore?: (score: number) => void;
   /** What `song` belongs to: points start over when it changes. */
   subject?: string;
@@ -74,78 +79,86 @@ export default function KaraokeSinger(props: {
   const [delay, setDelay] = createSignal(storedDelay());
   const [measuring, setMeasuring] = createSignal(false);
   const [measured, setMeasured] = createSignal("");
-  let scorer = new KaraokeScorer(voice());
+  const [level, setLevel] = createSignal(storedLevel());
+  const [choice, setChoice] = createSignal(storedMic());
+  const [mics, setMics] = createSignal<MicChoice[]>([DEFAULT_MIC]);
+  const refreshMics = async () => setMics(await listMicrophones());
+  /** Its place in the list; the default when it is not connected. */
+  const micIndex = () =>
+    Math.max(
+      0,
+      mics().findIndex((m) => sameMic(m, choice())),
+    );
+  let scorer = new KaraokeScorer(voice(), level());
 
   const lastEnd = createMemo(() =>
     Math.max(0, ...props.song.voices.flatMap((v) => v.lines.map((l) => l.endMs))),
   );
   const finished = () => singing() && props.timeMs > lastEnd() + 500;
 
-  let stream: MediaStream | null = null;
-  let ctx: AudioContext | null = null;
+  const mic = new SingerMic();
   let frame = 0;
-  let measuredMs = 0;
   let lastSample = 0;
 
-  const stop = () => {
+  const release = () => {
     cancelAnimationFrame(frame);
-    for (const track of stream?.getTracks() ?? []) track.stop();
-    stream = null;
-    void ctx?.close().catch(() => {});
-    ctx = null;
-    if (singing()) props.onSinging?.(false, voiceIndex());
+    mic.stop();
+  };
+  const stop = () => {
+    release();
+    if (singing()) props.onSinging?.(false, voiceIndex(), level());
     setSinging(false);
   };
   onCleanup(stop);
 
-  const start = async () => {
+  mic.onEnded = () => {
+    stop();
+    setProblem("The microphone was disconnected.");
+  };
+
+  /**
+   * Opens the chosen microphone. False when that did not work (singing ends, and the singer is
+   * told why) or when another was asked for meanwhile.
+   */
+  const listen = async (): Promise<boolean> => {
     setProblem(null);
     const secure = window.isSecureContext;
     if (!secure || !navigator.mediaDevices?.getUserMedia) {
       setProblem(micProblem(null, secure));
-      return;
+      return false;
     }
+    const wanted = choice();
     try {
-      // Echo cancellation keeps the music out of the mic; the others would bend the pitch.
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-      });
+      if (!(await mic.start(wanted, props.remoteSound ?? false))) return false;
     } catch (error) {
+      stop();
       setProblem(micProblem(error, true));
-      return;
+      return false;
     }
-    ctx = new AudioContext();
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 2048;
-    // The microphone goes to the analyser only, never to the speakers.
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    const block = new Float32Array(analyser.fftSize);
-    // Chrome reports the input latency; the standard settings type does not have it yet.
-    const settings = stream.getAudioTracks()[0]?.getSettings() as
-      | (MediaTrackSettings & { latency?: number })
-      | undefined;
-    const trackLatency = Number(settings?.latency ?? 0);
-    // Out through the speakers, in through the mic, and half the analysed block.
-    const speakers = props.remoteSound ? 0 : (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
-    measuredMs =
-      1000 * (speakers + (trackLatency || 0)) + (500 * analyser.fftSize) / ctx.sampleRate;
-    scorer = new KaraokeScorer(voice());
+    if (mic.opened?.fellBack) setProblem(notConnected(wanted));
+    setDelay(storedDelay(mic.opened?.used.deviceId));
+    // The browser names the microphones now that one is allowed.
+    void refreshMics();
+    return true;
+  };
+
+  const start = async () => {
+    if (!(await listen())) return;
+    scorer = new KaraokeScorer(voice(), level());
     setScore(0);
     setTrail([]);
     setSinging(true);
-    props.onSinging?.(true, voiceIndex());
+    props.onSinging?.(true, voiceIndex(), level());
     lastSample = 0;
     let reported = -1;
     let reportedAt = 0;
     const tick = () => {
       frame = requestAnimationFrame(tick);
-      if (!ctx || !props.playing) return;
-      analyser.getFloatTimeDomainData(block);
-      const now = (props.clock?.() ?? props.timeMs) - measuredMs - delay();
+      if (!props.playing) return;
+      const now = (props.clock?.() ?? props.timeMs) - mic.latencyMs - delay();
       const span = lastSample > 0 ? Math.min(100, Math.max(0, now - lastSample)) : 0;
       lastSample = now;
-      const pitch = detectPitch(block, ctx.sampleRate);
-      const midi = pitch && pitch.clarity > 0.7 ? hzToMidi(pitch.hz) : null;
+      const { midi } = mic.read();
       const hit = span > 0 && scorer.add(now, midi, span);
       if (midi !== null)
         setTrail((t) => [...t.filter((p) => p.ms > now - TRAIL_MS), { ms: now, midi, hit }]);
@@ -171,15 +184,16 @@ export default function KaraokeSinger(props: {
     }
     setMeasuring(true);
     try {
-      const ms = await measureMicDelay();
-      if (ms === null) {
+      const heard = await measureMicDelay(choice());
+      if (heard === null) {
         setProblem(
           "The clicks were not heard. Pause the song, turn the sound up and hold the microphone near the speakers.",
         );
         return;
       }
-      setDelay(ms);
-      storeDelay(ms);
+      setDelay(heard.ms);
+      storeDelay(heard.ms, heard.deviceId);
+      void refreshMics();
       setMeasured("The mic delay is measured and saved on this device.");
     } catch (error) {
       setProblem(micProblem(error, true));
@@ -189,15 +203,35 @@ export default function KaraokeSinger(props: {
   };
 
   const startOver = () => {
-    scorer = new KaraokeScorer(voice());
+    scorer = new KaraokeScorer(voice(), level());
     setScore(0);
     setTrail([]);
   };
   const chooseVoice = (index: number) => {
     setVoiceIndex(index);
-    if (singing()) props.onSinging?.(true, index);
+    if (singing()) props.onSinging?.(true, index, level());
     startOver();
   };
+  const chooseLevel = (next: KaraokeLevel) => {
+    setLevel(next);
+    storeLevel(next);
+    if (singing()) props.onSinging?.(true, voiceIndex(), next);
+    startOver();
+  };
+  /** Changes the microphone, also while singing: the points so far stay. */
+  const chooseMic = (next: MicChoice) => {
+    setChoice(next);
+    storeMic(next);
+    setDelay(storedDelay(next.deviceId));
+    if (singing()) void listen();
+  };
+  onMount(() => {
+    void refreshMics();
+    const devices = navigator.mediaDevices;
+    const changed = () => void refreshMics();
+    devices?.addEventListener?.("devicechange", changed);
+    onCleanup(() => devices?.removeEventListener?.("devicechange", changed));
+  });
   // In a room the next song comes into the same view, with the microphone still on. New notes
   // for the same song (its timing was changed) keep the points.
   let scored = untrack(() => props.subject);
@@ -246,6 +280,37 @@ export default function KaraokeSinger(props: {
             </select>
           </label>
         </Show>
+        <label title="How close to the right note you must be. Another level starts the points over.">
+          <span>Level</span>
+          <select
+            name="level"
+            data-tv-action=""
+            value={level()}
+            onChange={(e) => chooseLevel(e.currentTarget.value as KaraokeLevel)}
+          >
+            <For each={Object.keys(LEVEL_NAMES) as KaraokeLevel[]}>
+              {(name) => <option value={name}>{LEVEL_NAMES[name]}</option>}
+            </For>
+          </select>
+        </label>
+        <Show when={mics().length > 1}>
+          <label>
+            <span>Microphone</span>
+            <select
+              name="microphone"
+              data-tv-action=""
+              onChange={(e) => chooseMic(mics()[Number(e.currentTarget.value)] ?? DEFAULT_MIC)}
+            >
+              <For each={mics()}>
+                {(m, i) => (
+                  <option value={i()} selected={i() === micIndex()}>
+                    {micName(m)}
+                  </option>
+                )}
+              </For>
+            </select>
+          </label>
+        </Show>
         <label title="Move this if the points come early or late on this device">
           <span>Mic delay</span>
           <select
@@ -253,7 +318,7 @@ export default function KaraokeSinger(props: {
             onChange={(e) => {
               const ms = Number(e.currentTarget.value);
               setDelay(ms);
-              storeDelay(ms);
+              storeDelay(ms, mic.opened?.used.deviceId ?? choice().deviceId);
             }}
           >
             <For

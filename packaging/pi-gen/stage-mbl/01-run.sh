@@ -16,10 +16,7 @@ curl -fsSL "${MBL_APT_URL}/mbl-archive-keyring.gpg" -o "${ROOTFS_DIR}/usr/share/
 chmod 644 "${ROOTFS_DIR}/usr/share/keyrings/mbl-archive-keyring.gpg"
 install -m 644 ../../apt/mbl.list "${ROOTFS_DIR}/etc/apt/sources.list.d/mbl.list"
 
-# 4. Install mbl-tv appliance systemd unit (optional boot into mbl-tv)
-install -m 644 files/mbl-tv.service "${ROOTFS_DIR}/lib/systemd/system/mbl-tv.service"
-
-# 5. Configure hostname to `mbl` so Avahi advertises `http://mbl.local:8420` on first boot
+# 4. Configure hostname to `mbl` so Avahi advertises `http://mbl.local:8420` on first boot
 echo "mbl" > "${ROOTFS_DIR}/etc/hostname"
 sed -i 's/raspberrypi/mbl/g' "${ROOTFS_DIR}/etc/hosts" || true
 

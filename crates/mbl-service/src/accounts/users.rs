@@ -196,8 +196,7 @@ impl UserService {
     /// Two-factor and email state of a user (admin).
     pub async fn sign_in_details(&self, actor: &Actor, id: UserId) -> Result<SignInDetails> {
         actor.require_admin()?;
-        let two_factor =
-            mbl_db::repo::access::get_user_totp(&self.db, id).await?.is_some_and(|(_, on)| on);
+        let two_factor = mbl_db::repo::access::has_user_totp(&self.db, id).await?;
         let email = mbl_db::repo::email::get(&self.db, id).await?;
         Ok(SignInDetails { two_factor, email: email.email, email_verified: email.verified })
     }

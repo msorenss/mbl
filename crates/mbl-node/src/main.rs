@@ -27,7 +27,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Pair this node with an MBL server using a one-time code (N-123456)
+    /// Pair this node with an MBL server using a one-time code (e.g. N-AB2C-D3EF)
     Pair {
         /// Base URL of the MBL server, e.g. http://192.168.1.50:8420
         #[arg(long)]

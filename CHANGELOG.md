@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Security
+- **Two-factor secrets are encrypted in the database.** They were stored as plain text, so a copy of the database, such as a backup, was enough to work out someone's codes. The key is in a new file beside the database, `secret.key`. Secrets that are already there are encrypted when the server starts, and nobody has to set up their authenticator again. **Keep a copy of `secret.key` apart from your backups:** a backup restored without it cannot check the codes ([guide](docs/book/src/backups.md#the-key-file)). Backups made before this version still hold the secrets as plain text, and an older version of MBL cannot read the encrypted ones.
+
+### Added
+- **Karaoke levels:** each singer chooses **Easy**, **Normal** or **Hard**, which decides how close to the right note counts. Points on Easy are ranked but are no high score (`level` in rooms, results, high scores and history; `hasLevels` tells apps that the server knows levels).
+- **Choose the microphone** for karaoke, also one side of a pair on one USB plug. The mic delay is kept for each microphone.
+- **Several microphones at one computer:** up to four people sing in a karaoke room from the device that plays the music.
+- **`mbl-server disable-2fa <username>`** turns off two-factor sign-in from the server's own terminal, for when the only administrator has lost their authenticator.
+- **`mbl-tv` in the Linux packages:** the program that opens TV mode full screen comes with the `mbl` package and the archives, with a unit that starts it at boot on a computer without a desktop (`mbl-tv.service`, off until you turn it on). It needs Chromium, and `cage` when there is no desktop.
+
+### Changed
+- **AI assistants can record TV with the permission for it:** the `livetv` scope (**Live TV and recordings**) now has the tools that schedule, repeat, cancel and recover recordings. They needed `admin` before, so the scope did nothing. The same rules apply as in the app: people manage their own recordings.
+
+### Fixed
+- **WebTV:** a video with very large frames was said not to be playable on servers with FFmpeg 7, for example a Raspberry Pi.
+
 ## [3.2.1] - 2026-12-26
 
 ### Changed

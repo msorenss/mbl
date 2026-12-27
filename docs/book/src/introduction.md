@@ -31,7 +31,7 @@ are the microphones.
 | `mbl-worker` | Optional. Lets another computer, for example a gaming PC, convert video |
 | `mbl-node` | Optional. Shares a library that lives on another machine |
 | `mbl-tray` | The icon in the notification area, on Windows and Linux desktops |
-| `mbl-tv` | Opens [TV mode](tv-mode.md) full screen on a computer connected to the TV. Comes with the Windows packages |
+| `mbl-tv` | Opens [TV mode](tv-mode.md) full screen on a computer connected to the TV. Comes with the Windows and Linux packages |
 
 ## Help
 

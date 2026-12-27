@@ -64,6 +64,24 @@ On **Users**, an administrator can for another account:
 set their own under **Account → Email & notices**; a new address gets a six-digit
 confirmation code by email, and one address belongs to one account.
 
+### When no administrator can sign in
+
+If the only administrator has lost their authenticator, or the server's
+[key file](backups.md#the-key-file) is gone, turn two-factor sign-in off on the
+server itself. The password still applies. On Linux:
+
+```bash
+sudo -u mbl mbl-server --config /etc/mbl/mbl.toml disable-2fa <username>
+```
+
+On Windows, in a terminal opened as administrator, in the folder MBL is installed in:
+
+```powershell
+.\mbl-server.exe disable-2fa <username>
+```
+
+MBL can keep running meanwhile. Set two-factor sign-in up again under **Account**.
+
 ### By email
 
 When an administrator has set up email (**Server settings → Email**: SMTP

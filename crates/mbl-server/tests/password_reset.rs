@@ -216,3 +216,51 @@ async fn an_admin_signs_someone_else_out_everywhere() {
     let res = app.call(Method::POST, "/api/v1/users/99999/sign-out", Some(&admin), None).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_lost_key_is_explained_and_the_command_lets_the_only_admin_in() {
+    let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let setup = app.call(Method::POST, "/api/v1/auth/totp/setup", Some(&admin), None).await;
+    let secret = setup.body["secret"].as_str().unwrap().to_string();
+    let code = || {
+        let now = u64::try_from(mbl_core::time::now_ms() / 1000).unwrap();
+        mbl_auth::totp::compute_code(&secret, now).unwrap()
+    };
+    let verify = json!({"pin": code()});
+    let res = app.call(Method::POST, "/api/v1/auth/totp/verify", Some(&admin), Some(verify)).await;
+    assert_eq!(res.body, json!(true));
+
+    // The server starts again without its key.
+    let data = app.dir.path().join("data");
+    std::fs::remove_file(data.join(mbl_db::KEY_FILE)).unwrap();
+    let mut config = mbl_server::Config::default();
+    config.paths.data_dir = data.to_str().unwrap().to_owned();
+    let server = mbl_server::build(config).await.unwrap();
+    let again = TestApp { router: server.router, dir: app.dir };
+    let sign_in =
+        |password: &str| json!({"username": "admin", "password": password, "totpCode": code()});
+    let login = "/api/v1/auth/login";
+    let res = again.call(Method::POST, login, None, Some(sign_in("admin-password"))).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.body);
+    assert_eq!(res.headers.get("x-mbl-login-reason").unwrap(), "totp_unreadable");
+    // Only said once the password is right.
+    let res = again.call(Method::POST, login, None, Some(sign_in("wrong-password"))).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert!(res.headers.get("x-mbl-login-reason").is_none());
+
+    // The command works while the server runs.
+    let folder = camino::Utf8PathBuf::from_path_buf(data).unwrap();
+    let disable = |name: &'static str, data_dir: camino::Utf8PathBuf| {
+        let overrides =
+            mbl_server::CliOverrides { config_file: None, data_dir: Some(data_dir), port: None };
+        std::thread::spawn(move || mbl_server::two_factor::disable(&overrides, name))
+            .join()
+            .unwrap()
+    };
+    assert!(disable("nobody", folder.clone()).is_err());
+    assert!(disable("admin", folder.join("elsewhere")).is_err());
+    assert!(!folder.join("elsewhere").exists());
+    assert_eq!(disable("admin", folder).unwrap(), "Two-factor sign-in is off for admin.");
+    assert_eq!(again.login("admin", "admin-password").await.status, StatusCode::OK);
+}

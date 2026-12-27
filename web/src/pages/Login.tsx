@@ -74,6 +74,10 @@ export function Login() {
         setError(
           "Administrator accounts need two-factor authentication to sign in from outside the home network. Sign in from the home network and enable it under Account.",
         );
+      } else if (reason === "totp_unreadable") {
+        setError(
+          "The server cannot check two-factor codes: its key file is missing. Ask its administrator.",
+        );
       } else if (reason === "directory_not_allowed") {
         setError(
           "The password is right, but you are not in a group that may use this server. Ask its administrator.",

@@ -86,6 +86,8 @@ maintainer = "MBL Contributors <dev@mbl.media>"
 copyright = "2026 MBL contributors"
 license-file = ["../../LICENSE", "4"]
 depends = "$auto, ffmpeg"
+# For TV mode without a desktop: mbl-tv.service, which nothing turns on by itself.
+suggests = "chromium, cage"
 section = "video"
 priority = "optional"
 extended-description = """\
@@ -98,6 +100,8 @@ assets = [
     ["target/release/mbl-cli", "usr/bin/mbl-cli", "755"],
     ["../../packaging/systemd/mbl.service", "lib/systemd/system/mbl.service", "644"],
     ["target/release/mbl-tray", "usr/bin/mbl-tray", "755"],
+    ["target/release/mbl-tv", "usr/bin/mbl-tv", "755"],
+    ["../../packaging/systemd/mbl-tv.service", "lib/systemd/system/mbl-tv.service", "644"],
     ["../../packaging/linux/mbl.desktop", "usr/share/applications/mbl.desktop", "644"],
     ["../../packaging/linux/mbl-tray.desktop", "etc/xdg/autostart/mbl-tray.desktop", "644"],
     ["../../web/public/favicon.svg", "usr/share/icons/hicolor/scalable/apps/mbl.svg", "644"],

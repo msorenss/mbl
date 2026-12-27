@@ -9673,6 +9673,7 @@ export interface components {
             /** @enum {string} */
             type: "clock";
         } | {
+            level?: components["schemas"]["KaraokeLevel"];
             name: string;
             singing: boolean;
             /** @enum {string} */
@@ -9769,6 +9770,8 @@ export interface components {
         };
         /** @description A saved score for a song. */
         KaraokeHighScore: {
+            /** @description How strict the points are; absent on normal. */
+            level?: components["schemas"]["KaraokeLevel"];
             /** @description Sung by the asking account. */
             mine: boolean;
             name: string;
@@ -9790,6 +9793,8 @@ export interface components {
         };
         /** @description Someone who was in the room when the song ended. A score of 0: they did not sing. */
         KaraokeHistorySinger: {
+            /** @description How strict their points were; absent on normal. */
+            level?: components["schemas"]["KaraokeLevel"];
             /** @description The caller. */
             mine: boolean;
             name: string;
@@ -9851,6 +9856,12 @@ export interface components {
             url?: string | null;
             usdb?: components["schemas"]["UsdbSong"] | null;
         };
+        /**
+         * @description How far from the right note still gives points, chosen by each singer. The device that
+         *     scores holds the limits. Easy counts in the ranking and the history, but is no high score.
+         * @enum {string}
+         */
+        KaraokeLevel: "easy" | "normal" | "hard";
         KaraokeLine: {
             /** Format: int64 */
             endMs: number;
@@ -9902,6 +9913,8 @@ export interface components {
             guest: boolean;
             id: string;
             isHost: boolean;
+            /** @description How strict the points are; absent on normal. */
+            level?: components["schemas"]["KaraokeLevel"];
             name: string;
             /**
              * Format: int32
@@ -9963,6 +9976,8 @@ export interface components {
         KaraokeRanked: {
             /** Format: int32 */
             colour: number;
+            /** @description How strict the points are; absent on normal. */
+            level?: components["schemas"]["KaraokeLevel"];
             memberId: string;
             name: string;
             /** Format: int32 */
@@ -10049,6 +10064,8 @@ export interface components {
             code: string;
             /** @description Guests without an account may join with the code. */
             guests: boolean;
+            /** @description This server keeps each singer's `level`; absent on servers without levels. */
+            hasLevels?: boolean;
             /**
              * Format: int32
              * @description How many teams this server lets a room have; absent on servers without teams.

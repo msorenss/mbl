@@ -8,11 +8,15 @@ Icon=mbl
 Terminal=false
 Categories=AudioVideo;Video;Player;
 Keywords=media;server;movies;tv;music;
-Actions=Admin;Tray;
+Actions=Admin;Tv;Tray;
 
 [Desktop Action Admin]
 Name=Administration
 Exec=mbl-tray --open /admin
+
+[Desktop Action Tv]
+Name=TV mode
+Exec=mbl-tv
 
 [Desktop Action Tray]
 Name=Show the tray icon

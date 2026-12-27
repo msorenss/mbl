@@ -49,6 +49,21 @@ async fn snapshot_tools_list_read_library_scope() {
 }
 
 #[tokio::test]
+async fn the_live_tv_scope_has_the_recording_tools() {
+    let caller = dummy_caller(vec![Scope::LiveTv], false);
+    let mut tools: Vec<_> = MblMcp::registry()
+        .into_iter()
+        .filter(|t| caller.allows(t.scope))
+        .map(|t| t.definition.name)
+        .collect();
+    tools.sort();
+    assert_eq!(
+        tools,
+        ["cancel_recording", "create_series_rule", "recover_recording", "schedule_recording"]
+    );
+}
+
+#[tokio::test]
 async fn snapshot_tools_list_admin_scope() {
     let caller = dummy_caller(vec![Scope::Admin], true);
     let tools: Vec<_> = MblMcp::registry()

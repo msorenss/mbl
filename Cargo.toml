@@ -56,7 +56,8 @@ minisign-verify = "0.3.0"
 # ONNX Runtime for YOLO on Windows (DirectML) without a Hailo NPU; the library is loaded at run time.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "directml", "api-24"] }
 axum-server = { version = "0.8.0", features = ["tls-rustls"] }
-aws-lc-rs = "1.18.2"
+# prebuilt-nasm: a crate built by itself on Windows needs no assembler.
+aws-lc-rs = { version = "1.18.2", features = ["prebuilt-nasm"] }
 base64 = "0.23.1"
 blurhash = "0.2.3"
 camino = { version = "1.2.6", features = ["serde1"] }

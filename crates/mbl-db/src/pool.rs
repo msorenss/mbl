@@ -39,8 +39,17 @@ impl DbOptions {
 pub struct Db {
     pub read: SqlitePool,
     pub write: SqlitePool,
+    /// One pointer for everything else: nearly every service holds a copy of this handle, so a
+    /// field here makes them all bigger, and debug builds run out of stack.
+    pub(crate) shared: std::sync::Arc<Shared>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Shared {
     /// Server settings, kept in memory by [`crate::repo::settings::SettingsRepo`].
-    pub(crate) settings: std::sync::Arc<std::sync::Mutex<crate::repo::settings::SettingsCache>>,
+    pub(crate) settings: std::sync::Mutex<crate::repo::settings::SettingsCache>,
+    /// Encrypts what must be readable again, such as two-factor secrets.
+    pub(crate) secrets: crate::secrets::SecretBox,
 }
 
 impl Db {
@@ -66,6 +75,7 @@ impl Db {
         if existed {
             adopt_line_ending_checksums(&write).await?;
         }
+        let secrets = crate::secrets::prepare(&write, path.as_std_path()).await?;
         if existed && has_pending_migrations(&write).await? {
             backup_before_migrate(&write, path).await?;
         }
@@ -80,7 +90,7 @@ impl Db {
 
         restrict_to_owner(path.as_std_path());
         tracing::info!(%path, "database ready");
-        Ok(Self { read, write, settings: Default::default() })
+        Ok(Self { read, write, shared: Shared { settings: Default::default(), secrets }.into() })
     }
 
     pub async fn close(&self) {

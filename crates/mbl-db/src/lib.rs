@@ -4,8 +4,10 @@
 
 mod pool;
 pub mod repo;
+mod secrets;
 
 pub use pool::{Db, DbOptions, restrict_to_owner};
+pub use secrets::KEY_FILE;
 
 /// Map a UNIQUE constraint violation to `Conflict`, everything else through the default mapping.
 pub(crate) fn map_unique(err: sqlx::Error, message: &str) -> mbl_core::Error {

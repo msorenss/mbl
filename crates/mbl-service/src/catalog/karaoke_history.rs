@@ -11,7 +11,7 @@ use mbl_db::repo::karaoke_history as repo;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::karaoke::{KaraokeTeam, MAX_TEAMS, team_ranking};
+use crate::karaoke::{KaraokeLevel, KaraokeTeam, MAX_TEAMS, team_ranking};
 use crate::karaoke_lists::{KaraokeListService, KaraokeSongRef};
 
 /// Songs one history page holds at most.
@@ -31,6 +31,9 @@ pub struct KaraokeHistorySinger {
     /// The team they sang for (0–3); absent without teams.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team: Option<u8>,
+    /// How strict their points were; absent on normal.
+    #[serde(default, skip_serializing_if = "KaraokeLevel::is_normal")]
+    pub level: KaraokeLevel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -186,6 +189,7 @@ impl KaraokeHistoryService {
                         name: m.name,
                         score: m.score,
                         team: team(m.team),
+                        level: KaraokeLevel::from_name(&m.level),
                     })
                     .collect(),
             })

@@ -203,8 +203,8 @@ pub async fn top_scores(
     db: &Db,
     key: &str,
 ) -> Result<Vec<crate::repo::karaoke_scores::KaraokeScoreRow>> {
-    let rows: Vec<(Option<i64>, String, i64, i64)> = sqlx::query_as(
-        "SELECT user_id, name, score, sung_at FROM online_karaoke_scores WHERE song_key = ?
+    let rows: Vec<(Option<i64>, String, i64, i64, String)> = sqlx::query_as(
+        "SELECT user_id, name, score, sung_at, level FROM online_karaoke_scores WHERE song_key = ?
          ORDER BY score DESC, sung_at, id LIMIT ?",
     )
     .bind(key)
@@ -213,11 +213,14 @@ pub async fn top_scores(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(user_id, name, score, sung_at)| crate::repo::karaoke_scores::KaraokeScoreRow {
-            user_id: user_id.map(mbl_core::UserId),
-            name,
-            score,
-            sung_at,
+        .map(|(user_id, name, score, sung_at, level)| {
+            crate::repo::karaoke_scores::KaraokeScoreRow {
+                user_id: user_id.map(mbl_core::UserId),
+                name,
+                score,
+                sung_at,
+                level,
+            }
         })
         .collect())
 }
@@ -226,7 +229,7 @@ pub async fn top_scores(
 pub async fn record_scores(
     db: &Db,
     key: &str,
-    scores: &[(Option<mbl_core::UserId>, String, i64)],
+    scores: &[crate::repo::karaoke_scores::NewScore],
     sung_at: i64,
 ) -> Result<Option<i64>> {
     let mut tx = db.write.begin().await?;
@@ -235,16 +238,17 @@ pub async fn record_scores(
             .bind(key)
             .fetch_one(&mut *tx)
             .await?;
-    for (user, name, score) in scores {
+    for s in scores {
         sqlx::query(
-            "INSERT INTO online_karaoke_scores (song_key, user_id, name, score, sung_at)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO online_karaoke_scores (song_key, user_id, name, score, sung_at, level)
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(key)
-        .bind(user.map(|u| u.0))
-        .bind(name)
-        .bind(score)
+        .bind(s.user_id.map(|u| u.0))
+        .bind(&s.name)
+        .bind(s.score)
         .bind(sung_at)
+        .bind(&s.level)
         .execute(&mut *tx)
         .await?;
     }

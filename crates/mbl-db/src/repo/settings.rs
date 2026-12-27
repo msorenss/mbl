@@ -62,7 +62,7 @@ impl SettingsRepo {
     }
 
     fn cache(&self) -> std::sync::MutexGuard<'_, SettingsCache> {
-        self.db.settings.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.db.shared.settings.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn remember(&self, entries: impl IntoIterator<Item = (String, Option<String>)>) {

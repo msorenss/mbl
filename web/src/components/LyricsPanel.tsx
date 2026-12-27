@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createResource, createSignal, For, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import type { KaraokeLevel } from "../utils/karaokeScore";
 import type { KaraokeSong } from "./player/KaraokeNotes";
 import KaraokeRecord from "./player/KaraokeRecord";
 import KaraokeSinger from "./player/KaraokeSinger";
@@ -202,7 +203,7 @@ export default function LyricsPanel(props: {
   remoteSound?: boolean;
   /** The element the music plays in here, so a recording can have it too. */
   music?: () => HTMLMediaElement | undefined;
-  onSinging?: (singing: boolean, voice: number) => void;
+  onSinging?: (singing: boolean, voice: number, level: KaraokeLevel) => void;
   onScore?: (score: number) => void;
   /** For a karaoke guest without an account: read the room's song with this token. */
   guestToken?: string;
@@ -212,6 +213,10 @@ export default function LyricsPanel(props: {
   revision?: number;
   /** The track's lyrics shift as the server applied it, and whether MBL found it itself. */
   onOffset?: (offsetMs: number, found: boolean) => void;
+  /** Fetch the notes in the other layouts too: singers at this device score with them. */
+  wantNotes?: boolean;
+  /** Told when the song's notes are fetched, or null when it has none. */
+  onNotes?: (song: KaraokeSong | null) => void;
   /** MBL is lining a karaoke version up with the original: fetch again in a while. */
   onPending?: () => void;
   /** A song played from a site (`youtube:<id>`, karaoke K7): read its lyrics instead of the item's. */
@@ -251,29 +256,31 @@ export default function LyricsPanel(props: {
   // Notes (pitch bars), only fetched for karaoke and only when the lyrics came from an
   // UltraStar file or the vocals were separated, so other tracks cost no extra request. A room
   // member asks anyway: it does not know whether the host's track was separated.
-  const [song] = createResource(
-    () =>
-      mode() === "karaoke" &&
-      (lyrics()?.source === "ultraStar" || props.melody || props.remoteSound)
-        ? `${subject()}|${props.melody ? 1 : 0}|${props.revision ?? 0}`
-        : null,
-    async (key): Promise<KaraokeSong | null> => {
-      const target = key.split("|")[0];
-      const guest = props.guestToken;
-      const result = guest
-        ? await client.GET("/api/v1/karaoke/guest/song", {
-            params: { header: { "x-mbl-karaoke-guest": guest } },
-          })
-        : props.songKey
-          ? await client.GET("/api/v1/online/songs/{key}/karaoke", {
-              params: { path: { key: target } },
-            })
-          : await client.GET("/api/v1/items/{id}/karaoke", {
-              params: { path: { id: Number(target) } },
-            });
-      return result.data ?? null;
-    },
+  const notesKey = createMemo(() =>
+    (mode() === "karaoke" || props.wantNotes) &&
+    (lyrics()?.source === "ultraStar" || props.melody || props.remoteSound)
+      ? `${subject()}|${props.melody ? 1 : 0}|${props.revision ?? 0}`
+      : null,
   );
+  const [fetched] = createResource(notesKey, async (key): Promise<KaraokeSong | null> => {
+    const target = key.split("|")[0];
+    const guest = props.guestToken;
+    const result = guest
+      ? await client.GET("/api/v1/karaoke/guest/song", {
+          params: { header: { "x-mbl-karaoke-guest": guest } },
+        })
+      : props.songKey
+        ? await client.GET("/api/v1/online/songs/{key}/karaoke", {
+            params: { path: { key: target } },
+          })
+        : await client.GET("/api/v1/items/{id}/karaoke", {
+            params: { path: { id: Number(target) } },
+          });
+    return result.data ?? null;
+  });
+  // The resource keeps its last answer when nothing is asked for: that would be another song's.
+  const song = () => (notesKey() ? fetched() : undefined);
+  createEffect(() => props.onNotes?.(fetched.loading ? null : (song() ?? null)));
   const current = createMemo(() => {
     const data = lyrics();
     return data?.synced ? activeLine(data.lines, props.timeMs) : -1;

@@ -17,7 +17,7 @@ use crate::tools::{required_i64, required_str};
 pub fn definitions() -> Vec<RegisteredTool> {
     vec![
         RegisteredTool {
-            scope: Scope::Admin,
+            scope: Scope::LiveTv,
             definition: ToolDefinition {
                 name: "recover_recording".into(),
                 description: "Recover saved media from a failed or interrupted recording as an incomplete recording. Copies a stable snapshot without fetching a new broadcast; the original owner's current permissions apply. Existing series retention may delete the recovered file.".into(),
@@ -78,7 +78,7 @@ pub fn definitions() -> Vec<RegisteredTool> {
             },
         },
         RegisteredTool {
-            scope: Scope::Admin,
+            scope: Scope::LiveTv,
             definition: ToolDefinition {
                 name: "schedule_recording".into(),
                 description: "Schedule a one-off TV broadcast recording on a given channel.".into(),
@@ -109,7 +109,7 @@ pub fn definitions() -> Vec<RegisteredTool> {
             },
         },
         RegisteredTool {
-            scope: Scope::Admin,
+            scope: Scope::LiveTv,
             definition: ToolDefinition {
                 name: "create_series_rule".into(),
                 description: "Create an automatic series recording rule to record all upcoming matching episodes.".into(),
@@ -141,7 +141,7 @@ pub fn definitions() -> Vec<RegisteredTool> {
             },
         },
         RegisteredTool {
-            scope: Scope::Admin,
+            scope: Scope::LiveTv,
             definition: ToolDefinition {
                 name: "cancel_recording".into(),
                 description: "Cancel a scheduled or active TV recording, or delete a completed/partial recording with its saved file and catalogue item.".into(),
@@ -189,7 +189,7 @@ async fn recover_recording(
     caller: &Caller,
     services: &Services,
 ) -> Result<CallToolResult, JsonRpcError> {
-    caller.require(Scope::Admin).map_err(map_service_error)?;
+    caller.require(Scope::LiveTv).map_err(map_service_error)?;
     let id = RecordingId(
         args.get("recording_id")
             .and_then(Value::as_i64)

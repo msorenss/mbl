@@ -141,7 +141,7 @@ impl RemoteNodeService {
         &self.db
     }
 
-    /// Generate a 6-digit node pairing code valid for 15 minutes.
+    /// Generate a one-time node pairing code (`N-XXXX-XXXX`) valid for 15 minutes.
     pub async fn generate_pairing_code(&self, actor: &Actor) -> Result<String> {
         actor.require_admin()?;
         let code = crate::workers::new_pairing_code("N")?;

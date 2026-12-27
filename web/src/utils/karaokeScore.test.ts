@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { hits, KaraokeScorer, rating, shownPitch } from "./karaokeScore";
+import { hits, KaraokeScorer, rating, shownPitch, storedLevel, storeLevel } from "./karaokeScore";
 
 type Kind = "normal" | "golden" | "freestyle" | "rap" | "rapGolden";
 const note = (startMs: number, durationMs: number, pitch: number, kind: Kind = "normal") => ({
@@ -71,4 +71,30 @@ it("words for a score and drawing a voice next to the bars", () => {
   expect(rating(100)).toBe("Keep practising");
   expect(shownPitch(48, 64)).toBe(60);
   expect(shownPitch(77, 64)).toBe(65);
+});
+
+it("is stricter or kinder by the singer's level", () => {
+  const c = note(0, 1, 0);
+  expect(hits(c, 62, "easy")).toBe(true);
+  expect(hits(c, 63, "easy")).toBe(false);
+  expect(hits(c, 61, "normal")).toBe(true);
+  expect(hits(c, 62, "normal")).toBe(false);
+  expect(hits(c, 60.4, "hard")).toBe(true);
+  expect(hits(c, 60.6, "hard")).toBe(false);
+  for (const level of ["easy", "normal", "hard"] as const)
+    expect(hits(note(0, 1, 5, "rap"), 70, level)).toBe(true);
+  const [easy, hard] = [new KaraokeScorer(voice, "easy"), new KaraokeScorer(voice, "hard")];
+  for (const scorer of [easy, hard]) sing(scorer, 0, 1000, 62);
+  expect(easy.score()).toBeGreaterThan(0);
+  expect(hard.score()).toBe(0);
+});
+
+it("keeps the level on this device, and normal when nothing usable is kept", () => {
+  localStorage.clear();
+  expect(storedLevel()).toBe("normal");
+  storeLevel("hard");
+  expect(storedLevel()).toBe("hard");
+  localStorage.setItem("mbl.karaoke.level", "impossible");
+  expect(storedLevel()).toBe("normal");
+  localStorage.clear();
 });
