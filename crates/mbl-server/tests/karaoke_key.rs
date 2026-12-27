@@ -11,12 +11,15 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use common::TestApp;
 use mbl_db::repo::access;
+#[cfg(unix)]
 use mbl_service::karaoke_key::{KaraokeKeyService, KeyState, KeyTrack};
 use serde_json::json;
 
 struct Song {
     app: TestApp,
     db: mbl_db::Db,
+    // These two are for the test with a stand-in FFmpeg, a shell script.
+    #[cfg_attr(not(unix), expect(dead_code))]
     services: mbl_service::Services,
     admin: String,
     /// Has the music library.
@@ -24,6 +27,7 @@ struct Song {
     /// Has not.
     outsider: String,
     track: i64,
+    #[cfg_attr(not(unix), expect(dead_code))]
     path: PathBuf,
 }
 
