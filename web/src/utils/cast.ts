@@ -1,3 +1,4 @@
+import { KARAOKE_NAMESPACE, karaokeMessages, type TvSong } from "./castKaraoke";
 import { COMPANION_NAMESPACE, TELEMETRY_NAMESPACE } from "./castReceiver";
 import { receiverConfiguration } from "./castReceiverConfig";
 /**
@@ -451,6 +452,38 @@ class CastManager {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  private karaoke: TvSong | null = null;
+  private karaokeSent = 0;
+
+  /**
+   * The song MBL's own receiver draws over what it plays: notes, words and count-in. It is sent
+   * again with each stream; null gives the TV its text track back. Other receivers keep the text.
+   */
+  public showKaraoke(song: TvSong | null) {
+    const had = this.karaoke !== null;
+    this.karaoke = song;
+    if (song || had) void this.sendKaraoke();
+  }
+
+  private async sendKaraoke() {
+    const session = this.companionSession();
+    const [song, media] = [this.karaoke, this.mediaContentId];
+    if (!session || !media) return;
+    const messages = song
+      ? karaokeMessages(media, `${Date.now()}-${++this.karaokeSent}`, song)
+      : [];
+    try {
+      if (messages.length === 0) await session.sendMessage?.(KARAOKE_NAMESPACE, { type: "clear" });
+      for (const message of messages) {
+        // Another song or stream meanwhile sends its own.
+        if (this.karaoke !== song || this.mediaContentId !== media) return;
+        await session.sendMessage?.(KARAOKE_NAMESPACE, message);
+      }
+    } catch {
+      /* A receiver without the view: the text track is there. */
     }
   }
 
@@ -1079,6 +1112,7 @@ class CastManager {
           this.startHeartbeat();
           this.notify();
           this.syncPlayerRegistry();
+          if (this.karaoke) void this.sendKaraoke();
           return true;
         } catch (err: unknown) {
           castDiagnostics.error("load.failed", err);

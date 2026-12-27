@@ -614,6 +614,7 @@ export function OnlinePlayer(props: {
 
   onCleanup(() => {
     disposed = true;
+    castManager.showKaraoke(null);
     abort.abort();
     clearTimeout(deadline);
     progress();
@@ -759,6 +760,7 @@ export function OnlinePlayer(props: {
                     media.currentTime = seconds;
                   }}
                   onAvailability={setHasLyrics}
+                  onTvSong={(song) => castManager.showKaraoke(song)}
                   onOffset={(ms, found) => {
                     setLyricsOffset(ms);
                     setTimingFound(found);

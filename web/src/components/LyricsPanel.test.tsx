@@ -2,15 +2,14 @@ import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, expect, it, vi } from "vitest";
 import client from "../api/client";
-import LyricsPanel, {
+import {
   activeLine,
   activeWord,
   countdown,
   lineProgress,
-  lyricsViewMode,
-  setLyricsViewMode,
   wordProgress,
-} from "./LyricsPanel";
+} from "../utils/lyricsLines";
+import LyricsPanel, { lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 
 let dispose: (() => void) | undefined;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));

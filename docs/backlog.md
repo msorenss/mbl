@@ -26,8 +26,8 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   answers, and whether artist and title are guessed right when they are typed without a dash.
 - **[try]** The general search in TV mode with a remote. (In the web app with the real services it works,
   2026-12-27.)
-- **[build]** The karaoke view on the Chromecast: notes, the word being sung and the count-in, drawn by MBL's
-  own receiver ([plan for 3.5.0](plans/3.5.0.md), part 7). Today the TV gets the text only.
+- **[try]** The karaoke view on a real Chromecast and Nest Hub (3.5.0): smooth notes, in time with the
+  voice, and the text back afterwards. The receiver is published when the change reaches `main`.
 - **[try]** Cast of WebTV and karaoke videos to a Nest Hub: the size. (Chromecast from the web app works,
   with text, 2026-12-27.)
 - **[try]** Karaoke in another key with real songs and singers: does −3 or +3 sound right, do the

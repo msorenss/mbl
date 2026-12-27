@@ -59,6 +59,7 @@ vi.mock("../utils/cast", () => ({
   castManager: {
     setCommandHandler: () => vi.fn(),
     disposeSession: vi.fn(),
+    showKaraoke: vi.fn(),
     subscribe: () => vi.fn(),
   },
 }));

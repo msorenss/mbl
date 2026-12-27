@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { layoutLine, lineAt, pitchWindow } from "./KaraokeNotes";
+import { layoutLine, lineAt, pitchWindow } from "../../utils/karaokeLayout";
 
 const note = (startMs: number, durationMs: number, pitch: number, kind = "normal") =>
   ({ startMs, durationMs, pitch, text: "la", kind }) as const;

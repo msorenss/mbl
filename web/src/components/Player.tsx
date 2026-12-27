@@ -1238,6 +1238,7 @@ export function Player(props: PlayerProps) {
       if (progressInterval) clearInterval(progressInterval);
       if (hideControlsTimer) clearTimeout(hideControlsTimer);
       void stopPlayback().then(() => props.onStopped?.());
+      castManager.showKaraoke(null);
       castManager.disposeSession();
       if (hlsInstance) {
         hlsInstance.destroy();
@@ -2714,6 +2715,7 @@ export function Player(props: PlayerProps) {
             mode={lyricsMode()}
             onSeek={(seconds) => seekTo(seconds)}
             onAvailability={setHasLyrics}
+            onTvSong={(song) => castManager.showKaraoke(song)}
             onOffset={setLyricsOffset}
             onUsdbFile={setUsdbFile}
             revision={lyricsRevision()}

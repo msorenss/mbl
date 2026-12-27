@@ -12,7 +12,7 @@ published at `https://msorenss.github.io/mbl/cast-receiver/index.html`. A
 browser that had saved the old test id `422EE6A6` is moved to the new one. The
 Google Default Media Receiver (`CC1AD845`) can still be chosen under
 **Administration → Network & remote access → TVs & Cast → Google Cast receiver → Cast receiver application (advanced)**; it works, but gets
-the safe 720p30 profile and cannot show companion comments. The receiver
+the safe 720p30 profile and cannot show companion comments or the karaoke view. The receiver
 itself is described in [the receiver notes](https://github.com/msorenss/mbl/blob/main/docs/cast-receiver.md).
 
 When a session starts, the sender asks the receiver what it can decode
@@ -67,6 +67,16 @@ for a Nest Hub. Nothing is re-encoded: when the site has no such version, the
 smallest one is sent and may not play. The Chromecast gets a key in the video's
 address that opens that video and its subtitles only, and that ends with the
 cast. A single file that the site serves itself is fetched directly from the site.
+
+## The karaoke view on the TV
+
+Cast a song or a karaoke video while the player's lyrics are set to **Karaoke**, and the TV shows
+the notes, fills in the words as they are sung and counts in the first line, as in the browser. It
+follows the TV's own clock. Choose another lyrics view in the player and the TV goes back to plain
+text. A song without notes shows only its words.
+
+This needs MBL's own receiver and lyrics with times. Points are not shown on the TV: a microphone
+hears the TV's sound late, so sing for points in a karaoke room.
 
 ## Music and audiobooks
 
