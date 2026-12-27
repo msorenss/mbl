@@ -17,6 +17,7 @@ type Taken = Recording & {
   songKey?: string;
   startMs: number;
   withMusic: boolean;
+  key: number;
   score?: number;
 };
 
@@ -32,6 +33,8 @@ export default function KaraokeRecord(props: {
   score?: number;
   /** The player's element, when the music plays on this device. */
   music?: () => HTMLMediaElement | undefined;
+  /** Semitones the music plays above the song's own key. */
+  keyShift?: number;
 }) {
   const type = recordingType();
   // Asked once: the administrator may have turned recordings off.
@@ -51,7 +54,7 @@ export default function KaraokeRecord(props: {
   const [unsaved, setUnsaved] = createSignal<Taken | null>(null);
   let gone = false;
   // What was sung when recording began: it is saved under that song if the player moves on.
-  let began: Pick<Taken, "itemId" | "songKey" | "startMs" | "withMusic"> | undefined;
+  let began: Pick<Taken, "itemId" | "songKey" | "startMs" | "withMusic" | "key"> | undefined;
 
   const save = async (taken: Taken) => {
     setStatus("saving");
@@ -89,6 +92,7 @@ export default function KaraokeRecord(props: {
         songKey: props.songKey,
         startMs: Math.max(0, Math.round(props.clock())),
         withMusic: graph !== null,
+        key: props.keyShift ?? 0,
       };
       setLengthMs(0);
       setRecorder(made);
@@ -117,6 +121,16 @@ export default function KaraokeRecord(props: {
     on(
       () => `${props.songKey ?? ""}|${props.itemId}`,
       () => void stop(),
+      { defer: true },
+    ),
+  );
+  // The voice alone is played over the song in one key, so another key ends that recording.
+  createEffect(
+    on(
+      () => props.keyShift ?? 0,
+      () => {
+        if (began && !began.withMusic) void stop();
+      },
       { defer: true },
     ),
   );

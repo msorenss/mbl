@@ -457,6 +457,7 @@ export default function LyricsPanel(props: {
                 playing={props.playing}
                 score={score()}
                 music={props.music}
+                keyShift={props.keyShift}
               />
             </Show>
             <Show when={props.onExitKaraoke}>

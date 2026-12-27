@@ -6577,6 +6577,16 @@
             }
           },
           {
+            "name": "key",
+            "in": "query",
+            "description": "Semitones the song played above its own key: −6 to 6, 0 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
             "name": "score",
             "in": "query",
             "required": false,
@@ -27783,6 +27793,7 @@
           "sizeBytes",
           "mimeType",
           "withMusic",
+          "key",
           "createdAt",
           "shared",
           "mine",
@@ -27812,6 +27823,11 @@
             "type": "integer",
             "format": "int64",
             "description": "The library track; 0 for a video, or when the track has been removed."
+          },
+          "key": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Semitones the song played above its own key (−6 to 6). A recording with only the voice\nis played over the song in this key."
           },
           "mimeType": {
             "type": "string",

@@ -12,6 +12,8 @@ export async function saveRecording(taken: {
   startMs: number;
   durationMs: number;
   withMusic: boolean;
+  /** Semitones the song played above its own key. */
+  key?: number;
   score?: number;
 }): Promise<string | null> {
   const { sound, itemId, songKey, ...rest } = taken;

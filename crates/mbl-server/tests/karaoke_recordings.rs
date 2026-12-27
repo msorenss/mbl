@@ -101,7 +101,8 @@ async fn a_recording_is_the_singers_own_until_it_is_shared() {
     let bo = app.create_user(&admin, "bo").await;
     let (_, track) = song(&app, &db, &admin).await;
 
-    let query = format!("itemId={track}&startMs=5000&durationMs=99&withMusic=true&score=20000");
+    let query =
+        format!("itemId={track}&startMs=5000&durationMs=99&withMusic=true&key=-3&score=20000");
     let res =
         upload(&app, &anna, &query, "audio/webm;codecs=opus", tone("libopus", "webm").await).await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
@@ -112,6 +113,7 @@ async fn a_recording_is_the_singers_own_until_it_is_shared() {
     assert_eq!(made["itemId"], track);
     assert_eq!(made["mimeType"], "audio/webm");
     assert_eq!(made["startMs"], 5000);
+    assert_eq!(made["key"], -3);
     assert_eq!(made["score"], 10_000, "a score is at most 10 000");
     assert_eq!((&made["mine"], &made["shared"]), (&json!(true), &json!(false)));
     let length = made["durationMs"].as_i64().unwrap();
@@ -120,6 +122,7 @@ async fn a_recording_is_the_singers_own_until_it_is_shared() {
     // Hers alone, whoever asks.
     let mine = list(&app, &anna, "mine").await;
     assert_eq!(mine["recordings"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["recordings"][0]["key"], -3);
     assert_eq!(mine["usedBytes"], made["sizeBytes"]);
     assert_eq!(mine["maxBytes"], 500_000_000);
     let audio = format!("{URL}/{id}/audio");
@@ -215,6 +218,7 @@ async fn only_sound_that_fits_is_kept() {
         (query.as_str(), "audio/mp4", playlist),
         (query.as_str(), "text/html", aac.clone()),
         ("startMs=0", "audio/webm", aac.clone()),
+        (&format!("{query}&key=7"), "audio/webm", tone("libopus", "webm").await),
     ] {
         let res = upload(&app, &anna, query, kind, body).await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{kind}: {}", res.body);
@@ -233,6 +237,7 @@ async fn only_sound_that_fits_is_kept() {
     assert_eq!(limit(1).await.status, StatusCode::OK);
     let made = upload(&app, &anna, &query, "audio/ogg", tone("libopus", "ogg").await).await;
     assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+    assert_eq!(made.body["key"], 0, "apps that say nothing sang in the song's own key");
     sqlx::query("UPDATE karaoke_recordings SET size_bytes = 999999")
         .execute(&db.write)
         .await

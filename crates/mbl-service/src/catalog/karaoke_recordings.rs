@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::karaoke_key::MAX_KEY;
 use crate::karaoke_lists::{KaraokeListService, KaraokeSongRef};
 use crate::stream::StreamService;
 
@@ -53,6 +54,9 @@ pub struct KaraokeRecording {
     pub mime_type: String,
     /// The music is in the recording, not only the voice.
     pub with_music: bool,
+    /// Semitones the song played above its own key (−6 to 6). A recording with only the voice
+    /// is played over the song in this key.
+    pub key: i8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score: Option<i64>,
     /// Unix time in ms.
@@ -110,6 +114,9 @@ pub struct NewKaraokeRecording {
     pub duration_ms: i64,
     #[serde(default)]
     pub with_music: bool,
+    /// Semitones the song played above its own key: −6 to 6, 0 when left out.
+    #[serde(default)]
+    pub key: i8,
     #[serde(default)]
     pub score: Option<i64>,
 }
@@ -293,6 +300,9 @@ impl KaraokeRecordingService {
         content_type: &str,
         sound: &[u8],
     ) -> Result<KaraokeRecording> {
+        if new.key.unsigned_abs() > MAX_KEY.unsigned_abs() {
+            return Err(Error::Validation(format!("the key is -{MAX_KEY} to {MAX_KEY} semitones")));
+        }
         let kind = kind_of(content_type).ok_or_else(|| {
             Error::Validation("send audio/webm, audio/ogg or audio/mp4 as Content-Type".into())
         })?;
@@ -343,6 +353,7 @@ impl KaraokeRecordingService {
                 size_bytes,
                 mime_type: kind.mime.into(),
                 with_music: new.with_music,
+                key: new.key,
                 score: new.score.map(|s| s.clamp(0, MAX_SCORE)),
                 created_at: mbl_core::time::now_ms(),
             },
@@ -533,6 +544,7 @@ fn view(actor: &Actor, row: RecordingRow) -> KaraokeRecording {
         size_bytes: r.size_bytes,
         mime_type: r.mime_type,
         with_music: r.with_music,
+        key: r.key,
         score: r.score,
         created_at: r.created_at,
         shared: row.shared,

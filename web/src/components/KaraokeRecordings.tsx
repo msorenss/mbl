@@ -4,6 +4,7 @@ import { apiErrorMessage } from "../api/errors";
 import { useI18n } from "../i18n";
 import { type KaraokeRecording, recordingUrl } from "../utils/karaokeRecordings";
 import { clockText } from "../utils/karaokeRoom";
+import KaraokeOverSong from "./KaraokeOverSong";
 import { size } from "./SeparatedVideos";
 import { Button, EmptyState, SegmentedControl } from "./ui";
 
@@ -196,8 +197,15 @@ export default function KaraokeRecordings(props: { admin?: boolean }) {
                         </Show>
                       </div>
                       <Show when={playing() === recording.id}>
-                        {/* biome-ignore lint/a11y/useMediaCaption: a singer's own recording has no captions */}
-                        <audio controls autoplay src={recordingUrl(recording)} />
+                        <Show
+                          when={!recording.withMusic && (recording.itemId > 0 || recording.songKey)}
+                          fallback={
+                            // biome-ignore lint/a11y/useMediaCaption: a singer's own recording has no captions
+                            <audio controls autoplay src={recordingUrl(recording)} />
+                          }
+                        >
+                          <KaraokeOverSong recording={recording} />
+                        </Show>
                       </Show>
                     </li>
                   )}

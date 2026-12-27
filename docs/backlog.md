@@ -32,8 +32,7 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   with text, 2026-12-27.)
 - **[try]** Karaoke in another key with real songs and singers: does −3 or +3 sound right, do the
   points hold, and how long does a song take on a Raspberry Pi?
-- **[build]** Karaoke recordings that hold only the voice need the key they were sung in: played
-  over the song in its own key they are wrong. Needs an optional `key` from the apps (3.5.0, part 1).
+- **[try]** A real voice-only recording played over its song, in the song's key and in another (3.5.0).
 - **[build]** Karaoke files made with AI for songs that have none, measured first (3.5.0, part 3).
 - **[try]** Downloaded and generated subtitles for a real film with an optimised copy (mended after 3.4.0).
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the

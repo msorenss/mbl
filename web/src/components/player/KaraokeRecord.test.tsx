@@ -89,7 +89,14 @@ it("listens only after a press, leaves out pauses and saves what was sung", asyn
   expect(path).toBe("/api/v1/karaoke/recordings");
   expect(options).toMatchObject({
     params: {
-      query: { itemId: 7, startMs: 61_000, durationMs: 7000, withMusic: false, score: 4200 },
+      query: {
+        itemId: 7,
+        startMs: 61_000,
+        durationMs: 7000,
+        withMusic: false,
+        key: 0,
+        score: 4200,
+      },
     },
     headers: { "Content-Type": "audio/mp4" },
   });
@@ -116,6 +123,19 @@ it("keeps a recording that could not be sent, and says why", async () => {
   });
   expect(document.body.textContent).toContain("Saved.");
   expect(button("Try again")).toBeUndefined();
+});
+
+it("ends a recording of the voice alone when the key changes, under the key it was sung in", async () => {
+  const [key, setKey] = createSignal(-3);
+  show(() => <KaraokeRecord itemId={7} clock={() => 0} playing keyShift={key()} />);
+  await flush();
+  button("Record")?.click();
+  await flush();
+  now = 9000;
+  setKey(-2);
+  await flush();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect((post.mock.calls[0] as never[])[1]).toMatchObject({ params: { query: { key: -3 } } });
 });
 
 it("saves what was sung when the player goes on to the next song", async () => {

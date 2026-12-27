@@ -10119,6 +10119,12 @@ export interface components {
              * @description The library track; 0 for a video, or when the track has been removed.
              */
             itemId: number;
+            /**
+             * Format: int32
+             * @description Semitones the song played above its own key (−6 to 6). A recording with only the voice
+             *     is played over the song in this key.
+             */
+            key: number;
             /** @description `audio/webm`, `audio/ogg` or `audio/mp4`. */
             mimeType: string;
             /** @description The caller's own. */
@@ -21125,6 +21131,8 @@ export interface operations {
                 startMs?: number;
                 durationMs?: number;
                 withMusic?: boolean;
+                /** @description Semitones the song played above its own key: −6 to 6, 0 when left out. */
+                key?: number;
                 score?: number;
             };
             header?: never;
