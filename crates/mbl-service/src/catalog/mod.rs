@@ -9,6 +9,7 @@ pub mod import;
 pub mod items;
 pub mod jellyfin;
 pub mod karaoke_history;
+pub mod karaoke_key;
 pub mod karaoke_lists;
 pub mod karaoke_recordings;
 pub mod karaoke_search;

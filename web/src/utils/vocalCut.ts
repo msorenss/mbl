@@ -65,7 +65,7 @@ const cuts = new WeakMap<AudioGraph, Cut>();
  * file loses its whole voice band, and vocals recorded wide stay; it is a quick trick, not
  * stem separation.
  *
- *   source ─┬─ splitter ─ L ───────────────────────────────┬─ merger L ─ input
+ *   music ──┬─ splitter ─ L ───────────────────────────────┬─ merger L ─ input
  *           │            R ───────────────────────────────┼─ merger R
  *           │            L,R → ½ → highpass → lowpass → −amount ┘(both)
  */
@@ -74,10 +74,10 @@ export function setVocalCut(graph: AudioGraph, level: VocalLevel) {
   let cut = cuts.get(graph);
   if (amount === 0) {
     if (cut) {
-      graph.source.disconnect();
+      graph.music.disconnect();
       for (const node of cut.nodes) node.disconnect();
       cuts.delete(graph);
-      graph.source.connect(graph.input);
+      graph.music.connect(graph.input);
     }
     return;
   }
@@ -94,8 +94,8 @@ export function setVocalCut(graph: AudioGraph, level: VocalLevel) {
     lowpass.type = "lowpass";
     lowpass.frequency.value = 5000;
     const negative = ctx.createGain();
-    graph.source.disconnect();
-    graph.source.connect(splitter);
+    graph.music.disconnect();
+    graph.music.connect(splitter);
     splitter.connect(merger, 0, 0);
     splitter.connect(merger, 1, 1);
     splitter.connect(centre, 0);

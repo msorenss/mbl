@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 - **Search everywhere:** the general search, in the web app and in TV mode, also looks in karaoke and WebTV when you press **Search**. Each place has its own switch, saved on the account (`GET /api/v1/search/sources`, preference `hiddenSearchSources`).
 - **WebTV and karaoke videos in a size the Chromecast can show:** when you cast, MBL asks for a video within the receiver's limits, for example 720p for a Nest Hub, without re-encoding. When there is none, it uses the smallest (`profile` in the request and `height` in the answer of `POST /api/v1/online/playback`).
+- **Karaoke in another key:** **Key −** and **Key +** in the karaoke view move a song up to six semitones either way at the same speed, and the points follow. In a karaoke room the key counts for everyone, and the panel names singers whose app cannot follow it (`/karaoke/key` for tracks and videos; `key`, `maxKey` and `followsKey` in rooms).
+- **Take away a wrong karaoke file from USDB:** administrators press **Wrong karaoke file** in the player. The file goes for everyone and is not fetched for that song again (`DELETE …/karaoke/usdb`, `usdbFile` in the lyrics).
+- **TV mode:** **Add to list** on the Karaoke screen puts songs in a karaoke list, also songs found in the karaoke search.
 
 ### Security
 - **Stored passwords and keys are encrypted in the database:** HTTPS private keys, and the passwords, keys and tokens of e-mail, DuckDNS, Trakt, Spotify, TMDB, MDBList, OpenSubtitles, USDB, Frigate, MQTT, sign-in providers, friends' servers, nodes, webhooks and plugins. They use the key file `secret.key`, like the authenticator apps since 3.3.0, and old values are encrypted at the first start. Keep a copy of the file somewhere other than your backups. An older version cannot read the new values.

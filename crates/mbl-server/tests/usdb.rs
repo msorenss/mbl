@@ -26,6 +26,8 @@ struct Fake {
     texts: u32,
     /// The video the song's page embeds.
     video: &'static str,
+    /// USDB has another file for the song too (124), viewed less.
+    second: bool,
     /// Every request fails.
     down: bool,
 }
@@ -103,20 +105,25 @@ async fn site(
         (Method::POST, Some(_)) if !signed_in => not_logged_in(),
         (Method::POST, Some("list")) => {
             fake.searches.push(form.clone());
-            page(
-                "<table><tr class=\"list_tr1\"\ndata-songid=\"123\" data-lastchange=\"1\">\n\
+            let row = "<tr class=\"list_tr1\"\ndata-songid=\"123\" data-lastchange=\"1\">\n\
 <td></td><td><img src=\"data/cover/123.jpg\"></td><td>Nobody</td>\n<td><a href=\"?link=detail&id=123\">Made Up</td>\n\
-<td>Pop</td>\n<td>1999</td>\n<td></td>\n<td>Yes</td>\n<td>English</td>\n<td>someone</td>\n<td></td>\n<td>42</td></tr></table>"
-                    .into(),
-            )
+<td>Pop</td>\n<td>1999</td>\n<td></td>\n<td>Yes</td>\n<td>English</td>\n<td>someone</td>\n<td></td>\n<td>42</td></tr>";
+            let other = if fake.second {
+                row.replace("123", "124").replace("<td>42</td>", "<td>7</td>")
+            } else {
+                String::new()
+            };
+            page(format!("<table>{row}{other}</table>"))
         }
         (Method::POST, Some("detail")) => {
             page(format!("<iframe src=\"https://www.youtube.com/embed/{}\"></iframe>", fake.video))
         }
         (Method::POST, Some("gettxt")) => match query.get("id").map(String::as_str) {
-            Some("123") => page(format!(
+            Some(id @ ("123" | "124")) => page(format!(
                 "<form action=\"download.php\"><textarea name=\"txt\" rows=\"25\">{}</textarea></form>",
-                SONG.replace('&', "&amp;").replace("&amp;auml;", "&auml;")
+                SONG.replace('&', "&amp;")
+                    .replace("&amp;auml;", "&auml;")
+                    .replace("Hey", if id == "123" { "Hey" } else { "Hoy" })
             )),
             _ => page("<p>Datensatz nicht gefunden</p>".into()),
         },
@@ -521,4 +528,139 @@ async fn a_video_gets_its_usdb_file_by_itself_and_a_failing_usdb_is_left_alone()
         assert_eq!(get(keys[2]).await.status, StatusCode::NOT_FOUND, "another song");
     }
     assert_eq!(fake.lock().unwrap().searches.len(), 3);
+}
+
+/// Asks until USDB's answer is in: the first answer may leave before a slow lookup is done.
+async fn settled(app: &TestApp, token: &str, path: &str) -> common::Res {
+    let mut res = app.call(Method::GET, path, Some(token), None).await;
+    for _ in 0..10 {
+        if res.status == StatusCode::OK {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        res = app.call(Method::GET, path, Some(token), None).await;
+    }
+    res
+}
+
+fn last_word(lyrics: &serde_json::Value) -> String {
+    lyrics["lines"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap().trim().to_owned()
+}
+
+#[tokio::test]
+async fn an_admin_rejects_a_tracks_fetched_file_and_it_is_not_fetched_again() {
+    let (app, db, services, admin, fake, lib, album) = with_account().await;
+    let viewer = app.create_user(&admin, "viewer").await;
+    let music = std::path::PathBuf::from(app.media_dir("Music"));
+    let track = insert_item(&db, lib, "track", Some(album), "Made Up").await;
+    let audio = music.join("track.flac");
+    std::fs::write(&audio, b"fLaC").unwrap();
+    add_file(&db, track, &audio).await;
+    fake.lock().unwrap().second = true;
+    switch(&app, &admin, true).await;
+    let lyrics_url = format!("/api/v1/items/{track}/lyrics");
+    let reject = async |token: &str, song: i64| {
+        let url = format!("/api/v1/items/{track}/karaoke/usdb?songId={song}");
+        app.call(Method::DELETE, &url, Some(token), None).await.status
+    };
+
+    let lyrics = settled(&app, &viewer, &lyrics_url).await;
+    assert_eq!(lyrics.body["usdbFile"], 123, "{:?}", lyrics.body);
+    assert_eq!(last_word(&lyrics.body), "Hey");
+    let url = format!("/api/v1/items/{track}/lyrics/offset");
+    app.call(Method::PUT, &url, Some(&admin), Some(json!({ "offsetMs": 500 }))).await;
+
+    // Admins only, and only the file that is used.
+    assert_eq!(reject(&viewer, 123).await, StatusCode::FORBIDDEN);
+    assert_eq!(reject(&admin, 124).await, StatusCode::NOT_FOUND);
+    assert_eq!(reject(&admin, 123).await, StatusCode::NO_CONTENT);
+    assert_eq!(reject(&admin, 123).await, StatusCode::NOT_FOUND, "pressed twice");
+
+    // The next one that fits, without the shift that was set for the first.
+    let lyrics = settled(&app, &viewer, &lyrics_url).await;
+    assert_eq!(lyrics.body["usdbFile"], 124, "{:?}", lyrics.body);
+    assert_eq!(last_word(&lyrics.body), "Hoy");
+    assert_eq!(lyrics.body["offsetMs"], 0);
+
+    // No more: the song has none, and USDB is not asked again at every play.
+    assert_eq!(reject(&admin, 124).await, StatusCode::NO_CONTENT);
+    let in_book = async || -> (i64, Option<String>) {
+        sqlx::query_as("SELECT ultrastar, source FROM karaoke_tracks WHERE item_id = ?")
+            .bind(track)
+            .fetch_one(&db.read)
+            .await
+            .unwrap()
+    };
+    assert_eq!(in_book().await, (0, None), "gone from the song book at once");
+    for _ in 0..8 {
+        let res = app.call(Method::GET, &lyrics_url, Some(&viewer), None).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+        if mbl_db::repo::usdb_automatic::track(&db, mbl_core::ItemId(track))
+            .await
+            .unwrap()
+            .is_some()
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    let searches = fake.lock().unwrap().searches.len();
+    app.call(Method::GET, &lyrics_url, Some(&viewer), None).await;
+    assert_eq!(fake.lock().unwrap().searches.len(), searches);
+    services.song_book.sweep_and_wait().await.unwrap();
+    assert_eq!(in_book().await, (0, None));
+
+    // An admin may still choose it, and that file lies beside the music: nothing to reject.
+    let url = format!("/api/v1/items/{track}/karaoke/usdb");
+    let res = app.call(Method::POST, &url, Some(&admin), Some(json!({ "songId": 123 }))).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let lyrics = app.call(Method::GET, &lyrics_url, Some(&viewer), None).await;
+    assert_eq!(last_word(&lyrics.body), "Hey");
+    assert!(lyrics.body.get("usdbFile").is_none());
+    assert_eq!(reject(&admin, 123).await, StatusCode::NOT_FOUND);
+    assert!(music.join("track.txt").exists());
+}
+
+#[tokio::test]
+async fn an_admin_rejects_a_videos_usdb_file() {
+    let (app, db, services, admin, fake, _, _) = with_account().await;
+    let viewer = app.create_user(&admin, "viewer").await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    let key = "youtube:AAAAAAAAAAA";
+    sqlx::query(
+        "INSERT INTO online_songs (key, title, artist, duration_ms, updated_at)
+         VALUES (?, 'Made Up', 'Nobody', 30000, 1)",
+    )
+    .bind(key)
+    .execute(&db.write)
+    .await
+    .unwrap();
+    fake.lock().unwrap().second = true;
+    switch(&app, &admin, true).await;
+    let lyrics_url = format!("/api/v1/online/songs/{key}/lyrics");
+    let reject = async |token: &str, song: i64| {
+        let url = format!("/api/v1/online/songs/{key}/karaoke/usdb?songId={song}");
+        app.call(Method::DELETE, &url, Some(token), None).await.status
+    };
+
+    let lyrics = settled(&app, &admin, &lyrics_url).await;
+    assert_eq!(lyrics.body["usdbFile"], 123, "{:?}", lyrics.body);
+    assert_eq!(reject(&viewer, 123).await, StatusCode::FORBIDDEN);
+    assert_eq!(reject(&admin, 124).await, StatusCode::NOT_FOUND);
+    assert_eq!(reject(&admin, 123).await, StatusCode::NO_CONTENT);
+
+    let lyrics = settled(&app, &admin, &lyrics_url).await;
+    assert_eq!(lyrics.body["usdbFile"], 124, "{:?}", lyrics.body);
+    assert_eq!(last_word(&lyrics.body), "Hoy");
+
+    // An uploaded file is nobody's to reject.
+    let url = format!("/api/v1/online/songs/{key}/karaoke/file?replace=true");
+    let request = axum::http::Request::post(&url)
+        .header(header::AUTHORIZATION, format!("Bearer {admin}"))
+        .body(axum::body::Body::from(SONG))
+        .unwrap();
+    assert_eq!(app.send(request).await.status, StatusCode::OK);
+    let lyrics = app.call(Method::GET, &lyrics_url, Some(&admin), None).await;
+    assert!(lyrics.body.get("usdbFile").is_none(), "{:?}", lyrics.body);
+    assert_eq!(reject(&admin, 124).await, StatusCode::NOT_FOUND);
 }

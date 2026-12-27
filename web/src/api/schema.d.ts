@@ -1986,6 +1986,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/karaoke/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a track in another key. The server makes the file; ask again every second until the
+         *     answer is `ready` (or `failed`), as a file nobody asks for any longer is not made.
+         */
+        post: operations["make_karaoke_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/karaoke/key/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The track in another key (AAC in MP4) with `Range` support; 404 until it is ready. */
+        get: operations["get_karaoke_key_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/karaoke/scores": {
         parameters: {
             query?: never;
@@ -2035,7 +2072,12 @@ export interface paths {
         put?: never;
         /** Fetches a USDB song's karaoke file and saves it next to the track's audio (admin only). */
         post: operations["use_usdb_karaoke_file"];
-        delete?: never;
+        /**
+         * Takes away the karaoke file MBL fetched for the track from USDB by itself (admin only), and
+         *     does not fetch that one for it again. The next one that fits is looked for when the track's
+         *     lyrics or notes are asked for; a file can still be chosen or uploaded by hand.
+         */
+        delete: operations["reject_usdb_karaoke_file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4544,6 +4586,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/online/songs/{key}/karaoke/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask for a video's backing track in another key (`track=backing` only), as for a track. */
+        post: operations["make_online_song_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/key/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A video's backing track in another key, with `Range` support; 404 until it is ready. */
+        get: operations["get_online_song_key_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/songs/{key}/karaoke/scores": {
         parameters: {
             query?: never;
@@ -4598,7 +4674,12 @@ export interface paths {
         put?: never;
         /** Fetches a USDB song's karaoke file and keeps it as the video's (admin only). */
         post: operations["use_online_song_usdb_file"];
-        delete?: never;
+        /**
+         * Takes away the video's karaoke file from USDB (admin only), and does not fetch that one for it
+         *     again by itself. The next one that fits is looked for when the song's lyrics or notes are asked
+         *     for; a file can still be chosen or uploaded by hand.
+         */
+        delete: operations["reject_online_song_usdb_file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9695,6 +9776,8 @@ export interface components {
             /** @enum {string} */
             type: "clock";
         } | {
+            /** @description The app takes the room's `key` off the pitch it measures. */
+            followsKey?: boolean;
             level?: components["schemas"]["KaraokeLevel"];
             name: string;
             singing: boolean;
@@ -9750,6 +9833,11 @@ export interface components {
             count: number;
             /** @enum {string} */
             type: "teams";
+        } | {
+            /** Format: int32 */
+            semitones: number;
+            /** @enum {string} */
+            type: "key";
         } | {
             memberId?: string | null;
             /** Format: int32 */
@@ -9931,6 +10019,11 @@ export interface components {
              */
             colour: number;
             connected: boolean;
+            /**
+             * @description The member's app takes the room's `key` off the pitch it measures; absent when it does
+             *     not, and then a changed key gives it the wrong points.
+             */
+            followsKey?: boolean;
             /** @description Joined without an account. */
             guest: boolean;
             id: string;
@@ -10088,6 +10181,18 @@ export interface components {
             guests: boolean;
             /** @description This server keeps each singer's `level`; absent on servers without levels. */
             hasLevels?: boolean;
+            /**
+             * Format: int32
+             * @description Semitones the song is played above (or below) its own key: singers' apps take it off the
+             *     pitch they measure. Absent in the song's own key.
+             */
+            key?: number;
+            /**
+             * Format: int32
+             * @description How far this server lets the host change the key, up or down; absent on servers that do
+             *     not know keys.
+             */
+            maxKey?: number;
             /**
              * Format: int32
              * @description How many teams this server lets a room have; absent on servers without teams.
@@ -10289,6 +10394,19 @@ export interface components {
         KeepRecordingRequest: {
             keep: boolean;
         };
+        /** @enum {string} */
+        KeyState: "ready" | "making" | "failed";
+        /** @description How far the song in another key has come. */
+        KeyStatus: {
+            /** @description Why it failed. */
+            error?: string | null;
+            state: components["schemas"]["KeyState"];
+        };
+        /**
+         * @description What is made in another key.
+         * @enum {string}
+         */
+        KeyTrack: "song" | "backing";
         /** @description An MBL account tied to the directory. */
         LdapAccount: {
             directoryName: string;
@@ -10769,6 +10887,12 @@ export interface components {
             synced: boolean;
             /** @description MBL is comparing a karaoke version with the original: ask again in a few seconds. */
             timingPending?: boolean;
+            /**
+             * Format: int64
+             * @description The USDB song whose karaoke file the words come from, when MBL keeps that file itself (it
+             *     does not lie beside the music). An admin can take it away: `DELETE …/karaoke/usdb`.
+             */
+            usdbFile?: number | null;
         };
         /** @description Admin settings for optional online lyrics lookup (Karalyr → LRCLIB). */
         LyricsSettings: {
@@ -19379,6 +19503,88 @@ export interface operations {
             };
         };
     };
+    make_karaoke_key: {
+        parameters: {
+            query: {
+                /** @description Semitones from the song's own key: −6 to 6, not 0. */
+                semitones: number;
+                /** @description `song`, or `backing` once the voice is separated. */
+                track: "song" | "backing";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_key_audio: {
+        parameters: {
+            query: {
+                /** @description Semitones from the song's own key: −6 to 6, not 0. */
+                semitones: number;
+                /** @description `song`, or `backing` once the voice is separated. */
+                track: "song" | "backing";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description AAC audio in MP4 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of it */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_karaoke_high_scores: {
         parameters: {
             query?: never;
@@ -19526,6 +19732,41 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reject_usdb_karaoke_file: {
+        parameters: {
+            query: {
+                /** @description The USDB song the file is from (`usdbFile` in the lyrics). */
+                songId: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The track does not use that file */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25898,6 +26139,102 @@ export interface operations {
             };
         };
     };
+    make_online_song_key: {
+        parameters: {
+            query: {
+                /** @description Semitones from the song's own key: −6 to 6, not 0. */
+                semitones: number;
+                /** @description `song`, or `backing` once the voice is separated. */
+                track: "song" | "backing";
+            };
+            header?: never;
+            path: {
+                /** @description `youtube:<video id>` */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song_key_audio: {
+        parameters: {
+            query: {
+                /** @description Semitones from the song's own key: −6 to 6, not 0. */
+                semitones: number;
+                /** @description `song`, or `backing` once the voice is separated. */
+                track: "song" | "backing";
+            };
+            header?: never;
+            path: {
+                /** @description `youtube:<video id>` */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description AAC audio in MP4 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of it */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_online_song_high_scores: {
         parameters: {
             query?: never;
@@ -26120,6 +26457,41 @@ export interface operations {
                 content?: never;
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reject_online_song_usdb_file: {
+        parameters: {
+            query: {
+                /** @description The USDB song the file is from (`usdbFile` in the lyrics). */
+                songId: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The video does not use that file */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

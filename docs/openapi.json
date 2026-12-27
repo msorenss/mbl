@@ -4716,6 +4716,117 @@
         }
       }
     },
+    "/api/v1/items/{id}/karaoke/key": {
+      "post": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Ask for a track in another key. The server makes the file; ask again every second until the\nanswer is `ready` (or `failed`), as a file nobody asks for any longer is not made.",
+        "operationId": "make_karaoke_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyStatus"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/items/{id}/karaoke/key/audio": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The track in another key (AAC in MP4) with `Range` support; 404 until it is ready.",
+        "operationId": "get_karaoke_key_audio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AAC audio in MP4"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/items/{id}/karaoke/scores": {
       "get": {
         "tags": [
@@ -4876,6 +4987,41 @@
           "409": {},
           "422": {},
           "503": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Takes away the karaoke file MBL fetched for the track from USDB by itself (admin only), and\ndoes not fetch that one for it again. The next one that fits is looked for when the track's\nlyrics or notes are asked for; a file can still be chosen or uploaded by hand.",
+        "operationId": "reject_usdb_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "songId",
+            "in": "query",
+            "description": "The USDB song the file is from (`usdbFile` in the lyrics).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The track does not use that file"
+          }
         }
       }
     },
@@ -12032,6 +12178,119 @@
         ]
       }
     },
+    "/api/v1/online/songs/{key}/karaoke/key": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Ask for a video's backing track in another key (`track=backing` only), as for a track.",
+        "operationId": "make_online_song_key",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "`youtube:<video id>`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/key/audio": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "A video's backing track in another key, with `Range` support; 404 until it is ready.",
+        "operationId": "get_online_song_key_audio",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "`youtube:<video id>`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AAC audio in MP4"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/online/songs/{key}/karaoke/scores": {
       "get": {
         "tags": [
@@ -12243,6 +12502,45 @@
           "409": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Takes away the video's karaoke file from USDB (admin only), and does not fetch that one for it\nagain by itself. The next one that fits is looked for when the song's lyrics or notes are asked\nfor; a file can still be chosen or uploaded by hand.",
+        "operationId": "reject_online_song_usdb_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "songId",
+            "in": "query",
+            "description": "The USDB song the file is from (`usdbFile` in the lyrics).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The video does not use that file"
+          }
         },
         "security": [
           {
@@ -26444,6 +26742,10 @@
               "type"
             ],
             "properties": {
+              "followsKey": {
+                "type": "boolean",
+                "description": "The app takes the room's `key` off the pitch it measures."
+              },
               "level": {
                 "$ref": "#/components/schemas/KaraokeLevel"
               },
@@ -26683,6 +26985,26 @@
                 "type": "string",
                 "enum": [
                   "teams"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Host only: the song now plays this many semitones above its own key (−6 to 6; 0 is its\nown). A new song starts in its own key, so send it once the room's clock is on that song.\nEveryone gets the room after each of these, also when nothing changed.",
+            "required": [
+              "semitones",
+              "type"
+            ],
+            "properties": {
+              "semitones": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "key"
                 ]
               }
             }
@@ -27236,6 +27558,10 @@
           "connected": {
             "type": "boolean"
           },
+          "followsKey": {
+            "type": "boolean",
+            "description": "The member's app takes the room's `key` off the pitch it measures; absent when it does\nnot, and then a changed key gives it the wrong points."
+          },
           "guest": {
             "type": "boolean",
             "description": "Joined without an account."
@@ -27617,6 +27943,16 @@
           "hasLevels": {
             "type": "boolean",
             "description": "This server keeps each singer's `level`; absent on servers without levels."
+          },
+          "key": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Semitones the song is played above (or below) its own key: singers' apps take it off the\npitch they measure. Absent in the song's own key."
+          },
+          "maxKey": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far this server lets the host change the key, up or down; absent on servers that do\nnot know keys."
           },
           "maxTeams": {
             "type": "integer",
@@ -28209,6 +28545,41 @@
             "type": "boolean"
           }
         }
+      },
+      "KeyState": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "making",
+          "failed"
+        ]
+      },
+      "KeyStatus": {
+        "type": "object",
+        "description": "How far the song in another key has come.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed."
+          },
+          "state": {
+            "$ref": "#/components/schemas/KeyState"
+          }
+        }
+      },
+      "KeyTrack": {
+        "type": "string",
+        "description": "What is made in another key.",
+        "enum": [
+          "song",
+          "backing"
+        ]
       },
       "LdapAccount": {
         "type": "object",
@@ -29475,6 +29846,14 @@
           "timingPending": {
             "type": "boolean",
             "description": "MBL is comparing a karaoke version with the original: ask again in a few seconds."
+          },
+          "usdbFile": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The USDB song whose karaoke file the words come from, when MBL keeps that file itself (it\ndoes not lie beside the music). An admin can take it away: `DELETE …/karaoke/usdb`."
           }
         }
       },

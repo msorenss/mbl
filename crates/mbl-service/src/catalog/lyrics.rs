@@ -91,6 +91,10 @@ pub struct LyricsResponse {
     /// MBL is comparing a karaoke version with the original: ask again in a few seconds.
     #[serde(default)]
     pub timing_pending: bool,
+    /// The USDB song whose karaoke file the words come from, when MBL keeps that file itself (it
+    /// does not lie beside the music). An admin can take it away: `DELETE …/karaoke/usdb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usdb_file: Option<i64>,
 }
 
 /// The largest lyrics shift an admin may set, either way.
@@ -324,7 +328,7 @@ async fn karaoke_from_file(
         }
     }
     let fetched = crate::usdb::automatic::track_file(db, id).await?;
-    fetched.map(|file| file.song(id)).ok_or(Error::NotFound)
+    fetched.map(|(file, _)| file.song(id)).ok_or(Error::NotFound)
 }
 
 pub(crate) async fn lyrics_for_item(
@@ -367,12 +371,16 @@ async fn lyrics_from_sources(
                     offset_ms: 0,
                     offset_auto: false,
                     timing_pending: false,
+                    usdb_file: None,
                 });
             }
         }
     }
     let fetched = crate::usdb::automatic::track_file(db, id).await?;
-    if let Some(lines) = fetched.map(|file| file.lyric_lines()).filter(|l| !l.is_empty()) {
+    if let Some((lines, usdb_file)) = fetched
+        .map(|(file, usdb_id)| (file.lyric_lines(), usdb_id))
+        .filter(|(lines, _)| !lines.is_empty())
+    {
         return Ok(LyricsResponse {
             item_id: id,
             song_key: None,
@@ -382,6 +390,7 @@ async fn lyrics_from_sources(
             offset_ms: 0,
             offset_auto: false,
             timing_pending: false,
+            usdb_file,
         });
     }
     for part in media::parts_for_item(db, id).await? {
@@ -397,6 +406,7 @@ async fn lyrics_from_sources(
                     offset_ms: 0,
                     offset_auto: false,
                     timing_pending: false,
+                    usdb_file: None,
                 });
             }
         }
@@ -413,6 +423,7 @@ async fn lyrics_from_sources(
             offset_ms: 0,
             offset_auto: false,
             timing_pending: false,
+            usdb_file: None,
         });
     }
 
@@ -427,6 +438,7 @@ async fn lyrics_from_sources(
         offset_ms: 0,
         offset_auto: false,
         timing_pending: false,
+        usdb_file: None,
     })
 }
 

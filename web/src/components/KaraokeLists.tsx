@@ -20,6 +20,31 @@ export async function loadLists(): Promise<ListSummary[]> {
 }
 
 /**
+ * Puts a song last in one of the account's lists, or in a new one: the list as it is then, or
+ * why it did not work.
+ */
+export async function putInList(
+  t: (text: string) => string,
+  list: number | "new",
+  song: SongRef,
+): Promise<{ list?: ListSummary; problem?: string }> {
+  let id = list;
+  if (id === "new") {
+    const made = await client
+      .POST("/api/v1/karaoke/lists", { body: { name: t("My karaoke songs") } })
+      .catch(() => undefined);
+    if (!made?.data)
+      return { problem: apiErrorMessage(made?.error, t("Could not make the list.")) };
+    id = made.data.id;
+  }
+  const res = await client
+    .POST("/api/v1/karaoke/lists/{id}/songs", { params: { path: { id } }, body: song })
+    .catch(() => undefined);
+  if (!res?.data) return { problem: apiErrorMessage(res?.error, t("Could not add the song.")) };
+  return { list: res.data };
+}
+
+/**
  * "Add to list" for a song (karaoke K7 Y6c): the account's lists, or a new one named after
  * today's evening when there is none.
  */
@@ -35,26 +60,9 @@ export function AddToList(props: {
     setProblem("");
     const song = typeof props.song === "function" ? await props.song() : props.song;
     if (!song) return;
-    let id = Number(value);
-    if (value === "new") {
-      const made = await client
-        .POST("/api/v1/karaoke/lists", { body: { name: t("My karaoke songs") } })
-        .catch(() => undefined);
-      if (!made?.data) {
-        setProblem(apiErrorMessage(made?.error, t("Could not make the list.")));
-        return;
-      }
-      id = made.data.id;
-    }
-    if (!id) return;
-    const res = await client
-      .POST("/api/v1/karaoke/lists/{id}/songs", { params: { path: { id } }, body: song })
-      .catch(() => undefined);
-    if (!res?.data) {
-      setProblem(apiErrorMessage(res?.error, t("Could not add the song.")));
-      return;
-    }
-    props.onAdded(res.data);
+    const added = await putInList(t, value === "new" ? "new" : Number(value), song);
+    if (added.list) props.onAdded(added.list);
+    else setProblem(added.problem ?? "");
   };
   return (
     <>

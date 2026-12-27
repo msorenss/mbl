@@ -367,6 +367,7 @@ impl OnlineService {
             lyrics.song_key = Some(song.key);
             lyrics.offset_ms = 0;
             lyrics.offset_auto = false;
+            lyrics.usdb_file = None; // The original's, and rejected there.
             if lyrics.synced {
                 crate::lyrics::shift_lines(&mut lyrics.lines, timing.offset_ms);
                 lyrics.offset_ms = timing.offset_ms;
@@ -376,8 +377,10 @@ impl OnlineService {
             return Ok(lyrics);
         }
         let (offset, offset_auto) = self.timing(&song.key, file.as_ref()).await?;
+        let mut usdb_file = None;
         let (synced, source, mut lines) = match file {
             Some(file) if !file.lyric_lines().is_empty() => {
+                usdb_file = self.usdb_song_of(&song.key).await?;
                 (true, LyricsSource::UltraStar, file.lyric_lines())
             }
             _ => {
@@ -413,6 +416,7 @@ impl OnlineService {
             offset_ms,
             offset_auto: offset_auto && synced,
             timing_pending: false,
+            usdb_file,
         })
     }
 
@@ -692,6 +696,33 @@ impl OnlineService {
         })
     }
 
+    /// The USDB song the video's karaoke file is from, when it is from USDB.
+    async fn usdb_song_of(&self, key: &str) -> Result<Option<i64>> {
+        let origin = mbl_db::repo::karaoke_book::video_origin(&self.db, key).await?;
+        Ok(origin.filter(|o| o.source == "usdb").and_then(|o| o.usdb_id))
+    }
+
+    /// Takes away the video's karaoke file from USDB song `song_id`, and does not fetch that one
+    /// for it again by itself (admins). The next one that fits is looked for when the song is
+    /// asked for again. Not found when the video uses another file.
+    pub async fn reject_usdb_file(&self, actor: &Actor, key: &str, song_id: i64) -> Result<()> {
+        actor.require_admin()?;
+        let song = self.song(actor, key).await?;
+        if self.usdb_song_of(&song.key).await? != Some(song_id) {
+            return Err(Error::NotFound);
+        }
+        match tokio::fs::remove_file(self.karaoke_path(&song.key).await?).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Error::internal(error));
+            }
+            _ => {}
+        }
+        let now = mbl_core::time::now_ms();
+        mbl_db::repo::usdb_automatic::reject_video(&self.db, &song.key, song_id, now).await?;
+        tracing::info!(target: "mbl::usdb", song = %song.key, usdb = song_id, "karaoke file rejected");
+        Ok(())
+    }
+
     /// Whether the caller may see videos in the song book (WebTV is on and open to them).
     pub async fn may_sing_videos(&self, actor: &Actor) -> bool {
         Self::authorize(actor).is_ok() && self.require_enabled().await.is_ok()
@@ -843,6 +874,9 @@ impl OnlineService {
             title: song.title.clone(),
             duration_ms: song.duration_ms.and_then(|ms| i64::try_from(ms).ok()),
             video: video_id(&song.key).map(str::to_owned),
+            rejected: mbl_db::repo::usdb_automatic::rejected_for_video(&self.db, &song.key)
+                .await
+                .ok()?,
         };
         let (service, source, key) = (self.clone(), usdb.clone(), song.key.clone());
         usdb.once(&song.key, crate::usdb::automatic::VIDEO_WAIT, async move {

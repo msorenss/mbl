@@ -24,9 +24,12 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   TV's speakers, echo), and karaoke files from the real USDB.
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
-- **[build]** **Add to list** in TV mode's karaoke search; the web page and the apps have it.
 - **[try]** The general search in karaoke and WebTV with the real services, and in TV mode with a remote.
-- **[build]** Karaoke key change, part B of [the plan](plans/karaoke-key-mics-level.md).
+- **[try]** Cast of WebTV and karaoke videos to a real Chromecast and Nest Hub: size, key and lyrics.
+- **[try]** Karaoke in another key with real songs and singers: does −3 or +3 sound right, do the
+  points hold, and how long does a song take on a Raspberry Pi?
+- **[build]** Karaoke recordings that hold only the voice need the key they were sung in: played
+  over the song in its own key they are wrong. Needs an optional `key` from the apps.
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
@@ -68,8 +71,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[build]** A server-side 3D/360° override per title for files without metadata or name
   tags (only if the Quest app's own per-device override is not enough; MBL-Android
   `docs/plans/quest-server-work.md`).
-- **[build]** Reject a karaoke file MBL fetched from USDB by itself: today an admin has to choose
-  or upload another file, or turn the switch off.
 
 ## 2. Built, not yet tried against the real thing
 

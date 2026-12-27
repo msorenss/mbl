@@ -90,6 +90,8 @@ export default function LocalSingers(props: {
   subject?: string;
   clock: () => number;
   playing: boolean;
+  /** Semitones the song plays above its own key. */
+  keyShift?: number;
   /** Singers from the previous song's player, still members of the room. */
   carried?: readonly CarriedSinger[];
   /** Told at each change who sings here, for the next song's player. */
@@ -138,6 +140,7 @@ export default function LocalSingers(props: {
       singing: s.singing,
       voice: s.voice(),
       level: s.level(),
+      followsKey: true,
     });
   const newScorer = (s: Singer) => {
     const voices = props.song?.voices;
@@ -163,7 +166,8 @@ export default function LocalSingers(props: {
       const now = props.clock() - s.mic.latencyMs - storedDelay(s.choice().deviceId);
       const span = s.lastSample > 0 ? Math.min(100, Math.max(0, now - s.lastSample)) : 0;
       s.lastSample = now;
-      const { midi } = s.mic.read();
+      const sung = s.mic.read().midi;
+      const midi = sung === null ? null : sung - (props.keyShift ?? 0);
       if (span > 0) s.scorer.add(now, midi, span);
       const points = s.scorer.score();
       if (points !== s.reported && performance.now() - s.reportedAt > 500) {

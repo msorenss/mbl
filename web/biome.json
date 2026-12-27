@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "maxSize": 3145728,
+    "maxSize": 4194304,
     "includes": [
       "src/**/*",
       "*.ts",

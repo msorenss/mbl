@@ -148,6 +148,21 @@ async fn phones_follow_the_song_and_their_scores_reach_the_tv() {
         app.call(Method::GET, &format!("/api/v1/karaoke/rooms/{code}"), Some(&anna), None).await;
     assert_eq!(room.body["clock"]["positionMs"], 31_000);
 
+    // The TV plays the song in another key, and the phone is told. The TV hears the room back
+    // each time, also when nothing changed: its app says it until the room has the right key.
+    assert_eq!(room.body["maxKey"], 6);
+    assert!(room.body.get("key").is_none());
+    send(&mut phone, json!({"type": "key", "semitones": 5})).await;
+    for _ in 0..2 {
+        send(&mut tv, json!({"type": "key", "semitones": -3})).await;
+        wait_for(&mut tv, |m| m["type"] == "room" && m["room"]["key"] == -3).await;
+    }
+    wait_for(&mut phone, |m| {
+        assert_ne!(m["room"]["key"], 5, "a phone cannot change the key");
+        m["type"] == "room" && m["room"]["key"] == -3
+    })
+    .await;
+
     // The TV closes the room and the phone is told.
     let closed = app
         .call(

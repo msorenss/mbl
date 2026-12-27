@@ -453,9 +453,17 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
                   clock={() => (link ? roomPositionMs(r().clock, link.clock.serverNow()) : now())}
                   playing={r().clock.playing}
                   remoteSound
+                  keyShift={r().key ?? 0}
                   guestToken={guestToken()}
                   onSinging={(singing, voice, level) =>
-                    link?.send({ type: "singer", name: "", singing, voice, level })
+                    link?.send({
+                      type: "singer",
+                      name: "",
+                      singing,
+                      voice,
+                      level,
+                      followsKey: true,
+                    })
                   }
                   onScore={(score) => link?.send({ type: "score", score })}
                 />

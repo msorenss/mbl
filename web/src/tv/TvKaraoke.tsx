@@ -14,8 +14,8 @@ import {
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { type BookSong, bookLabels, matches } from "../components/KaraokeBook";
-import { loadLists } from "../components/KaraokeLists";
-import { clock, hitLabels } from "../components/KaraokeSearch";
+import { loadLists, putInList, type SongRef } from "../components/KaraokeLists";
+import { clock, hitLabels, listSong } from "../components/KaraokeSearch";
 import type { HistorySong } from "../components/KaraokeStats";
 import { OnlinePlayer } from "../components/OnlinePlayer";
 import { usePlayer } from "../context/PlayerContext";
@@ -51,6 +51,8 @@ export type Song = {
   chosen?: ChosenSong;
   /** Found without a video: OK looks for one. */
   hit?: KaraokeHit;
+  /** What a karaoke list keeps of it. */
+  forList?: SongRef;
 };
 interface Row {
   song: Song;
@@ -125,7 +127,8 @@ const join = (parts: (string | null | undefined | false)[]) => parts.filter(Bool
 /**
  * Karaoke in TV mode: the song book, the account's lists, what was sung and top lists, moved
  * through with a remote or a controller. "Open a room" opens a karaoke room with the next song.
- * Lists are made and changed on the ordinary Karaoke page or in the apps.
+ * "Add to list" puts the songs one presses in a list instead of singing them; lists are sorted
+ * and cleared on the ordinary Karaoke page or in the apps.
  */
 export default function TvKaraoke() {
   const { t } = useI18n();
@@ -282,6 +285,7 @@ const hitSong = (hit: KaraokeHit): Song =>
         title: hit.title,
         artist: hit.artist,
         chosen: songOf(hit),
+        forList: listSong(hit),
       }
     : { title: hit.title, artist: hit.artist, hit };
 
@@ -303,6 +307,40 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
   const [note, setNote] = createSignal("");
   let foundFrom = "";
   let finding = 0;
+  // Songs pressed go to this list instead of being sung.
+  const [adding, setAdding] = createSignal(false);
+  const [lists, setLists] = createSignal<components["schemas"]["KaraokeList"][]>([]);
+  const [target, setTarget] = createSignal<number | "new">("new");
+  const readLists = async (keep?: number) => {
+    const all = await loadLists();
+    if (disposed) return;
+    setLists(all);
+    const wanted = keep ?? target();
+    setTarget(all.some((l) => l.id === wanted) ? wanted : (all[0]?.id ?? "new"));
+  };
+  const toggleAdding = () => {
+    setNote("");
+    setAdding(!adding());
+    if (adding()) void readLists();
+  };
+  let adds = Promise.resolve();
+  const addToList = (song: Song) => {
+    const what = song.forList;
+    if (!what) return;
+    // One at a time: two songs pressed quickly must not make two new lists.
+    adds = adds.then(async () => {
+      const made = target() === "new";
+      const added = await putInList(t, target(), what);
+      if (disposed) return;
+      setNote(added.list ? `Added ${song.title} to ${added.list.name}.` : (added.problem ?? ""));
+      if (added.list && made) await readLists(added.list.id);
+    });
+  };
+  /** Sings the song, or puts it in the list. */
+  const take = (song: Song, key: string) => {
+    if (adding()) addToList(song);
+    else props.onSing(song, key);
+  };
   createEffect(
     on(
       () => props.choosing,
@@ -318,7 +356,7 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
   const press = async (song: Song, key: string) => {
     setNote("");
     if (!song.hit) {
-      props.onSing(song, key);
+      take(song, key);
       return;
     }
     const mine = ++finding;
@@ -330,7 +368,7 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
     else if (list.length === 0) setNote("Found no video of this song.");
     else {
       setNote("");
-      if (list.length === 1) props.onSing(videoSong(song.hit, list[0]), key);
+      if (list.length === 1) take(videoSong(song.hit, list[0]), key);
       else {
         foundFrom = key;
         setVideos({ hit: song.hit, list });
@@ -343,6 +381,7 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
     url: video.url,
     title: video.title,
     chosen: songOf(hit),
+    forList: listSong(hit, video),
   });
   const startSearch = () => {
     finding += 1;
@@ -382,7 +421,13 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
           matches(s, query()),
       )
       .map((s) => ({
-        song: s,
+        song: {
+          itemId: s.itemId,
+          url: s.url,
+          title: s.title,
+          artist: s.artist,
+          forList: s.songKey ? { songKey: s.songKey } : { itemId: s.itemId ?? undefined },
+        },
         detail: join([
           s.artist,
           s.album,
@@ -414,7 +459,7 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
             </Show>
           }
         >
-          <Songs name="song" rows={rows()} onSing={props.onSing} />
+          <Songs name="song" rows={rows()} onSing={take} />
         </Show>
       }
     >
@@ -466,7 +511,49 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
             </button>
           )}
         </For>
+        <button
+          type="button"
+          class="tv-button"
+          classList={{ primary: adding() }}
+          aria-pressed={adding()}
+          data-tv-focus
+          data-tv-key="add"
+          onClick={toggleAdding}
+        >
+          ＋ {t("Add to list")}
+        </button>
       </div>
+      <Show when={adding()}>
+        <fieldset class="tv-actions" aria-label={t("Choose a list")}>
+          <For each={lists()}>
+            {(list) => (
+              <button
+                type="button"
+                class="tv-button"
+                classList={{ primary: target() === list.id }}
+                aria-pressed={target() === list.id}
+                data-tv-focus
+                data-tv-key={`add-${list.id}`}
+                onClick={() => setTarget(list.id)}
+              >
+                {list.name}
+              </button>
+            )}
+          </For>
+          <button
+            type="button"
+            class="tv-button"
+            classList={{ primary: target() === "new" }}
+            aria-pressed={target() === "new"}
+            data-tv-focus
+            data-tv-key="add-new"
+            onClick={() => setTarget("new")}
+          >
+            {t("New list")}
+          </button>
+        </fieldset>
+        <p class="tv-note">{t("Press the songs to put in the list.")}</p>
+      </Show>
       <Show when={sweeping()}>
         <p class="tv-note" role="status">
           {t("Looking through the music folders for karaoke files and lyrics…")}
@@ -532,7 +619,7 @@ function Book(props: ShelfProps & { choosing: boolean; onChoosing: () => void })
                     video.fromUsdb && t("The video on USDB's page"),
                   ]),
                 }))}
-                onSing={props.onSing}
+                onSing={take}
               />
             </section>
           )}
