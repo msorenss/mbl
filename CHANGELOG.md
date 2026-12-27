@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-27
+
 ### Added
 - **Search everywhere:** the general search, in the web app and in TV mode, also looks in karaoke and WebTV when you press **Search**. Each place has its own switch, saved on the account (`GET /api/v1/search/sources`, preference `hiddenSearchSources`).
 - **WebTV and karaoke videos in a size the Chromecast can show:** when you cast, MBL asks for a video within the receiver's limits, for example 720p for a Nest Hub, without re-encoding. When there is none, it uses the smallest (`profile` in the request and `height` in the answer of `POST /api/v1/online/playback`).

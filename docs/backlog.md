@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-27 for release 3.3.0. This is the one list of open work: what to
+Refreshed 2026-12-27 for release 3.4.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -131,7 +131,7 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[build]** The time of day in the player for recordings. Frigate can leave out parts without
   motion, so an hour may be 26 minutes long. The user wants to wait with this (2026-12-26).
 - Recordings in TV mode, and live streams with their own user name (`rtsp` in go2rtc), with a
-  real Frigate. (Neither is in a release yet.)
+  real Frigate (3.4.0).
 
 ### WebTV
 
