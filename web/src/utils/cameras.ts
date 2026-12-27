@@ -114,6 +114,46 @@ export function hourOf(day: string, hour: number): { start: number; end: number 
   return { start, end: start + 3_600_000 };
 }
 
+/** The days and hours a camera has recorded, and the chosen day. */
+export function useCameraRecordings(camera: () => string, fallback: () => string) {
+  const [days, setDays] = createSignal<CameraDay[]>();
+  const [day, setDay] = createSignal("");
+  const [error, setError] = createSignal("");
+  let gone = false;
+  onCleanup(() => {
+    gone = true;
+  });
+  createEffect(
+    on(camera, async (id) => {
+      setDays(undefined);
+      setError("");
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const answer = await client
+        .GET("/api/v1/cameras/{id}/recordings", {
+          params: { path: { id }, query: { timezone } },
+        })
+        .catch(() => undefined);
+      if (gone || id !== camera()) return;
+      if (!answer?.data) {
+        setError(apiErrorMessage(answer?.error, fallback()));
+        return;
+      }
+      const found = answer.data;
+      setDays(found);
+      // The same day for the next camera, when that one has it too.
+      if (!found.some((d) => d.day === day())) setDay(found[0]?.day ?? "");
+    }),
+  );
+  const hours = () => days()?.find((d) => d.day === day())?.hours ?? [];
+  return { days, day, setDay, hours, error };
+}
+
+export const dayName = (day: string, locale: string) =>
+  new Date(hourOf(day, 12).start).toLocaleDateString(locale, { dateStyle: "full" });
+
+export const hourName = (day: string, hour: number, locale: string) =>
+  new Date(hourOf(day, hour).start).toLocaleTimeString(locale, { timeStyle: "short" });
+
 export const recordedVideo = (
   camera: Camera,
   part: { start: number; end: number },

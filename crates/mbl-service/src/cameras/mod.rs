@@ -8,7 +8,7 @@ mod viewing;
 
 use crate::StreamService;
 use axum::body::Bytes;
-use frigate::{Connection, Frigate, KnownCamera};
+use frigate::{Connection, Frigate, KnownCamera, Login};
 use mbl_core::{Actor, Error, Result, UserId, time::now_ms};
 use mbl_db::Db;
 use mbl_db::repo::cameras as repo;
@@ -26,7 +26,7 @@ const DAY_MS: i64 = 86_400_000;
 /// Several people looking at the overview share a still this long.
 const STILL_KEPT: Duration = Duration::from_millis(900);
 
-/// How MBL reaches Frigate, and who may see its cameras. The password is never sent out.
+/// How MBL reaches Frigate, and who may see its cameras. The passwords are never sent out.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CameraSettings {
@@ -38,6 +38,9 @@ pub struct CameraSettings {
     pub has_password: bool,
     /// Where the cameras' live streams are; empty for port 8554 at the same host.
     pub stream_url: String,
+    /// Empty when the live streams need no sign-in.
+    pub stream_user: String,
+    pub has_stream_password: bool,
     /// Accept a certificate that Frigate made itself.
     pub allow_self_signed: bool,
     /// Accounts that may see the cameras. Administrators always may.
@@ -56,6 +59,10 @@ pub struct UpdateCameraSettings {
     #[serde(default)]
     pub stream_url: String,
     #[serde(default)]
+    pub stream_user: String,
+    /// Password for the live streams; leave out to use the stored one.
+    pub stream_password: Option<String>,
+    #[serde(default)]
     pub allow_self_signed: bool,
     #[serde(default)]
     pub viewers: Vec<UserId>,
@@ -71,6 +78,10 @@ pub struct TestCameraConnection {
     pub password: Option<String>,
     #[serde(default)]
     pub stream_url: String,
+    #[serde(default)]
+    pub stream_user: String,
+    /// Password for the live streams; leave out to use the stored one.
+    pub stream_password: Option<String>,
     #[serde(default)]
     pub allow_self_signed: bool,
 }
@@ -211,6 +222,10 @@ fn parse_streams(url: &str, frigate: &reqwest::Url) -> Result<reqwest::Url> {
     Ok(parsed)
 }
 
+fn login(user: &str, password: String) -> Option<Login> {
+    (!user.is_empty()).then(|| Login { user: user.to_owned(), password })
+}
+
 fn shown(camera: &KnownCamera) -> Camera {
     Camera {
         id: camera.id.clone(),
@@ -308,6 +323,8 @@ impl CameraService {
             user: self.setting("user").await?,
             has_password: !self.setting("password").await?.is_empty(),
             stream_url: self.setting("stream_url").await?,
+            stream_user: self.setting("stream_user").await?,
+            has_stream_password: !self.setting("stream_password").await?.is_empty(),
             allow_self_signed: self.setting("self_signed").await? == "true",
             viewers: repo::viewers(&self.db).await?,
         })
@@ -320,7 +337,8 @@ impl CameraService {
     ) -> Result<CameraSettings> {
         actor.require_admin()?;
         let user = update.user.trim();
-        let mut password = String::new();
+        let stream_user = update.stream_user.trim();
+        let (mut password, mut stream_password) = (String::new(), String::new());
         if update.url.trim().is_empty() {
             if update.enabled {
                 return Err(Error::Validation(
@@ -329,8 +347,10 @@ impl CameraService {
             }
         } else {
             let url = parse_url(&update.url)?;
-            parse_streams(&update.stream_url, &url)?;
+            let streams = parse_streams(&update.stream_url, &url)?;
             password = self.password_for(&url, user, update.password).await?;
+            stream_password =
+                self.stream_password_for(&streams, stream_user, update.stream_password).await?;
         }
         let flag = |on: bool| if on { "true" } else { "false" };
         SettingsRepo::new(self.db.clone())
@@ -340,6 +360,8 @@ impl CameraService {
                 ("frigate_user", user),
                 ("frigate_password", &password),
                 ("frigate_stream_url", update.stream_url.trim()),
+                ("frigate_stream_user", stream_user),
+                ("frigate_stream_password", &stream_password),
                 ("frigate_self_signed", flag(update.allow_self_signed)),
             ])
             .await?;
@@ -374,6 +396,31 @@ impl CameraService {
         Ok(stored)
     }
 
+    /// The same for the live streams, which may be on another machine than Frigate.
+    async fn stream_password_for(
+        &self,
+        streams: &reqwest::Url,
+        user: &str,
+        new: Option<String>,
+    ) -> Result<String> {
+        if user.is_empty() {
+            return Ok(String::new());
+        }
+        if let Some(password) = new.filter(|password| !password.is_empty()) {
+            return Ok(password);
+        }
+        let stored = self.setting("stream_password").await?;
+        let before = parse_url(&self.setting("url").await?);
+        let address = self.setting("stream_url").await?;
+        let same_machine = before
+            .and_then(|url| parse_streams(&address, &url))
+            .is_ok_and(|before| before.host_str() == streams.host_str());
+        if stored.is_empty() || !same_machine {
+            return Err(Error::Validation("Enter the password for the live streams".into()));
+        }
+        Ok(stored)
+    }
+
     pub async fn test(
         &self,
         actor: &Actor,
@@ -383,9 +430,14 @@ impl CameraService {
         let url = parse_url(&input.url)?;
         let user = input.user.trim();
         let password = self.password_for(&url, user, input.password).await?;
+        let streams = parse_streams(&input.stream_url, &url)?;
+        let stream_user = input.stream_user.trim();
+        let stream_password =
+            self.stream_password_for(&streams, stream_user, input.stream_password).await?;
         let to = Connection {
-            streams: parse_streams(&input.stream_url, &url)?,
-            login: (!user.is_empty()).then(|| (user.to_owned(), password)),
+            streams,
+            streams_login: login(stream_user, stream_password),
+            login: login(user, password),
             allow_self_signed: input.allow_self_signed,
             url,
         };
@@ -415,14 +467,13 @@ impl CameraService {
             return Err(Error::Forbidden);
         }
         let url = parse_url(&self.setting("url").await?)?;
-        let user = self.setting("user").await?;
         Ok(Connection {
             streams: parse_streams(&self.setting("stream_url").await?, &url)?,
-            login: if user.is_empty() {
-                None
-            } else {
-                Some((user, self.setting("password").await?))
-            },
+            streams_login: login(
+                &self.setting("stream_user").await?,
+                self.setting("stream_password").await?,
+            ),
+            login: login(&self.setting("user").await?, self.setting("password").await?),
             allow_self_signed: self.setting("self_signed").await? == "true",
             url,
         })
@@ -605,7 +656,13 @@ impl CameraService {
             .join("cameras");
         let watcher = self.watcher(actor, owner).await?;
         self.viewings
-            .add_live(watcher, source.as_str(), self.stream.ffmpeg_bin(), root.as_std_path())
+            .add_live(
+                watcher,
+                source.as_str(),
+                to.streams_login.as_ref(),
+                self.stream.ffmpeg_bin(),
+                root.as_std_path(),
+            )
             .await
     }
 

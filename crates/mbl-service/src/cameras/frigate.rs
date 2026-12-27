@@ -14,13 +14,28 @@ const FAILURE_KEPT: Duration = Duration::from_secs(10);
 const REFUSED_KEPT: Duration = Duration::from_secs(60);
 const LARGEST_ANSWER: usize = 16 * 1024 * 1024;
 
+/// A name and a password. Printing it, in a log for example, leaves the password out.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Login {
+    pub user: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for Login {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Login").finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Connection {
     pub url: Url,
-    /// Name and password; none for Frigate's port without sign-in.
-    pub login: Option<(String, String)>,
+    /// None for Frigate's port without sign-in.
+    pub login: Option<Login>,
     /// `rtsp://host:port`, where the cameras' streams are.
     pub streams: Url,
+    /// None when the streams are open to everyone who reaches them.
+    pub streams_login: Option<Login>,
     pub allow_self_signed: bool,
 }
 
@@ -84,7 +99,7 @@ impl Frigate {
     }
 
     async fn token(&self, to: &Connection, stale: Option<&str>) -> Result<Option<String>> {
-        let Some((user, password)) = &to.login else { return Ok(None) };
+        let Some(Login { user, password }) = &to.login else { return Ok(None) };
         // Held while signing in, so that many pictures at once sign in only once.
         let mut kept = self.sign_in.lock().await;
         if let Some((connection, state)) = kept.as_ref()
@@ -338,11 +353,18 @@ mod tests {
     }
 
     #[test]
+    fn a_login_is_printed_without_what_is_in_it() {
+        let login = Login { user: "viewer".into(), password: "secret".into() };
+        assert_eq!(format!("{login:?}"), "Login { .. }");
+    }
+
+    #[test]
     fn addresses_keep_what_is_before_the_path_and_escape_names() {
         let to = Connection {
             url: "http://home/frigate/".parse().unwrap(),
             login: None,
             streams: "rtsp://home:8554".parse().unwrap(),
+            streams_login: None,
             allow_self_signed: false,
         };
         assert_eq!(

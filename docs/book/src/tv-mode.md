@@ -45,7 +45,7 @@ lyrics**, **YouTube** or **Everywhere** above the letters and press **Search** t
 OK on a song without a video shows videos to choose from; Back returns to the results.
 
 **Cameras** is there for accounts that may see [the home's cameras](cameras.md): OK opens a camera, or plays what it
-saw. OK pauses, **Left** and **Right** move ten seconds in a recording, and Back closes it.
+saw. **Recordings** under the cameras has every recorded hour: choose a camera and a day, and OK on an hour plays it. OK pauses, **Left** and **Right** move ten seconds in a recording, and Back closes it.
 
 **WebTV** searches the web: write with the letters or a keyboard and press **Search**. OK plays a
 video at once; MBL looks for its stream and says so when there is none. Pages that need a sign-in

@@ -139,7 +139,15 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - **Rooms:** message `key` (host only, −6 to 6), `KaraokeRoom.key` (absent at 0), `maxKey` always, `followsKey` in `singer` and on members. A new song sets the key to 0, so a host sends it once the room's clock is on that song; everyone gets the room after each `key`.
 - **Reject:** lyrics carry `usdbFile` when MBL keeps the file itself; `DELETE …/karaoke/usdb?songId=` (admin) takes it away only if it is the one in use, and `usdb_rejected` (migration **0072**) keeps it from being fetched for that song again.
 - Not in it: recordings do not say which key they were sung in (backlog).
-- Migrations: 0071 belongs to MBL Server's branch and 0073 to the cameras.
+- Migrations: 0071 belongs to MBL Server's branch; the cameras did not need 0073.
+
+### 2026-12-27 — Cameras in TV mode, RTSP sign-in, FFmpeg 5.1 (branch `feat/cameras-hourly`)
+- Built on Laholm, a third machine: Pi 5, 8 GB, Bookworm with FFmpeg 5.1.9, no Hailo or Coral.
+- TV mode: **Events** / **Recordings** under the cameras (`TvCameras.tsx`); days and hours come from `useCameraRecordings` in `utils/cameras.ts`, shared with the ordinary page.
+- RTSP sign-in: settings `frigate_stream_user` and `frigate_stream_password` (own `SettingsRepo` keys, no migration), `streamUser`/`streamPassword`/`hasStreamPassword` in the API. `viewing::with_login` puts it in the address for FFmpeg only; relays are keyed on the address without it. `Url` does not escape `%`, so that is done by hand. While a camera is watched the password is visible in the server's process list (in the handbook). **Test connection** does not check it.
+- FFmpeg 5.1.9: 3.3.0 gave 1172 of 1173; the one failure was the test's own `-display_rotation`, which 5.1 lacks (it now falls back to the `rotate` tag). The branch: 1176 of 1176, web 764. The stated requirement is 5.1.
+- `uiPhrases.ts` passed Biome's `files.maxSize`, after which Biome only warns and does not check the file; it is 4 MiB in `web/biome.json` now.
+- Not tried: a real Frigate with a stream sign-in, the recordings on a real TV with a remote, playback in the apps, Cast or hardware encoding with FFmpeg 5.1.
 
 ### 2026-12-27 — Release v3.3.0: two-factor secrets, karaoke levels and microphones (branch `feat/after-3.2.1`)
 - **Two-factor secrets** are sealed in `mbl-db/src/secrets.rs` (AES-256-GCM, bound to the account's id, prefix `v1.`). The key is `secret.key` beside the database. `prepare()` runs in `Db::connect` before the backup that a migration makes, and encrypts what is still plain text. A missing key is never replaced while an account depends on it: sign-in answers 503 `totp_unreadable`. `mbl-server disable-2fa <username>` is the way back in.

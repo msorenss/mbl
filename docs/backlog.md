@@ -130,7 +130,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   recordings work in the browser with a real Frigate 0.18.3 since 2026-12-26.)
 - **[build]** The time of day in the player for recordings. Frigate can leave out parts without
   motion, so an hour may be 26 minutes long. The user wants to wait with this (2026-12-26).
-- **[build]** Recordings hour by hour in TV mode, and an RTSP stream with its own user name.
+- Recordings in TV mode, and live streams with their own user name (`rtsp` in go2rtc), with a
+  real Frigate. (Neither is in a release yet.)
 
 ### WebTV
 
