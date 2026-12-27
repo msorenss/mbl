@@ -1,5 +1,5 @@
-import { storedDelay } from "../components/player/KaraokeSinger";
 import type { AudioGraph } from "./audioGraph";
+import { openMicStream, SINGING, storedDelay, storedMic } from "./microphones";
 
 /** What the server takes, the smallest files first; Safari only records the last one. */
 const TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"];
@@ -49,12 +49,7 @@ export class KaraokeRecorder {
 
   /** Asks for the microphone and starts; throws what the browser throws when it is refused. */
   static async start(type: string, music: AudioGraph | null): Promise<KaraokeRecorder> {
-    const mic = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-    });
-    const release = () => {
-      for (const track of mic.getTracks()) track.stop();
-    };
+    const { stream: mic, latency, release } = await openMicStream(storedMic(), SINGING);
     try {
       let stream = mic;
       let undo = release;
@@ -62,13 +57,10 @@ export class KaraokeRecorder {
         const { ctx } = music;
         const mix = ctx.createMediaStreamDestination();
         const voice = ctx.createMediaStreamSource(mic);
-        const settings = mic.getAudioTracks()[0]?.getSettings() as
-          | (MediaTrackSettings & { latency?: number })
-          | undefined;
         const later = ctx.createDelay(1);
         later.delayTime.value = musicDelay(
           (ctx.outputLatency || 0) + (ctx.baseLatency || 0),
-          Number(settings?.latency ?? 0),
+          latency,
           storedDelay(),
         );
         voice.connect(mix);

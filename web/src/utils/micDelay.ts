@@ -1,3 +1,5 @@
+import { inputLatency, type MicChoice, openMic } from "./microphones";
+
 /** The tone of the clicks: high enough to stand out from voices and most music. */
 const CLICK_HZ = 3000;
 const CLICK_SECONDS = 0.012;
@@ -40,13 +42,17 @@ export function agreed(times: number[]): number | null {
 
 /**
  * Plays clicks through the speakers, listens for them, and gives what the mic delay should be
- * (ms) on top of the delay the browser reports; null when the clicks were not heard. Nothing is
- * recorded or sent.
+ * (ms) on top of the delay the browser reports, and which microphone heard them; null when they
+ * were not heard. Nothing is recorded or sent.
  */
-export async function measureMicDelay(): Promise<number | null> {
+export async function measureMicDelay(
+  choice: MicChoice,
+): Promise<{ ms: number; deviceId: string } | null> {
   // Echo cancellation would take the clicks away.
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  const { stream, used } = await openMic(choice, {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
   });
   const ctx = new AudioContext();
   try {
@@ -82,12 +88,9 @@ export async function measureMicDelay(): Promise<number | null> {
     }
     const around = agreed(times);
     if (around === null) return null;
-    const settings = stream.getAudioTracks()[0]?.getSettings() as
-      | (MediaTrackSettings & { latency?: number })
-      | undefined;
-    const reported =
-      (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + Number(settings?.latency ?? 0);
-    return Math.max(-500, Math.min(1000, Math.round((around - reported * 1000) / 10) * 10));
+    const reported = (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + inputLatency(stream);
+    const ms = Math.round((around - reported * 1000) / 10) * 10;
+    return { ms: Math.max(-500, Math.min(1000, ms)), deviceId: used.deviceId };
   } finally {
     for (const track of stream.getTracks()) track.stop();
     void ctx.close().catch(() => {});

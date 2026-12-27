@@ -1,5 +1,6 @@
 import { For, onCleanup, onMount, Show } from "solid-js";
 import { type KaraokeResult, singerColour, teamHeadline, teamName } from "../../utils/karaokeRoom";
+import { LEVEL_NAMES } from "../../utils/karaokeScore";
 import { Button } from "../ui";
 
 /** How long the winner screen stays before it closes itself. */
@@ -67,7 +68,12 @@ export default function KaraokeWinner(props: {
               <Show when={!teamHeadline(props.result)}>
                 <span class="mbl-karaoke-dot" style={{ background: singerColour(entry.colour) }} />
               </Show>
-              <span>{entry.name}</span>
+              <span>
+                {entry.name}
+                <Show when={entry.level && entry.level !== "normal"}>
+                  <small class="mbl-karaoke-level">{LEVEL_NAMES[entry.level ?? "normal"]}</small>
+                </Show>
+              </span>
               <strong>{entry.score.toLocaleString()}</strong>
             </li>
           )}

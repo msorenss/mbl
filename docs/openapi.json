@@ -26408,7 +26408,7 @@
           },
           {
             "type": "object",
-            "description": "The member starts or stops singing, with a name and a part.",
+            "description": "The member starts or stops singing, with a name and a part, and the level when it is\nnot normal. Another level starts the member's points over.",
             "required": [
               "name",
               "singing",
@@ -26416,6 +26416,9 @@
               "type"
             ],
             "properties": {
+              "level": {
+                "$ref": "#/components/schemas/KaraokeLevel"
+              },
               "name": {
                 "type": "string"
               },
@@ -26784,6 +26787,10 @@
           "mine"
         ],
         "properties": {
+          "level": {
+            "$ref": "#/components/schemas/KaraokeLevel",
+            "description": "How strict the points are; absent on normal."
+          },
           "mine": {
             "type": "boolean",
             "description": "Sung by the asking account."
@@ -26834,6 +26841,10 @@
           "mine"
         ],
         "properties": {
+          "level": {
+            "$ref": "#/components/schemas/KaraokeLevel",
+            "description": "How strict their points were; absent on normal."
+          },
           "mine": {
             "type": "boolean",
             "description": "The caller."
@@ -27023,6 +27034,15 @@
           }
         }
       },
+      "KaraokeLevel": {
+        "type": "string",
+        "description": "How far from the right note still gives points, chosen by each singer. The device that\nscores holds the limits. Easy counts in the ranking and the history, but is no high score.",
+        "enum": [
+          "easy",
+          "normal",
+          "hard"
+        ]
+      },
       "KaraokeLine": {
         "type": "object",
         "required": [
@@ -27198,6 +27218,10 @@
           "isHost": {
             "type": "boolean"
           },
+          "level": {
+            "$ref": "#/components/schemas/KaraokeLevel",
+            "description": "How strict the points are; absent on normal."
+          },
           "name": {
             "type": "string"
           },
@@ -27345,6 +27369,10 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "level": {
+            "$ref": "#/components/schemas/KaraokeLevel",
+            "description": "How strict the points are; absent on normal."
           },
           "memberId": {
             "type": "string"
@@ -27557,6 +27585,10 @@
           "guests": {
             "type": "boolean",
             "description": "Guests without an account may join with the code."
+          },
+          "hasLevels": {
+            "type": "boolean",
+            "description": "This server keeps each singer's `level`; absent on servers without levels."
           },
           "maxTeams": {
             "type": "integer",

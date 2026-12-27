@@ -25,6 +25,9 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
 - **[build]** **Add to list** in TV mode's karaoke search; the web page and the apps have it.
+- **[build]** Karaoke key change, part B of [the plan](plans/karaoke-key-mics-level.md).
+- **[try]** Karaoke levels and several microphones at one computer with real singers, as the
+  same plan describes: is Hard too strict, and does one microphone hear the other's singer?
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.

@@ -454,8 +454,8 @@ export default function KaraokeJoin(props: { guest?: boolean }) {
                   playing={r().clock.playing}
                   remoteSound
                   guestToken={guestToken()}
-                  onSinging={(singing, voice) =>
-                    link?.send({ type: "singer", name: "", singing, voice })
+                  onSinging={(singing, voice, level) =>
+                    link?.send({ type: "singer", name: "", singing, voice, level })
                   }
                   onScore={(score) => link?.send({ type: "score", score })}
                 />
