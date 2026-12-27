@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format is based on 
 - **Recordings in TV mode:** the Cameras screen has what each camera recorded, hour by hour, for the remote.
 - **Live streams with their own sign-in:** cameras whose RTSP streams in Frigate need a user name and a password have a live picture too (**Server settings → Integrations → Cameras (Frigate)**).
 
+### Changed
+- **FFmpeg 5.1 is enough**, as in Raspberry Pi OS Bookworm: MBL's tests pass with it, and the message about a missing FFmpeg no longer asks for 6.1.
+
 ## [3.3.0] - 2026-12-27
 
 ### Security

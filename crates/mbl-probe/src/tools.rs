@@ -115,6 +115,6 @@ async fn find_binary(name: &str, configured: &str) -> Result<PathBuf> {
         }
     }
     Err(Error::Unavailable(format!(
-        "{name} not found; install FFmpeg >= 6.1 or set transcode.{name}_path"
+        "{name} not found; install FFmpeg >= 5.1 or set transcode.{name}_path"
     )))
 }

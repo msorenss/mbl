@@ -128,6 +128,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-27 — Cameras in TV mode, RTSP sign-in, FFmpeg 5.1 (branch `feat/cameras-hourly`)
+- Built on Laholm, a third machine: Pi 5, 8 GB, Bookworm with FFmpeg 5.1.9, no Hailo or Coral.
+- TV mode: **Events** / **Recordings** under the cameras (`TvCameras.tsx`); days and hours come from `useCameraRecordings` in `utils/cameras.ts`, shared with the ordinary page.
+- RTSP sign-in: settings `frigate_stream_user` and `frigate_stream_password` (own `SettingsRepo` keys, no migration), `streamUser`/`streamPassword`/`hasStreamPassword` in the API. `viewing::with_login` puts it in the address for FFmpeg only; relays are keyed on the address without it. `Url` does not escape `%`, so that is done by hand. While a camera is watched the password is visible in the server's process list (in the handbook). **Test connection** does not check it.
+- FFmpeg 5.1.9: 3.3.0 gave 1172 of 1173; the one failure was the test's own `-display_rotation`, which 5.1 lacks (it now falls back to the `rotate` tag). The branch: 1176 of 1176, web 764. The stated requirement is 5.1.
+- `uiPhrases.ts` is now over Biome's `files.maxSize` (3.0 MiB): Biome only warns and no longer checks the file. Raise the limit in `web/biome.json`.
+- Not tried: a real Frigate with a stream sign-in, the recordings on a real TV with a remote, playback in the apps, Cast or hardware encoding with FFmpeg 5.1.
+
 ### 2026-12-27 — Release v3.3.0: two-factor secrets, karaoke levels and microphones (branch `feat/after-3.2.1`)
 - **Two-factor secrets** are sealed in `mbl-db/src/secrets.rs` (AES-256-GCM, bound to the account's id, prefix `v1.`). The key is `secret.key` beside the database. `prepare()` runs in `Db::connect` before the backup that a migration makes, and encrypts what is still plain text. A missing key is never replaced while an account depends on it: sign-in answers 503 `totp_unreadable`. `mbl-server disable-2fa <username>` is the way back in.
 - **`Db` must not grow:** it is copied into nearly every service, and one more field made seven test programs run out of stack in debug builds. Shared things go in `Shared`, behind one `Arc`.

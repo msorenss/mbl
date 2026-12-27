@@ -1288,15 +1288,26 @@ async fn cast_bounds_normalize_anamorphic_and_rotated_video() {
             .unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         let input = dir.path().join("input.mp4");
-        let status = tokio::process::Command::new("ffmpeg")
+        let mut turned = tokio::process::Command::new("ffmpeg")
             .args(["-v", "error", "-display_rotation", &rotation.to_string(), "-i"])
-            .arg(original)
+            .arg(&original)
             .args(["-c", "copy", "-y"])
             .arg(&input)
-            .status()
+            .output()
             .await
             .unwrap();
-        assert!(status.success());
+        // FFmpeg 5.1 does not have the option, but still makes a rotation of the old tag.
+        if String::from_utf8_lossy(&turned.stderr).contains("Unrecognized option") {
+            turned = tokio::process::Command::new("ffmpeg")
+                .args(["-v", "error", "-i"])
+                .arg(&original)
+                .args(["-c", "copy", "-metadata:s:v:0", &format!("rotate={rotation}"), "-y"])
+                .arg(&input)
+                .output()
+                .await
+                .unwrap();
+        }
+        assert!(turned.status.success(), "{}", String::from_utf8_lossy(&turned.stderr));
         // Verify the fixture actually carries non-square pixels or rotation;
         // some FFmpeg versions silently ignore the old rotate metadata tag.
         let source_probe = tokio::process::Command::new("ffprobe")
