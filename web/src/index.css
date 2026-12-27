@@ -16,8 +16,15 @@
   --accent-text: var(--accent);
   --success-text: var(--success);
   --warning-text: var(--warning);
-  --danger-text: var(--danger);
-  --info-text: var(--info);
+  --danger-text: color-mix(in srgb, var(--danger) 70%, var(--text-primary));
+  --info-text: color-mix(in srgb, var(--info) 70%, var(--text-primary));
+}
+
+/* These accents are too dark as text on a dark page: mixed until they reach 4.5:1 too. */
+[data-accent="indigo"],
+[data-accent="rose"],
+[data-accent="violet"] {
+  --accent-text: color-mix(in srgb, var(--accent) 65%, var(--text-primary));
 }
 
 [data-theme="light"] {
@@ -295,7 +302,7 @@ textarea {
     }
 
     select option::checkmark {
-      color: var(--accent);
+      color: var(--accent-text);
       font-weight: var(--font-weight-bold);
     }
   }
@@ -1434,7 +1441,7 @@ dialog[open],
   height: 22px;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--bg-base);
+  color: var(--accent-on);
   font-size: 13px;
   font-weight: bold;
   display: flex;
@@ -1990,7 +1997,7 @@ dialog[open],
 .mbl-link-card svg {
   flex: none;
   margin-top: 2px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .mbl-button-link {
@@ -3775,7 +3782,7 @@ video.mbl-ambient-video {
 }
 .camera-hours small {
   margin-inline-start: var(--space-2);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .camera-player {
   position: fixed;

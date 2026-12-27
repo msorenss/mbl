@@ -319,8 +319,8 @@ export function AiAgents(props: { embedded?: boolean } = {}) {
                     "font-weight": "600",
                     "border-radius": "var(--radius-sm)",
                     border: "none",
-                    background: status().enabled ? "var(--danger)" : "var(--success)",
-                    color: "#fff",
+                    background: status().enabled ? "var(--danger-hover)" : "var(--success)",
+                    color: status().enabled ? "#fff" : "#0c0e14",
                     cursor: "pointer",
                   }}
                 >

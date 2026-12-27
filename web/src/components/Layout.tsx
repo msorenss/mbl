@@ -504,7 +504,7 @@ export function Layout(props: { children?: JSX.Element }) {
                 "align-items": "center",
                 "justify-content": "center",
                 "font-weight": "800",
-                color: "#fff",
+                color: "var(--accent-on)",
                 "font-size": "15px",
                 "flex-shrink": 0,
                 "box-shadow": "var(--shadow-sm)",
@@ -1418,7 +1418,7 @@ export function Layout(props: { children?: JSX.Element }) {
                           ? "2px solid var(--text-primary)"
                           : "1px solid var(--border)",
                         background: `var(--color-accent-${ac}-base)`,
-                        color: "#fff",
+                        color: `var(--color-accent-${ac}-on)`,
                         "font-size": "12px",
                         "font-weight": "700",
                         cursor: "pointer",

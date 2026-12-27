@@ -2962,7 +2962,7 @@ export function Player(props: PlayerProps) {
             title="Toggle night mode (n)"
             style={{
               background: nightMode() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: nightMode() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 12px",
               "border-radius": "var(--radius-sm)",
@@ -2980,7 +2980,7 @@ export function Player(props: PlayerProps) {
             aria-pressed={showXRay()}
             style={{
               background: showXRay() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: showXRay() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 10px",
               "border-radius": "var(--radius-sm)",
@@ -2998,7 +2998,7 @@ export function Player(props: PlayerProps) {
             aria-pressed={showClip()}
             style={{
               background: showClip() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: showClip() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 10px",
               "border-radius": "var(--radius-sm)",
@@ -3017,7 +3017,7 @@ export function Player(props: PlayerProps) {
             onChange={(e) => chooseSleep(Number(e.currentTarget.value) as SleepChoice)}
             style={{
               background: sleepChoice() !== 0 ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: sleepChoice() !== 0 ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 8px",
               "border-radius": "var(--radius-sm)",
@@ -3042,7 +3042,7 @@ export function Player(props: PlayerProps) {
             title="Stats for Nerds (s)"
             style={{
               background: showStats() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: showStats() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 10px",
               "border-radius": "var(--radius-sm)",
@@ -3563,7 +3563,7 @@ export function Player(props: PlayerProps) {
                           padding: "6px 12px",
                           "text-align": "center",
                           background: playbackRate() === rate ? "var(--accent)" : "transparent",
-                          color: "#fff",
+                          color: playbackRate() === rate ? "var(--accent-on)" : "#fff",
                           border: "none",
                           cursor: "pointer",
                           "font-size": "12px",
@@ -3699,7 +3699,7 @@ export function Player(props: PlayerProps) {
               style={{
                 background: chatOpen() ? "var(--accent)" : "transparent",
                 border: "none",
-                color: "#fff",
+                color: chatOpen() ? "var(--accent-on)" : "#fff",
                 cursor: "pointer",
                 padding: "4px 8px",
                 "border-radius": "var(--radius-sm)",
@@ -3729,7 +3729,7 @@ export function Player(props: PlayerProps) {
                 style={{
                   background: isCasting() ? "var(--accent)" : "transparent",
                   border: "none",
-                  color: "#fff",
+                  color: isCasting() ? "var(--accent-on)" : "#fff",
                   "font-size": "18px",
                   cursor: "pointer",
                   padding: "4px 8px",

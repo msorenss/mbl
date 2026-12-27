@@ -212,7 +212,7 @@ export function Setup() {
                       : step() > s
                         ? "var(--success)"
                         : "var(--bg-card)",
-                  color: step() >= s ? "#fff" : "var(--text-muted)",
+                  color: step() >= s ? "var(--accent-on)" : "var(--text-muted)",
                   border: "1px solid var(--border)",
                 }}
               >
