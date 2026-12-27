@@ -57,8 +57,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[user]** Docker is on its way out (the user, 2026-12-27), so its images get no more work: `gosu` may
   drop the groups `/dev/dri` needs. Decide what happens to `packaging/docker` and its handbook page.
 - **[try]** `mbl-tv` and `mbl-tv.service` from the Linux package on a Raspberry Pi without a desktop.
-- **[study]** The other stored secrets (TLS keys, the DuckDNS token, SMTP and other passwords, API keys) are
-  plain text in the database. They could use the same key file as the two-factor secrets.
+- **[study]** Still plain text in the database: addresses that hold a key (webhooks, channel lists, an MQTT
+  broker) and what plugins store themselves (`plugin_storage`).
 - **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
   lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
   other services' lyrics without a licence. Build it when there is a source that allows it.

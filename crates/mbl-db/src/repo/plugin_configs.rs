@@ -5,6 +5,17 @@ use mbl_core::{Error, Result};
 use sqlx::{FromRow, Sqlite};
 
 use crate::Db;
+use crate::secrets::place;
+
+const SETTINGS: &str = "plugin_configs.settings";
+
+/// The row with its settings decrypted, or `None` when they cannot be: the plugin then counts as
+/// not set up.
+fn opened(db: &Db, mut row: PluginConfigRow) -> Option<PluginConfigRow> {
+    row.settings =
+        db.shared.secrets.open_or_missing(&place(SETTINGS, &row.plugin_id), &row.settings)?;
+    Some(row)
+}
 
 #[derive(Debug, Clone, FromRow)]
 pub struct PluginConfigRow {
@@ -25,7 +36,9 @@ pub async fn upsert_plugin_config(
     settings: &serde_json::Value,
 ) -> Result<PluginId> {
     let now = now_ms();
-    let settings_str = settings.to_string();
+    // Whole: they hold what a person typed for the plugin, such as a key, and its access token.
+    let settings_str =
+        db.shared.secrets.seal(&place(SETTINGS, plugin_id), &settings.to_string())?;
 
     let res = sqlx::query(
         r#"INSERT INTO plugin_configs (plugin_id, name, enabled, settings, created_at, updated_at)
@@ -69,6 +82,7 @@ pub async fn list_plugin_configs(db: &Db) -> Result<Vec<PluginConfigRow>> {
     )
     .fetch_all(&db.read)
     .await
+    .map(|rows| rows.into_iter().filter_map(|row| opened(db, row)).collect())
     .map_err(Error::from)
 }
 
@@ -81,5 +95,6 @@ pub async fn get_plugin_config(db: &Db, plugin_id: &str) -> Result<Option<Plugin
     .bind(plugin_id)
     .fetch_optional(&db.read)
     .await
+    .map(|row| row.and_then(|row| opened(db, row)))
     .map_err(Error::from)
 }

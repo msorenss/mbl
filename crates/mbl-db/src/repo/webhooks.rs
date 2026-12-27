@@ -6,6 +6,9 @@ use utoipa::ToSchema;
 
 use crate::Db;
 
+/// Not bound to a row: its number is not known before it is stored.
+const SECRET: &str = "webhooks.secret:";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookRow {
@@ -26,6 +29,7 @@ pub async fn create_webhook(
     secret: Option<&str>,
 ) -> Result<WebhookId> {
     let now = now_ms();
+    let secret = secret.map(|s| db.shared.secrets.seal(SECRET, s)).transpose()?;
     let events_json = serde_json::to_string(events).unwrap_or_else(|_| "[]".into());
     let res = sqlx::query(
         "INSERT INTO webhooks (url, name, events, secret, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)",
@@ -58,7 +62,9 @@ pub async fn list_webhooks(db: &Db) -> Result<Vec<WebhookRow>> {
                 url: r.get("url"),
                 name: r.get("name"),
                 events,
-                secret: r.get("secret"),
+                secret: r
+                    .get::<Option<String>, _>("secret")
+                    .and_then(|s| db.shared.secrets.open_or_missing(SECRET, &s)),
                 enabled: r.get::<i64, _>("enabled") != 0,
                 created_at: r.get("created_at"),
             }

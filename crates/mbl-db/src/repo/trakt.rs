@@ -2,6 +2,7 @@
 use mbl_core::{ItemId, Result, UserId};
 
 use crate::Db;
+use crate::secrets::place;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TraktAccount {
@@ -27,20 +28,26 @@ pub struct DeviceCode {
 
 type AccountRow = (i64, String, String, i64, Option<String>, i64, Option<i64>, Option<String>);
 
+/// `None` when the tokens cannot be decrypted: the person has to connect again.
 fn account(
+    db: &Db,
     (user, access, refresh, expires, username, connected, synced, error): AccountRow,
-) -> TraktAccount {
-    TraktAccount {
+) -> Option<TraktAccount> {
+    let secrets = &db.shared.secrets;
+    Some(TraktAccount {
         user_id: UserId(user),
-        access_token: access,
-        refresh_token: refresh,
+        access_token: secrets.open_or_missing(&place(ACCESS, user), &access)?,
+        refresh_token: secrets.open_or_missing(&place(REFRESH, user), &refresh)?,
         expires_at: expires,
         username,
         connected_at: connected,
         last_sync_at: synced,
         last_error: error,
-    }
+    })
 }
+
+const ACCESS: &str = "trakt_accounts.access_token";
+const REFRESH: &str = "trakt_accounts.refresh_token";
 
 const ACCOUNT: &str = "SELECT user_id, access_token, refresh_token, expires_at, username, \
     connected_at, last_sync_at, last_error FROM trakt_accounts";
@@ -50,7 +57,7 @@ pub async fn account_for(db: &Db, user: UserId) -> Result<Option<TraktAccount>> 
         .bind(user)
         .fetch_optional(&db.read)
         .await?
-        .map(account))
+        .and_then(|row| account(db, row)))
 }
 
 pub async fn all_accounts(db: &Db) -> Result<Vec<TraktAccount>> {
@@ -58,7 +65,7 @@ pub async fn all_accounts(db: &Db) -> Result<Vec<TraktAccount>> {
         .fetch_all(&db.read)
         .await?
         .into_iter()
-        .map(account)
+        .filter_map(|row| account(db, row))
         .collect())
 }
 
@@ -72,8 +79,8 @@ pub async fn save_account(db: &Db, a: &TraktAccount) -> Result<()> {
            last_error = excluded.last_error",
     )
     .bind(a.user_id)
-    .bind(&a.access_token)
-    .bind(&a.refresh_token)
+    .bind(db.shared.secrets.seal(&place(ACCESS, a.user_id.0), &a.access_token)?)
+    .bind(db.shared.secrets.seal(&place(REFRESH, a.user_id.0), &a.refresh_token)?)
     .bind(a.expires_at)
     .bind(&a.username)
     .bind(a.connected_at)

@@ -128,6 +128,11 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-27 — Search everywhere, contrast, stored secrets (branch `feat/search-everywhere`)
+- **Search:** `GET /api/v1/search/sources` lists the places outside the libraries (four for karaoke, and `webtv`) with whether this account may use them; the preference `hiddenSearchSources` holds the ones switched off, so a new place is on from the start. The web hook is `utils/searchEverywhere.ts`, shared by the search page and TV mode. Only pressing Search sends the words out.
+- **Contrast:** use `--accent-text` for text in the accent colour and `--accent-on` for text on it, never `--accent` or white. `styles/contrast.test.ts` measures both.
+- **Stored secrets:** `SettingsRepo` encrypts settings whose name ends in `_password`, `_api_key`, `_token`, `_secret`, `_key_pem` or `_vapid_key`, and the few listed in `is_secret_setting`. Name a new secret setting that way. A new column goes in `COLUMNS` in `mbl-db/src/secrets.rs` and is sealed and opened in its repository. A value the key does not fit counts as not set. Never read these with SQL outside `mbl-db`.
+
 ### 2026-12-27 — Release v3.3.0: two-factor secrets, karaoke levels and microphones (branch `feat/after-3.2.1`)
 - **Two-factor secrets** are sealed in `mbl-db/src/secrets.rs` (AES-256-GCM, bound to the account's id, prefix `v1.`). The key is `secret.key` beside the database. `prepare()` runs in `Db::connect` before the backup that a migration makes, and encrypts what is still plain text. A missing key is never replaced while an account depends on it: sign-in answers 503 `totp_unreadable`. `mbl-server disable-2fa <username>` is the way back in.
 - **`Db` must not grow:** it is copied into nearly every service, and one more field made seven test programs run out of stack in debug builds. Shared things go in `Shared`, behind one `Arc`.

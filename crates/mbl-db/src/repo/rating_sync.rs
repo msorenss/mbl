@@ -5,6 +5,11 @@ use std::collections::HashMap;
 use mbl_core::{ItemId, Result, UserId};
 
 use crate::Db;
+use crate::secrets::place;
+
+const SESSION: &str = "tmdb_accounts.session_id";
+const REQUEST: &str = "tmdb_accounts.request_token";
+const API_KEY: &str = "mdblist_accounts.api_key";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TmdbAccount {
@@ -52,14 +57,18 @@ const TMDB: &str = "SELECT user_id, session_id, account_id, username, request_to
     request_expires_at, connected_at, last_sync_at, last_error FROM tmdb_accounts";
 
 fn tmdb(
+    db: &Db,
     (user, session, account, name, token, expires, connected, synced, error): TmdbRow,
 ) -> TmdbAccount {
+    let open = |column, value: Option<String>| {
+        value.and_then(|v| db.shared.secrets.open_or_missing(&place(column, user), &v))
+    };
     TmdbAccount {
         user_id: UserId(user),
-        session_id: session,
+        session_id: open(SESSION, session),
         account_id: account,
         username: name,
-        request_token: token,
+        request_token: open(REQUEST, token),
         request_expires_at: expires,
         connected_at: connected,
         last_sync_at: synced,
@@ -72,7 +81,7 @@ pub async fn tmdb_account(db: &Db, user: UserId) -> Result<Option<TmdbAccount>> 
         .bind(user)
         .fetch_optional(&db.read)
         .await?
-        .map(tmdb))
+        .map(|row| tmdb(db, row)))
 }
 
 /// Accounts that finished connecting.
@@ -83,11 +92,15 @@ pub async fn tmdb_connected(db: &Db) -> Result<Vec<TmdbAccount>> {
     .fetch_all(&db.read)
     .await?
     .into_iter()
-    .map(tmdb)
+    .map(|row| tmdb(db, row))
+    .filter(|a| a.session_id.is_some())
     .collect())
 }
 
 pub async fn save_tmdb_account(db: &Db, a: &TmdbAccount) -> Result<()> {
+    let seal = |column, value: &Option<String>| {
+        value.as_deref().map(|v| db.shared.secrets.seal(&place(column, a.user_id.0), v)).transpose()
+    };
     sqlx::query(
         "INSERT INTO tmdb_accounts (user_id, session_id, account_id, username, request_token,
            request_expires_at, connected_at, last_sync_at, last_error)
@@ -99,10 +112,10 @@ pub async fn save_tmdb_account(db: &Db, a: &TmdbAccount) -> Result<()> {
            last_error = excluded.last_error",
     )
     .bind(a.user_id)
-    .bind(&a.session_id)
+    .bind(seal(SESSION, &a.session_id)?)
     .bind(a.account_id)
     .bind(&a.username)
-    .bind(&a.request_token)
+    .bind(seal(REQUEST, &a.request_token)?)
     .bind(a.request_expires_at)
     .bind(a.connected_at)
     .bind(a.last_sync_at)
@@ -168,17 +181,21 @@ type MdbRow = (i64, String, Option<String>, bool, bool, i64, Option<i64>, Option
 const MDB: &str = "SELECT user_id, api_key, username, sync_history, scrobble, connected_at, \
     last_sync_at, last_error FROM mdblist_accounts";
 
-fn mdb((user, key, name, history, scrobble, connected, synced, error): MdbRow) -> MdbListAccount {
-    MdbListAccount {
+/// `None` when the key cannot be decrypted: the person has to connect again.
+fn mdb(
+    db: &Db,
+    (user, key, name, history, scrobble, connected, synced, error): MdbRow,
+) -> Option<MdbListAccount> {
+    Some(MdbListAccount {
         user_id: UserId(user),
-        api_key: key,
+        api_key: db.shared.secrets.open_or_missing(&place(API_KEY, user), &key)?,
         username: name,
         sync_history: history,
         scrobble,
         connected_at: connected,
         last_sync_at: synced,
         last_error: error,
-    }
+    })
 }
 
 pub async fn mdblist_account(db: &Db, user: UserId) -> Result<Option<MdbListAccount>> {
@@ -186,7 +203,7 @@ pub async fn mdblist_account(db: &Db, user: UserId) -> Result<Option<MdbListAcco
         .bind(user)
         .fetch_optional(&db.read)
         .await?
-        .map(mdb))
+        .and_then(|row| mdb(db, row)))
 }
 
 pub async fn mdblist_accounts(db: &Db) -> Result<Vec<MdbListAccount>> {
@@ -194,7 +211,7 @@ pub async fn mdblist_accounts(db: &Db) -> Result<Vec<MdbListAccount>> {
         .fetch_all(&db.read)
         .await?
         .into_iter()
-        .map(mdb)
+        .filter_map(|row| mdb(db, row))
         .collect())
 }
 
@@ -208,7 +225,7 @@ pub async fn save_mdblist_account(db: &Db, a: &MdbListAccount) -> Result<()> {
            last_error = excluded.last_error",
     )
     .bind(a.user_id)
-    .bind(&a.api_key)
+    .bind(db.shared.secrets.seal(&place(API_KEY, a.user_id.0), &a.api_key)?)
     .bind(&a.username)
     .bind(a.sync_history)
     .bind(a.scrobble)

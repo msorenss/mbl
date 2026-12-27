@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 - **Search everywhere:** the general search, in the web app and in TV mode, also looks in karaoke and WebTV when you press **Search**. Each place has its own switch, saved on the account (`GET /api/v1/search/sources`, preference `hiddenSearchSources`).
 
+### Security
+- **Stored passwords and keys are encrypted in the database:** HTTPS private keys, and the passwords, keys and tokens of e-mail, DuckDNS, Trakt, Spotify, TMDB, MDBList, OpenSubtitles, USDB, Frigate, MQTT, sign-in providers, friends' servers, nodes, webhooks and plugins. They use the key file `secret.key`, like the authenticator apps since 3.3.0, and old values are encrypted at the first start. Keep a copy of the file somewhere other than your backups. An older version cannot read the new values.
+- Password hashes an early version stored for Subsonic apps, and nothing used, are removed.
+
 ### Fixed
 - **Colours that were hard to read:** text in indigo, rose and violet on dark pages, and text on the accent colour in the assistant's chat, the setup steps, the player and the profile picture. A test now measures the contrast.
 

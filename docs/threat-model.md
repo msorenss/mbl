@@ -25,7 +25,7 @@ flowchart TB
     subgraph MBL_Host [MBL Server Host Environment]
         ReverseProxy[Reverse Proxy / TLS Terminator]
         MBLCore[MBL Server Process (Tokio)]
-        SQLite[(SQLite DB, two-factor secrets encrypted)]
+        SQLite[(SQLite DB, stored secrets encrypted)]
         MediaStorage[Local Media Disks / Mounts]
         HailoNPU[Hailo-8 / Hailo-10H NPU (/dev/hailo0, /dev/h1x-0)]
     end
@@ -64,7 +64,7 @@ flowchart TB
 | **User Password Hashes** | High | Unauthorized account access | Argon2id with random salts (m=19456 KiB, t=2, p=1) |
 | **Parental PINs** | High | Bypass of kids content rating restrictions | Argon2id hashing; 5 tries at once per profile, then 10 an hour |
 | **TOTP Secrets** | High | 2FA bypass for WAN admin access | Encrypted in the database with AES-256-GCM, bound to the account; the key is in `secret.key` beside the database and in no backup |
-| **Other stored secrets** (TLS private keys, the DuckDNS token, SMTP, USDB and OpenSubtitles passwords, API keys) | High | Use of those services; reading HTTPS traffic | Plain text in the database; file rights only (see 3.7) |
+| **Other stored secrets** (TLS private keys, the DuckDNS token, passwords, keys and tokens of mail, Trakt, Spotify, Frigate, USDB, OpenSubtitles, sign-in providers, friends' servers, nodes, webhooks and plugins) | High | Use of those services; reading HTTPS traffic | Encrypted like the TOTP secrets, bound to their place in the database |
 | **API & Worker Tokens** | High | Unauthorized API / MCP execution | SHA-256 token hashing; plaintext shown once upon minting |
 | **Media Files on Disk** | Medium | Data theft or unauthorized file deletion | Strict canonical root path-traversal validation, sandboxing |
 | **Database Records (WAL)** | High | Corruption, loss of metadata/watch state | Atomic transactions, foreign key cascades, automatic backups |
@@ -132,8 +132,8 @@ flowchart TB
   - *Mitigation:* Switching ends the current session, so going back to a full account takes its password, or its PIN when an administrator has set one. Administrators always use the password. PINs are checked on the server before a session is made.
 
 ### 3.7 What is not protected
-* **The data folder.** Whoever can read all of it has the database, the key for two-factor secrets and the other secrets above. On Linux the files belong to the `mbl` account; on Windows the folder is closed to ordinary accounts. Encrypt the disk if the computer may be stolen.
-* **Backups.** They hold password hashes and every stored secret except the key for two-factor secrets. Keep them as safe as the server.
+* **The data folder.** Whoever can read all of it has the database and `secret.key`, and so every stored secret. On Linux the files belong to the `mbl` account; on Windows the folder is closed to ordinary accounts. Encrypt the disk if the computer may be stolen.
+* **Backups.** They hold password hashes, what people have watched, and the stored secrets in encrypted form (backups made by 3.3.0 and older: as plain text). Addresses with a key in them, such as a webhook's or a channel list's, and what plugins store themselves are plain text. Keep backups as safe as the server.
 * **Plain HTTP at home.** Without HTTPS, passwords and sessions can be read by others on the same network.
 
 ---

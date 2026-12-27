@@ -6,6 +6,10 @@ use sqlx::{QueryBuilder, Sqlite};
 
 use super::items::ItemFilter;
 use crate::Db;
+use crate::secrets::place;
+
+const ACCESS: &str = "spotify_accounts.access_token";
+const REFRESH: &str = "spotify_accounts.refresh_token";
 
 #[derive(Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct SpotifyAccount {
@@ -26,15 +30,22 @@ impl std::fmt::Debug for SpotifyAccount {
     }
 }
 
+/// `None` too when the tokens cannot be decrypted: the person has to connect again.
 pub async fn account(db: &Db, user: UserId) -> Result<Option<SpotifyAccount>> {
-    Ok(sqlx::query_as(
+    let row: Option<SpotifyAccount> = sqlx::query_as(
         "SELECT user_id, spotify_id, display_name, access_token, refresh_token, expires_at,
                 authorized_at, scopes
          FROM spotify_accounts WHERE user_id = ?",
     )
     .bind(user)
     .fetch_optional(&db.read)
-    .await?)
+    .await?;
+    let secrets = &db.shared.secrets;
+    Ok(row.and_then(|mut a| {
+        a.access_token = secrets.open_or_missing(&place(ACCESS, user.0), &a.access_token)?;
+        a.refresh_token = secrets.open_or_missing(&place(REFRESH, user.0), &a.refresh_token)?;
+        Some(a)
+    }))
 }
 
 pub async fn save_account(db: &Db, a: &SpotifyAccount) -> Result<()> {
@@ -49,8 +60,8 @@ pub async fn save_account(db: &Db, a: &SpotifyAccount) -> Result<()> {
     .bind(a.user_id)
     .bind(&a.spotify_id)
     .bind(&a.display_name)
-    .bind(&a.access_token)
-    .bind(&a.refresh_token)
+    .bind(db.shared.secrets.seal(&place(ACCESS, a.user_id.0), &a.access_token)?)
+    .bind(db.shared.secrets.seal(&place(REFRESH, a.user_id.0), &a.refresh_token)?)
     .bind(a.expires_at)
     .bind(a.authorized_at)
     .bind(&a.scopes)
@@ -65,8 +76,8 @@ pub async fn renew(db: &Db, user: UserId, access: &str, refresh: &str, until: i6
         "UPDATE spotify_accounts SET access_token = ?, refresh_token = ?, expires_at = ?
          WHERE user_id = ?",
     )
-    .bind(access)
-    .bind(refresh)
+    .bind(db.shared.secrets.seal(&place(ACCESS, user.0), access)?)
+    .bind(db.shared.secrets.seal(&place(REFRESH, user.0), refresh)?)
     .bind(until)
     .bind(user)
     .execute(&db.write)

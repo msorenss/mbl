@@ -57,7 +57,6 @@ pub mod smart;
 pub mod sonic;
 pub mod spotify;
 pub mod stats;
-pub mod subsonic;
 pub mod tracks;
 pub mod trakt;
 pub mod trickplay;
