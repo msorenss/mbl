@@ -24,12 +24,18 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   TV's speakers, echo), and karaoke files from the real USDB.
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
-- **[try]** The general search in karaoke and WebTV with the real services, and in TV mode with a remote.
-- **[try]** Cast of WebTV and karaoke videos to a real Chromecast and Nest Hub: size, key and lyrics.
+- **[try]** The general search in TV mode with a remote. (In the web app with the real services it works,
+  2026-12-27.)
+- **[build]** The karaoke view on the Chromecast: notes, the word being sung and the count-in, drawn by MBL's
+  own receiver ([plan for 3.5.0](plans/3.5.0.md), part 7). Today the TV gets the text only.
+- **[try]** Cast of WebTV and karaoke videos to a Nest Hub: the size. (Chromecast from the web app works,
+  with text, 2026-12-27.)
 - **[try]** Karaoke in another key with real songs and singers: does −3 or +3 sound right, do the
   points hold, and how long does a song take on a Raspberry Pi?
 - **[build]** Karaoke recordings that hold only the voice need the key they were sung in: played
-  over the song in its own key they are wrong. Needs an optional `key` from the apps.
+  over the song in its own key they are wrong. Needs an optional `key` from the apps (3.5.0, part 1).
+- **[build]** Karaoke files made with AI for songs that have none, measured first (3.5.0, part 3).
+- **[try]** Downloaded and generated subtitles for a real film with an optimised copy (mended after 3.4.0).
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
@@ -129,7 +135,7 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - H.265 cameras in each player, and the cameras on a real TV with a remote. (Live, events and
   recordings work in the browser with a real Frigate 0.18.3 since 2026-12-26.)
 - **[build]** The time of day in the player for recordings. Frigate can leave out parts without
-  motion, so an hour may be 26 minutes long. The user wants to wait with this (2026-12-26).
+  motion, so an hour may be 26 minutes long. Planned for 3.5.0 (part 2).
 - Recordings in TV mode, and live streams with their own user name (`rtsp` in go2rtc), with a
   real Frigate (3.4.0).
 
