@@ -4,6 +4,7 @@
 //! Frigate's address and password stay here. An administrator chooses which accounts may look.
 //! Nothing is changed in Frigate.
 mod frigate;
+mod parts;
 mod viewing;
 
 use crate::StreamService;
@@ -13,6 +14,7 @@ use mbl_core::{Actor, Error, Result, UserId, time::now_ms};
 use mbl_db::Db;
 use mbl_db::repo::cameras as repo;
 use mbl_db::repo::settings::SettingsRepo;
+pub use parts::RecordedPart;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -23,6 +25,8 @@ use utoipa::ToSchema;
 pub use viewing::{CameraFile, CameraViewing};
 
 const DAY_MS: i64 = 86_400_000;
+/// The clock is not worth a longer wait for the recording itself.
+const TIMES_WAIT: Duration = Duration::from_secs(2);
 /// Several people looking at the overview share a still this long.
 const STILL_KEPT: Duration = Duration::from_millis(900);
 
@@ -595,8 +599,29 @@ impl CameraService {
         // Ask for the playlist first, so that "nothing recorded" is said here.
         let mut parts: Vec<&str> = path.iter().map(String::as_str).collect();
         parts.push("master.m3u8");
-        self.frigate.bytes(to, &parts, &[]).await?;
-        self.viewings.add_recorded(self.watcher(actor, owner).await?, path).await
+        let (_, times) = tokio::try_join!(self.frigate.bytes(to, &parts, &[]), async {
+            Ok(self.times(to, &path).await)
+        })?;
+        self.viewings.add_recorded(self.watcher(actor, owner).await?, path, times).await
+    }
+
+    /// What time it was in the video at `path`. A recording plays without it too.
+    async fn times(&self, to: &Connection, path: &[String]) -> Vec<RecordedPart> {
+        // The same address under `api` answers with the list the video is made from.
+        let described: Vec<&str> =
+            std::iter::once("api").chain(path.iter().map(String::as_str)).collect();
+        let answer = self.frigate.json(to, &described, &[]);
+        match tokio::time::timeout(TIMES_WAIT, answer).await {
+            Ok(Ok(described)) => parts::parts_of(&described),
+            Ok(Err(error)) => {
+                tracing::debug!(%error, "Frigate did not say when the recording was made");
+                Vec::new()
+            }
+            Err(_) => {
+                tracing::debug!("Frigate took too long to say when the recording was made");
+                Vec::new()
+            }
+        }
     }
 
     pub async fn play_event(

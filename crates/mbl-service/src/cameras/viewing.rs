@@ -4,7 +4,7 @@
 //! send one. It lasts while files are fetched, and only as long as the login that started it is
 //! valid and its account may see the cameras.
 use super::frigate::Login;
-use super::{CameraService, Connection};
+use super::{CameraService, Connection, RecordedPart};
 use crate::live_relay::LiveRelay;
 use mbl_core::{Actor, Error, Result, SessionId, UserId, time::now_ms};
 use mbl_db::repo::access;
@@ -32,6 +32,12 @@ pub struct CameraViewing {
     /// HLS playlist on this server. The address itself is the key: send no token with it.
     pub stream_url: String,
     pub live: bool,
+    /// What time it was at each place in a recording, first part first. The time at a position is
+    /// that of the last part that begins at or before it, plus what has been played of the part.
+    /// Between two parts nothing was recorded. Left out for live pictures, and when Frigate does
+    /// not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<RecordedPart>,
 }
 
 /// A file of a viewing, on disk or on its way from Frigate.
@@ -173,16 +179,23 @@ impl Viewings {
             stream_url: format!("/api/v1/stream/cameras/{id}/index.m3u8"),
             viewing_id: id,
             live: true,
+            parts: Vec::new(),
         })
     }
 
-    pub async fn add_recorded(&self, watcher: Watcher, path: Vec<String>) -> Result<CameraViewing> {
+    pub async fn add_recorded(
+        &self,
+        watcher: Watcher,
+        path: Vec<String>,
+        parts: Vec<RecordedPart>,
+    ) -> Result<CameraViewing> {
         let id =
             self.state.lock().await.insert(watcher, Source::Recorded { path }, RECORDED_KEPT_MS)?;
         Ok(CameraViewing {
             stream_url: format!("/api/v1/stream/cameras/{id}/master.m3u8"),
             viewing_id: id,
             live: false,
+            parts,
         })
     }
 

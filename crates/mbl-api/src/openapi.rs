@@ -224,6 +224,7 @@ use crate::routes::{
         mbl_service::cameras::CameraEvent, mbl_service::cameras::CameraDay,
         mbl_service::cameras::CameraHour, mbl_service::cameras::PlayRecording,
         mbl_service::cameras::CameraViewing,
+        mbl_service::cameras::RecordedPart,
         mbl_service::ArrKind,
         mbl_service::ArrSettings,
         mbl_service::metadata_edit::ItemMetadata,
