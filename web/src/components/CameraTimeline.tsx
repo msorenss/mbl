@@ -29,6 +29,7 @@ export function CameraTimeline(props: Props) {
     length: Number.isFinite(video.duration) ? video.duration * 1000 : 0,
     paused: video.paused,
     muted: video.muted,
+    volume: video.muted ? 0 : video.volume,
   });
   const [now, setNow] = createSignal(read());
   const [pointed, setPointed] = createSignal<number>();
@@ -101,6 +102,8 @@ export function CameraTimeline(props: Props) {
           aria-label={now().muted ? t("Turn the sound on") : t("Turn the sound off")}
           onClick={() => {
             video.muted = !video.muted;
+            // Turned down to nothing before: otherwise it would stay silent.
+            if (!video.muted && video.volume === 0) video.volume = 1;
           }}
         >
           <Icon
@@ -111,6 +114,20 @@ export function CameraTimeline(props: Props) {
             }`}
           />
         </button>
+        <input
+          type="range"
+          class="camera-volume"
+          min={0}
+          max={1}
+          step={0.05}
+          value={now().volume}
+          aria-label={t("Volume")}
+          aria-valuetext={`${Math.round(now().volume * 100)} %`}
+          onInput={(e) => {
+            video.volume = e.currentTarget.valueAsNumber;
+            video.muted = video.volume === 0;
+          }}
+        />
         <button type="button" aria-label={t("Full screen")} onClick={() => props.onFullScreen()}>
           <Icon path="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z" />
         </button>

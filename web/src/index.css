@@ -3852,6 +3852,12 @@ video.mbl-ambient-video {
   accent-color: var(--accent);
   cursor: pointer;
 }
+.camera-volume {
+  width: 90px;
+  margin: 0;
+  accent-color: #fff;
+  cursor: pointer;
+}
 .camera-gap {
   position: absolute;
   width: 3px;
@@ -3869,6 +3875,12 @@ video.mbl-ambient-video {
   transform: translateX(-50%);
   white-space: nowrap;
   pointer-events: none;
+}
+@media (max-width: 768px) {
+  /* Phones and tablets have buttons for it. */
+  .camera-volume {
+    display: none;
+  }
 }
 @media (max-width: 560px) {
   .camera-timeline {
