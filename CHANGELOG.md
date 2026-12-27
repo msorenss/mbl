@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format is based on 
 ### Changed
 - **AI assistants can record TV with the permission for it:** the `livetv` scope (**Live TV and recordings**) now has the tools that schedule, repeat, cancel and recover recordings. They needed `admin` before, so the scope did nothing. The same rules apply as in the app: people manage their own recordings.
 
+### Fixed
+- **WebTV:** a video with very large frames was said not to be playable on servers with FFmpeg 7, for example a Raspberry Pi.
+
 ## [3.2.1] - 2026-12-26
 
 ### Changed
