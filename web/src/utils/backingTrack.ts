@@ -1,13 +1,13 @@
 import { type AudioGraph, onGraphClose } from "./audioGraph";
 
 /**
- * Karaoke K6's backing track: the song without its singer, separated by HTDemucs on the
- * server. It plays in its own element that follows the player's, and goes into the player's
- * audio graph in place of the song, so night mode, the visualiser and the karaoke room's
- * voices work as before:
+ * A track played in the song's place: its backing (the song without its singer, separated on
+ * the server), or either of them in another key. It plays in its own element that follows the
+ * player's, and goes into the player's audio graph in place of the song, so the vocal cut, night
+ * mode, the visualiser and the karaoke room's voices work as before:
  *
  *   song ─ silence → speakers   (still playing: its clock leads, at zero volume)
- *   backing ─ input → [night mode] → analyser → speakers
+ *   backing ─ music → [vocal cut] → input → [night mode] → analyser → speakers
  */
 interface Backing {
   el: HTMLAudioElement;
@@ -61,7 +61,7 @@ export function setBackingTrack(graph: AudioGraph, song: HTMLMediaElement, url: 
   silence.connect(graph.ctx.destination);
   graph.source.disconnect();
   graph.source.connect(silence);
-  node.connect(graph.input);
+  node.connect(graph.music);
   const follow = () => {
     // A jump still under way: another one would start it over.
     if (el.seeking) return;
@@ -90,7 +90,7 @@ export function setBackingTrack(graph: AudioGraph, song: HTMLMediaElement, url: 
       node.disconnect();
       graph.source.disconnect();
       silence.disconnect();
-      graph.source.connect(graph.input);
+      graph.source.connect(graph.music);
     } catch {
       // The graph is closing.
     }

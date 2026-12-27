@@ -60,6 +60,14 @@ A long Cast session no longer fills the transcode quota: segments already
 played (more than a minute behind) are removed, and a stream someone is
 watching is never stopped to make room.
 
+## WebTV and karaoke videos
+
+MBL asks for the video in a size the receiver can show, for example at most 720p
+for a Nest Hub. Nothing is re-encoded: when the site has no such version, the
+smallest one is sent and may not play. The Chromecast gets a key in the video's
+address that opens that video and its subtitles only, and that ends with the
+cast. A single file that the site serves itself is fetched directly from the site.
+
 ## Music and audiobooks
 
 Songs and audiobook parts cast like films, from the player's Cast button:

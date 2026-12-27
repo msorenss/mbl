@@ -775,7 +775,45 @@ fn vod_hls_rewrites_all_resources_and_rejects_unsafe_or_unsupported_manifests() 
     ] {
         assert!(hls::parse(&base, &body).is_err(), "{body}");
     }
-    assert!(hls::variant(&base,"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nv.m3u8\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"audio.m3u8\"").is_err());
+    assert!(hls::variant(&base,"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nv.m3u8\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"audio.m3u8\"", None).is_err());
+}
+#[test]
+fn a_cast_receiver_gets_the_tallest_picture_it_takes() {
+    let base = Url::parse("https://example.org/m.m3u8").unwrap();
+    let list = |variants: &[(u32, u32)]| {
+        let mut out = String::from("#EXTM3U\n");
+        for (height, fps) in variants {
+            out += &format!(
+                "#EXT-X-STREAM-INF:CODECS=\"avc1,mp4a\",RESOLUTION=1x{height},FRAME-RATE={fps}.000\n{height}-{fps}.m3u8\n"
+            );
+        }
+        out
+    };
+    let pick = |body: &str, profile: Option<&str>| {
+        let limit = hls::Limit::of(profile).unwrap();
+        hls::variant(&base, body, limit)
+            .unwrap()
+            .map(|(url, h)| (url.trim_start_matches("https://example.org/").to_owned(), h))
+    };
+    let all = list(&[(1080, 60), (1080, 30), (360, 30), (720, 60), (720, 30)]);
+    for (profile, expected, height) in [
+        (None, "1080-60.m3u8", 1080),
+        (Some("nest-hub"), "720-60.m3u8", 720),
+        (Some("nest-hub-max"), "720-30.m3u8", 720),
+        (Some("chromecast-legacy"), "1080-30.m3u8", 1080),
+        (Some("google-tv-streamer"), "1080-60.m3u8", 1080),
+    ] {
+        assert_eq!(pick(&all, profile), Some((expected.to_owned(), Some(height))), "{profile:?}");
+    }
+    // Nothing fits: the smallest, and its height tells.
+    let big = list(&[(2160, 30), (1080, 30)]);
+    assert_eq!(pick(&big, Some("nest-hub")), Some(("1080-30.m3u8".into(), Some(1080))));
+    assert!(matches!(hls::Limit::of(Some("toaster")), Err(Error::Validation(_))));
+
+    let limit = hls::Limit::of(Some("nest-hub")).unwrap().unwrap();
+    let mut streams = [Some(2160), Some(1080), Some(720), None, Some(360)];
+    limit.order(&mut streams, |h| *h);
+    assert_eq!(streams, [Some(720), None, Some(360), Some(1080), Some(2160)]);
 }
 #[tokio::test]
 async fn real_hls_relay_is_login_bound_and_resume_survives_session_recreation() {
@@ -811,6 +849,14 @@ async fn real_hls_relay_is_login_bound_and_resume_survives_session_recreation() 
         service.online_manifest(&auth, &playback.id, Some("cast-tok")).await.unwrap();
     assert!(manifest_with_tok.contains("resource/0?token=cast-tok"));
     assert_eq!(service.online_resource(&auth, &playback.id, 0).await.unwrap(), ts_clip());
+    // The key of one playback opens that one only.
+    let viewer = service.cast_viewer(&playback.id, &playback.cast_token).await.unwrap();
+    assert_eq!(service.online_resource(&viewer, &playback.id, 0).await.unwrap(), ts_clip());
+    let other = service.start_online(&auth, "https://example.org/show.m3u8").await.unwrap();
+    assert!(service.cast_viewer(&other.id, &playback.cast_token).await.is_none());
+    assert!(service.cast_viewer(&playback.id, "").await.is_none());
+    service.stop_online(&auth, &other.id).await.unwrap();
+    assert!(service.cast_viewer(&other.id, &other.cast_token).await.is_none());
     let foreign = login(&service, &actor, 2).await;
     assert!(matches!(
         service.online_resource(&foreign, &playback.id, 0).await,
@@ -1104,6 +1150,7 @@ async fn playing_an_episode_uses_the_provider_stream_after_verification() {
                     episode: 1,
                 }),
                 song: None,
+                profile: None,
             },
         )
         .await
@@ -1130,6 +1177,7 @@ async fn a_fifth_video_on_one_account_says_why_it_does_not_start() {
         stream_url: None,
         series: None,
         song: None,
+        profile: None,
     };
     let mut playing = Vec::new();
     for _ in 0..4 {
@@ -1252,6 +1300,14 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
             assert_eq!(request.input["url"], "https://video.example.com/si-ep3");
             // MBL says it can combine separate video and audio when it asks for streams.
             assert_eq!(request.input["separateAudio"], true);
+            if request.settings["maxHeight"] == 720 {
+                // Too tall ones come last, even when the plugin lists them first.
+                return Json(json!({"ok": {"streams": [
+                    {"url": "https://cdn.example.com/si-3.mp4", "format": "mp4", "height": 1080},
+                    {"url": "https://cdn.example.com/si-3-720.mp4", "format": "mp4", "height": 720}
+                ]}}));
+            }
+            assert_eq!(request.settings["maxHeight"], json!(null));
             Json(json!({"ok": {"streams": [{"url": "https://cdn.example.com/si-3.mp4", "format": "mp4"}]}}))
         }),
     );
@@ -1306,11 +1362,21 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
                 stream_url: None,
                 series: None,
                 song: None,
+                profile: None,
             },
         )
         .await
         .unwrap();
     assert_eq!(playback.stream_url, "https://cdn.example.com/si-3.mp4");
+
+    // For a Nest Hub: the extractor is told its height, beside the viewer's own playback.
+    http.set("https://cdn.example.com/si-3-720.mp4", 200, "video/mp4", clip());
+    let hub = service.start_for(&auth, &link.url, None, Some("nest-hub".into())).await.unwrap();
+    assert_eq!(hub.stream_url, "https://cdn.example.com/si-3-720.mp4");
+    assert_eq!(hub.height, Some(720));
+    assert_ne!(hub.id, playback.id);
+    let unknown = service.start_for(&auth, &link.url, None, Some("toaster".into())).await;
+    assert!(matches!(unknown, Err(Error::Validation(_))));
 
     // The site refuses its own video: the viewer hears that, and why when the extractor knows,
     // not that the page has no media.
@@ -1323,6 +1389,7 @@ async fn an_extractor_makes_links_on_its_sites_playable() {
             stream_url: None,
             series: None,
             song: None,
+            profile: None,
         };
         let error = service.play_episode(&auth, request).await.unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");
@@ -1904,6 +1971,8 @@ async fn a_video_is_named_after_the_song_that_was_chosen_when_it_is_one() {
     let (_dir, service, _http, _actor) = fixture().await;
     let play = async |id: &str, title: &str, song: Option<(&str, &str, Option<i64>)>| {
         let mut playback = OnlinePlayback {
+            cast_token: String::new(),
+            height: None,
             id: "p".into(),
             stream_url: String::new(),
             hls: false,
@@ -1923,6 +1992,7 @@ async fn a_video_is_named_after_the_song_that_was_chosen_when_it_is_one() {
                 title: title.into(),
                 usdb_id,
             }),
+            profile: None,
         };
         service.note_song(&mut playback, &request, None, Some(title)).await;
         let song = playback.song.unwrap();

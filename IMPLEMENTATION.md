@@ -89,7 +89,7 @@ The MVP is done when a user can:
 - Cross-compile to aarch64 with `cargo-zigbuild`. Build Windows on Windows CI runners.
 - Tools: `just`, `cargo-nextest`, `cargo-deny`, `sqlx-cli` (sqlite feature), `cargo-insta`, `cargo-zigbuild`.
 - Web: Node LTS, **pnpm**, Vite, **SolidJS** (decided; not Svelte), TypeScript strict.
-- FFmpeg ≥ 6.1 on PATH or configured via `transcode.ffmpeg_path`.
+- FFmpeg ≥ 5.1 on PATH or configured via `transcode.ffmpeg_path`.
 
 ### 1.2 Code conventions
 - **Errors:** libraries use `thiserror` and return `mbl_core::Result<T>`. Only binaries (`mbl-server`, `mbl-cli`, `mbl-worker`, `xtask`) may use `anyhow`.

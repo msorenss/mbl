@@ -141,9 +141,8 @@ export function Profiles() {
                     width: "120px",
                     height: "120px",
                     "border-radius": "var(--radius-lg)",
-                    background: isCurrent()
-                      ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%)"
-                      : "var(--bg-card)",
+                    background: isCurrent() ? "var(--accent)" : "var(--bg-card)",
+                    color: isCurrent() ? "var(--accent-on)" : undefined,
                     border: isCurrent() ? "3px solid var(--accent)" : "2px solid var(--border)",
                     display: "flex",
                     "align-items": "center",

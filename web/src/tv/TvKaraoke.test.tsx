@@ -50,10 +50,12 @@ const titles = () => [...document.querySelectorAll(".tv-song .title")].map((e) =
 let dispose: (() => void) | undefined;
 let songs: unknown[];
 let sources: unknown[];
+let lists: unknown[];
 
 beforeEach(() => {
   songs = [track(1), clip];
   sources = [];
+  lists = [{ id: 7, name: "Party", songs: 1 }];
   localStorage.clear();
   vi.spyOn(client, "GET").mockImplementation((async (path: string) => {
     const data: Record<string, unknown> = {
@@ -68,7 +70,7 @@ beforeEach(() => {
         songKey: `youtube:${n}`,
         fromUsdb: n === 1,
       })),
-      "/api/v1/karaoke/lists": [{ id: 7, name: "Party", songs: 1 }],
+      "/api/v1/karaoke/lists": lists,
       "/api/v1/karaoke/lists/{id}": { id: 7, name: "Party", entries: [{ ...track(3), id: 1 }] },
     };
     return { data: data[path], response: new Response() };
@@ -184,4 +186,81 @@ it("searches other places and lets the remote choose a found song's video", asyn
   await tick();
   key("video-1")?.click();
   expect(document.querySelector('[data-testid="video"]')?.textContent).toBe("Video 2");
+});
+
+it("puts pressed songs in a list instead of singing them", async () => {
+  const post = vi.spyOn(client, "POST").mockImplementation((async (
+    _path: string,
+    init: { params: { path: { id: number } } },
+  ) => ({
+    data: { id: init.params.path.id, name: "Party", songs: 2 },
+    response: new Response(),
+  })) as never);
+  await open();
+  key("add")?.click();
+  await tick();
+  expect(key("add-7")?.getAttribute("aria-pressed")).toBe("true");
+  key("song-0")?.click();
+  key("song-1")?.click();
+  await tick();
+  await tick();
+  const songs = "/api/v1/karaoke/lists/{id}/songs";
+  const params = { path: { id: 7 } };
+  expect(post.mock.calls).toEqual([
+    [songs, { params, body: { itemId: 1 } }],
+    [songs, { params, body: { songKey: "youtube:abc" } }],
+  ]);
+  expect(document.querySelector('[role="status"]')?.textContent).toBe("Added Clip to Party.");
+  expect(mocks.playItem).not.toHaveBeenCalled();
+  // Off again: OK sings.
+  key("add")?.click();
+  key("song-0")?.click();
+  expect(mocks.playItem).toHaveBeenCalled();
+});
+
+it("makes one new list for two songs pressed quickly, a found song with its own name", async () => {
+  sources = [
+    { id: "library", available: true },
+    { id: "usdb", available: true },
+  ];
+  lists = [];
+  const post = vi.spyOn(client, "POST").mockImplementation((async () => {
+    lists = [{ id: 9, name: "My karaoke songs", songs: 1 }];
+    return { data: lists[0], response: new Response() };
+  }) as never);
+  await open();
+  key("add")?.click();
+  await tick();
+  expect(key("add-new")?.getAttribute("aria-pressed")).toBe("true");
+  key("find")?.click();
+  key("source-usdb")?.click();
+  key("key-F")?.click();
+  key("key-search")?.click();
+  await tick();
+  key("usdb-0")?.click();
+  await tick();
+  key("video-0")?.click();
+  key("video-1")?.click();
+  for (let i = 0; i < 5; i++) await tick();
+  const song = (n: number) => ({ songKey: `youtube:${n}`, title: "Found", artist: "Nobody" });
+  expect(post.mock.calls.map((c) => c[0])).toEqual([
+    "/api/v1/karaoke/lists",
+    "/api/v1/karaoke/lists/{id}/songs",
+    "/api/v1/karaoke/lists/{id}/songs",
+  ]);
+  expect(post.mock.calls.slice(1).map((c) => (c[1] as { body: unknown }).body)).toEqual([
+    song(1),
+    song(2),
+  ]);
+  expect(key("add-9")?.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("says why a song could not be added", async () => {
+  vi.spyOn(client, "POST").mockResolvedValue({ error: {}, response: new Response() } as never);
+  await open();
+  key("add")?.click();
+  await tick();
+  key("song-0")?.click();
+  await tick();
+  expect(document.querySelector('[role="status"]')?.textContent).toBe("Could not add the song.");
 });

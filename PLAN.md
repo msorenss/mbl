@@ -274,7 +274,7 @@ Priority: **P0** = MVP, **P1** = v1.0, **P2** = post-1.0.
 > Alternative considered for the web client: Leptos/Dioxus (Rust→WASM). Rejected for v1 because the hls.js/MSE ecosystem and contributor pool are much larger in TS. It can be revisited later.
 
 ### 4.3 Native dependencies
-- **FFmpeg ≥ 6.1** (7.x preferred). The server never links against it. It is detected or bundled per platform:
+- **FFmpeg ≥ 5.1** (7.x preferred). The server never links against it. It is detected or bundled per platform:
   - Raspberry Pi OS: the distro `ffmpeg` package, which includes Raspberry Pi's patches for `v4l2m2m` and `v4l2-request`/DRM hwaccel for HEVC.
   - Windows: bundled GPL or LGPL build (for example BtbN or gyan.dev-style builds) with QSV/NVENC/AMF/D3D11 enabled.
   - Docker: custom multi-arch FFmpeg build layer.

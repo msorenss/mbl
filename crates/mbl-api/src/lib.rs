@@ -66,6 +66,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::karaoke_recordings::router())
         .merge(routes::usdb::router())
         .merge(routes::stems::router())
+        .merge(routes::karaoke_key::router())
         .merge(routes::books::router())
         .merge(routes::music::router())
         .merge(routes::friends::router())
@@ -86,7 +87,10 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::online_songs::router())
         .merge(routes::import::routes())
         .merge(openapi::router())
-        .layer(TraceLayer::new_for_http())
+        // The path alone: a player's address may carry its key after the question mark.
+        .layer(TraceLayer::new_for_http().make_span_with(|req: &axum::extract::Request| {
+            tracing::debug_span!("request", method = %req.method(), path = req.uri().path())
+        }))
         .layer(axum::middleware::from_fn_with_state(state.clone(), routes::stream::limit_wan))
         .layer(axum::middleware::from_fn_with_state(state.clone(), logs::log_http))
         .with_state(state)

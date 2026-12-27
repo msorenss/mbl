@@ -13,9 +13,55 @@ use sqlx::sqlite::SqlitePool;
 
 /// The key's file name, in the folder of the database.
 pub const KEY_FILE: &str = "secret.key";
-/// Marks an encrypted value. Base32 secrets never contain a dot.
+/// Marks an encrypted value; see [`sealed`].
 const PREFIX: &str = "v1.";
 const KEY_LEN: usize = 32;
+const TAG_LEN: usize = 16;
+
+/// The columns with secrets: table, column, and the column that names the row, if the value is
+/// bound to it. Server settings are listed by [`is_secret_setting`] instead.
+const COLUMNS: &[(&str, &str, Option<&str>)] = &[
+    ("trakt_accounts", "access_token", Some("user_id")),
+    ("trakt_accounts", "refresh_token", Some("user_id")),
+    ("spotify_accounts", "access_token", Some("user_id")),
+    ("spotify_accounts", "refresh_token", Some("user_id")),
+    ("tmdb_accounts", "session_id", Some("user_id")),
+    ("tmdb_accounts", "request_token", Some("user_id")),
+    ("mdblist_accounts", "api_key", Some("user_id")),
+    ("friend_servers", "token", Some("user_id")),
+    ("webhooks", "secret", None),
+    ("remote_nodes", "stream_secret", None),
+    ("plugin_configs", "settings", Some("plugin_id")),
+];
+
+/// Whether a server setting is encrypted: passwords, keys and tokens by the end of their name,
+/// so that a new one is covered from the start, and the settings that hold such a value inside.
+pub(crate) fn is_secret_setting(key: &str) -> bool {
+    const ENDINGS: [&str; 6] =
+        ["_password", "_api_key", "_token", "_secret", "_key_pem", "_vapid_key"];
+    const WHOLE: [&str; 5] = [
+        "ldap",
+        "oidc_providers",
+        "linked_servers",
+        "linked_server_user_tokens",
+        "tls_acme_account",
+    ];
+    ENDINGS.iter().any(|end| key.ends_with(end)) || WHOLE.contains(&key)
+}
+
+/// What a value is bound to, so that it cannot be moved to another row or column.
+pub(crate) fn place(column: &str, row: impl std::fmt::Display) -> String {
+    format!("{column}:{row}")
+}
+
+/// Whether a stored value is encrypted. A key someone was given may begin with `v1.` too, so
+/// the rest has to look right.
+fn sealed(stored: &str) -> bool {
+    stored.strip_prefix(PREFIX).is_some_and(|hex| {
+        hex.len() >= 2 * (NONCE_LEN + TAG_LEN)
+            && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
 
 /// Encrypts and decrypts with the server's key, or refuses when there is none it can use.
 pub(crate) struct SecretBox {
@@ -52,7 +98,7 @@ impl SecretBox {
 
     /// The text of a stored value; one from before encryption is returned as it is.
     pub(crate) fn open(&self, context: &str, stored: &str) -> Result<String> {
-        let Some(hex) = stored.strip_prefix(PREFIX) else {
+        let Some(hex) = stored.strip_prefix(PREFIX).filter(|_| sealed(stored)) else {
             return Ok(stored.to_owned());
         };
         let key = self.key.as_ref().ok_or_else(unavailable)?;
@@ -64,11 +110,20 @@ impl SecretBox {
             .map_err(|_| unavailable())?;
         String::from_utf8(plain.to_vec()).map_err(|_| unavailable())
     }
+
+    /// Like [`Self::open`], but a value the key does not fit counts as not there: the service it
+    /// belongs to then has to be set up again, and the rest of the server goes on.
+    pub(crate) fn open_or_missing(&self, context: &str, stored: &str) -> Option<String> {
+        self.open(context, stored)
+            .inspect_err(|error| tracing::debug!(%error, context, "a stored secret was left out"))
+            .ok()
+    }
 }
 
 fn unavailable() -> Error {
     Error::Unavailable(format!(
-        "two-factor secrets cannot be read: {KEY_FILE} is missing or belongs to another database"
+        "stored passwords and keys cannot be read: {KEY_FILE} is missing or belongs to another \
+         database"
     ))
 }
 
@@ -81,7 +136,7 @@ fn from_hex(hex: &str) -> Option<Vec<u8>> {
 
 /// What the secret of a user's authenticator is bound to.
 pub(crate) fn totp_context(user_id: i64) -> String {
-    format!("users.totp_secret:{user_id}")
+    place("users.totp_secret", user_id)
 }
 
 /// Load the key, make one the first time, and encrypt secrets that are still plain text.
@@ -105,15 +160,16 @@ pub(crate) async fn prepare(pool: &SqlitePool, db_path: &Path) -> Result<SecretB
     } else {
         Vec::new()
     };
-    let depends = rows.iter().any(|(_, s, enabled)| s.starts_with(PREFIX) && *enabled != 0);
+    let depends = rows.iter().any(|(_, s, enabled)| sealed(s) && *enabled != 0);
 
     let secrets = match load_or_create(&file, db_path, !depends) {
         Ok(secrets) => secrets,
         Err(error) => {
             tracing::error!(%error, file = %file.display(),
-                "the key for two-factor secrets cannot be used; accounts with an authenticator \
-                 app cannot sign in with a password until the file is put back, or two-factor is \
-                 turned off with `mbl-server disable-2fa <username>`");
+                "the key for stored passwords and keys cannot be used; the services they belong to \
+                 are off, and accounts with an authenticator app cannot sign in with a password, \
+                 until the file is put back, or two-factor is turned off with \
+                 `mbl-server disable-2fa <username>`");
             return Ok(SecretBox { key: None });
         }
     };
@@ -121,8 +177,14 @@ pub(crate) async fn prepare(pool: &SqlitePool, db_path: &Path) -> Result<SecretB
     let mut wrong = 0;
     let mut plain = Vec::new();
     for (id, stored, enabled) in &rows {
-        if !stored.starts_with(PREFIX) {
-            plain.push((*id, stored));
+        if !sealed(stored) {
+            plain.push(Plain {
+                table: "users",
+                column: "totp_secret",
+                rowid: *id,
+                context: totp_context(*id),
+                value: stored.clone(),
+            });
         } else if *enabled != 0 && secrets.open(&totp_context(*id), stored).is_err() {
             wrong += 1;
         }
@@ -133,28 +195,97 @@ pub(crate) async fn prepare(pool: &SqlitePool, db_path: &Path) -> Result<SecretB
              app until the right file is put back, or two-factor is turned off with \
              `mbl-server disable-2fa <username>`");
     }
+    let (others, lost) = other_secrets(pool, &secrets).await?;
+    if lost > 0 {
+        tracing::error!(values = lost, file = %file.display(),
+            "the key does not fit these stored passwords and keys; the services they belong to \
+             are off until the right file is put back, or they are set up again");
+    }
+    plain.extend(others);
     if !plain.is_empty() {
         encrypt_old(pool, &secrets, &plain).await?;
-        tracing::info!(accounts = plain.len(), "encrypted two-factor secrets in the database");
+        tracing::info!(values = plain.len(), "encrypted stored passwords and keys");
     }
     Ok(secrets)
 }
 
-async fn encrypt_old(
-    pool: &SqlitePool,
-    secrets: &SecretBox,
-    plain: &[(i64, &String)],
-) -> Result<()> {
+/// A secret that is still plain text. The names come from this file, never from outside.
+struct Plain {
+    table: &'static str,
+    column: &'static str,
+    rowid: i64,
+    context: String,
+    value: String,
+}
+
+/// Every stored secret besides the authenticators': the plain ones, and how many the key does
+/// not fit.
+async fn other_secrets(pool: &SqlitePool, secrets: &SecretBox) -> Result<(Vec<Plain>, usize)> {
+    let mut found = Vec::new();
+    for &(table, column, row) in COLUMNS {
+        // An older database may not have the table yet.
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name = ?)")
+                .bind(table)
+                .bind(column)
+                .fetch_one(pool)
+                .await?;
+        if !exists {
+            continue;
+        }
+        let row = row.unwrap_or("''");
+        let values: Vec<(i64, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT rowid, CAST({row} AS TEXT), {column} FROM {table}
+             WHERE {column} IS NOT NULL AND {column} <> ''"
+        )))
+        .fetch_all(pool)
+        .await?;
+        let name = format!("{table}.{column}");
+        found.extend(values.into_iter().map(|(rowid, row, value)| Plain {
+            table,
+            column,
+            rowid,
+            context: place(&name, row),
+            value,
+        }));
+    }
+    let has_settings: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_table_info('settings'))")
+            .fetch_one(pool)
+            .await?;
+    if has_settings {
+        let values: Vec<(i64, String, String)> =
+            sqlx::query_as("SELECT rowid, key, value FROM settings WHERE value <> ''")
+                .fetch_all(pool)
+                .await?;
+        found.extend(values.into_iter().filter(|(_, key, _)| is_secret_setting(key)).map(
+            |(rowid, key, value)| Plain {
+                table: "settings",
+                column: "value",
+                rowid,
+                context: place("settings", key),
+                value,
+            },
+        ));
+    }
+    let (closed, plain): (Vec<_>, Vec<_>) = found.into_iter().partition(|s| sealed(&s.value));
+    let wrong = closed.iter().filter(|s| secrets.open(&s.context, &s.value).is_err()).count();
+    Ok((plain, wrong))
+}
+
+async fn encrypt_old(pool: &SqlitePool, secrets: &SecretBox, plain: &[Plain]) -> Result<()> {
     // Overwrite the old text in the file instead of leaving it in unused space.
     sqlx::query("PRAGMA secure_delete = ON").execute(pool).await?;
     let mut tx = pool.begin().await?;
-    for (id, secret) in plain {
-        sqlx::query("UPDATE users SET totp_secret = ? WHERE id = ? AND totp_secret = ?")
-            .bind(secrets.seal(&totp_context(*id), secret)?)
-            .bind(id)
-            .bind(secret)
-            .execute(&mut *tx)
-            .await?;
+    for Plain { table, column, rowid, context, value } in plain {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET {column} = ? WHERE rowid = ? AND {column} = ?"
+        )))
+        .bind(secrets.seal(context, value)?)
+        .bind(rowid)
+        .bind(value)
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(pool).await?;

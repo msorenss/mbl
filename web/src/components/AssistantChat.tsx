@@ -293,7 +293,7 @@ export default function AssistantChat() {
         style={{
           background: open() ? "var(--accent)" : "var(--bg-card)",
           border: "1px solid var(--border)",
-          color: open() ? "#fff" : "var(--text-primary)",
+          color: open() ? "var(--accent-on)" : "var(--text-primary)",
           height: "36px",
           padding: "0 12px",
           "border-radius": "var(--radius-full)",
@@ -412,7 +412,7 @@ export default function AssistantChat() {
                         color: line.failed
                           ? "var(--danger-text)"
                           : line.role === "user"
-                            ? "#fff"
+                            ? "var(--accent-on)"
                             : "var(--text-primary)",
                       }}
                     >

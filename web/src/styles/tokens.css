@@ -18,9 +18,9 @@
   --color-accent-amber-hover: #d97706;
   --color-accent-amber-light: rgba(245, 158, 11, 0.16);
   --color-accent-amber-on: #0c0e14;
-  --color-accent-indigo-base: #6366f1;
+  --color-accent-indigo-base: #6063f1;
   --color-accent-indigo-hover: #4f46e5;
-  --color-accent-indigo-light: rgba(99, 102, 241, 0.16);
+  --color-accent-indigo-light: rgba(96, 99, 241, 0.16);
   --color-accent-indigo-on: #ffffff;
   --color-accent-emerald-base: #10b981;
   --color-accent-emerald-hover: #059669;
@@ -160,9 +160,9 @@
 }
 
 [data-accent="indigo"] {
-  --accent: #6366f1;
+  --accent: #6063f1;
   --accent-hover: #4f46e5;
-  --accent-light: rgba(99, 102, 241, 0.16);
+  --accent-light: rgba(96, 99, 241, 0.16);
   --accent-on: #ffffff;
   --border-focus: var(--accent);
 }

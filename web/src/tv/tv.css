@@ -26,7 +26,7 @@
 .tv-logo {
   font-weight: 800;
   font-size: 1.5em;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-right: calc(var(--tv-unit) * 1.2);
 }
 .tv-tab {
@@ -224,6 +224,12 @@
   overflow: hidden;
   margin: 0 0 1em;
 }
+fieldset.tv-actions {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
 .tv-actions {
   display: flex;
   gap: calc(var(--tv-unit) * 0.8);
@@ -357,7 +363,7 @@
   padding: 0.7vw 1.6vw;
 }
 .mbl-tv-track.chosen {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mbl-tv-track.focused {
   background: var(--accent);
@@ -474,4 +480,8 @@ fieldset.tv-actions {
 }
 fieldset.tv-sort {
   margin-bottom: calc(var(--tv-unit) * 0.9);
+}
+.tv-hours small {
+  margin-inline-start: 0.5em;
+  opacity: 0.75;
 }

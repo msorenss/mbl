@@ -39,6 +39,7 @@ const source: components["schemas"]["OnlineSource"] = {
 const playback = {
   id: "session",
   streamUrl: "/api/v1/online/playback/session/index.m3u8",
+  castToken: "cast_key",
   hls: true,
   position: 42,
   expiresAt: Date.now() + 600000,
@@ -372,8 +373,10 @@ it("sends the song's lyrics to the TV as subtitles, only when they are timed", a
   await tick();
   await tick();
   const track = "/api/v1/online/playback/session/subtitles/lyrics.vtt";
+  // With the key of this video, never the account's own sign-in.
   expect(cast.mock.calls[0][0]).toMatchObject({
-    subtitles: [{ index: 0, url: expect.stringContaining(track) }],
+    contentId: `${playback.streamUrl}?token=cast_key`,
+    subtitles: [{ index: 0, url: `${track}?token=cast_key` }],
     subtitleIndex: 0,
   });
 
@@ -382,4 +385,54 @@ it("sends the song's lyrics to the TV as subtitles, only when they are timed", a
   await tick();
   await tick();
   expect(cast.mock.calls[1][0]).toMatchObject({ subtitles: [], subtitleIndex: null });
+});
+it("gives the TV a smaller picture of its own and ends it with the cast", async () => {
+  const { castManager } = await import("../utils/cast");
+  let tell: (state: { isCasting: boolean; isAvailable: boolean }) => void = () => {};
+  vi.spyOn(castManager, "subscribe").mockImplementation(((listen: typeof tell) => {
+    tell = listen;
+    listen({ isCasting: false, isAvailable: true });
+    return () => {};
+  }) as never);
+  const hub = { profile: "nest-hub", maxHeight: 720, source: "receiver-probe" as const };
+  const asked: unknown[] = [];
+  vi.spyOn(castManager, "requestCastSession").mockImplementation(async (_media, _el, prepare) => {
+    asked.push(await prepare!(hub));
+    return true;
+  });
+  const start = (height: number, id: string, castToken: string) =>
+    vi.mocked(client.POST).mockResolvedValueOnce({
+      data: {
+        ...playback,
+        id,
+        castToken,
+        height,
+        streamUrl: `/api/v1/online/playback/${id}/index.m3u8`,
+      },
+      response: new Response(),
+    } as never);
+  const ended = vi.mocked(client.DELETE);
+  start(1080, "session", "cast_key");
+  dispose = render(
+    () => createComponent(OnlinePlayer, { source, onClose: () => {} }),
+    document.body,
+  );
+  await tick();
+  start(720, "small", "cast_small");
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Cast to TV")!.click();
+  await tick();
+  await tick();
+  expect(vi.mocked(client.POST)).toHaveBeenLastCalledWith(
+    "/api/v1/online/playback",
+    expect.objectContaining({ body: expect.objectContaining({ profile: "nest-hub" }) }),
+  );
+  expect(asked[0]).toMatchObject({
+    contentId: "/api/v1/online/playback/small/index.m3u8?token=cast_small",
+  });
+  tell({ isCasting: true, isAvailable: true });
+  ended.mockClear();
+  tell({ isCasting: false, isAvailable: true });
+  expect(ended.mock.calls.map((c) => (c[1] as never as { params: object }).params)).toEqual([
+    { path: { id: "small" } },
+  ]);
 });

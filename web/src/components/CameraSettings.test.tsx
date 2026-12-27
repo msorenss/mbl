@@ -12,6 +12,8 @@ const stored = {
   user: "viewer",
   hasPassword: true,
   streamUrl: "",
+  streamUser: "",
+  hasStreamPassword: false,
   allowSelfSigned: false,
   viewers: [2],
 };
@@ -55,10 +57,33 @@ it("saves the chosen accounts and keeps a password that is not typed again", asy
   box("Alex")?.click();
   button("Save").click();
   await settle();
-  const { hasPassword: _, ...sent } = stored;
+  const { hasPassword: _, hasStreamPassword: _streams, ...sent } = stored;
   expect(put).toHaveBeenCalledWith("/api/v1/cameras/settings", {
-    body: { ...sent, password: undefined, viewers: [2, 3] },
+    body: { ...sent, password: undefined, streamPassword: undefined, viewers: [2, 3] },
   });
+});
+
+it("sends a sign-in for the live streams and forgets the typed password", async () => {
+  const data = { ...stored, streamUser: "looker", hasStreamPassword: true };
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({ data } as never);
+  await show();
+  const field = (id: string) => document.querySelector<HTMLInputElement>(`#camera-stream-${id}`);
+  const type = (id: string, value: string) => {
+    const input = field(id);
+    if (!input) throw new Error(`no ${id}`);
+    input.value = value;
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  };
+  expect(field("password")).toBeNull();
+  type("user", " looker ");
+  type("password", "typed");
+  button("Save").click();
+  await settle();
+  expect(put.mock.lastCall?.[1]).toMatchObject({
+    body: { streamUser: "looker", streamPassword: "typed" },
+  });
+  expect(field("password")?.value).toBe("");
+  expect(field("password")?.placeholder).toBe("Saved. Leave empty to keep it.");
 });
 
 it("cannot save over settings it has not seen", async () => {

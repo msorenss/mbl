@@ -128,6 +128,27 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-27 — Search everywhere, contrast, stored secrets (branch `feat/search-everywhere`)
+- **Search:** `GET /api/v1/search/sources` lists the places outside the libraries (four for karaoke, and `webtv`) with whether this account may use them; the preference `hiddenSearchSources` holds the ones switched off, so a new place is on from the start. The web hook is `utils/searchEverywhere.ts`, shared by the search page and TV mode. Only pressing Search sends the words out.
+- **Contrast:** use `--accent-text` for text in the accent colour and `--accent-on` for text on it, never `--accent` or white. `styles/contrast.test.ts` measures both.
+- **Stored secrets:** `SettingsRepo` encrypts settings whose name ends in `_password`, `_api_key`, `_token`, `_secret`, `_key_pem` or `_vapid_key`, and the few listed in `is_secret_setting`. Name a new secret setting that way. A new column goes in `COLUMNS` in `mbl-db/src/secrets.rs` and is sealed and opened in its repository. A value the key does not fit counts as not set. Never read these with SQL outside `mbl-db`.
+
+### 2026-12-27 — Karaoke in another key, rejecting USDB's file, lists on TV (branch `feat/karaoke-key`)
+- **Key:** `catalog/karaoke_key.rs` makes the song or its backing track in another key with FFmpeg (`rubberband`, else `asetrate` and `atempo`), one file at a time, kept in `<cache>/karaoke-key/` up to 500 MB. `POST`/`GET …/karaoke/key` for tracks and videos; a video has its backing only. Web `player/useKey.ts` and `KeyControl.tsx`. **Scored pitch = measured pitch − key** (`keyShift`); the bars stay.
+- **The audio graph** is now source → `music` → [vocal cut] → `input` → [night mode] → analyser. What replaces the song goes into `music`, so the vocal cut works on it too.
+- **Rooms:** message `key` (host only, −6 to 6), `KaraokeRoom.key` (absent at 0), `maxKey` always, `followsKey` in `singer` and on members. A new song sets the key to 0, so a host sends it once the room's clock is on that song; everyone gets the room after each `key`.
+- **Reject:** lyrics carry `usdbFile` when MBL keeps the file itself; `DELETE …/karaoke/usdb?songId=` (admin) takes it away only if it is the one in use, and `usdb_rejected` (migration **0072**) keeps it from being fetched for that song again.
+- Not in it: recordings do not say which key they were sung in (backlog).
+- Migrations: 0071 belongs to MBL Server's branch; the cameras did not need 0073.
+
+### 2026-12-27 — Cameras in TV mode, RTSP sign-in, FFmpeg 5.1 (branch `feat/cameras-hourly`)
+- Built on Laholm, a third machine: Pi 5, 8 GB, Bookworm with FFmpeg 5.1.9, no Hailo or Coral.
+- TV mode: **Events** / **Recordings** under the cameras (`TvCameras.tsx`); days and hours come from `useCameraRecordings` in `utils/cameras.ts`, shared with the ordinary page.
+- RTSP sign-in: settings `frigate_stream_user` and `frigate_stream_password` (own `SettingsRepo` keys, no migration), `streamUser`/`streamPassword`/`hasStreamPassword` in the API. `viewing::with_login` puts it in the address for FFmpeg only; relays are keyed on the address without it. `Url` does not escape `%`, so that is done by hand. While a camera is watched the password is visible in the server's process list (in the handbook). **Test connection** does not check it.
+- FFmpeg 5.1.9: 3.3.0 gave 1172 of 1173; the one failure was the test's own `-display_rotation`, which 5.1 lacks (it now falls back to the `rotate` tag). The branch: 1176 of 1176, web 764. The stated requirement is 5.1.
+- `uiPhrases.ts` passed Biome's `files.maxSize`, after which Biome only warns and does not check the file; it is 4 MiB in `web/biome.json` now.
+- Not tried: a real Frigate with a stream sign-in, the recordings on a real TV with a remote, playback in the apps, Cast or hardware encoding with FFmpeg 5.1.
+
 ### 2026-12-27 — Release v3.3.0: two-factor secrets, karaoke levels and microphones (branch `feat/after-3.2.1`)
 - **Two-factor secrets** are sealed in `mbl-db/src/secrets.rs` (AES-256-GCM, bound to the account's id, prefix `v1.`). The key is `secret.key` beside the database. `prepare()` runs in `Db::connect` before the backup that a migration makes, and encrypts what is still plain text. A missing key is never replaced while an account depends on it: sign-in answers 503 `totp_unreadable`. `mbl-server disable-2fa <username>` is the way back in.
 - **`Db` must not grow:** it is copied into nearly every service, and one more field made seven test programs run out of stack in debug builds. Shared things go in `Shared`, behind one `Arc`.

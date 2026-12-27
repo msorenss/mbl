@@ -1,7 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from "solid-js";
-import client from "../api/client";
-import { apiErrorMessage } from "../api/errors";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { CameraPlayer, type CameraVideo } from "../components/CameraPlayer";
 import { CameraStill } from "../components/CameraStill";
 import { Button, EmptyState, PageHeader, SegmentedControl, Select } from "../components/ui";
@@ -10,15 +8,17 @@ import { useTheme } from "../context/ThemeContext";
 import { useI18n } from "../i18n";
 import {
   type Camera,
-  type CameraDay,
+  dayName,
   EVENT_LABELS,
   eventLabel,
   eventPicture,
   eventVideo,
+  hourName,
   hourOf,
   liveVideo,
   recordedVideo,
   useCameraEvents,
+  useCameraRecordings,
   useCameras,
 } from "../utils/cameras";
 
@@ -187,36 +187,10 @@ function Recordings(props: { cameras: Camera[]; onPlay: (video: CameraVideo) => 
   const { t } = useI18n();
   const { locale } = useTheme();
   const [id, setId] = createSignal(props.cameras[0]?.id ?? "");
-  const [days, setDays] = createSignal<CameraDay[]>();
-  const [day, setDay] = createSignal("");
-  const [error, setError] = createSignal("");
-  createEffect(
-    on(id, async (camera) => {
-      setDays(undefined);
-      setError("");
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const answer = await client
-        .GET("/api/v1/cameras/{id}/recordings", {
-          params: { path: { id: camera }, query: { timezone } },
-        })
-        .catch(() => undefined);
-      if (camera !== id()) return;
-      if (!answer?.data) {
-        setError(apiErrorMessage(answer?.error, t("The camera does not answer.")));
-        return;
-      }
-      const found = answer.data;
-      setDays(found);
-      // The same day for the next camera, when that one has it too.
-      if (!found.some((d) => d.day === day())) setDay(found[0]?.day ?? "");
-    }),
+  const { days, day, setDay, hours, error } = useCameraRecordings(id, () =>
+    t("The camera does not answer."),
   );
   const camera = () => props.cameras.find((c) => c.id === id());
-  const hours = () => days()?.find((d) => d.day === day())?.hours ?? [];
-  const dayName = (text: string) =>
-    new Date(hourOf(text, 12).start).toLocaleDateString(locale(), { dateStyle: "full" });
-  const hourName = (hour: number) =>
-    new Date(hourOf(day(), hour).start).toLocaleTimeString(locale(), { timeStyle: "short" });
   return (
     <>
       <div class="camera-filters">
@@ -232,7 +206,7 @@ function Recordings(props: { cameras: Camera[]; onPlay: (video: CameraVideo) => 
               label={t("Day")}
               value={day()}
               onChange={setDay}
-              options={list().map((d) => ({ value: d.day, label: dayName(d.day) }))}
+              options={list().map((d) => ({ value: d.day, label: dayName(d.day, locale()) }))}
             />
           )}
         </Show>
@@ -251,11 +225,11 @@ function Recordings(props: { cameras: Camera[]; onPlay: (video: CameraVideo) => 
               onClick={() => {
                 const from = camera();
                 if (!from) return;
-                const title = `${from.name} · ${dayName(day())} ${hourName(hour.hour)}`;
+                const title = `${from.name} · ${dayName(day(), locale())} ${hourName(day(), hour.hour, locale())}`;
                 props.onPlay(recordedVideo(from, hourOf(day(), hour.hour), title));
               }}
             >
-              {hourName(hour.hour)}
+              {hourName(day(), hour.hour, locale())}
               <Show when={hour.events > 0}>
                 <small title={t("Events")}>{hour.events}</small>
               </Show>

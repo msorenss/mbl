@@ -37,7 +37,7 @@ export function Button(props: ButtonProps) {
         };
       case "danger":
         return {
-          "background-color": "var(--danger)",
+          "background-color": "var(--danger-hover)",
           color: "#ffffff",
           border: "none",
         };

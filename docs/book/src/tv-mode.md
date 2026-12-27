@@ -26,7 +26,8 @@ Back closes it. Use the TV's own volume buttons for volume.
 
 The top bar has **Home**, one entry per library (photo libraries are left out), **Karaoke**,
 **WebTV**, **Search** and **Settings**. Settings switches profile (a PIN is typed on on-screen digits), sets the subtitle
-size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard. A show's page starts the
+size and turns night mode (even sound) on or off. Search has a letter grid for remotes without a keyboard, and
+looks in [karaoke and WebTV too](online-discovery.md#search-everywhere) when you press **Search**. A show's page starts the
 next episode to watch; Back returns to the card you came from.
 
 The entries follow the order chosen with **Edit menu** in the web app, and Karaoke, WebTV and Search can be
@@ -44,7 +45,7 @@ lyrics**, **YouTube** or **Everywhere** above the letters and press **Search** t
 OK on a song without a video shows videos to choose from; Back returns to the results.
 
 **Cameras** is there for accounts that may see [the home's cameras](cameras.md): OK opens a camera, or plays what it
-saw. OK pauses, **Left** and **Right** move ten seconds in a recording, and Back closes it.
+saw. **Recordings** under the cameras has every recorded hour: choose a camera and a day, and OK on an hour plays it. OK pauses, **Left** and **Right** move ten seconds in a recording, and Back closes it.
 
 **WebTV** searches the web: write with the letters or a keyboard and press **Search**. OK plays a
 video at once; MBL looks for its stream and says so when there is none. Pages that need a sign-in

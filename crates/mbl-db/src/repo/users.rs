@@ -75,6 +75,10 @@ pub struct UserPreferences {
     /// title from A.
     #[serde(deserialize_with = "known_sorts")]
     pub library_sort: BTreeMap<String, LibrarySort>,
+    /// Places the general search leaves out for this user, by their id in
+    /// `/api/v1/search/sources`; everything else that is available is searched. Keep ids you do
+    /// not know when you save: other apps and later versions may.
+    pub hidden_search_sources: Vec<String>,
     /// Other MBL servers (or other addresses of this one) the user switches to from Settings.
     pub saved_servers: Vec<SavedServer>,
     /// How the built-in watch companion should talk to this user ("talk like a cowboy in
@@ -126,6 +130,7 @@ impl Default for UserPreferences {
             hidden_nav: Vec::new(),
             start_page: "/".to_owned(),
             library_sort: BTreeMap::new(),
+            hidden_search_sources: Vec::new(),
             saved_servers: Vec::new(),
             companion_personality: String::new(),
         }
@@ -150,6 +155,7 @@ pub struct UpdateUserPreferences {
     /// Only the libraries to change; the others keep their sorting. `title` and `asc` is the
     /// default and is then left out of the answer, as are libraries the user cannot see.
     pub library_sort: Option<BTreeMap<String, LibrarySort>>,
+    pub hidden_search_sources: Option<Vec<String>>,
     pub saved_servers: Option<Vec<SavedServer>>,
     /// At most 500 characters; empty uses the server's default.
     pub companion_personality: Option<String>,

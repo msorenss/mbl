@@ -8,7 +8,8 @@ people can sing at one computer, and a song can be moved to a key that suits the
 
 **Why:** a comparison on 2026-12-26 found these three missing next to Nightingale, UltraStar
 Deluxe and AllKaraoke. The user asked for a plan the same day ("Yes, make a plan"), and then for Part A ("Yes, build
-part A"). Part A is built on `feat/karaoke-level-mics`; Part B is not started.
+part A"). Part A was released in 3.3.0; Part B is
+built on `feat/karaoke-key` (2026-12-27).
 
 **Architecture:** the microphone loop moves out of `KaraokeSinger.tsx` into a class that also
 serves extra singers. Extra singers at one computer are ordinary room members, so teams, turns,
@@ -184,11 +185,11 @@ together. A song in another key needs both.
 cut works between `music` and `input`; a replacing track goes into `music`.
 `setBackingTrack(graph, song, url)` keeps its signature.
 
-- [ ] Write the failing test: with a replacing track and "Vocals: off" on at once, the replacing
+- [x] Write the failing test: with a replacing track and "Vocals: off" on at once, the replacing
       track's node reaches `input` only through the cut, and removing either leaves the other.
-- [ ] Run `pnpm -C web test audioGraph vocalCut backingTrack`; it fails.
-- [ ] Implement; existing tests for night mode, visualiser and recording pass unchanged.
-- [ ] Commit: `refactor(web): the vocal cut and a replacing track work together`.
+- [x] Run `pnpm -C web test audioGraph vocalCut backingTrack`; it fails.
+- [x] Implement; existing tests for night mode, visualiser and recording pass unchanged.
+- [x] Commit: `refactor(web): the vocal cut and a replacing track work together`.
 
 ### Task 5: the server makes the file
 
@@ -218,15 +219,15 @@ cut works between `music` and `input`; a replacing track goes into `music`.
   the last hour.
 - One file is made at a time, at low priority, with two threads. Asking twice joins the first.
 
-- [ ] Write the failing tests. Unit: `filter(-3, true)` and `filter(-3, false)` as text; the size
+- [x] Write the failing tests. Unit: `filter(-3, true)` and `filter(-3, false)` as text; the size
       limit removes the oldest. Integration, with a 440 Hz tone made by FFmpeg: at −3 the strongest
       tone is 370 Hz ±2 and the length is within 50 ms of the original, for both filters; a user
       without the library gets 404 on both calls; 0 and 7 give 422; two calls at once start FFmpeg
       once; `Range` gives 206.
-- [ ] Run `cargo nextest run -p mbl-server --test karaoke_key`; it fails.
-- [ ] Implement, add the four MCP exclusions, regenerate OpenAPI and the types.
+- [x] Run `cargo nextest run -p mbl-server --test karaoke_key`; it fails.
+- [x] Implement, add the four MCP exclusions, regenerate OpenAPI and the types.
 - [ ] Check that Gyan's full FFmpeg build has `rubberband` (Windows); the fallback covers it if not.
-- [ ] Run the tests, clippy and `cargo xtask openapi-check`; commit:
+- [x] Run the tests, clippy and `cargo xtask openapi-check`; commit:
       `feat(karaoke): the server makes a song in another key`.
 
 ### Task 6: the key in the player
@@ -238,20 +239,21 @@ cut works between `music` and `input`; a replacing track goes into `music`.
 `{ wanted(): number; playing(): number; making(): boolean; problem(): string; change(step: 1 | -1):
 void; reset(): void; url(): string | null }`, and `keyShift` on `LyricsPanel` and `KaraokeSinger`.
 
-- [ ] Write the failing tests: −1, −2, −3 pressed in a row while the answers come in reverse order
+- [x] Write the failing tests: −1, −2, −3 pressed in a row while the answers come in reverse order
       plays only −3; `target` changing while a file is made sets `wanted` to 0 and starts no track;
       a failed file keeps the earlier key and shows why; with `keyShift` −3, a singer three
       semitones below the note is on it, and is drawn on its bar.
-- [ ] Run `pnpm -C web test useKey KaraokeSinger`; it fails.
-- [ ] Implement. The song goes on in the key it has until the file is ready, asked once a second.
+- [x] Run `pnpm -C web test useKey KaraokeSinger`; it fails.
+- [x] Implement. The song goes on in the key it has until the file is ready, asked once a second.
       `playing()` changes only when the new track plays, and `keyShift` follows `playing()`, so the
       points never follow a key nobody hears. **Scored pitch = measured pitch − key**, for the
       points and for the singer's line; the bars stay where they are.
-- [ ] Add **Key** with − and + in the karaoke view: "Original", "−3", "Changing the key…", and a
+- [x] Add **Key** with − and + in the karaoke view: "Original", "−3", "Changing the key…", and a
       press on the number goes back. It is hidden while casting, and for a video without a
       separation. "Vocals: backing track" asks for `track=backing`.
-- [ ] Try it in the browser, silent: change key in a playing song, seek, next song, night mode on.
-- [ ] Translate, handbook, web check, commit: `feat(karaoke): change the key of a song`.
+- [x] Try it in the browser, silent: change key in a playing song, seek, night mode on. (The next
+      song is covered by tests only.)
+- [x] Translate, handbook, web check, commit: `feat(karaoke): change the key of a song`.
 
 ### Task 7: the key in a room
 
@@ -261,20 +263,20 @@ void; reset(): void; url(): string | null }`, and `keyShift` on `LyricsPanel` an
 **Produces:** the client message `key { semitones: i8 }` (host only, −6 to 6); `KaraokeRoom.key`,
 left out at 0; an optional `followsKey: bool` in `singer` and `KaraokeMember`, left out when false.
 
-- [ ] Write the failing tests: a member who is not host gets Forbidden; a new song sets the key to
+- [x] Write the failing tests: a member who is not host gets Forbidden; a new song sets the key to
       0; a room at key 0 has `maxKey` and otherwise the fields it had; the host's panel names a singer without
       `followsKey` beside the key, already at key 0, and names nobody when all follow.
-- [ ] Run `cargo nextest run -p mbl-service karaoke` and `pnpm -C web test KaraokeHost`; both fail.
-- [ ] Implement. The host sends `key` when `playing()` changes. Joined devices and local singers
+- [x] Run `cargo nextest run -p mbl-service karaoke` and `pnpm -C web test KaraokeHost`; both fail.
+- [x] Implement. The host sends `key` when `playing()` changes. Joined devices and local singers
       use `room.key` as `keyShift` and send `followsKey: true`. The panel's text:
       "{0}'s app cannot follow a changed key and would get the wrong points."
-- [ ] From the Android session, which has built its side (2026-12-26): `followsKey` comes with
+- [x] From the Android session, which has built its side (2026-12-26): `followsKey` comes with
       `singer`, so name only members who sing or have points. Send the room back after every
       `key`, as the TV app repeats it until the room's value is right; it sends the key only when
       the room's clock has gone over to the new song. The apps' recordings hold the voice alone:
       played over the song in its original key they would be wrong, so recordings need an optional
       `key` (not built anywhere).
-- [ ] Run all karaoke tests, the web check and OpenAPI; commit:
+- [x] Run all karaoke tests, the web check and OpenAPI; commit:
       `feat(karaoke): singers in a room follow the key`.
 
 ---

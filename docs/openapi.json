@@ -4716,6 +4716,117 @@
         }
       }
     },
+    "/api/v1/items/{id}/karaoke/key": {
+      "post": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Ask for a track in another key. The server makes the file; ask again every second until the\nanswer is `ready` (or `failed`), as a file nobody asks for any longer is not made.",
+        "operationId": "make_karaoke_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyStatus"
+                }
+              }
+            }
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/items/{id}/karaoke/key/audio": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "The track in another key (AAC in MP4) with `Range` support; 404 until it is ready.",
+        "operationId": "get_karaoke_key_audio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AAC audio in MP4"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/items/{id}/karaoke/scores": {
       "get": {
         "tags": [
@@ -4876,6 +4987,41 @@
           "409": {},
           "422": {},
           "503": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Takes away the karaoke file MBL fetched for the track from USDB by itself (admin only), and\ndoes not fetch that one for it again. The next one that fits is looked for when the track's\nlyrics or notes are asked for; a file can still be chosen or uploaded by hand.",
+        "operationId": "reject_usdb_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "songId",
+            "in": "query",
+            "description": "The USDB song the file is from (`usdbFile` in the lyrics).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The track does not use that file"
+          }
         }
       }
     },
@@ -11250,7 +11396,7 @@
           {
             "name": "token",
             "in": "query",
-            "description": "Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers.",
+            "description": "The playback's `castToken`, for a player that cannot send a sign-in (a Chromecast). A\nsign-in token is taken too, for older apps.",
             "required": false,
             "schema": {
               "type": "string"
@@ -11305,7 +11451,7 @@
           {
             "name": "token",
             "in": "query",
-            "description": "Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers.",
+            "description": "The playback's `castToken`, for a player that cannot send a sign-in (a Chromecast). A\nsign-in token is taken too, for older apps.",
             "required": false,
             "schema": {
               "type": "string"
@@ -11356,7 +11502,7 @@
           {
             "name": "token",
             "in": "query",
-            "description": "Optional session or auth token for players (e.g. Chromecast) that cannot send custom HTTP headers.",
+            "description": "The playback's `castToken`, for a player that cannot send a sign-in (a Chromecast). A\nsign-in token is taken too, for older apps.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12032,6 +12178,119 @@
         ]
       }
     },
+    "/api/v1/online/songs/{key}/karaoke/key": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Ask for a video's backing track in another key (`track=backing` only), as for a track.",
+        "operationId": "make_online_song_key",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "`youtube:<video id>`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/key/audio": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "A video's backing track in another key, with `Range` support; 404 until it is ready.",
+        "operationId": "get_online_song_key_audio",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "`youtube:<video id>`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "semitones",
+            "in": "query",
+            "description": "Semitones from the song's own key: −6 to 6, not 0.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "description": "`song`, or `backing` once the voice is separated.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "What is made in another key.",
+              "enum": [
+                "song",
+                "backing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AAC audio in MP4"
+          },
+          "206": {
+            "description": "Part of it"
+          },
+          "403": {},
+          "404": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/online/songs/{key}/karaoke/scores": {
       "get": {
         "tags": [
@@ -12243,6 +12502,45 @@
           "409": {},
           "422": {},
           "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Takes away the video's karaoke file from USDB (admin only), and does not fetch that one for it\nagain by itself. The next one that fits is looked for when the song's lyrics or notes are asked\nfor; a file can still be chosen or uploaded by hand.",
+        "operationId": "reject_online_song_usdb_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "songId",
+            "in": "query",
+            "description": "The USDB song the file is from (`usdbFile` in the lyrics).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The video does not use that file"
+          }
         },
         "security": [
           {
@@ -14839,6 +15137,34 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/search/sources": {
+      "get": {
+        "tags": [
+          "browse"
+        ],
+        "summary": "Where a search can look beside the libraries (karaoke and WebTV), in the order to show it, and\nwhy a place is closed. Each is asked by itself, at the address its id names, and when the user\nasks for it rather than while they type: the words leave the server. What the user has turned\noff is in their preferences, `hiddenSearchSources`.",
+        "operationId": "list_search_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchSourceStatus"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/seasons/{id}/detect-intros": {
@@ -21761,13 +22087,15 @@
       },
       "CameraSettings": {
         "type": "object",
-        "description": "How MBL reaches Frigate, and who may see its cameras. The password is never sent out.",
+        "description": "How MBL reaches Frigate, and who may see its cameras. The passwords are never sent out.",
         "required": [
           "enabled",
           "url",
           "user",
           "hasPassword",
           "streamUrl",
+          "streamUser",
+          "hasStreamPassword",
           "allowSelfSigned",
           "viewers"
         ],
@@ -21782,9 +22110,16 @@
           "hasPassword": {
             "type": "boolean"
           },
+          "hasStreamPassword": {
+            "type": "boolean"
+          },
           "streamUrl": {
             "type": "string",
             "description": "Where the cameras' live streams are; empty for port 8554 at the same host."
+          },
+          "streamUser": {
+            "type": "string",
+            "description": "Empty when the live streams need no sign-in."
           },
           "url": {
             "type": "string",
@@ -26416,6 +26751,10 @@
               "type"
             ],
             "properties": {
+              "followsKey": {
+                "type": "boolean",
+                "description": "The app takes the room's `key` off the pitch it measures."
+              },
               "level": {
                 "$ref": "#/components/schemas/KaraokeLevel"
               },
@@ -26655,6 +26994,26 @@
                 "type": "string",
                 "enum": [
                   "teams"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Host only: the song now plays this many semitones above its own key (−6 to 6; 0 is its\nown). A new song starts in its own key, so send it once the room's clock is on that song.\nEveryone gets the room after each of these, also when nothing changed.",
+            "required": [
+              "semitones",
+              "type"
+            ],
+            "properties": {
+              "semitones": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "key"
                 ]
               }
             }
@@ -27208,6 +27567,10 @@
           "connected": {
             "type": "boolean"
           },
+          "followsKey": {
+            "type": "boolean",
+            "description": "The member's app takes the room's `key` off the pitch it measures; absent when it does\nnot, and then a changed key gives it the wrong points."
+          },
           "guest": {
             "type": "boolean",
             "description": "Joined without an account."
@@ -27589,6 +27952,16 @@
           "hasLevels": {
             "type": "boolean",
             "description": "This server keeps each singer's `level`; absent on servers without levels."
+          },
+          "key": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Semitones the song is played above (or below) its own key: singers' apps take it off the\npitch they measure. Absent in the song's own key."
+          },
+          "maxKey": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far this server lets the host change the key, up or down; absent on servers that do\nnot know keys."
           },
           "maxTeams": {
             "type": "integer",
@@ -28181,6 +28554,41 @@
             "type": "boolean"
           }
         }
+      },
+      "KeyState": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "making",
+          "failed"
+        ]
+      },
+      "KeyStatus": {
+        "type": "object",
+        "description": "How far the song in another key has come.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed."
+          },
+          "state": {
+            "$ref": "#/components/schemas/KeyState"
+          }
+        }
+      },
+      "KeyTrack": {
+        "type": "string",
+        "description": "What is made in another key.",
+        "enum": [
+          "song",
+          "backing"
+        ]
       },
       "LdapAccount": {
         "type": "object",
@@ -29447,6 +29855,14 @@
           "timingPending": {
             "type": "boolean",
             "description": "MBL is comparing a karaoke version with the original: ask again in a few seconds."
+          },
+          "usdbFile": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The USDB song whose karaoke file the words come from, when MBL keeps that file itself (it\ndoes not lie beside the music). An admin can take it away: `DELETE …/karaoke/usdb`."
           }
         }
       },
@@ -31669,12 +32085,26 @@
           "streamUrl",
           "hls",
           "position",
-          "expiresAt"
+          "expiresAt",
+          "castToken"
         ],
         "properties": {
+          "castToken": {
+            "type": "string",
+            "description": "Lets a player that cannot send a sign-in, such as a Chromecast, read this playback's\nstream and subtitles: add `?token=` with it to their addresses. It opens nothing else and\nends with the playback. Never give such a player the account's own token."
+          },
           "expiresAt": {
             "type": "integer",
             "format": "int64"
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The picture's height, when it is known. With a Cast profile in the request it can still be\nmore than the receiver takes: then the video had nothing smaller.",
+            "minimum": 0
           },
           "hls": {
             "type": "boolean"
@@ -32878,6 +33308,13 @@
           "url"
         ],
         "properties": {
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Cast profile of the receiver that will show it, by the same names as for the\nlibrary's videos: MBL then picks a stream it takes. Nothing is re-encoded."
+          },
           "provider": {
             "type": "string"
           },
@@ -35637,6 +36074,44 @@
           }
         }
       },
+      "SearchSource": {
+        "type": "string",
+        "description": "Places the general search can look beside the libraries.",
+        "enum": [
+          "karaokeLibrary",
+          "karaokeUsdb",
+          "karaokeSongs",
+          "karaokeYoutube",
+          "webtv"
+        ]
+      },
+      "SearchSourceStatus": {
+        "type": "object",
+        "description": "A place for the general search, and whether the caller can search it now.",
+        "required": [
+          "id",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/SearchSource"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KaraokeSearchNote",
+                "description": "Why it is not available."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SearxngCheck": {
         "type": "object",
         "description": "What a test search through SearXNG showed.",
@@ -37325,6 +37800,13 @@
           "url"
         ],
         "properties": {
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Cast profile of the receiver that will show it, by the same names as for the\nlibrary's videos: MBL then picks a stream it takes. Nothing is re-encoded."
+          },
           "song": {
             "oneOf": [
               {
@@ -38807,7 +39289,17 @@
             ],
             "description": "Leave out to use the stored password."
           },
+          "streamPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Password for the live streams; leave out to use the stored one."
+          },
           "streamUrl": {
+            "type": "string"
+          },
+          "streamUser": {
             "type": "string"
           },
           "url": {
@@ -39986,7 +40478,17 @@
             ],
             "description": "New password; leave out to keep the stored one."
           },
+          "streamPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Password for the live streams; leave out to use the stored one."
+          },
           "streamUrl": {
+            "type": "string"
+          },
+          "streamUser": {
             "type": "string"
           },
           "url": {
@@ -40873,6 +41375,15 @@
               "type": "string"
             }
           },
+          "hiddenSearchSources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "homeLayout": {
             "type": [
               "array",
@@ -41348,6 +41859,14 @@
               "type": "string"
             },
             "description": "Menu entries the user has hidden.",
+            "default": []
+          },
+          "hiddenSearchSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Places the general search leaves out for this user, by their id in\n`/api/v1/search/sources`; everything else that is available is searched. Keep ids you do\nnot know when you save: other apps and later versions may.",
             "default": []
           },
           "homeLayout": {

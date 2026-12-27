@@ -67,6 +67,8 @@ export default function KaraokeSinger(props: {
   /** Told when singing starts or stops (with the part and the level) and as the score grows. */
   onSinging?: (singing: boolean, voice: number, level: KaraokeLevel) => void;
   onScore?: (score: number) => void;
+  /** Semitones the music plays above the song's own key; the notes stay as written. */
+  keyShift?: number;
   /** What `song` belongs to: points start over when it changes. */
   subject?: string;
 }) {
@@ -158,7 +160,8 @@ export default function KaraokeSinger(props: {
       const now = (props.clock?.() ?? props.timeMs) - mic.latencyMs - delay();
       const span = lastSample > 0 ? Math.min(100, Math.max(0, now - lastSample)) : 0;
       lastSample = now;
-      const { midi } = mic.read();
+      const sung = mic.read().midi;
+      const midi = sung === null ? null : sung - (props.keyShift ?? 0);
       const hit = span > 0 && scorer.add(now, midi, span);
       if (midi !== null)
         setTrail((t) => [...t.filter((p) => p.ms > now - TRAIL_MS), { ms: now, midi, hit }]);

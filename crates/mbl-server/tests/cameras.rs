@@ -93,8 +93,17 @@ async fn frigate() -> (Pretend, String) {
     (seen, url)
 }
 
+/// Characters that mean something in an address, to see that they arrive as they were typed.
+const STREAM_LOGIN: (&str, &str) = ("looker", "p%41 s/s+@:å");
+/// The same as RTSP sends it.
+const STREAM_LOGIN_SENT: &str = "Authorization: Basic bG9va2VyOnAlNDEgcy9zK0A6w6U=";
+
 /// A minimal RTSP server over TCP: every viewer gets a test picture made by FFmpeg.
 async fn restream() -> (String, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
+    restream_for(false).await
+}
+
+async fn restream_for(login: bool) -> (String, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("rtsp://{}", listener.local_addr().unwrap());
     let open = Arc::new(AtomicUsize::new(0));
@@ -106,7 +115,7 @@ async fn restream() -> (String, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
             let (open, asked) = (now_open.clone(), asked.clone());
             tokio::spawn(async move {
                 open.fetch_add(1, Ordering::SeqCst);
-                let _ = serve_rtsp(socket, asked).await;
+                let _ = serve_rtsp(socket, asked, login).await;
                 open.fetch_sub(1, Ordering::SeqCst);
             });
         }
@@ -117,6 +126,7 @@ async fn restream() -> (String, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
 async fn serve_rtsp(
     socket: tokio::net::TcpStream,
     asked: Arc<Mutex<Vec<String>>>,
+    login: bool,
 ) -> std::io::Result<()> {
     let rtp = tokio::net::UdpSocket::bind("127.0.0.1:0").await?;
     let folder = tempfile::tempdir()?;
@@ -146,6 +156,13 @@ async fn serve_rtsp(
         let (method, url) = (words.next().unwrap_or(""), words.next().unwrap_or("").to_owned());
         let number =
             request.lines().find_map(|line| line.strip_prefix("CSeq: ")).unwrap_or("0").to_owned();
+        if login && method != "OPTIONS" && !request.lines().any(|line| line == STREAM_LOGIN_SENT) {
+            let refused = format!(
+                "RTSP/1.0 401 Unauthorized\r\nCSeq: {number}\r\nWWW-Authenticate: Basic realm=\"go2rtc\"\r\n\r\n"
+            );
+            write.write_all(refused.as_bytes()).await?;
+            continue;
+        }
         let (extra, body) = match method {
             "OPTIONS" => ("Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN\r\n".into(), None),
             "DESCRIBE" => {
@@ -421,4 +438,62 @@ async fn viewers_share_one_live_stream_that_stops_with_the_last() {
     assert_eq!(paths.lock().unwrap().last().unwrap(), &format!("{streams}/Yard_sub"));
     let none = home.post("/api/v1/cameras/Shed/live", &home.kim, json!({})).await;
     assert_eq!(none.status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[tokio::test]
+async fn streams_with_their_own_sign_in_play_and_keep_the_password_here() {
+    let (streams, _open, paths) = restream_for(true).await;
+    let home = home(&streams).await;
+    let (user, password) = STREAM_LOGIN;
+    let save = async |settings: &Value| {
+        let settings = Some(settings.clone());
+        home.app.call(Method::PUT, "/api/v1/cameras/settings", Some(&home.admin), settings).await
+    };
+    let live = async || home.post("/api/v1/cameras/Yard/live", &home.kim, json!({})).await;
+
+    // Without the name, or with a wrong password, the streams stay closed.
+    let closed = live().await;
+    assert_eq!(closed.status, StatusCode::SERVICE_UNAVAILABLE, "{}", closed.body);
+    let mut settings = home.settings.clone();
+    settings["streamUser"] = json!(user);
+    let missing = save(&settings).await;
+    assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", missing.body);
+    settings["streamPassword"] = json!("wrong-for-this-test");
+    assert_eq!(save(&settings).await.status, StatusCode::OK);
+    let refused = live().await;
+    assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE);
+    let said = refused.body.to_string();
+    assert!(!said.contains("wrong-for-this-test") && !said.contains(user), "{said}");
+    assert!(paths.lock().unwrap().is_empty());
+
+    settings["streamPassword"] = json!(password);
+    let saved = save(&settings).await;
+    assert_eq!(saved.body["streamUser"], user);
+    assert_eq!(saved.body["hasStreamPassword"], true);
+    // A password that is not typed again is kept.
+    settings.as_object_mut().unwrap().remove("streamPassword");
+    let kept = save(&settings).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    let playing = live().await;
+    assert_eq!(playing.status, StatusCode::OK, "{}", playing.body);
+    assert_eq!(*paths.lock().unwrap(), [format!("{streams}/Yard")]);
+    let read = home.get("/api/v1/cameras/settings", &home.admin).await;
+    for answer in [&saved.body, &kept.body, &playing.body, &read.body] {
+        assert!(!answer.to_string().contains("p%41"), "{answer}");
+    }
+
+    // It stays with the machine it was saved for.
+    settings["streamUrl"] = json!("rtsp://localhost:1");
+    let elsewhere = save(&settings).await;
+    assert_eq!(elsewhere.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", elsewhere.body);
+    let mut trial = settings.clone();
+    trial.as_object_mut().unwrap().remove("viewers");
+    trial.as_object_mut().unwrap().remove("enabled");
+    let trial = home.post("/api/v1/cameras/test", &home.admin, trial).await;
+    assert_eq!(trial.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", trial.body);
+
+    // Taking the name away takes the password too.
+    settings["streamUrl"] = json!(streams);
+    settings["streamUser"] = json!("");
+    assert_eq!(save(&settings).await.body["hasStreamPassword"], false);
 }

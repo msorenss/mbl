@@ -134,7 +134,9 @@ const SUBSONIC_LOGINS_MAX: usize = 256;
 
 impl AuthService {
     pub fn new(db: Db) -> Self {
-        let secret = mbl_auth::new_secret_key().unwrap_or([0x5au8; 32]);
+        // Without randomness nobody can sign in either, and a fixed key would let anyone sign links.
+        #[expect(clippy::expect_used, reason = "the server must not run with a key others know")]
+        let secret = mbl_auth::new_secret_key().expect("the system gives no random numbers");
         Self {
             users: UsersRepo::new(db.clone()),
             sessions: SessionsRepo::new(db.clone()),

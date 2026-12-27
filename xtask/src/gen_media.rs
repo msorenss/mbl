@@ -510,7 +510,7 @@ fn ensure_tool(name: &str) -> anyhow::Result<()> {
     let ok =
         Command::new(name).arg("-version").output().map(|o| o.status.success()).unwrap_or(false);
     if !ok {
-        bail!("`{name}` not found on PATH; install FFmpeg >= 6.1");
+        bail!("`{name}` not found on PATH; install FFmpeg >= 5.1");
     }
     Ok(())
 }

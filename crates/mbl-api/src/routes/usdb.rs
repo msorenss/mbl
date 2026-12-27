@@ -1,6 +1,7 @@
 //! UltraStar files from USDB with an admin's own account (`mbl_service::usdb`).
 
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mbl_core::ItemId;
@@ -20,7 +21,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/karaoke/usdb/search", get(search))
         .route("/api/v1/karaoke/usdb/chart", get(chart))
         .route("/api/v1/karaoke/usdb/{id}/videos", get(song_videos))
-        .route("/api/v1/items/{id}/karaoke/usdb", post(use_song))
+        .route("/api/v1/items/{id}/karaoke/usdb", post(use_song).delete(reject_file))
         .route(
             "/api/v1/items/{id}/karaoke/file",
             post(upload).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)),
@@ -119,6 +120,30 @@ pub(crate) async fn use_song(
     Json(choice): Json<UseUsdbSong>,
 ) -> Result<Json<UsdbSaved>, ApiError> {
     Ok(Json(state.services.usdb.use_song(&auth.actor, id, choice).await?))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub(crate) struct RejectQuery {
+    /// The USDB song the file is from (`usdbFile` in the lyrics).
+    pub song_id: i64,
+}
+
+/// Takes away the karaoke file MBL fetched for the track from USDB by itself (admin only), and
+/// does not fetch that one for it again. The next one that fits is looked for when the track's
+/// lyrics or notes are asked for; a file can still be chosen or uploaded by hand.
+#[utoipa::path(delete, path = "/api/v1/items/{id}/karaoke/usdb", operation_id = "reject_usdb_karaoke_file", tag = "browse",
+    params(("id" = i64, Path), RejectQuery),
+    responses((status = 204), (status = 403), (status = 404, description = "The track does not use that file")))]
+pub(crate) async fn reject_file(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+    Path(id): Path<ItemId>,
+    Query(query): Query<RejectQuery>,
+) -> Result<StatusCode, ApiError> {
+    state.services.usdb.reject_for_track(&auth.actor, id, query.song_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

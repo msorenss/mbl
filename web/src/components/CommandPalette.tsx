@@ -292,6 +292,15 @@ export function CommandPalette(props: CommandPaletteProps) {
             },
           ]
         : [];
+    // The search page also looks in karaoke and WebTV. After the assistant: Enter asks it.
+    if (question.length >= 2)
+      ask.push({
+        id: "search-everywhere",
+        category: t("search"),
+        label: `${t("search")}: ${question}`,
+        icon: <AppIcon name="search" size={16} />,
+        run: () => navigate(`/search?q=${encodeURIComponent(question)}`),
+      });
     // A question rarely matches a title or a command, so asking comes first when nothing else
     // does.
     const actions = staticActions();

@@ -81,12 +81,15 @@ import { useAmbient } from "./player/Ambient";
 import { createHls } from "./player/createHls";
 import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/KaraokeHost";
 import type { KaraokeSong } from "./player/KaraokeNotes";
+import KeyControl from "./player/KeyControl";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
+import RejectUsdbFile from "./player/RejectUsdbFile";
 import { StillWatching } from "./player/StillWatching";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
 import { UpNext } from "./player/UpNext";
+import { useKey } from "./player/useKey";
 import { useNightAudio } from "./player/useNightAudio";
 import { useSleepGuard } from "./player/useSleepGuard";
 import { canImprove, stemsLabel, useStems } from "./player/useStems";
@@ -296,21 +299,26 @@ export function Player(props: PlayerProps) {
   const stems = useStems(() => (isAudioOnly() ? mediaItemId() : null));
   const [vocalsChoice, setVocals] = createSignal<VocalLevel>(storedVocalLevel());
   const vocals = () => effectiveVocalLevel(vocalsChoice(), stems.ready());
+  // Another key: the server makes the song, or its backing track, in it.
+  const songKey = useKey(
+    () => (isAudioOnly() && !isCasting() ? mediaItemId() : null),
+    () => (vocals() === "backing" ? "backing" : "song"),
+  );
   const applyVocals = () => {
     if (!videoRef || isCasting() || !isAudioOnly()) return;
     const level = vocals();
-    if (level === "normal" && !existingAudioGraph(videoRef)) return;
+    const inKey = songKey.url();
+    if (level === "normal" && !inKey && !existingAudioGraph(videoRef)) return;
     const graph = audioGraph(videoRef);
     if (!graph) return;
     wakeAudioGraph(graph);
-    if (level === "backing") {
-      setVocalCut(graph, "normal");
-      setBackingTrack(graph, videoRef, `/api/v1/items/${mediaItemId()}/karaoke/backing`);
-    } else {
-      setBackingTrack(graph, videoRef, null);
-      setVocalCut(graph, level);
-    }
+    const backing = `/api/v1/items/${mediaItemId()}/karaoke/backing`;
+    setBackingTrack(graph, videoRef, inKey ?? (level === "backing" ? backing : null));
+    // While the backing is made in the key, the song plays in it with its voice cut.
+    const voiceless = inKey ? songKey.track() === "backing" : level === "backing";
+    setVocalCut(graph, voiceless ? "normal" : level === "backing" ? "off" : level);
   };
+  createEffect(on(songKey.url, () => applyVocals(), { defer: true }));
   // A backing track that becomes ready while "backing" is chosen starts at once.
   createEffect(on(stems.ready, () => applyVocals(), { defer: true }));
   const chooseVocals = (level: VocalLevel) => {
@@ -328,6 +336,7 @@ export function Player(props: PlayerProps) {
   const auth = useOptionalAuth();
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
   /** The song's notes, for singers with a microphone at this device. */
   const [notes, setNotes] = createSignal<KaraokeSong | null>(null);
@@ -2631,6 +2640,12 @@ export function Player(props: PlayerProps) {
               >
                 {VOCAL_LABELS[vocals()]}
               </Button>
+              <Show when={!isCasting()}>
+                <KeyControl
+                  songKey={songKey}
+                  onPress={() => videoRef && wakeAudioGraph(audioGraph(videoRef))}
+                />
+              </Show>
               <Show when={stemsLabel(stems.status())}>
                 {(label) => (
                   <Button
@@ -2685,6 +2700,7 @@ export function Player(props: PlayerProps) {
               itemId={mediaItemId()}
               clock={() => (videoRef?.currentTime ?? 0) * 1000}
               playing={isPlaying()}
+              keyShift={songKey.playing()}
               media={() => videoRef}
               follow={followRoom()}
               notes={notes()}
@@ -2698,11 +2714,13 @@ export function Player(props: PlayerProps) {
             onSeek={(seconds) => seekTo(seconds)}
             onAvailability={setHasLyrics}
             onOffset={setLyricsOffset}
+            onUsdbFile={setUsdbFile}
             revision={lyricsRevision()}
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
             music={() => videoRef}
             playing={isPlaying()}
+            keyShift={songKey.playing()}
             melody={stems.ready()}
             wantNotes={hostingRoom()}
             onNotes={setNotes}
@@ -2962,7 +2980,7 @@ export function Player(props: PlayerProps) {
             title="Toggle night mode (n)"
             style={{
               background: nightMode() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: nightMode() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 12px",
               "border-radius": "var(--radius-sm)",
@@ -2980,7 +2998,7 @@ export function Player(props: PlayerProps) {
             aria-pressed={showXRay()}
             style={{
               background: showXRay() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: showXRay() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 10px",
               "border-radius": "var(--radius-sm)",
@@ -2998,7 +3016,7 @@ export function Player(props: PlayerProps) {
             aria-pressed={showClip()}
             style={{
               background: showClip() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: showClip() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 10px",
               "border-radius": "var(--radius-sm)",
@@ -3017,7 +3035,7 @@ export function Player(props: PlayerProps) {
             onChange={(e) => chooseSleep(Number(e.currentTarget.value) as SleepChoice)}
             style={{
               background: sleepChoice() !== 0 ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: sleepChoice() !== 0 ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 8px",
               "border-radius": "var(--radius-sm)",
@@ -3042,7 +3060,7 @@ export function Player(props: PlayerProps) {
             title="Stats for Nerds (s)"
             style={{
               background: showStats() ? "var(--accent)" : "rgba(255, 255, 255, 0.15)",
-              color: "#fff",
+              color: showStats() ? "var(--accent-on)" : "#fff",
               border: "none",
               padding: "6px 10px",
               "border-radius": "var(--radius-sm)",
@@ -3393,6 +3411,17 @@ export function Player(props: PlayerProps) {
                         {lyricsOffsetError()}
                       </small>
                     </Show>
+                    <Show when={usdbFile()}>
+                      {(file) => (
+                        <div style={{ "grid-column": "1 / -1" }}>
+                          <RejectUsdbFile
+                            itemId={mediaItemId()}
+                            file={file()}
+                            onRejected={() => setLyricsRevision((n) => n + 1)}
+                          />
+                        </div>
+                      )}
+                    </Show>
                   </Show>
                 </Show>
                 <Show when={isAudioOnly() && !props.speedKey}>
@@ -3563,7 +3592,7 @@ export function Player(props: PlayerProps) {
                           padding: "6px 12px",
                           "text-align": "center",
                           background: playbackRate() === rate ? "var(--accent)" : "transparent",
-                          color: "#fff",
+                          color: playbackRate() === rate ? "var(--accent-on)" : "#fff",
                           border: "none",
                           cursor: "pointer",
                           "font-size": "12px",
@@ -3699,7 +3728,7 @@ export function Player(props: PlayerProps) {
               style={{
                 background: chatOpen() ? "var(--accent)" : "transparent",
                 border: "none",
-                color: "#fff",
+                color: chatOpen() ? "var(--accent-on)" : "#fff",
                 cursor: "pointer",
                 padding: "4px 8px",
                 "border-radius": "var(--radius-sm)",
@@ -3729,7 +3758,7 @@ export function Player(props: PlayerProps) {
                 style={{
                   background: isCasting() ? "var(--accent)" : "transparent",
                   border: "none",
-                  color: "#fff",
+                  color: isCasting() ? "var(--accent-on)" : "#fff",
                   "font-size": "18px",
                   cursor: "pointer",
                   padding: "4px 8px",

@@ -24,8 +24,12 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   TV's speakers, echo), and karaoke files from the real USDB.
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
-- **[build]** **Add to list** in TV mode's karaoke search; the web page and the apps have it.
-- **[build]** Karaoke key change, part B of [the plan](plans/karaoke-key-mics-level.md).
+- **[try]** The general search in karaoke and WebTV with the real services, and in TV mode with a remote.
+- **[try]** Cast of WebTV and karaoke videos to a real Chromecast and Nest Hub: size, key and lyrics.
+- **[try]** Karaoke in another key with real songs and singers: does −3 or +3 sound right, do the
+  points hold, and how long does a song take on a Raspberry Pi?
+- **[build]** Karaoke recordings that hold only the voice need the key they were sung in: played
+  over the song in its own key they are wrong. Needs an optional `key` from the apps.
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
@@ -56,8 +60,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[user]** Docker is on its way out (the user, 2026-12-27), so its images get no more work: `gosu` may
   drop the groups `/dev/dri` needs. Decide what happens to `packaging/docker` and its handbook page.
 - **[try]** `mbl-tv` and `mbl-tv.service` from the Linux package on a Raspberry Pi without a desktop.
-- **[study]** The other stored secrets (TLS keys, the DuckDNS token, SMTP and other passwords, API keys) are
-  plain text in the database. They could use the same key file as the two-factor secrets.
+- **[study]** Still plain text in the database: addresses that hold a key (webhooks, channel lists, an MQTT
+  broker) and what plugins store themselves (`plugin_storage`).
 - **[study] A lyrics plugin for another source** (decided 2026-12-25: wait): no source with timed
   lyrics and clear terms for this use was found beside LRCLIB and Karalyr. Many free tools read
   other services' lyrics without a licence. Build it when there is a source that allows it.
@@ -67,10 +71,6 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - **[build]** A server-side 3D/360° override per title for files without metadata or name
   tags (only if the Quest app's own per-device override is not enough; MBL-Android
   `docs/plans/quest-server-work.md`).
-- **[build]** Contrast in the dark theme: with the indigo accent, text is about 3:1 to 3.8:1, and
-  white text on the accent colour is hard to read in the assistant's chat and the setup steps.
-- **[build]** Reject a karaoke file MBL fetched from USDB by itself: today an admin has to choose
-  or upload another file, or turn the switch off.
 
 ## 2. Built, not yet tried against the real thing
 
@@ -130,7 +130,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   recordings work in the browser with a real Frigate 0.18.3 since 2026-12-26.)
 - **[build]** The time of day in the player for recordings. Frigate can leave out parts without
   motion, so an hour may be 26 minutes long. The user wants to wait with this (2026-12-26).
-- **[build]** Recordings hour by hour in TV mode, and an RTSP stream with its own user name.
+- Recordings in TV mode, and live streams with their own user name (`rtsp` in go2rtc), with a
+  real Frigate. (Neither is in a release yet.)
 
 ### WebTV
 

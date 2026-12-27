@@ -19,31 +19,97 @@ fn link(base: &Url, raw: &str) -> Result<String> {
 /// are ~700 characters each, ~720 segments an hour) need more than a few hundred KiB.
 pub(super) const MAX_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
 
-pub(super) fn variant(base: &Url, body: &str) -> Result<Option<String>> {
+/// What a Cast receiver shows: width, height and frames a second that go together.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Limit(&'static [(u32, u32, u32)]);
+
+impl Limit {
+    /// The limits of a profile, or an error when there is none by that name.
+    pub(super) fn of(profile: Option<&str>) -> Result<Option<Self>> {
+        let Some(name) = profile else { return Ok(None) };
+        let modes = mbl_playback::cast_profiles::modes(name);
+        if modes.is_empty() {
+            return Err(Error::Validation("There is no Cast profile by that name".into()));
+        }
+        Ok(Some(Self(modes)))
+    }
+
+    pub(super) fn max_height(self) -> u32 {
+        self.0.iter().map(|m| m.1).max().unwrap_or(720)
+    }
+
+    /// Unknown figures count as fitting: many playlists leave them out.
+    fn takes(self, height: Option<u32>, fps: Option<f64>) -> bool {
+        self.0.iter().any(|&(_, h, f)| {
+            height.is_none_or(|x| x <= h) && fps.is_none_or(|x| x <= f64::from(f) + 0.5)
+        })
+    }
+
+    /// Sorts what is too much for the receiver last, the smallest first, and keeps the rest.
+    pub(super) fn order<T>(self, streams: &mut [T], height: impl Fn(&T) -> Option<u32>) {
+        streams.sort_by_key(|s| height(s).filter(|_| !self.takes(height(s), None)).unwrap_or(0));
+    }
+}
+
+/// One attribute of an `#EXT-X-STREAM-INF` line; quoted values are skipped as wholes.
+fn attribute<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let mut quoted = false;
+    line.split_once(':')?
+        .1
+        .split(|c| {
+            quoted ^= c == '"';
+            c == ',' && !quoted
+        })
+        .find_map(|part| part.trim().strip_prefix(name)?.strip_prefix('='))
+}
+
+/// The playlist to use of a master playlist, and its height: the first one listed, or with a
+/// limit the tallest the receiver takes, else the smallest.
+pub(super) fn variant(
+    base: &Url,
+    body: &str,
+    limit: Option<Limit>,
+) -> Result<Option<(String, Option<u32>)>> {
     if !body.trim_start().starts_with("#EXTM3U") || body.len() > MAX_PLAYLIST_BYTES {
         return Err(invalid());
     }
-    let mut pending = false;
-    let mut selected = None;
+    let mut pending = None;
+    let mut listed = Vec::new();
     for line in body.lines().map(str::trim) {
         if line.starts_with("#EXT-X-MEDIA:") || line.starts_with("#EXT-X-SESSION-KEY:") {
             return Err(invalid());
         }
         if line.starts_with("#EXT-X-STREAM-INF:") {
-            pending = true;
+            let height = attribute(line, "RESOLUTION")
+                .and_then(|r| r.split_once(['x', 'X'])?.1.parse::<u32>().ok());
+            let fps = attribute(line, "FRAME-RATE").and_then(|f| f.parse::<f64>().ok());
+            pending = Some((height, fps));
             continue;
         }
-        if pending && !line.is_empty() && !line.starts_with('#') {
-            if selected.is_none() {
-                selected = Some(link(base, line)?);
-            }
-            pending = false;
+        if !line.is_empty()
+            && !line.starts_with('#')
+            && let Some((height, fps)) = pending.take()
+        {
+            listed.push((line, height, fps));
         }
     }
-    if pending { Err(invalid()) } else { Ok(selected) }
+    if pending.is_some() {
+        return Err(invalid());
+    }
+    let chosen = match limit {
+        None => listed.first(),
+        // `rev`: of equal ones the first listed, which the site prefers.
+        Some(limit) => listed
+            .iter()
+            .rev()
+            .filter(|v| limit.takes(v.1, v.2))
+            .max_by_key(|v| v.1)
+            .or_else(|| listed.iter().min_by_key(|v| v.1)),
+    };
+    chosen.map(|(line, height, _)| Ok((link(base, line)?, *height))).transpose()
 }
 pub(super) fn parse(base: &Url, body: &str) -> Result<Playlist> {
-    if variant(base, body)?.is_some() {
+    if variant(base, body, None)?.is_some() {
         return Err(invalid());
     }
     let mut out =

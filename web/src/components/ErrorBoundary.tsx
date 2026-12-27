@@ -23,7 +23,7 @@ export function ErrorBoundary(props: { children: JSX.Element }) {
             onClick={reset}
             style={{
               padding: "8px 16px",
-              background: "var(--danger)",
+              background: "var(--danger-hover)",
               color: "#fff",
               border: "none",
               "border-radius": "var(--radius-sm)",

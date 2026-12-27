@@ -103,6 +103,9 @@ interface ThemeContextValue {
   /** The order the user chose for a library, on every device; titles from A when not chosen. */
   librarySort: (libraryId: number) => LibrarySort;
   setLibrarySort: (libraryId: number, sort: LibrarySort) => void;
+  /** Places the search leaves out for this account; undefined until its preferences have come. */
+  hiddenSearchSources: () => string[] | undefined;
+  setHiddenSearchSources: (ids: string[]) => void;
   syncWithBackend: () => Promise<void>;
 }
 
@@ -188,6 +191,7 @@ export function ThemeProvider(props: ParentProps) {
   const [navOrder, setNavOrderSignal] = createSignal<string[]>(readList(STORAGE_KEYS.navOrder));
   const [hiddenNav, setHiddenNavSignal] = createSignal<string[]>(readList(STORAGE_KEYS.hiddenNav));
   const [startPage, setStartPageSignal] = createSignal<string>();
+  const [hiddenSearchSources, setHiddenSearchSignal] = createSignal<string[]>();
   const [librarySorts, setLibrarySorts] = createSignal(readSorts());
   const [audioOffsetMs, setAudioOffsetMsSignal] = createSignal<number>(
     typeof localStorage !== "undefined"
@@ -237,6 +241,7 @@ export function ThemeProvider(props: ParentProps) {
     hiddenNav?: string[];
     startPage?: string;
     librarySort?: Record<string, LibrarySort>;
+    hiddenSearchSources?: string[];
   }) => {
     try {
       await client.PATCH("/api/v1/users/me/preferences", { body: patch });
@@ -304,6 +309,11 @@ export function ThemeProvider(props: ParentProps) {
     saveToBackend({ startPage: page });
   };
 
+  const setHiddenSearchSources = (ids: string[]) => {
+    setHiddenSearchSignal(ids);
+    saveToBackend({ hiddenSearchSources: ids });
+  };
+
   const librarySort = (libraryId: number) => librarySorts()[libraryId] ?? DEFAULT_SORT;
 
   const setLibrarySort = (libraryId: number, sort: LibrarySort) => {
@@ -316,6 +326,7 @@ export function ThemeProvider(props: ParentProps) {
 
   const syncWithBackend = async () => {
     setStartPageSignal(undefined);
+    setHiddenSearchSignal(undefined);
     try {
       const res = await client.GET("/api/v1/users/me/preferences");
       if (res.data) {
@@ -331,6 +342,7 @@ export function ThemeProvider(props: ParentProps) {
           hiddenNav?: unknown;
           startPage?: unknown;
           librarySort?: unknown;
+          hiddenSearchSources?: unknown;
           subtitleStyle?: Partial<SubtitleStyle> | null;
         };
         if (d.theme) setThemeSignal(d.theme);
@@ -343,6 +355,7 @@ export function ThemeProvider(props: ParentProps) {
         if (Array.isArray(d.hiddenNav)) setHiddenNavSignal(d.hiddenNav);
         // An older server has none.
         setStartPageSignal(typeof d.startPage === "string" ? d.startPage : "/");
+        if (Array.isArray(d.hiddenSearchSources)) setHiddenSearchSignal(d.hiddenSearchSources);
         const sorts = readLibrarySort(d.librarySort);
         setLibrarySorts(sorts);
         writeSorts(sorts);
@@ -361,6 +374,7 @@ export function ThemeProvider(props: ParentProps) {
     } finally {
       // Home waits for this: without an answer it is the start page.
       setStartPageSignal((page) => page ?? "/");
+      setHiddenSearchSignal((ids) => ids ?? []);
     }
   };
 
@@ -393,6 +407,8 @@ export function ThemeProvider(props: ParentProps) {
         setStartPage,
         librarySort,
         setLibrarySort,
+        hiddenSearchSources,
+        setHiddenSearchSources,
         syncWithBackend,
       }}
     >

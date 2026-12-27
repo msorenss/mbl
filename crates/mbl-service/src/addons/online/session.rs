@@ -12,6 +12,9 @@ pub(super) struct Session {
     owner: UserId,
     login: SessionId,
     identity: Vec<u8>,
+    /// Who plays, and the hash of the key that reads the stream on their behalf.
+    viewer: Authenticated,
+    cast_hash: Vec<u8>,
     source: Arc<OnlineSource>,
     playlist: Option<Arc<hls::Playlist>>,
     combined: Option<Arc<dash::Combined>>,
@@ -119,6 +122,18 @@ impl OnlineService {
         url: &str,
         song: Option<mbl_core::online::ChosenSong>,
     ) -> Result<OnlinePlayback> {
+        self.start_for(auth, url, song, None).await
+    }
+
+    /// Like [`Self::start_song`], with a stream the Cast receiver of `profile` takes.
+    pub async fn start_for(
+        &self,
+        auth: &Authenticated,
+        url: &str,
+        song: Option<mbl_core::online::ChosenSong>,
+        profile: Option<String>,
+    ) -> Result<OnlinePlayback> {
+        let limit = hls::Limit::of(profile.as_deref())?;
         let host = Url::parse(url)
             .ok()
             .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
@@ -134,10 +149,11 @@ impl OnlineService {
                 stream_url: None,
                 series: None,
                 song,
+                profile,
             };
             return self.play_episode(auth, request).await;
         }
-        self.start_online_for(auth, url, None, &[]).await
+        self.start_online_for(auth, url, None, &[], limit).await
     }
 
     /// Like [`Self::start_online`]; with `page`, resume and history follow that page instead
@@ -148,6 +164,7 @@ impl OnlineService {
         url: &str,
         page: Option<&str>,
         headers: &[(&'static str, String)],
+        limit: Option<hls::Limit>,
     ) -> Result<OnlinePlayback> {
         let hash = self.login_identity(auth).await?;
         let mut checked = self.inspect_with(&auth.actor, url, headers).await?;
@@ -159,6 +176,7 @@ impl OnlineService {
             checked.title = named.title;
         }
         let _permit = self.inspection_turn().await?;
+        let mut height = None;
         let prepared = tokio::time::timeout(Duration::from_secs(45), async {
             if checked.availability == Availability::MediaDetected {
                 // The browser fetches a single file itself and cannot send these headers.
@@ -193,7 +211,8 @@ impl OnlineService {
                 }
                 let body = std::str::from_utf8(&response.body)
                     .map_err(|_| Error::Validation("Invalid HLS text".into()))?;
-                if let Some(variant) = hls::variant(&response.url, body)? {
+                if let Some((variant, tall)) = hls::variant(&response.url, body, limit)? {
+                    height = tall;
                     response =
                         http.fetch(public_url(&variant)?, hls::MAX_PLAYLIST_BYTES, false).await?;
                     continue;
@@ -220,7 +239,10 @@ impl OnlineService {
         .await
         .map_err(|_| Error::Unavailable("Online playback preparation timed out".into()))??;
         let (playlist, direct) = prepared;
-        self.open_session(auth, hash, checked, playlist, None, direct, headers).await
+        let mut playback =
+            self.open_session(auth, hash, checked, playlist, None, direct, headers).await?;
+        playback.height = height;
+        Ok(playback)
     }
 
     /// Plays a video-only stream with a separate audio stream (DASH), combined by MBL into
@@ -289,9 +311,13 @@ impl OnlineService {
         if self.login_identity(auth).await? != hash {
             return Err(Error::Unauthorized);
         }
-        let mut random = [0u8; 24];
-        getrandom::fill(&mut random).map_err(Error::internal)?;
-        let id = random.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let random = || {
+            let mut bytes = [0u8; 24];
+            getrandom::fill(&mut bytes).map_err(Error::internal)?;
+            Ok::<_, Error>(bytes.iter().map(|b| format!("{b:02x}")).collect::<String>())
+        };
+        let id = random()?;
+        let cast_token = format!("cast_{}", random()?);
         let expires = mbl_core::time::now_ms() + 4 * 3600 * 1000;
         let position = self.repo.position(auth.actor.user_id, &checked).await?;
         let is_hls = playlist.is_some() || combined.is_some();
@@ -321,6 +347,8 @@ impl OnlineService {
                 owner: auth.actor.user_id,
                 login: auth.session_id,
                 identity: hash,
+                viewer: auth.clone(),
+                cast_hash: mbl_auth::hash_token(&cast_token),
                 source: Arc::new(checked),
                 playlist,
                 combined,
@@ -344,11 +372,21 @@ impl OnlineService {
             hls: is_hls,
             position,
             expires_at: expires,
+            cast_token,
+            height: None,
             subtitles: Vec::new(),
             song: None,
             skip: Vec::new(),
         })
     }
+    /// Who a playback's `cast_token` reads for. Every read still checks that the sign-in it was
+    /// started with is valid.
+    pub async fn cast_viewer(&self, id: &str, cast_token: &str) -> Option<Authenticated> {
+        let sessions = self.sessions.lock().await;
+        let session = sessions.get(id)?;
+        (session.cast_hash == mbl_auth::hash_token(cast_token)).then(|| session.viewer.clone())
+    }
+
     pub async fn online_manifest(
         &self,
         auth: &Authenticated,

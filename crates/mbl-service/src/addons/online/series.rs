@@ -505,11 +505,15 @@ impl OnlineService {
     ) -> Result<OnlinePlayback> {
         Self::authorize(&auth.actor)?;
         self.require_enabled().await?;
+        let limit = super::hls::Limit::of(request.profile.as_deref())?;
         // Before the site is asked for anything.
         self.has_room(auth).await?;
         // (stream, separate audio, request headers), best first.
-        let mut candidates: Vec<Candidate> =
-            request.stream_url.iter().map(|url| (url.clone(), None, Vec::new())).collect();
+        let mut candidates: Vec<Candidate> = request
+            .stream_url
+            .iter()
+            .map(|url| Candidate { url: url.clone(), ..Default::default() })
+            .collect();
         let mut restriction = None;
         // What the provider said the page is, for the song (karaoke K7).
         let mut music: Option<mbl_core::plugin_api::OnlineMusic> = None;
@@ -526,7 +530,7 @@ impl OnlineService {
                 .await
                 .contains(&request.provider)
         {
-            let settings = admin.settings_for(&request.provider).await;
+            let settings = within(admin.settings_for(&request.provider).await, limit);
             let input =
                 OnlineResolveInput { url: request.url.clone(), wanted: None, separate_audio: true };
             if let Ok(page) = admin
@@ -553,7 +557,7 @@ impl OnlineService {
         }
         let mut last = Error::Unavailable("No playable source was found for this episode".into());
         if let Some(mut playback) =
-            self.start_first(auth, &request.url, candidates, &mut last).await
+            self.start_first(auth, &request.url, candidates, limit, &mut last).await
         {
             self.attach_subtitles(&mut playback, &subtitles, &subtitle_headers).await;
             playback.skip = skippable(skip);
@@ -576,7 +580,7 @@ impl OnlineService {
                 if id == request.provider {
                     continue;
                 }
-                let settings = admin.settings_for(&id).await;
+                let settings = within(admin.settings_for(&id).await, limit);
                 let input = OnlineResolveInput {
                     url: request.url.clone(),
                     wanted: None,
@@ -606,7 +610,7 @@ impl OnlineService {
                         let title = page.title.and_then(|t| t.title).or(page_title.clone());
                         let streams = page.streams.into_iter().map(candidate).take(3).collect();
                         if let Some(mut playback) =
-                            self.start_first(auth, &request.url, streams, &mut last).await
+                            self.start_first(auth, &request.url, streams, limit, &mut last).await
                         {
                             self.attach_subtitles(&mut playback, &offered, &headers).await;
                             playback.skip = skippable(page_skip);
@@ -647,7 +651,8 @@ impl OnlineService {
             .start_first(
                 auth,
                 &request.url,
-                vec![(request.url.clone(), None, Vec::new())],
+                vec![Candidate { url: request.url.clone(), ..Default::default() }],
+                limit,
                 &mut last,
             )
             .await
@@ -721,17 +726,24 @@ impl OnlineService {
         auth: &Authenticated,
         page: &str,
         mut streams: Vec<Candidate>,
+        limit: Option<super::hls::Limit>,
         last: &mut Error,
     ) -> Option<OnlinePlayback> {
         streams.dedup();
-        for (url, audio, headers) in streams {
+        if let Some(limit) = limit {
+            limit.order(&mut streams, |s| s.height);
+        }
+        for Candidate { url, audio, headers, height } in streams {
             let combined = audio.is_some();
             let started = match audio {
                 Some(audio) => self.start_combined(auth, page, &url, &audio, &headers).await,
-                None => self.start_online_for(auth, &url, Some(page), &headers).await,
+                None => self.start_online_for(auth, &url, Some(page), &headers, limit).await,
             };
             match started {
-                Ok(playback) => return Some(playback),
+                Ok(mut playback) => {
+                    playback.height = playback.height.or(height);
+                    return Some(playback);
+                }
                 Err(error) => {
                     tracing::info!(
                         target: "mbl::online",
@@ -747,12 +759,28 @@ impl OnlineService {
     }
 }
 
-/// A stream to try: address, separate audio, request headers.
-type Candidate = (String, Option<String>, Vec<(&'static str, String)>);
+/// A stream to try, with its separate audio and the request headers it needs.
+#[derive(Default, PartialEq)]
+struct Candidate {
+    url: String,
+    audio: Option<String>,
+    headers: Vec<(&'static str, String)>,
+    height: Option<u32>,
+}
 
 fn candidate(s: mbl_core::plugin_api::StreamCandidate) -> Candidate {
     let headers = super::http::stream_headers(&s.headers);
-    (s.url, s.audio_url, headers)
+    Candidate { url: s.url, audio: s.audio_url, headers, height: s.height }
+}
+
+/// A plugin's settings with its `maxHeight` (1080 when unset) lowered to what the Cast receiver
+/// takes.
+fn within(mut settings: serde_json::Value, limit: Option<super::hls::Limit>) -> serde_json::Value {
+    if let (Some(limit), Some(all)) = (limit, settings.as_object_mut()) {
+        let own = all.get("maxHeight").and_then(serde_json::Value::as_u64).unwrap_or(1080);
+        all.insert("maxHeight".into(), own.min(limit.max_height().into()).into());
+    }
+    settings
 }
 
 /// MBL's page reader result in the resolver's shape.

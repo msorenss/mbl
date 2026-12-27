@@ -9,7 +9,7 @@ use mbl_service::usdb::{UsdbSaved, UsdbVideoMatch, UseUsdbSong};
 
 use crate::extract::{AdminUser, AuthUser};
 use crate::routes::items::LyricsOffset;
-use crate::routes::usdb::UploadQuery;
+use crate::routes::usdb::{RejectQuery, UploadQuery};
 use crate::{ApiError, AppState};
 
 pub fn router() -> Router<AppState> {
@@ -34,7 +34,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/online/songs/{key}/karaoke/usdb",
-            get(find_online_song_usdb).post(use_online_song_usdb),
+            get(find_online_song_usdb).post(use_online_song_usdb).delete(reject_online_song_usdb),
         )
         .route(
             "/api/v1/online/songs/{key}/karaoke/file",
@@ -265,4 +265,21 @@ pub(crate) async fn use_online_song_usdb(
             .use_usdb_text(&auth.actor, &key, choice.song_id, &text, choice.replace)
             .await?,
     ))
+}
+
+/// Takes away the video's karaoke file from USDB (admin only), and does not fetch that one for it
+/// again by itself. The next one that fits is looked for when the song's lyrics or notes are asked
+/// for; a file can still be chosen or uploaded by hand.
+#[utoipa::path(delete, path = "/api/v1/online/songs/{key}/karaoke/usdb", operation_id = "reject_online_song_usdb_file", tag = "online",
+    params(("key" = String, Path), RejectQuery),
+    responses((status = 204), (status = 403), (status = 404, description = "The video does not use that file")),
+    security(("bearer_auth" = [])))]
+pub(crate) async fn reject_online_song_usdb(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    Query(query): Query<RejectQuery>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    state.services.online.reject_usdb_file(&auth.actor, &key, query.song_id).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }

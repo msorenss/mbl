@@ -33,6 +33,7 @@ function fakeGraph() {
   const graph = {
     ctx,
     source: node(),
+    music: node(),
     input: node(),
     analyser: node(),
   } as unknown as AudioGraph;
@@ -52,8 +53,8 @@ it("steps normal → quieter → off and remembers the choice", () => {
 it("takes the centre's voice band off both channels and puts the plain path back", () => {
   const { graph, made } = fakeGraph();
   setVocalCut(graph, "off");
-  // The source now goes through the splitter, not straight to the input.
-  expect(graph.source.disconnect).toHaveBeenCalled();
+  // The music now goes through the splitter, not straight to the input.
+  expect(graph.music.disconnect).toHaveBeenCalled();
   const [lowcut, highcut] = made.filter as unknown as {
     type: string;
     frequency: { value: number };
@@ -66,7 +67,7 @@ it("takes the centre's voice band off both channels and puts the plain path back
   expect(negative.gain.value).toBe(-0.6);
   expect(made.gain).toHaveLength(2);
   setVocalCut(graph, "normal");
-  expect(graph.source.connect).toHaveBeenLastCalledWith(graph.input);
+  expect(graph.music.connect).toHaveBeenLastCalledWith(graph.input);
 });
 
 it("offers the backing track only when the track has one", () => {

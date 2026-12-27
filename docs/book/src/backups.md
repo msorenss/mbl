@@ -4,12 +4,13 @@ Everything MBL knows (accounts, libraries, watch history, settings) is in one SQ
 
 ## The key file
 
-The secrets of people's authenticator apps are encrypted in the database. The key is in `secret.key`, beside the database (`/var/lib/mbl/secret.key`, or `C:\ProgramData\MBL\data\secret.key` on Windows). MBL makes it by itself and never puts it in a backup.
+Secrets MBL has to read back are encrypted in the database: people's authenticator apps, HTTPS private keys, and the passwords, keys and tokens of services such as e-mail, Trakt, Spotify, Frigate, USDB and plugins. The key is in `secret.key`, beside the database (`/var/lib/mbl/secret.key`, or `C:\ProgramData\MBL\data\secret.key` on Windows). MBL makes it by itself and never puts it in a backup.
 
-- **Copy it once, and keep the copy somewhere other than your backups.** Whoever has both can work out the codes.
-- Without the right key everything else in a restored backup works, but accounts with an authenticator app cannot sign in with their password. MBL says so on the sign-in page and in the log, and keeps the accounts as they are until you put the file back and restart.
+- **Copy it once, and keep the copy somewhere other than your backups.** Whoever has both can read the secrets.
+- Without the right key the rest of a restored backup works, but accounts with an authenticator app cannot sign in with their password, HTTPS is off, and connected services have to be set up again. MBL says so in the log, and keeps everything as it is until you put the file back and restart.
 - If the key is gone for good, turn two-factor sign-in off for the account [with a command](users.md#when-no-administrator-can-sign-in). It can then be set up again. MBL makes a new key when it restarts and no account depends on the old one.
-- Backups made by 3.2.1 and older hold these secrets as plain text. The nightly ones are replaced after a while; delete others you do not need.
+- Backups made by 3.3.0 and older hold these secrets as plain text (authenticator apps: 3.2.1 and older). The nightly ones are replaced after a while; delete others you do not need.
+- An older version of MBL cannot read the encrypted values. If you go back to one, restore a backup it made itself.
 
 ## Online Hot Backups (`VACUUM INTO`)
 

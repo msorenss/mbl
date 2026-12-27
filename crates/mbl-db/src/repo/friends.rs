@@ -5,6 +5,7 @@ use serde::Serialize;
 use sqlx::Row;
 
 use crate::Db;
+use crate::secrets::place;
 
 /// A friend from another server, as administrators here see them.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -121,22 +122,27 @@ pub async fn save_server(
     .bind(user.0)
     .bind(name)
     .bind(url)
-    .bind(token)
+    .bind(db.shared.secrets.seal(&place(TOKEN, user.0), token)?)
     .bind(now)
     .fetch_one(&db.write)
     .await?;
     Ok(row.get("id"))
 }
 
-fn server_row(r: &sqlx::sqlite::SqliteRow) -> FriendServerRow {
-    FriendServerRow {
+const TOKEN: &str = "friend_servers.token";
+
+/// `None` when the token cannot be decrypted: the server has to be added again.
+fn server_row(db: &Db, r: &sqlx::sqlite::SqliteRow) -> Option<FriendServerRow> {
+    let user: i64 = r.get("user_id");
+    let token: String = r.get("token");
+    Some(FriendServerRow {
         id: r.get("id"),
-        user_id: UserId(r.get("user_id")),
+        user_id: UserId(user),
         name: r.get("name"),
         url: r.get("url"),
-        token: r.get("token"),
+        token: db.shared.secrets.open_or_missing(&place(TOKEN, user), &token)?,
         created_at: r.get("created_at"),
-    }
+    })
 }
 
 pub async fn servers(db: &Db, user: UserId) -> Result<Vec<FriendServerRow>> {
@@ -147,7 +153,7 @@ pub async fn servers(db: &Db, user: UserId) -> Result<Vec<FriendServerRow>> {
     .bind(user.0)
     .fetch_all(&db.read)
     .await?;
-    Ok(rows.iter().map(server_row).collect())
+    Ok(rows.iter().filter_map(|r| server_row(db, r)).collect())
 }
 
 pub async fn server(db: &Db, user: UserId, id: i64) -> Result<Option<FriendServerRow>> {
@@ -159,7 +165,7 @@ pub async fn server(db: &Db, user: UserId, id: i64) -> Result<Option<FriendServe
     .bind(user.0)
     .fetch_optional(&db.read)
     .await?;
-    Ok(row.as_ref().map(server_row))
+    Ok(row.as_ref().and_then(|r| server_row(db, r)))
 }
 
 pub async fn delete_server(db: &Db, user: UserId, id: i64) -> Result<bool> {

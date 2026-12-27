@@ -106,30 +106,32 @@ export function OnlineSeries(props: { open?: OpenSeries }) {
     if (source) setPlaying({ episode, source });
   };
 
-  const startEpisode = (source: Source, episode: Episode) => async (signal: AbortSignal) => {
-    const s = season();
-    const series = s
-      ? {
-          tmdbId: s.tmdbId,
-          title: s.title,
-          poster: s.poster ?? show()?.poster ?? null,
-          season: s.season,
-          episode: episode.number,
-        }
-      : null;
-    const res = await client.POST("/api/v1/online/series/play", {
-      body: {
-        provider: source.provider,
-        url: source.url,
-        streamUrl: source.streamUrl ?? null,
-        series,
-      },
-      signal,
-    });
-    if (series) setLastEpisode(series.episode);
-    if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
-    return res.data;
-  };
+  const startEpisode =
+    (source: Source, episode: Episode) => async (signal: AbortSignal, profile?: string) => {
+      const s = season();
+      const series = s
+        ? {
+            tmdbId: s.tmdbId,
+            title: s.title,
+            poster: s.poster ?? show()?.poster ?? null,
+            season: s.season,
+            episode: episode.number,
+          }
+        : null;
+      const res = await client.POST("/api/v1/online/series/play", {
+        body: {
+          provider: source.provider,
+          url: source.url,
+          streamUrl: source.streamUrl ?? null,
+          series,
+          profile,
+        },
+        signal,
+      });
+      if (series) setLastEpisode(series.episode);
+      if (!res.data) throw new Error(apiErrorMessage(res.error, t("onlinePlayerError")));
+      return res.data;
+    };
 
   const found = () => season()?.episodes.filter((e) => e.sources.length > 0).length ?? 0;
 

@@ -222,9 +222,11 @@ export function KaraokeSearch(props: {
   );
 }
 
-function Group(
+export function Group(
   props: Lists & {
     group: SearchGroup;
+    /** The heading, when the source's own name is not enough. */
+    name?: string;
     /** The only source searched: all its hits are shown. */
     alone: boolean;
     onSing: (hit: KaraokeHit) => void;
@@ -235,7 +237,7 @@ function Group(
   const [all, setAll] = createSignal(false);
   const hits = () => props.group.hits ?? [];
   const shown = () => (props.alone || all() ? hits() : hits().slice(0, FIRST));
-  const name = () => t(SOURCE_NAMES[props.group.source]);
+  const name = () => props.name ?? t(SOURCE_NAMES[props.group.source]);
   return (
     <section
       aria-label={name()}

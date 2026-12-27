@@ -74,6 +74,9 @@ pub async fn consume_node_pairing_code(db: &Db, code: &str) -> Result<Option<Use
     Ok(Some(UserId(created_by)))
 }
 
+/// Not bound to a row: its number is not known before it is stored.
+const STREAM_SECRET: &str = "remote_nodes.stream_secret:";
+
 pub async fn register_node(
     db: &Db,
     name: &str,
@@ -98,7 +101,7 @@ pub async fn register_node(
     .bind(now)
     .bind(caps_json)
     .bind(now)
-    .bind(stream_secret)
+    .bind(db.shared.secrets.seal(STREAM_SECRET, stream_secret)?)
     .execute(&db.write)
     .await?;
 
@@ -188,7 +191,10 @@ pub async fn node_stream_secret(db: &Db, id: NodeId) -> Result<Option<String>> {
             .bind(id.0)
             .fetch_optional(&db.read)
             .await?;
-    Ok(secret.flatten().filter(|s| !s.is_empty()))
+    Ok(secret
+        .flatten()
+        .and_then(|s| db.shared.secrets.open_or_missing(STREAM_SECRET, &s))
+        .filter(|s| !s.is_empty()))
 }
 
 /// MBL library mirroring `(node, remote library)`, if one exists.

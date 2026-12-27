@@ -3,6 +3,7 @@
 //! Each viewing has an address of its own that works without signing in, as players cannot always
 //! send one. It lasts while files are fetched, and only as long as the login that started it is
 //! valid and its account may see the cameras.
+use super::frigate::Login;
 use super::{CameraService, Connection};
 use crate::live_relay::LiveRelay;
 use mbl_core::{Actor, Error, Result, SessionId, UserId, time::now_ms};
@@ -101,6 +102,19 @@ pub(super) struct Viewings {
     closed: Arc<AtomicBool>,
 }
 
+/// The address with the name and the password in it, the only way FFmpeg takes them. It goes to
+/// FFmpeg and nowhere else: viewings are kept under the address without them.
+fn with_login(address: &str, login: Option<&Login>) -> Result<String> {
+    let Some(login) = login else { return Ok(address.to_owned()) };
+    let wrong = || Error::Validation("The streams' address is not usable".into());
+    let mut url = reqwest::Url::parse(address).map_err(|_| wrong())?;
+    // `Url` escapes everything but the percent sign, which FFmpeg would take for an escape.
+    let escaped = |text: &str| text.replace('%', "%25");
+    url.set_username(&escaped(&login.user)).map_err(|()| wrong())?;
+    url.set_password(Some(&escaped(&login.password))).map_err(|()| wrong())?;
+    Ok(url.into())
+}
+
 async fn shut_down(relays: Vec<Arc<LiveRelay>>) {
     for relay in relays {
         relay.shutdown().await;
@@ -112,6 +126,7 @@ impl Viewings {
         &self,
         watcher: Watcher,
         address: &str,
+        login: Option<&Login>,
         ffmpeg: &Path,
         root: &Path,
     ) -> Result<CameraViewing> {
@@ -135,7 +150,7 @@ impl Viewings {
                         "Too many cameras are open. Close some first.".into(),
                     ));
                 }
-                None => LiveRelay::spawn_camera(ffmpeg, root, address)?,
+                None => LiveRelay::spawn_camera(ffmpeg, root, &with_login(address, login)?)?,
             };
             state.relays.insert(address.to_owned(), relay.clone());
             let source = Source::Live { address: address.to_owned(), relay: relay.clone() };
@@ -339,6 +354,16 @@ impl CameraService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_login_is_escaped_in_the_address() {
+        let login = Login { user: "a@b".into(), password: "p%41:/ +".into() };
+        assert_eq!(
+            with_login("rtsp://nvr:8554/Yard", Some(&login)).ok().as_deref(),
+            Some("rtsp://a%40b:p%2541%3A%2F%20+@nvr:8554/Yard")
+        );
+        assert_eq!(with_login("rtsp://nvr/a", None).ok().as_deref(), Some("rtsp://nvr/a"));
+    }
 
     #[test]
     fn playlists_only_name_files_here() {

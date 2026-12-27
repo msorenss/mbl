@@ -20,7 +20,7 @@ pub use addons::{online, plugin_admin, plugin_http, plugins, searxng, youtube};
 pub use ai::{ai_engines, assistant, companion, hailo_models, intelligence, speech, voices};
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
-    karaoke_lists, karaoke_recordings, karaoke_search, libraries, lyrics, matchmaker,
+    karaoke_key, karaoke_lists, karaoke_recordings, karaoke_search, libraries, lyrics, matchmaker,
     metadata_edit, missing, music, ratings, requests, song_book, stems, subtitle_search, ultrastar,
     usdb,
 };
@@ -164,6 +164,8 @@ pub struct Services {
     pub music: music::MusicService,
     /// Karaoke: the singer apart from the backing (HTDemucs).
     pub stems: stems::StemService,
+    /// Karaoke: a song or its backing track in another key.
+    pub karaoke_key: karaoke_key::KaraokeKeyService,
     /// Karaoke: every song that can be sung, and where its notes come from (K7 Y6b).
     pub song_book: song_book::SongBookService,
     /// The karaoke search: the song book, USDB, songs with lyrics and YouTube.
@@ -277,6 +279,12 @@ impl Services {
             .with_plugin_admin(plugin_admin.clone())
             .with_searxng(searxng.own())
             .with_stems(stems.clone());
+        let karaoke_key = karaoke_key::KaraokeKeyService::new(
+            stems.clone(),
+            online.clone(),
+            stream.ffmpeg_bin().to_path_buf(),
+            &cache_dir.clone().unwrap_or_else(|| std::env::temp_dir().join("mbl-cache")),
+        );
         let subtitles = subtitle_search::SubtitleSearchService::new(db.clone(), stream.clone())
             .with_plugin_admin(plugin_admin.clone());
         let metadata =
@@ -327,6 +335,7 @@ impl Services {
                 karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
             ),
             stems,
+            karaoke_key,
             karaoke: karaoke::KaraokeService::new(Some(db.clone()), {
                 let items = items.clone();
                 Arc::new(move |actor, item| {

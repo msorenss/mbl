@@ -34,13 +34,18 @@ about half a minute after the last one left. A live picture is some seconds behi
 
 A camera has a live picture when it has a stream in Frigate's `go2rtc` settings. Without one, or when the stream cannot be
 reached, MBL shows still pictures. A browser that cannot play the camera's format (often H.265) gets still pictures too; use
-H.264 in the camera to avoid that. Streams that need a user name of their own (`rtsp` → `username` in go2rtc) are not supported yet.
+H.264 in the camera to avoid that.
+
+When the live streams need a user name of their own (`rtsp` → `username` and `password` in go2rtc), enter them under
+**User name for the live streams**. **Test connection** checks that the streams' address answers, not the password: open a
+camera to see that it works. Apps never get the password, but while a camera is being watched, other programs on the
+MBL server can see it in the list of running programs.
 
 ## Events and recordings
 
 **Events** lists what Frigate saw, with a picture, and plays the recording when there is one. **Recordings** lists the days and
-hours that have been recorded. What there is to see depends on how long Frigate keeps it. TV mode shows the cameras and the
-latest events.
+hours that have been recorded. What there is to see depends on how long Frigate keeps it. TV mode shows the cameras, the
+latest events and the recordings.
 
 ## Who sees what
 
