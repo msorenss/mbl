@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-27 for release 3.4.0. This is the one list of open work: what to
+Refreshed 2026-12-28 for release 3.5.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -35,7 +35,7 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 - **[try]** A real voice-only recording played over its song, in the song's key and in another (3.5.0).
 - **[try]** The time of day in camera recordings (3.5.0) with a real Frigate, against the clock in the
   camera's own picture, on a real TV, and in full screen on an iPhone.
-- **[try]** Downloaded and generated subtitles for a real film with an optimised copy (mended after 3.4.0).
+- **[try]** Downloaded and generated subtitles for a real film with an optimised copy (mended in 3.5.0).
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
 - **[try]** Karaoke files made with AI: sing some of them. The figures are from 39 free songs with
