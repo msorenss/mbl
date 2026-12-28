@@ -13,7 +13,7 @@ const seen = {
   state: "ready",
   madeAt: 1,
   kinds: [{ kind: "karaoke", new: 1, there: 1, unsure: 1, notFound: 1 }],
-  needs: ["karaokeMade"],
+  needs: ["onlineLyrics"],
   titles: [
     {
       media: 4,
@@ -98,7 +98,7 @@ it("shows what an import would do and sends the choices", async () => {
   let transfers: object = { import: seen };
   await open(() => transfers);
   expect(text()).toContain("1 new · 1 already here · 1 to choose · 1 not found here");
-  expect(text()).toContain("Turn on Karaoke files made with AI");
+  expect(text()).toContain("Turn on Lyrics online");
   expect(text()).toContain("Not found on this server");
   const post = vi
     .spyOn(client, "POST")

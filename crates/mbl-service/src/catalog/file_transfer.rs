@@ -29,6 +29,7 @@ use crate::karaoke_made::KaraokeMadeService;
 use crate::karaoke_recordings::KaraokeRecordingService;
 use crate::media_match::{FileKey, MediaKey, MediaMatchService};
 use crate::online::OnlineService;
+use crate::song_book::SongBookService;
 use crate::stems::StemService;
 use crate::subtitle_search::SubtitleSearchService;
 use crate::usdb::UsdbService;
@@ -150,8 +151,6 @@ pub struct FileImportFailure {
 pub enum FileImportNeed {
     /// Lyrics from the internet.
     OnlineLyrics,
-    /// Karaoke files made with AI.
-    KaraokeMade,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -295,6 +294,7 @@ pub struct Inner {
     recordings: KaraokeRecordingService,
     subtitles: SubtitleSearchService,
     usdb: UsdbService,
+    book: SongBookService,
     matching: MediaMatchService,
     /// By account.
     slots: Mutex<HashMap<i64, Slot>>,
@@ -353,6 +353,7 @@ impl FileTransferService {
         recordings: KaraokeRecordingService,
         subtitles: SubtitleSearchService,
         usdb: UsdbService,
+        book: SongBookService,
     ) -> Self {
         Self(Arc::new(Inner {
             matching: MediaMatchService::new(db.clone()),
@@ -363,6 +364,7 @@ impl FileTransferService {
             recordings,
             subtitles,
             usdb,
+            book,
             slots: Mutex::default(),
             one: tokio::sync::Mutex::default(),
         }))

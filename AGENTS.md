@@ -128,6 +128,12 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-28 — Export and import of files between servers (branch `feat/3.6.0`)
+- `mbl-service/src/catalog/file_transfer.rs` with `collect` (what an export holds), `plan` (where each file belongs, and what is there) and `apply` (saving, each kind through the service that owns it). The container is `file_archive.rs`, the matching `media_match.rs`. Files lie in `<data>/transfers` for six hours; one export or import runs at a time.
+- Routes under `/api/v1/files`; the page is **Account → Files** (`FileTransfer.tsx`). No migration.
+- The song book's sweep only runs when somebody opens the book, so an export sweeps first; karaoke files fetched from USDB automatically are in the database and are taken from there.
+- Tests: `mbl-server/tests/file_transfer.rs` with two servers (other ids, folders and names; nothing private in the file; a singer's own recordings only; unsure songs; damage). Also tried in the browser between two local servers with tagged files. Not tried with a real library, or with separated voices or films outside the tests.
+
 ### 2026-12-28 — The same song or film on another server (branch `feat/media-match`, for 3.6.0)
 - `catalog/media_match.rs`: `MediaKey` describes a track, film, episode or online song without this server's ids or paths; `MediaIndex::find` looks for it: the same file (`quick_hash` and size), ids at TMDB, MusicBrainz and so on, then names and length. Anything that another item fits as well, or that something speaks against, is `Unsure`.
 - **It checks no rights.** The caller checks each item against what the person may open, also those in `Unsure`.

@@ -329,6 +329,7 @@ impl Services {
             recordings.clone(),
             subtitles.clone(),
             usdb.clone(),
+            song_book.clone(),
         );
         Self {
             spotify: spotify::SpotifyService::new(

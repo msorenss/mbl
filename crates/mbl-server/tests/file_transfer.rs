@@ -319,7 +319,7 @@ async fn everything_made_on_one_server_is_there_on_the_other() {
     new.track("Other", "Something Else").await;
     let songs = library(&new).await;
     let seen = new.send(&new.admin, &file).await.body;
-    assert_eq!(seen["needs"], json!(["onlineLyrics", "karaokeMade"]), "{seen}");
+    assert_eq!(seen["needs"], json!(["onlineLyrics"]), "{seen}");
     services_on(&new).await;
 
     let seen = new.send(&new.admin, &file).await.body;
@@ -398,6 +398,28 @@ async fn everything_made_on_one_server_is_there_on_the_other() {
     assert_eq!((&done["saved"], &done["failed"]), (&json!(3), &json!([])), "{done}");
     let text = std::fs::read_to_string(songs.first_file.with_extension("txt")).unwrap();
     assert!(!text.contains("Changed"));
+}
+
+/// Files MBL fetched from USDB by itself are in the database, not beside the music.
+#[tokio::test]
+async fn karaoke_files_fetched_by_themselves_are_taken_along() {
+    let old = Server::new("oldplace").await;
+    let songs = library(&old).await;
+    for (key, value) in
+        [("usdb_automatic", "true"), ("usdb_user", "singer"), ("usdb_password", "not-a-real-one")]
+    {
+        mbl_db::repo::settings::SettingsRepo::new(old.db.clone()).set(key, value).await.unwrap();
+    }
+    let file = Some((77, KARAOKE));
+    let item = mbl_core::ItemId(songs.first);
+    mbl_db::repo::usdb_automatic::save_track(&old.db, item, file, 1).await.unwrap();
+    let export = old.export(&old.admin, json!(["karaoke"])).await;
+
+    let new = Server::new("newplace").await;
+    let songs = library(&new).await;
+    let (_, done) = new.import(&new.admin, &export, json!({ "kinds": ["karaoke"] })).await;
+    assert_eq!((&done["saved"], &done["total"]), (&json!(1), &json!(1)), "{done}");
+    assert!(songs.first_file.with_extension("txt").exists());
 }
 
 /// Online lyrics and AI karaoke are used only where an admin has turned them on.
@@ -509,13 +531,8 @@ async fn a_singer_takes_along_their_own_recordings_and_nothing_else() {
 #[tokio::test]
 async fn an_unsure_song_waits_for_a_choice_and_damage_is_refused() {
     let old = Server::new("oldplace").await;
-    let (track, file) = old.track("Songs", "First Tune").await;
+    let (_, file) = old.track("Songs", "First Tune").await;
     std::fs::write(file.with_extension("txt"), KARAOKE).unwrap();
-    sqlx::query("INSERT INTO karaoke_tracks (item_id, ultrastar, lrc, source, checked_at) VALUES (?, 1, 0, 'folder', 1)")
-        .bind(track)
-        .execute(&old.db.write)
-        .await
-        .unwrap();
     let export = old.export(&old.admin, json!(["karaoke"])).await;
 
     let new = Server::new("newplace").await;

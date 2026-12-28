@@ -25382,8 +25382,7 @@
         "type": "string",
         "description": "Something that is off on this server, without which what is imported is not used.",
         "enum": [
-          "onlineLyrics",
-          "karaokeMade"
+          "onlineLyrics"
         ]
       },
       "FileImportTitle": {

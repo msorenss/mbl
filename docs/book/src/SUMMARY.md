@@ -48,5 +48,6 @@
 - [Sign-in through LDAP](ldap.md)
 - [Statistics](statistics.md)
 - [Migrating from Plex & Jellyfin](migration.md)
+- [Files between servers](files-between-servers.md)
 - [Backups & Disaster Recovery](backups.md)
 - [Troubleshooting & Logs](troubleshooting.md)

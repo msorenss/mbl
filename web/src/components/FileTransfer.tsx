@@ -1,9 +1,9 @@
-import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
 import client, { getStoredToken } from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
-import { size } from "./SeparatedVideos";
+import { formatBytes } from "./StorageCheck";
 import { Button, Row } from "./ui";
 
 type Kind = components["schemas"]["FileKind"];
@@ -23,7 +23,6 @@ const NAMES: Record<Kind, string> = {
 };
 const NEEDS: Record<components["schemas"]["FileImportNeed"], string> = {
   onlineLyrics: "Turn on Lyrics online to see the imported lyrics.",
-  karaokeMade: "Turn on Karaoke files made with AI to sing from those files.",
 };
 /** Large or private: only when asked for. */
 const OFF_AT_FIRST: Kind[] = ["stems", "recordings"];
@@ -59,18 +58,29 @@ export default function FileTransfer() {
   const [sending, setSending] = createSignal<number | null>(null);
   const [busy, setBusy] = createSignal(false);
 
-  const [overview] = createResource(async () => (await client.GET("/api/v1/files")).data);
+  const [overview, { refetch: count }] = createResource(
+    async () => (await client.GET("/api/v1/files")).data,
+  );
   const [transfers, { mutate, refetch }] = createResource<Transfers>(
     async () => (await client.GET("/api/v1/files/transfers")).data ?? {},
   );
   const exported = () => transfers.latest?.export ?? undefined;
   const imported = () => transfers.latest?.import ?? undefined;
+  // What was imported counts too.
+  createEffect(
+    on(
+      () => imported()?.state,
+      (now, before) => {
+        if (now === "done" && before === "running") void count();
+      },
+    ),
+  );
   const timer = setInterval(() => {
     if (exported()?.state === "running" || imported()?.state === "running") void refetch();
   }, POLL_MS);
   onCleanup(() => clearInterval(timer));
 
-  const kinds = () => overview()?.kinds ?? [];
+  const kinds = () => overview.latest?.kinds ?? [];
   const isWanted = (kind: Kind) =>
     wanted()[kind] ?? (kinds().length === 1 || !OFF_AT_FIRST.includes(kind));
   const toMake = () => kinds().filter((k) => k.count > 0 && isWanted(k.kind));
@@ -159,6 +169,9 @@ export default function FileTransfer() {
             "Take along what MBL has made or fetched to another MBL server. It recognises the songs and films, also when their files have other names. The file holds no accounts, passwords or folder names.",
           )}
         </p>
+        <Show when={overview.loading && !overview.latest}>
+          <p style={muted}>{t("Loading…")}</p>
+        </Show>
         <ul style={list}>
           <For each={kinds()}>
             {(k) => (
@@ -176,7 +189,7 @@ export default function FileTransfer() {
                   />
                   <span>{t(NAMES[k.kind])}</span>
                   <span style={muted}>
-                    {k.count > 0 ? `${k.count} · ${size(k.bytes)}` : t("None yet")}
+                    {k.count > 0 ? `${k.count} · ${formatBytes(k.bytes)}` : t("None yet")}
                   </span>
                 </label>
               </li>
@@ -203,7 +216,7 @@ export default function FileTransfer() {
               download=""
               data-testid="download-files"
             >
-              {t("Download the file")} ({size(exported()?.bytes ?? 0)})
+              {t("Download the file")} ({formatBytes(exported()?.bytes ?? 0)})
             </a>
             <Button variant="secondary" onClick={() => void forget("export")} disabled={busy()}>
               {t("Delete it from the server")}

@@ -64,6 +64,7 @@ impl FileTransferService {
         for kind in super::kinds_for(actor) {
             let (count, bytes) = match kind {
                 FileKind::Karaoke => {
+                    self.book.fresh().await?;
                     let mut songs: HashSet<Song> = repo::karaoke(&self.db)
                         .await?
                         .into_iter()
@@ -169,12 +170,23 @@ impl FileTransferService {
     }
 
     async fn karaoke(&self, all: &mut Vec<Found>) -> Result<()> {
+        // What lies beside the music is only known after a look.
+        self.book.sweep_and_wait().await?;
+        // Those MBL fetched from USDB by itself are in the database; one beside the music goes first.
+        let mut fetched: HashMap<ItemId, String> =
+            crate::usdb::automatic::track_files(&self.db).await?.into_iter().collect();
         let mut with_file = HashSet::new();
         for row in repo::karaoke(&self.db).await? {
             let Some(song) = song_of(row.item_id, row.song_key) else { continue };
             let source = match (&song, row.path) {
-                (Song::Item(_), Some(path)) if !is_node_path(&path) => {
-                    Source::Read(beside_track, PathBuf::from(path))
+                (Song::Item(item), Some(path)) if !is_node_path(&path) => {
+                    let path = PathBuf::from(path);
+                    match fetched.remove(item) {
+                        Some(text) if mbl_parser::ultrastar::find_file(&path).is_none() => {
+                            Source::Bytes(crate::usdb::prepare_txt(&text, "song").into_bytes())
+                        }
+                        _ => Source::Read(beside_track, path),
+                    }
                 }
                 (Song::Online(key), _) => match self.online.karaoke_file_path(key).await {
                     Ok(path) => Source::Read(of_video, path),

@@ -254,12 +254,9 @@ impl FileTransferService {
             }
         }
         let mut needs = Vec::new();
-        let has = |of: &dyn Fn(&Entry) -> bool| actor.is_admin && manifest.entries.iter().any(of);
-        if has(&|e| e.kind == FileKind::Lyrics) && !crate::lyrics::online_is_on(&self.db).await? {
+        let lyrics = actor.is_admin && manifest.entries.iter().any(|e| e.kind == FileKind::Lyrics);
+        if lyrics && !crate::lyrics::online_is_on(&self.db).await? {
             needs.push(FileImportNeed::OnlineLyrics);
-        }
-        if has(&|e| info(e).method.is_some()) && !crate::karaoke_made::is_on(&self.db).await? {
-            needs.push(FileImportNeed::KaraokeMade);
         }
         let more = titles.len().saturating_sub(MAX_TOLD);
         let mut titles: Vec<_> = titles.into_iter().collect();

@@ -9504,7 +9504,7 @@ export interface components {
          * @description Something that is off on this server, without which what is imported is not used.
          * @enum {string}
          */
-        FileImportNeed: "onlineLyrics" | "karaokeMade";
+        FileImportNeed: "onlineLyrics";
         /** @description A song or film in the file that was not found for certain. */
         FileImportTitle: {
             /** @description Empty when nothing here is like it. */
