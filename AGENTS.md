@@ -128,6 +128,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-28 — A button for one song's karaoke file, server part (branch `feat/karaoke-make`, on top of `feat/karaoke-language`)
+- `GET`/`POST …/karaoke/make` for tracks and videos, `KaraokeMakeStatus`, `canMakeKaraoke` in the lyrics (administrators only). `begin` in `karaoke_made.rs` makes the file or keeps why not; `finish_item`/`finish_song` wait for the separation. What was asked for is kept in memory only.
+- The user's decision: files that are made are used also with the switch off; `is_on` only guards what is made unasked (`wanted`, `ask_for_voice`). No migration.
+- A separation run aside stops when something plays. When somebody has asked for the file, `finish_item` then queues an ordinary one.
+- A karaoke version of a video makes the original's file, as it borrows its notes.
+- The button in the web app and the apps is not built here.
+
 ### 2026-12-28 — Word times from LRCLIB, the language of a text, and the right text (branch `feat/karaoke-language`, on top of `fix/karaoke-made-words`)
 - **Word times:** `catalog/lyricsfile.rs` turns LRCLIB's `lyricsfile` (YAML in a fixed shape, read without a new dependency) into enhanced LRC; anything unknown falls back to `syncedLyrics`. No migration: LRCLIB's rows in the cache begin with `[re:MBL words]` once they have been asked about, and older ones are asked about when the song is opened (again after a day when LRCLIB does not answer).
 - **Language:** `mbl-analysis/src/language.rs`, by small words, a line at a time. LRCLIB's own `language` is kept as `[la:…]` and not used: it called Cebuano songs Tagalog and Malay.

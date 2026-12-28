@@ -6,10 +6,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 - **Quieter vocals in karaoke videos:** **Vocals** under a WebTV or YouTube song, and in TV mode, has **Quieter** and **Off (karaoke)** at once, as for music. Before, the choice only appeared once the server had separated the voice. It works for videos that play through MBL, not while casting.
-
+- **Have a karaoke file made for one song:** `POST …/karaoke/make` for a track or a video (administrators) separates the voice when that is needed and makes the file; `GET` on the same address tells how far it has come and why it could not be made. The lyrics say with `canMakeKaraoke` when it can be offered. It works also when MBL makes no files by itself.
 - **A time for each word from LRCLIB:** for many well-known songs LRCLIB knows when each word is sung. MBL now reads that, so the words light up one by one in karaoke, and karaoke files made with AI follow the singing better. Lyrics that MBL already keeps are asked about once more, the next time the song is opened.
 
 ### Changed
+- **The switch for karaoke files made with AI only decides what is made by itself.** Files that are already made are used also when it is off; **Wrong karaoke file** takes away a single one.
 - **Karaoke files made with AI split words by the language they are sung in.** MBL works out the language of each line from its small words, and knows English, Swedish, German, Tagalog, Cebuano and Waray. A last "e" is only silent in English, and in the languages of the Philippines each vowel is sung ("ma-a-a-ri", "ta-o"). Files that are already made are made again the next time the song is opened.
 
 ### Fixed

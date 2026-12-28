@@ -108,6 +108,10 @@ pub struct LyricsResponse {
     /// An admin took the made notes away; `POST …/karaoke/made` lets MBL make them again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub made_rejected: bool,
+    /// The caller may have MBL make a karaoke file from these lyrics, and there is none yet:
+    /// `POST …/karaoke/make`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_make_karaoke: bool,
 }
 
 /// The largest lyrics shift an admin may set, either way.
@@ -387,6 +391,7 @@ async fn lyrics_from_sources(
                     usdb_file: None,
                     made_with_ai: false,
                     made_rejected: false,
+                    can_make_karaoke: false,
                 });
             }
         }
@@ -408,6 +413,7 @@ async fn lyrics_from_sources(
             usdb_file,
             made_with_ai: false,
             made_rejected: false,
+            can_make_karaoke: false,
         });
     }
     for part in media::parts_for_item(db, id).await? {
@@ -426,6 +432,7 @@ async fn lyrics_from_sources(
                     usdb_file: None,
                     made_with_ai: false,
                     made_rejected: false,
+                    can_make_karaoke: false,
                 });
             }
         }
@@ -445,6 +452,7 @@ async fn lyrics_from_sources(
             usdb_file: None,
             made_with_ai: false,
             made_rejected: false,
+            can_make_karaoke: false,
         });
     }
 
@@ -462,6 +470,7 @@ async fn lyrics_from_sources(
         usdb_file: None,
         made_with_ai: false,
         made_rejected: false,
+        can_make_karaoke: false,
     })
 }
 

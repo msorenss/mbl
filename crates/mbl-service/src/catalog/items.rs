@@ -149,7 +149,7 @@ impl ItemService {
         if let Some(made) = &self.made
             && lyrics.source != crate::lyrics::LyricsSource::UltraStar
         {
-            (lyrics.made_with_ai, lyrics.made_rejected) = made.state(&Song::Item(id)).await?;
+            made.tell(actor, &Song::Item(id), &mut lyrics).await?;
         }
         Ok(lyrics)
     }
