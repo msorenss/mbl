@@ -25,6 +25,12 @@ const PLUGINS_DEADLINE: Duration = Duration::from_secs(12);
 /// Re-try tracks that had no match on either online provider after seven days.
 const NEGATIVE_CACHE_SECS: i64 = 7 * 24 * 60 * 60;
 
+/// First in LRCLIB's lyrics in the cache once its word times have been looked for (an LRC tag, so
+/// the text is read as before).
+const WORDS_ASKED: &str = "[re:MBL words]\n";
+/// How long after an answer, or a fault, older lyrics are asked about for word times.
+const ASK_WORDS_AGAIN_SECS: i64 = 24 * 60 * 60;
+
 const KEY_ENABLED: &str = "lyrics_online_enabled";
 const KEY_KARALYR_URL: &str = "lyrics_karalyr_url";
 const KEY_LRCLIB_URL: &str = "lyrics_lrclib_url";
@@ -501,6 +507,19 @@ where
             Some(source) => {
                 let (synced, lines) = parse_lrc(&row.lyrics);
                 if !lines.is_empty() {
+                    let old = source == LyricsSource::Lrclib
+                        && synced
+                        && !row.lyrics.starts_with(WORDS_ASKED)
+                        && now - row.fetched_at >= ASK_WORDS_AGAIN_SECS;
+                    if old
+                        && !config.lrclib_url.is_empty()
+                        && let Some(meta) = meta().await?
+                        && let Some(lines) =
+                            add_word_times(db, song, &config.lrclib_url, &meta, &row.lyrics, now)
+                                .await
+                    {
+                        return Ok((true, source, lines));
+                    }
                     return Ok((synced, source, lines));
                 }
             }
@@ -532,7 +551,9 @@ where
                 remember(db, song, None, false, "", now).await;
                 return Err(Error::NotFound);
             }
-            remember(db, song, Some(source_key(hit.source)), synced, &hit.text, now).await;
+            let asked = hit.source == LyricsSource::Lrclib && synced;
+            let text = format!("{}{}", if asked { WORDS_ASKED } else { "" }, hit.text);
+            remember(db, song, Some(source_key(hit.source)), synced, &text, now).await;
             Ok((synced, hit.source, lines))
         }
         FetchOutcome::NotFound => {
@@ -541,6 +562,36 @@ where
         }
         FetchOutcome::TransientError => Err(Error::NotFound),
     }
+}
+
+/// Lyrics kept before MBL read LRCLIB's word times: asks once more for them. The old text stays
+/// when there are none, and is asked about again another day when LRCLIB does not answer.
+async fn add_word_times(
+    db: &Db,
+    song: SongRef<'_>,
+    lrclib_url: &str,
+    meta: &TrackLookupMeta,
+    kept: &str,
+    now: i64,
+) -> Option<Vec<LyricLine>> {
+    let key = Some(source_key(LyricsSource::Lrclib));
+    let client = lookup_client().ok()?;
+    match fetch_provider(&client, LyricsSource::Lrclib, lrclib_url, meta).await {
+        FetchOutcome::Found(hit) if hit.synced => {
+            let (_, lines) = parse_lrc(&hit.text);
+            if lines.iter().any(|line| !line.words.is_empty()) {
+                remember(db, song, key, true, &format!("{WORDS_ASKED}{}", hit.text), now).await;
+                return Some(lines);
+            }
+        }
+        FetchOutcome::TransientError => {
+            remember(db, song, key, true, kept, now).await;
+            return None;
+        }
+        _ => {}
+    }
+    remember(db, song, key, true, &format!("{WORDS_ASKED}{kept}"), now).await;
+    None
 }
 
 /// Stores an online result; a failure is logged and the lyrics are still returned.
@@ -606,6 +657,18 @@ struct LrcLibPayload {
     synced_lyrics: Option<String>,
     #[serde(default)]
     plain_lyrics: Option<String>,
+    /// LRCLIB's file with a time for each word, for some songs.
+    #[serde(default)]
+    lyricsfile: Option<String>,
+}
+
+fn lookup_client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent(format!("MBL/{} (https://github.com/msorenss/mbl)", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .build()
 }
 
 /// Queries Karalyr first (for word-synced enhanced LRC), falling back to LRCLIB.
@@ -615,13 +678,7 @@ async fn fetch_online_lyrics(
     lrclib_url: &str,
     meta: &TrackLookupMeta,
 ) -> FetchOutcome {
-    let Ok(client) = reqwest::Client::builder()
-        .user_agent(format!("MBL/{} (https://github.com/msorenss/mbl)", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::limited(3))
-        .build()
-    else {
+    let Ok(client) = lookup_client() else {
         return FetchOutcome::TransientError;
     };
 
@@ -761,16 +818,110 @@ async fn fetch_provider(
         Ok(b) if b.len() <= MAX_ONLINE_BYTES => b,
         _ => return FetchOutcome::TransientError,
     };
-    let Ok(payload) = serde_json::from_slice::<LrcLibPayload>(&bytes) else {
+    let Ok(LrcLibHit { duration, lyrics: payload, .. }) = serde_json::from_slice(&bytes) else {
         return FetchOutcome::TransientError;
     };
-    if let Some(synced) = payload.synced_lyrics.filter(|s| !s.trim().is_empty()) {
-        return FetchOutcome::Found(OnlineHit { source, synced: true, text: synced });
+    if let Some(mut text) = payload.timed_text() {
+        if source == LyricsSource::Lrclib && Shape::of(&text).translated() {
+            let length = meta.duration_secs.map(|s| s as f64).or(duration);
+            if let Some(better) = without_translation(client, base_url, meta, length, &text).await {
+                text = better;
+            }
+        }
+        return FetchOutcome::Found(OnlineHit { source, synced: true, text });
     }
     if let Some(plain) = payload.plain_lyrics.filter(|s| !s.trim().is_empty()) {
         return FetchOutcome::Found(OnlineHit { source, synced: false, text: plain });
     }
     FetchOutcome::NotFound
+}
+
+impl LrcLibPayload {
+    /// The lyrics with a time per word when they have it, else per line.
+    fn timed_text(&self) -> Option<String> {
+        let words = self.lyricsfile.as_deref().and_then(super::lyricsfile::to_lrc);
+        words.or_else(|| self.synced_lyrics.clone().filter(|s| !s.trim().is_empty()))
+    }
+}
+
+/// What is compared between two texts of a song.
+struct Shape {
+    lines: usize,
+    words: usize,
+    word_times: bool,
+    /// See [`mbl_analysis::language::mixed_lines`].
+    mixed: f32,
+}
+
+impl Shape {
+    fn of(lrc: &str) -> Self {
+        let (_, mut lines) = parse_lrc(lrc);
+        lines.retain(|line| !line.text.is_empty());
+        let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+        Self {
+            lines: texts.len(),
+            words: texts.iter().map(|text| text.split_whitespace().count()).sum(),
+            word_times: lines.iter().any(|line| !line.words.is_empty()),
+            mixed: mbl_analysis::language::mixed_lines(&texts),
+        }
+    }
+
+    /// Whether the lines seem to carry a translation. A song that mixes languages was below
+    /// half in every text tried, and one with its translation at nine lines of ten.
+    fn translated(&self) -> bool {
+        self.lines >= 8 && self.mixed >= 0.6
+    }
+
+    /// Whether this is `other` without its translation: as many lines, and far fewer words.
+    fn is_part_of(&self, other: &Self) -> bool {
+        let near = self.lines * 5 >= other.lines * 4 && self.lines * 4 <= other.lines * 5;
+        near && self.words * 10 <= other.words * 7 && self.words * 4 >= other.words
+    }
+}
+
+/// How long the search for a text without its translation may take: somebody waits for it.
+const BETTER_TEXT_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// The same song's lyrics without the translation in `text`, when LRCLIB has them for a
+/// recording as long. A song that is meant to mix languages has no such text and is kept.
+async fn without_translation(
+    client: &reqwest::Client,
+    base_url: &str,
+    meta: &TrackLookupMeta,
+    length: Option<f64>,
+    text: &str,
+) -> Option<String> {
+    let mut url = reqwest::Url::parse(&format!("{base_url}/api/search")).ok()?;
+    url.query_pairs_mut()
+        .append_pair("track_name", meta.title.trim())
+        .append_pair("artist_name", meta.artist.as_deref().unwrap_or_default().trim());
+    let asking = async {
+        let mut response = client.get(url).timeout(BETTER_TEXT_TIMEOUT).send().await.ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.ok()? {
+            body.extend_from_slice(&chunk);
+            if body.len() > MAX_SEARCH_BYTES {
+                return None;
+            }
+        }
+        serde_json::from_slice::<Vec<LrcLibHit>>(&body).ok()
+    };
+    let hits = asking.await?;
+    let whole = Shape::of(text);
+    hits.iter()
+        .filter(|hit| match (hit.duration, length) {
+            (Some(theirs), Some(ours)) => (theirs - ours).abs() <= 3.0,
+            _ => false,
+        })
+        .filter_map(|hit| hit.lyrics.timed_text())
+        .map(|text| (Shape::of(&text), text))
+        .filter(|(shape, _)| shape.is_part_of(&whole) && !shape.translated())
+        // LRCLIB's order among those as good.
+        .min_by_key(|(shape, _)| !shape.word_times)
+        .map(|(_, text)| text)
 }
 
 /// How long LRCLIB's search may take; it is slower than looking up one song.
@@ -953,11 +1104,14 @@ pub fn parse_lrc(text: &str) -> (bool, Vec<LyricLine>) {
         if !stamps.is_empty() {
             let base = stamps[0];
             for stamp in stamps {
-                let delta = stamp - base;
+                let delta = stamp.saturating_sub(base);
                 let words = if raw_words.is_empty() {
                     Vec::new()
                 } else {
-                    raw_words.iter().map(|(ms, word)| (*ms + delta, word.clone())).collect()
+                    raw_words
+                        .iter()
+                        .map(|(ms, word)| (ms.saturating_add(delta), word.clone()))
+                        .collect()
                 };
                 timed.push(RawTimedLine { ms: stamp, text: line.clone(), words });
             }
@@ -980,13 +1134,13 @@ pub fn parse_lrc(text: &str) -> (bool, Vec<LyricLine>) {
     let lines = timed
         .into_iter()
         .map(|line| LyricLine {
-            start_ms: Some(u64::try_from((line.ms - offset_ms).max(0)).unwrap_or(0)),
+            start_ms: Some(u64::try_from(line.ms.saturating_sub(offset_ms).max(0)).unwrap_or(0)),
             text: line.text,
             words: line
                 .words
                 .into_iter()
                 .map(|(word_ms, word)| LyricWord {
-                    start_ms: u64::try_from((word_ms - offset_ms).max(0)).unwrap_or(0),
+                    start_ms: u64::try_from(word_ms.saturating_sub(offset_ms).max(0)).unwrap_or(0),
                     text: word,
                 })
                 .collect(),
@@ -1012,7 +1166,7 @@ fn parse_timestamp(inner: &str) -> Option<i64> {
         2 => frac.parse::<i64>().ok()? * 10,
         _ => frac.parse::<i64>().ok()?,
     };
-    Some(minutes * 60_000 + seconds * 1000 + frac_ms)
+    minutes.checked_mul(60_000)?.checked_add(seconds * 1000 + frac_ms)
 }
 
 /// Splits enhanced LRC word timings (`<mm:ss.xx>`) out of a line while keeping exact text.
@@ -1188,6 +1342,7 @@ mod tests {
             vec![LyricLine { start_ms: Some(0), text: "Early".into(), words: Vec::new() }]
         );
         assert_eq!(parse_timestamp("1:75.00"), None);
+        assert_eq!(parse_timestamp("9223372036854775807:00"), None);
         assert_eq!(parse_timestamp("03:04.123"), Some(184_123));
     }
 
@@ -1287,5 +1442,48 @@ mod tests {
             fetch_online_lyrics(&rate_limited, &not_found, &meta).await,
             FetchOutcome::TransientError
         );
+    }
+
+    #[tokio::test]
+    async fn a_text_with_its_translation_gives_way_to_the_song_alone() {
+        let song = ["Ang ulan ay tapos na", "Hindi ka pa umuuwi", "Ikaw ang hanap ko", "Sa gabi"];
+        let english =
+            ["The rain is over now", "You are not home", "I look for you", "In the night"];
+        let lrc = |line: &dyn Fn(usize) -> String| {
+            (0..12).map(|i| format!("[00:{:02}.00]{}\n", i * 4, line(i))).collect::<String>()
+        };
+        let alone = lrc(&|i| song[i % 4].to_owned());
+        let both = lrc(&|i| format!("{} ({})", song[i % 4], english[i % 4]));
+        // A song that is sung in two languages, and so is every text of it.
+        let mixed = lrc(&|i| format!("{} and you know {}", song[i % 4], english[i % 4]));
+        let meta = TrackLookupMeta {
+            title: "Song".into(),
+            artist: Some("Band".into()),
+            album: None,
+            duration_secs: None,
+        };
+        for (first, others, wanted) in [
+            (&both, vec![(270.0, &both), (229.0, &mixed), (271.0, &alone)], &alone),
+            // Another recording's times would be wrong.
+            (&both, vec![(270.0, &both), (229.0, &alone)], &both),
+            (&mixed, vec![(270.0, &mixed), (270.0, &mixed)], &mixed),
+            (&alone, vec![], &alone),
+        ] {
+            let row = |(duration, text): (f64, &String)| json!({ "duration": duration, "syncedLyrics": text });
+            let get_answer = row((270.0, first));
+            let search_answer: Vec<_> = others.into_iter().map(row).collect();
+            let searches = !search_answer.is_empty();
+            let mut router =
+                Router::new().route("/api/get", get(move || async move { Json(get_answer) }));
+            if searches {
+                router =
+                    router.route("/api/search", get(move || async move { Json(search_answer) }));
+            }
+            let base = spawn_mock(router).await;
+            let FetchOutcome::Found(hit) = fetch_online_lyrics("", &base, &meta).await else {
+                panic!("no lyrics");
+            };
+            assert_eq!(&hit.text, wanted);
+        }
     }
 }

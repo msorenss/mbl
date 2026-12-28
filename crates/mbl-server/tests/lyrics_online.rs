@@ -39,6 +39,14 @@ async fn lrclib(State(seen): State<Seen>, Query(q): Query<HashMap<String, String
             "syncedLyrics": "[00:02.00]First\n[00:04.00]Second"
         }))
         .into_response(),
+        Some("Timed Song") => Json(json!({
+            "syncedLyrics": "[00:01.00]Made up",
+            "hasWordSync": true,
+            "lyricsfile": "metadata:\n  language: tl\nlines:\n- text: Made up\n  start_ms: 1000\n  \
+                           end_ms: 2000\n  words:\n  - text: 'Made '\n    start_ms: 1000\n  - text: \
+                           up\n    start_ms: 1420\n"
+        }))
+        .into_response(),
         Some("Flaky Song") => StatusCode::SERVICE_UNAVAILABLE.into_response(),
         _ => (StatusCode::NOT_FOUND, Json(json!({ "code": 404 }))).into_response(),
     }
@@ -323,4 +331,68 @@ async fn lyrics_plugins_are_asked_after_the_built_in_sources() {
     let before = asked.lock().unwrap().len();
     assert_eq!(get(broken).await.status, StatusCode::NOT_FOUND);
     assert_eq!(asked.lock().unwrap().len(), before);
+}
+
+#[tokio::test]
+async fn lrclibs_word_times_are_used_also_for_lyrics_kept_before() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let (base, seen) = spawn_providers().await;
+    let music = app.media_dir("Music");
+    let lib = app
+        .call(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({ "name": "Music", "kind": "music", "paths": [music] })),
+        )
+        .await;
+    let lib = lib.body["id"].as_i64().unwrap();
+    let artist = insert_item(&db, lib, "artist", None, "The Band", None).await;
+    let album = insert_item(&db, lib, "album", Some(artist), "First Album", None).await;
+    let mut songs = Vec::new();
+    for title in ["Timed Song", "Line Song", "Flaky Song"] {
+        songs.push(insert_item(&db, lib, "track", Some(album), title, None).await);
+    }
+    let fresh = insert_item(&db, lib, "track", Some(album), "Timed Song", None).await;
+    app.call(
+        Method::PUT,
+        "/api/v1/system/lyrics",
+        Some(&admin),
+        Some(json!({ "enabled": true, "karalyrUrl": "", "lrclibUrl": format!("{base}/l") })),
+    )
+    .await;
+    for id in &songs {
+        mbl_db::repo::lyrics::save_cached(
+            &db,
+            mbl_core::ItemId(*id),
+            Some("lrclib"),
+            true,
+            "[00:01.00]Kept before",
+            1,
+        )
+        .await
+        .unwrap();
+    }
+    // Asked about once each; the second time everything comes from the cache.
+    for asked in [4, 4] {
+        for (id, text, words) in [
+            (songs[0], "Made up", 2),
+            (fresh, "Made up", 2),
+            (songs[1], "Kept before", 0),
+            (songs[2], "Kept before", 0),
+        ] {
+            let path = format!("/api/v1/items/{id}/lyrics");
+            let res = app.call(Method::GET, &path, Some(&admin), None).await;
+            assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+            assert_eq!(res.body["source"], "lrclib");
+            let line = &res.body["lines"][0];
+            assert_eq!(line["text"], text);
+            assert_eq!(line["words"].as_array().map_or(0, Vec::len), words);
+            if words > 0 {
+                assert_eq!(line["words"][1]["startMs"], 1420);
+            }
+        }
+        assert_eq!(calls(&seen), asked);
+    }
 }

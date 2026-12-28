@@ -128,6 +128,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-28 — Word times from LRCLIB, the language of a text, and the right text (branch `feat/karaoke-language`, on top of `fix/karaoke-made-words`)
+- **Word times:** `catalog/lyricsfile.rs` turns LRCLIB's `lyricsfile` (YAML in a fixed shape, read without a new dependency) into enhanced LRC; anything unknown falls back to `syncedLyrics`. No migration: LRCLIB's rows in the cache begin with `[re:MBL words]` once they have been asked about, and older ones are asked about when the song is opened (again after a day when LRCLIB does not answer).
+- **Language:** `mbl-analysis/src/language.rs`, by small words, a line at a time. LRCLIB's own `language` is kept as `[la:…]` and not used: it called Cebuano songs Tagalog and Malay.
+- **Syllables** follow the line's language; `METHOD` is 3.
+- **The right text:** when two unlike languages are on 60 % of the lines or more, LRCLIB's search is asked once for the same song with far fewer words and the same length (`without_translation`).
+- **Measured** on free songs with known times: with LRCLIB's word times (13 of 39 songs have them) the words in the finished file are 62 ms off at the median, 276 ms with its line times. The English songs are as before with the new syllables. **No figures for Swedish, German or the Philippine languages:** there are only tests with known words, as no such song with known word times was at hand.
+- Not tried: a running server against the real LRCLIB, and singing to such files.
+
 ### 2026-12-28 — AI-made karaoke files keep every word (branch `fix/karaoke-made-words`)
 - `mbl-analysis/src/karaoke_file.rs`, `METHOD` 2: `lay_timed` gives a word whose time has no note within 250 ms a note with `no_pitch` (the service sends it as `freestyle`; every client draws that already). Lines with a time only give exactly the same files as before.
 - **The checks:** `covered` is now the share of words whose line has singing. `fit` is new and only for 40 or more words with times: how well the words lie where they are against moved up to 5 s.
