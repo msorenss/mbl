@@ -32,9 +32,11 @@ use utoipa::ToSchema;
 
 mod library;
 mod models;
+mod moved;
 pub use library::{SeparatedVideo, SeparatedVideos, UpdateVideoStems};
 use models::VocalModel;
 pub use models::{ChooseStemModel, StemModelId, StemModelInfo, StemModels};
+pub(crate) use moved::StemsOf;
 
 use crate::ai_engines::AiEngineService;
 use crate::stream::StreamService;

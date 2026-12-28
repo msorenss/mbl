@@ -51,7 +51,7 @@ impl FileKind {
         match self {
             Self::Karaoke => &["txt", "json"],
             Self::Lyrics => &["json"],
-            Self::Subtitles => &["vtt", "srt", "ass"],
+            Self::Subtitles => &["srt"],
             Self::Recordings => &["webm", "ogg", "m4a"],
             Self::Stems => &["m4a", "json"],
         }
@@ -103,6 +103,8 @@ pub struct Manifest<K> {
 pub enum Source {
     File(PathBuf),
     Bytes(Vec<u8>),
+    /// What the function makes of the file, when it is put in the archive.
+    Read(fn(&Path) -> std::io::Result<Vec<u8>>, PathBuf),
 }
 
 impl Source {
@@ -110,6 +112,7 @@ impl Source {
         Ok(match self {
             Self::File(path) => Box::new(BufReader::new(File::open(path)?)),
             Self::Bytes(bytes) => Box::new(bytes.as_slice()),
+            Self::Read(read, path) => Box::new(std::io::Cursor::new(read(path)?)),
         })
     }
 }

@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
+- **Take your files along to another server:** **Account → Files** makes one file of the karaoke files, lyrics, separated voices, subtitles and karaoke recordings on this server, and another MBL server takes it in. It finds the songs and films by their tags and length, not by their file names, and shows what fits before anything is saved. You choose which kinds to take, whether to replace what is already there, and which song it is when several are alike. Administrators take along everything and their own recordings, others their own recordings. The file holds no accounts, passwords or folder names (`/api/v1/files`, `…/export`, `…/import`, `…/transfers`).
 - **Quieter vocals in karaoke videos:** **Vocals** under a WebTV or YouTube song, and in TV mode, has **Quieter** and **Off (karaoke)** at once, as for music. Before, the choice only appeared once the server had separated the voice. It works for videos that play through MBL, not while casting.
 
 ### Fixed

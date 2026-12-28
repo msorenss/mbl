@@ -137,6 +137,12 @@ impl MediaMatchService {
             .collect())
     }
 
+    /// Describes the files of these items, by their number here.
+    pub async fn files_of(&self, items: &[ItemId]) -> Result<HashMap<PartId, FileKey>> {
+        let files = repo::files(&self.db, Some(items)).await?;
+        Ok(files.iter().map(|file| (file.id, file_key(file))).collect())
+    }
+
     /// Describes an online song that has been played here.
     pub async fn key_of_song(&self, song_key: &str) -> Result<MediaKey> {
         let song = online_songs::song(&self.db, song_key).await?.ok_or(Error::NotFound)?;
@@ -205,6 +211,14 @@ fn lengths(item: &MatchItem, files: &[MatchFile]) -> Vec<i64> {
     out
 }
 
+fn file_key(file: &MatchFile) -> FileKey {
+    FileKey {
+        size: file.size,
+        quick_hash: file.quick_hash.as_deref().map(hex).unwrap_or_default(),
+        duration_ms: known(file.duration_ms),
+    }
+}
+
 fn describe(item: MatchItem, files: &[MatchFile]) -> MediaKey {
     let external = external(&item);
     let duration_ms = lengths(&item, files).first().copied();
@@ -212,14 +226,7 @@ fn describe(item: MatchItem, files: &[MatchFile]) -> MediaKey {
         title: item.title,
         duration_ms,
         external,
-        files: files
-            .iter()
-            .map(|f| FileKey {
-                size: f.size,
-                quick_hash: f.quick_hash.as_deref().map(hex).unwrap_or_default(),
-                duration_ms: known(f.duration_ms),
-            })
-            .collect(),
+        files: files.iter().map(file_key).collect(),
         ..MediaKey::default()
     };
     match item.kind.as_str() {
@@ -508,6 +515,11 @@ impl MediaIndex {
         };
         maybe.extend(by_id.into_iter().filter(|at| !sure.contains(at)));
         self.choose(key, part, &sure, &maybe)
+    }
+
+    /// The item's file for `part`, for an item somebody chose among the unsure ones.
+    pub fn part_of(&self, item: ItemId, part: &FileKey) -> Option<PartId> {
+        self.entries.iter().find(|entry| entry.item.id == item)?.part(Some(part))
     }
 
     fn with_files<'a>(&self, files: impl Iterator<Item = &'a FileKey>) -> Vec<usize> {

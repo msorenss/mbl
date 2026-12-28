@@ -19,10 +19,10 @@ pub use accounts::{auth, email, friends, ldap, oidc, password, qr, users};
 pub use addons::{online, plugin_admin, plugin_http, plugins, searxng, youtube};
 pub use ai::{ai_engines, assistant, companion, hailo_models, intelligence, speech, voices};
 pub use catalog::{
-    books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
-    karaoke_key, karaoke_lists, karaoke_made, karaoke_recordings, karaoke_search, libraries,
-    lyrics, matchmaker, media_match, metadata_edit, missing, music, ratings, requests, song_book,
-    stems, subtitle_search, ultrastar, usdb,
+    books, collections, deletion, file_transfer, images, imdb_episodes, import, items, jellyfin,
+    karaoke_history, karaoke_key, karaoke_lists, karaoke_made, karaoke_recordings, karaoke_search,
+    libraries, lyrics, matchmaker, media_match, metadata_edit, missing, music, ratings, requests,
+    song_book, stems, subtitle_search, ultrastar, usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, spotify, tmdb_account, trakt, webhooks,
@@ -178,6 +178,8 @@ pub struct Services {
     pub karaoke_history: karaoke_history::KaraokeHistoryService,
     /// What singers recorded and kept.
     pub karaoke_recordings: karaoke_recordings::KaraokeRecordingService,
+    /// Taking along what MBL has made to another server.
+    pub files: file_transfer::FileTransferService,
     pub friends: friends::FriendService,
     pub oidc: oidc::OidcService,
     pub ldap: ldap::LdapService,
@@ -314,6 +316,20 @@ impl Services {
             usdb.clone(),
             song_book.clone(),
         );
+        let recordings = karaoke_recordings::KaraokeRecordingService::new(
+            db.clone(),
+            karaoke_lists.clone(),
+            stream.clone(),
+        );
+        let files = file_transfer::FileTransferService::new(
+            db.clone(),
+            stems.clone(),
+            karaoke_made.clone(),
+            online.clone(),
+            recordings.clone(),
+            subtitles.clone(),
+            usdb.clone(),
+        );
         Self {
             spotify: spotify::SpotifyService::new(
                 db.clone(),
@@ -336,11 +352,8 @@ impl Services {
             karaoke_search,
             karaoke_lists,
             karaoke_made,
-            karaoke_recordings: karaoke_recordings::KaraokeRecordingService::new(
-                db.clone(),
-                karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),
-                stream.clone(),
-            ),
+            files,
+            karaoke_recordings: recordings,
             karaoke_history: karaoke_history::KaraokeHistoryService::new(
                 db.clone(),
                 karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),

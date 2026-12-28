@@ -3062,6 +3062,258 @@
         }
       }
     },
+    "/api/v1/files": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "How much the caller can take along to another server, by kind: admins everything MBL has made\nor fetched and their own karaoke recordings, others their own recordings.",
+        "operationId": "get_files_overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesOverview"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/export": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Starts an export. It is downloaded when `transfers` says it is ready, and takes the place of\nthe caller's one before.",
+        "operationId": "start_file_export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartFileExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileExport"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Deletes the caller's export from the server.",
+        "operationId": "forget_file_export",
+        "responses": {
+          "204": {},
+          "401": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/export/{id}": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The finished export: a ZIP file for `POST /api/v1/files/import` on another server.",
+        "operationId": "download_file_export",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file"
+          },
+          "401": {},
+          "404": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/import": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Sends an export from another server (the file is the body) and tells what an import of it\nwould do. Nothing is saved before `POST /api/v1/files/import/{id}`.",
+        "operationId": "receive_file_import",
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileImport"
+                }
+              }
+            }
+          },
+          "401": {},
+          "409": {},
+          "413": {
+            "description": "`file_too_large`: more than there is room for"
+          },
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Forgets the caller's import and deletes the file that was sent.",
+        "operationId": "forget_file_import",
+        "responses": {
+          "204": {},
+          "401": {},
+          "409": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/import/{id}": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Runs the import that was looked at; `transfers` tells how it goes.",
+        "operationId": "start_file_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartFileImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileImport"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "409": {},
+          "422": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/transfers": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The caller's latest export and import, and how they go. Kept for six hours.",
+        "operationId": "get_file_transfers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTransfers"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/friends": {
       "get": {
         "tags": [
@@ -24878,6 +25130,362 @@
           }
         }
       },
+      "FileCount": {
+        "type": "object",
+        "description": "How much there is of one kind.",
+        "required": [
+          "kind",
+          "count",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "About how much room they take in the file.",
+            "minimum": 0
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FileKind"
+          }
+        }
+      },
+      "FileExport": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "bytes",
+          "leftOut"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The file's size, when it is ready.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "leftOut": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files that could not be read, or whose song or film is gone.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/FileTransferState"
+          }
+        }
+      },
+      "FileImport": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "madeAt",
+          "kinds",
+          "needs",
+          "titles",
+          "moreTitles",
+          "done",
+          "total",
+          "saved",
+          "failed",
+          "moreFailed"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "While it runs, and after.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileImportFailure"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileImportKind"
+            }
+          },
+          "madeAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the file was made (Unix ms)."
+          },
+          "moreFailed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "moreTitles": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many more there are than `titles` holds.",
+            "minimum": 0
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileImportNeed"
+            },
+            "description": "What to turn on for all of it to be used."
+          },
+          "saved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/FileTransferState"
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileImportTitle"
+            },
+            "description": "Those not found for certain, the ones to choose between first."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "FileImportCandidate": {
+        "type": "object",
+        "description": "A song or film here that one in the file may be.",
+        "required": [
+          "itemId",
+          "title"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Artist and album, show and season, or year."
+          },
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "FileImportChoice": {
+        "type": "object",
+        "required": [
+          "media",
+          "itemId"
+        ],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/ItemId"
+          },
+          "media": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "FileImportFailure": {
+        "type": "object",
+        "required": [
+          "title",
+          "kind",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FileKind"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "FileImportKind": {
+        "type": "object",
+        "description": "What an import finds of one kind.",
+        "required": [
+          "kind",
+          "new",
+          "there",
+          "unsure",
+          "notFound"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FileKind"
+          },
+          "new": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Their song or film is here, and has none.",
+            "minimum": 0
+          },
+          "notFound": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The song or film, or a file of it with the same length, is not here.",
+            "minimum": 0
+          },
+          "there": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Their song or film has one already.",
+            "minimum": 0
+          },
+          "unsure": {
+            "type": "integer",
+            "format": "int32",
+            "description": "It may be one of several songs or films: see `titles`.",
+            "minimum": 0
+          }
+        }
+      },
+      "FileImportNeed": {
+        "type": "string",
+        "description": "Something that is off on this server, without which what is imported is not used.",
+        "enum": [
+          "onlineLyrics",
+          "karaokeMade"
+        ]
+      },
+      "FileImportTitle": {
+        "type": "object",
+        "description": "A song or film in the file that was not found for certain.",
+        "required": [
+          "media",
+          "title",
+          "kinds",
+          "candidates"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileImportCandidate"
+            },
+            "description": "Empty when nothing here is like it."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileKind"
+            }
+          },
+          "media": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number in the file, for `chosen`.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "FileKind": {
+        "type": "string",
+        "enum": [
+          "karaoke",
+          "lyrics",
+          "stems",
+          "subtitles",
+          "recordings"
+        ]
+      },
+      "FileTransferState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "ready",
+          "done",
+          "failed"
+        ]
+      },
+      "FileTransfers": {
+        "type": "object",
+        "description": "The caller's latest export and import, if there are any.",
+        "properties": {
+          "export": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileExport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "import": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileImport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FilesOverview": {
+        "type": "object",
+        "required": [
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileCount"
+            },
+            "description": "The kinds the caller may take along."
+          }
+        }
+      },
       "ForgotPasswordRequest": {
         "type": "object",
         "required": [
@@ -38041,6 +38649,49 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "StartFileExport": {
+        "type": "object",
+        "required": [
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileKind"
+            }
+          }
+        }
+      },
+      "StartFileImport": {
+        "type": "object",
+        "required": [
+          "kinds"
+        ],
+        "properties": {
+          "chosen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileImportChoice"
+            },
+            "description": "For titles with candidates: which one it is. Those left out are not imported."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileKind"
+            },
+            "description": "The kinds to take."
+          },
+          "replace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileKind"
+            },
+            "description": "Kinds where the file's replaces the one that is here. Subtitles are put beside those that\nare here instead, and a recording that is here is never replaced."
           }
         }
       },

@@ -81,7 +81,7 @@ impl std::fmt::Debug for KaraokeMadeService {
     }
 }
 
-async fn is_on(db: &Db) -> Result<bool> {
+pub(crate) async fn is_on(db: &Db) -> Result<bool> {
     Ok(SettingsRepo::new(db.clone()).get(KEY).await?.as_deref() == Some("true"))
 }
 
@@ -108,6 +108,12 @@ pub(crate) async fn in_use_all(db: &Db) -> Result<(HashSet<ItemId>, HashSet<Stri
 fn usable(lyrics: &LyricsResponse) -> bool {
     lyrics.synced && lyrics.source != LyricsSource::UltraStar
 }
+
+/// `made_from` of a file made on another server: this one cannot tell what it was made from, so
+/// it is kept until the method is newer and the voice is here.
+const IMPORTED: &str = "imported";
+/// More lines than any song has.
+const MAX_IMPORTED_LINES: usize = 5_000;
 
 fn timed_lines(lines: &[LyricLine]) -> Vec<TimedLine> {
     let mut lines: Vec<TimedLine> = lines
@@ -227,21 +233,23 @@ impl KaraokeMadeService {
         }
         let plugins = self.plugins.as_ref();
         let lyrics = match crate::lyrics::lyrics_for_item(&self.db, plugins, actor, item).await {
-            Err(Error::NotFound) => return Ok(None),
+            Err(Error::NotFound) => return self.imported(&Song::Item(item)).await,
             other => other?,
         };
-        if !usable(&lyrics) {
-            return Ok(None);
-        }
         let song = Song::Item(item);
+        if !usable(&lyrics) {
+            return self.imported(&song).await;
+        }
         match self.stems.voice(actor, item).await? {
             Some(notes) => self.make(&song, notes, &lyrics).await,
             None => {
                 let row = repo::get(&self.db, &song).await?;
-                if !row.is_some_and(|m| m.rejected && m.method >= karaoke_file::METHOD) {
+                if !row.is_some_and(|m| {
+                    m.method >= karaoke_file::METHOD && (m.rejected || m.made_from == IMPORTED)
+                }) {
                     self.ask_for_voice(item).await?;
                 }
-                Ok(None)
+                self.imported(&song).await
             }
         }
     }
@@ -286,7 +294,7 @@ impl KaraokeMadeService {
         let from = made_from(&lines, &voice)?;
         if let Some(kept) = repo::get(&self.db, song).await?
             && kept.method >= karaoke_file::METHOD
-            && (kept.rejected || kept.made_from == from)
+            && (kept.rejected || kept.made_from == from || kept.made_from == IMPORTED)
         {
             let Some(text) = kept.lines else { return Ok(None) };
             if let Ok(lines) = serde_json::from_str(&text) {
@@ -305,6 +313,40 @@ impl KaraokeMadeService {
         repo::save(&self.db, song, &row, mbl_core::time::now_ms()).await?;
         tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, good = lines.is_some(), "karaoke file made");
         Ok(lines.map(|lines| song_of(song, lines)))
+    }
+
+    /// The file that came from another server, for a song without a separated voice here.
+    pub(crate) async fn imported(&self, song: &Song) -> Result<Option<KaraokeSong>> {
+        if !is_on(&self.db).await? {
+            return Ok(None);
+        }
+        let row = repo::get(&self.db, song).await?.filter(|made| made.made_from == IMPORTED);
+        let lines = row.and_then(|made| serde_json::from_str(&made.lines?).ok());
+        Ok(lines.map(|lines| song_of(song, lines)))
+    }
+
+    /// Saves a file made on another server with `method` (admins).
+    pub(crate) async fn import(
+        &self,
+        actor: &Actor,
+        song: &Song,
+        method: u32,
+        lines: &[u8],
+    ) -> Result<()> {
+        actor.require_admin()?;
+        let bad = || Error::Validation("the karaoke file is damaged".into());
+        let lines: Vec<KaraokeLine> = serde_json::from_slice(lines).map_err(|_| bad())?;
+        if lines.is_empty() || lines.len() > MAX_IMPORTED_LINES {
+            return Err(bad());
+        }
+        let made = Made {
+            // Not a later one than this server has: a new method here makes it again.
+            method: method.min(karaoke_file::METHOD),
+            made_from: IMPORTED.into(),
+            lines: Some(serde_json::to_string(&lines).map_err(Error::internal)?),
+            rejected: false,
+        };
+        repo::save(&self.db, song, &made, mbl_core::time::now_ms()).await
     }
 
     /// Another file is used for the song now, so the made one goes.

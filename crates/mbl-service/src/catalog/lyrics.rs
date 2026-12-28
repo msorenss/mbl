@@ -235,6 +235,11 @@ struct OnlineConfig {
     lrclib_url: String,
 }
 
+/// Whether lyrics found online are shown.
+pub(crate) async fn online_is_on(db: &Db) -> Result<bool> {
+    Ok(read_config(db).await?.enabled)
+}
+
 async fn read_config(db: &Db) -> Result<OnlineConfig> {
     let repo = SettingsRepo::new(db.clone());
     let enabled = repo.get(KEY_ENABLED).await?.as_deref() == Some("true");

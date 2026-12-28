@@ -1322,3 +1322,27 @@ reason = "The sound of a karaoke recording, for a media player."
 [[exclusions]]
 path = "/api/v1/karaoke/recordings/settings"
 reason = "The space each account has for karaoke recordings, set by an administrator in the app."
+
+[[exclusions]]
+path = "/api/v1/files"
+reason = "What a person can take along to another server; the page where they choose shows it."
+
+[[exclusions]]
+path = "/api/v1/files/transfers"
+reason = "Progress of an export or import a person started in the app."
+
+[[exclusions]]
+path = "/api/v1/files/export"
+reason = "Makes a ZIP file for a person to download, including their private recordings."
+
+[[exclusions]]
+path = "/api/v1/files/export/{id}"
+reason = "Binary download of the ZIP file."
+
+[[exclusions]]
+path = "/api/v1/files/import"
+reason = "Binary upload of a ZIP file from another server."
+
+[[exclusions]]
+path = "/api/v1/files/import/{id}"
+reason = "Runs an import a person has looked through and confirmed in the app."

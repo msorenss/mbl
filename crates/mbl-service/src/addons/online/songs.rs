@@ -634,8 +634,16 @@ impl OnlineService {
                 return Ok(notes);
             }
             let notes = match &self.stems {
-                Some(stems) => stems.song_notes(&song.key).await.ok_or(Error::NotFound)?,
-                None => return Err(Error::NotFound),
+                Some(stems) => stems.song_notes(&song.key).await,
+                None => None,
+            };
+            let Some(notes) = notes else {
+                // Made on another server, where the voice was.
+                let imported = match &self.made {
+                    Some(made) => made.imported(&MadeSong::Online(song.key)).await?,
+                    None => None,
+                };
+                return imported.ok_or(Error::NotFound);
             };
             let lyrics = self.song_lyrics(actor, &song.key).await.ok().filter(|l| l.synced);
             if let (Some(made), Some(lyrics)) = (&self.made, &lyrics)
@@ -765,6 +773,45 @@ impl OnlineService {
         }
         let origin = mbl_db::repo::karaoke_book::video_origin(&self.db, key).await?;
         Ok(Some(crate::song_book::NotesFrom::from_origin(origin.unwrap_or_default())))
+    }
+
+    /// Saves a karaoke file from another server for a song MBL knows (admins).
+    pub(crate) async fn import_karaoke(
+        &self,
+        actor: &Actor,
+        key: &str,
+        text: &str,
+        usdb_id: Option<i64>,
+        replace: bool,
+    ) -> Result<()> {
+        actor.require_admin()?;
+        let source = if usdb_id.is_some() { "usdb" } else { "upload" };
+        self.save_song_karaoke(key, text, replace, source, usdb_id).await.map(|_| ())
+    }
+
+    /// Remembers a song that came with files from another server, unless MBL knows it.
+    pub(crate) async fn import_song(&self, actor: &Actor, song: OnlineSong) -> Result<()> {
+        if !actor.is_admin {
+            Self::authorize(actor)?;
+            self.require_enabled().await?;
+        }
+        video_id(&song.key).ok_or(Error::NotFound)?;
+        if repo::song(&self.db, &song.key).await?.is_some() {
+            return Ok(());
+        }
+        let song = OnlineSong {
+            title: short(&song.title).ok_or(Error::NotFound)?,
+            artist: song.artist.as_deref().and_then(short),
+            album: song.album.as_deref().and_then(short),
+            version_of: song.version_of.filter(|of| *of != song.key && video_id(of).is_some()),
+            ..song
+        };
+        repo::save_song(&self.db, &song, mbl_core::time::now_ms()).await
+    }
+
+    /// The video's karaoke file, whether it is there or not.
+    pub(crate) async fn karaoke_file_path(&self, key: &str) -> Result<PathBuf> {
+        self.karaoke_path(key).await
     }
 
     async fn save_song_karaoke(
