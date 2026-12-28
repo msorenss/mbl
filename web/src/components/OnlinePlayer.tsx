@@ -15,6 +15,7 @@ import { takeRoomWish } from "../utils/karaokeRoom";
 import { lyricsOffsetChoices, lyricsOffsetLabel } from "../utils/lyricsTiming";
 import { partToSkip, setSkipsNonMusic, skipsNonMusic } from "../utils/skipNonMusic";
 import { canVisualize } from "../utils/visualizer";
+import { effectiveVocalLevel, setVocalCut, type VocalLevel, vocalLevels } from "../utils/vocalCut";
 import KaraokeFileUpload from "./KaraokeFileUpload";
 import LyricsPanel, { type LyricsViewMode, lyricsViewMode, setLyricsViewMode } from "./LyricsPanel";
 import { useAmbient } from "./player/Ambient";
@@ -55,6 +56,14 @@ function clockTime(seconds: number): string {
 
 const isYoutube = (url: string) =>
   /^https?:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be)\//.test(url);
+
+/** What a karaoke video offers under "Vocals"; the backing track once its voice is separated. */
+const VIDEO_VOCALS: Record<VocalLevel, string> = {
+  normal: "Original",
+  quieter: "Quieter",
+  off: "Off (karaoke)",
+  backing: "Backing track (AI)",
+};
 
 export function OnlinePlayer(props: {
   /** Started from this song in USDB's lists, whose file the video does not have: offered. */
@@ -191,9 +200,14 @@ export function OnlinePlayer(props: {
     }
   };
   // The video's voice apart from its backing (karaoke K7 Y5): notes to sing for points, and
-  // "Vocals: Backing track", which plays the backing in place of the video's sound.
+  // "Vocals: Backing track", which plays the backing in place of the video's sound. Without it,
+  // "Quieter" and "Off" take the voice out of the video's own sound (`utils/vocalCut`).
   const stems = useStems(() => song()?.key ?? null);
-  const [backing, setBacking] = createSignal(false);
+  const [vocalsChoice, setVocals] = createSignal<VocalLevel>("normal");
+  const vocals = () => effectiveVocalLevel(vocalsChoice(), stems.ready());
+  const backing = () => vocals() === "backing";
+  /** Only MBL's own stream on this device goes through Web Audio. */
+  const canChooseVocals = () => song() !== null && ownStream() && !isCasting();
   const [stemsError, setStemsError] = createSignal("");
   const [videoStems, setVideoStems] = createSignal<VideoStems | null>(null);
   // Another key, made by the server from the backing track (the video's own sound is not kept).
@@ -202,24 +216,22 @@ export function OnlinePlayer(props: {
       backing() && stems.ready() && ownStream() && !isCasting() ? (song()?.key ?? null) : null,
     () => "backing",
   );
-  const applyBacking = () => {
+  const applyVocals = () => {
     if (!media || isCasting()) return;
     const key = song()?.key;
-    if (!backing() || !stems.ready() || !key || !ownStream()) {
-      const graph = existingAudioGraph(media);
-      if (graph) setBackingTrack(graph, media, null);
-      return;
-    }
-    const graph = audioGraph(media);
+    const level = key && ownStream() ? vocals() : "normal";
+    // The plain sound needs no graph, unless one was made before.
+    const graph = level === "normal" ? existingAudioGraph(media) : audioGraph(media);
     if (!graph) return;
-    wakeAudioGraph(graph);
-    setBackingTrack(
-      graph,
-      media,
-      songKey.url() ?? `/api/v1/online/songs/${encodeURIComponent(key)}/karaoke/backing`,
-    );
+    if (level !== "normal") wakeAudioGraph(graph);
+    const url =
+      key && level === "backing"
+        ? (songKey.url() ?? `/api/v1/online/songs/${encodeURIComponent(key)}/karaoke/backing`)
+        : null;
+    setBackingTrack(graph, media, url);
+    setVocalCut(graph, level === "backing" ? "normal" : level);
   };
-  createEffect(on([backing, stems.ready, ownStream, songKey.url], applyBacking, { defer: true }));
+  createEffect(on([vocals, song, ownStream, songKey.url], applyVocals, { defer: true }));
   // Notes from the voice count once ready: the karaoke view loads them again.
   createEffect(
     on(
@@ -287,11 +299,14 @@ export function OnlinePlayer(props: {
   const openTvRows = () => {
     tvButtons = tvActions(section);
     const rows = tvActionRows(tvButtons);
-    if (song() && stems.ready() && ownStream())
-      rows.push(
-        { kind: "vocals", index: 0, label: "Original", selected: !backing() },
-        { kind: "vocals", index: 1, label: "Backing track (AI)", selected: backing() },
-      );
+    if (canChooseVocals())
+      for (const [index, level] of vocalLevels(stems.ready()).entries())
+        rows.push({
+          kind: "vocals",
+          index,
+          label: VIDEO_VOCALS[level],
+          selected: level === vocals(),
+        });
     if (song() && hasLyrics())
       rows.push(
         { kind: "lyrics", index: 0, label: "Karaoke", selected: karaoke() },
@@ -320,7 +335,7 @@ export function OnlinePlayer(props: {
     if (row.kind === "action") tvButtons[row.index]?.click();
     else if (row.kind === "save") props.save?.toggle();
     else if (row.kind === "ambient") ambient.choose(ambient.modes()[row.index]);
-    else if (row.kind === "vocals") setBacking(row.index === 1);
+    else if (row.kind === "vocals") setVocals(vocalLevels(stems.ready())[row.index]);
     else chooseLyricsMode(row.index === 0 ? "karaoke" : "off");
   };
   const tvKey = (e: KeyboardEvent) => {
@@ -939,20 +954,23 @@ export function OnlinePlayer(props: {
             {hostingRoom() ? "Close karaoke room" : "Open karaoke room"}
           </Button>
         </Show>
-        <Show when={song() && stems.ready() && ownStream() && !isCasting()}>
+        <Show when={canChooseVocals()}>
           <label style={{ display: "inline-flex", gap: "6px", "align-items": "center" }}>
             Vocals
             <select
               aria-label="Vocals"
-              value={backing() ? "backing" : "normal"}
-              onChange={(event) => setBacking(event.currentTarget.value === "backing")}
+              value={vocals()}
+              onChange={(event) => setVocals(event.currentTarget.value as VocalLevel)}
             >
-              <option value="normal">Original</option>
-              <option value="backing">Backing track (AI)</option>
+              <For each={vocalLevels(stems.ready())}>
+                {(level) => <option value={level}>{VIDEO_VOCALS[level]}</option>}
+              </For>
             </select>
           </label>
           {/* Only the backing track can change key, so a press goes over to it. */}
-          <KeyControl songKey={songKey} onPress={() => setBacking(true)} />
+          <Show when={stems.ready()}>
+            <KeyControl songKey={songKey} onPress={() => setVocals("backing")} />
+          </Show>
         </Show>
         <Button type="button" variant="secondary" onClick={toggleFullscreen}>
           {fullscreen() ? "Exit full screen" : "Full screen"}
