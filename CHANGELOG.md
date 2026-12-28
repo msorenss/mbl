@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 - **Watch together, next title:** the group waits until the players have loaded the next title. Before, it could start while they were still opening it, and everyone missed the first seconds.
+- **Watch together in the web player:** someone who joined a group that was already playing could jump again and again without starting, when a jump took a while to load.
 
 ## [3.5.0] - 2026-12-28
 

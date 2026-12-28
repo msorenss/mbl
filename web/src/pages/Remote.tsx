@@ -27,6 +27,8 @@ const DEVICE_LABEL: Record<string, string> = {
   chromecast: "Chromecast",
   remote: "Remote display",
   tv: "TV app",
+  phone: "Phone app",
+  headset: "Headset app",
   dlna: "DLNA",
 };
 

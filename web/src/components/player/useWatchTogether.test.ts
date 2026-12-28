@@ -168,3 +168,28 @@ it("says once that it has caught up when the group marked it as catching up", ()
   expect(conn?.send).not.toHaveBeenCalled();
   dispose();
 });
+
+it("starts after a slow seek instead of chasing the group with new ones", () => {
+  vi.useFakeTimers();
+  const { h, vid, dispose } = hook();
+  Object.assign(vid, { paused: true, currentTime: 0 });
+  let at = 0;
+  const seeks: number[] = [];
+  Object.defineProperty(vid, "currentTime", {
+    get: () => at,
+    set: (to: number) => {
+      at = to;
+      seeks.push(to);
+      Object.assign(vid, { seeking: true, readyState: 1 });
+    },
+  });
+  fake.last?.handlers.onState(group({ state: "playing", positionMs: 30_000 }));
+  expect(seeks).toHaveLength(1);
+  // Loading took longer than the group stands still for: it is two seconds further on.
+  vi.advanceTimersByTime(2000);
+  Object.assign(vid, { seeking: false, readyState: 4 });
+  h.follow();
+  expect(vid.play).toHaveBeenCalled();
+  expect(seeks).toHaveLength(1);
+  dispose();
+});
