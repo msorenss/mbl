@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 - **Quieter vocals in karaoke videos:** **Vocals** under a WebTV or YouTube song, and in TV mode, has **Quieter** and **Off (karaoke)** at once, as for music. Before, the choice only appeared once the server had separated the voice. It works for videos that play through MBL, not while casting.
 
+### Fixed
+- **Watch together, next title:** the group waits until the players have loaded the next title. Before, it could start while they were still opening it, and everyone missed the first seconds.
+
 ## [3.5.0] - 2026-12-28
 
 ### Added
