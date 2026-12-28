@@ -891,3 +891,47 @@ This device cannot show the camera's video format.
 This video could not be played here.
 Turn off the sound
 Turn on the sound
+A sign-in code was sent to your email address. Enter it as the authentication code.
+Administrator accounts need two-factor authentication to sign in from outside the home network. Sign in from the home network and enable it under Account.
+Built in
+Could not make the karaoke file again.
+Could not take the karaoke file away.
+Difficulty
+Easy
+Fewer options
+Hard
+Headset
+Higher
+In another key the points will be wrong for {0}, whose app has to be updated.
+Key
+Key: original
+Key: {0}
+Lower
+MBL looks for another one and does not fetch this one again.
+Made with AI
+Make the karaoke file again
+More options
+Moves the music to suit your voice, a semitone at a time. The tempo and the words stay as they are, and the next song starts in its own key.
+Notes count also when you are a little off. The points are not saved among the best.
+Notes count only when you hit them well.
+Notes count when you are close.
+Notes made with AI: they can be wrong, and give no points.
+Saved. The server moves the times to the speech if that fits better; choose the text again in a few minutes to get them.
+Search here too
+Subtitles: {0}
+Take away the karaoke file MBL made, for everyone? It is not made again until you ask for it.
+Take away the karaoke file from USDB for everyone?
+Take it away
+The authentication code was not accepted. Enter the current 6-digit code from your authenticator app.
+The chosen subtitles are not in this file. Choose others under Subtitles.
+The code from the email was not accepted. Check it, or sign in again for a new one.
+The server cannot check two-factor codes: its key file is missing. Ask its administrator.
+The server could not prepare a version this device can play. It may be busy converting other videos. Try again in a moment.
+The server is getting the subtitles ready. They come on by themselves, which can take a few minutes for a large file.
+The subtitles could not be loaded.
+This sound goes to your receiver as it is, so its key cannot be changed.
+This title is no longer available on the server. Its media file may have been removed.
+This video is {0}p, which is more than the TV says it can play. If it stutters or stays black, play it here instead.
+Wrong karaoke file
+Quieter
+Open a room and everyone can follow the lyrics on their phone and sing for points. They scan the code, or type it in the MBL app (Karaoke → Karaoke room) or on the MBL web page.
