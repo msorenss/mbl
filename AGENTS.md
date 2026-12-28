@@ -128,6 +128,15 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-28 — The same song or film on another server (branch `feat/media-match`, for 3.6.0)
+- `catalog/media_match.rs`: `MediaKey` describes a track, film, episode or online song without this server's ids or paths; `MediaIndex::find` looks for it: the same file (`quick_hash` and size), ids at TMDB, MusicBrainz and so on, then names and length. Anything that another item fits as well, or that something speaks against, is `Unsure`.
+- **It checks no rights.** The caller checks each item against what the person may open, also those in `Unsure`.
+- For more than one key, take `index()` once: `find` on the service reads the whole library.
+- Compared names use `spotify::matching` (`fold`, `title_key`, `artist_names`): a change there changes what an import finds.
+- `quick_hash` must never change: exported files hold it. `the_hash_is_the_same_everywhere` has fixed values, worked out with the system's libxxhash.
+- Recordings from Live TV have no hash, and files of audiobooks only match by theirs.
+- No migration. Not tried: a real library, two real servers.
+
 ### 2026-12-28 — Release v3.5.0: karaoke view on the Chromecast, camera clock, recordings in key, AI karaoke
 - Built on three machines and merged in `feat/3.5.0` (parts 1, 2, 3 and 7 of [the plan](docs/plans/3.5.0.md)); the entries below tell what two of them hold.
 - **Recordings:** `key` (−6 to 6) in `karaoke_recordings` (migration 0073); `KaraokeOverSong.tsx` plays a voice over its song in that key.

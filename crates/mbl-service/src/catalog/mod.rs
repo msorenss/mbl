@@ -17,6 +17,7 @@ pub mod karaoke_search;
 pub mod libraries;
 pub mod lyrics;
 pub mod matchmaker;
+pub mod media_match;
 pub mod metadata_edit;
 pub mod missing;
 pub mod music;

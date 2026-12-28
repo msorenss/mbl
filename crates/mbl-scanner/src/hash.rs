@@ -55,4 +55,24 @@ mod tests {
         std::fs::write(&b, b"tiny").unwrap();
         assert_eq!(quick_hash(b.to_str().unwrap()).unwrap().len(), 8);
     }
+
+    /// Servers compare these with each other's, so they must be the same on every system: a
+    /// change here makes files that were exported before unknown.
+    #[test]
+    fn the_hash_is_the_same_everywhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("å b.bin");
+        let hash = |data: &[u8]| {
+            std::fs::write(&path, data).unwrap();
+            quick_hash(path.to_str().unwrap())
+                .unwrap()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        };
+        // Line ends and zeros are bytes like any other.
+        assert_eq!(hash(b"one\r\ntwo\n\x1a\0"), "07de079b321367ec");
+        let large: Vec<u8> = (0..500_000u32).map(|i| (i % 251) as u8).collect();
+        assert_eq!(hash(&large), "5ab9915fa2e02ec7");
+    }
 }

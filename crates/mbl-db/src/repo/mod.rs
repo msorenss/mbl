@@ -30,6 +30,7 @@ pub mod markers;
 pub mod matchmaker;
 pub mod mcp;
 pub mod media;
+pub mod media_match;
 pub mod media_requests;
 pub mod metadata;
 pub mod music_info;
