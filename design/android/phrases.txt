@@ -933,3 +933,5 @@ This sound goes to your receiver as it is, so its key cannot be changed.
 This title is no longer available on the server. Its media file may have been removed.
 This video is {0}p, which is more than the TV says it can play. If it stutters or stays black, play it here instead.
 Wrong karaoke file
+Quieter
+Open a room and everyone can follow the lyrics on their phone and sing for points. They scan the code, or type it in the MBL app (Karaoke → Karaoke room) or on the MBL web page.
