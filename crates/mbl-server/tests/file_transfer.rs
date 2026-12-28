@@ -422,10 +422,9 @@ async fn karaoke_files_fetched_by_themselves_are_taken_along() {
     assert!(songs.first_file.with_extension("txt").exists());
 }
 
-/// Online lyrics and AI karaoke are used only where an admin has turned them on.
+/// Online lyrics are used only where an admin has turned them on.
 async fn services_on(server: &Server) {
     for (key, value) in [
-        ("karaoke.made_files", "true"),
         ("lyrics_online_enabled", "true"),
         // Nobody answers there: what is shown came with the file.
         ("lyrics_karalyr_url", ""),

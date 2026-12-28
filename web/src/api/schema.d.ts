@@ -2149,9 +2149,31 @@ export interface paths {
         post: operations["allow_made_karaoke_file"];
         /**
          * Takes away the karaoke file MBL made for the track, for everyone (admins). It is not made
-         *     again until the method is better, or an admin asks for it.
+         *     again until an admin asks for it.
          */
         delete: operations["reject_made_karaoke_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/karaoke/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far the track's karaoke file has come, once an admin has asked MBL to make it. */
+        get: operations["get_karaoke_make_status"];
+        put?: never;
+        /**
+         * Makes a karaoke file for a track with timed lyrics (admins), and separates its voice first
+         *     when needed. Works also when MBL does not make files by itself. A file that was taken away
+         *     is made again. Ask with GET until the state is `ready` or `failed`.
+         */
+        post: operations["make_karaoke_file"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4788,6 +4810,24 @@ export interface paths {
         post: operations["allow_online_song_made_file"];
         /** The same as for a track, for a video from a site (admins). */
         delete: operations["reject_online_song_made_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same as for a track, for a video from a site. */
+        get: operations["get_online_song_make_status"];
+        put?: never;
+        /** Makes a karaoke file for a video with timed lyrics (admins). */
+        post: operations["make_online_song_file"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -10327,7 +10367,7 @@ export interface components {
             title: string;
             url?: string | null;
         };
-        /** @description Whether MBL makes karaoke files itself. */
+        /** @description Whether MBL makes karaoke files by itself. Files that are made are used in any case. */
         KaraokeMadeSetting: {
             enabled: boolean;
             /** @description A model for voice separation and ONNX Runtime are installed on the server (read only). */
@@ -10337,6 +10377,16 @@ export interface components {
              * @description Songs that have a file MBL made (read only).
              */
             songs?: number;
+        };
+        /** @description How far a karaoke file asked for with the button has come. */
+        KaraokeMakeStatus: {
+            /**
+             * Format: float
+             * @description Share of the whole work done (0–1), while separating or making.
+             */
+            progress?: number | null;
+            reason?: components["schemas"]["MakeFailure"] | null;
+            state: components["schemas"]["MakeState"];
         };
         KaraokeMember: {
             /**
@@ -11205,6 +11255,11 @@ export interface components {
             offsetMs: number;
         };
         LyricsResponse: {
+            /**
+             * @description The caller may have MBL make a karaoke file from these lyrics, and there is none yet:
+             *     `POST …/karaoke/make`.
+             */
+            canMakeKaraoke?: boolean;
             /** @description The track; 0 for a song played from a site (see `songKey`). */
             itemId: components["schemas"]["ItemId"];
             lines: components["schemas"]["LyricLine"][];
@@ -11346,6 +11401,13 @@ export interface components {
              */
             utcOffsetMinutes: number;
         };
+        /**
+         * @description Why no karaoke file could be made. More may come: show an unknown one as `failed`.
+         * @enum {string}
+         */
+        MakeFailure: "wordsDoNotFit" | "noVoice" | "notInstalled" | "videosOff" | "noTimedLyrics" | "failed";
+        /** @enum {string} */
+        MakeState: "none" | "queued" | "separating" | "making" | "ready" | "failed";
         MarkerRow: {
             /** Format: double */
             confidence: number;
@@ -20329,6 +20391,66 @@ export interface operations {
             };
         };
     };
+    get_karaoke_make_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    make_karaoke_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_karaoke_high_scores: {
         parameters: {
             query?: never;
@@ -27097,6 +27219,84 @@ export interface operations {
             };
             /** @description The video has no made file */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song_make_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    make_online_song_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

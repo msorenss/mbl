@@ -1,15 +1,16 @@
-//! Karaoke files MBL makes itself, when an admin has turned it on (off from the start): the
-//! notes of the separated voice with the words of timed lyrics laid on them
+//! Karaoke files MBL makes itself, by itself when an admin has turned that on (off from the
+//! start), or when an admin asks for one song: the notes of the separated voice with the words of timed lyrics laid on them
 //! (`mbl_analysis::karaoke_file`, the only part that knows how).
 //!
 //! A file beside the music, an upload and one from USDB always go first; the callers ask here
 //! only when there is none. The first time someone opens such a song for karaoke, or puts it
 //! in a list or a room's queue, its voice is separated in the background when the server has
 //! nothing better to do. The file is then made at the next question, in a moment. It is made
-//! again when the lyrics, the voice or the method changed. A video's voice is never fetched
-//! for this: a file is made when it has been separated for other reasons.
+//! again when the lyrics, the voice or the method changed. A video's voice is only
+//! fetched when an admin asks; else its file is made once it has been separated for other
+//! reasons. The switch only decides what is made unasked: a file that is made is used.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,7 +29,7 @@ use utoipa::ToSchema;
 pub use repo::Song;
 
 use crate::lyrics::{LyricLine, LyricsResponse, LyricsSource};
-use crate::stems::StemService;
+use crate::stems::{StemService, StemState, StemStatus};
 use crate::ultrastar::{KaraokeLine, KaraokeNote, KaraokeSong, KaraokeVoice, NoteKind};
 
 /// The switch (`"true"`; off when missing).
@@ -40,7 +41,7 @@ const GIVES_POINTS: bool = false;
 /// Songs waiting for their voice at a time; more are asked for again when they are opened.
 const MAX_WAITING: usize = 200;
 
-/// Whether MBL makes karaoke files itself.
+/// Whether MBL makes karaoke files by itself. Files that are made are used in any case.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct KaraokeMadeSetting {
@@ -51,6 +52,61 @@ pub struct KaraokeMadeSetting {
     /// Songs that have a file MBL made (read only).
     #[serde(default)]
     pub songs: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum MakeState {
+    /// Nobody has asked for it since the server started, and there is no file.
+    None,
+    /// Waiting for its turn to have the voice separated.
+    Queued,
+    Separating,
+    Making,
+    Ready,
+    Failed,
+}
+
+/// Why no karaoke file could be made. More may come: show an unknown one as `failed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum MakeFailure {
+    /// The words do not seem to belong to this recording.
+    WordsDoNotFit,
+    /// No singing was found.
+    NoVoice,
+    /// No model for voice separation is installed.
+    NotInstalled,
+    /// Voice separation for videos is turned off.
+    VideosOff,
+    NoTimedLyrics,
+    /// The separation failed; the server's log says why.
+    Failed,
+}
+
+/// How far a karaoke file asked for with the button has come.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KaraokeMakeStatus {
+    pub state: MakeState,
+    /// Share of the whole work done (0–1), while separating or making.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f32>,
+    /// Only when it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<MakeFailure>,
+}
+
+/// How often it is looked whether an asked-for voice is ready.
+pub(crate) const LOOK_AGAIN: Duration = Duration::from_millis(500);
+/// The separation's share of the work; the notes and words take a second or two.
+const SEPARATING_SHARE: f32 = 0.95;
+
+/// What has become of a file somebody asked for.
+#[derive(Debug, Clone, Copy)]
+enum Asked {
+    Working,
+    Failed(MakeFailure),
 }
 
 /// Behind one pointer: it is copied into services that are themselves copied into many others,
@@ -65,6 +121,8 @@ pub struct Inner {
     /// Lyrics plugins.
     plugins: Option<crate::plugin_admin::PluginAdminService>,
     waiting: Mutex<HashSet<ItemId>>,
+    /// The files asked for with the button since the server started, until they are ready.
+    asked: Mutex<HashMap<Song, Asked>>,
 }
 
 impl std::ops::Deref for KaraokeMadeService {
@@ -88,9 +146,6 @@ pub(crate) async fn is_on(db: &Db) -> Result<bool> {
 /// Whether the song is sung from a file MBL made: its points are no high score. A karaoke
 /// version of a video is sung from the original's.
 pub(crate) async fn in_use(db: &Db, song: &Song) -> Result<bool> {
-    if !is_on(db).await? {
-        return Ok(false);
-    }
     let original = match song {
         Song::Online(key) => repo::original_of(db, key).await?.map(Song::Online),
         Song::Item(_) => None,
@@ -101,7 +156,7 @@ pub(crate) async fn in_use(db: &Db, song: &Song) -> Result<bool> {
 
 /// The tracks and videos sung from a file MBL made, for the song book.
 pub(crate) async fn in_use_all(db: &Db) -> Result<(HashSet<ItemId>, HashSet<String>)> {
-    if is_on(db).await? { repo::songs(db).await } else { Ok(Default::default()) }
+    repo::songs(db).await
 }
 
 /// Whether a file can be made from these lyrics: timed, and not a karaoke file's already.
@@ -165,7 +220,8 @@ fn good_lines(made: MadeFile) -> Option<Vec<KaraokeLine>> {
                     duration_ms: n.duration_ms,
                     pitch: n.midi - 60,
                     text: n.text,
-                    kind: NoteKind::Normal,
+                    // Every client draws these without a pitch and gives no points for them.
+                    kind: if n.no_pitch { NoteKind::Freestyle } else { NoteKind::Normal },
                 })
                 .collect();
             Some(KaraokeLine { start_ms, end_ms, notes })
@@ -175,7 +231,8 @@ fn good_lines(made: MadeFile) -> Option<Vec<KaraokeLine>> {
 }
 
 fn song_of(song: &Song, lines: Vec<KaraokeLine>) -> KaraokeSong {
-    let pitches = || lines.iter().flat_map(|l| &l.notes).map(|n| n.pitch);
+    let sung = |n: &&KaraokeNote| n.kind != NoteKind::Freestyle;
+    let pitches = || lines.iter().flat_map(|l| &l.notes).filter(sung).map(|n| n.pitch);
     let (min_pitch, max_pitch) = (pitches().min().unwrap_or(0), pitches().max().unwrap_or(0));
     let (item_id, song_key) = match song {
         Song::Item(id) => (*id, None),
@@ -200,7 +257,14 @@ impl KaraokeMadeService {
         jobs: Option<JobQueue>,
         plugins: Option<crate::plugin_admin::PluginAdminService>,
     ) -> Self {
-        Self(Arc::new(Inner { db, stems, jobs, plugins, waiting: Mutex::default() }))
+        Self(Arc::new(Inner {
+            db,
+            stems,
+            jobs,
+            plugins,
+            waiting: Mutex::default(),
+            asked: Mutex::default(),
+        }))
     }
 
     pub async fn setting(&self, actor: &Actor) -> Result<KaraokeMadeSetting> {
@@ -213,7 +277,7 @@ impl KaraokeMadeService {
         })
     }
 
-    /// Turns it on or off (admins). Files made earlier are kept, and used again when it is on.
+    /// Turns it on or off (admins). Off, no more files are made unasked; those made are used.
     pub async fn set(&self, actor: &Actor, enabled: bool) -> Result<KaraokeMadeSetting> {
         actor.require_admin()?;
         if enabled && !self.stems.engine_installed().await {
@@ -225,10 +289,10 @@ impl KaraokeMadeService {
         self.setting(actor).await
     }
 
-    /// The file for a track without one of its own, which the caller may see. `None` when it is
-    /// off, cannot be made, or waits for the voice (asked for here).
+    /// The file for a track without one of its own, which the caller may see. `None` when it
+    /// cannot be made, waits for the voice (asked for here), or is not made as that is off.
     pub async fn for_item(&self, actor: &Actor, item: ItemId) -> Result<Option<KaraokeSong>> {
-        if !is_on(&self.db).await? {
+        if !self.wanted(&Song::Item(item)).await? {
             return Ok(None);
         }
         let plugins = self.plugins.as_ref();
@@ -245,7 +309,7 @@ impl KaraokeMadeService {
             None => {
                 let row = repo::get(&self.db, &song).await?;
                 if !row.is_some_and(|m| {
-                    m.method >= karaoke_file::METHOD && (m.rejected || m.made_from == IMPORTED)
+                    m.rejected || (m.made_from == IMPORTED && m.method >= karaoke_file::METHOD)
                 }) {
                     self.ask_for_voice(item).await?;
                 }
@@ -277,10 +341,172 @@ impl KaraokeMadeService {
         voice: Vec<MelodyNote>,
         lyrics: &LyricsResponse,
     ) -> Result<Option<KaraokeSong>> {
-        if !usable(lyrics) || !is_on(&self.db).await? {
+        let song = Song::Online(key.to_owned());
+        if !usable(lyrics) || !self.wanted(&song).await? {
             return Ok(None);
         }
-        self.make(&Song::Online(key.to_owned()), voice, lyrics).await
+        self.make(&song, voice, lyrics).await
+    }
+
+    /// Whether the song has a made file, or may get one unasked.
+    async fn wanted(&self, song: &Song) -> Result<bool> {
+        Ok(is_on(&self.db).await?
+            || repo::get(&self.db, song).await?.is_some_and(|made| made.lines.is_some()))
+    }
+
+    fn set_asked(&self, song: &Song, asked: Option<Asked>) {
+        if let Ok(mut all) = self.asked.lock() {
+            match asked {
+                Some(asked) => all.insert(song.clone(), asked),
+                None => all.remove(song),
+            };
+        }
+    }
+
+    /// Whether the song's file is on its way because somebody asked for it.
+    pub(crate) fn is_working(&self, song: &Song) -> bool {
+        self.asked.lock().is_ok_and(|all| matches!(all.get(song), Some(Asked::Working)))
+    }
+
+    pub(crate) fn fail(&self, song: &Song, why: MakeFailure) {
+        self.set_asked(song, Some(Asked::Failed(why)));
+    }
+
+    /// Makes an asked-for file when that can be done, or keeps why not. False when the voice
+    /// has to be separated first. The caller has checked that the actor is an admin who may
+    /// see the song.
+    pub(crate) async fn begin(
+        &self,
+        song: &Song,
+        lyrics: Option<LyricsResponse>,
+        voice: Option<Vec<MelodyNote>>,
+    ) -> Result<bool> {
+        let Some(lyrics) = lyrics.filter(|l| l.synced) else {
+            self.fail(song, MakeFailure::NoTimedLyrics);
+            return Ok(true);
+        };
+        if lyrics.source == LyricsSource::UltraStar {
+            self.set_asked(song, None);
+            return Ok(true);
+        }
+        let kept = repo::get(&self.db, song).await?;
+        if kept.as_ref().is_some_and(|made| made.lines.is_some()) {
+            self.set_asked(song, None);
+            return Ok(true);
+        }
+        if kept.is_some_and(|made| made.rejected) {
+            repo::forget(&self.db, song).await?;
+        }
+        self.set_asked(song, Some(Asked::Working));
+        let Some(voice) = voice else { return Ok(false) };
+        if voice.is_empty() {
+            self.fail(song, MakeFailure::NoVoice);
+            return Ok(true);
+        }
+        match self.make(song, voice, &lyrics).await {
+            Ok(Some(_)) => self.set_asked(song, None),
+            Ok(None) => self.fail(song, MakeFailure::WordsDoNotFit),
+            Err(error) => {
+                self.fail(song, MakeFailure::Failed);
+                return Err(error);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Ends the work on an asked-for file: `outcome` is what [`Self::begin`] said once the
+    /// separation had ended.
+    pub(crate) fn finish(&self, song: &Song, outcome: Result<bool>) {
+        match outcome {
+            Ok(true) => {}
+            Ok(false) => self.fail(song, MakeFailure::Failed),
+            Err(error) => {
+                tracing::warn!(target: "mbl::karaoke", ?song, %error, "could not make a karaoke file");
+                self.fail(song, MakeFailure::Failed);
+            }
+        }
+    }
+
+    pub(crate) async fn make_status(
+        &self,
+        song: &Song,
+        stems: &StemStatus,
+    ) -> Result<KaraokeMakeStatus> {
+        let asked = self.asked.lock().ok().and_then(|all| all.get(song).copied());
+        let (state, progress, reason) = match asked {
+            Some(Asked::Failed(why)) => (MakeState::Failed, None, Some(why)),
+            Some(Asked::Working) => match stems.state {
+                StemState::Queued => (MakeState::Queued, None, None),
+                StemState::Running => {
+                    let done = stems.progress.unwrap_or(0.0) * SEPARATING_SHARE;
+                    (MakeState::Separating, Some(done), None)
+                }
+                _ => (MakeState::Making, Some(SEPARATING_SHARE), None),
+            },
+            None if repo::get(&self.db, song).await?.is_some_and(|m| m.lines.is_some()) => {
+                (MakeState::Ready, None, None)
+            }
+            None => (MakeState::None, None, None),
+        };
+        Ok(KaraokeMakeStatus { state, progress, reason })
+    }
+
+    /// How far the track's karaoke file has come.
+    pub async fn item_make_status(&self, actor: &Actor, item: ItemId) -> Result<KaraokeMakeStatus> {
+        let stems = self.stems.status(actor, item).await?;
+        self.make_status(&Song::Item(item), &stems).await
+    }
+
+    /// Makes the track's karaoke file (admins), and separates its voice first when needed.
+    pub async fn make_item(&self, actor: &Actor, item: ItemId) -> Result<KaraokeMakeStatus> {
+        actor.require_admin()?;
+        let song = Song::Item(item);
+        let voice = self.stems.voice(actor, item).await?;
+        if self.is_working(&song) {
+            return self.item_make_status(actor, item).await;
+        }
+        if !self.begin(&song, self.lyrics(actor, item).await?, voice).await? {
+            if !self.stems.engine_installed().await {
+                self.fail(&song, MakeFailure::NotInstalled);
+            } else if let Err(error) = self.stems.request(actor, item, None).await {
+                self.fail(&song, MakeFailure::Failed);
+                return Err(error);
+            } else {
+                self.finish_item(actor.clone(), item);
+            }
+        }
+        self.item_make_status(actor, item).await
+    }
+
+    async fn lyrics(&self, actor: &Actor, item: ItemId) -> Result<Option<LyricsResponse>> {
+        let plugins = self.plugins.as_ref();
+        match crate::lyrics::lyrics_for_item(&self.db, plugins, actor, item).await {
+            Err(Error::NotFound) => Ok(None),
+            other => other.map(Some),
+        }
+    }
+
+    /// Makes the file once the track's voice is there.
+    fn finish_item(&self, actor: Actor, item: ItemId) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            let made_file = async {
+                loop {
+                    let status = this.stems.status(&actor, item).await?;
+                    if status.state == StemState::None {
+                        // The song was being separated aside, which stops when something plays.
+                        this.stems.request(&actor, item, None).await?;
+                    } else if !status.is_on_its_way() {
+                        break;
+                    }
+                    tokio::time::sleep(LOOK_AGAIN).await;
+                }
+                let Some(voice) = this.stems.voice(&actor, item).await? else { return Ok(false) };
+                let lyrics = this.lyrics(&actor, item).await?;
+                this.begin(&Song::Item(item), lyrics, Some(voice)).await
+            };
+            this.finish(&Song::Item(item), made_file.await);
+        });
     }
 
     /// The kept file, when it is made from the same things in the same way; else a new one.
@@ -293,8 +519,9 @@ impl KaraokeMadeService {
         let lines = timed_lines(&lyrics.lines);
         let from = made_from(&lines, &voice)?;
         if let Some(kept) = repo::get(&self.db, song).await?
-            && kept.method >= karaoke_file::METHOD
-            && (kept.rejected || kept.made_from == from || kept.made_from == IMPORTED)
+            && (kept.rejected
+                || (kept.method >= karaoke_file::METHOD
+                    && (kept.made_from == from || kept.made_from == IMPORTED)))
         {
             let Some(text) = kept.lines else { return Ok(None) };
             if let Ok(lines) = serde_json::from_str(&text) {
@@ -317,9 +544,6 @@ impl KaraokeMadeService {
 
     /// The file that came from another server, for a song without a separated voice here.
     pub(crate) async fn imported(&self, song: &Song) -> Result<Option<KaraokeSong>> {
-        if !is_on(&self.db).await? {
-            return Ok(None);
-        }
         let row = repo::get(&self.db, song).await?.filter(|made| made.made_from == IMPORTED);
         let lines = row.and_then(|made| serde_json::from_str(&made.lines?).ok());
         Ok(lines.map(|lines| song_of(song, lines)))
@@ -357,18 +581,24 @@ impl KaraokeMadeService {
         Ok(())
     }
 
-    /// Whether the song is sung from a made file, and whether an admin rejected it: both told
-    /// with its lyrics.
-    pub(crate) async fn state(&self, song: &Song) -> Result<(bool, bool)> {
-        if !is_on(&self.db).await? {
-            return Ok((false, false));
-        }
-        Ok(repo::get(&self.db, song).await?.map_or((false, false), |made| {
-            (made.lines.is_some(), made.rejected && made.method >= karaoke_file::METHOD)
-        }))
+    /// Tells with the song's lyrics whether it is sung from a made file, whether an admin
+    /// rejected one, and whether the caller may have one made.
+    pub(crate) async fn tell(
+        &self,
+        actor: &Actor,
+        song: &Song,
+        lyrics: &mut LyricsResponse,
+    ) -> Result<()> {
+        let kept = repo::get(&self.db, song).await?;
+        lyrics.made_with_ai = kept.as_ref().is_some_and(|made| made.lines.is_some());
+        lyrics.made_rejected = kept.is_some_and(|made| made.rejected);
+        lyrics.can_make_karaoke =
+            actor.is_admin && usable(lyrics) && !lyrics.made_with_ai && !lyrics.made_rejected;
+        Ok(())
     }
 
-    /// Takes the made file away for everyone (admins); this method does not make it again.
+    /// Takes the made file away for everyone (admins). It stays away, also with a better method,
+    /// until an admin lets it be made again ([`Self::allow`]).
     /// Not found when the song has none. The caller has checked that the actor may see it.
     pub async fn reject(&self, actor: &Actor, song: &Song) -> Result<()> {
         actor.require_admin()?;
@@ -388,7 +618,8 @@ impl KaraokeMadeService {
     /// Queues the track's separation for when there is nothing better to do, once.
     async fn ask_for_voice(&self, item: ItemId) -> Result<()> {
         let Some(jobs) = &self.jobs else { return Ok(()) };
-        if !self.stems.engine_installed().await || self.stems.tried(item) {
+        if !is_on(&self.db).await? || !self.stems.engine_installed().await || self.stems.tried(item)
+        {
             return Ok(());
         }
         {
@@ -439,7 +670,8 @@ impl JobHandler for KaraokeMadeJobHandler {
                 .as_i64()
                 .ok_or_else(|| Error::Validation("a karaoke file without itemId".into()))?,
         );
-        if !is_on(&self.made.db).await? {
+        // Turned off since, or somebody asked for the same separation and it is on its way.
+        if !is_on(&self.made.db).await? || self.made.stems.is_working(item) {
             self.made.done(item);
             return Ok(());
         }
@@ -505,5 +737,29 @@ mod tests {
         assert!(song.made_with_ai && !song.from_vocals);
         assert_eq!((song.min_pitch, song.max_pitch), (0, 4));
         assert_eq!(song.voices[0].lines[0].notes[0].text, "la ");
+    }
+
+    #[test]
+    fn a_word_without_a_note_is_shown_without_a_pitch() {
+        let note = |start_ms, midi, text: &str, no_pitch| karaoke_file::MadeNote {
+            start_ms,
+            duration_ms: 300,
+            midi,
+            text: text.into(),
+            no_pitch,
+        };
+        let made = MadeFile {
+            method: karaoke_file::METHOD,
+            lines: vec![vec![note(0, 70, "one ", true), note(500, 64, "two ", false)]],
+            covered: 1.0,
+            on_start: 1.0,
+            used: 1.0,
+            one_tone: 0.2,
+            fit: None,
+        };
+        let song = song_of(&Song::Item(ItemId(3)), good_lines(made).unwrap());
+        let notes = &song.voices[0].lines[0].notes;
+        assert_eq!((notes[0].kind, notes[1].kind), (NoteKind::Freestyle, NoteKind::Normal));
+        assert_eq!((song.min_pitch, song.max_pitch), (4, 4), "it has no part in the range");
     }
 }

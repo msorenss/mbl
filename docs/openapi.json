@@ -5107,7 +5107,7 @@
         "tags": [
           "karaoke"
         ],
-        "summary": "Takes away the karaoke file MBL made for the track, for everyone (admins). It is not made\nagain until the method is better, or an admin asks for it.",
+        "summary": "Takes away the karaoke file MBL made for the track, for everyone (admins). It is not made\nagain until an admin asks for it.",
         "operationId": "reject_made_karaoke_file",
         "parameters": [
           {
@@ -5126,6 +5126,69 @@
           "404": {
             "description": "The track has no made file"
           }
+        }
+      }
+    },
+    "/api/v1/items/{id}/karaoke/make": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "How far the track's karaoke file has come, once an admin has asked MBL to make it.",
+        "operationId": "get_karaoke_make_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMakeStatus"
+                }
+              }
+            }
+          },
+          "404": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Makes a karaoke file for a track with timed lyrics (admins), and separates its voice first\nwhen needed. Works also when MBL does not make files by itself. A file that was taken away\nis made again. Ask with GET until the state is `ready` or `failed`.",
+        "operationId": "make_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMakeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {}
         }
       }
     },
@@ -12699,6 +12762,70 @@
           "404": {
             "description": "The video has no made file"
           }
+        }
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/make": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The same as for a track, for a video from a site.",
+        "operationId": "get_online_song_make_status",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMakeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Makes a karaoke file for a video with timed lyrics (admins).",
+        "operationId": "make_online_song_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMakeStatus"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "422": {},
+          "502": {}
         }
       }
     },
@@ -28341,7 +28468,7 @@
       },
       "KaraokeMadeSetting": {
         "type": "object",
-        "description": "Whether MBL makes karaoke files itself.",
+        "description": "Whether MBL makes karaoke files by itself. Files that are made are used in any case.",
         "required": [
           "enabled"
         ],
@@ -28358,6 +28485,37 @@
             "format": "int32",
             "description": "Songs that have a file MBL made (read only).",
             "minimum": 0
+          }
+        }
+      },
+      "KaraokeMakeStatus": {
+        "type": "object",
+        "description": "How far a karaoke file asked for with the button has come.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Share of the whole work done (0–1), while separating or making."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MakeFailure",
+                "description": "Only when it failed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/MakeState"
           }
         }
       },
@@ -30650,6 +30808,10 @@
           "lines"
         ],
         "properties": {
+          "canMakeKaraoke": {
+            "type": "boolean",
+            "description": "The caller may have MBL make a karaoke file from these lyrics, and there is none yet:\n`POST …/karaoke/make`."
+          },
           "itemId": {
             "$ref": "#/components/schemas/ItemId",
             "description": "The track; 0 for a song played from a site (see `songKey`)."
@@ -30931,6 +31093,29 @@
             "description": "The viewer's offset from UTC in minutes, so `hour` means their local time."
           }
         }
+      },
+      "MakeFailure": {
+        "type": "string",
+        "description": "Why no karaoke file could be made. More may come: show an unknown one as `failed`.",
+        "enum": [
+          "wordsDoNotFit",
+          "noVoice",
+          "notInstalled",
+          "videosOff",
+          "noTimedLyrics",
+          "failed"
+        ]
+      },
+      "MakeState": {
+        "type": "string",
+        "enum": [
+          "none",
+          "queued",
+          "separating",
+          "making",
+          "ready",
+          "failed"
+        ]
       },
       "MarkerRow": {
         "type": "object",

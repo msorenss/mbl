@@ -1180,6 +1180,14 @@ path = "/api/v1/online/songs/{key}/karaoke/made"
 reason = "The same for a video from a site: an admin hears that the file is wrong."
 
 [[exclusions]]
+path = "/api/v1/items/{id}/karaoke/make"
+reason = "A button in the karaoke view that an admin presses for the song on screen, with its progress."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/make"
+reason = "The same button for a video from a site."
+
+[[exclusions]]
 path = "/api/v1/items/{id}/karaoke/key"
 reason = "The karaoke player asks every second while the server makes the song in another key; no assistant use."
 

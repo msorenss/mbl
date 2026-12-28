@@ -143,6 +143,28 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - Recordings from Live TV have no hash, and files of audiobooks only match by theirs.
 - No migration. Not tried: a real library, two real servers.
 
+### 2026-12-28 — A button for one song's karaoke file, server part (branch `feat/karaoke-make`, on top of `feat/karaoke-language`)
+- `GET`/`POST …/karaoke/make` for tracks and videos, `KaraokeMakeStatus`, `canMakeKaraoke` in the lyrics (administrators only). `begin` in `karaoke_made.rs` makes the file or keeps why not; `finish_item`/`finish_song` wait for the separation. What was asked for is kept in memory only.
+- The user's decision: files that are made are used also with the switch off; `is_on` only guards what is made unasked (`wanted`, `ask_for_voice`). No migration.
+- A separation run aside stops when something plays. When somebody has asked for the file, `finish_item` then queues an ordinary one.
+- A karaoke version of a video makes the original's file, as it borrows its notes.
+- The button in the web app and the apps is not built here.
+
+### 2026-12-28 — Word times from LRCLIB, the language of a text, and the right text (branch `feat/karaoke-language`, on top of `fix/karaoke-made-words`)
+- **Word times:** `catalog/lyricsfile.rs` turns LRCLIB's `lyricsfile` (YAML in a fixed shape, read without a new dependency) into enhanced LRC; anything unknown falls back to `syncedLyrics`. No migration: LRCLIB's rows in the cache begin with `[re:MBL words]` once they have been asked about, and older ones are asked about when the song is opened (again after a day when LRCLIB does not answer).
+- **Language:** `mbl-analysis/src/language.rs`, by small words, a line at a time. LRCLIB's own `language` is kept as `[la:…]` and not used: it called Cebuano songs Tagalog and Malay.
+- **Syllables** follow the line's language; `METHOD` is 3.
+- **The right text:** when two unlike languages are on 60 % of the lines or more, LRCLIB's search is asked once for the same song with far fewer words and the same length (`without_translation`).
+- **Measured** on free songs with known times: with LRCLIB's word times (13 of 39 songs have them) the words in the finished file are 62 ms off at the median, 276 ms with its line times. The English songs are as before with the new syllables. **No figures for Swedish, German or the Philippine languages:** there are only tests with known words, as no such song with known word times was at hand.
+- Not tried: a running server against the real LRCLIB, and singing to such files.
+
+### 2026-12-28 — AI-made karaoke files keep every word (branch `fix/karaoke-made-words`)
+- `mbl-analysis/src/karaoke_file.rs`, `METHOD` 2: `lay_timed` gives a word whose time has no note within 250 ms a note with `no_pitch` (the service sends it as `freestyle`; every client draws that already). Lines with a time only give exactly the same files as before.
+- **The checks:** `covered` is now the share of words whose line has singing. `fit` is new and only for 40 or more words with times: how well the words lie where they are against moved up to 5 s.
+- **Measured** on the 39 free songs with exact word times, before and after: words kept 82 and 100 %, right songs refused 6 and 2, another song's words stopped 38 and 39, words 3 s late stopped 34 and 39. With a time per line: 2, 37 and 22, unchanged.
+- **Rejected files stay away** with a new method too (in 3.5.0 they would have been made again).
+- Not tried: real lyrics with word times, singing to such a file.
+
 ### 2026-12-28 — Release v3.5.0: karaoke view on the Chromecast, camera clock, recordings in key, AI karaoke
 - Built on three machines and merged in `feat/3.5.0` (parts 1, 2, 3 and 7 of [the plan](docs/plans/3.5.0.md)); the entries below tell what two of them hold.
 - **Recordings:** `key` (−6 to 6) in `karaoke_recordings` (migration 0073); `KaraokeOverSong.tsx` plays a voice over its song in that key.

@@ -18,6 +18,7 @@ pub mod karaoke_recordings;
 pub mod karaoke_search;
 pub mod libraries;
 pub mod lyrics;
+mod lyricsfile;
 pub mod matchmaker;
 pub mod media_match;
 pub mod metadata_edit;

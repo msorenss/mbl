@@ -58,7 +58,31 @@ async fn a_video_is_separated_only_when_turned_on_and_then_sings_from_its_voice(
     assert_eq!(status.body["songKey"], KEY);
     assert_eq!(status.body["canSeparate"], false);
 
+    // The button for a karaoke file says what is missing.
+    let make = format!("/api/v1/online/songs/{KEY}/karaoke/make");
+    sqlx::query(
+        "INSERT INTO online_lyrics_cache (song_key, provider, synced, lyrics, fetched_at)
+         VALUES (?, 'lrclib', 1, ?, ?)",
+    )
+    .bind(KEY)
+    .bind("[re:MBL words]\n[00:01.00]la la\n[00:04.00]la\n")
+    .bind(mbl_core::time::now_ms())
+    .execute(&db.write)
+    .await
+    .unwrap();
+    let lyrics_setting = app.call(Method::GET, "/api/v1/system/lyrics", Some(&admin), None).await;
+    let mut lyrics_on = lyrics_setting.body.clone();
+    lyrics_on["enabled"] = json!(true);
+    app.call(Method::PUT, "/api/v1/system/lyrics", Some(&admin), Some(lyrics_on)).await;
+    let refused = app.call(Method::POST, &make, Some(&anna), None).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let missing = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(missing.status, StatusCode::ACCEPTED, "{}", missing.body);
+    assert_eq!(missing.body, json!({ "state": "failed", "reason": "notInstalled" }));
+
     services.stems.use_model(Arc::new(MixIsVocals));
+    let missing = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(missing.body, json!({ "state": "failed", "reason": "videosOff" }));
     let off = app.call(Method::POST, &stems, Some(&admin), None).await;
     assert_eq!(off.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", off.body);
     assert!(off.body.to_string().contains("Turn on"), "{}", off.body);
@@ -122,6 +146,16 @@ async fn a_video_is_separated_only_when_turned_on_and_then_sings_from_its_voice(
     assert_eq!(lines.len(), 2, "a pause starts a line: {lines:?}");
     let got = app.call(Method::GET, &backing, Some(&anna), None).await;
     assert_eq!(got.status, StatusCode::OK);
+    // The voice is there: the karaoke file is made at once.
+    let lyrics = format!("/api/v1/online/songs/{KEY}/lyrics");
+    let before = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(before.body["canMakeKaraoke"], true, "{}", before.body);
+    let file = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(file.body, json!({ "state": "ready" }));
+    let sung = app
+        .call(Method::GET, &format!("/api/v1/online/songs/{KEY}/karaoke"), Some(&anna), None)
+        .await;
+    assert_eq!(sung.body["madeWithAi"], true, "{}", sung.body);
     // Asking again keeps the result.
     let again = app.call(Method::POST, &stems, Some(&admin), None).await;
     assert_eq!(again.status, StatusCode::ACCEPTED, "{}", again.body);

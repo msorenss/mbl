@@ -12,7 +12,7 @@ use mbl_db::repo::lyrics::TrackLookupMeta;
 use mbl_db::repo::online_songs::{self as repo, Timing, TimingSource};
 
 use super::*;
-use crate::karaoke_made::Song as MadeSong;
+use crate::karaoke_made::{KaraokeMakeStatus, MakeFailure, Song as MadeSong};
 use crate::lyrics::{LyricsResponse, LyricsSource, SongRef};
 use crate::stems::{SongAudio, StemState, StemStatus};
 use crate::ultrastar::KaraokeSong;
@@ -404,19 +404,14 @@ impl OnlineService {
                 .await?
             }
         };
-        let (made_with_ai, made_rejected) = match &self.made {
-            Some(made) if source != LyricsSource::UltraStar => {
-                made.state(&MadeSong::Online(song.key.clone())).await?
-            }
-            _ => (false, false),
-        };
         let offset_ms = if synced && offset != 0 {
             crate::lyrics::shift_lines(&mut lines, offset);
             offset
         } else {
             0
         };
-        Ok(LyricsResponse {
+        let made_song = MadeSong::Online(song.key.clone());
+        let mut lyrics = LyricsResponse {
             item_id: ItemId(0),
             song_key: Some(song.key),
             synced,
@@ -426,9 +421,16 @@ impl OnlineService {
             offset_auto: offset_auto && synced,
             timing_pending: false,
             usdb_file,
-            made_with_ai,
-            made_rejected,
-        })
+            made_with_ai: false,
+            made_rejected: false,
+            can_make_karaoke: false,
+        };
+        if let Some(made) = &self.made
+            && source != LyricsSource::UltraStar
+        {
+            made.tell(actor, &made_song, &mut lyrics).await?;
+        }
+        Ok(lyrics)
     }
 
     /// The song's shift and whether MBL found it. Looked for once, the first time a song with a
@@ -559,6 +561,81 @@ impl OnlineService {
         }
         let audio = self.song_audio(&song.key).await?;
         stems.request_song(&song.key, audio, model).await
+    }
+
+    /// The video a karaoke file is made for: the original, for a karaoke version that borrows
+    /// its notes.
+    async fn made_for(&self, actor: &Actor, key: &str) -> Result<OnlineSong> {
+        let song = self.song(actor, key).await?;
+        if let Some(original) = &song.version_of
+            && self.karaoke_file_or_usdb(&song).await.is_none()
+            && let Some(original) = repo::song(&self.db, original).await?
+        {
+            return Ok(original);
+        }
+        Ok(song)
+    }
+
+    fn made(&self) -> Result<&crate::karaoke_made::KaraokeMadeService> {
+        self.made.as_ref().ok_or_else(|| Error::Unavailable("no karaoke files".into()))
+    }
+
+    /// How far the video's karaoke file has come.
+    pub async fn song_make_status(&self, actor: &Actor, key: &str) -> Result<KaraokeMakeStatus> {
+        let song = self.made_for(actor, key).await?;
+        let stems = self.stems()?.song_status(&song.key, actor.is_admin).await;
+        self.made()?.make_status(&MadeSong::Online(song.key), &stems).await
+    }
+
+    /// Makes the video's karaoke file (admins), and separates its voice first when needed.
+    pub async fn make_song(&self, actor: &Actor, key: &str) -> Result<KaraokeMakeStatus> {
+        actor.require_admin()?;
+        let song = self.made_for(actor, key).await?;
+        let (made, stems) = (self.made()?, self.stems()?);
+        let made_song = MadeSong::Online(song.key.clone());
+        if made.is_working(&made_song) {
+            return self.song_make_status(actor, key).await;
+        }
+        let lyrics = match self.song_lyrics(actor, &song.key).await {
+            Err(Error::NotFound) => None,
+            other => Some(other?),
+        };
+        let voice = stems.song_notes(&song.key).await;
+        if !made.begin(&made_song, lyrics, voice).await? {
+            let status = stems.song_status(&song.key, true).await;
+            if !status.engine_installed {
+                made.fail(&made_song, MakeFailure::NotInstalled);
+            } else if !status.can_separate {
+                made.fail(&made_song, MakeFailure::VideosOff);
+            } else {
+                match self.separate_song(actor, &song.key, None).await {
+                    Ok(_) => self.finish_song(actor.clone(), song.key.clone()),
+                    Err(error) => {
+                        made.fail(&made_song, MakeFailure::Failed);
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        self.song_make_status(actor, key).await
+    }
+
+    /// Makes the file once the video's voice is there.
+    fn finish_song(&self, actor: Actor, key: String) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            let song = MadeSong::Online(key.clone());
+            let (Ok(made), Ok(stems)) = (this.made(), this.stems()) else { return };
+            while stems.song_status(&key, true).await.is_on_its_way() {
+                tokio::time::sleep(crate::karaoke_made::LOOK_AGAIN).await;
+            }
+            let made_file = async {
+                let Some(voice) = stems.song_notes(&key).await else { return Ok(false) };
+                let lyrics = this.song_lyrics(&actor, &key).await?;
+                made.begin(&song, Some(lyrics), Some(voice)).await
+            };
+            made.finish(&song, made_file.await);
+        });
     }
 
     /// The video's backing track (its sound without the singer), when separated.
