@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
+import MadeKaraokeFiles from "./MadeKaraokeFiles";
 import SeparatedVideos from "./SeparatedVideos";
 import { Badge, Button, Row, Switch } from "./ui";
 import VoiceModels, { VOICE_COMPONENTS } from "./VoiceModels";
@@ -320,6 +321,12 @@ export default function AiEngines() {
               share={share()}
               onInstall={(c) => void install(c)}
               onRemove={(c) => void remove(c)}
+            />
+
+            <MadeKaraokeFiles
+              installed={s()
+                .components.map((c) => `${c.id}:${c.installed}`)
+                .join()}
             />
 
             <Show when={videoStems()}>

@@ -100,10 +100,17 @@ export function notesLabels(t: T, notes: NotesFrom | undefined): BadgeLabel[] {
       out.push({ text: t("From the folder"), title: t("The karaoke file lay beside the song") });
       break;
     case "voice":
-      out.push({
-        text: t("Notes from the voice"),
-        title: t("MBL found the notes in the separated voice"),
-      });
+      out.push(
+        notes.madeWithAi
+          ? {
+              text: t("Made with AI"),
+              title: t("Notes made with AI: they can be wrong, and the points are no high score."),
+            }
+          : {
+              text: t("Notes from the voice"),
+              title: t("MBL found the notes in the separated voice"),
+            },
+      );
       break;
     default:
       out.push({ text: t("Karaoke file"), title: t("Notes to sing for points") });
