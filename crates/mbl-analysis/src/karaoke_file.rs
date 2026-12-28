@@ -4,10 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::language::{self, Language};
 use crate::melody::MelodyNote;
 
 /// The method's version, kept with each file so that a better one can make it again.
-pub const METHOD: u32 = 2;
+pub const METHOD: u32 = 3;
 
 /// A singer may be this much before the line's time.
 const EARLY_MS: u64 = 150;
@@ -111,26 +112,38 @@ fn is_sign(c: char) -> bool {
     matches!(u32::from(c), 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7AF)
 }
 
-/// Splits a word where it is sung, near enough: a vowel or two in each syllable.
-pub fn syllables(word: &str) -> Vec<String> {
+/// Splits a word where it is sung, near enough: a vowel or two in each syllable. In the
+/// languages of the Philippines each vowel is one ("maaari", "tao"), and "ng" one sound.
+pub fn syllables(word: &str, language: Language) -> Vec<String> {
     let chars: Vec<char> = word.chars().collect();
     if chars.iter().any(|c| is_sign(*c)) {
         return chars.iter().map(char::to_string).collect();
     }
+    let philippine = language.is_philippine();
+    // Sung "ma-nga", but written without its first vowel.
+    if philippine && chars.len() >= 3 && word.to_lowercase().trim_end_matches(is_mark) == "mga" {
+        return vec![chars[0].to_string(), chars[1..].iter().collect()];
+    }
+    let vowel = |i: usize| chars.get(i).is_some_and(|c| is_vowel(*c));
+    // "y" beside a vowel is a consonant there ("bahay", "yelo").
+    let sung = |i: usize| {
+        vowel(i)
+            && !(philippine
+                && chars[i].eq_ignore_ascii_case(&'y')
+                && (vowel(i + 1) || (i > 0 && vowel(i - 1))))
+    };
     // Where each group of vowels starts and ends.
     let mut groups: Vec<(usize, usize)> = Vec::new();
-    for (i, c) in chars.iter().enumerate() {
-        if !is_vowel(*c) {
-            continue;
-        }
+    for i in (0..chars.len()).filter(|i| sung(*i)) {
         match groups.last_mut() {
-            Some((_, end)) if *end == i => *end = i + 1,
+            Some((_, end)) if *end == i && !philippine => *end = i + 1,
             _ => groups.push((i, i + 1)),
         }
     }
-    // A last "e" alone is mostly silent ("time"), but not after "l" ("little").
+    // In English a last "e" alone is mostly silent ("time"), but not after "l" ("little").
     let letters = chars.iter().rposition(|c| c.is_alphabetic()).map_or(0, |i| i + 1);
-    if groups.len() > 1
+    if language == Language::English
+        && groups.len() > 1
         && let Some(&(start, end)) = groups.last()
         && end == letters
         && end - start == 1
@@ -142,11 +155,24 @@ pub fn syllables(word: &str) -> Vec<String> {
     let mut cuts = vec![0];
     for pair in groups.windows(2) {
         let (from, to) = (pair[0].1, pair[1].0);
+        let ng = philippine
+            && to - from > 1
+            && chars[from].eq_ignore_ascii_case(&'n')
+            && chars[from + 1].eq_ignore_ascii_case(&'g');
         // One consonant goes with the vowel after it; of several the first stays.
-        cuts.push(if to - from > 1 { from + 1 } else { from });
+        cuts.push(match to - from {
+            0 | 1 => from,
+            2 if ng => from,
+            _ if ng => from + 2,
+            _ => from + 1,
+        });
     }
     cuts.push(chars.len());
     cuts.windows(2).map(|c| chars[c[0]..c[1]].iter().collect()).collect()
+}
+
+fn is_mark(c: char) -> bool {
+    !c.is_alphanumeric()
 }
 
 struct Syllable {
@@ -155,10 +181,10 @@ struct Syllable {
     weight: f32,
 }
 
-fn line_syllables(words: &[TimedWord]) -> Vec<Syllable> {
+fn line_syllables(words: &[TimedWord], language: Language) -> Vec<Syllable> {
     let mut out = Vec::new();
     for word in words {
-        let mut parts = syllables(word.text.trim());
+        let mut parts = syllables(word.text.trim(), language);
         if let Some(last) = parts.last_mut() {
             last.push(' ');
         }
@@ -290,12 +316,12 @@ fn sing(text: String, pieces: &[MelodyNote], out: &mut Vec<MadeNote>) {
 /// Lays the words between two times on the notes there. They start at `start` and are sung in
 /// `length` ms, or until the last note when that is sooner.
 fn lay_words(
-    words: &[TimedWord],
+    (words, language): (&[TimedWord], Language),
     notes: &[MelodyNote],
     (start, length): (u64, f32),
     out: &mut Vec<MadeNote>,
 ) {
-    let mut parts = line_syllables(words);
+    let mut parts = line_syllables(words, language);
     let Some(last) = notes.last().filter(|_| !parts.is_empty()) else { return };
     let span = (start, length.min(end(last).saturating_sub(start) as f32).max(200.0));
     let pieces = cut_to(notes.to_vec(), parts.len());
@@ -320,7 +346,12 @@ fn lay_words(
 
 /// Lays words that have a time each on the notes of their line, which ends at `until`. Every word
 /// keeps its time: where nothing is heard within reach it gets a note without a pitch.
-fn lay_timed(line: &TimedLine, here: &[MelodyNote], until: u64, out: &mut Vec<MadeNote>) {
+fn lay_timed(
+    (line, language): (&TimedLine, Language),
+    here: &[MelodyNote],
+    until: u64,
+    out: &mut Vec<MadeNote>,
+) {
     let time = |w: usize| line.words[w].start_ms.unwrap_or(line.start_ms);
     let (mut w, mut at) = (0, 0);
     while w < line.words.len() {
@@ -344,7 +375,7 @@ fn lay_timed(line: &TimedLine, here: &[MelodyNote], until: u64, out: &mut Vec<Ma
         }
         match mine.first().map(|n| n.start_ms) {
             Some(first) if first <= start + NEAR_MS => {
-                lay_words(words, &mine, (first, f32::INFINITY), out);
+                lay_words((words, language), &mine, (first, f32::INFINITY), out);
             }
             first => {
                 let text: String = words.iter().map(|w| format!("{} ", w.text.trim())).collect();
@@ -366,12 +397,16 @@ fn lay_timed(line: &TimedLine, here: &[MelodyNote], until: u64, out: &mut Vec<Ma
 
 /// How long the song takes for a letter, by its faster lines: the time to the next line often
 /// has a pause in it. `None` with a single line.
-fn pace(lines: &[TimedLine]) -> Option<f32> {
-    let sung: Vec<&TimedLine> = lines.iter().filter(|l| !l.words.is_empty()).collect();
+fn pace(lines: &[TimedLine], languages: &[Language]) -> Option<f32> {
+    let sung: Vec<(&TimedLine, &Language)> =
+        lines.iter().zip(languages).filter(|(l, _)| !l.words.is_empty()).collect();
     let mut paces: Vec<f32> = sung
         .windows(2)
-        .filter(|pair| pair[1].start_ms > pair[0].start_ms)
-        .map(|pair| (pair[1].start_ms - pair[0].start_ms) as f32 / weight(&pair[0].words))
+        .map(|pair| (pair[0], pair[1].0.start_ms))
+        .filter(|((line, _), next)| *next > line.start_ms)
+        .map(|((line, language), next)| {
+            (next - line.start_ms) as f32 / weight(&line.words, *language)
+        })
         .collect();
     paces.sort_by(f32::total_cmp);
     paces.get(paces.len() / 4).copied()
@@ -429,8 +464,8 @@ fn one_tone(notes: &[MelodyNote]) -> f32 {
     tones.values().max().map_or(0.0, |most| *most as f32 / all.max(1) as f32)
 }
 
-fn weight(words: &[TimedWord]) -> f32 {
-    line_syllables(words).iter().map(|s| s.weight).sum::<f32>().max(1.0)
+fn weight(words: &[TimedWord], language: Language) -> f32 {
+    line_syllables(words, language).iter().map(|s| s.weight).sum::<f32>().max(1.0)
 }
 
 /// Makes the file. `lines` in the order they are sung, `notes` as [`crate::melody::melody`]
@@ -439,13 +474,19 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
     let mut made = Vec::new();
     let (mut words, mut covered, mut used) = (0, 0, 0);
     let mut next_note = 0;
-    let pace = pace(lines);
+    let texts: Vec<String> = lines
+        .iter()
+        .map(|l| l.words.iter().map(|w| w.text.trim()).collect::<Vec<_>>().join(" "))
+        .collect();
+    let languages = language::of_lines(&texts);
+    let pace = pace(lines, &languages);
     for (i, line) in lines.iter().enumerate() {
         if line.words.is_empty() {
             continue;
         }
+        let language = languages[i];
         words += line.words.len();
-        let count = line_syllables(&line.words).len() as u64;
+        let count = line_syllables(&line.words, language).len() as u64;
         let longest = line.start_ms + LINE_BASE_MS + count * SYLLABLE_MAX_MS;
         let until = lines
             .get(i + 1)
@@ -468,13 +509,13 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
         }
         let mut out = Vec::new();
         if line.words.iter().all(|w| w.start_ms.is_some()) {
-            lay_timed(line, here, until, &mut out);
+            lay_timed((line, language), here, until, &mut out);
             // Not by what each word got: a word's time a little off says nothing about whether
             // the words belong to the singing.
             used += here.iter().map(|n| n.duration_ms).sum::<u64>();
         } else {
-            let length = pace.map_or(f32::INFINITY, |p| p * weight(&line.words));
-            lay_words(&line.words, here, (line.start_ms, length), &mut out);
+            let length = pace.map_or(f32::INFINITY, |p| p * weight(&line.words, language));
+            lay_words((&line.words, language), here, (line.start_ms, length), &mut out);
             used += out.iter().map(|n| n.duration_ms).sum::<u64>();
         }
         if !out.is_empty() {
@@ -515,14 +556,34 @@ mod tests {
 
     #[test]
     fn words_are_split_where_they_are_sung() {
-        assert_eq!(syllables("banana"), ["ba", "na", "na"]);
-        assert_eq!(syllables("winter,"), ["win", "ter,"]);
-        assert_eq!(syllables("time"), ["time"]);
-        assert_eq!(syllables("little"), ["lit", "tle"]);
-        assert_eq!(syllables("the"), ["the"]);
-        assert_eq!(syllables("måne"), ["måne"]);
-        assert_eq!(syllables("psst"), ["psst"]);
-        assert_eq!(syllables("さくら"), ["さ", "く", "ら"]);
+        use Language::{Cebuano, English, German, Swedish, Tagalog, Unknown};
+        for (language, words) in [
+            (English, "ba-na-na win-ter, time lit-tle the psst さ-く-ら rai-ning"),
+            (Swedish, "må-ne stjär-na ha-ve säng"),
+            (German, "lie-be mei-ne hal-te du"),
+            (Tagalog, "ma-a-a-ri ba-ba-e ta-o ka-hit m-ga ba-hay ha-li-ka nga-yon ka-ngi-nang"),
+            (Tagalog, "hang-gang mang-ga i-yong u-u-wi sa'-yo i-kaw"),
+            (Cebuano, "ka-a-yo M-ga, bu-ot"),
+            (Unknown, "ti-me lu-na sue-ño"),
+        ] {
+            for word in words.split(' ') {
+                let whole = word.replace('-', "");
+                assert_eq!(syllables(&whole, language).join("-"), word, "{language:?}");
+            }
+        }
+        assert_eq!(syllables("oo", Tagalog), ["o", "o"]);
+        assert_eq!(syllables("baby", Tagalog), ["ba", "by"]);
+    }
+
+    #[test]
+    fn a_line_is_split_by_its_own_language() {
+        let lines =
+            [line(1000, "ikaw ang tao sa bahay"), line(5000, "you are the time of my life")];
+        let notes: Vec<_> = (0..16).map(|i| note(1000 + i * 500, 450, 60 + i as i32 % 3)).collect();
+        let made = make(&lines, &notes);
+        assert_eq!(texts(&made.lines[0]), ["i", "kaw ", "ang ", "ta", "o ", "sa ", "ba", "hay "]);
+        let said = |line: &[MadeNote]| texts(line).into_iter().filter(|t| !t.is_empty()).count();
+        assert_eq!(said(&made.lines[1]), 7);
     }
 
     #[test]
@@ -601,12 +662,12 @@ mod tests {
 
     #[test]
     fn times_for_each_word_are_kept() {
-        let mut timed = line(1000, "one two");
+        let mut timed = line(1000, "sun two");
         timed.words[0].start_ms = Some(1000);
         timed.words[1].start_ms = Some(1600);
         let made = make(&[timed], &[note(1000, 1000, 60)]);
         let got: Vec<_> = made.lines[0].iter().map(|n| (n.start_ms, n.text.as_str())).collect();
-        assert_eq!(got, [(1000, "one "), (1600, "two ")]);
+        assert_eq!(got, [(1000, "sun "), (1600, "two ")]);
     }
 
     /// Words with a time each, from the line's start on.
@@ -625,13 +686,13 @@ mod tests {
     #[test]
     fn a_word_without_a_note_keeps_its_time_and_says_that_it_has_no_pitch() {
         // Nothing is heard at "two", and only the end of "four".
-        let words = timed(&[(1000, "one"), (1600, "two"), (2000, "three"), (2600, "four")]);
+        let words = timed(&[(1000, "sun"), (1600, "two"), (2000, "three"), (2600, "four")]);
         let notes = [note(1000, 500, 60), note(2000, 500, 64), note(3200, 400, 67)];
         let made = make(&[words], &notes);
         assert_eq!(
             sung(&made.lines[0]),
             [
-                (1000, "one ", false),
+                (1000, "sun ", false),
                 (1600, "two ", true),
                 (2000, "three ", false),
                 (2600, "four ", true),
