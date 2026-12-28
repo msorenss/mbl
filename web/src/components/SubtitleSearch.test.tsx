@@ -43,6 +43,7 @@ it("searches in the viewer's language and downloads the chosen subtitle", async 
     () =>
       createComponent(SubtitleSearch, {
         itemId: 5,
+        partId: 11,
         title: "Heat",
         onClose: () => undefined,
         onDownloaded: downloaded,
@@ -61,7 +62,7 @@ it("searches in the viewer's language and downloads the chosen subtitle", async 
   button("Download")?.click();
   await tick();
   expect(post.mock.calls[0][1]).toMatchObject({
-    body: { fileId: 8, language: "sv", hearingImpaired: true },
+    body: { fileId: 8, language: "sv", hearingImpaired: true, partId: 11 },
   });
   expect(downloaded).toHaveBeenCalledWith(expect.objectContaining({ streamIndex: 3 }));
   expect(document.body.textContent).toContain("Saved as Heat.sv.srt.");

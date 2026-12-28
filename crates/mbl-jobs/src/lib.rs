@@ -36,6 +36,8 @@ pub mod kinds {
     /// Captions and ad breaks in finished Live TV recordings.
     pub const DVR_EXTRAS: &str = "dvr.extras";
     pub const KARAOKE_STEMS: &str = "karaoke.stems";
+    /// Separates a voice for a karaoke file MBL makes itself, when there is nothing better to do.
+    pub const KARAOKE_MADE: &str = "karaoke.made";
     pub const DOWNLOAD_TRANSCODE: &str = "download.transcode";
 }
 

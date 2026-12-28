@@ -1201,7 +1201,7 @@ impl KaraokeService {
         room.touched_at = now_ms();
         room.broadcast();
         drop(rooms);
-        lists.prepare(&coming);
+        lists.prepare(actor, &coming);
         Ok(())
     }
 
@@ -1278,6 +1278,19 @@ impl KaraokeService {
                 sung,
             )
         };
+        // Points on notes MBL made itself are shown, but are no high score.
+        let on_made = match &self.db {
+            Some(db) => {
+                use mbl_db::repo::karaoke_made::Song;
+                let sung = song.clone().map_or(Song::Item(item), Song::Online);
+                crate::karaoke_made::in_use(db, &sung).await.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "could not tell what the song was sung from");
+                    false
+                })
+            }
+            None => false,
+        };
+        let scores = if on_made { Vec::new() } else { scores };
         if let Some(db) = &self.db {
             let (song, members) = sung;
             if let Err(e) = mbl_db::repo::karaoke_history::record(db, &song, &members).await {
@@ -1294,7 +1307,8 @@ impl KaraokeService {
             };
             match saved {
                 Ok(best) => {
-                    new_record = top.level != KaraokeLevel::Easy
+                    new_record = !on_made
+                        && top.level != KaraokeLevel::Easy
                         && best.is_none_or(|b| i64::from(top.score) > b);
                 }
                 Err(e) => tracing::warn!(error = %e, "karaoke scores were not saved"),

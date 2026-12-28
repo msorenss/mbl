@@ -24,14 +24,22 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   TV's speakers, echo), and karaoke files from the real USDB.
 - **[try]** The karaoke search (3.1.0) on a running server with a real USDB account: how fast USDB
   answers, and whether artist and title are guessed right when they are typed without a dash.
-- **[try]** The general search in karaoke and WebTV with the real services, and in TV mode with a remote.
-- **[try]** Cast of WebTV and karaoke videos to a real Chromecast and Nest Hub: size, key and lyrics.
+- **[try]** The general search in TV mode with a remote. (In the web app with the real services it works,
+  2026-12-27.)
+- **[try]** The karaoke view on a real Chromecast and Nest Hub (3.5.0): smooth notes, in time with the
+  voice, and the text back afterwards. The receiver is published when the change reaches `main`.
+- **[try]** Cast of WebTV and karaoke videos to a Nest Hub: the size. (Chromecast from the web app works,
+  with text, 2026-12-27.)
 - **[try]** Karaoke in another key with real songs and singers: does −3 or +3 sound right, do the
   points hold, and how long does a song take on a Raspberry Pi?
-- **[build]** Karaoke recordings that hold only the voice need the key they were sung in: played
-  over the song in its own key they are wrong. Needs an optional `key` from the apps.
+- **[try]** A real voice-only recording played over its song, in the song's key and in another (3.5.0).
+- **[try]** The time of day in camera recordings (3.5.0) with a real Frigate, against the clock in the
+  camera's own picture, on a real TV, and in full screen on an iPhone.
+- **[try]** Downloaded and generated subtitles for a real film with an optimised copy (mended after 3.4.0).
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
+- **[try]** Karaoke files made with AI: sing some of them. The figures are from 39 free songs with
+  UltraStar files and the fast voice model only, not from USDB, and nobody has sung to a made file.
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.
@@ -129,7 +137,7 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
 - H.265 cameras in each player, and the cameras on a real TV with a remote. (Live, events and
   recordings work in the browser with a real Frigate 0.18.3 since 2026-12-26.)
 - **[build]** The time of day in the player for recordings. Frigate can leave out parts without
-  motion, so an hour may be 26 minutes long. The user wants to wait with this (2026-12-26).
+  motion, so an hour may be 26 minutes long. Planned for 3.5.0 (part 2).
 - Recordings in TV mode, and live streams with their own user name (`rtsp` in go2rtc), with a
   real Frigate (3.4.0).
 

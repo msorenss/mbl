@@ -74,6 +74,13 @@ pub struct KaraokeSong {
     /// have no syllables.
     #[serde(default)]
     pub from_vocals: bool,
+    /// MBL made the notes and laid the words on them itself: they may be wrong, and any
+    /// points are no high score. Left out for a file someone made.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub made_with_ai: bool,
+    /// The notes are shown but give no points.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_points: bool,
 }
 
 impl KaraokeSong {
@@ -166,6 +173,8 @@ impl UltraStar {
             min_pitch: pitches().min().unwrap_or(0),
             max_pitch: pitches().max().unwrap_or(0),
             from_vocals: false,
+            made_with_ai: false,
+            no_points: false,
         }
     }
 }

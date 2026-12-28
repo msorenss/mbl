@@ -11,6 +11,7 @@ use mbl_core::plugin_api::{
 };
 use mbl_core::{Actor, Error, ItemId, MediaKind, PartId, Result};
 use mbl_db::Db;
+use mbl_db::repo::media::StreamPart;
 use mbl_db::repo::settings::SettingsRepo;
 use mbl_metadata::{OpenSubtitlesClient, SubtitleQuery};
 use serde::{Deserialize, Serialize};
@@ -84,6 +85,9 @@ pub struct DownloadSubtitleRequest {
     pub language: String,
     #[serde(default)]
     pub hearing_impaired: bool,
+    /// The file that plays (`partId` of the playback); the original when left out.
+    #[serde(default)]
+    pub part_id: Option<PartId>,
 }
 
 /// A subtitle saved next to the video and added as a track.
@@ -469,6 +473,21 @@ impl SubtitleSearchService {
         }
     }
 
+    /// The file a new subtitle belongs to: `wanted`, or the one playback prefers. A track on
+    /// another file of the title cannot be chosen in the player.
+    async fn subtitle_part(&self, item: ItemId, wanted: Option<PartId>) -> Result<StreamPart> {
+        let mut parts = mbl_db::repo::media::parts_for_item(&self.db, item).await?;
+        parts.retain(|p| p.missing_since.is_none());
+        if let Some(id) = wanted {
+            return parts.into_iter().find(|p| p.id == id).ok_or(Error::NotFound);
+        }
+        crate::playback::originals_first(&mut parts);
+        parts
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::Validation("This title has no video file".into()))
+    }
+
     /// Download a subtitle next to the title's video and add it as a track.
     pub async fn download(
         &self,
@@ -478,11 +497,7 @@ impl SubtitleSearchService {
     ) -> Result<DownloadedSubtitleTrack> {
         let language = clean_language(&req.language)?;
         let detail = self.video(actor, item).await?;
-        let parts = mbl_db::repo::media::parts_for_item(&self.db, detail.id).await?;
-        let part = parts
-            .iter()
-            .find(|p| p.missing_since.is_none())
-            .ok_or_else(|| Error::Validation("This title has no video file".into()))?;
+        let part = self.subtitle_part(detail.id, req.part_id).await?;
         let resolved = self.stream.resolve_part(actor, part.id).await?;
         if resolved.path.to_str().is_some_and(|p| p.starts_with(mbl_core::NODE_URI_SCHEME)) {
             return Err(Error::Validation(

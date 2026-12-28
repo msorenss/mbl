@@ -25,6 +25,9 @@ vi.mock("hls.js", () => ({
   },
 }));
 
+vi.mock("../i18n", () => ({ useI18n: () => ({ t: (s: string) => s }) }));
+vi.mock("../context/ThemeContext", () => ({ useTheme: () => ({ locale: () => "sv" }) }));
+
 const viewing = (id: string, live = true) => ({
   data: { viewingId: id, streamUrl: `/api/v1/stream/cameras/${id}/index.m3u8`, live },
 });
@@ -150,4 +153,83 @@ it("is worked with a remote, and nothing under it hears the keys", async () => {
   press("Backspace");
   expect(onClose).toHaveBeenCalledOnce();
   window.removeEventListener("keydown", below);
+});
+
+const start = new Date(2026, 11, 26, 7, 0).getTime();
+const parts = [
+  { position: 0, start, duration: 60_000 },
+  { position: 60_000, start: start + 20 * 60_000, duration: 60_000 },
+];
+const recording = async () => {
+  const { data } = viewing("one", false);
+  return { data: { ...data, parts } };
+};
+const clock = () => document.querySelector(".camera-clock")?.textContent;
+const goTo = (seconds: number) => {
+  Object.defineProperty(video(), "duration", { configurable: true, value: 120 });
+  video().currentTime = seconds;
+  video().dispatchEvent(new Event("timeupdate"));
+};
+
+it("shows what time it was in a recording, and where the time jumps", async () => {
+  await show({ open: recording });
+  expect(video().controls).toBe(false);
+  goTo(59);
+  expect(clock()).toBe("07:00:59");
+  expect(document.querySelector(".camera-position")?.textContent).toBe("0:59 / 2:00");
+  goTo(60);
+  expect(clock()).toBe("07:20:00");
+  const gaps = document.querySelectorAll<HTMLElement>(".camera-gap");
+  expect([...gaps].map((gap) => gap.style.left)).toEqual(["50%"]);
+
+  const seek = document.querySelector<HTMLInputElement>(".camera-seek input");
+  expect(seek?.getAttribute("aria-valuetext")).toBe("07:20:00");
+  if (!seek) return;
+  seek.value = "90";
+  seek.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  expect(video().currentTime).toBe(90);
+});
+
+it("has a volume of its own, that goes with the sound button", async () => {
+  await show({ open: recording });
+  const volume = document.querySelector<HTMLInputElement>(".camera-volume");
+  const turn = (to: string) => {
+    if (volume) volume.value = to;
+    volume?.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    video().dispatchEvent(new Event("volumechange"));
+  };
+  const button = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  expect(volume?.getAttribute("aria-label")).toBe("Volume");
+  turn("0.4");
+  expect([video().volume, video().muted]).toEqual([0.4, false]);
+  expect(volume?.getAttribute("aria-valuetext")).toBe("40 %");
+  button("Turn the sound off")?.click();
+  video().dispatchEvent(new Event("volumechange"));
+  expect(volume?.value).toBe("0");
+  button("Turn the sound on")?.click();
+  video().dispatchEvent(new Event("volumechange"));
+  expect(volume?.value).toBe("0.4");
+  // Turned all the way down, the button brings the sound back.
+  turn("0");
+  expect(video().muted).toBe(true);
+  button("Turn the sound on")?.click();
+  expect([video().volume, video().muted]).toEqual([1, false]);
+});
+
+it("shows the clock in TV mode too, where the remote seeks", async () => {
+  await show({ open: recording }, true);
+  goTo(55);
+  video().dispatchEvent(new Event("playing"));
+  expect(clock()).toBe("07:00:55");
+  press("ArrowRight");
+  video().dispatchEvent(new Event("seeking"));
+  expect(clock()).toBe("07:20:05");
+  expect(document.querySelectorAll(".camera-timeline button, .camera-volume")).toHaveLength(0);
+});
+
+it("keeps the browser's own controls when the times are not known", async () => {
+  await show({ open: async () => viewing("one", false) });
+  expect(video().controls).toBe(true);
+  expect(clock()).toBeUndefined();
 });

@@ -12,6 +12,7 @@ use mbl_db::repo::lyrics::TrackLookupMeta;
 use mbl_db::repo::online_songs::{self as repo, Timing, TimingSource};
 
 use super::*;
+use crate::karaoke_made::Song as MadeSong;
 use crate::lyrics::{LyricsResponse, LyricsSource, SongRef};
 use crate::stems::{SongAudio, StemState, StemStatus};
 use crate::ultrastar::KaraokeSong;
@@ -368,6 +369,8 @@ impl OnlineService {
             lyrics.offset_ms = 0;
             lyrics.offset_auto = false;
             lyrics.usdb_file = None; // The original's, and rejected there.
+            lyrics.made_with_ai = false;
+            lyrics.made_rejected = false;
             if lyrics.synced {
                 crate::lyrics::shift_lines(&mut lyrics.lines, timing.offset_ms);
                 lyrics.offset_ms = timing.offset_ms;
@@ -401,6 +404,12 @@ impl OnlineService {
                 .await?
             }
         };
+        let (made_with_ai, made_rejected) = match &self.made {
+            Some(made) if source != LyricsSource::UltraStar => {
+                made.state(&MadeSong::Online(song.key.clone())).await?
+            }
+            _ => (false, false),
+        };
         let offset_ms = if synced && offset != 0 {
             crate::lyrics::shift_lines(&mut lines, offset);
             offset
@@ -417,6 +426,8 @@ impl OnlineService {
             offset_auto: offset_auto && synced,
             timing_pending: false,
             usdb_file,
+            made_with_ai,
+            made_rejected,
         })
     }
 
@@ -504,6 +515,12 @@ impl OnlineService {
     /// Voice separation for videos (karaoke K7 Y5).
     pub fn with_stems(mut self, stems: crate::stems::StemService) -> Self {
         self.stems = Some(stems);
+        self
+    }
+
+    /// Karaoke files MBL makes itself.
+    pub fn with_made(mut self, made: crate::karaoke_made::KaraokeMadeService) -> Self {
+        self.made = Some(made);
         self
     }
 
@@ -620,17 +637,22 @@ impl OnlineService {
                 Some(stems) => stems.song_notes(&song.key).await.ok_or(Error::NotFound)?,
                 None => return Err(Error::NotFound),
             };
-            let starts: Vec<u64> = self
-                .song_lyrics(actor, &song.key)
-                .await
-                .ok()
-                .filter(|l| l.synced)
+            let lyrics = self.song_lyrics(actor, &song.key).await.ok().filter(|l| l.synced);
+            if let (Some(made), Some(lyrics)) = (&self.made, &lyrics)
+                && let Some(file) = made.for_video(&song.key, notes.clone(), lyrics).await?
+            {
+                return Ok(file);
+            }
+            let starts: Vec<u64> = lyrics
                 .map(|l| l.lines.iter().filter_map(|l| l.start_ms).collect())
                 .unwrap_or_default();
             let mut from_voice = crate::stems::song_from_notes(ItemId(0), &notes, &starts);
             from_voice.song_key = Some(song.key);
             return Ok(from_voice);
         };
+        if let Some(made) = &self.made {
+            made.replaced(&MadeSong::Online(song.key.clone())).await?;
+        }
         let mut notes = file.song(ItemId(0));
         let (offset, _) = self.timing(&song.key, Some(&file)).await?;
         notes.song_key = Some(song.key);

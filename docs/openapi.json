@@ -4827,6 +4827,56 @@
         }
       }
     },
+    "/api/v1/items/{id}/karaoke/made": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Lets MBL make the track's karaoke file again (admins), the next time it is opened.",
+        "operationId": "allow_made_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Takes away the karaoke file MBL made for the track, for everyone (admins). It is not made\nagain until the method is better, or an admin asks for it.",
+        "operationId": "reject_made_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The track has no made file"
+          }
+        }
+      }
+    },
     "/api/v1/items/{id}/karaoke/scores": {
       "get": {
         "tags": [
@@ -6487,6 +6537,57 @@
         ]
       }
     },
+    "/api/v1/karaoke/made": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Whether MBL makes karaoke files itself for songs without one (admins; off from the start),\nand how many it has made.",
+        "operationId": "get_karaoke_made_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMadeSetting"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Turns it on or off (admins; a model for voice separation must be installed).",
+        "operationId": "set_karaoke_made_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetKaraokeMade"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMadeSetting"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
+      }
+    },
     "/api/v1/karaoke/recordings": {
       "get": {
         "tags": [
@@ -6574,6 +6675,16 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "description": "Semitones the song played above its own key: −6 to 6, 0 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -12288,6 +12399,54 @@
           "403": {},
           "404": {},
           "422": {}
+        }
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/made": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Lets MBL make the video's karaoke file again (admins).",
+        "operationId": "allow_online_song_made_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The same as for a track, for a video from a site (admins).",
+        "operationId": "reject_online_song_made_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The video has no made file"
+          }
         }
       }
     },
@@ -22150,6 +22309,13 @@
           "live": {
             "type": "boolean"
           },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordedPart"
+            },
+            "description": "What time it was at each place in a recording, first part first. The time at a position is\nthat of the last part that begins at or before it, plus what has been played of the part.\nBetween two parts nothing was recorded. Left out for live pictures, and when Frigate does\nnot say."
+          },
           "streamUrl": {
             "type": "string",
             "description": "HLS playlist on this server. The address itself is the key: send no token with it."
@@ -24102,6 +24268,17 @@
             "type": "string",
             "description": "Language of the file (`sv`, `en`…), used in the file name."
           },
+          "partId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartId",
+                "description": "The file that plays (`partId` of the playback); the original when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pluginFile": {
             "type": [
               "string",
@@ -24863,6 +25040,17 @@
           "language": {
             "type": "string",
             "description": "The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect."
+          },
+          "partId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartId",
+                "description": "The file that plays (`partId` of the playback); the original when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -27544,6 +27732,28 @@
           }
         }
       },
+      "KaraokeMadeSetting": {
+        "type": "object",
+        "description": "Whether MBL makes karaoke files itself.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "engineInstalled": {
+            "type": "boolean",
+            "description": "A model for voice separation and ONNX Runtime are installed on the server (read only)."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs that have a file MBL made (read only).",
+            "minimum": 0
+          }
+        }
+      },
       "KaraokeMember": {
         "type": "object",
         "required": [
@@ -27761,6 +27971,7 @@
           "sizeBytes",
           "mimeType",
           "withMusic",
+          "key",
           "createdAt",
           "shared",
           "mine",
@@ -27790,6 +28001,11 @@
             "type": "integer",
             "format": "int64",
             "description": "The library track; 0 for a video, or when the track has been removed."
+          },
+          "key": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Semitones the song played above its own key (−6 to 6). A recording with only the voice\nis played over the song in this key."
           },
           "mimeType": {
             "type": "string",
@@ -28195,6 +28411,10 @@
             "$ref": "#/components/schemas/ItemId",
             "description": "The track; 0 for a song played from a site (see `songKey`)."
           },
+          "madeWithAi": {
+            "type": "boolean",
+            "description": "MBL made the notes and laid the words on them itself: they may be wrong, and any\npoints are no high score. Left out for a file someone made."
+          },
           "maxPitch": {
             "type": "integer",
             "format": "int32"
@@ -28203,6 +28423,10 @@
             "type": "integer",
             "format": "int32",
             "description": "Lowest and highest pitch in the song, for drawing."
+          },
+          "noPoints": {
+            "type": "boolean",
+            "description": "The notes are shown but give no points."
           },
           "songKey": {
             "type": [
@@ -29828,6 +30052,14 @@
             "items": {
               "$ref": "#/components/schemas/LyricLine"
             }
+          },
+          "madeRejected": {
+            "type": "boolean",
+            "description": "An admin took the made notes away; `POST …/karaoke/made` lets MBL make them again."
+          },
+          "madeWithAi": {
+            "type": "boolean",
+            "description": "Karaoke uses notes MBL made itself for these lyrics (`madeWithAi` in the notes). An admin\ncan take them away: `DELETE …/karaoke/made`."
           },
           "offsetAuto": {
             "type": "boolean",
@@ -31486,6 +31718,10 @@
               "null"
             ],
             "description": "The file's `#EDITION`, e.g. \"SingStar 80s\"."
+          },
+          "madeWithAi": {
+            "type": "boolean",
+            "description": "The notes are in a file MBL made itself (`source` is `voice`)."
           },
           "source": {
             "$ref": "#/components/schemas/NotesSource"
@@ -35014,6 +35250,32 @@
           }
         }
       },
+      "RecordedPart": {
+        "type": "object",
+        "description": "A stretch of a recording without gaps in time.",
+        "required": [
+          "position",
+          "start",
+          "duration"
+        ],
+        "properties": {
+          "duration": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it is (ms)."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where in the video it begins (ms)."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What time it was then (ms since 1970, UTC)."
+          }
+        }
+      },
       "Recording": {
         "type": "object",
         "required": [
@@ -36586,6 +36848,17 @@
         }
       },
       "SetFunnelRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetKaraokeMade": {
         "type": "object",
         "required": [
           "enabled"
@@ -38775,6 +39048,7 @@
         "description": "How a subtitle generation is going.",
         "required": [
           "itemId",
+          "partId",
           "state",
           "language",
           "engine",
@@ -38817,6 +39091,10 @@
           },
           "language": {
             "type": "string"
+          },
+          "partId": {
+            "$ref": "#/components/schemas/PartId",
+            "description": "The file the track belongs to."
           },
           "progress": {
             "type": "number",

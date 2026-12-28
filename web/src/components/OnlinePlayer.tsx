@@ -22,6 +22,7 @@ import KaraokeHost, { carriedRoom } from "./player/KaraokeHost";
 import type { KaraokeSong } from "./player/KaraokeNotes";
 import KaraokeVersions from "./player/KaraokeVersions";
 import KeyControl from "./player/KeyControl";
+import MadeKaraokeFile from "./player/MadeKaraokeFile";
 import OtherUploads from "./player/OtherUploads";
 import RejectUsdbFile from "./player/RejectUsdbFile";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
@@ -139,6 +140,7 @@ export function OnlinePlayer(props: {
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
   const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
+  const [madeFile, setMadeFile] = createSignal<"made" | "rejected" | null>(null);
   const [timingFound, setTimingFound] = createSignal(false);
   const [findingTiming, setFindingTiming] = createSignal(false);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
@@ -614,6 +616,7 @@ export function OnlinePlayer(props: {
 
   onCleanup(() => {
     disposed = true;
+    castManager.showKaraoke(null);
     abort.abort();
     clearTimeout(deadline);
     progress();
@@ -759,11 +762,13 @@ export function OnlinePlayer(props: {
                     media.currentTime = seconds;
                   }}
                   onAvailability={setHasLyrics}
+                  onTvSong={(song) => castManager.showKaraoke(song)}
                   onOffset={(ms, found) => {
                     setLyricsOffset(ms);
                     setTimingFound(found);
                   }}
                   onUsdbFile={setUsdbFile}
+                  onMadeFile={setMadeFile}
                   onPending={checkTiming}
                   revision={lyricsRevision()}
                   onExitKaraoke={() => chooseLyricsMode("inline")}
@@ -1012,6 +1017,16 @@ export function OnlinePlayer(props: {
               songKey={current().key}
               onSaved={() => setLyricsRevision((n) => n + 1)}
             />
+            <Show when={madeFile()}>
+              {(state) => (
+                <MadeKaraokeFile
+                  itemId={0}
+                  songKey={current().key}
+                  state={state()}
+                  onChanged={() => setLyricsRevision((n) => n + 1)}
+                />
+              )}
+            </Show>
             <Show when={usdbFile()}>
               {(file) => (
                 <RejectUsdbFile

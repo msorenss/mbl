@@ -415,6 +415,7 @@ impl KaraokeSearchService {
                     usdb_id: Some(marked.song.id),
                     edition: Some(marked.song.edition.clone()).filter(|e| !e.is_empty()),
                     creator: None,
+                    made_with_ai: false,
                 })
             });
             hits.push(KaraokeHit {

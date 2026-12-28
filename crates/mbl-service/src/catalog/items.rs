@@ -6,6 +6,8 @@ use mbl_db::repo::items::{self, ItemDetail, ItemFilter, ItemSummary, ListQuery};
 use mbl_db::repo::libraries::LibrariesRepo;
 use serde::Serialize;
 
+use crate::karaoke_made::Song;
+
 const SEARCH_PER_KIND: usize = 10;
 const HUB_SIZE: u32 = 20;
 
@@ -16,6 +18,7 @@ pub struct ItemService {
     ratings: Option<crate::ratings::RatingsService>,
     plugins: Option<crate::plugin_admin::PluginAdminService>,
     usdb: Option<crate::usdb::UsdbService>,
+    made: Option<crate::karaoke_made::KaraokeMadeService>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -37,7 +40,7 @@ pub struct Hub {
 
 impl ItemService {
     pub fn new(db: Db) -> Self {
-        Self { db, ratings: None, plugins: None, usdb: None }
+        Self { db, ratings: None, plugins: None, usdb: None, made: None }
     }
 
     pub fn with_ratings(mut self, ratings: crate::ratings::RatingsService) -> Self {
@@ -54,6 +57,12 @@ impl ItemService {
     /// Karaoke files are fetched from USDB when an admin has turned that on.
     pub fn with_usdb(mut self, usdb: crate::usdb::UsdbService) -> Self {
         self.usdb = Some(usdb);
+        self
+    }
+
+    /// Karaoke files MBL makes itself, for tracks without one.
+    pub fn with_made(mut self, made: crate::karaoke_made::KaraokeMadeService) -> Self {
+        self.made = Some(made);
         self
     }
 
@@ -121,12 +130,28 @@ impl ItemService {
         id: ItemId,
     ) -> Result<crate::ultrastar::KaraokeSong> {
         self.look_on_usdb(actor, id).await;
-        crate::lyrics::karaoke_for_item(&self.db, actor, id).await
+        let file = crate::lyrics::karaoke_for_item(&self.db, actor, id).await;
+        let Some(made) = &self.made else { return file };
+        match file {
+            Ok(file) => {
+                made.replaced(&Song::Item(id)).await?;
+                Ok(file)
+            }
+            Err(Error::NotFound) => made.for_item(actor, id).await?.ok_or(Error::NotFound),
+            Err(error) => Err(error),
+        }
     }
 
     pub async fn lyrics(&self, actor: &Actor, id: ItemId) -> Result<crate::lyrics::LyricsResponse> {
         self.look_on_usdb(actor, id).await;
-        crate::lyrics::lyrics_for_item(&self.db, self.plugins.as_ref(), actor, id).await
+        let mut lyrics =
+            crate::lyrics::lyrics_for_item(&self.db, self.plugins.as_ref(), actor, id).await?;
+        if let Some(made) = &self.made
+            && lyrics.source != crate::lyrics::LyricsSource::UltraStar
+        {
+            (lyrics.made_with_ai, lyrics.made_rejected) = made.state(&Song::Item(id)).await?;
+        }
+        Ok(lyrics)
     }
 
     /// Shifts the track's lyrics and karaoke notes by `offset_ms` (admins; 0 removes it).

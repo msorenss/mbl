@@ -16,6 +16,7 @@ const cast = vi.hoisted(() => ({
   selectSubtitle: vi.fn(async () => true),
   requestCastSession: vi.fn(),
   disposeSession: vi.fn(),
+  showKaraoke: vi.fn(),
   stopCasting: vi.fn(),
   getState: vi.fn(),
   pause: vi.fn(),
@@ -151,6 +152,8 @@ it("uses receiver position for progress/stop and routes keyboard controls remote
     expect.objectContaining({ body: { positionMs: 140000 } }),
   );
   expect(cast.disposeSession).toHaveBeenCalled();
+  // The next cast does not begin with this song's karaoke view.
+  expect(cast.showKaraoke).toHaveBeenLastCalledWith(null);
 });
 
 it("restores local volume and mute indicators after receiver disconnect", async () => {

@@ -20,9 +20,9 @@ pub use addons::{online, plugin_admin, plugin_http, plugins, searxng, youtube};
 pub use ai::{ai_engines, assistant, companion, hailo_models, intelligence, speech, voices};
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
-    karaoke_key, karaoke_lists, karaoke_recordings, karaoke_search, libraries, lyrics, matchmaker,
-    metadata_edit, missing, music, ratings, requests, song_book, stems, subtitle_search, ultrastar,
-    usdb,
+    karaoke_key, karaoke_lists, karaoke_made, karaoke_recordings, karaoke_search, libraries,
+    lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, song_book, stems,
+    subtitle_search, ultrastar, usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, spotify, tmdb_account, trakt, webhooks,
@@ -172,6 +172,8 @@ pub struct Services {
     pub karaoke_search: karaoke_search::KaraokeSearchService,
     /// Karaoke lists: tracks and videos for an evening, in order (K7 Y6c).
     pub karaoke_lists: karaoke_lists::KaraokeListService,
+    /// Karaoke files MBL makes itself.
+    pub karaoke_made: karaoke_made::KaraokeMadeService,
     /// Karaoke history and top lists (K7 Y6d).
     pub karaoke_history: karaoke_history::KaraokeHistoryService,
     /// What singers recorded and kept.
@@ -273,12 +275,19 @@ impl Services {
             Some(jobs.clone()),
         )
         .with_plugin_admin(plugin_admin.clone());
+        let karaoke_made = karaoke_made::KaraokeMadeService::new(
+            db.clone(),
+            stems.clone(),
+            Some(jobs.clone()),
+            Some(plugin_admin.clone()),
+        );
         let usdb = usdb::UsdbService::new(db.clone());
         let online = OnlineService::new(db.clone())
             .with_usdb(usdb.clone())
             .with_plugin_admin(plugin_admin.clone())
             .with_searxng(searxng.own())
-            .with_stems(stems.clone());
+            .with_stems(stems.clone())
+            .with_made(karaoke_made.clone());
         let karaoke_key = karaoke_key::KaraokeKeyService::new(
             stems.clone(),
             online.clone(),
@@ -293,6 +302,7 @@ impl Services {
             .with_plugin_admin(plugin_admin.clone());
 
         let items = ItemService::new(db.clone())
+            .with_made(karaoke_made.clone())
             .with_usdb(usdb.clone())
             .with_ratings(ratings.clone())
             .with_plugin_admin(plugin_admin.clone());
@@ -325,6 +335,7 @@ impl Services {
             song_book,
             karaoke_search,
             karaoke_lists,
+            karaoke_made,
             karaoke_recordings: karaoke_recordings::KaraokeRecordingService::new(
                 db.clone(),
                 karaoke_lists::KaraokeListService::new(db.clone(), online.clone()),

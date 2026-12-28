@@ -76,6 +76,19 @@ async fn answer(
             "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttp://frigate/vod/x/index-v1.m3u8\n"
                 .into_response()
         }
+        // 2026-10-24 23:59:50 UTC, before Stockholm's clocks go back, and on the other side of it.
+        "api/vod/Yard/start/1792886390/end/1792893600" => Json(json!({
+            "durations": [10_000, 10_000, 10_000],
+            "sequences": [{ "clips": [
+                { "type": "source", "path": "/media/frigate/recordings/2026-10-24/23/Yard/59.50.mp4" },
+                { "type": "source", "path": "/media/frigate/recordings/2026-10-25/00/Yard/00.00.mp4" },
+                { "type": "source", "path": "/media/frigate/recordings/2026-10-25/01/Yard/00.00.mp4" }
+            ] }]
+        }))
+        .into_response(),
+        "vod/Yard/start/1792886390/end/1792893600/master.m3u8" => "#EXTM3U\n".into_response(),
+        "vod/event/slow/master.m3u8" => "#EXTM3U\n".into_response(),
+        "api/vod/event/slow" => std::future::pending().await,
         "vod/event/1766700000.5-abc/seg-1-v1.m4s" => "a segment".into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
@@ -377,6 +390,32 @@ async fn events_and_recordings_play_from_this_server() {
     home.app.call(Method::PUT, "/api/v1/cameras/settings", Some(&home.admin), Some(without)).await;
     let gone = home.app.call(Method::GET, &address, None, None).await;
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_recording_says_what_time_it_was() {
+    let home = home("").await;
+    let hour = json!({ "start": 1_792_886_390_000_i64, "end": 1_792_893_600_000_i64 });
+    let play = home.post("/api/v1/cameras/Yard/recordings/play", &home.kim, hour).await;
+    assert_eq!(play.status, StatusCode::OK, "{}", play.body);
+    assert_eq!(
+        play.body["parts"],
+        json!([
+            { "position": 0, "start": 1_792_886_390_000_i64, "duration": 20_000 },
+            { "position": 20_000, "start": 1_792_890_000_000_i64, "duration": 10_000 }
+        ])
+    );
+    assert!(!play.body.to_string().contains("media/frigate"), "{}", play.body);
+    // Frigate says nothing about this one: it plays all the same.
+    let event =
+        home.post("/api/v1/cameras/events/1766700000.5-abc/play", &home.kim, json!({})).await;
+    assert_eq!(event.status, StatusCode::OK, "{}", event.body);
+    assert_eq!(event.body.get("parts"), None);
+    // And it is not waited for when it never answers.
+    let slow = home.post("/api/v1/cameras/events/slow/play", &home.kim, json!({}));
+    let slow = tokio::time::timeout(Duration::from_secs(8), slow).await.unwrap();
+    assert_eq!(slow.status, StatusCode::OK, "{}", slow.body);
+    assert_eq!(slow.body.get("parts"), None);
 }
 
 #[tokio::test]

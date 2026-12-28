@@ -51,6 +51,8 @@ pub enum GenerationState {
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleGeneration {
     pub item_id: ItemId,
+    /// The file the track belongs to.
+    pub part_id: PartId,
     pub state: GenerationState,
     pub language: String,
     /// The recognizer, e.g. `Whisper-Base.hef` or `whisper.cpp(ggml-base.bin)`.
@@ -76,6 +78,9 @@ pub struct SubtitleGeneration {
 pub struct GenerateSubtitlesRequest {
     /// The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect.
     pub language: String,
+    /// The file that plays (`partId` of the playback); the original when left out.
+    #[serde(default)]
+    pub part_id: Option<PartId>,
 }
 
 /// Generations by title, and the one that runs.
@@ -264,11 +269,7 @@ impl SubtitleSearchService {
         let language = clean_language(&req.language)?;
         let whisper_language = language.split('-').next().unwrap_or(&language).to_owned();
         let detail = self.video(actor, item).await?;
-        let parts = mbl_db::repo::media::parts_for_item(&self.db, detail.id).await?;
-        let part = parts
-            .iter()
-            .find(|p| p.missing_since.is_none())
-            .ok_or_else(|| Error::Validation("This title has no video file".into()))?;
+        let part = self.subtitle_part(detail.id, req.part_id).await?;
         let resolved = self.stream.resolve_part(actor, part.id).await?;
         if resolved.path.to_str().is_some_and(|p| p.starts_with(mbl_core::NODE_URI_SCHEME)) {
             return Err(Error::Validation(
@@ -288,6 +289,7 @@ impl SubtitleSearchService {
         let stop = Arc::new(AtomicBool::new(false));
         let job = SubtitleGeneration {
             item_id: item,
+            part_id: part.id,
             state: GenerationState::Running,
             language: language.clone(),
             engine: engine.name(),

@@ -2023,6 +2023,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/karaoke/made": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets MBL make the track's karaoke file again (admins), the next time it is opened. */
+        post: operations["allow_made_karaoke_file"];
+        /**
+         * Takes away the karaoke file MBL made for the track, for everyone (admins). It is not made
+         *     again until the method is better, or an admin asks for it.
+         */
+        delete: operations["reject_made_karaoke_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/karaoke/scores": {
         parameters: {
             query?: never;
@@ -2621,6 +2642,27 @@ export interface paths {
         post?: never;
         /** Takes a song off the list. */
         delete: operations["remove_karaoke_list_song"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/karaoke/made": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether MBL makes karaoke files itself for songs without one (admins; off from the start),
+         *     and how many it has made.
+         */
+        get: operations["get_karaoke_made_setting"];
+        /** Turns it on or off (admins; a model for voice separation must be installed). */
+        put: operations["set_karaoke_made_setting"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4615,6 +4657,24 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/made": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets MBL make the video's karaoke file again (admins). */
+        post: operations["allow_online_song_made_file"];
+        /** The same as for a track, for a video from a site (admins). */
+        delete: operations["reject_online_song_made_file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8448,6 +8508,13 @@ export interface components {
         /** @description Something to play. Fetching its files keeps it; delete it when done. */
         CameraViewing: {
             live: boolean;
+            /**
+             * @description What time it was at each place in a recording, first part first. The time at a position is
+             *     that of the last part that begins at or before it, plus what has been played of the part.
+             *     Between two parts nothing was recorded. Left out for live pictures, and when Frigate does
+             *     not say.
+             */
+            parts?: components["schemas"]["RecordedPart"][];
             /** @description HLS playlist on this server. The address itself is the key: send no token with it. */
             streamUrl: string;
             viewingId: string;
@@ -9034,6 +9101,7 @@ export interface components {
             hearingImpaired?: boolean;
             /** @description Language of the file (`sv`, `en`…), used in the file name. */
             language: string;
+            partId?: components["schemas"]["PartId"] | null;
             pluginFile?: string | null;
             /** @description The plugin that found the file (from the search hit); OpenSubtitles when left out. */
             provider?: string | null;
@@ -9277,6 +9345,7 @@ export interface components {
         GenerateSubtitlesRequest: {
             /** @description The language spoken (`sv`, `en`…); it names the file and tells Whisper what to expect. */
             language: string;
+            partId?: components["schemas"]["PartId"] | null;
         };
         /** @enum {string} */
         GenerationState: "running" | "done" | "failed" | "cancelled";
@@ -10015,6 +10084,17 @@ export interface components {
             title: string;
             url?: string | null;
         };
+        /** @description Whether MBL makes karaoke files itself. */
+        KaraokeMadeSetting: {
+            enabled: boolean;
+            /** @description A model for voice separation and ONNX Runtime are installed on the server (read only). */
+            engineInstalled?: boolean;
+            /**
+             * Format: int32
+             * @description Songs that have a file MBL made (read only).
+             */
+            songs?: number;
+        };
         KaraokeMember: {
             /**
              * Format: int32
@@ -10117,6 +10197,12 @@ export interface components {
              * @description The library track; 0 for a video, or when the track has been removed.
              */
             itemId: number;
+            /**
+             * Format: int32
+             * @description Semitones the song played above its own key (−6 to 6). A recording with only the voice
+             *     is played over the song in this key.
+             */
+            key: number;
             /** @description `audio/webm`, `audio/ogg` or `audio/mp4`. */
             mimeType: string;
             /** @description The caller's own. */
@@ -10265,6 +10351,11 @@ export interface components {
             fromVocals?: boolean;
             /** @description The track; 0 for a song played from a site (see `songKey`). */
             itemId: components["schemas"]["ItemId"];
+            /**
+             * @description MBL made the notes and laid the words on them itself: they may be wrong, and any
+             *     points are no high score. Left out for a file someone made.
+             */
+            madeWithAi?: boolean;
             /** Format: int32 */
             maxPitch: number;
             /**
@@ -10272,6 +10363,8 @@ export interface components {
              * @description Lowest and highest pitch in the song, for drawing.
              */
             minPitch: number;
+            /** @description The notes are shown but give no points. */
+            noPoints?: boolean;
             /** @description The online song (`youtube:<id>`) these notes are for, instead of a track. */
             songKey?: string | null;
             /** @description One voice, or two for a duet. */
@@ -10872,6 +10965,13 @@ export interface components {
             /** @description The track; 0 for a song played from a site (see `songKey`). */
             itemId: components["schemas"]["ItemId"];
             lines: components["schemas"]["LyricLine"][];
+            /** @description An admin took the made notes away; `POST …/karaoke/made` lets MBL make them again. */
+            madeRejected?: boolean;
+            /**
+             * @description Karaoke uses notes MBL made itself for these lyrics (`madeWithAi` in the notes). An admin
+             *     can take them away: `DELETE …/karaoke/made`.
+             */
+            madeWithAi?: boolean;
             /**
              * @description The shift was found by MBL (the karaoke file matched with the separated voice), not set
              *     by an admin.
@@ -11435,6 +11535,8 @@ export interface components {
             creator?: string | null;
             /** @description The file's `#EDITION`, e.g. "SingStar 80s". */
             edition?: string | null;
+            /** @description The notes are in a file MBL made itself (`source` is `voice`). */
+            madeWithAi?: boolean;
             source: components["schemas"]["NotesSource"];
             /**
              * Format: int64
@@ -12526,6 +12628,24 @@ export interface components {
             /** Format: int64 */
             updatedAt: number;
         };
+        /** @description A stretch of a recording without gaps in time. */
+        RecordedPart: {
+            /**
+             * Format: int64
+             * @description How long it is (ms).
+             */
+            duration: number;
+            /**
+             * Format: int64
+             * @description Where in the video it begins (ms).
+             */
+            position: number;
+            /**
+             * Format: int64
+             * @description What time it was then (ms since 1970, UTC).
+             */
+            start: number;
+        };
         Recording: {
             /** @description Whether this caller may cancel/delete the recording. */
             canDelete?: boolean;
@@ -12988,6 +13108,9 @@ export interface components {
             order: string;
         };
         SetFunnelRequest: {
+            enabled: boolean;
+        };
+        SetKaraokeMade: {
             enabled: boolean;
         };
         SetLinkedTokenRequest: {
@@ -13718,6 +13841,8 @@ export interface components {
             finishedAt?: number | null;
             itemId: components["schemas"]["ItemId"];
             language: string;
+            /** @description The file the track belongs to. */
+            partId: components["schemas"]["PartId"];
             /**
              * Format: float
              * @description 0–1, by the place in the film.
@@ -19594,6 +19719,69 @@ export interface operations {
             };
         };
     };
+    allow_made_karaoke_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reject_made_karaoke_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The track has no made file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_karaoke_high_scores: {
         parameters: {
             query?: never;
@@ -21082,6 +21270,66 @@ export interface operations {
             };
         };
     };
+    get_karaoke_made_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMadeSetting"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_karaoke_made_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetKaraokeMade"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMadeSetting"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_karaoke_recordings: {
         parameters: {
             query?: {
@@ -21121,6 +21369,8 @@ export interface operations {
                 startMs?: number;
                 durationMs?: number;
                 withMusic?: boolean;
+                /** @description Semitones the song played above its own key: −6 to 6, 0 when left out. */
+                key?: number;
                 score?: number;
             };
             header?: never;
@@ -26237,6 +26487,69 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    allow_online_song_made_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reject_online_song_made_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The video has no made file */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

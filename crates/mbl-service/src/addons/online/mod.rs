@@ -171,6 +171,8 @@ pub struct OnlineService {
     seasons: Arc<Mutex<series::SeasonCache>>,
     /// Voice separation for videos (karaoke K7 Y5).
     stems: Option<crate::stems::StemService>,
+    /// Karaoke files MBL makes itself.
+    made: Option<crate::karaoke_made::KaraokeMadeService>,
     /// Karaoke versions being compared with their original (Y7d).
     matching: versions::Matching,
     /// Videos waiting to be separated before their turn (Y7e).
@@ -197,6 +199,7 @@ impl OnlineService {
             searxng: Default::default(),
             seasons: Arc::new(Mutex::new(Default::default())),
             stems: None,
+            made: None,
             matching: Default::default(),
             usdb: None,
             ahead: Default::default(),

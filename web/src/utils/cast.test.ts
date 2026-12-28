@@ -809,3 +809,45 @@ it("maps the browser subtitle appearance to a Cast text track style", async () =
     fontGenericFamily: "SANS_SERIF",
   });
 });
+
+it("hands the karaoke song to MBL's receiver with each stream, and takes it back", async () => {
+  const { session } = await google();
+  const { capabilityReport } = await import("./castReceiver");
+  const { CAPABILITY_NAMESPACE } = await import("./castProfile");
+  const { KARAOKE_NAMESPACE } = await import("./castKaraoke");
+  const listeners = new Map<string, (namespace: string, data: string) => void>();
+  const sent: { type: string; media?: string }[] = [];
+  Object.assign(session, {
+    addMessageListener: vi.fn((ns: string, cb: (namespace: string, data: string) => void) =>
+      listeners.set(ns, cb),
+    ),
+    removeMessageListener: vi.fn((ns: string) => listeners.delete(ns)),
+    sendMessage: vi.fn(async (ns: string, data: { nonce?: string; type: string }) => {
+      if (ns === KARAOKE_NAMESPACE) sent.push(data);
+      if (ns !== CAPABILITY_NAMESPACE) return;
+      const receiver = {
+        canDisplayType: () => true,
+        getDeviceCapabilities: () => ({ display_supported: true }),
+      };
+      const report = capabilityReport(receiver as never, data.nonce ?? "");
+      listeners.get(ns)?.(ns, JSON.stringify(report));
+    }),
+  });
+  const song = { lines: [{ startMs: 0, text: "La" }], voices: [] };
+  // Chosen before the TV: nothing is sent until the stream is there.
+  manager?.showKaraoke(song);
+  expect(sent).toEqual([]);
+  expect(await manager?.requestCastSession(media, undefined, async () => media)).toBe(true);
+  await tick();
+  expect(sent).toMatchObject([{ type: "song", media: "/api/v1/stream/direct/7" }]);
+  const next = { ...media, contentId: "http://192.168.1.20/api/v1/stream/direct/8" };
+  await manager?.requestCastSession(next, undefined, async () => next);
+  await tick();
+  expect(sent[1]).toMatchObject({ type: "song", media: "/api/v1/stream/direct/8" });
+  manager?.showKaraoke(null);
+  await tick();
+  expect(sent[2]).toEqual({ type: "clear" });
+  manager?.showKaraoke(null);
+  await tick();
+  expect(sent).toHaveLength(3);
+});

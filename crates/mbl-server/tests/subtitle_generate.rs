@@ -72,6 +72,9 @@ async fn subtitles_are_generated_from_the_speech_and_added_as_a_track() {
     .await
     .unwrap();
 
+    // An optimised copy beside the film does not take the track from the original.
+    common::add_optimized_copy(&app, &db, fixture.movie_id).await;
+
     let path = format!("/api/v1/items/{}/subtitles/generate", fixture.movie_id);
     // Without a recognizer the server says what is missing.
     mbl_ai::set_engines(mbl_ai::Engines { describer: None, detector: None, recognizer: None });
@@ -111,6 +114,7 @@ async fn subtitles_are_generated_from_the_speech_and_added_as_a_track() {
     // Five stretches of speech in 30 s; the "[Music]" one gives no cue.
     assert_eq!(recognizer.heard.load(Ordering::SeqCst), 5);
     assert_eq!(status["cues"], 4);
+    assert_eq!(status["partId"], fixture.movie_part_id);
 
     let srt = std::fs::read_to_string(movies.join("Heat (1995).sv.whisper.srt")).unwrap();
     let starts = cue_starts(&srt);

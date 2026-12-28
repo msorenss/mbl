@@ -40,6 +40,24 @@ acceptance list at the end is not complete for every device.
   comments from `…/speech/{reaction}`. That only works when MBL is reached over
   HTTPS; over plain HTTP the phone relays the comments.
 
+- The karaoke view uses `urn:x-cast:com.mbl.karaoke` (since 3.5.0). The sender hands over the
+  whole song, since the HTTPS page cannot fetch from a server with an HTTP address:
+
+  ```json
+  { "type": "song", "schemaVersion": 1, "id": "<one per sending>",
+    "media": "<path of the media's address>", "part": 0, "parts": 3, "data": "<text>" }
+  ```
+
+  The `data` of all parts, put together in order, is JSON:
+  `{"lines":[{"startMs","text","words":[{"startMs","text"}]}],"voices":[{"name","lines":[{"startMs","endMs","notes":[{"startMs","durationMs","pitch","kind"}]}]}]}`,
+  with the lines as in `…/lyrics` and the voices as in `…/karaoke`. A part holds at most 12,000
+  characters and a song at most 60 parts. `media` is the path alone, without host, query or token;
+  the song is drawn only over that media, by the receiver's own clock. Send the song again after
+  each LOAD, and `{"type":"clear"}` when the singer leaves the karaoke view.
+- Send the text track as before and leave it selected. A receiver that draws the view hides the
+  track itself and selects it again afterwards, so an older receiver, or one that cannot draw,
+  keeps showing the text. No answer is sent.
+
 The receiver does not import MBL's API client, sign-in or admin UI. Only media
 URLs that are already signed are handed over in the ordinary Cast LOAD, and the
 receiver token is limited to one companion session. The stream routes' existing
@@ -81,7 +99,7 @@ moved to the new one.
   `https://msorenss.github.io/mbl/cast-receiver/index.html`, and the application
   is published so unregistered devices can start it.
 - Every MBL version in use loads the same receiver page. Keep the capability,
-  telemetry and companion messages backwards compatible, or bump their schema
+  telemetry, companion and karaoke messages backwards compatible, or bump their schema
   version.
 
 ## Your own receiver

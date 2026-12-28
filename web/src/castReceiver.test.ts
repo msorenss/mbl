@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { KARAOKE_NAMESPACE } from "./utils/castKaraoke";
 import { CAPABILITY_NAMESPACE } from "./utils/castProfile";
 import { COMPANION_NAMESPACE, TELEMETRY_NAMESPACE } from "./utils/castReceiver";
 
@@ -30,6 +31,7 @@ it("boots CAF namespaces before start and exports only bounded diagnostic fields
     customNamespaces: {
       [CAPABILITY_NAMESPACE]: "JSON",
       [TELEMETRY_NAMESPACE]: "JSON",
+      [KARAOKE_NAMESPACE]: "JSON",
       [COMPANION_NAMESPACE]: "JSON",
     },
   });

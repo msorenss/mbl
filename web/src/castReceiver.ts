@@ -1,3 +1,5 @@
+import { KARAOKE_NAMESPACE } from "./utils/castKaraoke";
+import { installKaraokeView, type KaraokePlayer } from "./utils/castKaraokeView";
 import { CAPABILITY_NAMESPACE } from "./utils/castProfile";
 import {
   COMPANION_NAMESPACE,
@@ -11,7 +13,7 @@ import {
 type Framework = {
   CastReceiverContext: {
     getInstance: () => ReceiverContext & {
-      getPlayerManager: () => {
+      getPlayerManager: () => KaraokePlayer & {
         addEventListener: (event: string, listener: (event: unknown) => void) => void;
       };
       start: (options: unknown) => void;
@@ -27,6 +29,7 @@ if (framework) {
   installCapabilityChannel(context);
   installCompanionOverlay(context);
   const player = context.getPlayerManager();
+  installKaraokeView(context, player);
   const lastSent = new Map<string, number>();
   for (const name of [
     "ERROR",
@@ -58,6 +61,7 @@ if (framework) {
     customNamespaces: {
       [CAPABILITY_NAMESPACE]: framework.system.MessageType.JSON,
       [TELEMETRY_NAMESPACE]: framework.system.MessageType.JSON,
+      [KARAOKE_NAMESPACE]: framework.system.MessageType.JSON,
       [COMPANION_NAMESPACE]: framework.system.MessageType.JSON,
     },
   });

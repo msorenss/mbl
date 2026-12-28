@@ -7,7 +7,9 @@ import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
 import { isBack } from "../tv/spatialNav";
 import { hlsLoadPolicy } from "../utils/hlsRecovery";
+import type { RecordedPart } from "../utils/recordingClock";
 import { CameraStill } from "./CameraStill";
+import { CameraTimeline } from "./CameraTimeline";
 import { Button } from "./ui";
 
 type Viewing = components["schemas"]["CameraViewing"];
@@ -37,6 +39,7 @@ export function CameraPlayer(props: Props) {
 function Player(props: Props) {
   const { t } = useI18n();
   let element: HTMLVideoElement | undefined;
+  let dialog: HTMLDivElement | undefined;
   let closeButton: HTMLButtonElement | undefined;
   let hls: Hls | undefined;
   let viewing: string | undefined;
@@ -44,6 +47,8 @@ function Player(props: Props) {
   let retried = false;
   const [state, setState] = createSignal<"opening" | "playing" | "stills" | "failed">("opening");
   const [message, setMessage] = createSignal("");
+  // Known for most recordings. Without them the browser's own controls show the position only.
+  const [parts, setParts] = createSignal<RecordedPart[]>([]);
 
   const release = () => {
     hls?.destroy();
@@ -85,6 +90,7 @@ function Player(props: Props) {
     }
     viewing = answer.data.viewingId;
     if (closed || !element) return release();
+    setParts(answer.data.parts ?? []);
     const url = new URL(answer.data.streamUrl, window.location.href).href;
     const play = () => void element?.play().catch(() => undefined);
     if (Hls.isSupported()) {
@@ -135,6 +141,12 @@ function Player(props: Props) {
       if (step) element.currentTime = Math.max(0, element.currentTime + step);
     }
   };
+  const fullScreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    // The whole player, so that the clock comes along; an iPhone can only take the video.
+    else if (dialog?.requestFullscreen) void dialog.requestFullscreen().catch(() => undefined);
+    else (element as { webkitEnterFullscreen?: () => void } | undefined)?.webkitEnterFullscreen?.();
+  };
   onMount(() => {
     window.addEventListener("keydown", onKeyDown, true);
     if (!props.tv) closeButton?.focus();
@@ -148,7 +160,13 @@ function Player(props: Props) {
   });
 
   return (
-    <div class="camera-player" role="dialog" aria-modal="true" aria-label={props.video.title}>
+    <div
+      ref={dialog}
+      class="camera-player"
+      role="dialog"
+      aria-modal="true"
+      aria-label={props.video.title}
+    >
       <div class="camera-player-bar">
         <strong>{props.video.title}</strong>
         <Show when={!props.tv}>
@@ -178,7 +196,7 @@ function Player(props: Props) {
         ref={element}
         class="camera-video"
         style={{ display: state() === "stills" || state() === "failed" ? "none" : undefined }}
-        controls={!props.tv}
+        controls={!props.tv && parts().length === 0}
         muted={!!props.video.camera}
         playsinline
         onPlaying={() => {
@@ -186,6 +204,11 @@ function Player(props: Props) {
           setState("playing");
         }}
       />
+      <Show when={parts().length > 0 && state() !== "failed" && element}>
+        {(video) => (
+          <CameraTimeline video={video()} parts={parts()} tv={props.tv} onFullScreen={fullScreen} />
+        )}
+      </Show>
     </div>
   );
 }

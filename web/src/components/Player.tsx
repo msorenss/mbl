@@ -82,6 +82,7 @@ import { createHls } from "./player/createHls";
 import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/KaraokeHost";
 import type { KaraokeSong } from "./player/KaraokeNotes";
 import KeyControl from "./player/KeyControl";
+import MadeKaraokeFile from "./player/MadeKaraokeFile";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
@@ -337,6 +338,7 @@ export function Player(props: PlayerProps) {
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
   const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
+  const [madeFile, setMadeFile] = createSignal<"made" | "rejected" | null>(null);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
   /** The song's notes, for singers with a microphone at this device. */
   const [notes, setNotes] = createSignal<KaraokeSong | null>(null);
@@ -1238,6 +1240,7 @@ export function Player(props: PlayerProps) {
       if (progressInterval) clearInterval(progressInterval);
       if (hideControlsTimer) clearTimeout(hideControlsTimer);
       void stopPlayback().then(() => props.onStopped?.());
+      castManager.showKaraoke(null);
       castManager.disposeSession();
       if (hlsInstance) {
         hlsInstance.destroy();
@@ -2288,6 +2291,7 @@ export function Player(props: PlayerProps) {
         <Suspense>
           <SubtitleSearch
             itemId={mediaItemId()}
+            partId={playbackData()?.partId ?? mediaPartId()}
             title={mediaTitle() || ""}
             onClose={() => setFindingSubtitles(false)}
             onDownloaded={(track) => {
@@ -2713,8 +2717,10 @@ export function Player(props: PlayerProps) {
             mode={lyricsMode()}
             onSeek={(seconds) => seekTo(seconds)}
             onAvailability={setHasLyrics}
+            onTvSong={(song) => castManager.showKaraoke(song)}
             onOffset={setLyricsOffset}
             onUsdbFile={setUsdbFile}
+            onMadeFile={setMadeFile}
             revision={lyricsRevision()}
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
@@ -3410,6 +3416,17 @@ export function Player(props: PlayerProps) {
                       >
                         {lyricsOffsetError()}
                       </small>
+                    </Show>
+                    <Show when={madeFile()}>
+                      {(state) => (
+                        <div style={{ "grid-column": "1 / -1" }}>
+                          <MadeKaraokeFile
+                            itemId={mediaItemId()}
+                            state={state()}
+                            onChanged={() => setLyricsRevision((n) => n + 1)}
+                          />
+                        </div>
+                      )}
                     </Show>
                     <Show when={usdbFile()}>
                       {(file) => (

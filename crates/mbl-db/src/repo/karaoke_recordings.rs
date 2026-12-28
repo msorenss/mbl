@@ -19,6 +19,8 @@ pub struct NewRecording {
     pub size_bytes: i64,
     pub mime_type: String,
     pub with_music: bool,
+    /// Semitones above the song's own key.
+    pub key: i8,
     pub score: Option<i64>,
     pub created_at: i64,
 }
@@ -48,6 +50,7 @@ fn row(r: &SqliteRow) -> RecordingRow {
             size_bytes: r.get("size_bytes"),
             mime_type: r.get("mime_type"),
             with_music: r.get("with_music"),
+            key: r.get("key_shift"),
             score: r.get("score"),
             created_at: r.get("created_at"),
         },
@@ -88,8 +91,8 @@ pub async fn used_bytes(db: &Db, user: UserId) -> Result<i64> {
 pub async fn insert(db: &Db, new: &NewRecording) -> Result<i64> {
     Ok(sqlx::query_scalar(
         "INSERT INTO karaoke_recordings (user_id, item_id, song_key, title, artist, start_ms,
-             duration_ms, size_bytes, mime_type, with_music, score, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+             duration_ms, size_bytes, mime_type, with_music, key_shift, score, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(new.user_id.0)
     .bind(new.item_id.map(|i| i.0))
@@ -101,6 +104,7 @@ pub async fn insert(db: &Db, new: &NewRecording) -> Result<i64> {
     .bind(new.size_bytes)
     .bind(&new.mime_type)
     .bind(new.with_music)
+    .bind(new.key)
     .bind(new.score)
     .bind(new.created_at)
     .fetch_one(&db.write)

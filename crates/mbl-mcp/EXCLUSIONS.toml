@@ -1168,6 +1168,18 @@ path = "/api/v1/items/{id}/karaoke/backing"
 reason = "Audio file (the backing track) for the web player's karaoke mode; not JSON."
 
 [[exclusions]]
+path = "/api/v1/karaoke/made"
+reason = "Switch on the AI page for karaoke files MBL makes itself; an admin decides it in the web app."
+
+[[exclusions]]
+path = "/api/v1/items/{id}/karaoke/made"
+reason = "An admin takes away a wrong karaoke file while singing; no assistant can hear that it is wrong."
+
+[[exclusions]]
+path = "/api/v1/online/songs/{key}/karaoke/made"
+reason = "The same for a video from a site: an admin hears that the file is wrong."
+
+[[exclusions]]
 path = "/api/v1/items/{id}/karaoke/key"
 reason = "The karaoke player asks every second while the server makes the song in another key; no assistant use."
 
