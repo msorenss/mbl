@@ -32,6 +32,8 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
   over the song in its own key they are wrong. Needs an optional `key` from the apps.
 - **[try]** Karaoke levels and several microphones at one computer with real singers, as the
   same plan describes: is Hard too strict, and does one microphone hear the other's singer?
+- **[try]** Karaoke files made with AI: sing some of them. The figures are from 39 free songs with
+  UltraStar files and the fast voice model only, not from USDB, and nobody has sung to a made file.
 - **[try]** Music and audiobooks on a real Chromecast, Nest Hub and speaker (2.10.0).
 - **[try]** The web visualiser with real music on a phone (Safari may stop music when the
   screen locks while Web Audio is in use), on a TV and in the Windows app.

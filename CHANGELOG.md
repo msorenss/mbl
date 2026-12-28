@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Karaoke files made with AI:** a switch under **Administration → AI**, off from the start. A song with timed lyrics but no karaoke file then gets one by itself the first time it is opened in karaoke, or when it is put in a karaoke list or a room's queue: MBL separates the voice and puts the words on its notes. Your own files and those from USDB always come first. The notes can be wrong, so they are marked, and their points are no high score. Administrators take a bad one away with **Wrong karaoke file** (`/api/v1/karaoke/made`, `…/karaoke/made` for tracks and videos, `madeWithAi` in the notes, the lyrics and the song book).
+
 ## [3.4.0] - 2026-12-27
 
 ### Added

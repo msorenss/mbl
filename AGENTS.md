@@ -128,6 +128,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-28 — Karaoke files made with AI, part 3 of 3.5.0 (branch `feat/ai-karaoke`)
+- **Method** in `mbl-analysis/src/karaoke_file.rs` alone: `make(lines, notes)` lays timed lyrics on the notes of a separated voice; raise `METHOD` with every change of result (kept files are then made again). `is_good()` refuses words that do not fit the singing, and singing on one tone.
+- **Around it:** `catalog/karaoke_made.rs` (setting `karaoke.made_files`, off; migration **0074** `karaoke_made`, one row per song: file, none or rejected, with what it was made from). Made at the first question once the voice is separated; job `karaoke.made` (`Priority::Idle`) separates a track's voice and gives way to playback, heat and too little memory. `StemService` now separates one song at a time. A video's sound is never fetched for this.
+- **Clients:** `madeWithAi` on the notes, the lyrics and the song book's `notes` (source stays `voice`), `madeRejected` in the lyrics, `noPoints` on the notes. All are left out when false. Whether made notes give points is one constant, `GIVES_POINTS`; they are never a high score.
+- **Measured** on 39 free UltraStar songs with Spleeter (19 not used for tuning): 68 % of the original's notes right to a semitone in any octave, a word's start 0.2 s off in the middle, 64 % of the words within 0.3 s. Another song's words are stopped 95 times of 100; one right song in 19 is refused too. Wrong words with right times pass, so **Wrong karaoke file** has to carry those.
+- **Stack:** `KaraokeMadeService` sits behind one `Arc`. Held by value it was copied into so many services that every server test overflowed its stack in debug builds (compare `Db` under 3.3.0).
+- Not tried: singing to a made file, songs from USDB, HTDemucs, a running server with the job in its queue.
+
 ### 2026-12-27 — Release v3.4.0: search everywhere, karaoke key, cameras on TV, encrypted secrets
 - Three branches built on three machines and merged in `feat/search-everywhere`; the entries below tell what each holds.
 - **Cast of WebTV and karaoke videos:** `castToken` in the answer of `POST /online/playback` and `/online/series/play` opens that playback's stream and subtitles as `?token=`, nothing else. `profile` in the request limits the choice of stream (`hls::Limit`, and the extractor's `maxHeight`); `height` in the answer. The request log holds the path only.
