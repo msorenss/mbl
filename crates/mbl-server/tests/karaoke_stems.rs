@@ -235,3 +235,128 @@ async fn separated_vocals_give_karaoke_notes_and_a_backing_track() {
     let res = app.call(Method::GET, &backing, Some(&admin), None).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 }
+
+/// A server with one song of three tones and timed lyrics, and a stand-in voice model.
+async fn one_song() -> (TestApp, mbl_db::Db, mbl_service::Services, String, i64, std::path::PathBuf)
+{
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let music = app.media_dir("Music");
+    let library = json!({ "name": "Music", "kind": "music", "paths": [music] });
+    let res = app.call(Method::POST, "/api/v1/libraries", Some(&admin), Some(library)).await;
+    let lib = res.body["id"].as_i64().unwrap();
+    let path = std::path::Path::new(&music).join("tune.flac");
+    let expr = "0.4*sin(2*PI*220*t)*between(t\\,0.5\\,1.5)+0.4*sin(2*PI*330*t)*between(t\\,1.5\\,2.5)+0.4*sin(2*PI*440*t)*between(t\\,3.5\\,4.5)";
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(format!("aevalsrc={expr}|{expr}:s=44100:d=5"))
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    // Made-up lines: the first two notes are one line, the last another.
+    std::fs::write(path.with_extension("lrc"), "[00:00.40]la la\n[00:03.30]la\n").unwrap();
+    let artist = insert_item(&db, lib, "artist", None, "Band").await;
+    let album = insert_item(&db, lib, "album", Some(artist), "Album").await;
+    let track = insert_item(&db, lib, "track", Some(album), "Tune").await;
+    add_file(&db, track, &path).await;
+    services.stems.use_fast_model(Arc::new(AllVoice));
+    (app, db, services, admin, track, path)
+}
+
+#[tokio::test]
+async fn a_song_without_a_karaoke_file_gets_one_made_from_its_voice() {
+    let (app, db, services, admin, track, path) = one_song().await;
+    let guest = app.create_user(&admin, "guest").await;
+    let setting = "/api/v1/karaoke/made";
+    let song = format!("/api/v1/items/{track}/karaoke");
+    let lyrics = format!("/api/v1/items/{track}/lyrics");
+    let made = format!("/api/v1/items/{track}/karaoke/made");
+    let jobs = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM jobs WHERE kind = 'karaoke.made'")
+            .fetch_one(&db.read)
+            .await
+            .unwrap()
+    };
+
+    // Off from the start: nothing is asked for. Only admins turn it on.
+    let res = app.call(Method::GET, setting, Some(&admin), None).await;
+    assert_eq!(res.body, json!({ "enabled": false, "engineInstalled": true, "songs": 0 }));
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(jobs().await, 0);
+    let on = json!({ "enabled": true });
+    let res = app.call(Method::PUT, setting, Some(&guest), Some(on.clone())).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app.call(Method::PUT, setting, Some(&admin), Some(on)).await;
+    assert_eq!(res.body["enabled"], true, "{:?}", res.body);
+
+    // Opened in karaoke: the voice is asked for once.
+    for _ in 0..2 {
+        let res = app.call(Method::GET, &song, Some(&guest), None).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(jobs().await, 1);
+    services.stems.run(mbl_core::ItemId(track), None, Arc::new(|| false)).await.unwrap();
+
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+    assert_eq!(res.body["fromVocals"], false);
+    let words: Vec<&str> = res.body["voices"][0]["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|l| l["notes"].as_array().unwrap())
+        .map(|n| n["text"].as_str().unwrap().trim())
+        .collect();
+    assert_eq!(words, ["la", "la", "la"]);
+    let first = res.body.clone();
+    let res = app.call(Method::GET, &song, Some(&admin), None).await;
+    assert_eq!(res.body, first, "the same notes for everyone");
+    let res = app.call(Method::GET, &lyrics, Some(&guest), None).await;
+    assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+    assert_ne!(res.body["source"], "ultraStar");
+    let res = app.call(Method::GET, setting, Some(&admin), None).await;
+    assert_eq!(res.body["songs"], 1);
+
+    // The words moved: the file is made again to fit.
+    let offset = format!("{lyrics}/offset");
+    let res = app.call(Method::PUT, &offset, Some(&admin), Some(json!({ "offsetMs": 200 }))).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let from = || async {
+        sqlx::query_scalar::<_, String>("SELECT made_from FROM karaoke_made")
+            .fetch_one(&db.read)
+            .await
+            .unwrap()
+    };
+    let before = from().await;
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+    assert_ne!(from().await, before);
+
+    // Wrong: an admin takes it away for everyone, and it stays away until they ask for it.
+    let res = app.call(Method::DELETE, &made, Some(&guest), None).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app.call(Method::DELETE, &made, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{:?}", res.body);
+    let res = app.call(Method::DELETE, &made, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(res.body["fromVocals"], true, "{:?}", res.body);
+    assert!(res.body.get("madeWithAi").is_none());
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(res.body["madeRejected"], true, "{:?}", res.body);
+    let res = app.call(Method::POST, &made, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+
+    // A file somebody made takes its place by itself.
+    let txt = "#TITLE:Tune\n#ARTIST:Band\n#MP3:tune.flac\n#BPM:300\n#GAP:500\n: 0 10 5 Do\nE\n";
+    std::fs::write(path.with_extension("txt"), txt).unwrap();
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert!(res.body.get("madeWithAi").is_none(), "{:?}", res.body);
+    assert_eq!(res.body["voices"][0]["lines"][0]["notes"][0]["text"], "Do");
+    let res = app.call(Method::GET, setting, Some(&admin), None).await;
+    assert_eq!(res.body["songs"], 0);
+}

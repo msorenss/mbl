@@ -180,6 +180,8 @@ pub struct StemService {
     model: Arc<tokio::sync::Mutex<Option<(StemModelId, VocalModel)>>>,
     /// Stand-in networks (tests), used instead of the installed ones.
     stand_ins: Arc<std::sync::RwLock<Vec<(StemModelId, VocalModel)>>>,
+    /// One song at a time: a model takes from 0.8 to 5 GB of memory.
+    one: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl std::fmt::Debug for StemService {
@@ -214,6 +216,7 @@ impl StemService {
             work: Arc::default(),
             model: Arc::default(),
             stand_ins: Arc::default(),
+            one: Arc::default(),
         }
     }
 
@@ -236,7 +239,7 @@ impl StemService {
         }
     }
 
-    async fn engine_installed(&self) -> bool {
+    pub(crate) async fn engine_installed(&self) -> bool {
         !self.usable().await.is_empty()
     }
 
@@ -621,6 +624,41 @@ impl StemService {
         outcome
     }
 
+    /// The notes of the track's separated voice, when it has been separated.
+    pub(crate) async fn voice(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+    ) -> Result<Option<Vec<MelodyNote>>> {
+        let source = self.source(Some(actor), item).await?;
+        Ok(self.stored(item, &source).await.map(|s| s.notes))
+    }
+
+    /// Whether the track is being separated, or could not be since the server started.
+    pub(crate) fn tried(&self, item: ItemId) -> bool {
+        self.work.lock().is_ok_and(|w| w.contains_key(&item_key(item)))
+    }
+
+    /// Whether there is memory enough for the model in use beside everything else that runs.
+    /// Yes when the system does not say.
+    pub(crate) async fn has_memory(&self) -> bool {
+        let Some(model) = self.in_use().await else { return true };
+        mbl_platform::system::available_memory_bytes()
+            .is_none_or(|free| free > model.memory_bytes() / 2 * 3)
+    }
+
+    /// [`Self::run`] with the model in use, for work nobody waits for: when `stop` ends it,
+    /// that is no failure to show.
+    pub(crate) async fn run_aside(&self, item: ItemId, stop: Cancelled) -> Result<()> {
+        let outcome = self.separate(item, None, stop.clone()).await;
+        if outcome.is_err() && stop() {
+            self.set_work(&item_key(item), None);
+        } else {
+            self.finish(&item_key(item), &outcome);
+        }
+        outcome
+    }
+
     /// Keeps a separation's outcome for the status.
     fn finish(&self, key: &str, outcome: &Result<()>) {
         match outcome {
@@ -671,6 +709,7 @@ impl StemService {
         model: Option<StemModelId>,
         cancelled: Cancelled,
     ) -> Result<()> {
+        let _one = self.one.lock().await;
         self.set_work(key, Some(Work::Running(0.0)));
         let id = match model {
             Some(id) => id,
@@ -890,6 +929,8 @@ pub fn song_from_notes(item: ItemId, notes: &[MelodyNote], line_starts: &[u64]) 
         max_pitch: pitches.max().unwrap_or(0),
         voices: vec![KaraokeVoice { name: None, lines }],
         from_vocals: true,
+        made_with_ai: false,
+        no_points: false,
     }
 }
 

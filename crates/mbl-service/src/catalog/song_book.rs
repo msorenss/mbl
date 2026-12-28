@@ -57,6 +57,9 @@ pub struct NotesFrom {
     /// The file's `#CREATOR`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creator: Option<String>,
+    /// The notes are in a file MBL made itself (`source` is `voice`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub made_with_ai: bool,
 }
 
 impl NotesFrom {
@@ -67,11 +70,23 @@ impl NotesFrom {
             "folder" => NotesSource::Folder,
             _ => NotesSource::File,
         };
-        Self { source, usdb_id: origin.usdb_id, edition: origin.edition, creator: origin.creator }
+        Self {
+            source,
+            usdb_id: origin.usdb_id,
+            edition: origin.edition,
+            creator: origin.creator,
+            made_with_ai: false,
+        }
     }
 
-    fn voice() -> Self {
-        Self { source: NotesSource::Voice, usdb_id: None, edition: None, creator: None }
+    fn voice(made_with_ai: bool) -> Self {
+        Self {
+            source: NotesSource::Voice,
+            usdb_id: None,
+            edition: None,
+            creator: None,
+            made_with_ai,
+        }
     }
 }
 
@@ -198,13 +213,14 @@ impl SongBookService {
             self.start_sweep();
         }
         let (separated_items, separated_videos) = self.stems.separated().await;
+        let (made_items, made_videos) = crate::karaoke_made::in_use_all(&self.db).await?;
         let also: Vec<ItemId> = separated_items.iter().copied().collect();
         let mut songs = Vec::new();
         for t in repo::tracks(&self.db, &ItemFilter::for_user(actor), &also).await? {
             let backing = separated_items.contains(&t.item_id);
             let notes = match t.origin {
                 Some(origin) => Some(NotesFrom::from_origin(origin)),
-                None if backing => Some(NotesFrom::voice()),
+                None if backing => Some(NotesFrom::voice(made_items.contains(&t.item_id))),
                 None => None,
             };
             let lyrics = if notes.as_ref().is_some_and(|n| n.source != NotesSource::Voice) {
@@ -238,7 +254,7 @@ impl SongBookService {
                 let notes = match (file, v.origin) {
                     (true, Some(origin)) => Some(NotesFrom::from_origin(origin)),
                     (true, None) => Some(NotesFrom::from_origin(Origin::default())),
-                    (false, _) if backing => Some(NotesFrom::voice()),
+                    (false, _) if backing => Some(NotesFrom::voice(made_videos.contains(&v.key))),
                     (false, _) => None,
                 };
                 let lyrics = if file {

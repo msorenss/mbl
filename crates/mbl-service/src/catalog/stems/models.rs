@@ -42,7 +42,7 @@ impl StemModelId {
     }
 
     /// Memory while it works, measured on the same Raspberry Pi 5.
-    fn memory_bytes(self) -> u64 {
+    pub(super) fn memory_bytes(self) -> u64 {
         match self {
             Self::Fast => 800_000_000,
             Self::Best => 4_800_000_000,

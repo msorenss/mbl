@@ -95,6 +95,13 @@ pub struct LyricsResponse {
     /// does not lie beside the music). An admin can take it away: `DELETE …/karaoke/usdb`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usdb_file: Option<i64>,
+    /// Karaoke uses notes MBL made itself for these lyrics (`madeWithAi` in the notes). An admin
+    /// can take them away: `DELETE …/karaoke/made`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub made_with_ai: bool,
+    /// An admin took the made notes away; `POST …/karaoke/made` lets MBL make them again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub made_rejected: bool,
 }
 
 /// The largest lyrics shift an admin may set, either way.
@@ -372,6 +379,8 @@ async fn lyrics_from_sources(
                     offset_auto: false,
                     timing_pending: false,
                     usdb_file: None,
+                    made_with_ai: false,
+                    made_rejected: false,
                 });
             }
         }
@@ -391,6 +400,8 @@ async fn lyrics_from_sources(
             offset_auto: false,
             timing_pending: false,
             usdb_file,
+            made_with_ai: false,
+            made_rejected: false,
         });
     }
     for part in media::parts_for_item(db, id).await? {
@@ -407,6 +418,8 @@ async fn lyrics_from_sources(
                     offset_auto: false,
                     timing_pending: false,
                     usdb_file: None,
+                    made_with_ai: false,
+                    made_rejected: false,
                 });
             }
         }
@@ -424,6 +437,8 @@ async fn lyrics_from_sources(
             offset_auto: false,
             timing_pending: false,
             usdb_file: None,
+            made_with_ai: false,
+            made_rejected: false,
         });
     }
 
@@ -439,6 +454,8 @@ async fn lyrics_from_sources(
         offset_auto: false,
         timing_pending: false,
         usdb_file: None,
+        made_with_ai: false,
+        made_rejected: false,
     })
 }
 
