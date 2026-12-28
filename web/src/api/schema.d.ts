@@ -8448,6 +8448,13 @@ export interface components {
         /** @description Something to play. Fetching its files keeps it; delete it when done. */
         CameraViewing: {
             live: boolean;
+            /**
+             * @description What time it was at each place in a recording, first part first. The time at a position is
+             *     that of the last part that begins at or before it, plus what has been played of the part.
+             *     Between two parts nothing was recorded. Left out for live pictures, and when Frigate does
+             *     not say.
+             */
+            parts?: components["schemas"]["RecordedPart"][];
             /** @description HLS playlist on this server. The address itself is the key: send no token with it. */
             streamUrl: string;
             viewingId: string;
@@ -12533,6 +12540,24 @@ export interface components {
             progress: number;
             /** Format: int64 */
             updatedAt: number;
+        };
+        /** @description A stretch of a recording without gaps in time. */
+        RecordedPart: {
+            /**
+             * Format: int64
+             * @description How long it is (ms).
+             */
+            duration: number;
+            /**
+             * Format: int64
+             * @description Where in the video it begins (ms).
+             */
+            position: number;
+            /**
+             * Format: int64
+             * @description What time it was then (ms since 1970, UTC).
+             */
+            start: number;
         };
         Recording: {
             /** @description Whether this caller may cancel/delete the recording. */

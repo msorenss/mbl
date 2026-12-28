@@ -22160,6 +22160,13 @@
           "live": {
             "type": "boolean"
           },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordedPart"
+            },
+            "description": "What time it was at each place in a recording, first part first. The time at a position is\nthat of the last part that begins at or before it, plus what has been played of the part.\nBetween two parts nothing was recorded. Left out for live pictures, and when Frigate does\nnot say."
+          },
           "streamUrl": {
             "type": "string",
             "description": "HLS playlist on this server. The address itself is the key: send no token with it."
@@ -35049,6 +35056,32 @@
           "updatedAt": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "RecordedPart": {
+        "type": "object",
+        "description": "A stretch of a recording without gaps in time.",
+        "required": [
+          "position",
+          "start",
+          "duration"
+        ],
+        "properties": {
+          "duration": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it is (ms)."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where in the video it begins (ms)."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What time it was then (ms since 1970, UTC)."
           }
         }
       },

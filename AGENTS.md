@@ -128,6 +128,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-27 — The time of day in camera recordings (branch `feat/camera-clock`, part 2 of [the 3.5.0 plan](docs/plans/3.5.0.md))
+- The times come from `/api/vod/<the path that is played>` in Frigate: the list its own nginx module builds the video from, with each file's length, `clipFrom` and a path whose name is the start in UTC (`YYYY-MM-DD/HH/<camera>/MM.SS.mp4`). Read in the source of 0.13, 0.14, 0.15, 0.16, 0.17 and 0.18. The list at `/api/<camera>/recordings` would not do: from 0.16 the first file is cut, and from 0.17 at a key frame only this list tells.
+- `cameras/parts.rs` → `CameraViewing.parts` (`position`, `start`, `duration` in ms; left out when unknown). Files that follow within 1.5 s are one part. Asked for beside the playlist, at most 2 s; a failure never stops the recording.
+- Web: `utils/recordingClock.ts` and `components/CameraTimeline.tsx`, which replaces the browser's own controls only when the times are known. Hours and clock both use the device's time zone.
+- Tried in a browser against a pretend Frigate with a film that has the clock burnt in, with two gaps: web, phone width, TV mode and full screen (in a headless Chromium: the app's browser pane has no full screen). **Not tried:** a real Frigate, a real TV, full screen on an iPhone.
+- On a Pi with 8 GB, four linkers at once swap: build the workspace's tests with `CARGO_BUILD_JOBS=2`.
+
 ### 2026-12-27 — Release v3.4.0: search everywhere, karaoke key, cameras on TV, encrypted secrets
 - Three branches built on three machines and merged in `feat/search-everywhere`; the entries below tell what each holds.
 - **Cast of WebTV and karaoke videos:** `castToken` in the answer of `POST /online/playback` and `/online/series/play` opens that playback's stream and subtitles as `?token=`, nothing else. `profile` in the request limits the choice of stream (`hls::Limit`, and the extractor's `maxHeight`); `height` in the answer. The request log holds the path only.
