@@ -11,7 +11,7 @@ import {
   lineWords,
   wordProgress,
 } from "../utils/lyricsLines";
-import type { KaraokeSong } from "./player/KaraokeNotes";
+import KaraokeNotes, { type KaraokeSong } from "./player/KaraokeNotes";
 import KaraokeRecord from "./player/KaraokeRecord";
 import KaraokeSinger from "./player/KaraokeSinger";
 import { Button } from "./ui";
@@ -131,6 +131,8 @@ export default function LyricsPanel(props: {
   onOffset?: (offsetMs: number, found: boolean) => void;
   /** The USDB song the words' file is from, when MBL keeps the file and an admin can reject it. */
   onUsdbFile?: (file: number | null) => void;
+  /** Whether the notes are made by MBL, or were and an admin rejected them. */
+  onMadeFile?: (state: "made" | "rejected" | null) => void;
   /** Fetch the notes in the other layouts too: singers at this device score with them. */
   wantNotes?: boolean;
   /** Told when the song's notes are fetched, or null when it has none. */
@@ -172,12 +174,15 @@ export default function LyricsPanel(props: {
     props.onUsdbFile?.(data?.usdbFile ?? null);
     if (data?.timingPending) props.onPending?.();
   });
-  // Notes (pitch bars), only fetched for karaoke and only when the lyrics came from an
-  // UltraStar file or the vocals were separated, so other tracks cost no extra request. A room
-  // member asks anyway: it does not know whether the host's track was separated.
+  // Notes (pitch bars), fetched in the karaoke view when the lyrics have times: asking is also
+  // what makes MBL prepare a file of its own, when that is on. Elsewhere only when there are
+  // notes for sure, so other tracks cost no extra request.
   const notesKey = createMemo(() =>
     (mode() === "karaoke" || props.wantNotes) &&
-    (lyrics()?.source === "ultraStar" || props.melody || props.remoteSound)
+    (lyrics()?.source === "ultraStar" ||
+      props.melody ||
+      props.remoteSound ||
+      (mode() === "karaoke" && lyrics()?.synced))
       ? `${subject()}|${props.melody ? 1 : 0}|${props.revision ?? 0}`
       : null,
   );
@@ -199,7 +204,18 @@ export default function LyricsPanel(props: {
   });
   // The resource keeps its last answer when nothing is asked for: that would be another song's.
   const song = () => (notesKey() ? fetched() : undefined);
-  createEffect(() => props.onNotes?.(fetched.loading ? null : (song() ?? null)));
+  createEffect(() =>
+    props.onNotes?.(fetched.loading || song()?.noPoints ? null : (song() ?? null)),
+  );
+  createEffect(() =>
+    props.onMadeFile?.(
+      song()?.madeWithAi || lyrics()?.madeWithAi
+        ? "made"
+        : lyrics()?.madeRejected
+          ? "rejected"
+          : null,
+    ),
+  );
   createEffect(() => {
     const data = mode() === "karaoke" && !lyrics.loading ? lyrics() : null;
     // The notes come a moment later: the song is told once, with them.
@@ -316,20 +332,25 @@ export default function LyricsPanel(props: {
             {/* Outside the per-line parts, so singing and the score survive line changes. */}
             <Show when={song()}>
               {(notes) => (
-                <KaraokeSinger
-                  song={notes()}
-                  timeMs={props.timeMs}
-                  clock={props.clock}
-                  playing={props.playing}
-                  remoteSound={props.remoteSound}
-                  keyShift={props.keyShift}
-                  subject={subject()}
-                  onSinging={props.onSinging}
-                  onScore={(points) => {
-                    setScore(points);
-                    props.onScore?.(points);
-                  }}
-                />
+                <Show
+                  when={!notes().noPoints}
+                  fallback={<KaraokeNotes song={notes()} timeMs={props.timeMs} />}
+                >
+                  <KaraokeSinger
+                    song={notes()}
+                    timeMs={props.timeMs}
+                    clock={props.clock}
+                    playing={props.playing}
+                    remoteSound={props.remoteSound}
+                    keyShift={props.keyShift}
+                    subject={subject()}
+                    onSinging={props.onSinging}
+                    onScore={(points) => {
+                      setScore(points);
+                      props.onScore?.(points);
+                    }}
+                  />
+                </Show>
               )}
             </Show>
             <Show when={current() > 0}>
@@ -379,6 +400,11 @@ export default function LyricsPanel(props: {
                 music={props.music}
                 keyShift={props.keyShift}
               />
+            </Show>
+            <Show when={song()?.madeWithAi}>
+              <small data-testid="made-with-ai" style={{ color: "var(--text-secondary)" }}>
+                Notes made with AI: they can be wrong, and give no points.
+              </small>
             </Show>
             <Show when={props.onExitKaraoke}>
               <div class="mbl-karaoke-exit">

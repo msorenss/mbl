@@ -150,10 +150,13 @@ it("highlights synced lyrics, seeks on click, and hides when there are none", as
 });
 
 it("renders karaoke stage with waiting dots, word highlighting, and exit", async () => {
-  vi.spyOn(client, "GET").mockResolvedValue({
-    data: { itemId: 9, synced: true, source: "sidecar", lines: wordLines },
+  // No notes: the server answers 404, and the words are there without them.
+  vi.spyOn(client, "GET").mockImplementation((async (path: string) => ({
+    data: path.endsWith("/lyrics")
+      ? { itemId: 9, synced: true, source: "sidecar", lines: wordLines }
+      : undefined,
     response: new Response(),
-  } as never);
+  })) as never);
   const onExitKaraoke = vi.fn();
   const [time, setTime] = createSignal(200);
   dispose = render(
@@ -198,6 +201,55 @@ it("renders karaoke stage with waiting dots, word highlighting, and exit", async
   expect(exit).toBeDefined();
   exit?.click();
   expect(onExitKaraoke).toHaveBeenCalledTimes(1);
+});
+
+it("marks notes made by MBL and tells the player about them", async () => {
+  const voices = [{ lines: [] }];
+  const notes = { itemId: 9, minPitch: 0, maxPitch: 1, voices, madeWithAi: true, noPoints: false };
+  const get = vi.spyOn(client, "GET").mockImplementation((async (path: string) => ({
+    data: path.endsWith("/lyrics")
+      ? { itemId: 9, synced: true, source: "sidecar", lines: wordLines }
+      : { ...notes },
+    response: new Response(),
+  })) as never);
+  const onMadeFile = vi.fn();
+  const onNotes = vi.fn();
+  const [revision, setRevision] = createSignal(0);
+  const [mode, setMode] = createSignal<"inline" | "karaoke">("inline");
+  dispose = render(
+    () =>
+      createComponent(LyricsPanel, {
+        itemId: 9,
+        timeMs: 0,
+        get mode() {
+          return mode();
+        },
+        get revision() {
+          return revision();
+        },
+        onMadeFile,
+        onNotes,
+      }),
+    document.body,
+  );
+  await tick();
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(onMadeFile).toHaveBeenLastCalledWith(null);
+  setMode("karaoke");
+  await tick();
+  expect(document.querySelector('[data-testid="made-with-ai"]')).not.toBeNull();
+  expect(onMadeFile).toHaveBeenLastCalledWith("made");
+  expect(document.body.textContent).toContain("Sing for points");
+  expect(onNotes).toHaveBeenLastCalledWith(notes);
+
+  // Without points the notes are only shown, and no singer scores with them.
+  notes.noPoints = true;
+  setRevision(1);
+  await tick();
+  await tick();
+  expect(document.querySelector(".mbl-karaoke-notes")).not.toBeNull();
+  expect(document.body.textContent).not.toContain("Sing for points");
+  expect(onNotes).toHaveBeenLastCalledWith(null);
 });
 
 it("hands over the notes of this song only, never the last one's", async () => {

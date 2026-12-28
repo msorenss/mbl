@@ -4827,6 +4827,56 @@
         }
       }
     },
+    "/api/v1/items/{id}/karaoke/made": {
+      "post": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Lets MBL make the track's karaoke file again (admins), the next time it is opened.",
+        "operationId": "allow_made_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Takes away the karaoke file MBL made for the track, for everyone (admins). It is not made\nagain until the method is better, or an admin asks for it.",
+        "operationId": "reject_made_karaoke_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The track has no made file"
+          }
+        }
+      }
+    },
     "/api/v1/items/{id}/karaoke/scores": {
       "get": {
         "tags": [
@@ -6485,6 +6535,57 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/karaoke/made": {
+      "get": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Whether MBL makes karaoke files itself for songs without one (admins; off from the start),\nand how many it has made.",
+        "operationId": "get_karaoke_made_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMadeSetting"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "put": {
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Turns it on or off (admins; a model for voice separation must be installed).",
+        "operationId": "set_karaoke_made_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetKaraokeMade"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeMadeSetting"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {}
+        }
       }
     },
     "/api/v1/karaoke/recordings": {
@@ -12298,6 +12399,54 @@
           "403": {},
           "404": {},
           "422": {}
+        }
+      }
+    },
+    "/api/v1/online/songs/{key}/karaoke/made": {
+      "post": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Lets MBL make the video's karaoke file again (admins).",
+        "operationId": "allow_online_song_made_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "online"
+        ],
+        "summary": "The same as for a track, for a video from a site (admins).",
+        "operationId": "reject_online_song_made_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {
+            "description": "The video has no made file"
+          }
         }
       }
     },
@@ -27583,6 +27732,28 @@
           }
         }
       },
+      "KaraokeMadeSetting": {
+        "type": "object",
+        "description": "Whether MBL makes karaoke files itself.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "engineInstalled": {
+            "type": "boolean",
+            "description": "A model for voice separation and ONNX Runtime are installed on the server (read only)."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs that have a file MBL made (read only).",
+            "minimum": 0
+          }
+        }
+      },
       "KaraokeMember": {
         "type": "object",
         "required": [
@@ -28240,6 +28411,10 @@
             "$ref": "#/components/schemas/ItemId",
             "description": "The track; 0 for a song played from a site (see `songKey`)."
           },
+          "madeWithAi": {
+            "type": "boolean",
+            "description": "MBL made the notes and laid the words on them itself: they may be wrong, and any\npoints are no high score. Left out for a file someone made."
+          },
           "maxPitch": {
             "type": "integer",
             "format": "int32"
@@ -28248,6 +28423,10 @@
             "type": "integer",
             "format": "int32",
             "description": "Lowest and highest pitch in the song, for drawing."
+          },
+          "noPoints": {
+            "type": "boolean",
+            "description": "The notes are shown but give no points."
           },
           "songKey": {
             "type": [
@@ -29873,6 +30052,14 @@
             "items": {
               "$ref": "#/components/schemas/LyricLine"
             }
+          },
+          "madeRejected": {
+            "type": "boolean",
+            "description": "An admin took the made notes away; `POST …/karaoke/made` lets MBL make them again."
+          },
+          "madeWithAi": {
+            "type": "boolean",
+            "description": "Karaoke uses notes MBL made itself for these lyrics (`madeWithAi` in the notes). An admin\ncan take them away: `DELETE …/karaoke/made`."
           },
           "offsetAuto": {
             "type": "boolean",
@@ -31531,6 +31718,10 @@
               "null"
             ],
             "description": "The file's `#EDITION`, e.g. \"SingStar 80s\"."
+          },
+          "madeWithAi": {
+            "type": "boolean",
+            "description": "The notes are in a file MBL made itself (`source` is `voice`)."
           },
           "source": {
             "$ref": "#/components/schemas/NotesSource"
@@ -36657,6 +36848,17 @@
         }
       },
       "SetFunnelRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetKaraokeMade": {
         "type": "object",
         "required": [
           "enabled"

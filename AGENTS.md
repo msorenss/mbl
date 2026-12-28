@@ -128,6 +128,14 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-28 — Karaoke files made with AI, part 3 of 3.5.0 (branch `feat/ai-karaoke`)
+- **Method** in `mbl-analysis/src/karaoke_file.rs` alone: `make(lines, notes)` lays timed lyrics on the notes of a separated voice; raise `METHOD` with every change of result (kept files are then made again). `is_good()` refuses words that do not fit the singing, and singing on one tone.
+- **Around it:** `catalog/karaoke_made.rs` (setting `karaoke.made_files`, off; migration **0074** `karaoke_made`, one row per song: file, none or rejected, with what it was made from). Made at the first question once the voice is separated; job `karaoke.made` (`Priority::Idle`) separates a track's voice and gives way to playback, heat and too little memory. `StemService` now separates one song at a time. A video's sound is never fetched for this.
+- **Clients:** `madeWithAi` on the notes, the lyrics and the song book's `notes` (source stays `voice`), `madeRejected` in the lyrics, `noPoints` on the notes. All are left out when false. Made notes give no points (the user's choice, 2026-12-28): one constant, `GIVES_POINTS`, and the texts that say so.
+- **Measured** on 39 free UltraStar songs with Spleeter (19 not used for tuning): 68 % of the original's notes right to a semitone in any octave, a word's start 0.2 s off in the middle, 64 % of the words within 0.3 s. Another song's words are stopped 95 times of 100; one right song in 19 is refused too. Wrong words with right times pass, so **Wrong karaoke file** has to carry those.
+- **Stack:** `KaraokeMadeService` sits behind one `Arc`. Held by value it was copied into so many services that every server test overflowed its stack in debug builds (compare `Db` under 3.3.0).
+- Not tried: singing to a made file, songs from USDB, HTDemucs, a running server with the job in its queue.
+
 ### 2026-12-27 — The time of day in camera recordings (branch `feat/camera-clock`, part 2 of [the 3.5.0 plan](docs/plans/3.5.0.md))
 - The times come from `/api/vod/<the path that is played>` in Frigate: the list its own nginx module builds the video from, with each file's length, `clipFrom` and a path whose name is the start in UTC (`YYYY-MM-DD/HH/<camera>/MM.SS.mp4`). Read in the source of 0.13, 0.14, 0.15, 0.16, 0.17 and 0.18. The list at `/api/<camera>/recordings` would not do: from 0.16 the first file is cut, and from 0.17 at a key frame only this list tells.
 - `cameras/parts.rs` → `CameraViewing.parts` (`position`, `start`, `duration` in ms; left out when unknown). Files that follow within 1.5 s are one part. Asked for beside the playlist, at most 2 s; a failure never stops the recording.

@@ -38,6 +38,13 @@ impl Waiting {
 pub(super) type Ahead = Arc<StdMutex<Waiting>>;
 
 impl OnlineService {
+    /// Karaoke files for tracks that will be sung soon, when MBL makes them itself.
+    pub fn prepare_tracks(&self, actor: &Actor, items: Vec<mbl_core::ItemId>) {
+        if let Some(made) = &self.made {
+            made.prepare(actor, items);
+        }
+    }
+
     /// Asks for these videos' voices to be separated when there is time. Never fails: the
     /// songs can be sung without it.
     pub fn separate_ahead(&self, keys: Vec<String>) {

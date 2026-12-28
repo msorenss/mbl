@@ -128,7 +128,8 @@ impl KaraokeListService {
     }
 
     /// Songs that will be sung soon: their voices are separated first, when that is turned on.
-    pub fn prepare(&self, songs: &[CheckedSong]) {
+    pub fn prepare(&self, actor: &Actor, songs: &[CheckedSong]) {
+        self.online.prepare_tracks(actor, songs.iter().filter_map(|s| s.item_id).collect());
         self.online.separate_ahead(songs.iter().filter_map(|s| s.song_key.clone()).collect());
     }
 
@@ -209,7 +210,7 @@ impl KaraokeListService {
             }
         }
         let list = self.create(actor, KaraokeListInput { name: name.to_owned() }).await?.list;
-        self.prepare(&checked);
+        self.prepare(actor, &checked);
         for song in checked {
             let new = NewSong {
                 item_id: song.item_id,
@@ -282,6 +283,7 @@ impl KaraokeListService {
         repo::add(&self.db, id, &new, mbl_core::time::now_ms()).await?;
         // A video just found may never be sung: its voice waits until a room queues it.
         if !is_new {
+            self.online.prepare_tracks(actor, new.item_id.into_iter().collect());
             self.online.separate_ahead(new.song_key.into_iter().collect());
         }
         self.get(actor, id).await

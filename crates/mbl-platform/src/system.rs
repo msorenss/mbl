@@ -223,6 +223,11 @@ pub fn total_memory_bytes() -> Option<u64> {
     total_memory_bytes_from_root(Path::new("/"))
 }
 
+/// Memory that programs can still take, where the system says (Linux).
+pub fn available_memory_bytes() -> Option<u64> {
+    parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:")
+}
+
 /// Read total physical memory from `<root>/proc/meminfo`.
 pub fn total_memory_bytes_from_root(root: &Path) -> Option<u64> {
     let meminfo = std::fs::read_to_string(root.join("proc/meminfo")).ok()?;
@@ -230,7 +235,11 @@ pub fn total_memory_bytes_from_root(root: &Path) -> Option<u64> {
 }
 
 pub fn parse_meminfo_total(meminfo: &str) -> Option<u64> {
-    let line = meminfo.lines().find(|l| l.starts_with("MemTotal:"))?;
+    parse_meminfo(meminfo, "MemTotal:")
+}
+
+fn parse_meminfo(meminfo: &str, field: &str) -> Option<u64> {
+    let line = meminfo.lines().find(|l| l.starts_with(field))?;
     let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
     Some(kib * 1024)
 }
