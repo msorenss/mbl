@@ -21,8 +21,8 @@ pub use ai::{ai_engines, assistant, companion, hailo_models, intelligence, speec
 pub use catalog::{
     books, collections, deletion, images, imdb_episodes, import, items, jellyfin, karaoke_history,
     karaoke_key, karaoke_lists, karaoke_made, karaoke_recordings, karaoke_search, libraries,
-    lyrics, matchmaker, metadata_edit, missing, music, ratings, requests, song_book, stems,
-    subtitle_search, ultrastar, usdb,
+    lyrics, matchmaker, media_match, metadata_edit, missing, music, ratings, requests, song_book,
+    stems, subtitle_search, ultrastar, usdb,
 };
 pub use integrations::{
     arr, dlna, linked_servers, mdblist_sync, push, spotify, tmdb_account, trakt, webhooks,
