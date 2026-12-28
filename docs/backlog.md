@@ -18,6 +18,8 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ### Planned for 3.6.0 (the user, 2026-12-28)
 
+Being built since 2026-12-28; who does what is in the [plan](plans/3.6.0.md).
+
 - **[study]** Whisper for the karaoke files made with AI, measured before anything is built. Today
   Whisper is not used: the words come from timed lyrics, and with a time per line only, MBL works out
   where each word falls. Compare on songs whose word times are known (the UltraStar songs from 3.5.0):
