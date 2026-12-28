@@ -128,6 +128,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-28 — AI-made karaoke files keep every word (branch `fix/karaoke-made-words`)
+- `mbl-analysis/src/karaoke_file.rs`, `METHOD` 2: `lay_timed` gives a word whose time has no note within 250 ms a note with `no_pitch` (the service sends it as `freestyle`; every client draws that already). Lines with a time only give exactly the same files as before.
+- **The checks:** `covered` is now the share of words whose line has singing. `fit` is new and only for 40 or more words with times: how well the words lie where they are against moved up to 5 s.
+- **Measured** on the 39 free songs with exact word times, before and after: words kept 82 and 100 %, right songs refused 6 and 2, another song's words stopped 38 and 39, words 3 s late stopped 34 and 39. With a time per line: 2, 37 and 22, unchanged.
+- **Rejected files stay away** with a new method too (in 3.5.0 they would have been made again).
+- Not tried: real lyrics with word times, singing to such a file.
+
 ### 2026-12-28 — Release v3.5.0: karaoke view on the Chromecast, camera clock, recordings in key, AI karaoke
 - Built on three machines and merged in `feat/3.5.0` (parts 1, 2, 3 and 7 of [the plan](docs/plans/3.5.0.md)); the entries below tell what two of them hold.
 - **Recordings:** `key` (−6 to 6) in `karaoke_recordings` (migration 0073); `KaraokeOverSong.tsx` plays a voice over its song in that key.

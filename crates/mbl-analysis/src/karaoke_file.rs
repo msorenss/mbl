@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::melody::MelodyNote;
 
 /// The method's version, kept with each file so that a better one can make it again.
-pub const METHOD: u32 = 1;
+pub const METHOD: u32 = 2;
 
 /// A singer may be this much before the line's time.
 const EARLY_MS: u64 = 150;
@@ -21,11 +21,18 @@ const OWN_NOTE_MS: u64 = 120;
 /// Singing starts anew after a pause of this, and a line begins within this of such a start.
 const PAUSE_MS: u64 = 200;
 const NEAR_MS: u64 = 250;
+/// A word with a time but no note is shown this long for each of its letters.
+const LETTER_MS: u64 = 100;
 /// What a file must have to be worth singing from (see [`MadeFile::is_good`]).
 const MIN_COVERED: f32 = 0.7;
 const MIN_ON_START: f32 = 0.35;
 const MIN_USED: f32 = 0.8;
 const MAX_ONE_TONE: f32 = 0.5;
+const MIN_FIT: f32 = 2.0;
+/// Fewer words with times than this say too little about how they fit.
+const FIT_WORDS: usize = 40;
+/// A word fits when a note starts within this of it.
+const FIT_NEAR_MS: u64 = 150;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +59,9 @@ pub struct MadeNote {
     pub midi: i32,
     /// The syllable, with a space after a word's last. Empty when the one before goes on.
     pub text: String,
+    /// The word was given this time but nothing was heard there: `midi` only says where to draw it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_pitch: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,7 +69,7 @@ pub struct MadeNote {
 pub struct MadeFile {
     pub method: u32,
     pub lines: Vec<Vec<MadeNote>>,
-    /// The share of the words that got a note (0–1).
+    /// The share of the words whose line has singing (0–1).
     pub covered: f32,
     /// The share of the lines that begin where the singing starts after a pause.
     pub on_start: f32,
@@ -67,6 +77,10 @@ pub struct MadeFile {
     pub used: f32,
     /// The share of the singing on its commonest pitch.
     pub one_tone: f32,
+    /// Only for words with times: how much better they fit the notes where they are than moved
+    /// up to five seconds, in standard deviations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<f32>,
 }
 
 impl MadeFile {
@@ -75,12 +89,15 @@ impl MadeFile {
     /// The limits were chosen on 20 songs and tried on 19 others: another song's words were
     /// stopped 95 times of 100, the right ones once in 19. Words moved three seconds were
     /// stopped about half the time, and wrong words with the right times never are: a person
-    /// has to say so. The limit for a single pitch rests on one song only.
+    /// has to say so. The limit for a single pitch rests on one song only. Words with a time
+    /// each are told apart better: on all 39 songs another song's and those moved three seconds
+    /// were stopped every time, at no cost for the right ones.
     pub fn is_good(&self) -> bool {
         self.covered >= MIN_COVERED
             && self.on_start >= MIN_ON_START
             && self.used >= MIN_USED
             && self.one_tone <= MAX_ONE_TONE
+            && self.fit.is_none_or(|fit| fit >= MIN_FIT)
     }
 }
 
@@ -262,6 +279,7 @@ fn sing(text: String, pieces: &[MelodyNote], out: &mut Vec<MadeNote>) {
             duration_ms: piece.duration_ms,
             midi: piece.midi,
             text: String::new(),
+            no_pitch: false,
         });
     }
     if let Some(first) = out.get_mut(from) {
@@ -276,9 +294,9 @@ fn lay_words(
     notes: &[MelodyNote],
     (start, length): (u64, f32),
     out: &mut Vec<MadeNote>,
-) -> usize {
+) {
     let mut parts = line_syllables(words);
-    let Some(last) = notes.last().filter(|_| !parts.is_empty()) else { return 0 };
+    let Some(last) = notes.last().filter(|_| !parts.is_empty()) else { return };
     let span = (start, length.min(end(last).saturating_sub(start) as f32).max(200.0));
     let pieces = cut_to(notes.to_vec(), parts.len());
     // Too little singing for the words: syllables share a note.
@@ -298,7 +316,52 @@ fn lay_words(
         let to = first.get(s + 1).copied().unwrap_or(pieces.len());
         sing(part.text, &pieces[first[s]..to], out);
     }
-    words.len()
+}
+
+/// Lays words that have a time each on the notes of their line, which ends at `until`. Every word
+/// keeps its time: where nothing is heard within reach it gets a note without a pitch.
+fn lay_timed(line: &TimedLine, here: &[MelodyNote], until: u64, out: &mut Vec<MadeNote>) {
+    let time = |w: usize| line.words[w].start_ms.unwrap_or(line.start_ms);
+    let (mut w, mut at) = (0, 0);
+    while w < line.words.len() {
+        // Words with no room for a note of their own go with the one before.
+        let start = time(w);
+        let next = (w + 1..line.words.len()).find(|&n| time(n) >= start + PIECE_MS);
+        let words = &line.words[w..next.unwrap_or(line.words.len())];
+        // Up to where the next word starts; a note across that is cut there.
+        let stop = next.map_or(u64::MAX, time);
+        let from = if w == 0 { 0 } else { start };
+        let mut mine = Vec::new();
+        while let Some(note) = here.get(at) {
+            let (a, b) = (note.start_ms.max(from), end(note).min(stop));
+            if b >= a + PIECE_MS {
+                mine.push(MelodyNote { start_ms: a, duration_ms: b - a, ..*note });
+            }
+            if end(note) > stop {
+                break;
+            }
+            at += 1;
+        }
+        match mine.first().map(|n| n.start_ms) {
+            Some(first) if first <= start + NEAR_MS => {
+                lay_words(words, &mine, (first, f32::INFINITY), out);
+            }
+            first => {
+                let text: String = words.iter().map(|w| format!("{} ", w.text.trim())).collect();
+                let longest = start + LETTER_MS * text.chars().count() as u64;
+                let stop = longest.min(first.unwrap_or(stop)).min(until).max(start + PIECE_MS);
+                out.push(MadeNote {
+                    start_ms: start,
+                    duration_ms: stop - start,
+                    midi: out.last().map(|n| n.midi).or(here.first().map(|n| n.midi)).unwrap_or(60),
+                    text,
+                    no_pitch: true,
+                });
+                sing(String::new(), &mine, out);
+            }
+        }
+        w = next.unwrap_or(line.words.len());
+    }
 }
 
 /// How long the song takes for a letter, by its faster lines: the time to the next line often
@@ -330,6 +393,33 @@ fn on_start(lines: &[TimedLine], notes: &[MelodyNote]) -> f32 {
     near as f32 / all.max(1) as f32
 }
 
+/// See [`MadeFile::fit`].
+fn fit(lines: &[TimedLine], notes: &[MelodyNote]) -> Option<f32> {
+    let times: Vec<u64> =
+        lines.iter().flat_map(|l| &l.words).filter_map(|word| word.start_ms).collect();
+    if times.len() < FIT_WORDS || notes.is_empty() {
+        return None;
+    }
+    let share = |moved: i64| {
+        let near = |time: &&u64| {
+            let Some(time) = time.checked_add_signed(moved) else { return false };
+            let next = notes.partition_point(|n| n.start_ms < time);
+            let close =
+                |i: usize| notes.get(i).is_some_and(|n| n.start_ms.abs_diff(time) <= FIT_NEAR_MS);
+            close(next) || (next > 0 && close(next - 1))
+        };
+        times.iter().filter(near).count() as f32 / times.len() as f32
+    };
+    // All words a little early or late is common, and no other place.
+    let here = (-4..=4).map(|step| share(step * 50)).fold(0.0, f32::max);
+    let elsewhere: Vec<f32> =
+        (13..=100).flat_map(|step| [share(-step * 50), share(step * 50)]).collect();
+    let count = elsewhere.len() as f32;
+    let mean = elsewhere.iter().sum::<f32>() / count;
+    let spread = (elsewhere.iter().map(|s| (s - mean).powi(2)).sum::<f32>() / count).sqrt();
+    (spread > 0.0).then(|| (here - mean) / spread)
+}
+
 fn one_tone(notes: &[MelodyNote]) -> f32 {
     let mut tones = std::collections::HashMap::<i32, u64>::new();
     for note in notes {
@@ -347,7 +437,7 @@ fn weight(words: &[TimedWord]) -> f32 {
 /// gives them.
 pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
     let mut made = Vec::new();
-    let (mut words, mut covered) = (0, 0);
+    let (mut words, mut covered, mut used) = (0, 0, 0);
     let mut next_note = 0;
     let pace = pace(lines);
     for (i, line) in lines.iter().enumerate() {
@@ -373,41 +463,25 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
             next_note += 1;
         }
         let here = &notes[from..next_note];
+        if !here.is_empty() {
+            covered += line.words.len();
+        }
         let mut out = Vec::new();
         if line.words.iter().all(|w| w.start_ms.is_some()) {
-            let mut at = 0;
-            for (w, word) in line.words.iter().enumerate() {
-                // Up to where the next word starts; a note across that is cut there.
-                let stop = line.words.get(w + 1).and_then(|n| n.start_ms).unwrap_or(u64::MAX);
-                let start = if w == 0 { 0 } else { word.start_ms.unwrap_or(0) };
-                let mut mine = Vec::new();
-                while let Some(note) = here.get(at) {
-                    let (a, b) = (note.start_ms.max(start), end(note).min(stop));
-                    if b >= a + PIECE_MS {
-                        mine.push(MelodyNote { start_ms: a, duration_ms: b - a, ..*note });
-                    }
-                    if end(note) > stop {
-                        break;
-                    }
-                    at += 1;
-                }
-                covered += lay_words(
-                    std::slice::from_ref(word),
-                    &mine,
-                    (mine.first().map_or(start, |n| n.start_ms), f32::INFINITY),
-                    &mut out,
-                );
-            }
+            lay_timed(line, here, until, &mut out);
+            // Not by what each word got: a word's time a little off says nothing about whether
+            // the words belong to the singing.
+            used += here.iter().map(|n| n.duration_ms).sum::<u64>();
         } else {
             let length = pace.map_or(f32::INFINITY, |p| p * weight(&line.words));
-            covered += lay_words(&line.words, here, (line.start_ms, length), &mut out);
+            lay_words(&line.words, here, (line.start_ms, length), &mut out);
+            used += out.iter().map(|n| n.duration_ms).sum::<u64>();
         }
         if !out.is_empty() {
             made.push(out);
         }
     }
     let sung: u64 = notes.iter().map(|n| n.duration_ms).sum();
-    let used: u64 = made.iter().flatten().map(|n| n.duration_ms).sum();
     MadeFile {
         method: METHOD,
         lines: made,
@@ -415,6 +489,7 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
         on_start: on_start(lines, notes),
         used: used as f32 / sung.max(1) as f32,
         one_tone: one_tone(notes),
+        fit: fit(lines, notes),
     }
 }
 
@@ -501,6 +576,30 @@ mod tests {
     }
 
     #[test]
+    fn words_with_times_from_elsewhere_in_the_song_do_not_fit() {
+        // 60 words at uneven distances, five to a line, and a note for each.
+        let mut at = 1000;
+        let times: Vec<u64> = (0..60)
+            .map(|i: u64| {
+                at += 250 + i * i * 37 % 500;
+                at
+            })
+            .collect();
+        let notes: Vec<MelodyNote> =
+            (60..).zip(&times).map(|(i, t)| note(*t, 200, 60 + i % 5)).collect();
+        let song = |late: u64| -> Vec<TimedLine> {
+            let line =
+                |five: &[u64]| timed(&five.iter().map(|t| (t + late, "la")).collect::<Vec<_>>());
+            times.chunks(5).map(line).collect()
+        };
+        assert!(make(&song(0), &notes).fit.unwrap() >= MIN_FIT);
+        assert!(make(&song(150), &notes).fit.unwrap() >= MIN_FIT, "a little late");
+        assert!(make(&song(3000), &notes).fit.unwrap() < MIN_FIT);
+        assert!(make(&song(0)[..2], &notes).fit.is_none(), "too few words to tell");
+        assert!(make(&[line(0, &"la ".repeat(80))], &notes).fit.is_none(), "no times to judge");
+    }
+
+    #[test]
     fn times_for_each_word_are_kept() {
         let mut timed = line(1000, "one two");
         timed.words[0].start_ms = Some(1000);
@@ -508,5 +607,69 @@ mod tests {
         let made = make(&[timed], &[note(1000, 1000, 60)]);
         let got: Vec<_> = made.lines[0].iter().map(|n| (n.start_ms, n.text.as_str())).collect();
         assert_eq!(got, [(1000, "one "), (1600, "two ")]);
+    }
+
+    /// Words with a time each, from the line's start on.
+    fn timed(words: &[(u64, &str)]) -> TimedLine {
+        let words: Vec<TimedWord> = words
+            .iter()
+            .map(|(at, text)| TimedWord { start_ms: Some(*at), text: (*text).to_owned() })
+            .collect();
+        TimedLine { start_ms: words[0].start_ms.unwrap(), words }
+    }
+
+    fn sung(line: &[MadeNote]) -> Vec<(u64, &str, bool)> {
+        line.iter().map(|n| (n.start_ms, n.text.as_str(), n.no_pitch)).collect()
+    }
+
+    #[test]
+    fn a_word_without_a_note_keeps_its_time_and_says_that_it_has_no_pitch() {
+        // Nothing is heard at "two", and only the end of "four".
+        let words = timed(&[(1000, "one"), (1600, "two"), (2000, "three"), (2600, "four")]);
+        let notes = [note(1000, 500, 60), note(2000, 500, 64), note(3200, 400, 67)];
+        let made = make(&[words], &notes);
+        assert_eq!(
+            sung(&made.lines[0]),
+            [
+                (1000, "one ", false),
+                (1600, "two ", true),
+                (2000, "three ", false),
+                (2600, "four ", true),
+                (3200, "", false),
+            ]
+        );
+        let ends: Vec<u64> = made.lines[0].iter().map(|n| n.start_ms + n.duration_ms).collect();
+        let starts = made.lines[0].iter().skip(1).map(|n| n.start_ms);
+        assert!(ends.iter().zip(starts).all(|(end, next)| *end <= next), "{ends:?}");
+        // Drawn beside the note before it.
+        assert_eq!(made.lines[0][1].midi, 60);
+    }
+
+    #[test]
+    fn words_close_together_are_all_kept() {
+        let words = timed(&[(1000, "a"), (1040, "b"), (1040, "c"), (1100, "d")]);
+        let made = make(&[words], &[note(1000, 600, 60)]);
+        assert_eq!(texts(&made.lines[0]).concat(), "a b c d ");
+        assert!(made.lines[0].iter().all(|n| n.duration_ms > 0));
+    }
+
+    #[test]
+    fn word_times_do_not_decide_whether_the_words_belong_to_the_singing() {
+        let notes: Vec<MelodyNote> = (0..12)
+            .map(|i| note(i / 3 * 4000 + i % 3 * 500, 300, 60 + i32::try_from(i % 3).unwrap()))
+            .collect();
+        // Each word just after its note, so that the last one finds none.
+        let right: Vec<TimedLine> = (0..4)
+            .map(|i| i * 4000 + 200)
+            .map(|t| timed(&[(t, "one"), (t + 620, "two"), (t + 1120, "three")]))
+            .collect();
+        let made = make(&right, &notes);
+        assert!(made.is_good(), "{} {} {}", made.covered, made.on_start, made.used);
+        // No singing at all where these are.
+        let wrong: Vec<TimedLine> = (0..4)
+            .map(|i| i * 4000 + 2000)
+            .map(|t| timed(&[(t, "one"), (t + 300, "two"), (t + 800, "three")]))
+            .collect();
+        assert!(!make(&wrong, &notes).is_good());
     }
 }

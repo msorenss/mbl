@@ -347,10 +347,31 @@ async fn a_song_without_a_karaoke_file_gets_one_made_from_its_voice() {
     assert!(res.body.get("madeWithAi").is_none());
     let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
     assert_eq!(res.body["madeRejected"], true, "{:?}", res.body);
+    // Also after an update with a better method.
+    let older = || async {
+        sqlx::query("UPDATE karaoke_made SET method = method - 1").execute(&db.write).await.unwrap()
+    };
+    older().await;
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert!(res.body.get("madeWithAi").is_none(), "{:?}", res.body);
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(res.body["madeRejected"], true, "{:?}", res.body);
     let res = app.call(Method::POST, &made, Some(&admin), None).await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
     let res = app.call(Method::GET, &song, Some(&guest), None).await;
     assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+
+    // One made with an older method is made again.
+    older().await;
+    let method = || async {
+        sqlx::query_scalar::<_, i64>("SELECT method FROM karaoke_made")
+            .fetch_one(&db.read)
+            .await
+            .unwrap()
+    };
+    let old = method().await;
+    app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(method().await, old + 1);
 
     // A file somebody made takes its place by itself.
     let txt = "#TITLE:Tune\n#ARTIST:Band\n#MP3:tune.flac\n#BPM:300\n#GAP:500\n: 0 10 5 Do\nE\n";

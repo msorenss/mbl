@@ -159,7 +159,8 @@ fn good_lines(made: MadeFile) -> Option<Vec<KaraokeLine>> {
                     duration_ms: n.duration_ms,
                     pitch: n.midi - 60,
                     text: n.text,
-                    kind: NoteKind::Normal,
+                    // Every client draws these without a pitch and gives no points for them.
+                    kind: if n.no_pitch { NoteKind::Freestyle } else { NoteKind::Normal },
                 })
                 .collect();
             Some(KaraokeLine { start_ms, end_ms, notes })
@@ -169,7 +170,8 @@ fn good_lines(made: MadeFile) -> Option<Vec<KaraokeLine>> {
 }
 
 fn song_of(song: &Song, lines: Vec<KaraokeLine>) -> KaraokeSong {
-    let pitches = || lines.iter().flat_map(|l| &l.notes).map(|n| n.pitch);
+    let sung = |n: &&KaraokeNote| n.kind != NoteKind::Freestyle;
+    let pitches = || lines.iter().flat_map(|l| &l.notes).filter(sung).map(|n| n.pitch);
     let (min_pitch, max_pitch) = (pitches().min().unwrap_or(0), pitches().max().unwrap_or(0));
     let (item_id, song_key) = match song {
         Song::Item(id) => (*id, None),
@@ -238,7 +240,7 @@ impl KaraokeMadeService {
             Some(notes) => self.make(&song, notes, &lyrics).await,
             None => {
                 let row = repo::get(&self.db, &song).await?;
-                if !row.is_some_and(|m| m.rejected && m.method >= karaoke_file::METHOD) {
+                if !row.is_some_and(|m| m.rejected) {
                     self.ask_for_voice(item).await?;
                 }
                 Ok(None)
@@ -285,8 +287,7 @@ impl KaraokeMadeService {
         let lines = timed_lines(&lyrics.lines);
         let from = made_from(&lines, &voice)?;
         if let Some(kept) = repo::get(&self.db, song).await?
-            && kept.method >= karaoke_file::METHOD
-            && (kept.rejected || kept.made_from == from)
+            && (kept.rejected || (kept.method >= karaoke_file::METHOD && kept.made_from == from))
         {
             let Some(text) = kept.lines else { return Ok(None) };
             if let Ok(lines) = serde_json::from_str(&text) {
@@ -321,12 +322,13 @@ impl KaraokeMadeService {
         if !is_on(&self.db).await? {
             return Ok((false, false));
         }
-        Ok(repo::get(&self.db, song).await?.map_or((false, false), |made| {
-            (made.lines.is_some(), made.rejected && made.method >= karaoke_file::METHOD)
-        }))
+        Ok(repo::get(&self.db, song)
+            .await?
+            .map_or((false, false), |made| (made.lines.is_some(), made.rejected)))
     }
 
-    /// Takes the made file away for everyone (admins); this method does not make it again.
+    /// Takes the made file away for everyone (admins). It stays away, also with a better method,
+    /// until an admin lets it be made again ([`Self::allow`]).
     /// Not found when the song has none. The caller has checked that the actor may see it.
     pub async fn reject(&self, actor: &Actor, song: &Song) -> Result<()> {
         actor.require_admin()?;
@@ -463,5 +465,29 @@ mod tests {
         assert!(song.made_with_ai && !song.from_vocals);
         assert_eq!((song.min_pitch, song.max_pitch), (0, 4));
         assert_eq!(song.voices[0].lines[0].notes[0].text, "la ");
+    }
+
+    #[test]
+    fn a_word_without_a_note_is_shown_without_a_pitch() {
+        let note = |start_ms, midi, text: &str, no_pitch| karaoke_file::MadeNote {
+            start_ms,
+            duration_ms: 300,
+            midi,
+            text: text.into(),
+            no_pitch,
+        };
+        let made = MadeFile {
+            method: karaoke_file::METHOD,
+            lines: vec![vec![note(0, 70, "one ", true), note(500, 64, "two ", false)]],
+            covered: 1.0,
+            on_start: 1.0,
+            used: 1.0,
+            one_tone: 0.2,
+            fit: None,
+        };
+        let song = song_of(&Song::Item(ItemId(3)), good_lines(made).unwrap());
+        let notes = &song.voices[0].lines[0].notes;
+        assert_eq!((notes[0].kind, notes[1].kind), (NoteKind::Freestyle, NoteKind::Normal));
+        assert_eq!((song.min_pitch, song.max_pitch), (4, 4), "it has no part in the range");
     }
 }
