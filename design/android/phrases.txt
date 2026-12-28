@@ -935,3 +935,13 @@ This video is {0}p, which is more than the TV says it can play. If it stutters o
 Wrong karaoke file
 Quieter
 Open a room and everyone can follow the lyrics on their phone and sing for points. They scan the code, or type it in the MBL app (Karaoke → Karaoke room) or on the MBL web page.
+Make karaoke file
+Making the karaoke file…
+Making the karaoke file… {0} %
+MBL separates the voice and puts the words on its notes. It can take some minutes.
+The words do not fit this recording.
+No singing was found in this song.
+Voice separation is not installed. Install it under Administration → AI.
+Voice separation for videos is off. Turn it on under Administration → AI.
+The lyrics have no times.
+Could not make the karaoke file.
