@@ -133,6 +133,8 @@ export default function LyricsPanel(props: {
   onUsdbFile?: (file: number | null) => void;
   /** Whether the notes are made by MBL, or were and an admin rejected them. */
   onMadeFile?: (state: "made" | "rejected" | null) => void;
+  /** Whether the caller can have MBL make a karaoke file for the song. */
+  onCanMake?: (can: boolean) => void;
   /** Fetch the notes in the other layouts too: singers at this device score with them. */
   wantNotes?: boolean;
   /** Told when the song's notes are fetched, or null when it has none. */
@@ -173,6 +175,7 @@ export default function LyricsPanel(props: {
     props.onOffset?.(data?.offsetMs ?? 0, data?.offsetAuto === true);
     props.onUsdbFile?.(data?.usdbFile ?? null);
     if (data?.timingPending) props.onPending?.();
+    props.onCanMake?.(data?.canMakeKaraoke === true);
   });
   // Notes (pitch bars), fetched in the karaoke view when the lyrics have times: asking is also
   // what makes MBL prepare a file of its own, when that is on. Elsewhere only when there are

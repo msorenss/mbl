@@ -24,6 +24,7 @@ import type { KaraokeSong } from "./player/KaraokeNotes";
 import KaraokeVersions from "./player/KaraokeVersions";
 import KeyControl from "./player/KeyControl";
 import MadeKaraokeFile from "./player/MadeKaraokeFile";
+import MakeKaraokeFile from "./player/MakeKaraokeFile";
 import OtherUploads from "./player/OtherUploads";
 import RejectUsdbFile from "./player/RejectUsdbFile";
 import { firstTvRow, type TvTrackRow, TvTracks, tvActionRows, tvActions } from "./player/TvTracks";
@@ -150,6 +151,7 @@ export function OnlinePlayer(props: {
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
   const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
   const [madeFile, setMadeFile] = createSignal<"made" | "rejected" | null>(null);
+  const [canMake, setCanMake] = createSignal(false);
   const [timingFound, setTimingFound] = createSignal(false);
   const [findingTiming, setFindingTiming] = createSignal(false);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
@@ -784,6 +786,7 @@ export function OnlinePlayer(props: {
                   }}
                   onUsdbFile={setUsdbFile}
                   onMadeFile={setMadeFile}
+                  onCanMake={setCanMake}
                   onPending={checkTiming}
                   revision={lyricsRevision()}
                   onExitKaraoke={() => chooseLyricsMode("inline")}
@@ -1071,6 +1074,16 @@ export function OnlinePlayer(props: {
                   </span>
                 }
               >
+                <Show when={canMake()}>
+                  <MakeKaraokeFile
+                    itemId={0}
+                    songKey={current().key}
+                    onMade={() => {
+                      stems.reload();
+                      setLyricsRevision((n) => n + 1);
+                    }}
+                  />
+                </Show>
                 <Show when={stemsLabel(stems.status())}>
                   {(label) => (
                     <Button

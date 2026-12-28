@@ -68,7 +68,13 @@ export function useStems(itemId: () => StemTarget | null) {
   };
   // The earlier result still plays while the song is made again.
   const ready = () => status()?.state === "ready" || Boolean(status()?.model);
-  return { status, ready, separate };
+  /** Asks for the state again: something else had the voice separated. */
+  const reload = () => {
+    const id = itemId();
+    asked += 1;
+    if (id !== null) void load(id, asked);
+  };
+  return { status, ready, separate, reload };
 }
 
 /** The button text for a separation that is not ready, or null when there is nothing to show. */

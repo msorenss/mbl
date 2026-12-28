@@ -31,9 +31,12 @@ it("takes the made file away after a second press", async () => {
   expect(onChanged).toHaveBeenCalledOnce();
 });
 
-it("lets a rejected file be made again, and says when that did not work", async () => {
-  const post = vi.spyOn(client, "POST").mockResolvedValueOnce(answer(500));
-  post.mockResolvedValue(answer(204));
+it("has a rejected file made again, and says why that did not work", async () => {
+  const idle = { data: { state: "none" }, response: new Response() } as never;
+  vi.spyOn(client, "GET").mockResolvedValue(idle);
+  const failed = { data: { state: "failed", reason: "wordsDoNotFit" } } as never;
+  const post = vi.spyOn(client, "POST").mockResolvedValueOnce(failed);
+  post.mockResolvedValue({ data: { state: "ready" } } as never);
   const onChanged = vi.fn();
   dispose = render(
     () => (
@@ -43,13 +46,13 @@ it("lets a rejected file be made again, and says when that did not work", async 
   );
   button("Make the karaoke file again")?.click();
   await tick();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-    "Could not make the karaoke file again.",
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "The words do not fit this recording.",
   );
   expect(onChanged).not.toHaveBeenCalled();
   button("Make the karaoke file again")?.click();
   await tick();
-  expect(post).toHaveBeenCalledWith("/api/v1/online/songs/{key}/karaoke/made", {
+  expect(post).toHaveBeenCalledWith("/api/v1/online/songs/{key}/karaoke/make", {
     params: { path: { key: "youtube:abc" } },
   });
   expect(onChanged).toHaveBeenCalledOnce();

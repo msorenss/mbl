@@ -50,6 +50,10 @@ export default function MadeKaraokeFiles(props: {
             does the work, one song at a time, when nobody is playing anything. The notes can be
             wrong, and give no points.
           </p>
+          <p style={{ ...small, color: "var(--text-secondary)" }}>
+            When this is off, MBL makes no files by itself. You can still make one for a song in the
+            karaoke view, and files already made are used.
+          </p>
           <Show when={!found().engineInstalled}>
             <p style={small}>Voice separation is not installed yet: install it above.</p>
           </Show>

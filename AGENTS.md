@@ -148,7 +148,7 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 - The user's decision: files that are made are used also with the switch off; `is_on` only guards what is made unasked (`wanted`, `ask_for_voice`). No migration.
 - A separation run aside stops when something plays. When somebody has asked for the file, `finish_item` then queues an ordinary one.
 - A karaoke version of a video makes the original's file, as it borrows its notes.
-- The button in the web app and the apps is not built here.
+- The web button is `MakeKaraokeFile.tsx` (built on `feat/3.6.0`), also behind **Make the karaoke file again**. The apps have none yet.
 
 ### 2026-12-28 — Word times from LRCLIB, the language of a text, and the right text (branch `feat/karaoke-language`, on top of `fix/karaoke-made-words`)
 - **Word times:** `catalog/lyricsfile.rs` turns LRCLIB's `lyricsfile` (YAML in a fixed shape, read without a new dependency) into enhanced LRC; anything unknown falls back to `syncedLyrics`. No migration: LRCLIB's rows in the cache begin with `[re:MBL words]` once they have been asked about, and older ones are asked about when the song is opened (again after a day when LRCLIB does not answer).

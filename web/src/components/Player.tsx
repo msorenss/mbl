@@ -83,6 +83,7 @@ import KaraokeHost, { carriedRoom, carryRoomToNextTitle } from "./player/Karaoke
 import type { KaraokeSong } from "./player/KaraokeNotes";
 import KeyControl from "./player/KeyControl";
 import MadeKaraokeFile from "./player/MadeKaraokeFile";
+import MakeKaraokeFile from "./player/MakeKaraokeFile";
 import { MusicVisualizer } from "./player/MusicVisualizer";
 import { CoverBackdrop, useNowPlaying } from "./player/NowPlaying";
 import { formatKbps, PlayerStatsPanel, usePlayerStats } from "./player/PlayerStats";
@@ -339,6 +340,7 @@ export function Player(props: PlayerProps) {
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
   const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
   const [madeFile, setMadeFile] = createSignal<"made" | "rejected" | null>(null);
+  const [canMake, setCanMake] = createSignal(false);
   const [lyricsRevision, setLyricsRevision] = createSignal(0);
   /** The song's notes, for singers with a microphone at this device. */
   const [notes, setNotes] = createSignal<KaraokeSong | null>(null);
@@ -2650,6 +2652,15 @@ export function Player(props: PlayerProps) {
                   onPress={() => videoRef && wakeAudioGraph(audioGraph(videoRef))}
                 />
               </Show>
+              <Show when={canMake()}>
+                <MakeKaraokeFile
+                  itemId={mediaItemId()}
+                  onMade={() => {
+                    stems.reload();
+                    setLyricsRevision((n) => n + 1);
+                  }}
+                />
+              </Show>
               <Show when={stemsLabel(stems.status())}>
                 {(label) => (
                   <Button
@@ -2721,6 +2732,7 @@ export function Player(props: PlayerProps) {
             onOffset={setLyricsOffset}
             onUsdbFile={setUsdbFile}
             onMadeFile={setMadeFile}
+            onCanMake={setCanMake}
             revision={lyricsRevision()}
             onExitKaraoke={() => chooseLyricsMode("inline")}
             clock={() => (videoRef?.currentTime ?? 0) * 1000}
