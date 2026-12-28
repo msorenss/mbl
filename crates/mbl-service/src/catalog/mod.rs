@@ -3,6 +3,7 @@
 pub mod books;
 pub mod collections;
 pub mod deletion;
+pub mod file_archive;
 pub mod images;
 pub mod imdb_episodes;
 pub mod import;
