@@ -18,6 +18,14 @@ const SYLLABLE_MAX_MS: u64 = 600;
 const PIECE_MS: u64 = 80;
 /// Another pitch inside a syllable is a note of its own from this length.
 const OWN_NOTE_MS: u64 = 120;
+/// Singing starts anew after a pause of this, and a line begins within this of such a start.
+const PAUSE_MS: u64 = 200;
+const NEAR_MS: u64 = 250;
+/// What a file must have to be worth singing from (see [`MadeFile::is_good`]).
+const MIN_COVERED: f32 = 0.7;
+const MIN_ON_START: f32 = 0.35;
+const MIN_USED: f32 = 0.8;
+const MAX_ONE_TONE: f32 = 0.5;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +61,27 @@ pub struct MadeFile {
     pub lines: Vec<Vec<MadeNote>>,
     /// The share of the words that got a note (0–1).
     pub covered: f32,
+    /// The share of the lines that begin where the singing starts after a pause.
+    pub on_start: f32,
+    /// The share of the singing that lies on the lines.
+    pub used: f32,
+    /// The share of the singing on its commonest pitch.
+    pub one_tone: f32,
+}
+
+impl MadeFile {
+    /// Whether the words seem to belong to this singing, and it has a melody.
+    ///
+    /// The limits were chosen on 20 songs and tried on 19 others: another song's words were
+    /// stopped 95 times of 100, the right ones once in 19. Words moved three seconds were
+    /// stopped about half the time, and wrong words with the right times never are: a person
+    /// has to say so. The limit for a single pitch rests on one song only.
+    pub fn is_good(&self) -> bool {
+        self.covered >= MIN_COVERED
+            && self.on_start >= MIN_ON_START
+            && self.used >= MIN_USED
+            && self.one_tone <= MAX_ONE_TONE
+    }
 }
 
 fn is_vowel(c: char) -> bool {
@@ -285,6 +314,31 @@ fn pace(lines: &[TimedLine]) -> Option<f32> {
     paces.get(paces.len() / 4).copied()
 }
 
+/// The share of the lines with words that begin close to where the singing starts anew.
+fn on_start(lines: &[TimedLine], notes: &[MelodyNote]) -> f32 {
+    let begins: Vec<u64> = (0..notes.len())
+        .filter(|&i| i == 0 || notes[i].start_ms >= end(&notes[i - 1]) + PAUSE_MS)
+        .map(|i| notes[i].start_ms)
+        .collect();
+    let (mut near, mut all) = (0, 0);
+    for line in lines.iter().filter(|l| !l.words.is_empty()) {
+        let next = begins.partition_point(|b| *b < line.start_ms);
+        let close = |i: usize| begins.get(i).is_some_and(|b| b.abs_diff(line.start_ms) <= NEAR_MS);
+        all += 1;
+        near += usize::from(close(next) || (next > 0 && close(next - 1)));
+    }
+    near as f32 / all.max(1) as f32
+}
+
+fn one_tone(notes: &[MelodyNote]) -> f32 {
+    let mut tones = std::collections::HashMap::<i32, u64>::new();
+    for note in notes {
+        *tones.entry(note.midi).or_default() += note.duration_ms;
+    }
+    let all: u64 = tones.values().sum();
+    tones.values().max().map_or(0.0, |most| *most as f32 / all.max(1) as f32)
+}
+
 fn weight(words: &[TimedWord]) -> f32 {
     line_syllables(words).iter().map(|s| s.weight).sum::<f32>().max(1.0)
 }
@@ -352,7 +406,16 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
             made.push(out);
         }
     }
-    MadeFile { method: METHOD, lines: made, covered: covered as f32 / words.max(1) as f32 }
+    let sung: u64 = notes.iter().map(|n| n.duration_ms).sum();
+    let used: u64 = made.iter().flatten().map(|n| n.duration_ms).sum();
+    MadeFile {
+        method: METHOD,
+        lines: made,
+        covered: covered as f32 / words.max(1) as f32,
+        on_start: on_start(lines, notes),
+        used: used as f32 / sung.max(1) as f32,
+        one_tone: one_tone(notes),
+    }
 }
 
 #[cfg(test)]
@@ -418,6 +481,23 @@ mod tests {
         assert!((made.covered - 2.0 / 3.0).abs() < 1e-6);
         assert!(make(&[], &notes).lines.is_empty());
         assert!(make(&[line(0, "la")], &[]).covered.abs() < 1e-6);
+    }
+
+    #[test]
+    fn words_that_do_not_belong_to_the_singing_and_a_single_tone_are_no_good() {
+        // Four lines of three notes each, with a pause before every line.
+        let notes: Vec<MelodyNote> = (0..12)
+            .map(|i| note(i / 3 * 4000 + i % 3 * 500, 450, 60 + i32::try_from(i % 3).unwrap()))
+            .collect();
+        let at = |late: u64| -> Vec<TimedLine> {
+            (0..4).map(|i| line(i * 4000 + late, "one two three")).collect()
+        };
+        assert!(make(&at(100), &notes).is_good());
+        assert!(!make(&at(1800), &notes).is_good(), "no line begins where the singing does");
+        assert!(!make(&at(100)[..2], &notes).is_good(), "half the singing has no words");
+        let flat: Vec<MelodyNote> = notes.iter().map(|n| MelodyNote { midi: 60, ..*n }).collect();
+        assert!(!make(&at(100), &flat).is_good(), "no melody");
+        assert!(!make(&at(100), &[]).is_good());
     }
 
     #[test]
