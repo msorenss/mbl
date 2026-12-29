@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 - **Make karaoke file for videos with another intro, or of another length:** lyrics are written for the record, so for many videos the words came at the wrong time and MBL said that they do not fit. It now looks for the place where they are sung, up to 30 seconds earlier or later, moves the lyrics there, and else tries LRCLIB's lyrics for a recording as long as the video. **Find the timing** works for videos without a karaoke file too, once the voice is separated.
+- **Notes from a separated voice start on time:** the beginning of a phrase, where the singer slides into the tone, was missing, for every fourth phrase by almost half a second. Songs separated earlier get this with **Improve the backing track**.
+- **One button instead of two in the karaoke view:** a song with timed lyrics offers **Make karaoke file**, which makes the backing track too; other songs offer **Make backing track (AI)**, earlier called *Separate the voice (AI)*.
 - **Lyrics for videos:** when LRCLIB has the song in several lengths, the one as long as the video goes first.
 - **When the words do not fit,** the message says what you can do.
 - **Voice separation with HTDemucs on the graphics card in Windows:** it never started there and ran on the processor. It is about twice as fast now on the card it was tried on (RTX 4060). MBL compares one piece with the processor first, and stays on the processor when the card computes something else.

@@ -112,7 +112,7 @@ export default function MakeKaraokeFile(props: {
       <Button
         size="sm"
         variant={props.again ? "secondary" : "ghost"}
-        title="MBL separates the voice and puts the words on its notes. It can take some minutes."
+        title="Puts the words on the notes the singer sings, and makes a backing track too. It can take some minutes."
         disabled={working()}
         onClick={() => void make()}
       >

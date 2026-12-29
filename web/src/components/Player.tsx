@@ -2661,14 +2661,14 @@ export function Player(props: PlayerProps) {
                   }}
                 />
               </Show>
-              <Show when={stemsLabel(stems.status())}>
+              <Show when={stemsLabel(stems.status(), canMake())}>
                 {(label) => (
                   <Button
                     variant="ghost"
                     size="sm"
                     title={
                       stems.status()?.error ??
-                      "Take the singer apart from the backing on the server: a backing track and the melody for points"
+                      "For songs without timed lyrics: takes the singer out and finds the notes, so you can sing for points."
                     }
                     disabled={
                       !stems.status()?.canSeparate ||

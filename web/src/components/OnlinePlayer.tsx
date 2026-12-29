@@ -1084,10 +1084,11 @@ export function OnlinePlayer(props: {
                     }}
                   />
                 </Show>
-                <Show when={stemsLabel(stems.status())}>
+                <Show when={stemsLabel(stems.status(), canMake())}>
                   {(label) => (
                     <Button
                       variant="secondary"
+                      title="For songs without timed lyrics: takes the singer out and finds the notes, so you can sing for points."
                       disabled={
                         stems.status()?.state === "queued" || stems.status()?.state === "running"
                       }
