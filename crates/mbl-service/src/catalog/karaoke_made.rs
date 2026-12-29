@@ -815,6 +815,7 @@ mod tests {
             used: 1.0,
             one_tone: 0.2,
             fit: None,
+            in_place: false,
         };
         let song = song_of(&Song::Item(ItemId(3)), good_lines(made).unwrap());
         let notes = &song.voices[0].lines[0].notes;
