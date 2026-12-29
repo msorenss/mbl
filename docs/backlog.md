@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-28 for release 3.5.0. This is the one list of open work: what to
+Refreshed 2026-12-29 for release 3.6.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -16,25 +16,16 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 
 ## 1. Next to build
 
-### Planned for 3.6.0 (the user, 2026-12-28)
+### Karaoke files made with AI
 
-Being built since 2026-12-28; who does what is in the [plan](plans/3.6.0.md).
-
-- **[study]** Whisper for the karaoke files made with AI, measured before anything is built. Today
-  Whisper is not used: the words come from timed lyrics, and with a time per line only, MBL works out
-  where each word falls. Compare on songs whose word times are known (the UltraStar songs from 3.5.0):
-  today's method, Whisper Small on the separated voice, and a larger model. Measure how far off each
-  word is, whether wrong lyrics are found, and time and memory on the PC and the Pi. Downloading the
-  larger model, and any trial on a Pi, need the user's yes first.
-- **[build]** Export and import of the files MBL has made or fetched, to move them to another
-  instance: karaoke files (uploaded, from USDB, made with AI), lyrics and their timing, separated
-  voices, karaoke recordings, and subtitles that were downloaded or made with Whisper. To settle first:
-  - How a file finds its song or film there: item ids differ between servers, so by the media file
-    itself, then by artist, title and length; what finds no match is listed, not dropped.
-  - What happens when the other server already has a file (keep, replace or ask).
-  - Who may do it: everything for administrators, one's own recordings for each user.
-  - Which kinds to take along, with their size shown: separated voices and recordings are large.
-  - No passwords, keys or tokens in the export, and an import is checked like any other upload.
+- **[decide]** Whisper for the words' times, for songs whose lyrics only have a time per line. Measured
+  on 13 English songs on a Raspberry Pi (2026-12-29): words within 0.3 s went from 66 to 86 % for the
+  median song, at 5–8 minutes a song. In 6 of the 13 a whole part went unheard. Advice: later, as a
+  choice that is off from the start, after trying shorter pieces and a model made for placing known
+  words. New models need the user's yes.
+- **[study]** Tagalog, Cebuano and Waray: needs songs with known word times from the user.
+- **[try]** **Make karaoke file** (3.6.0) with real songs and videos.
+- **[try]** **Account → Files** (3.6.0) between two real servers with a real library.
 
 ### Music and sound
 

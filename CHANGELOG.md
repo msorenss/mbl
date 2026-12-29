@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-29
+
 ### Added
 - **Take your files along to another server:** **Account → Files** makes one file of the karaoke files, lyrics, separated voices, subtitles and karaoke recordings on this server, and another MBL server takes it in. It finds the songs and films by their tags and length, not by their file names, and shows what fits before anything is saved. You choose which kinds to take, whether to replace what is already there, and which song it is when several are alike. Administrators take along everything and their own recordings, others their own recordings. The file holds no accounts, passwords or folder names (`/api/v1/files`, `…/export`, `…/import`, `…/transfers`).
 - **Quieter vocals in karaoke videos:** **Vocals** under a WebTV or YouTube song, and in TV mode, has **Quieter** and **Off (karaoke)** at once, as for music. Before, the choice only appeared once the server had separated the voice. It works for videos that play through MBL, not while casting.
@@ -17,8 +19,6 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - **Lyrics with a translation in the same lines** give way to the song's own text, when LRCLIB has one for a recording as long. Songs that mix languages are left as they are.
 - **Karaoke files made with AI keep every word.** For lyrics with a time for each word, nearly one word in five was left out because no note was heard at its time. Such a word now keeps its time and is shown without a pitch (`freestyle`, an outlined bar). Fewer songs with the right words are refused, and the words of another recording or another song are noticed more often. Files that are already made are made again the next time the song is opened; those an administrator has taken away stay away.
-
-### Fixed
 - **Watch together, next title:** the group waits until the players have loaded the next title. Before, it could start while they were still opening it, and everyone missed the first seconds.
 - **Watch together in the web player:** someone who joined a group that was already playing could jump again and again without starting, when a jump took a while to load.
 
