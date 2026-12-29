@@ -39,8 +39,8 @@ const FIT_NEAR_MS: u64 = 150;
 const PLACE_STEP_MS: i64 = 50;
 const PLACE_ALONE_MS: i64 = 1_000;
 const PLACE_LINES: usize = 10;
-const PLACE_ABOVE: f32 = 5.5;
-const PLACE_LEAD: f32 = 1.8;
+const PLACE_ABOVE: f32 = 5.8;
+const PLACE_LEAD: f32 = 1.4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
