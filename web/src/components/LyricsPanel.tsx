@@ -128,7 +128,7 @@ export default function LyricsPanel(props: {
   /** Bumped when the track's lyrics changed on the server (timing, a new file): fetch again. */
   revision?: number;
   /** The track's lyrics shift as the server applied it, and whether MBL found it itself. */
-  onOffset?: (offsetMs: number, found: boolean) => void;
+  onOffset?: (offsetMs: number, found: boolean, onTimeMs: number) => void;
   /** The USDB song the words' file is from, when MBL keeps the file and an admin can reject it. */
   onUsdbFile?: (file: number | null) => void;
   /** Whether the notes are made by MBL, or were and an admin rejected them. */
@@ -172,7 +172,7 @@ export default function LyricsPanel(props: {
   createEffect(() => {
     const data = lyrics();
     props.onAvailability?.(Boolean(data && data.lines.length > 0));
-    props.onOffset?.(data?.offsetMs ?? 0, data?.offsetAuto === true);
+    props.onOffset?.(data?.offsetMs ?? 0, data?.offsetAuto === true, data?.placedMs ?? 0);
     props.onUsdbFile?.(data?.usdbFile ?? null);
     if (data?.timingPending) props.onPending?.();
     props.onCanMake?.(data?.canMakeKaraoke === true);

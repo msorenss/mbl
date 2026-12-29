@@ -386,6 +386,7 @@ impl OnlineService {
             lyrics.song_key = Some(song.key);
             lyrics.offset_ms = 0;
             lyrics.offset_auto = false;
+            lyrics.placed_ms = None;
             lyrics.usdb_file = None; // The original's, and rejected there.
             lyrics.made_with_ai = false;
             lyrics.made_rejected = false;
@@ -436,6 +437,7 @@ impl OnlineService {
             lines,
             offset_ms,
             offset_auto: offset_auto && synced,
+            placed_ms: None,
             timing_pending: false,
             usdb_file,
             made_with_ai: false,

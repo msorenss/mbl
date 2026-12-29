@@ -11,6 +11,13 @@ describe("lyrics timing", () => {
     expect(lyricsOffsetChoices(-5000)).toEqual(expect.arrayContaining([-5500, -5100, -4750]));
   });
 
+  it("counts from where MBL matched the words", () => {
+    const choices = lyricsOffsetChoices(-5000, -5000);
+    expect(choices).toEqual(expect.arrayContaining([-10000, -5100, -5000, -4750, 0]));
+    expect(choices.map((ms) => lyricsOffsetLabel(ms - -5000))).toContain("On time");
+    expect(Math.min(...lyricsOffsetChoices(-29000, -29000))).toBeGreaterThanOrEqual(-30000);
+  });
+
   it("says which way the words move", () => {
     expect(lyricsOffsetLabel(0)).toBe("On time");
     expect(lyricsOffsetLabel(500)).toBe("Words 0.5 s later");

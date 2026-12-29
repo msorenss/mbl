@@ -94,6 +94,10 @@ pub struct LyricsResponse {
     /// by an admin.
     #[serde(default)]
     pub offset_auto: bool,
+    /// The shift (`offsetMs`) MBL's own karaoke file was matched at, when there is one: show
+    /// that as "on time", and other shifts from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed_ms: Option<i64>,
     /// MBL is comparing a karaoke version with the original: ask again in a few seconds.
     #[serde(default)]
     pub timing_pending: bool,
@@ -392,6 +396,7 @@ async fn lyrics_from_sources(
                     lines,
                     offset_ms: 0,
                     offset_auto: false,
+                    placed_ms: None,
                     timing_pending: false,
                     usdb_file: None,
                     made_with_ai: false,
@@ -414,6 +419,7 @@ async fn lyrics_from_sources(
             lines,
             offset_ms: 0,
             offset_auto: false,
+            placed_ms: None,
             timing_pending: false,
             usdb_file,
             made_with_ai: false,
@@ -433,6 +439,7 @@ async fn lyrics_from_sources(
                     lines,
                     offset_ms: 0,
                     offset_auto: false,
+                    placed_ms: None,
                     timing_pending: false,
                     usdb_file: None,
                     made_with_ai: false,
@@ -453,6 +460,7 @@ async fn lyrics_from_sources(
             lines,
             offset_ms: 0,
             offset_auto: false,
+            placed_ms: None,
             timing_pending: false,
             usdb_file: None,
             made_with_ai: false,
@@ -471,6 +479,7 @@ async fn lyrics_from_sources(
         lines,
         offset_ms: 0,
         offset_auto: false,
+        placed_ms: None,
         timing_pending: false,
         usdb_file: None,
         made_with_ai: false,

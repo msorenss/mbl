@@ -149,6 +149,8 @@ export function OnlinePlayer(props: {
   const auth = useOptionalAuth();
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  /** The shift that counts as "On time": where MBL matched the words. */
+  const [onTime, setOnTime] = createSignal(0);
   const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
   const [madeFile, setMadeFile] = createSignal<"made" | "rejected" | null>(null);
   const [canMake, setCanMake] = createSignal(false);
@@ -780,7 +782,8 @@ export function OnlinePlayer(props: {
                   }}
                   onAvailability={setHasLyrics}
                   onTvSong={(song) => castManager.showKaraoke(song)}
-                  onOffset={(ms, found) => {
+                  onOffset={(ms, found, placed) => {
+                    setOnTime(placed);
                     setLyricsOffset(ms);
                     setTimingFound(found);
                   }}
@@ -938,8 +941,8 @@ export function OnlinePlayer(props: {
               <Show when={stems.ready() || song()?.versionOf}>
                 <option value="auto">Find automatically</option>
               </Show>
-              <For each={lyricsOffsetChoices(lyricsOffset())}>
-                {(ms) => <option value={ms}>{lyricsOffsetLabel(ms)}</option>}
+              <For each={lyricsOffsetChoices(lyricsOffset(), onTime())}>
+                {(ms) => <option value={ms}>{lyricsOffsetLabel(ms - onTime())}</option>}
               </For>
             </select>
             <Show when={timingFound()}>

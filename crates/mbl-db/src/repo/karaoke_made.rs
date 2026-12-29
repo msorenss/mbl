@@ -37,18 +37,26 @@ pub struct Made {
     /// The lines as JSON; `None` when no good file could be made.
     pub lines: Option<String>,
     pub rejected: bool,
+    /// The lyrics timing it was matched at.
+    pub placed_ms: Option<i64>,
 }
 
 pub async fn get(db: &Db, song: &Song) -> Result<Option<Made>> {
-    let row: Option<(u32, String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT method, made_from, lines, rejected FROM karaoke_made
+    let row: Option<(u32, String, Option<String>, bool, Option<i64>)> = sqlx::query_as(
+        "SELECT method, made_from, lines, rejected, placed_ms FROM karaoke_made
          WHERE item_id = ? OR song_key = ?",
     )
     .bind(song.item())
     .bind(song.key())
     .fetch_optional(&db.read)
     .await?;
-    Ok(row.map(|(method, made_from, lines, rejected)| Made { method, made_from, lines, rejected }))
+    Ok(row.map(|(method, made_from, lines, rejected, placed_ms)| Made {
+        method,
+        made_from,
+        lines,
+        rejected,
+        placed_ms,
+    }))
 }
 
 /// The video a karaoke version borrows its lyrics and notes from.
@@ -70,8 +78,9 @@ pub async fn save(db: &Db, song: &Song, made: &Made, now_ms: i64) -> Result<()> 
         .execute(&mut *tx)
         .await?;
     sqlx::query(
-        "INSERT INTO karaoke_made (item_id, song_key, method, made_from, lines, rejected, made_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO karaoke_made (item_id, song_key, method, made_from, lines, rejected, made_at,
+             placed_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(song.item())
     .bind(song.key())
@@ -80,6 +89,7 @@ pub async fn save(db: &Db, song: &Song, made: &Made, now_ms: i64) -> Result<()> 
     .bind(&made.lines)
     .bind(made.rejected)
     .bind(now_ms)
+    .bind(made.placed_ms)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

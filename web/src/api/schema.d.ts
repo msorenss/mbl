@@ -11282,6 +11282,12 @@ export interface components {
              *     (positive: the words come later).
              */
             offsetMs?: number;
+            /**
+             * Format: int64
+             * @description The shift (`offsetMs`) MBL's own karaoke file was matched at, when there is one: show
+             *     that as "on time", and other shifts from there.
+             */
+            placedMs?: number | null;
             /** @description The online song (`youtube:<id>`) these lyrics are for, instead of a track. */
             songKey?: string | null;
             source: components["schemas"]["LyricsSource"];

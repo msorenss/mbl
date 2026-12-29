@@ -30839,6 +30839,14 @@
             "format": "int64",
             "description": "The track's lyrics shift in milliseconds, already applied to every time above\n(positive: the words come later)."
           },
+          "placedMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The shift (`offsetMs`) MBL's own karaoke file was matched at, when there is one: show\nthat as \"on time\", and other shifts from there."
+          },
           "songKey": {
             "type": [
               "string",

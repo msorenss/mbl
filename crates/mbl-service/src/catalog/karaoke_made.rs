@@ -561,7 +561,11 @@ impl KaraokeMadeService {
         let lines = timed_lines(&lyrics.lines);
         let by_hand = set_by_hand(lyrics);
         let from = made_from(&lines, &voice, by_hand)?;
-        if let Some(kept) = repo::get(&self.db, song).await?
+        let kept = repo::get(&self.db, song).await?;
+        // Moved since it was matched, the song is that much off.
+        let placed = kept.as_ref().filter(|made| made.lines.is_some()).and_then(|m| m.placed_ms);
+        let placed = placed.filter(|_| !lyrics.offset_auto).unwrap_or(lyrics.offset_ms);
+        if let Some(kept) = kept
             && (kept.rejected
                 || (kept.method >= karaoke_file::METHOD
                     && (kept.made_from == from || kept.made_from == IMPORTED)))
@@ -581,8 +585,13 @@ impl KaraokeMadeService {
         let lines = good_lines(made);
         let text =
             lines.as_ref().map(serde_json::to_string).transpose().map_err(Error::internal)?;
-        let row =
-            Made { method: karaoke_file::METHOD, made_from: from, lines: text, rejected: false };
+        let row = Made {
+            method: karaoke_file::METHOD,
+            made_from: from,
+            lines: text,
+            rejected: false,
+            placed_ms: Some(placed),
+        };
         repo::save(&self.db, song, &row, mbl_core::time::now_ms()).await?;
         tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, one_tone, fit, in_place, by_hand, good = lines.is_some(), "karaoke file made");
         Ok(lines.map(|lines| song_of(song, lines)))
@@ -615,6 +624,7 @@ impl KaraokeMadeService {
             made_from: IMPORTED.into(),
             lines: Some(serde_json::to_string(&lines).map_err(Error::internal)?),
             rejected: false,
+            placed_ms: None,
         };
         repo::save(&self.db, song, &made, mbl_core::time::now_ms()).await
     }
@@ -637,6 +647,8 @@ impl KaraokeMadeService {
     ) -> Result<()> {
         let kept = repo::get(&self.db, song).await?;
         lyrics.made_with_ai = kept.as_ref().is_some_and(|made| made.lines.is_some());
+        let placed = kept.as_ref().filter(|made| made.lines.is_some()).and_then(|m| m.placed_ms);
+        lyrics.placed_ms = placed.map(|at| if lyrics.offset_auto { lyrics.offset_ms } else { at });
         lyrics.made_rejected = kept.is_some_and(|made| made.rejected);
         lyrics.can_make_karaoke =
             actor.is_admin && usable(lyrics) && !lyrics.made_with_ai && !lyrics.made_rejected;

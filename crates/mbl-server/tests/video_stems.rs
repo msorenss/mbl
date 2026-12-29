@@ -508,6 +508,15 @@ async fn the_words_are_placed_on_the_videos_voice_before_a_file_is_made() {
     assert_eq!(made.body, json!({ "state": "ready" }));
     let lyrics = app.call(Method::GET, &url("bbbbbbbbbbb", "lyrics"), Some(&admin), None).await;
     assert_eq!(lyrics.body["offsetMs"], -200, "left where it was set: {}", lyrics.body);
+    assert_eq!(lyrics.body["placedMs"], -200, "which is on time from now on");
+    // Moved a little, the file is made again and what was on time stays so.
+    let body = json!({ "offsetMs": -300 });
+    app.call(Method::PUT, &offset, Some(&admin), Some(body)).await;
+    let song = app.call(Method::GET, &url("bbbbbbbbbbb", "karaoke"), Some(&admin), None).await;
+    assert_eq!(song.body["madeWithAi"], true, "{}", song.body);
+    let lyrics = app.call(Method::GET, &url("bbbbbbbbbbb", "lyrics"), Some(&admin), None).await;
+    let shown = (&lyrics.body["offsetMs"], &lyrics.body["placedMs"]);
+    assert_eq!(shown, (&json!(-300), &json!(-200)), "{}", lyrics.body);
 
     // Nothing that fits: the words stay as they were, and it is told.
     let make = url("aaaaaaaaaaa", "karaoke/make");
