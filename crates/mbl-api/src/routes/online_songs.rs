@@ -190,9 +190,10 @@ pub(crate) async fn set_online_song_offset(
     Ok(Json(LyricsOffset { offset_ms }))
 }
 
-/// Finds the shift by matching the notes of the video's karaoke file with its separated voice,
-/// and uses it in place of the one that is set (admin only). MBL does this by itself the first
-/// time a video has both; 422 when one is missing or nothing fits.
+/// Finds the shift by matching the notes of the video's karaoke file, or without one its timed
+/// lyrics, with its separated voice, and uses it in place of the one that is set (admin only).
+/// MBL does this by itself the first time a video has a file and a voice, and before it makes a
+/// karaoke file; 422 when the voice is missing or nothing fits.
 #[utoipa::path(post, path = "/api/v1/online/songs/{key}/lyrics/offset", operation_id = "find_online_song_lyrics_offset", tag = "online",
     params(("key" = String, Path)),
     responses((status = 200, body = LyricsOffset), (status = 403), (status = 404), (status = 422)),

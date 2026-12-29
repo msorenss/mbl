@@ -109,6 +109,35 @@ enum Asked {
     Failed(MakeFailure),
 }
 
+/// What a look at a song's words and its voice says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    Fits,
+    /// They fit when they are moved this much.
+    Moved(i64),
+    Nowhere,
+}
+
+/// Whether the words fit the singing where they are, or `from..=to` ms from there.
+pub(crate) async fn place(
+    lines: &[LyricLine],
+    voice: Vec<MelodyNote>,
+    (from, to): (i64, i64),
+) -> Result<Place> {
+    let lines = timed_lines(lines);
+    tokio::task::spawn_blocking(move || {
+        if karaoke_file::make(&lines, &voice).is_good() {
+            return Place::Fits;
+        }
+        match karaoke_file::find_place(&lines, &voice, from, to) {
+            Some(by) => Place::Moved(by),
+            None => Place::Nowhere,
+        }
+    })
+    .await
+    .map_err(Error::internal)
+}
+
 /// Behind one pointer: it is copied into services that are themselves copied into many others,
 /// and larger ones make the tests run out of stack.
 #[derive(Clone)]
@@ -349,7 +378,7 @@ impl KaraokeMadeService {
     }
 
     /// Whether the song has a made file, or may get one unasked.
-    async fn wanted(&self, song: &Song) -> Result<bool> {
+    pub(crate) async fn wanted(&self, song: &Song) -> Result<bool> {
         Ok(is_on(&self.db).await?
             || repo::get(&self.db, song).await?.is_some_and(|made| made.lines.is_some()))
     }
@@ -532,13 +561,14 @@ impl KaraokeMadeService {
             .await
             .map_err(Error::internal)?;
         let (covered, on_start, used) = (made.covered, made.on_start, made.used);
+        let (one_tone, fit) = (made.one_tone, made.fit);
         let lines = good_lines(made);
         let text =
             lines.as_ref().map(serde_json::to_string).transpose().map_err(Error::internal)?;
         let row =
             Made { method: karaoke_file::METHOD, made_from: from, lines: text, rejected: false };
         repo::save(&self.db, song, &row, mbl_core::time::now_ms()).await?;
-        tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, good = lines.is_some(), "karaoke file made");
+        tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, one_tone, fit, good = lines.is_some(), "karaoke file made");
         Ok(lines.map(|lines| song_of(song, lines)))
     }
 

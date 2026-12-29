@@ -34,6 +34,13 @@ const MIN_FIT: f32 = 2.0;
 const FIT_WORDS: usize = 40;
 /// A word fits when a note starts within this of it.
 const FIT_NEAR_MS: u64 = 150;
+/// Looking for another place for the words: how fine, how near counts as the same place, how few
+/// lines say too little, and how clear the best place must be (see [`find_place`]).
+const PLACE_STEP_MS: i64 = 50;
+const PLACE_ALONE_MS: i64 = 1_000;
+const PLACE_LINES: usize = 10;
+const PLACE_ABOVE: f32 = 5.5;
+const PLACE_LEAD: f32 = 1.8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -414,10 +421,7 @@ fn pace(lines: &[TimedLine], languages: &[Language]) -> Option<f32> {
 
 /// The share of the lines with words that begin close to where the singing starts anew.
 fn on_start(lines: &[TimedLine], notes: &[MelodyNote]) -> f32 {
-    let begins: Vec<u64> = (0..notes.len())
-        .filter(|&i| i == 0 || notes[i].start_ms >= end(&notes[i - 1]) + PAUSE_MS)
-        .map(|i| notes[i].start_ms)
-        .collect();
+    let begins = begins(notes);
     let (mut near, mut all) = (0, 0);
     for line in lines.iter().filter(|l| !l.words.is_empty()) {
         let next = begins.partition_point(|b| *b < line.start_ms);
@@ -426,6 +430,88 @@ fn on_start(lines: &[TimedLine], notes: &[MelodyNote]) -> f32 {
         near += usize::from(close(next) || (next > 0 && close(next - 1)));
     }
     near as f32 / all.max(1) as f32
+}
+
+/// The times where singing starts anew.
+fn begins(notes: &[MelodyNote]) -> Vec<u64> {
+    (0..notes.len())
+        .filter(|&i| i == 0 || notes[i].start_ms >= end(&notes[i - 1]) + PAUSE_MS)
+        .map(|i| notes[i].start_ms)
+        .collect()
+}
+
+/// The share of `times`, all moved by `by`, that have one of `marks` within `near` of them.
+fn share_near(times: &[u64], marks: &[u64], by: i64, near: u64) -> f32 {
+    let hits = times
+        .iter()
+        .filter_map(|time| time.checked_add_signed(by))
+        .filter(|time| {
+            let next = marks.partition_point(|m| m < time);
+            let close = |i: usize| marks.get(i).is_some_and(|m| m.abs_diff(*time) <= near);
+            close(next) || (next > 0 && close(next - 1))
+        })
+        .count();
+    hits as f32 / times.len().max(1) as f32
+}
+
+/// Looks for one move, within `from..=to` ms, that puts the words on the singing: for lyrics of
+/// a recording with another intro. `None` when no place is clearly better than every other, or
+/// the file would not be good there either.
+pub fn find_place(lines: &[TimedLine], notes: &[MelodyNote], from: i64, to: i64) -> Option<i64> {
+    let words: Vec<u64> =
+        lines.iter().flat_map(|l| &l.words).filter_map(|word| word.start_ms).collect();
+    let (times, marks, near) = if words.len() >= FIT_WORDS {
+        (words, notes.iter().map(|n| n.start_ms).collect(), FIT_NEAR_MS)
+    } else {
+        let starts: Vec<u64> =
+            lines.iter().filter(|l| !l.words.is_empty()).map(|l| l.start_ms).collect();
+        (starts, begins(notes), NEAR_MS)
+    };
+    if times.len() < PLACE_LINES || marks.is_empty() || from > to {
+        return None;
+    }
+    let shares: Vec<(i64, f32)> = (from / PLACE_STEP_MS..=to / PLACE_STEP_MS)
+        .map(|step| step * PLACE_STEP_MS)
+        .map(|by| (by, share_near(&times, &marks, by, near)))
+        .collect();
+    let best = shares.iter().map(|(_, share)| *share).fold(0.0, f32::max);
+    // The middle of the places that are as good: the limit for "near" is wider than a step.
+    let top: Vec<i64> =
+        shares.iter().filter(|(_, share)| *share >= best).map(|(by, _)| *by).collect();
+    let (first, last) = (*top.first()?, *top.last()?);
+    if last - first > PLACE_ALONE_MS {
+        return None;
+    }
+    let by = first.midpoint(last);
+    let others: Vec<f32> = shares
+        .iter()
+        .filter(|(other, _)| (other - by).abs() > PLACE_ALONE_MS)
+        .map(|(_, share)| *share)
+        .collect();
+    let mean = others.iter().sum::<f32>() / others.len().max(1) as f32;
+    let spread = (others.iter().map(|s| (s - mean).powi(2)).sum::<f32>()
+        / others.len().max(1) as f32)
+        .sqrt();
+    let next = others.iter().copied().fold(0.0, f32::max);
+    // How far the best is above the ordinary, and above the best of the other places.
+    if best - mean < PLACE_ABOVE * spread || best - mean < PLACE_LEAD * (next - mean) {
+        return None;
+    }
+    let moved: Vec<TimedLine> = lines
+        .iter()
+        .map(|line| TimedLine {
+            start_ms: line.start_ms.saturating_add_signed(by),
+            words: line
+                .words
+                .iter()
+                .map(|word| TimedWord {
+                    start_ms: word.start_ms.map(|ms| ms.saturating_add_signed(by)),
+                    text: word.text.clone(),
+                })
+                .collect(),
+        })
+        .collect();
+    make(&moved, notes).is_good().then_some(by)
 }
 
 /// See [`MadeFile::fit`].
@@ -584,6 +670,85 @@ mod tests {
         assert_eq!(texts(&made.lines[0]), ["i", "kaw ", "ang ", "ta", "o ", "sa ", "ba", "hay "]);
         let said = |line: &[MadeNote]| texts(line).into_iter().filter(|t| !t.is_empty()).count();
         assert_eq!(said(&made.lines[1]), 7);
+    }
+
+    /// A made-up song of `count` lines at uneven times, and the notes that sing them.
+    fn song(count: u64, seed: u64, word_times: bool) -> (Vec<TimedLine>, Vec<MelodyNote>) {
+        let mut state = seed;
+        let mut random = |below: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % below
+        };
+        let (mut lines, mut notes, mut at) = (Vec::new(), Vec::new(), 40_000);
+        for _ in 0..count {
+            let words = (0..4 + random(3))
+                .map(|_| {
+                    let length = 220 + random(300);
+                    notes.push(note(at, length, 57 + random(8) as i32));
+                    let word = TimedWord { start_ms: word_times.then_some(at), text: "la".into() };
+                    at += length + random(120);
+                    word
+                })
+                .collect::<Vec<_>>();
+            let start = notes[notes.len() - words.len()].start_ms;
+            lines.push(TimedLine { start_ms: start, words });
+            at += 400 + random(2_500);
+        }
+        (lines, notes)
+    }
+
+    fn moved(lines: &[TimedLine], by: i64) -> Vec<TimedLine> {
+        lines
+            .iter()
+            .map(|l| TimedLine {
+                start_ms: l.start_ms.saturating_add_signed(by),
+                words: l
+                    .words
+                    .iter()
+                    .map(|w| TimedWord {
+                        start_ms: w.start_ms.map(|ms| ms.saturating_add_signed(by)),
+                        text: w.text.clone(),
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn words_for_another_intro_find_their_place() {
+        for word_times in [false, true] {
+            for seed in 1..=20 {
+                let (mut lines, notes) = song(30, seed, word_times);
+                // People time the lines: most a little off, and some a lot.
+                for (i, line) in lines.iter_mut().enumerate() {
+                    let off = if i % 4 == 0 { 700 } else { (i as i64 * 97) % 300 - 150 };
+                    line.start_ms = line.start_ms.saturating_add_signed(off);
+                    for word in &mut line.words {
+                        word.start_ms = word.start_ms.map(|ms| ms.saturating_add_signed(off));
+                    }
+                }
+                for by in [-21_000, -7_300, 4_200, 18_450] {
+                    let found = find_place(&moved(&lines, by), &notes, -30_000, 30_000);
+                    let found = found.unwrap_or_else(|| panic!("song {seed} moved {by}"));
+                    assert!((found + by).abs() <= 150, "song {seed} moved {by}: {found}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_words_of_another_song_find_no_place() {
+        let mut taken = 0;
+        for word_times in [false, true] {
+            for seed in 1..=60 {
+                let (lines, _) = song(30, seed, word_times);
+                let (_, notes) = song(30, seed + 1_000, word_times);
+                taken += usize::from(find_place(&lines, &notes, -30_000, 30_000).is_some());
+            }
+        }
+        assert_eq!(taken, 0, "of 120");
     }
 
     #[test]

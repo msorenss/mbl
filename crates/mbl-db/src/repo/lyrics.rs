@@ -25,6 +25,9 @@ pub struct TrackLookupMeta {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub duration_secs: Option<u64>,
+    /// How long the video is, when the song is one: it is compared with what is found, and not
+    /// asked for, as few videos are as long as the record.
+    pub video_secs: Option<u64>,
 }
 
 /// Returns the cached online lyrics row for a track, if any.
@@ -137,6 +140,7 @@ pub async fn track_lookup_meta(db: &Db, item_id: ItemId) -> Result<Option<TrackL
         artist,
         album,
         duration_secs: duration_ms.and_then(|ms| u64::try_from(ms / 1000).ok()).filter(|&s| s > 0),
+        video_secs: None,
     }))
 }
 
