@@ -1,4 +1,4 @@
-MBL Media Server for Linux (v3.6.0)
+MBL Media Server for Linux (v3.6.1)
 ====================================
 
 This archive contains mbl-server, mbl-cli, mbl-tray, mbl-tv, mbl-worker and

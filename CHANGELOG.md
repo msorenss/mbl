@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-29
+
 ### Fixed
 - **Make karaoke file for videos with another intro, or of another length:** lyrics are written for the record, so for many videos the words came at the wrong time and MBL said that they do not fit. It now looks for the place where they are sung, up to 30 seconds earlier or later, moves the lyrics there, and else tries LRCLIB's lyrics for a recording as long as the video. **Find the timing** works for videos without a karaoke file too, once the voice is separated.
 - **A time you set by hand for the words is trusted:** *Make karaoke file* no longer refuses it because few lines start after a pause, as long as the words cover the singing. The timing menu also has small steps around every time you pick.
