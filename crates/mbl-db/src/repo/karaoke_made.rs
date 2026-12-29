@@ -30,7 +30,7 @@ impl Song {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Made {
     pub method: u32,
     pub made_from: String,
@@ -42,7 +42,7 @@ pub struct Made {
 }
 
 pub async fn get(db: &Db, song: &Song) -> Result<Option<Made>> {
-    let row: Option<(u32, String, Option<String>, bool, Option<i64>)> = sqlx::query_as(
+    let made = sqlx::query_as(
         "SELECT method, made_from, lines, rejected, placed_ms FROM karaoke_made
          WHERE item_id = ? OR song_key = ?",
     )
@@ -50,13 +50,7 @@ pub async fn get(db: &Db, song: &Song) -> Result<Option<Made>> {
     .bind(song.key())
     .fetch_optional(&db.read)
     .await?;
-    Ok(row.map(|(method, made_from, lines, rejected, placed_ms)| Made {
-        method,
-        made_from,
-        lines,
-        rejected,
-        placed_ms,
-    }))
+    Ok(made)
 }
 
 /// The video a karaoke version borrows its lyrics and notes from.
