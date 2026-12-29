@@ -56190,6 +56190,31 @@ export const UI_PHRASES_22: Record<string, Row22> = {
       "Kung naka-off kini, dili mohimo og file ang MBL sa iyang kaugalingon. Makahimo ka gihapon para sa usa ka kanta sa karaoke view, ug gigamit ang mga nahimo na.",
       "Kon naka-off ini, diri naghihimo hin file an MBL ha iya kalugaringon. Makakahimo ka la gihapon para ha usa nga kanta ha karaoke view, ngan ginagamit an mga nahimo na.",
     ],
+  "The words do not fit this recording. Set the timing by hand and try again, or use a karaoke file from USDB.":
+    [
+      "Orden passar inte den här inspelningen. Ställ in tiden för hand och försök igen, eller använd en karaokefil från USDB.",
+      "Die Wörter passen nicht zu dieser Aufnahme. Stelle die Zeit von Hand ein und versuche es erneut, oder nimm eine Karaoke-Datei von USDB.",
+      "Les paroles ne correspondent pas à cet enregistrement. Réglez le décalage à la main et réessayez, ou utilisez un fichier karaoké d'USDB.",
+      "Las palabras no encajan con esta grabación. Ajusta el tiempo a mano e inténtalo de nuevo, o usa un archivo de karaoke de USDB.",
+      "As palavras não combinam com esta gravação. Ajuste o tempo à mão e tente de novo, ou use um arquivo de karaokê do USDB.",
+      "Le parole non corrispondono a questa registrazione. Regola i tempi a mano e riprova, oppure usa un file karaoke da USDB.",
+      "De woorden passen niet bij deze opname. Stel de timing met de hand in en probeer het opnieuw, of gebruik een karaokebestand van USDB.",
+      "Słowa nie pasują do tego nagrania. Ustaw czas ręcznie i spróbuj ponownie albo użyj pliku karaoke z USDB.",
+      "Sözler bu kayda uymuyor. Zamanlamayı elle ayarlayıp yeniden deneyin veya USDB'den bir karaoke dosyası kullanın.",
+      "Слова не подходят к этой записи. Настройте время вручную и попробуйте снова или возьмите файл караоке с USDB.",
+      "Слова не підходять до цього запису. Налаштуйте час вручну й спробуйте ще раз або візьміть файл караоке з USDB.",
+      "الكلمات لا تناسب هذا التسجيل. اضبط التوقيت يدويًا وحاول مجددًا، أو استخدم ملف كاريوكي من USDB.",
+      "शब्द इस रिकॉर्डिंग से मेल नहीं खाते। समय हाथ से सेट करके फिर कोशिश करें, या USDB की कराओके फ़ाइल इस्तेमाल करें।",
+      "歌词与此录音不符。请手动调整时间后重试，或使用 USDB 的卡拉OK文件。",
+      "歌詞がこの録音に合いません。タイミングを手動で合わせてやり直すか、USDBのカラオケファイルを使ってください。",
+      "가사가 이 녹음과 맞지 않습니다. 타이밍을 직접 맞추고 다시 시도하거나 USDB의 노래방 파일을 사용하세요.",
+      "Kata-katanya tidak cocok dengan rekaman ini. Atur waktunya secara manual dan coba lagi, atau pakai berkas karaoke dari USDB.",
+      "Lời không khớp với bản thu này. Hãy chỉnh thời gian bằng tay rồi thử lại, hoặc dùng tệp karaoke từ USDB.",
+      "Ordene passer ikke til dette opptaket. Still inn tiden for hånd og prøv igjen, eller bruk en karaokefil fra USDB.",
+      "Hindi tugma ang mga salita sa recording na ito. Itakda ang timing nang mano-mano at subukang muli, o gumamit ng karaoke file mula sa USDB.",
+      "Dili mohaom ang mga pulong niining rekording. I-set ang timing sa kamot ug sulayi pag-usab, o gamita ang karaoke file gikan sa USDB.",
+      "Diri naangay an mga pulong hini nga rekording. I-set an timing hin mano-mano ngan sariha utro, o gamita an karaoke file tikang ha USDB.",
+    ],
 } as unknown as Record<string, Row22>;
 
 /** Strings with values: {0}, {1}… are copied from the English text into the translation. */

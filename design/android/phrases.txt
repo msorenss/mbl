@@ -945,3 +945,4 @@ Voice separation is not installed. Install it under Administration → AI.
 Voice separation for videos is off. Turn it on under Administration → AI.
 The lyrics have no times.
 Could not make the karaoke file.
+The words do not fit this recording. Set the timing by hand and try again, or use a karaoke file from USDB.

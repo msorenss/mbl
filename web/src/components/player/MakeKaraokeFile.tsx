@@ -9,7 +9,8 @@ type Status = components["schemas"]["KaraokeMakeStatus"];
 const POLL_MS = 2000;
 const WORKING: Status["state"][] = ["queued", "separating", "making"];
 const REASONS: Partial<Record<string, string>> = {
-  wordsDoNotFit: "The words do not fit this recording.",
+  wordsDoNotFit:
+    "The words do not fit this recording. Set the timing by hand and try again, or use a karaoke file from USDB.",
   noVoice: "No singing was found in this song.",
   notInstalled: "Voice separation is not installed. Install it under Administration → AI.",
   videosOff: "Voice separation for videos is off. Turn it on under Administration → AI.",
