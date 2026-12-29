@@ -128,6 +128,13 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
 
+### 2026-12-29 — Words placed on a video's voice (branch `fix/3.6.1`)
+- The user's first tries of **Make karaoke file** failed on two videos. Lyrics for videos are looked up without a length, and nothing moved them: `lyrics/offset` needed a karaoke file.
+- `mbl_analysis::karaoke_file::find_place` looks for one move within ±30 s. The limits (`PLACE_ABOVE`, `PLACE_LEAD`) were chosen on made-up songs: 60 wrong songs of each kind reached 5.4 and 1.7 at most, right ones 9.0 and 2.5 at least. To be measured on real songs.
+- `songs.rs`: `fit_words` (asked for: place, then `lyrics::other_texts` with the video's length) and `timing_of_words` (by itself, once, only when a file may be made). Tracks in the library are not searched: their lyrics are looked up by length.
+- The web log keeps `covered`, `on_start`, `used`, `one_tone`, `fit`, `good`, `kind` and `failure`.
+- HTDemucs runs with DirectML now (the K6 entry says it does not). Found by cutting the network short: 1.15.4 refuses `output_padding = [0]` on a one-dimensional `ConvTranspose` (`onnx_edit` takes it away; zero is the default), and with graph fusion the answer is garbage (values of 680 000 where the processor has 0.9), so `ep.dml.disable_graph_fusion` is on. RTX 4060 + i7-4790K: 2.6 s a piece against 5.4 s, difference 81 dB below the signal. `HtDemucsOnnx::open` runs one made-up piece on both (about 8 s, once per process) and keeps the processor unless they agree within 40 dB. Only tried on that card. Test with the real model: `MBL_ORT_LIB` + `MBL_HTDEMUCS`.
+
 ### 2026-12-29 — Release v3.6.0: files between servers, Make karaoke file, better AI karaoke
 - Built on three machines and merged in `feat/3.6.0`; [the plan](docs/plans/3.6.0.md) has the parts, the entries below what they hold. It also has what was meant for 3.5.1, which was never released.
 - Not in it: Whisper for the words' times. Measured on `study/karaoke-whisper` (not pushed); the user has not decided.
