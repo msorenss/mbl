@@ -3,7 +3,7 @@ This document lives at the repository root so every AI agent, contributor, and a
 
 ---
 ## 1. Current status (quick overview)
-- Latest release: `v3.5.0` (2026-12-28; see [CHANGELOG.md](CHANGELOG.md)). Before that `v3.4.0` (2026-12-27), `v3.3.0` (2026-12-27), `v3.2.1` (2026-12-26), `v3.2.0` (2026-12-26), `v3.1.0` (2026-12-25), `v3.0.0` (2026-12-24), `v2.14.0`, `v2.13.1` and `v2.13.0` (2026-12-23), `v2.12.1` (2026-12-22), `v2.12.0` (2026-12-22) and `v2.11.0` (2026-12-21). Before that `v2.10.1` (2026-12-20; karaoke file upload, lyrics timing per track, visualiser in WebTV/Live TV, clickable karaoke buttons). Before that `v2.10.0` (2026-12-20; music pages, lyrics and karaoke with rooms, USDB and AI voice separation, Cast music). Before that `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
+- Latest release: `v3.6.0` (2026-12-29; see [CHANGELOG.md](CHANGELOG.md)). Before that `v3.5.0` (2026-12-28), `v3.4.0` (2026-12-27), `v3.3.0` (2026-12-27), `v3.2.1` (2026-12-26), `v3.2.0` (2026-12-26), `v3.1.0` (2026-12-25), `v3.0.0` (2026-12-24), `v2.14.0`, `v2.13.1` and `v2.13.0` (2026-12-23), `v2.12.1` (2026-12-22), `v2.12.0` (2026-12-22) and `v2.11.0` (2026-12-21). Before that `v2.10.1` (2026-12-20; karaoke file upload, lyrics timing per track, visualiser in WebTV/Live TV, clickable karaoke buttons). Before that `v2.10.0` (2026-12-20; music pages, lyrics and karaoke with rooms, USDB and AI voice separation, Cast music). Before that `v2.9.0` (2026-12-16; music visualiser in the web player and TV mode). Before that `v2.8.0` (2026-12-16; 3D and 180°/360° layout for headsets). Before that `v2.7.0` (2026-12-15; faster seeks while encoding, watch-together catch-up lead, `quest` profile). Before that `v2.6.1` (2026-12-15; code-quality audit, Subsonic sign-in fix, book-file fixes). Before that `v2.6.0` (2026-12-13; single sign-on with OpenID Connect). Every release has 16 packages + SHA256SUMS on https://github.com/msorenss/mbl/releases, and the signed APT repository on GitHub Pages serves the three newest. The history per release is in [CHANGELOG.md](CHANGELOG.md).
 - Open work: [docs/backlog.md](docs/backlog.md) is the one list (refreshed 2026-12-26: 1 next to build, 2 built but not tried, 3 waiting for the user). Older plans are in [docs/archive/](docs/archive/README.md).
 - Code quality: [docs/audits/2026-12-14-code-quality.md](docs/audits/2026-12-14-code-quality.md) (structure debts and a suggested order); security: [docs/audits/2026-12-10-security-audit.md](docs/audits/2026-12-10-security-audit.md).
 - Native clients (Android, Android TV, Wear OS, the Windows app, Quest) live in the separate MBL-Android repository.
@@ -127,6 +127,49 @@ Collected from the handoff log; the full history is in [docs/archive/agents-log-
 
 ## 6. Session and handoff log
 > Entries before release 2.0.0 are in [docs/archive/agents-log-2026.md](docs/archive/agents-log-2026.md).
+
+### 2026-12-29 — Release v3.6.0: files between servers, Make karaoke file, better AI karaoke
+- Built on three machines and merged in `feat/3.6.0`; [the plan](docs/plans/3.6.0.md) has the parts, the entries below what they hold. It also has what was meant for 3.5.1, which was never released.
+- Not in it: Whisper for the words' times. Measured on `study/karaoke-whisper` (not pushed); the user has not decided.
+- Not tried on real devices or a real library; the list is in [docs/backlog.md](docs/backlog.md).
+- The next new migration is 0075. Tag `v3.6.0` on the merge commit; check the packages, the APT repository and Pages.
+
+### 2026-12-28 — Export and import of files between servers (branch `feat/3.6.0`)
+- `mbl-service/src/catalog/file_transfer.rs` with `collect` (what an export holds), `plan` (where each file belongs, and what is there) and `apply` (saving, each kind through the service that owns it). The container is `file_archive.rs`, the matching `media_match.rs`. Files lie in `<data>/transfers` for six hours; one export or import runs at a time.
+- Routes under `/api/v1/files`; the page is **Account → Files** (`FileTransfer.tsx`). No migration.
+- The song book's sweep only runs when somebody opens the book, so an export sweeps first; karaoke files fetched from USDB automatically are in the database and are taken from there.
+- Tests: `mbl-server/tests/file_transfer.rs` with two servers (other ids, folders and names; nothing private in the file; a singer's own recordings only; unsure songs; damage). Also tried in the browser between two local servers with tagged files. Not tried with a real library, or with separated voices or films outside the tests.
+
+### 2026-12-28 — The same song or film on another server (branch `feat/media-match`, for 3.6.0)
+- `catalog/media_match.rs`: `MediaKey` describes a track, film, episode or online song without this server's ids or paths; `MediaIndex::find` looks for it: the same file (`quick_hash` and size), ids at TMDB, MusicBrainz and so on, then names and length. Anything that another item fits as well, or that something speaks against, is `Unsure`.
+- **It checks no rights.** The caller checks each item against what the person may open, also those in `Unsure`.
+- For more than one key, take `index()` once: `find` on the service reads the whole library.
+- Compared names use `spotify::matching` (`fold`, `title_key`, `artist_names`): a change there changes what an import finds.
+- `quick_hash` must never change: exported files hold it. `the_hash_is_the_same_everywhere` has fixed values, worked out with the system's libxxhash.
+- Recordings from Live TV have no hash, and files of audiobooks only match by theirs.
+- No migration. Not tried: a real library, two real servers.
+
+### 2026-12-28 — A button for one song's karaoke file, server part (branch `feat/karaoke-make`, on top of `feat/karaoke-language`)
+- `GET`/`POST …/karaoke/make` for tracks and videos, `KaraokeMakeStatus`, `canMakeKaraoke` in the lyrics (administrators only). `begin` in `karaoke_made.rs` makes the file or keeps why not; `finish_item`/`finish_song` wait for the separation. What was asked for is kept in memory only.
+- The user's decision: files that are made are used also with the switch off; `is_on` only guards what is made unasked (`wanted`, `ask_for_voice`). No migration.
+- A separation run aside stops when something plays. When somebody has asked for the file, `finish_item` then queues an ordinary one.
+- A karaoke version of a video makes the original's file, as it borrows its notes.
+- The web button is `MakeKaraokeFile.tsx` (built on `feat/3.6.0`), also behind **Make the karaoke file again**. The apps have none yet.
+
+### 2026-12-28 — Word times from LRCLIB, the language of a text, and the right text (branch `feat/karaoke-language`, on top of `fix/karaoke-made-words`)
+- **Word times:** `catalog/lyricsfile.rs` turns LRCLIB's `lyricsfile` (YAML in a fixed shape, read without a new dependency) into enhanced LRC; anything unknown falls back to `syncedLyrics`. No migration: LRCLIB's rows in the cache begin with `[re:MBL words]` once they have been asked about, and older ones are asked about when the song is opened (again after a day when LRCLIB does not answer).
+- **Language:** `mbl-analysis/src/language.rs`, by small words, a line at a time. LRCLIB's own `language` is kept as `[la:…]` and not used: it called Cebuano songs Tagalog and Malay.
+- **Syllables** follow the line's language; `METHOD` is 3.
+- **The right text:** when two unlike languages are on 60 % of the lines or more, LRCLIB's search is asked once for the same song with far fewer words and the same length (`without_translation`).
+- **Measured** on free songs with known times: with LRCLIB's word times (13 of 39 songs have them) the words in the finished file are 62 ms off at the median, 276 ms with its line times. The English songs are as before with the new syllables. **No figures for Swedish, German or the Philippine languages:** there are only tests with known words, as no such song with known word times was at hand.
+- Not tried: a running server against the real LRCLIB, and singing to such files.
+
+### 2026-12-28 — AI-made karaoke files keep every word (branch `fix/karaoke-made-words`)
+- `mbl-analysis/src/karaoke_file.rs`, `METHOD` 2: `lay_timed` gives a word whose time has no note within 250 ms a note with `no_pitch` (the service sends it as `freestyle`; every client draws that already). Lines with a time only give exactly the same files as before.
+- **The checks:** `covered` is now the share of words whose line has singing. `fit` is new and only for 40 or more words with times: how well the words lie where they are against moved up to 5 s.
+- **Measured** on the 39 free songs with exact word times, before and after: words kept 82 and 100 %, right songs refused 6 and 2, another song's words stopped 38 and 39, words 3 s late stopped 34 and 39. With a time per line: 2, 37 and 22, unchanged.
+- **Rejected files stay away** with a new method too (in 3.5.0 they would have been made again).
+- Not tried: real lyrics with word times, singing to such a file.
 
 ### 2026-12-28 — Release v3.5.0: karaoke view on the Chromecast, camera clock, recordings in key, AI karaoke
 - Built on three machines and merged in `feat/3.5.0` (parts 1, 2, 3 and 7 of [the plan](docs/plans/3.5.0.md)); the entries below tell what two of them hold.

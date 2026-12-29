@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-28 for release 3.5.0. This is the one list of open work: what to
+Refreshed 2026-12-29 for release 3.6.0. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -15,6 +15,17 @@ Labels: **[build]** = code to write, **[study]** = find out and decide before bu
 (hardware, an account, keys or a choice).
 
 ## 1. Next to build
+
+### Karaoke files made with AI
+
+- **[decide]** Whisper for the words' times, for songs whose lyrics only have a time per line. Measured
+  on 13 English songs on a Raspberry Pi (2026-12-29): words within 0.3 s went from 66 to 86 % for the
+  median song, at 5–8 minutes a song. In 6 of the 13 a whole part went unheard. Advice: later, as a
+  choice that is off from the start, after trying shorter pieces and a model made for placing known
+  words. New models need the user's yes.
+- **[study]** Tagalog, Cebuano and Waray: needs songs with known word times from the user.
+- **[try]** **Make karaoke file** (3.6.0) with real songs and videos.
+- **[try]** **Account → Files** (3.6.0) between two real servers with a real library.
 
 ### Music and sound
 

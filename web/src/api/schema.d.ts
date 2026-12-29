@@ -1231,6 +1231,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How much the caller can take along to another server, by kind: admins everything MBL has made
+         *     or fetched and their own karaoke recordings, others their own recordings.
+         */
+        get: operations["get_files_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts an export. It is downloaded when `transfers` says it is ready, and takes the place of
+         *     the caller's one before.
+         */
+        post: operations["start_file_export"];
+        /** Deletes the caller's export from the server. */
+        delete: operations["forget_file_export"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/export/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The finished export: a ZIP file for `POST /api/v1/files/import` on another server. */
+        get: operations["download_file_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sends an export from another server (the file is the body) and tells what an import of it
+         *     would do. Nothing is saved before `POST /api/v1/files/import/{id}`.
+         */
+        post: operations["receive_file_import"];
+        /** Forgets the caller's import and deletes the file that was sent. */
+        delete: operations["forget_file_import"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/import/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs the import that was looked at; `transfers` tells how it goes. */
+        post: operations["start_file_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's latest export and import, and how they go. Kept for six hours. */
+        get: operations["get_file_transfers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/friends": {
         parameters: {
             query?: never;
@@ -2036,9 +2149,31 @@ export interface paths {
         post: operations["allow_made_karaoke_file"];
         /**
          * Takes away the karaoke file MBL made for the track, for everyone (admins). It is not made
-         *     again until the method is better, or an admin asks for it.
+         *     again until an admin asks for it.
          */
         delete: operations["reject_made_karaoke_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/karaoke/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far the track's karaoke file has come, once an admin has asked MBL to make it. */
+        get: operations["get_karaoke_make_status"];
+        put?: never;
+        /**
+         * Makes a karaoke file for a track with timed lyrics (admins), and separates its voice first
+         *     when needed. Works also when MBL does not make files by itself. A file that was taken away
+         *     is made again. Ask with GET until the state is `ready` or `failed`.
+         */
+        post: operations["make_karaoke_file"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4675,6 +4810,24 @@ export interface paths {
         post: operations["allow_online_song_made_file"];
         /** The same as for a track, for a video from a site (admins). */
         delete: operations["reject_online_song_made_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/online/songs/{key}/karaoke/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same as for a track, for a video from a site. */
+        get: operations["get_online_song_make_status"];
+        put?: never;
+        /** Makes a karaoke file for a video with timed lyrics (admins). */
+        post: operations["make_online_song_file"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9288,6 +9441,136 @@ export interface components {
             supportsZscaleTonemap: boolean;
             version: string;
         };
+        /** @description How much there is of one kind. */
+        FileCount: {
+            /**
+             * Format: int64
+             * @description About how much room they take in the file.
+             */
+            bytes: number;
+            /** Format: int64 */
+            count: number;
+            kind: components["schemas"]["FileKind"];
+        };
+        FileExport: {
+            /**
+             * Format: int64
+             * @description The file's size, when it is ready.
+             */
+            bytes: number;
+            error?: string | null;
+            id: string;
+            /**
+             * Format: int32
+             * @description Files that could not be read, or whose song or film is gone.
+             */
+            leftOut: number;
+            state: components["schemas"]["FileTransferState"];
+        };
+        FileImport: {
+            /**
+             * Format: int32
+             * @description While it runs, and after.
+             */
+            done: number;
+            error?: string | null;
+            failed: components["schemas"]["FileImportFailure"][];
+            id: string;
+            kinds: components["schemas"]["FileImportKind"][];
+            /**
+             * Format: int64
+             * @description When the file was made (Unix ms).
+             */
+            madeAt: number;
+            /** Format: int32 */
+            moreFailed: number;
+            /**
+             * Format: int32
+             * @description How many more there are than `titles` holds.
+             */
+            moreTitles: number;
+            /** @description What to turn on for all of it to be used. */
+            needs: components["schemas"]["FileImportNeed"][];
+            /** Format: int32 */
+            saved: number;
+            state: components["schemas"]["FileTransferState"];
+            /** @description Those not found for certain, the ones to choose between first. */
+            titles: components["schemas"]["FileImportTitle"][];
+            /** Format: int32 */
+            total: number;
+        };
+        /** @description A song or film here that one in the file may be. */
+        FileImportCandidate: {
+            /** @description Artist and album, show and season, or year. */
+            detail?: string | null;
+            itemId: components["schemas"]["ItemId"];
+            title: string;
+        };
+        FileImportChoice: {
+            itemId: components["schemas"]["ItemId"];
+            /** Format: int32 */
+            media: number;
+        };
+        FileImportFailure: {
+            kind: components["schemas"]["FileKind"];
+            reason: string;
+            title: string;
+        };
+        /** @description What an import finds of one kind. */
+        FileImportKind: {
+            kind: components["schemas"]["FileKind"];
+            /**
+             * Format: int32
+             * @description Their song or film is here, and has none.
+             */
+            new: number;
+            /**
+             * Format: int32
+             * @description The song or film, or a file of it with the same length, is not here.
+             */
+            notFound: number;
+            /**
+             * Format: int32
+             * @description Their song or film has one already.
+             */
+            there: number;
+            /**
+             * Format: int32
+             * @description It may be one of several songs or films: see `titles`.
+             */
+            unsure: number;
+        };
+        /**
+         * @description Something that is off on this server, without which what is imported is not used.
+         * @enum {string}
+         */
+        FileImportNeed: "onlineLyrics";
+        /** @description A song or film in the file that was not found for certain. */
+        FileImportTitle: {
+            /** @description Empty when nothing here is like it. */
+            candidates: components["schemas"]["FileImportCandidate"][];
+            detail?: string | null;
+            kinds: components["schemas"]["FileKind"][];
+            /**
+             * Format: int32
+             * @description Its number in the file, for `chosen`.
+             */
+            media: number;
+            title: string;
+        };
+        /** @enum {string} */
+        FileKind: "karaoke" | "lyrics" | "stems" | "subtitles" | "recordings";
+        /** @enum {string} */
+        FileTransferState: "running" | "ready" | "done" | "failed";
+        /** @description The caller's latest export and import, if there are any. */
+        FileTransfers: {
+            export?: components["schemas"]["FileExport"] | null;
+            import?: components["schemas"]["FileImport"] | null;
+        };
+        FilesOverview: {
+            /** @description The kinds the caller may take along. */
+            kinds: components["schemas"]["FileCount"][];
+        };
         ForgotPasswordRequest: {
             /** @description The username or the account's email address. */
             login: string;
@@ -10084,7 +10367,7 @@ export interface components {
             title: string;
             url?: string | null;
         };
-        /** @description Whether MBL makes karaoke files itself. */
+        /** @description Whether MBL makes karaoke files by itself. Files that are made are used in any case. */
         KaraokeMadeSetting: {
             enabled: boolean;
             /** @description A model for voice separation and ONNX Runtime are installed on the server (read only). */
@@ -10094,6 +10377,16 @@ export interface components {
              * @description Songs that have a file MBL made (read only).
              */
             songs?: number;
+        };
+        /** @description How far a karaoke file asked for with the button has come. */
+        KaraokeMakeStatus: {
+            /**
+             * Format: float
+             * @description Share of the whole work done (0–1), while separating or making.
+             */
+            progress?: number | null;
+            reason?: components["schemas"]["MakeFailure"] | null;
+            state: components["schemas"]["MakeState"];
         };
         KaraokeMember: {
             /**
@@ -10962,6 +11255,11 @@ export interface components {
             offsetMs: number;
         };
         LyricsResponse: {
+            /**
+             * @description The caller may have MBL make a karaoke file from these lyrics, and there is none yet:
+             *     `POST …/karaoke/make`.
+             */
+            canMakeKaraoke?: boolean;
             /** @description The track; 0 for a song played from a site (see `songKey`). */
             itemId: components["schemas"]["ItemId"];
             lines: components["schemas"]["LyricLine"][];
@@ -11103,6 +11401,13 @@ export interface components {
              */
             utcOffsetMinutes: number;
         };
+        /**
+         * @description Why no karaoke file could be made. More may come: show an unknown one as `failed`.
+         * @enum {string}
+         */
+        MakeFailure: "wordsDoNotFit" | "noVoice" | "notInstalled" | "videosOff" | "noTimedLyrics" | "failed";
+        /** @enum {string} */
+        MakeState: "none" | "queued" | "separating" | "making" | "ready" | "failed";
         MarkerRow: {
             /** Format: double */
             confidence: number;
@@ -13508,6 +13813,20 @@ export interface components {
             /** @description The same recording as far as can be told; otherwise another version (live, longer). */
             same: boolean;
             title: string;
+        };
+        StartFileExport: {
+            kinds: components["schemas"]["FileKind"][];
+        };
+        StartFileImport: {
+            /** @description For titles with candidates: which one it is. Those left out are not imported. */
+            chosen?: components["schemas"]["FileImportChoice"][];
+            /** @description The kinds to take. */
+            kinds: components["schemas"]["FileKind"][];
+            /**
+             * @description Kinds where the file's replaces the one that is here. Subtitles are put beside those that
+             *     are here instead, and a recording that is here is never replaced.
+             */
+            replace?: components["schemas"]["FileKind"][];
         };
         StartOidcRequest: {
             /**
@@ -17977,6 +18296,296 @@ export interface operations {
             };
         };
     };
+    get_files_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesOverview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_file_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartFileExport"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileExport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_file_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_file_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    receive_file_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileImport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `file_too_large`: more than there is room for */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_file_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_file_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartFileImport"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileImport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_file_transfers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileTransfers"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_friends: {
         parameters: {
             query?: never;
@@ -19774,6 +20383,66 @@ export interface operations {
                 content?: never;
             };
             /** @description The track has no made file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_karaoke_make_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    make_karaoke_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26550,6 +27219,84 @@ export interface operations {
             };
             /** @description The video has no made file */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_online_song_make_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    make_online_song_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaraokeMakeStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

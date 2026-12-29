@@ -9,7 +9,7 @@ const SAME_LENGTH_MS: i64 = 7_000;
 const SURE_LENGTH_MS: i64 = 3_000;
 
 /// Words that make it another recording.
-const VARIANTS: &[&str] = &[
+pub(crate) const VARIANTS: &[&str] = &[
     "live",
     "remix",
     "acoustic",
@@ -45,7 +45,7 @@ const EDITS: &[&str] = &[
 ];
 
 /// Lower case without the accents of Latin letters, so "Beyoncé" is "beyonce".
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
         match c {
@@ -76,7 +76,7 @@ fn fold(text: &str) -> String {
     out
 }
 
-fn letters(text: &str) -> String {
+pub(crate) fn letters(text: &str) -> String {
     text.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
@@ -113,7 +113,7 @@ fn addition(text: &str) -> Addition {
 }
 
 /// A title for comparing: its letters without additions, and what kind of recording it is.
-fn title_key(title: &str) -> (String, BTreeSet<String>) {
+pub(crate) fn title_key(title: &str) -> (String, BTreeSet<String>) {
     let folded = fold(title);
     let mut variants = BTreeSet::new();
     let mut keep = |text: &str| match addition(text) {
@@ -159,7 +159,7 @@ fn artist_key(name: &str) -> String {
 }
 
 /// The names in "A & B feat. C", the whole name first.
-fn artist_names(name: &str) -> Vec<String> {
+pub(crate) fn artist_names(name: &str) -> Vec<String> {
     let folded = fold(name);
     let mut names = vec![artist_key(name)];
     let mut parts = vec![folded];
@@ -187,7 +187,7 @@ fn artist_names(name: &str) -> Vec<String> {
     names
 }
 
-fn is_various(names: &[String]) -> bool {
+pub(crate) fn is_various(names: &[String]) -> bool {
     names.first().is_some_and(|n| n == "variousartists" || n == "various" || n == "va")
 }
 

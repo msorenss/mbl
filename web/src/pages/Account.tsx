@@ -3,6 +3,7 @@ import client from "../api/client";
 import type { components } from "../api/schema";
 import ChangePasswordForm from "../components/ChangePasswordForm";
 import EmailAccount from "../components/EmailAccount";
+import FileTransfer from "../components/FileTransfer";
 import FriendServers from "../components/FriendServers";
 import HistoryImport from "../components/HistoryImport";
 import LinkedServerTokens from "../components/LinkedServerTokens";
@@ -443,6 +444,13 @@ export default function Account() {
               <LinkedServerTokens />
             </>
           ),
+        },
+        {
+          id: "files",
+          label: "Files",
+          icon: "libraries",
+          description: "Take along what MBL has made to another server, or bring it here.",
+          content: () => <FileTransfer />,
         },
         {
           id: "account",

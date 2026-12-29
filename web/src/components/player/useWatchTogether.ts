@@ -78,7 +78,11 @@ export function useWatchTogether(opts: {
         }, g.at - now);
       }
     } else if (vid.paused) {
-      align(0.3);
+      // The group moves on while this player loads. After its own seek it starts where it
+      // landed, and the drift is closed below; seeking again would load again, over and over.
+      const landed = canSeek && vid.readyState >= 3 && Date.now() - ownSeekAt < SEEK_LANDS_MS;
+      if (!landed)
+        align(0.3, target + (isBuffered(vid, target) ? 0 : (opts.seekRestartMs?.() ?? 0) / 1000));
       if (vid.readyState >= 3) void vid.play().catch(() => {});
     } else if (!vid.seeking) {
       const lead = isBuffered(vid, target) ? 0 : (opts.seekRestartMs?.() ?? 0);
@@ -159,6 +163,9 @@ export function useWatchTogether(opts: {
     },
   };
 }
+
+/** A seek that has loaded within this time is taken as the answer to where the group was. */
+const SEEK_LANDS_MS = 20_000;
 
 /** Whether `seconds` is in what the video has already loaded (a seek there plays at once). */
 function isBuffered(vid: HTMLVideoElement, seconds: number): boolean {

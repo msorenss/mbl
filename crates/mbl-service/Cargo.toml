@@ -61,6 +61,7 @@ zip.workspace = true
 flate2.workspace = true
 
 [dev-dependencies]
+sqlx.workspace = true
 proptest.workspace = true
 
 [features]

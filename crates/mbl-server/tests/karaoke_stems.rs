@@ -347,10 +347,31 @@ async fn a_song_without_a_karaoke_file_gets_one_made_from_its_voice() {
     assert!(res.body.get("madeWithAi").is_none());
     let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
     assert_eq!(res.body["madeRejected"], true, "{:?}", res.body);
+    // Also after an update with a better method.
+    let older = || async {
+        sqlx::query("UPDATE karaoke_made SET method = method - 1").execute(&db.write).await.unwrap()
+    };
+    older().await;
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert!(res.body.get("madeWithAi").is_none(), "{:?}", res.body);
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(res.body["madeRejected"], true, "{:?}", res.body);
     let res = app.call(Method::POST, &made, Some(&admin), None).await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
     let res = app.call(Method::GET, &song, Some(&guest), None).await;
     assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+
+    // One made with an older method is made again.
+    older().await;
+    let method = || async {
+        sqlx::query_scalar::<_, i64>("SELECT method FROM karaoke_made")
+            .fetch_one(&db.read)
+            .await
+            .unwrap()
+    };
+    let old = method().await;
+    app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(method().await, old + 1);
 
     // A file somebody made takes its place by itself.
     let txt = "#TITLE:Tune\n#ARTIST:Band\n#MP3:tune.flac\n#BPM:300\n#GAP:500\n: 0 10 5 Do\nE\n";
@@ -360,4 +381,90 @@ async fn a_song_without_a_karaoke_file_gets_one_made_from_its_voice() {
     assert_eq!(res.body["voices"][0]["lines"][0]["notes"][0]["text"], "Do");
     let res = app.call(Method::GET, setting, Some(&admin), None).await;
     assert_eq!(res.body["songs"], 0);
+}
+
+/// Asks for the state of an asked-for karaoke file until the work has ended.
+async fn when_done(app: &TestApp, token: &str, make: &str) -> serde_json::Value {
+    for _ in 0..100 {
+        let res = app.call(Method::GET, make, Some(token), None).await;
+        assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+        if res.body["state"] == "ready" || res.body["state"] == "failed" {
+            return res.body;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the karaoke file never came");
+}
+
+#[tokio::test]
+async fn an_admin_has_a_karaoke_file_made_with_the_switch_off() {
+    let (app, db, services, admin, track, path) = one_song().await;
+    let guest = app.create_user(&admin, "guest").await;
+    let song = format!("/api/v1/items/{track}/karaoke");
+    let lyrics = format!("/api/v1/items/{track}/lyrics");
+    let make = format!("{song}/make");
+    let made = format!("{song}/made");
+    let stem_jobs = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM jobs WHERE kind = 'karaoke.stems'")
+            .fetch_one(&db.read)
+            .await
+            .unwrap()
+    };
+
+    // Only an admin is offered it.
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(res.body["canMakeKaraoke"], true, "{:?}", res.body);
+    let res = app.call(Method::GET, &lyrics, Some(&guest), None).await;
+    assert!(res.body.get("canMakeKaraoke").is_none(), "{:?}", res.body);
+    let res = app.call(Method::POST, &make, Some(&guest), None).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app.call(Method::GET, &make, Some(&guest), None).await;
+    assert_eq!(res.body, json!({ "state": "none" }));
+    let res = app.call(Method::POST, "/api/v1/items/99999/karaoke/make", Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+
+    // Pressed twice: the voice is separated once, and then the file is made.
+    for _ in 0..2 {
+        let res = app.call(Method::POST, &make, Some(&admin), None).await;
+        assert_eq!(res.status, StatusCode::ACCEPTED, "{:?}", res.body);
+        assert_eq!(res.body, json!({ "state": "queued" }));
+    }
+    assert_eq!(stem_jobs().await, 1);
+    services.stems.run(mbl_core::ItemId(track), None, Arc::new(|| false)).await.unwrap();
+    assert_eq!(when_done(&app, &admin, &make).await, json!({ "state": "ready" }));
+
+    // Everyone sings from it, though MBL makes none by itself.
+    let res = app.call(Method::GET, "/api/v1/karaoke/made", Some(&admin), None).await;
+    assert_eq!((&res.body["enabled"], &res.body["songs"]), (&json!(false), &json!(1)));
+    let res = app.call(Method::GET, &song, Some(&guest), None).await;
+    assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(res.body["madeWithAi"], true, "{:?}", res.body);
+    assert!(res.body.get("canMakeKaraoke").is_none());
+    let res = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(res.body, json!({ "state": "ready" }));
+
+    // Taken away, it is not offered but can be asked for; the voice is there already.
+    let res = app.call(Method::DELETE, &made, Some(&admin), None).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(res.body["madeRejected"], true, "{:?}", res.body);
+    assert!(res.body.get("canMakeKaraoke").is_none());
+    let res = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(res.body, json!({ "state": "ready" }));
+    assert_eq!(stem_jobs().await, 1);
+
+    // Words that are not sung there, and then none with times.
+    app.call(Method::DELETE, &made, Some(&admin), None).await;
+    let other = "[00:00.10]one two three four five six seven\n[00:04.80]eight nine ten eleven\n";
+    std::fs::write(path.with_extension("lrc"), other).unwrap();
+    let res = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(res.body, json!({ "state": "failed", "reason": "wordsDoNotFit" }));
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert_eq!(res.body["canMakeKaraoke"], true, "it can be tried again: {:?}", res.body);
+    std::fs::write(path.with_extension("lrc"), "one two three\n").unwrap();
+    let res = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(res.body, json!({ "state": "failed", "reason": "noTimedLyrics" }));
+    let res = app.call(Method::GET, &lyrics, Some(&admin), None).await;
+    assert!(res.body.get("canMakeKaraoke").is_none(), "{:?}", res.body);
 }

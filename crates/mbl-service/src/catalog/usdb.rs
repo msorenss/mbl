@@ -626,6 +626,22 @@ impl UsdbService {
         Ok(saved)
     }
 
+    /// Saves a karaoke file from another server beside the track (admins).
+    pub(crate) async fn import(
+        &self,
+        actor: &Actor,
+        item: ItemId,
+        text: &str,
+        usdb_id: Option<i64>,
+        replace: bool,
+    ) -> Result<()> {
+        actor.require_admin()?;
+        let (audio, target) = self.target(actor, item, replace).await?;
+        save_txt(text, &audio, &target).await?;
+        let source = if usdb_id.is_some() { "usdb" } else { "upload" };
+        self.record(item, text, source, usdb_id).await
+    }
+
     /// The track's audio file and the `.txt` beside it; a conflict when one is there and
     /// `replace` is not set.
     async fn target(

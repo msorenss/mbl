@@ -32,9 +32,11 @@ use utoipa::ToSchema;
 
 mod library;
 mod models;
+mod moved;
 pub use library::{SeparatedVideo, SeparatedVideos, UpdateVideoStems};
 use models::VocalModel;
 pub use models::{ChooseStemModel, StemModelId, StemModelInfo, StemModels};
+pub(crate) use moved::StemsOf;
 
 use crate::ai_engines::AiEngineService;
 use crate::stream::StreamService;
@@ -124,6 +126,12 @@ pub struct StemStatus {
     /// Notes found in the vocals, when ready.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<u32>,
+}
+
+impl StemStatus {
+    pub(crate) fn is_on_its_way(&self) -> bool {
+        matches!(self.state, StemState::Queued | StemState::Running)
+    }
 }
 
 /// What a finished separation left, next to the backing track.
@@ -382,14 +390,18 @@ impl StemService {
             return Ok(status);
         }
         let jobs = self.jobs.as_ref().ok_or_else(|| Error::Unavailable("no job queue".into()))?;
-        jobs.enqueue(
-            kinds::KARAOKE_STEMS,
-            &serde_json::json!({ "itemId": item.0, "model": model }),
-            Priority::Normal,
-        )
-        .await?;
-        if let Ok(mut work) = self.work.lock() {
-            work.insert(item_key(item), Work::Queued);
+        // Before the job exists, as in `request_song`.
+        self.set_work(&item_key(item), Some(Work::Queued));
+        if let Err(error) = jobs
+            .enqueue(
+                kinds::KARAOKE_STEMS,
+                &serde_json::json!({ "itemId": item.0, "model": model }),
+                Priority::Normal,
+            )
+            .await
+        {
+            self.set_work(&item_key(item), None);
+            return Err(error);
         }
         self.status(actor, item).await
     }
@@ -637,6 +649,13 @@ impl StemService {
     /// Whether the track is being separated, or could not be since the server started.
     pub(crate) fn tried(&self, item: ItemId) -> bool {
         self.work.lock().is_ok_and(|w| w.contains_key(&item_key(item)))
+    }
+
+    /// Whether the track is waiting for its separation, or in the middle of it.
+    pub(crate) fn is_working(&self, item: ItemId) -> bool {
+        self.work
+            .lock()
+            .is_ok_and(|w| matches!(w.get(&item_key(item)), Some(Work::Queued | Work::Running(_))))
     }
 
     /// Whether there is memory enough for the model in use beside everything else that runs.

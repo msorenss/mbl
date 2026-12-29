@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 pub struct PlayerInfo {
     pub id: String,
     pub name: String,
-    pub device_type: String, // "web", "tv", "chromecast", "dlna"
+    pub device_type: String, // "web", "tv", "phone", "headset", "chromecast", "dlna"
     pub state: String,       // "idle", "playing", "paused"
     pub now_playing_item_id: Option<ItemId>,
     pub position_ms: i64,

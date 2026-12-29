@@ -10,6 +10,7 @@ pub mod credits;
 pub mod features;
 pub mod intro;
 pub mod karaoke_file;
+pub mod language;
 pub mod loudness;
 pub mod melody;
 pub mod music_match;

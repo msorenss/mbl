@@ -29,6 +29,9 @@ const READY_WAIT_MS: i64 = 8_000;
 const BUFFER_WAIT_MS: i64 = 15_000;
 /// Playing starts this long after everyone is ready, so every member starts together.
 const START_DELAY_MS: i64 = 500;
+/// A waiting group also waits this long for a member whose socket is gone: a player opens a new
+/// one for every title.
+const BACK_WITHIN_MS: i64 = 5_000;
 /// A member whose socket has been gone this long leaves the group.
 const GONE_AFTER_MS: i64 = 60_000;
 /// A group nobody has touched for this long ends.
@@ -278,9 +281,11 @@ impl Group {
         }
     }
 
-    /// Members the group waits for: connected and not lagging.
-    fn waits_for(&self, member: &Member) -> bool {
-        member.connected() && !member.lagging
+    /// Members the group waits for: not lagging, and connected or gone only for a moment.
+    fn waits_for(member: &Member, now: i64) -> bool {
+        !member.lagging
+            && (member.connected()
+                || member.disconnected_at.is_some_and(|at| now - at < BACK_WITHIN_MS))
     }
 
     /// Wait at `position` until everyone is ready; then play if `resume`.
@@ -296,12 +301,15 @@ impl Group {
         }
     }
 
-    /// Leaves `waiting` when every member it waits for is ready.
+    /// Leaves `waiting` when every member it waits for is ready. With nobody connected there is
+    /// nobody to play for, so the group stays where it is.
     fn settle(&mut self, now: i64) {
         if self.state != GroupState::Waiting {
             return;
         }
-        if !self.members.iter().filter(|m| self.waits_for(m)).all(|m| m.ready) {
+        if !self.members.iter().any(Member::connected)
+            || !self.members.iter().filter(|m| Self::waits_for(m, now)).all(|m| m.ready)
+        {
             return;
         }
         if self.resume {
@@ -891,7 +899,13 @@ impl SyncPlayService {
             for member in gone {
                 Self::remove_member(group, &member, "You were away for too long.");
             }
-            if group.state == GroupState::Waiting && now >= group.wait_until {
+            if group.state == GroupState::Waiting && now < group.wait_until {
+                // Someone who did not come back is no longer waited for.
+                group.settle(now);
+                if group.state != GroupState::Waiting {
+                    group.broadcast();
+                }
+            } else if group.state == GroupState::Waiting {
                 let mut changed = false;
                 for member in &mut group.members {
                     if member.connection.is_some() && !member.ready && !member.lagging {
@@ -1074,5 +1088,53 @@ mod tests {
         assert!(service.end(&guest, &id).is_err());
         service.end(&host, &id).unwrap();
         assert!(service.get(&host, &id).await.is_err());
+    }
+
+    /// Every player opens a new socket for the next title, so for a moment nobody is connected.
+    #[tokio::test]
+    async fn the_next_title_waits_for_players_that_connect_again() {
+        let service = service();
+        let host = Actor::admin(UserId(1));
+        let guest = Actor::user(UserId(2));
+        let created = service
+            .create(&host, "Anna", "", vec![ItemId(1), ItemId(2)], 0, 0, false)
+            .await
+            .unwrap();
+        let id = created.group.id.clone();
+        let a = service.connect(&host, &id, &created.member_id).unwrap();
+        let joined = service.join(&guest, "Bo", &id).await.unwrap();
+        let b = service.connect(&guest, &id, &joined.member_id).unwrap();
+        let ended = WatchClientMessage::Ended { item_id: ItemId(1) };
+        service.handle(&host, &id, &created.member_id, ended).await.unwrap();
+        drop(a);
+        drop(b);
+        service.tick();
+        let now = service.get(&host, &id).await.unwrap();
+        assert_eq!((now.item_id, now.state), (ItemId(2), GroupState::Waiting));
+
+        // The first one back is ready at once, and the group still waits for the other.
+        let mut a = service.connect(&host, &id, &created.member_id).unwrap();
+        let ready = WatchClientMessage::Ready { item_id: ItemId(2), position_ms: 0 };
+        service.handle(&host, &id, &created.member_id, ready.clone()).await.unwrap();
+        assert_eq!(state(&mut a.messages).state, GroupState::Waiting);
+        let b = service.connect(&guest, &id, &joined.member_id).unwrap();
+        service.handle(&guest, &id, &joined.member_id, ready.clone()).await.unwrap();
+        let group = state(&mut a.messages);
+        assert_eq!((group.state, group.position_ms), (GroupState::Playing, 0));
+
+        // Someone who does not come back holds the others for a few seconds only.
+        let seek = WatchClientMessage::Seek { position_ms: 5_000 };
+        service.handle(&host, &id, &created.member_id, seek).await.unwrap();
+        drop(b);
+        service.handle(&host, &id, &created.member_id, ready).await.unwrap();
+        assert_eq!(state(&mut a.messages).state, GroupState::Waiting);
+        {
+            let mut inner = service.inner.lock().unwrap();
+            let group = inner.groups.get_mut(&id).unwrap();
+            let bo = group.members.iter_mut().find(|m| m.id == joined.member_id).unwrap();
+            bo.disconnected_at = Some(now_ms() - BACK_WITHIN_MS);
+        }
+        service.tick();
+        assert_eq!(state(&mut a.messages).state, GroupState::Playing);
     }
 }

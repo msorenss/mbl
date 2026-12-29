@@ -321,7 +321,16 @@ impl SongBookService {
         });
     }
 
-    /// Runs a sweep and waits for it (tests).
+    /// Waits for a sweep when the last one is too old to count on.
+    pub(crate) async fn fresh(&self) -> Result<()> {
+        let done = self.sweep.done_ms.load(Ordering::Relaxed);
+        if done == 0 || mbl_core::time::now_ms() - done > SWEEP_EVERY_MS {
+            self.sweep_and_wait().await?;
+        }
+        Ok(())
+    }
+
+    /// Runs a sweep and waits for it.
     pub async fn sweep_and_wait(&self) -> Result<usize> {
         let count = sweep(&self.db).await?;
         self.sweep.done_ms.store(mbl_core::time::now_ms(), Ordering::Relaxed);

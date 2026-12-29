@@ -643,6 +643,14 @@ export default function Settings() {
               {aboutServer()}
               {serverNameCard()}
               <MaintenanceSettings />
+              {links([
+                {
+                  href: "/account?section=files",
+                  icon: "libraries",
+                  title: "Files to another server",
+                  text: "Take along what MBL has made to another server, or bring it here.",
+                },
+              ])}
             </>
           ),
         },

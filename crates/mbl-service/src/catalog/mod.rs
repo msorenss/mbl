@@ -3,6 +3,8 @@
 pub mod books;
 pub mod collections;
 pub mod deletion;
+pub mod file_archive;
+pub mod file_transfer;
 pub mod images;
 pub mod imdb_episodes;
 pub mod import;
@@ -16,7 +18,9 @@ pub mod karaoke_recordings;
 pub mod karaoke_search;
 pub mod libraries;
 pub mod lyrics;
+mod lyricsfile;
 pub mod matchmaker;
+pub mod media_match;
 pub mod metadata_edit;
 pub mod missing;
 pub mod music;

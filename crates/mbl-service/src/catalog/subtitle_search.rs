@@ -488,6 +488,47 @@ impl SubtitleSearchService {
             .ok_or_else(|| Error::Validation("This title has no video file".into()))
     }
 
+    /// Puts a subtitle from another server next to this file and adds it as a track (admins).
+    /// It was made for this file, or one as long, so its times stay as they are.
+    pub(crate) async fn import(
+        &self,
+        actor: &Actor,
+        part: PartId,
+        language: &str,
+        sdh: bool,
+        bytes: &[u8],
+    ) -> Result<()> {
+        actor.require_admin()?;
+        // Files the user put there may say `eng`; the language becomes a part of the name.
+        let three = language.len() == 3 && language.bytes().all(|b| b.is_ascii_lowercase());
+        let language = if three { language.to_owned() } else { clean_language(language)? };
+        let video = self.stream.resolve_part(actor, part).await?.path;
+        if video.to_str().is_some_and(crate::stream::is_node_path) {
+            return Err(Error::Validation(
+                "Subtitles cannot be saved next to files on a storage node yet".into(),
+            ));
+        }
+        let text = subtitle_text(bytes)
+            .map_err(|_| Error::Validation("the file is not a subtitle".into()))?;
+        let target = free_sidecar(&video, &language, sdh)?;
+        let path = target.to_str().ok_or(Error::NotFound)?.to_owned();
+        tokio::fs::write(&target, text.as_bytes()).await.map_err(|e| match e.kind() {
+            std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => {
+                Error::Conflict("MBL may not write to the film's folder".into())
+            }
+            _ => Error::internal(e),
+        })?;
+        mbl_db::repo::media::add_external_subtitle(
+            &self.db,
+            part,
+            &language,
+            sdh.then_some("SDH"),
+            &path,
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Download a subtitle next to the title's video and add it as a track.
     pub async fn download(
         &self,

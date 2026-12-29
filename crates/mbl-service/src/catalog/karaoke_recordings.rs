@@ -215,6 +215,11 @@ impl KaraokeRecordingService {
         Ok(i64::from(self.limit_mb().await?) * MB)
     }
 
+    /// What an account may keep, in bytes.
+    pub(crate) async fn room(&self) -> Result<u64> {
+        Ok(self.max_bytes().await?.unsigned_abs())
+    }
+
     pub async fn settings(&self, actor: &Actor) -> Result<KaraokeRecordingSettings> {
         actor.require_admin()?;
         Ok(KaraokeRecordingSettings { limit_mb: self.limit_mb().await? })
@@ -300,6 +305,34 @@ impl KaraokeRecordingService {
         content_type: &str,
         sound: &[u8],
     ) -> Result<KaraokeRecording> {
+        self.keep(actor, new, content_type, sound, mbl_core::time::now_ms()).await
+    }
+
+    /// The caller's own recordings with their files, for an export.
+    pub(crate) async fn files(&self, actor: &Actor) -> Result<Vec<(NewRecording, PathBuf)>> {
+        let folder = self.folder().await?;
+        let rows = repo::of_user(&self.db, actor.user_id).await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let kind = kind_of(&row.recording.mime_type)?;
+                Some((row.recording, folder.join(format!("{}.{}", row.id, kind.ext))))
+            })
+            .collect())
+    }
+
+    /// [`Self::add`] for a recording made at `created_at`.
+    pub(crate) async fn keep(
+        &self,
+        actor: &Actor,
+        new: NewKaraokeRecording,
+        content_type: &str,
+        sound: &[u8],
+        created_at: i64,
+    ) -> Result<KaraokeRecording> {
+        if self.max_bytes().await? == 0 {
+            return Err(Error::Forbidden);
+        }
         if new.key.unsigned_abs() > MAX_KEY.unsigned_abs() {
             return Err(Error::Validation(format!("the key is -{MAX_KEY} to {MAX_KEY} semitones")));
         }
@@ -355,7 +388,7 @@ impl KaraokeRecordingService {
                 with_music: new.with_music,
                 key: new.key,
                 score: new.score.map(|s| s.clamp(0, MAX_SCORE)),
-                created_at: mbl_core::time::now_ms(),
+                created_at,
             },
         )
         .await?;

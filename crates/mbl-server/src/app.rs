@@ -659,6 +659,9 @@ async fn scheduled_maintenance(
                 if let Err(e) = services.karaoke_recordings.sweep().await {
                     tracing::warn!(failure = e.code(), "could not tidy the karaoke recordings");
                 }
+                if let Err(e) = services.files.sweep().await {
+                    tracing::warn!(failure = e.code(), "could not tidy exported files");
+                }
                 // Ratings once an hour (the first ten minutes after start, then hourly).
                 if ticks % 6 == 1 {
                     if let Err(e) = services.ratings.queue(mbl_jobs::Priority::Idle).await {

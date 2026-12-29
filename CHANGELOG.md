@@ -4,8 +4,23 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-29
+
 ### Added
+- **Take your files along to another server:** **Account → Files** makes one file of the karaoke files, lyrics, separated voices, subtitles and karaoke recordings on this server, and another MBL server takes it in. It finds the songs and films by their tags and length, not by their file names, and shows what fits before anything is saved. You choose which kinds to take, whether to replace what is already there, and which song it is when several are alike. Administrators take along everything and their own recordings, others their own recordings. The file holds no accounts, passwords or folder names (`/api/v1/files`, `…/export`, `…/import`, `…/transfers`).
 - **Quieter vocals in karaoke videos:** **Vocals** under a WebTV or YouTube song, and in TV mode, has **Quieter** and **Off (karaoke)** at once, as for music. Before, the choice only appeared once the server had separated the voice. It works for videos that play through MBL, not while casting.
+- **Make karaoke file:** a button in the karaoke view for administrators, for a song with timed lyrics but no karaoke file. It separates the voice first when that is needed, shows how far it has come, and says why when it does not work. `POST …/karaoke/make` for a track or a video (administrators) separates the voice when that is needed and makes the file; `GET` on the same address tells how far it has come and why it could not be made. The lyrics say with `canMakeKaraoke` when it can be offered. It works also when MBL makes no files by itself.
+- **A time for each word from LRCLIB:** for many well-known songs LRCLIB knows when each word is sung. MBL now reads that, so the words light up one by one in karaoke, and karaoke files made with AI follow the singing better. Lyrics that MBL already keeps are asked about once more, the next time the song is opened.
+
+### Changed
+- **The switch for karaoke files made with AI only decides what is made by itself.** Files that are already made are used also when it is off; **Wrong karaoke file** takes away a single one.
+- **Karaoke files made with AI split words by the language they are sung in.** MBL works out the language of each line from its small words, and knows English, Swedish, German, Tagalog, Cebuano and Waray. A last "e" is only silent in English, and in the languages of the Philippines each vowel is sung ("ma-a-a-ri", "ta-o"). Files that are already made are made again the next time the song is opened.
+
+### Fixed
+- **Lyrics with a translation in the same lines** give way to the song's own text, when LRCLIB has one for a recording as long. Songs that mix languages are left as they are.
+- **Karaoke files made with AI keep every word.** For lyrics with a time for each word, nearly one word in five was left out because no note was heard at its time. Such a word now keeps its time and is shown without a pitch (`freestyle`, an outlined bar). Fewer songs with the right words are refused, and the words of another recording or another song are noticed more often. Files that are already made are made again the next time the song is opened; those an administrator has taken away stay away.
+- **Watch together, next title:** the group waits until the players have loaded the next title. Before, it could start while they were still opening it, and everyone missed the first seconds.
+- **Watch together in the web player:** someone who joined a group that was already playing could jump again and again without starting, when a jump took a while to load.
 
 ## [3.5.0] - 2026-12-28
 
