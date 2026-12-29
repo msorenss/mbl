@@ -4932,9 +4932,10 @@ export interface paths {
          */
         put: operations["set_online_song_lyrics_offset"];
         /**
-         * Finds the shift by matching the notes of the video's karaoke file with its separated voice,
-         *     and uses it in place of the one that is set (admin only). MBL does this by itself the first
-         *     time a video has both; 422 when one is missing or nothing fits.
+         * Finds the shift by matching the notes of the video's karaoke file, or without one its timed
+         *     lyrics, with its separated voice, and uses it in place of the one that is set (admin only).
+         *     MBL does this by itself the first time a video has a file and a voice, and before it makes a
+         *     karaoke file; 422 when the voice is missing or nothing fits.
          */
         post: operations["find_online_song_lyrics_offset"];
         delete?: never;

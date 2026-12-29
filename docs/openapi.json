@@ -13176,7 +13176,7 @@
         "tags": [
           "online"
         ],
-        "summary": "Finds the shift by matching the notes of the video's karaoke file with its separated voice,\nand uses it in place of the one that is set (admin only). MBL does this by itself the first\ntime a video has both; 422 when one is missing or nothing fits.",
+        "summary": "Finds the shift by matching the notes of the video's karaoke file, or without one its timed\nlyrics, with its separated voice, and uses it in place of the one that is set (admin only).\nMBL does this by itself the first time a video has a file and a voice, and before it makes a\nkaraoke file; 422 when the voice is missing or nothing fits.",
         "operationId": "find_online_song_lyrics_offset",
         "parameters": [
           {
