@@ -513,6 +513,13 @@ impl OnlineService {
             return Ok(lyrics);
         }
         let now = lyrics.offset_ms;
+        // A time set by hand stays when the words fit there.
+        if now != 0
+            && !lyrics.offset_auto
+            && place(&lyrics.lines, voice.to_vec(), (0, 0)).await? == Place::Fits
+        {
+            return Ok(lyrics);
+        }
         let moved = match place(&lyrics.lines, voice.to_vec(), within(now)).await? {
             Place::Fits => return Ok(lyrics),
             Place::Moved(by) => Some(now + by),

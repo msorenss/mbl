@@ -157,7 +157,7 @@ impl Visit for WebLogFields {
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {
-        if matches!(field.name(), "enabled" | "was_loaded" | "good") {
+        if matches!(field.name(), "enabled" | "was_loaded" | "good" | "in_place") {
             self.details.insert(field.name().to_owned(), value.to_string());
         }
     }

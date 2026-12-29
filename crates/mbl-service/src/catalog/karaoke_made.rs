@@ -109,6 +109,9 @@ enum Asked {
     Failed(MakeFailure),
 }
 
+/// Nobody hears a smaller move of the words than this.
+const SMALL_MOVE_MS: i64 = 100;
+
 /// What a look at a song's words and its voice says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Place {
@@ -118,7 +121,8 @@ pub(crate) enum Place {
     Nowhere,
 }
 
-/// Whether the words fit the singing where they are, or `from..=to` ms from there.
+/// Whether the words fit the singing where they are, or `from..=to` ms from there. A place that
+/// is clearly better comes before one that will do.
 pub(crate) async fn place(
     lines: &[LyricLine],
     voice: Vec<MelodyNote>,
@@ -126,13 +130,14 @@ pub(crate) async fn place(
 ) -> Result<Place> {
     let lines = timed_lines(lines);
     tokio::task::spawn_blocking(move || {
-        if karaoke_file::make(&lines, &voice).is_good() {
-            return Place::Fits;
+        if let Some(by) = karaoke_file::find_place(&lines, &voice)
+            && by.abs() > SMALL_MOVE_MS
+            && (from..=to).contains(&by)
+            && karaoke_file::make(&karaoke_file::moved(&lines, by), &voice).is_good()
+        {
+            return Place::Moved(by);
         }
-        match karaoke_file::find_place(&lines, &voice, from, to) {
-            Some(by) => Place::Moved(by),
-            None => Place::Nowhere,
-        }
+        if karaoke_file::make(&lines, &voice).is_good() { Place::Fits } else { Place::Nowhere }
     })
     .await
     .map_err(Error::internal)
@@ -561,14 +566,14 @@ impl KaraokeMadeService {
             .await
             .map_err(Error::internal)?;
         let (covered, on_start, used) = (made.covered, made.on_start, made.used);
-        let (one_tone, fit) = (made.one_tone, made.fit);
+        let (one_tone, fit, in_place) = (made.one_tone, made.fit, made.in_place);
         let lines = good_lines(made);
         let text =
             lines.as_ref().map(serde_json::to_string).transpose().map_err(Error::internal)?;
         let row =
             Made { method: karaoke_file::METHOD, made_from: from, lines: text, rejected: false };
         repo::save(&self.db, song, &row, mbl_core::time::now_ms()).await?;
-        tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, one_tone, fit, good = lines.is_some(), "karaoke file made");
+        tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, one_tone, fit, in_place, good = lines.is_some(), "karaoke file made");
         Ok(lines.map(|lines| song_of(song, lines)))
     }
 
