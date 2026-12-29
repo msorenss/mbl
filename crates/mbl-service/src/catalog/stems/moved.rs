@@ -8,7 +8,7 @@ use mbl_analysis::melody::MelodyNote;
 use mbl_core::{Actor, Error, ItemId, PartId, Result};
 use serde::{Deserialize, Serialize};
 
-use super::{BACKING, MAX_SECONDS, MELODY, StemService, Stored, VERSION};
+use super::{BACKING, MAX_SECONDS, MELODY, OLDEST_KEPT, StemService, Stored, VERSION};
 
 const MAX_NOTES: usize = 100_000;
 const MAX_ENGINE: usize = 100;
@@ -96,7 +96,7 @@ impl StemService {
         let melody: Melody = serde_json::from_slice(melody)
             .ok()
             .filter(|m: &Melody| {
-                m.version == VERSION
+                (OLDEST_KEPT..=VERSION).contains(&m.version)
                     && m.notes.len() <= MAX_NOTES
                     && m.engine.len() <= MAX_ENGINE
                     && !m.engine.contains(char::is_control)
@@ -122,7 +122,7 @@ impl StemService {
         let made = tempfile::Builder::new().prefix(".part-").tempfile_in(&dir)?.into_temp_path();
         sound_only(self.stream.ffmpeg_bin(), backing, &made).await?;
         let stored = Stored {
-            version: VERSION,
+            version: melody.version,
             path,
             size,
             modified_ms,
