@@ -230,9 +230,17 @@ fn timed_lines(lines: &[LyricLine]) -> Vec<TimedLine> {
     lines
 }
 
+/// Whether an admin has set the time of the words, by ear.
+fn set_by_hand(lyrics: &LyricsResponse) -> bool {
+    lyrics.offset_ms != 0 && !lyrics.offset_auto
+}
+
 /// What a file is made from, short enough to keep.
-fn made_from(lines: &[TimedLine], notes: &[MelodyNote]) -> Result<String> {
-    let bytes = serde_json::to_vec(&(lines, notes)).map_err(Error::internal)?;
+fn made_from(lines: &[TimedLine], notes: &[MelodyNote], by_hand: bool) -> Result<String> {
+    let mut bytes = serde_json::to_vec(&(lines, notes)).map_err(Error::internal)?;
+    if by_hand {
+        bytes.extend(b"by hand");
+    }
     Ok(Sha256::digest(&bytes).iter().take(16).map(|b| format!("{b:02x}")).collect())
 }
 
@@ -551,7 +559,8 @@ impl KaraokeMadeService {
         lyrics: &LyricsResponse,
     ) -> Result<Option<KaraokeSong>> {
         let lines = timed_lines(&lyrics.lines);
-        let from = made_from(&lines, &voice)?;
+        let by_hand = set_by_hand(lyrics);
+        let from = made_from(&lines, &voice, by_hand)?;
         if let Some(kept) = repo::get(&self.db, song).await?
             && (kept.rejected
                 || (kept.method >= karaoke_file::METHOD
@@ -562,9 +571,11 @@ impl KaraokeMadeService {
                 return Ok(Some(song_of(song, lines)));
             }
         }
-        let made = tokio::task::spawn_blocking(move || karaoke_file::make(&lines, &voice))
+        let mut made = tokio::task::spawn_blocking(move || karaoke_file::make(&lines, &voice))
             .await
             .map_err(Error::internal)?;
+        // Somebody has heard where the words belong; they still have to cover the singing.
+        made.in_place |= by_hand;
         let (covered, on_start, used) = (made.covered, made.on_start, made.used);
         let (one_tone, fit, in_place) = (made.one_tone, made.fit, made.in_place);
         let lines = good_lines(made);
@@ -573,7 +584,7 @@ impl KaraokeMadeService {
         let row =
             Made { method: karaoke_file::METHOD, made_from: from, lines: text, rejected: false };
         repo::save(&self.db, song, &row, mbl_core::time::now_ms()).await?;
-        tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, one_tone, fit, in_place, good = lines.is_some(), "karaoke file made");
+        tracing::info!(target: "mbl::karaoke", ?song, covered, on_start, used, one_tone, fit, in_place, by_hand, good = lines.is_some(), "karaoke file made");
         Ok(lines.map(|lines| song_of(song, lines)))
     }
 
@@ -748,10 +759,11 @@ mod tests {
         let voice = [MelodyNote { start_ms: 0, duration_ms: 400, midi: 60 }];
         let lines = timed_lines(&[line(5000, "so far"), line(0, "la la")]);
         assert_eq!(lines[0].words.len(), 2, "in the order they are sung");
-        let first = made_from(&lines, &voice).unwrap();
-        assert_eq!(first, made_from(&lines, &voice).unwrap());
-        assert_ne!(first, made_from(&lines[..1], &voice).unwrap());
-        assert_ne!(first, made_from(&lines, &[]).unwrap());
+        let first = made_from(&lines, &voice, false).unwrap();
+        assert_eq!(first, made_from(&lines, &voice, false).unwrap());
+        assert_ne!(first, made_from(&lines[..1], &voice, false).unwrap());
+        assert_ne!(first, made_from(&lines, &[], false).unwrap());
+        assert_ne!(first, made_from(&lines, &voice, true).unwrap());
     }
 
     #[test]

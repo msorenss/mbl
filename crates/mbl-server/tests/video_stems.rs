@@ -421,6 +421,17 @@ async fn the_words_are_placed_on_the_videos_voice_before_a_file_is_made() {
     services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
     let (right, voice) = made_up(0);
     let (late, _) = made_up(8_000);
+    // The words of each line come in somewhere in its phrase, never at the same place.
+    let uneven: String = voice
+        .iter()
+        .step_by(5)
+        .zip(0..)
+        .map(|(first, i)| first["startMs"].as_u64().unwrap() + 200 + i * 7 % 5 * 450)
+        .map(|ms| {
+            let (minutes, secs, rest) = (ms / 60_000, ms / 1000 % 60, ms % 1000 / 10);
+            format!("[{minutes:02}:{secs:02}.{rest:02}]la la la la la\n")
+        })
+        .collect();
     // LRCLIB knows the song in two lengths; only one is as long as the video.
     let hit = |secs: u32, text: &str| json!({ "trackName": "Tune", "artistName": "Band", "duration": secs, "syncedLyrics": text });
     let wrong = "[00:20.00]na na na na na\n".repeat(30);
@@ -441,6 +452,7 @@ async fn the_words_are_placed_on_the_videos_voice_before_a_file_is_made() {
         ("Sj_9CiNkkn4", "Tune", &late),
         ("wphW2H4ucg4", "Tune", &wrong),
         ("aaaaaaaaaaa", "Other", &wrong),
+        ("bbbbbbbbbbb", "Third", &uneven),
     ] {
         let key = format!("youtube:{id}");
         sqlx::query(
@@ -483,6 +495,19 @@ async fn the_words_are_placed_on_the_videos_voice_before_a_file_is_made() {
     let make = url("wphW2H4ucg4", "karaoke/make");
     let made = app.call(Method::POST, &make, Some(&admin), None).await;
     assert_eq!(made.body, json!({ "state": "ready" }));
+
+    // Lines that start in the middle of the singing: not trusted, until somebody has heard it.
+    let make = url("bbbbbbbbbbb", "karaoke/make");
+    let made = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(made.body, json!({ "state": "failed", "reason": "wordsDoNotFit" }));
+    let offset = url("bbbbbbbbbbb", "lyrics/offset");
+    let body = json!({ "offsetMs": -200 });
+    let set = app.call(Method::PUT, &offset, Some(&admin), Some(body)).await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    let made = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(made.body, json!({ "state": "ready" }));
+    let lyrics = app.call(Method::GET, &url("bbbbbbbbbbb", "lyrics"), Some(&admin), None).await;
+    assert_eq!(lyrics.body["offsetMs"], -200, "left where it was set: {}", lyrics.body);
 
     // Nothing that fits: the words stay as they were, and it is told.
     let make = url("aaaaaaaaaaa", "karaoke/make");

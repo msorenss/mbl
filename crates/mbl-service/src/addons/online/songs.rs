@@ -513,11 +513,9 @@ impl OnlineService {
             return Ok(lyrics);
         }
         let now = lyrics.offset_ms;
-        // A time set by hand stays when the words fit there.
-        if now != 0
-            && !lyrics.offset_auto
-            && place(&lyrics.lines, voice.to_vec(), (0, 0)).await? == Place::Fits
-        {
+        // A time set by hand stays when the words fit there, or clearly nowhere else.
+        let by_hand = now != 0 && !lyrics.offset_auto;
+        if by_hand && place(&lyrics.lines, voice.to_vec(), (0, 0)).await? == Place::Fits {
             return Ok(lyrics);
         }
         let moved = match place(&lyrics.lines, voice.to_vec(), within(now)).await? {
@@ -526,7 +524,7 @@ impl OnlineService {
             Place::Nowhere => None,
         };
         let mut found = moved;
-        if found.is_none() {
+        if found.is_none() && !by_hand {
             for (text, lines) in crate::lyrics::other_texts(&self.db, &lookup_meta(song)).await? {
                 found = match place(&lines, voice.to_vec(), within(0)).await? {
                     Place::Fits => Some(0),

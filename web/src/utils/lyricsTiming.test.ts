@@ -7,6 +7,8 @@ describe("lyrics timing", () => {
     expect(choices).toContain(1750);
     expect(choices).toEqual([...choices].sort((a, b) => a - b));
     expect(lyricsOffsetChoices(0).filter((ms) => ms === 0)).toHaveLength(1);
+    // From the last step too, small ones go both ways.
+    expect(lyricsOffsetChoices(-5000)).toEqual(expect.arrayContaining([-5500, -5100, -4750]));
   });
 
   it("says which way the words move", () => {
