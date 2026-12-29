@@ -376,7 +376,9 @@ async fn everything_made_on_one_server_is_there_on_the_other() {
     .await
     .unwrap();
     assert_eq!(subtitle.0, "sv");
-    assert_eq!(Path::new(&subtitle.1).parent(), songs.film_file.parent());
+    // The temporary folder can have a short name on Windows (`RUNNER~1`).
+    let folder = |file: &Path| dunce::canonicalize(file.parent().unwrap()).unwrap();
+    assert_eq!(folder(Path::new(&subtitle.1)), folder(&songs.film_file));
     assert!(std::fs::read_to_string(&subtitle.1).unwrap().contains("Hej"));
     let was = old.get(&old.admin, "/api/v1/karaoke/recordings?scope=mine").await;
     let is = new.get(admin, "/api/v1/karaoke/recordings?scope=mine").await;
