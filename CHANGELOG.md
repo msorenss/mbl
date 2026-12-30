@@ -4,7 +4,10 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
-## [3.6.1] - 2026-12-29
+## [3.6.1] - 2026-12-30
+
+### Security
+- **The tray icon on Linux:** the library it talks to the desktop with (`zbus`) is updated to 6.10.0. Before that, another program on the same bus could cut it off or make it use up to 3 GiB of memory ([RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740)). The server does not use it.
 
 ### Fixed
 - **Make karaoke file for videos with another intro, or of another length:** lyrics are written for the record, so for many videos the words came at the wrong time and MBL said that they do not fit. It now looks for the place where they are sung, up to 30 seconds earlier or later, moves the lyrics there, and else tries LRCLIB's lyrics for a recording as long as the video. **Find the timing** works for videos without a karaoke file too, once the voice is separated.
