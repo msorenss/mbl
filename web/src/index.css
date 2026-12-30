@@ -3199,10 +3199,11 @@ video.mbl-ambient-video {
   max-height: 100dvh;
 }
 /* Sizes follow the video, not the window (cqw/cqh), so everything fits over it. The video's
-   own controls stay free below. */
+   own controls stay free below: this lies over them, so any shade there makes them look
+   turned off. It fades out before them, without an edge against ambient light. */
 .mbl-online-karaoke {
   position: absolute;
-  inset: 0 0 64px;
+  inset: 0 0 80px;
   container-type: size;
   pointer-events: none;
   color: #fff;
@@ -3210,12 +3211,10 @@ video.mbl-ambient-video {
     to bottom,
     rgba(0, 0, 0, 0.7),
     rgba(0, 0, 0, 0.3) 40%,
-    rgba(0, 0, 0, 0.72) 70%
+    rgba(0, 0, 0, 0.72) 70%,
+    rgba(0, 0, 0, 0.6) 88%,
+    transparent
   );
-}
-/* The shade goes on behind the controls: its edge would show against ambient light. */
-.mbl-ambient ~ .mbl-online-karaoke {
-  box-shadow: 0 64px rgba(0, 0, 0, 0.72);
 }
 .mbl-online-karaoke[data-online-karaoke="off"] {
   display: none;

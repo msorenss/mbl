@@ -100,6 +100,12 @@ impl WebLogFields {
                 | "took_ms"
                 | "position_ms"
                 | "retry_minutes"
+                // How well a karaoke file made with AI fits its singing.
+                | "covered"
+                | "on_start"
+                | "used"
+                | "one_tone"
+                | "fit"
         ) {
             self.details.insert(field.name().to_owned(), value.to_string());
         }
@@ -131,6 +137,10 @@ impl Visit for WebLogFields {
             || (field.name() == "failure"
                 && value.len() <= 32
                 && value.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
+            // Which kind of job: a name from the program, never what it worked on.
+            || (field.name() == "kind"
+                && value.len() <= 40
+                && value.bytes().all(|b| b.is_ascii_lowercase() || b"._-".contains(&b)))
             || (field.name() == "npu_model"
                 && value.len() <= 64
                 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
@@ -147,9 +157,13 @@ impl Visit for WebLogFields {
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {
-        if matches!(field.name(), "enabled" | "was_loaded") {
+        if matches!(field.name(), "enabled" | "was_loaded" | "good" | "in_place") {
             self.details.insert(field.name().to_owned(), value.to_string());
         }
+    }
+
+    fn record_f64(&mut self, field: &Field, value: f64) {
+        self.number(field, format!("{value:.2}"));
     }
 
     fn record_i64(&mut self, field: &Field, value: i64) {
@@ -201,6 +215,33 @@ mod tests {
         assert_eq!(details.get("took_ms").map(String::as_str), Some("14400"));
         assert!(!details.contains_key("secret"));
         assert_eq!(entries[0].message, "NPU described the scene");
+    }
+
+    #[test]
+    fn why_a_job_or_a_karaoke_file_failed_is_kept_without_what_it_was_about() {
+        let mut seen = Vec::new();
+        for (name, value) in
+            [("kind", "library.scan"), ("kind", "C:/Films"), ("failure", "not_found")]
+        {
+            let recent = RecentLogs::default();
+            let subscriber = tracing_subscriber::registry().with(WebLogLayer(recent.clone()));
+            tracing::subscriber::with_default(subscriber, || {
+                tracing::info!(target: "mbl::npu", song = "a title", covered = 0.914_f32,
+                    fit = Some(2.5_f32), good = false, "karaoke file made");
+                if name == "kind" {
+                    tracing::info!(target: "mbl::npu", kind = value, error = "secret", "job");
+                } else {
+                    tracing::info!(target: "mbl::npu", failure = value, "job");
+                }
+            });
+            seen.extend(recent.npu_snapshot().into_iter().map(|entry| entry.details));
+        }
+        let has =
+            |key: &str, value: &str| seen.iter().any(|d| d.get(key).is_some_and(|v| v == value));
+        assert!(has("covered", "0.91") && has("fit", "2.50") && has("good", "false"));
+        assert!(has("kind", "library.scan") && has("failure", "not_found"));
+        assert!(!has("kind", "C:/Films"));
+        assert!(seen.iter().all(|d| !d.contains_key("song") && !d.contains_key("error")));
     }
 
     #[test]

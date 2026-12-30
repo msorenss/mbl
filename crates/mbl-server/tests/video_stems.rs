@@ -391,3 +391,140 @@ async fn separated_videos_are_listed_and_removed() {
     let odd = app.call(Method::DELETE, &odd, Some(&admin), None).await;
     assert_eq!(odd.status, StatusCode::NOT_FOUND);
 }
+
+/// A made-up song: its lines as timed lyrics, `late` ms after where the voice sings them, and
+/// the notes of the voice.
+fn made_up(late: u64) -> (String, Vec<serde_json::Value>) {
+    let (mut text, mut notes, mut at) = (String::new(), Vec::new(), 12_000u64);
+    let mut state = 11u64;
+    for _ in 0..30 {
+        let ms = at + late;
+        let stamp = format!("[{:02}:{:02}.{:02}]", ms / 60_000, ms / 1000 % 60, ms % 1000 / 10);
+        text.push_str(&format!("{stamp}la la la la la\n"));
+        for _ in 0..5 {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345) % (1 << 31);
+            let (length, midi) = (250 + state / 97 % 20 * 10, 57 + state / 1_009 % 8);
+            notes.push(json!({ "startMs": at, "durationMs": length, "midi": midi }));
+            at += length + 40;
+        }
+        at += 500 + state / 7 % 220 * 10;
+    }
+    (text, notes)
+}
+
+/// Lyrics for a recording with another intro, or of another length, are placed on the video's
+/// voice when somebody asks for a karaoke file.
+#[tokio::test]
+async fn the_words_are_placed_on_the_videos_voice_before_a_file_is_made() {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    services.plugins.update_config("webdrama", true, json!({})).await.unwrap();
+    let (right, voice) = made_up(0);
+    let (late, _) = made_up(8_000);
+    // The words of each line come in somewhere in its phrase, never at the same place.
+    let uneven: String = voice
+        .iter()
+        .step_by(5)
+        .zip(0..)
+        .map(|(first, i)| first["startMs"].as_u64().unwrap() + 200 + i * 7 % 5 * 450)
+        .map(|ms| {
+            let (minutes, secs, rest) = (ms / 60_000, ms / 1000 % 60, ms % 1000 / 10);
+            format!("[{minutes:02}:{secs:02}.{rest:02}]la la la la la\n")
+        })
+        .collect();
+    // LRCLIB knows the song in two lengths; only one is as long as the video.
+    let hit = |secs: u32, text: &str| json!({ "trackName": "Tune", "artistName": "Band", "duration": secs, "syncedLyrics": text });
+    let wrong = "[00:20.00]na na na na na\n".repeat(30);
+    let answer = json!([hit(240, &wrong), hit(166, &right)]);
+    let router = axum::Router::new()
+        .route("/api/search", axum::routing::get(move || async move { axum::Json(answer) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let lrclib = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    for (key, value) in [("lyrics_online_enabled", "true"), ("lyrics_lrclib_url", &lrclib)] {
+        mbl_db::repo::settings::SettingsRepo::new(db.clone()).set(key, value).await.unwrap();
+    }
+
+    let db_file = mbl_db::repo::maintenance::db_file(&db).await.unwrap().unwrap();
+    let stems = std::path::Path::new(&db_file).parent().unwrap().join("stems/youtube");
+    let now = mbl_core::time::now_ms() / 1000;
+    for (id, title, kept) in [
+        ("Sj_9CiNkkn4", "Tune", &late),
+        ("wphW2H4ucg4", "Tune", &wrong),
+        ("aaaaaaaaaaa", "Other", &wrong),
+        ("bbbbbbbbbbb", "Third", &uneven),
+    ] {
+        let key = format!("youtube:{id}");
+        sqlx::query(
+            "INSERT INTO online_songs (key, title, artist, duration_ms, updated_at)
+             VALUES (?, ?, 'Band', 166000, 1)",
+        )
+        .bind(&key)
+        .bind(title)
+        .execute(&db.write)
+        .await
+        .unwrap();
+        mbl_db::repo::online_songs::save_cached(&db, &key, Some("lrclib"), true, kept, now)
+            .await
+            .unwrap();
+        let dir = stems.join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("backing.m4a"), b"not really aac").unwrap();
+        let stored = json!({ "version": 2, "path": key, "size": 0, "modifiedMs": 0,
+            "engine": "stand-in", "notes": voice });
+        std::fs::write(dir.join("melody.json"), stored.to_string()).unwrap();
+    }
+    let url = |id: &str, what: &str| format!("/api/v1/online/songs/youtube:{id}/{what}");
+
+    // Another intro: the words are moved, and the file made from them there.
+    let make = url("Sj_9CiNkkn4", "karaoke/make");
+    let made = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(made.body, json!({ "state": "ready" }));
+    let lyrics = app.call(Method::GET, &url("Sj_9CiNkkn4", "lyrics"), Some(&admin), None).await;
+    assert_eq!(lyrics.body["offsetAuto"], true, "{}", lyrics.body);
+    let offset = lyrics.body["offsetMs"].as_i64().unwrap();
+    assert!((-8_100..=-7_900).contains(&offset), "{offset}");
+    let song = app.call(Method::GET, &url("Sj_9CiNkkn4", "karaoke"), Some(&admin), None).await;
+    assert_eq!(song.body["madeWithAi"], true, "{}", song.body);
+    assert_eq!(song.body["voices"][0]["lines"][0]["startMs"], 12_000);
+
+    // Another recording's words: those for one as long as the video take their place.
+    let find = url("wphW2H4ucg4", "lyrics/offset");
+    let found = app.call(Method::POST, &find, Some(&admin), None).await;
+    assert_eq!((found.status, &found.body["offsetMs"]), (StatusCode::OK, &json!(0)));
+    let make = url("wphW2H4ucg4", "karaoke/make");
+    let made = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(made.body, json!({ "state": "ready" }));
+
+    // Lines that start in the middle of the singing: not trusted, until somebody has heard it.
+    let make = url("bbbbbbbbbbb", "karaoke/make");
+    let made = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(made.body, json!({ "state": "failed", "reason": "wordsDoNotFit" }));
+    let offset = url("bbbbbbbbbbb", "lyrics/offset");
+    let body = json!({ "offsetMs": -200 });
+    let set = app.call(Method::PUT, &offset, Some(&admin), Some(body)).await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    let made = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(made.body, json!({ "state": "ready" }));
+    let lyrics = app.call(Method::GET, &url("bbbbbbbbbbb", "lyrics"), Some(&admin), None).await;
+    assert_eq!(lyrics.body["offsetMs"], -200, "left where it was set: {}", lyrics.body);
+    assert_eq!(lyrics.body["placedMs"], -200, "which is on time from now on");
+    // Moved a little, the file is made again and what was on time stays so.
+    let body = json!({ "offsetMs": -300 });
+    app.call(Method::PUT, &offset, Some(&admin), Some(body)).await;
+    let song = app.call(Method::GET, &url("bbbbbbbbbbb", "karaoke"), Some(&admin), None).await;
+    assert_eq!(song.body["madeWithAi"], true, "{}", song.body);
+    let lyrics = app.call(Method::GET, &url("bbbbbbbbbbb", "lyrics"), Some(&admin), None).await;
+    let shown = (&lyrics.body["offsetMs"], &lyrics.body["placedMs"]);
+    assert_eq!(shown, (&json!(-300), &json!(-200)), "{}", lyrics.body);
+
+    // Nothing that fits: the words stay as they were, and it is told.
+    let make = url("aaaaaaaaaaa", "karaoke/make");
+    let made = app.call(Method::POST, &make, Some(&admin), None).await;
+    assert_eq!(made.body, json!({ "state": "failed", "reason": "wordsDoNotFit" }));
+    let lyrics = app.call(Method::GET, &url("aaaaaaaaaaa", "lyrics"), Some(&admin), None).await;
+    assert_eq!((&lyrics.body["offsetMs"], &lyrics.body["offsetAuto"]), (&json!(0), &json!(false)));
+    let find = url("aaaaaaaaaaa", "lyrics/offset");
+    let found = app.call(Method::POST, &find, Some(&admin), None).await;
+    assert_eq!(found.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", found.body);
+}

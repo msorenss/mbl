@@ -27,7 +27,7 @@ body:
     attributes:
       label: MBL version
       description: At the bottom of the menu in the web app.
-      placeholder: "3.6.0"
+      placeholder: "3.6.1"
     validations:
       required: true
   - type: dropdown

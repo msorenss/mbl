@@ -43,7 +43,9 @@ use crate::stream::StreamService;
 use crate::ultrastar::{KaraokeLine, KaraokeNote, KaraokeSong, KaraokeVoice, NoteKind};
 
 /// Bumped when the stored result changes shape or meaning.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+/// Notes from before version 3 start a phrase late, but are good enough to keep.
+const OLDEST_KEPT: u32 = 2;
 /// Longer tracks are refused (memory: about 1.5 GB of samples at this length).
 const MAX_SECONDS: usize = 15 * 60;
 const BACKING: &str = "backing.m4a";
@@ -149,18 +151,19 @@ struct Stored {
 impl Stored {
     /// Whether a separation with `model` (any, when none) would give this again.
     fn made_by(&self, model: Option<StemModelId>) -> bool {
-        model.is_none_or(|m| m == StemModelId::of_engine(&self.engine))
+        model.is_none_or(|m| m == StemModelId::of_engine(&self.engine) && self.version == VERSION)
     }
 
     /// Reads `melody.json`. Version 1 had the notes' times drifting by 0.4 s in three minutes;
-    /// they are put right here, so nothing has to be separated again.
+    /// they are put right here, so nothing has to be separated again. Version 2 is kept as it is
+    /// until somebody asks for the song again.
     fn read(text: &str) -> Option<Self> {
         let mut stored: Stored = serde_json::from_str(text).ok()?;
         if stored.version == 1 {
             mbl_analysis::melody::undo_drift(&mut stored.notes);
-            stored.version = VERSION;
+            stored.version = OLDEST_KEPT;
         }
-        (stored.version == VERSION).then_some(stored)
+        (OLDEST_KEPT..=VERSION).contains(&stored.version).then_some(stored)
     }
 }
 
@@ -333,7 +336,7 @@ impl StemService {
             status.notes = Some(stored.notes.len() as u32);
             status.model = Some(model);
             status.can_improve = status.can_separate
-                && model != StemModelId::Best
+                && (model != StemModelId::Best || stored.version < VERSION)
                 && self.usable().await.contains(&StemModelId::Best);
         }
         match work {

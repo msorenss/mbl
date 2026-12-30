@@ -338,6 +338,8 @@ export function Player(props: PlayerProps) {
   const auth = useOptionalAuth();
   const isAdmin = () => auth?.user()?.isAdmin ?? false;
   const [lyricsOffset, setLyricsOffset] = createSignal(0);
+  /** The shift that counts as "On time": where MBL matched the words. */
+  const [onTime, setOnTime] = createSignal(0);
   const [usdbFile, setUsdbFile] = createSignal<number | null>(null);
   const [madeFile, setMadeFile] = createSignal<"made" | "rejected" | null>(null);
   const [canMake, setCanMake] = createSignal(false);
@@ -2661,14 +2663,14 @@ export function Player(props: PlayerProps) {
                   }}
                 />
               </Show>
-              <Show when={stemsLabel(stems.status())}>
+              <Show when={stemsLabel(stems.status(), canMake())}>
                 {(label) => (
                   <Button
                     variant="ghost"
                     size="sm"
                     title={
                       stems.status()?.error ??
-                      "Take the singer apart from the backing on the server: a backing track and the melody for points"
+                      "For songs without timed lyrics: takes the singer out and finds the notes, so you can sing for points."
                     }
                     disabled={
                       !stems.status()?.canSeparate ||
@@ -2729,7 +2731,10 @@ export function Player(props: PlayerProps) {
             onSeek={(seconds) => seekTo(seconds)}
             onAvailability={setHasLyrics}
             onTvSong={(song) => castManager.showKaraoke(song)}
-            onOffset={setLyricsOffset}
+            onOffset={(ms, _found, placed) => {
+              setOnTime(placed);
+              setLyricsOffset(ms);
+            }}
             onUsdbFile={setUsdbFile}
             onMadeFile={setMadeFile}
             onCanMake={setCanMake}
@@ -3417,8 +3422,8 @@ export function Player(props: PlayerProps) {
                         });
                       }}
                     >
-                      <For each={lyricsOffsetChoices(lyricsOffset())}>
-                        {(ms) => <option value={ms}>{lyricsOffsetLabel(ms)}</option>}
+                      <For each={lyricsOffsetChoices(lyricsOffset(), onTime())}>
+                        {(ms) => <option value={ms}>{lyricsOffsetLabel(ms - onTime())}</option>}
                       </For>
                     </select>
                     <Show when={lyricsOffsetError()}>

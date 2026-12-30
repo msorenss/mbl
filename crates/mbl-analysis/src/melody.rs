@@ -18,6 +18,12 @@ const SHORTEST_MS: u64 = 90;
 const WANDER: f32 = 0.8;
 /// Notes of the same pitch this close are one.
 const JOIN_MS: u64 = 50;
+/// A note starts where the voice is first heard after a pause of this, at most this much earlier
+/// than its pitch is held: singers slide into notes, and consonants have no pitch.
+const PAUSE_FRAMES: usize = 10;
+const MAX_LEAD_FRAMES: usize = 60;
+/// Heard: this share of the loud singing, in windows of 20 ms.
+const HEARD: f32 = 0.15;
 pub const MAX_NOTES: usize = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +90,11 @@ fn median(values: &mut [f32]) -> f32 {
 
 /// The pitch every 10 ms of a mono vocal track at `rate` Hz, as MIDI numbers with fractions.
 pub fn pitch_track(samples: &[f32], rate: u32) -> Vec<Option<f32>> {
+    follow(samples, rate).0
+}
+
+/// The pitch every 10 ms, and whether the voice is heard there.
+fn follow(samples: &[f32], rate: u32) -> (Vec<Option<f32>>, Vec<bool>) {
     // Average blocks of samples down to about 11 kHz; voices sit far below its Nyquist.
     let step = ((rate as f32 / RATE).round() as usize).max(1);
     let rate = rate as f32 / step as f32;
@@ -93,7 +104,7 @@ pub fn pitch_track(samples: &[f32], rate: u32) -> Vec<Option<f32>> {
     let max_lag = ((rate / LOWEST_HZ) as usize).min(WINDOW - 64);
     let min_lag = ((rate / HIGHEST_HZ) as usize).max(2);
     if low.len() < WINDOW || hop < 1.0 {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let frames = ((low.len() - WINDOW) as f32 / hop) as usize + 1;
     // The nearest sample to every 10 ms: a rounded hop (110 for 110.25) would let the times
@@ -110,6 +121,13 @@ pub fn pitch_track(samples: &[f32], rate: u32) -> Vec<Option<f32>> {
     sorted.sort_by(f32::total_cmp);
     let loud = sorted[(sorted.len() * 95 / 100).min(sorted.len() - 1)];
     let gate = (loud * 0.1).max(1e-3);
+    let short = (hop * 2.0) as usize;
+    let heard = (0..frames)
+        .map(|f| {
+            let power = window(f)[..short].iter().map(|v| v * v).sum::<f32>() / short as f32;
+            power.sqrt() >= (loud * HEARD).max(1e-3)
+        })
+        .collect();
     let mut diff = vec![0.0f32; max_lag + 1];
     let raw: Vec<Option<f32>> = (0..frames)
         .map(|f| {
@@ -121,7 +139,7 @@ pub fn pitch_track(samples: &[f32], rate: u32) -> Vec<Option<f32>> {
         })
         .collect();
     // A median over five windows takes out single octave slips.
-    (0..raw.len())
+    let track = (0..raw.len())
         .map(|i| {
             raw[i]?;
             let mut around: Vec<f32> = raw[i.saturating_sub(2)..(i + 3).min(raw.len())]
@@ -131,7 +149,35 @@ pub fn pitch_track(samples: &[f32], rate: u32) -> Vec<Option<f32>> {
                 .collect();
             Some(median(&mut around))
         })
-        .collect()
+        .collect();
+    (track, heard)
+}
+
+/// Lets the notes after a pause start where the voice is first heard.
+fn start_when_heard(notes: &mut [MelodyNote], heard: &[bool]) {
+    let mut free_from = 0;
+    for note in notes {
+        let held = (note.start_ms / 10) as usize;
+        let after = note.start_ms + note.duration_ms;
+        let (mut first, mut quiet) = (held, 0);
+        for frame in (free_from..held.min(heard.len())).rev() {
+            if heard[frame] {
+                first = frame;
+                quiet = 0;
+            } else {
+                quiet += 1;
+            }
+            if quiet == PAUSE_FRAMES || held - first > MAX_LEAD_FRAMES {
+                break;
+            }
+        }
+        // Without a pause it may as well be the end of the note before.
+        if quiet == PAUSE_FRAMES && held - first <= MAX_LEAD_FRAMES {
+            note.start_ms = first as u64 * 10;
+            note.duration_ms = after - note.start_ms;
+        }
+        free_from = after.div_ceil(10) as usize;
+    }
 }
 
 /// Notes from a pitch track (one value every 10 ms).
@@ -183,7 +229,10 @@ pub fn notes_from_pitch(track: &[Option<f32>]) -> Vec<MelodyNote> {
 
 /// Notes of a mono vocal track.
 pub fn melody(samples: &[f32], rate: u32) -> Vec<MelodyNote> {
-    notes_from_pitch(&pitch_track(samples, rate))
+    let (track, heard) = follow(samples, rate);
+    let mut notes = notes_from_pitch(&track);
+    start_when_heard(&mut notes, &heard);
+    notes
 }
 
 /// Times written before the pitch was followed every 10 ms exactly: windows were 110 samples
@@ -353,6 +402,42 @@ mod tests {
         let near = |a: u64, b: u64| a.abs_diff(b) <= 60;
         assert!(near(notes[0].start_ms, 500) && near(notes[1].start_ms, 1200), "{notes:?}");
         assert!(near(notes[2].start_ms, 2500) && near(notes[2].duration_ms, 500), "{notes:?}");
+    }
+
+    #[test]
+    fn a_phrase_starts_where_the_voice_is_heard() {
+        // A slide of 300 ms up into a held A3, and a hiss before the second.
+        let rate = 44_100;
+        let mut phase = 0.0f32;
+        let mut noise = 1u32;
+        let audio: Vec<f32> = (0..rate as usize * 4)
+            .map(|i| {
+                let t = i as f32 / rate as f32;
+                let hz = if t < 0.8 { 110.0 + (t - 0.5).max(0.0) * 366.0 } else { 220.0 };
+                phase += std::f32::consts::TAU * hz / rate as f32;
+                noise = noise.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                match t {
+                    t if (0.5..1.5).contains(&t) || (2.7..3.4).contains(&t) => 0.4 * phase.sin(),
+                    t if (2.5..2.7).contains(&t) => ((noise >> 16) as f32 / 65_536.0 - 0.5) * 0.8,
+                    _ => 0.0,
+                }
+            })
+            .collect();
+        let notes = melody(&audio, rate);
+        for at in [500, 2_500] {
+            assert!(notes.iter().any(|n| n.start_ms.abs_diff(at) <= 30), "{at}: {notes:?}");
+        }
+        let far = [MelodyNote { start_ms: 2_000, duration_ms: 500, midi: 60 }];
+        for heard_from in [100, 195] {
+            let heard: Vec<bool> = (0..300).map(|f| f >= heard_from).collect();
+            let mut notes = far;
+            start_when_heard(&mut notes, &heard);
+            let start = if heard_from == 195 { 1_950 } else { 2_000 };
+            assert_eq!(
+                (notes[0].start_ms, notes[0].start_ms + notes[0].duration_ms),
+                (start, 2_500)
+            );
+        }
     }
 
     #[test]

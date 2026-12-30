@@ -38,3 +38,19 @@ fn a_yolo_shaped_model_runs_in_onnx_runtime() {
         assert_eq!(analysis.objects, vec!["person"]);
     }
 }
+
+/// The real network, when `MBL_HTDEMUCS` names it (170 MB): on Windows with a graphics card it
+/// must run there.
+#[test]
+fn htdemucs_runs_on_the_graphics_card() {
+    let (Some(lib), Some(model)) =
+        (std::env::var_os("MBL_ORT_LIB"), std::env::var_os("MBL_HTDEMUCS"))
+    else {
+        eprintln!("MBL_ORT_LIB or MBL_HTDEMUCS not set; skipped");
+        return;
+    };
+    let opened = mbl_ai::onnx::HtDemucsOnnx::open(lib.as_ref(), model.as_ref(), cfg!(windows))
+        .expect("model opens");
+    use mbl_ai::stems::StemModel;
+    assert_eq!(opened.uses_gpu(), cfg!(windows), "{}", opened.name());
+}

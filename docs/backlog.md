@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-29 for release 3.6.0. This is the one list of open work: what to
+Refreshed 2026-12-29 for release 3.6.1. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -110,6 +110,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   with made-up files (squeeze to half, subtitles per eye).
 - Watch together on two or three real devices at once (phone, TV mode, Cast) and over the
   internet (joining and catching up fixed 2026-12-22 after a test with two web players).
+  Tried by the user 2026-12-29 on mobile and TV: watch together and Remote control worked. App
+  versions, server and devices were not stated; the rest here is untried.
 - TV mode (`/tv`) on a real TV: a TV browser, Chromium under `cage` on the Pi with a CEC
   remote, and `mbl-tv` on Windows (Edge). (Tried in Chromium 2026-12-10.)
 - The command chain to physical players and browsers that sleep for a long time.

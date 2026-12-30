@@ -77,14 +77,17 @@ export function useStems(itemId: () => StemTarget | null) {
   return { status, ready, separate, reload };
 }
 
-/** The button text for a separation that is not ready, or null when there is nothing to show. */
-export function stemsLabel(status: StemStatus | null): string | null {
-  if (!status) return null;
+/**
+ * The button text for a separation that is not ready, or null when there is nothing to show.
+ * "Make karaoke file" separates the voice too, so only one of the two buttons is shown.
+ */
+export function stemsLabel(status: StemStatus | null, canMakeFile = false): string | null {
+  if (!status || canMakeFile) return null;
   if (status.state === "queued") return "Separating the voice…";
   if (status.state === "running")
     return `Separating the voice… ${Math.round((status.progress ?? 0) * 100)} %`;
   if (status.canSeparate && status.state === "failed") return "Try separating the voice again";
-  if (status.canSeparate && status.state === "none") return "Separate the voice (AI)";
+  if (status.canSeparate && status.state === "none") return "Make backing track (AI)";
   return null;
 }
 

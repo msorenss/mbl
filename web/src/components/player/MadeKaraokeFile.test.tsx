@@ -46,7 +46,7 @@ it("has a rejected file made again, and says why that did not work", async () =>
   );
   button("Make the karaoke file again")?.click();
   await tick();
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
     "The words do not fit this recording.",
   );
   expect(onChanged).not.toHaveBeenCalled();

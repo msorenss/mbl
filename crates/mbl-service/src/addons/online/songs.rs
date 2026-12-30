@@ -12,7 +12,7 @@ use mbl_db::repo::lyrics::TrackLookupMeta;
 use mbl_db::repo::online_songs::{self as repo, Timing, TimingSource};
 
 use super::*;
-use crate::karaoke_made::{KaraokeMakeStatus, MakeFailure, Song as MadeSong};
+use crate::karaoke_made::{KaraokeMakeStatus, MakeFailure, Place, Song as MadeSong, place};
 use crate::lyrics::{LyricsResponse, LyricsSource, SongRef};
 use crate::stems::{SongAudio, StemState, StemStatus};
 use crate::ultrastar::KaraokeSong;
@@ -215,6 +215,24 @@ pub fn song_for(
     })
 }
 
+/// What lyrics are looked up by. A video's album and length seldom match the record's, and
+/// LRCLIB only answers when they do; the timing shift covers a longer intro.
+fn lookup_meta(song: &OnlineSong) -> TrackLookupMeta {
+    TrackLookupMeta {
+        title: song.title.clone(),
+        artist: song.artist.clone(),
+        album: None,
+        duration_secs: None,
+        video_secs: song.duration_ms.map(|ms| ms / 1000).filter(|secs| *secs > 0),
+    }
+}
+
+/// How far words that are moved `now` ms may be moved more, to stay within what is allowed.
+fn within(now: i64) -> (i64, i64) {
+    let max = crate::lyrics::MAX_LYRICS_OFFSET_MS;
+    (-max - now, max - now)
+}
+
 /// The shift that puts the file's notes on the separated voice, when one clearly does.
 async fn find_timing(
     file: &crate::ultrastar::UltraStar,
@@ -368,6 +386,7 @@ impl OnlineService {
             lyrics.song_key = Some(song.key);
             lyrics.offset_ms = 0;
             lyrics.offset_auto = false;
+            lyrics.placed_ms = None;
             lyrics.usdb_file = None; // The original's, and rejected there.
             lyrics.made_with_ai = false;
             lyrics.made_rejected = false;
@@ -387,14 +406,7 @@ impl OnlineService {
                 (true, LyricsSource::UltraStar, file.lyric_lines())
             }
             _ => {
-                let meta = TrackLookupMeta {
-                    title: song.title.clone(),
-                    artist: song.artist.clone(),
-                    // A video's album and length seldom match the record's, and LRCLIB only
-                    // answers when they do; the timing shift covers a longer intro.
-                    album: None,
-                    duration_secs: None,
-                };
+                let meta = lookup_meta(&song);
                 crate::lyrics::online_lyrics(
                     &self.db,
                     self.plugin_admin.as_ref(),
@@ -403,6 +415,12 @@ impl OnlineService {
                 )
                 .await?
             }
+        };
+        // Words for a recording with another intro are moved to where they are sung, once.
+        let (offset, offset_auto) = if synced && source != LyricsSource::UltraStar {
+            self.timing_of_words(&song.key, &lines).await?.unwrap_or((offset, offset_auto))
+        } else {
+            (offset, offset_auto)
         };
         let offset_ms = if synced && offset != 0 {
             crate::lyrics::shift_lines(&mut lines, offset);
@@ -419,6 +437,7 @@ impl OnlineService {
             lines,
             offset_ms,
             offset_auto: offset_auto && synced,
+            placed_ms: None,
             timing_pending: false,
             usdb_file,
             made_with_ai: false,
@@ -453,6 +472,78 @@ impl OnlineService {
         Ok((found.unwrap_or(0), found.is_some()))
     }
 
+    /// The shift that puts a video's lyrics on its singing, looked for once, when MBL has the
+    /// voice and may make the song's karaoke file. `None` when it was looked for before, or
+    /// cannot be.
+    async fn timing_of_words(
+        &self,
+        key: &str,
+        lines: &[crate::lyrics::LyricLine],
+    ) -> Result<Option<(i64, bool)>> {
+        let (Some(made), Some(stems)) = (&self.made, &self.stems) else { return Ok(None) };
+        if repo::timing(&self.db, key).await?.is_some()
+            || !made.wanted(&MadeSong::Online(key.to_owned())).await?
+        {
+            return Ok(None);
+        }
+        let Some(voice) = stems.song_notes(key).await else { return Ok(None) };
+        let (offset_ms, source) = match place(lines, voice, within(0)).await? {
+            Place::Fits => return Ok(None),
+            Place::Moved(by) => (by, TimingSource::Auto),
+            Place::Nowhere => (0, TimingSource::NotFound),
+        };
+        repo::set_timing(&self.db, key, Timing { offset_ms, transpose: 0, source }).await?;
+        tracing::info!(target: "mbl::lyrics", song = %key, offset_ms, ?source, "looked for the place of the words");
+        Ok(Some((offset_ms, source == TimingSource::Auto)))
+    }
+
+    /// Before a karaoke file is made because somebody asked: when the words do not fit the
+    /// video's voice, looks for another place for them, and then for the lyrics of a recording
+    /// as long as the video. Keeps what fits, and gives the lyrics to make the file from.
+    async fn fit_words(
+        &self,
+        actor: &Actor,
+        song: &OnlineSong,
+        lyrics: LyricsResponse,
+        voice: &[mbl_analysis::melody::MelodyNote],
+    ) -> Result<LyricsResponse> {
+        if !lyrics.synced
+            || lyrics.source == LyricsSource::UltraStar
+            || lyrics.made_with_ai
+            || voice.is_empty()
+        {
+            return Ok(lyrics);
+        }
+        let now = lyrics.offset_ms;
+        // A time set by hand stays when the words fit there, or clearly nowhere else.
+        let by_hand = now != 0 && !lyrics.offset_auto;
+        if by_hand && place(&lyrics.lines, voice.to_vec(), (0, 0)).await? == Place::Fits {
+            return Ok(lyrics);
+        }
+        let moved = match place(&lyrics.lines, voice.to_vec(), within(now)).await? {
+            Place::Fits => return Ok(lyrics),
+            Place::Moved(by) => Some(now + by),
+            Place::Nowhere => None,
+        };
+        let mut found = moved;
+        if found.is_none() && !by_hand {
+            for (text, lines) in crate::lyrics::other_texts(&self.db, &lookup_meta(song)).await? {
+                found = match place(&lines, voice.to_vec(), within(0)).await? {
+                    Place::Fits => Some(0),
+                    Place::Moved(by) => Some(by),
+                    Place::Nowhere => continue,
+                };
+                crate::lyrics::keep_text(&self.db, &song.key, &text).await;
+                break;
+            }
+        }
+        let Some(offset_ms) = found else { return Ok(lyrics) };
+        let timing = Timing { offset_ms, transpose: 0, source: TimingSource::Auto };
+        repo::set_timing(&self.db, &song.key, timing).await?;
+        tracing::info!(target: "mbl::lyrics", song = %song.key, offset_ms, other_text = moved.is_none(), "words placed on the voice");
+        self.song_lyrics(actor, &song.key).await
+    }
+
     /// Finds the song's shift again, in place of the one that is set (admins).
     pub async fn find_song_offset(&self, actor: &Actor, key: &str) -> Result<i64> {
         actor.require_admin()?;
@@ -473,14 +564,23 @@ impl OnlineService {
             };
             return Ok(found.shift_ms);
         }
-        let file = file.ok_or_else(|| {
-            Error::Validation("The video needs a karaoke file first, from USDB or uploaded".into())
-        })?;
         let voice = match &self.stems {
             Some(stems) => stems.song_notes(&song.key).await,
             None => None,
         }
         .ok_or_else(|| Error::Validation("Separate the video's voice first".into()))?;
+        let Some(file) = file else {
+            // Without a karaoke file the words themselves are matched with the voice.
+            let lyrics = self.song_lyrics(actor, &song.key).await?;
+            let lyrics = self.fit_words(actor, &song, lyrics, &voice).await?;
+            if lyrics.synced && place(&lyrics.lines, voice, (0, 0)).await? == Place::Fits {
+                return Ok(lyrics.offset_ms);
+            }
+            return Err(Error::Validation(
+                "The lyrics do not match the voice in this video. Set the timing by hand, or add a karaoke file from USDB."
+                    .into(),
+            ));
+        };
         let found = find_timing(&file, voice).await?.ok_or_else(|| {
             Error::Validation(
                 "The karaoke file's notes do not match the voice in this video. Set the timing by hand, or choose another file."
@@ -601,6 +701,10 @@ impl OnlineService {
             other => Some(other?),
         };
         let voice = stems.song_notes(&song.key).await;
+        let lyrics = match (lyrics, &voice) {
+            (Some(lyrics), Some(voice)) => Some(self.fit_words(actor, &song, lyrics, voice).await?),
+            (lyrics, _) => lyrics,
+        };
         if !made.begin(&made_song, lyrics, voice).await? {
             let status = stems.song_status(&song.key, true).await;
             if !status.engine_installed {
@@ -632,6 +736,10 @@ impl OnlineService {
             let made_file = async {
                 let Some(voice) = stems.song_notes(&key).await else { return Ok(false) };
                 let lyrics = this.song_lyrics(&actor, &key).await?;
+                let lyrics = match this.song(&actor, &key).await {
+                    Ok(video) => this.fit_words(&actor, &video, lyrics, &voice).await?,
+                    Err(_) => lyrics,
+                };
                 made.begin(&song, Some(lyrics), Some(voice)).await
             };
             made.finish(&song, made_file.await);

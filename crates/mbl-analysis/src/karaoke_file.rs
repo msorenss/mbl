@@ -8,7 +8,7 @@ use crate::language::{self, Language};
 use crate::melody::MelodyNote;
 
 /// The method's version, kept with each file so that a better one can make it again.
-pub const METHOD: u32 = 3;
+pub const METHOD: u32 = 4;
 
 /// A singer may be this much before the line's time.
 const EARLY_MS: u64 = 150;
@@ -34,6 +34,24 @@ const MIN_FIT: f32 = 2.0;
 const FIT_WORDS: usize = 40;
 /// A word fits when a note starts within this of it.
 const FIT_NEAR_MS: u64 = 150;
+/// Looking for the place of the words, up to `PLACE_FAR_MS` away in steps: a line near where
+/// singing starts counts more the longer the pause before it was, up to `PLACE_PAUSE_MS`.
+pub const PLACE_FAR_MS: i64 = 30_000;
+const PLACE_STEP_MS: i64 = 50;
+const PLACE_NEAR_MS: f32 = 300.0;
+const PLACE_PAUSE_MS: f32 = 800.0;
+/// Places closer than this are the same; fewer lines than this say too little.
+const PLACE_ALONE_MS: i64 = 1_000;
+const PLACE_LINES: usize = 10;
+/// How far the best place must be above the ordinary, in standard deviations, and how many times
+/// further than the next best. Close to where the words are, less will do: few wrong places are.
+const PLACE_ABOVE: f32 = 4.8;
+const PLACE_LEAD: f32 = 1.4;
+const PLACE_CLOSE_MS: i64 = 1_500;
+const PLACE_CLOSE_ABOVE: f32 = 3.4;
+const PLACE_CLOSE_LEAD: f32 = 1.3;
+/// Words are in place within this of the best place.
+const IN_PLACE_MS: i64 = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +100,9 @@ pub struct MadeFile {
     /// up to five seconds, in standard deviations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit: Option<f32>,
+    /// Whether the words are clearly better here than anywhere else (see [`find_place`]).
+    #[serde(default)]
+    pub in_place: bool,
 }
 
 impl MadeFile {
@@ -95,10 +116,11 @@ impl MadeFile {
     /// were stopped every time, at no cost for the right ones.
     pub fn is_good(&self) -> bool {
         self.covered >= MIN_COVERED
-            && self.on_start >= MIN_ON_START
             && self.used >= MIN_USED
             && self.one_tone <= MAX_ONE_TONE
-            && self.fit.is_none_or(|fit| fit >= MIN_FIT)
+            // Few lines of a song without pauses start after one.
+            && (self.in_place
+                || self.on_start >= MIN_ON_START && self.fit.is_none_or(|fit| fit >= MIN_FIT))
     }
 }
 
@@ -414,10 +436,7 @@ fn pace(lines: &[TimedLine], languages: &[Language]) -> Option<f32> {
 
 /// The share of the lines with words that begin close to where the singing starts anew.
 fn on_start(lines: &[TimedLine], notes: &[MelodyNote]) -> f32 {
-    let begins: Vec<u64> = (0..notes.len())
-        .filter(|&i| i == 0 || notes[i].start_ms >= end(&notes[i - 1]) + PAUSE_MS)
-        .map(|i| notes[i].start_ms)
-        .collect();
+    let begins = begins(notes);
     let (mut near, mut all) = (0, 0);
     for line in lines.iter().filter(|l| !l.words.is_empty()) {
         let next = begins.partition_point(|b| *b < line.start_ms);
@@ -426,6 +445,80 @@ fn on_start(lines: &[TimedLine], notes: &[MelodyNote]) -> f32 {
         near += usize::from(close(next) || (next > 0 && close(next - 1)));
     }
     near as f32 / all.max(1) as f32
+}
+
+/// The times where singing starts anew.
+fn begins(notes: &[MelodyNote]) -> Vec<u64> {
+    (0..notes.len())
+        .filter(|&i| i == 0 || notes[i].start_ms >= end(&notes[i - 1]) + PAUSE_MS)
+        .map(|i| notes[i].start_ms)
+        .collect()
+}
+
+/// The move that puts the words where they are sung, for lyrics of a recording with another
+/// intro. `None` when no place is clearly better than every other.
+pub fn find_place(lines: &[TimedLine], notes: &[MelodyNote]) -> Option<i64> {
+    let starts: Vec<i64> =
+        lines.iter().filter(|l| !l.words.is_empty()).map(|l| l.start_ms as i64).collect();
+    // Where singing starts, and how much each start says.
+    let mut marks: Vec<(i64, f32)> = Vec::new();
+    for (i, note) in notes.iter().enumerate() {
+        let pause = match i {
+            0 => PLACE_PAUSE_MS,
+            _ => note.start_ms.saturating_sub(end(&notes[i - 1])) as f32,
+        };
+        if pause > 0.0 {
+            marks.push((note.start_ms as i64, (pause / PLACE_PAUSE_MS).min(1.0).sqrt()));
+        }
+    }
+    if starts.len() < PLACE_LINES || marks.is_empty() {
+        return None;
+    }
+    let reach = PLACE_NEAR_MS as i64 * 4;
+    let near = |time: i64| {
+        let from = marks.partition_point(|(at, _)| *at < time - reach);
+        marks[from..]
+            .iter()
+            .take_while(|(at, _)| *at <= time + reach)
+            .map(|(at, weight)| {
+                weight * (-0.5 * ((at - time) as f32 / PLACE_NEAR_MS).powi(2)).exp()
+            })
+            .fold(0.0, f32::max)
+    };
+    let steps = PLACE_FAR_MS / PLACE_STEP_MS;
+    let places: Vec<(i64, f32)> = (-steps..=steps)
+        .map(|step| step * PLACE_STEP_MS)
+        .map(|by| (by, starts.iter().map(|at| near(at + by)).sum()))
+        .collect();
+    let (by, best) = places.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    let others: Vec<f32> = places
+        .iter()
+        .filter(|(other, _)| (other - by).abs() > PLACE_ALONE_MS)
+        .map(|(_, sum)| *sum)
+        .collect();
+    let count = others.len().max(1) as f32;
+    let mean = others.iter().sum::<f32>() / count;
+    let spread = (others.iter().map(|s| (s - mean).powi(2)).sum::<f32>() / count).sqrt();
+    let next = others.iter().copied().fold(0.0, f32::max);
+    let (above, lead) = if by.abs() <= PLACE_CLOSE_MS {
+        (PLACE_CLOSE_ABOVE, PLACE_CLOSE_LEAD)
+    } else {
+        (PLACE_ABOVE, PLACE_LEAD)
+    };
+    (spread > 0.0 && best - mean >= above * spread && best - mean >= lead * (next - mean))
+        .then_some(by)
+}
+
+/// The words, all moved by `by` ms.
+pub fn moved(lines: &[TimedLine], by: i64) -> Vec<TimedLine> {
+    let mut lines = lines.to_vec();
+    for line in &mut lines {
+        line.start_ms = line.start_ms.saturating_add_signed(by);
+        for word in &mut line.words {
+            word.start_ms = word.start_ms.map(|ms| ms.saturating_add_signed(by));
+        }
+    }
+    lines
 }
 
 /// See [`MadeFile::fit`].
@@ -531,6 +624,7 @@ pub fn make(lines: &[TimedLine], notes: &[MelodyNote]) -> MadeFile {
         used: used as f32 / sung.max(1) as f32,
         one_tone: one_tone(notes),
         fit: fit(lines, notes),
+        in_place: find_place(lines, notes).is_some_and(|by| by.abs() <= IN_PLACE_MS),
     }
 }
 
@@ -584,6 +678,69 @@ mod tests {
         assert_eq!(texts(&made.lines[0]), ["i", "kaw ", "ang ", "ta", "o ", "sa ", "ba", "hay "]);
         let said = |line: &[MadeNote]| texts(line).into_iter().filter(|t| !t.is_empty()).count();
         assert_eq!(said(&made.lines[1]), 7);
+    }
+
+    /// A made-up song of `count` lines at uneven times, and the notes that sing them.
+    fn song(count: u64, seed: u64, word_times: bool) -> (Vec<TimedLine>, Vec<MelodyNote>) {
+        let mut state = seed;
+        let mut random = |below: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % below
+        };
+        let (mut lines, mut notes, mut at) = (Vec::new(), Vec::new(), 40_000);
+        for _ in 0..count {
+            let words = (0..4 + random(3))
+                .map(|_| {
+                    let length = 220 + random(300);
+                    notes.push(note(at, length, 57 + random(8) as i32));
+                    let word = TimedWord { start_ms: word_times.then_some(at), text: "la".into() };
+                    at += length + random(120);
+                    word
+                })
+                .collect::<Vec<_>>();
+            let start = notes[notes.len() - words.len()].start_ms;
+            lines.push(TimedLine { start_ms: start, words });
+            at += 400 + random(2_500);
+        }
+        (lines, notes)
+    }
+
+    #[test]
+    fn words_for_another_intro_find_their_place() {
+        for word_times in [false, true] {
+            for seed in 1..=20 {
+                let (mut lines, notes) = song(30, seed, word_times);
+                // People time the lines: most a little off, and some a lot.
+                for (i, line) in lines.iter_mut().enumerate() {
+                    let off = if i % 4 == 0 { 700 } else { (i as i64 * 97) % 300 - 150 };
+                    line.start_ms = line.start_ms.saturating_add_signed(off);
+                    for word in &mut line.words {
+                        word.start_ms = word.start_ms.map(|ms| ms.saturating_add_signed(off));
+                    }
+                }
+                for by in [-21_000, -7_300, 4_200, 18_450] {
+                    let found = find_place(&moved(&lines, by), &notes);
+                    let found = found.unwrap_or_else(|| panic!("song {seed} moved {by}"));
+                    assert!((found + by).abs() <= 150, "song {seed} moved {by}: {found}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_words_of_another_song_seldom_find_a_place() {
+        let mut taken = 0;
+        for word_times in [false, true] {
+            for seed in 1..=60 {
+                let (lines, _) = song(30, seed, word_times);
+                let (_, notes) = song(30, seed + 1_000, word_times);
+                taken += usize::from(find_place(&lines, &notes).is_some());
+            }
+        }
+        // These songs begin at the same time and are built alike, which real ones are not.
+        assert!(taken <= 6, "{taken} of 120");
     }
 
     #[test]

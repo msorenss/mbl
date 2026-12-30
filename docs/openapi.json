@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "3.6.0"
+    "version": "3.6.1"
   },
   "paths": {
     "/.well-known/oauth-authorization-server": {
@@ -13176,7 +13176,7 @@
         "tags": [
           "online"
         ],
-        "summary": "Finds the shift by matching the notes of the video's karaoke file with its separated voice,\nand uses it in place of the one that is set (admin only). MBL does this by itself the first\ntime a video has both; 422 when one is missing or nothing fits.",
+        "summary": "Finds the shift by matching the notes of the video's karaoke file, or without one its timed\nlyrics, with its separated voice, and uses it in place of the one that is set (admin only).\nMBL does this by itself the first time a video has a file and a voice, and before it makes a\nkaraoke file; 422 when the voice is missing or nothing fits.",
         "operationId": "find_online_song_lyrics_offset",
         "parameters": [
           {
@@ -30838,6 +30838,14 @@
             "type": "integer",
             "format": "int64",
             "description": "The track's lyrics shift in milliseconds, already applied to every time above\n(positive: the words come later)."
+          },
+          "placedMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The shift (`offsetMs`) MBL's own karaoke file was matched at, when there is one: show\nthat as \"on time\", and other shifts from there."
           },
           "songKey": {
             "type": [

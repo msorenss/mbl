@@ -94,6 +94,10 @@ pub struct LyricsResponse {
     /// by an admin.
     #[serde(default)]
     pub offset_auto: bool,
+    /// The shift (`offsetMs`) MBL's own karaoke file was matched at, when there is one: show
+    /// that as "on time", and other shifts from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed_ms: Option<i64>,
     /// MBL is comparing a karaoke version with the original: ask again in a few seconds.
     #[serde(default)]
     pub timing_pending: bool,
@@ -392,6 +396,7 @@ async fn lyrics_from_sources(
                     lines,
                     offset_ms: 0,
                     offset_auto: false,
+                    placed_ms: None,
                     timing_pending: false,
                     usdb_file: None,
                     made_with_ai: false,
@@ -414,6 +419,7 @@ async fn lyrics_from_sources(
             lines,
             offset_ms: 0,
             offset_auto: false,
+            placed_ms: None,
             timing_pending: false,
             usdb_file,
             made_with_ai: false,
@@ -433,6 +439,7 @@ async fn lyrics_from_sources(
                     lines,
                     offset_ms: 0,
                     offset_auto: false,
+                    placed_ms: None,
                     timing_pending: false,
                     usdb_file: None,
                     made_with_ai: false,
@@ -453,6 +460,7 @@ async fn lyrics_from_sources(
             lines,
             offset_ms: 0,
             offset_auto: false,
+            placed_ms: None,
             timing_pending: false,
             usdb_file: None,
             made_with_ai: false,
@@ -471,6 +479,7 @@ async fn lyrics_from_sources(
         lines,
         offset_ms: 0,
         offset_auto: false,
+        placed_ms: None,
         timing_pending: false,
         usdb_file: None,
         made_with_ai: false,
@@ -836,11 +845,21 @@ async fn fetch_provider(
         return FetchOutcome::TransientError;
     };
     if let Some(mut text) = payload.timed_text() {
-        if source == LyricsSource::Lrclib && Shape::of(&text).translated() {
-            let length = meta.duration_secs.map(|s| s as f64).or(duration);
-            if let Some(better) = without_translation(client, base_url, meta, length, &text).await {
-                text = better;
-            }
+        let mut length = meta.duration_secs.map(|s| s as f64).or(duration);
+        // The text of another recording: one as long as the video goes first.
+        if source == LyricsSource::Lrclib
+            && let Some(video) = meta.video_secs.map(|s| s as f64)
+            && duration.is_none_or(|theirs| (theirs - video).abs() > SAME_LENGTH_SECS)
+            && let Some(hits) = search(client, base_url, meta).await
+            && let Some(better) = as_long(&hits, meta, video).into_iter().next()
+        {
+            (text, length) = (better, Some(video));
+        }
+        if source == LyricsSource::Lrclib
+            && Shape::of(&text).translated()
+            && let Some(better) = without_translation(client, base_url, meta, length, &text).await
+        {
+            text = better;
         }
         return FetchOutcome::Found(OnlineHit { source, synced: true, text });
     }
@@ -896,15 +915,12 @@ impl Shape {
 /// How long the search for a text without its translation may take: somebody waits for it.
 const BETTER_TEXT_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// The same song's lyrics without the translation in `text`, when LRCLIB has them for a
-/// recording as long. A song that is meant to mix languages has no such text and is kept.
-async fn without_translation(
+/// What LRCLIB has under the song's title and artist, of any length.
+async fn search(
     client: &reqwest::Client,
     base_url: &str,
     meta: &TrackLookupMeta,
-    length: Option<f64>,
-    text: &str,
-) -> Option<String> {
+) -> Option<Vec<LrcLibHit>> {
     let mut url = reqwest::Url::parse(&format!("{base_url}/api/search")).ok()?;
     url.query_pairs_mut()
         .append_pair("track_name", meta.title.trim())
@@ -923,7 +939,78 @@ async fn without_translation(
         }
         serde_json::from_slice::<Vec<LrcLibHit>>(&body).ok()
     };
-    let hits = asking.await?;
+    asking.await
+}
+
+/// How much two lengths of the same recording may differ, in seconds.
+const SAME_LENGTH_SECS: f64 = 3.0;
+/// Texts tried on one song's voice.
+const MAX_OTHER_TEXTS: usize = 5;
+
+/// The song's timed texts for recordings about `secs` long, those with word times first.
+fn as_long(hits: &[LrcLibHit], meta: &TrackLookupMeta, secs: f64) -> Vec<String> {
+    let plain = |name: &str| -> String {
+        name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    };
+    let same = |theirs: &Option<String>, ours: &str| {
+        let (theirs, ours) = (plain(theirs.as_deref().unwrap_or_default()), plain(ours));
+        !ours.is_empty() && theirs.starts_with(&ours)
+    };
+    let mut texts: Vec<(bool, String)> = Vec::new();
+    for hit in hits {
+        if hit.duration.is_none_or(|theirs| (theirs - secs).abs() > SAME_LENGTH_SECS)
+            || !same(&hit.track_name, &meta.title)
+            || !same(&hit.artist_name, meta.artist.as_deref().unwrap_or_default())
+        {
+            continue;
+        }
+        if let Some(text) = hit.lyrics.timed_text()
+            && !texts.iter().any(|(_, known)| *known == text)
+        {
+            texts.push((Shape::of(&text).word_times, text));
+        }
+    }
+    texts.sort_by_key(|(words, _)| !words);
+    texts.into_iter().map(|(_, text)| text).take(MAX_OTHER_TEXTS).collect()
+}
+
+/// Other timed texts for a video's song, when online lyrics are on: those for a recording as
+/// long as the video. Whether they fit its singing is for the caller to find out.
+pub(crate) async fn other_texts(
+    db: &Db,
+    meta: &TrackLookupMeta,
+) -> Result<Vec<(String, Vec<LyricLine>)>> {
+    let config = read_config(db).await?;
+    let Some(secs) = meta.video_secs.filter(|_| config.enabled && !config.lrclib_url.is_empty())
+    else {
+        return Ok(Vec::new());
+    };
+    let Ok(client) = lookup_client() else { return Ok(Vec::new()) };
+    let hits = search(&client, &config.lrclib_url, meta).await.unwrap_or_default();
+    Ok(as_long(&hits, meta, secs as f64)
+        .into_iter()
+        .map(|text| (parse_lrc(&text).1, text))
+        .map(|(lines, text)| (text, lines))
+        .collect())
+}
+
+/// Keeps one of [`other_texts`] as the song's lyrics.
+pub(crate) async fn keep_text(db: &Db, key: &str, text: &str) {
+    let now = mbl_core::time::now_ms() / 1000;
+    let source = Some(source_key(LyricsSource::Lrclib));
+    remember(db, SongRef::Online(key), source, true, &format!("{WORDS_ASKED}{text}"), now).await;
+}
+
+/// The same song's lyrics without the translation in `text`, when LRCLIB has them for a
+/// recording as long. A song that is meant to mix languages has no such text and is kept.
+async fn without_translation(
+    client: &reqwest::Client,
+    base_url: &str,
+    meta: &TrackLookupMeta,
+    length: Option<f64>,
+    text: &str,
+) -> Option<String> {
+    let hits = search(client, base_url, meta).await?;
     let whole = Shape::of(text);
     hits.iter()
         .filter(|hit| match (hit.duration, length) {
@@ -1390,6 +1477,7 @@ mod tests {
             artist: Some("Band".into()),
             album: Some("Album".into()),
             duration_secs: Some(180),
+            video_secs: None,
         };
         let karalyr_synced = spawn_mock(Router::new().route(
             "/api/get",
@@ -1439,6 +1527,7 @@ mod tests {
             artist: Some("Band".into()),
             album: None,
             duration_secs: None,
+            video_secs: None,
         };
         let not_found =
             spawn_mock(Router::new().route("/api/get", get(|| async { StatusCode::NOT_FOUND })))
@@ -1475,6 +1564,7 @@ mod tests {
             artist: Some("Band".into()),
             album: None,
             duration_secs: None,
+            video_secs: None,
         };
         for (first, others, wanted) in [
             (&both, vec![(270.0, &both), (229.0, &mixed), (271.0, &alone)], &alone),

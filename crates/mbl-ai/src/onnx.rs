@@ -152,27 +152,45 @@ impl std::fmt::Debug for HtDemucsOnnx {
 
 impl HtDemucsOnnx {
     /// Open `model` with the ONNX Runtime in `library`. With `directml` the graphics card is
-    /// tried first (Windows); when DirectML cannot run the network, the processor does.
+    /// tried first (Windows); when DirectML cannot run the network, or does not compute what the
+    /// processor does, the processor runs it.
     pub fn open(library: &Path, model: &Path, directml: bool) -> std::result::Result<Self, String> {
         let env = environment(library)?;
         let file = model.file_name().and_then(|n| n.to_str()).unwrap_or("htdemucs.onnx").to_owned();
         let label = |provider: &str| format!("onnx-{provider}({file})");
+        let session = Self::session(env, model, false)?;
+        let processor = Self { session: Mutex::new(session), label: label("cpu"), gpu: false };
         if directml {
-            match Self::session(env, model, true) {
-                Ok(session) => {
-                    return Ok(Self {
-                        session: Mutex::new(session),
-                        label: label("directml"),
-                        gpu: true,
-                    });
-                }
+            let card = Self::session(env, model, true).and_then(|session| {
+                let session = Mutex::new(session);
+                let card = Self { session, label: label("directml"), gpu: true };
+                card.agrees_with(&processor).map(|()| card)
+            });
+            match card {
+                Ok(card) => return Ok(card),
                 Err(e) => {
-                    tracing::warn!(target: "mbl::ai", error = %e, "HTDemucs does not start with DirectML; voice separation runs on the processor");
+                    tracing::warn!(target: "mbl::ai", error = %e, "HTDemucs does not run with DirectML; voice separation runs on the processor");
                 }
             }
         }
-        let session = Self::session(env, model, false)?;
-        Ok(Self { session: Mutex::new(session), label: label("cpu"), gpu: false })
+        Ok(processor)
+    }
+
+    /// Runs a made-up piece on both. A card can start the network, report no fault and still
+    /// answer with noise.
+    fn agrees_with(&self, other: &Self) -> std::result::Result<(), String> {
+        use crate::stems::{StemModel, X_LEN, XT_LEN};
+        let piece = |model: &Self| {
+            let wave =
+                |count: usize, step: f32| (0..count).map(|i| (i as f32 * step).sin()).collect();
+            model.run(wave(X_LEN, 0.37), wave(XT_LEN, 0.013))
+        };
+        let (ours, theirs) = (piece(self)?, piece(other)?);
+        if same(&ours.0, &theirs.0) && same(&ours.1, &theirs.1) {
+            Ok(())
+        } else {
+            Err("the graphics card does not compute the same as the processor".to_owned())
+        }
     }
 
     fn session(
@@ -188,16 +206,40 @@ impl HtDemucsOnnx {
                 .map_err(|e| e.to_string())?
                 .with_parallel_execution(false)
                 .map_err(|e| e.to_string())?
+                // Merged into one graph, DirectML 1.15.4 answers with values a million times off.
+                .with_config_entry("ep.dml.disable_graph_fusion", "1")
+                .map_err(|e| e.to_string())?
                 .with_execution_providers([ort::ep::DirectML::default().build()])
                 .map_err(|e| e.to_string())?;
         }
-        let session = builder.commit_from_file(model).map_err(|e| e.to_string())?;
+        let session = if directml {
+            let bytes = std::fs::read(model).map_err(|e| e.to_string())?;
+            let bytes = crate::onnx_edit::without_zero_padding(&bytes)
+                .ok_or("the model file cannot be read")?;
+            // The weights are in a file beside the model.
+            let folder = model.parent().and_then(Path::to_str).ok_or("the model has no folder")?;
+            builder
+                .with_config_entry("session.model_external_initializers_file_folder_path", folder)
+                .map_err(|e| e.to_string())?
+                .commit_from_memory(&bytes)
+        } else {
+            builder.commit_from_file(model)
+        };
+        let session = session.map_err(|e| e.to_string())?;
         let names: Vec<String> = session.inputs().iter().map(|i| i.name().to_owned()).collect();
         if !(names.iter().any(|n| n == "x") && names.iter().any(|n| n == "xt")) {
             return Err(format!("the model is not HTDemucs' network (inputs {names:?})"));
         }
         Ok(session)
     }
+}
+
+/// Whether two answers are the same but for rounding: the difference is 40 dB below them.
+fn same(ours: &[f32], theirs: &[f32]) -> bool {
+    let power =
+        |values: &mut dyn Iterator<Item = f32>| values.map(|v| f64::from(v).powi(2)).sum::<f64>();
+    let off = power(&mut ours.iter().zip(theirs).map(|(a, b)| a - b));
+    ours.len() == theirs.len() && off <= power(&mut theirs.iter().copied()) * 1e-4
 }
 
 impl crate::stems::StemModel for HtDemucsOnnx {
