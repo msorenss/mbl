@@ -226,6 +226,7 @@ jobs:
 
           # Copy out MSI
           Copy-Item "staging\mbl-$version-windows-x86_64.msi" "dist-windows.msi"
+          Copy-Item "staging\mbl-node-$version-windows-x86_64.msi" "dist-node-windows.msi"
 
           # Package Full Server ZIP
           $zipName = "mbl-$rawTag-windows-x86_64.zip"
@@ -277,6 +278,7 @@ jobs:
             dist-windows.msi
             dist-worker-windows.zip
             dist-node-windows.zip
+            dist-node-windows.msi
 
   create-release:
     needs: [prepare, build-deb-linux-x86_64, build-deb-linux-arm64, build-windows-x86_64]

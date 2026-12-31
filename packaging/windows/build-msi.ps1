@@ -57,21 +57,28 @@ if (-not (Test-Path $ffmpegExe) -or -not (Test-Path $ffprobeExe)) {
     }
 }
 
-# Compile with candle.exe
-$wxsPath = "packaging\windows\mbl.wxs"
-$wixObj = "$OutputDir\mbl.wixobj"
-$msiOut = "$OutputDir\mbl-$Version-windows-x86_64.msi"
+Copy-Item -Path (Join-Path $PSScriptRoot "README-node.txt") -Destination $OutputDir -Force
 
-Write-Host "Compiling $wxsPath to $wixObj..."
-candle.exe -arch x64 -ext WixFirewallExtension -ext WixUIExtension -ext WixUtilExtension -dVersion="$Version" -out "$wixObj" "$wxsPath"
-if ($LASTEXITCODE -ne 0) {
-    throw "WiX compilation failed with exit code $LASTEXITCODE"
+function Build-Msi([string]$Name, [string]$MsiName) {
+    $wxsPath = "packaging\windows\$Name.wxs"
+    $wixObj = "$OutputDir\$Name.wixobj"
+    $msiOut = "$OutputDir\$MsiName"
+
+    Write-Host "Compiling $wxsPath to $wixObj..."
+    candle.exe -arch x64 -ext WixFirewallExtension -ext WixUIExtension -ext WixUtilExtension -dVersion="$Version" -out "$wixObj" "$wxsPath"
+    if ($LASTEXITCODE -ne 0) {
+        throw "WiX compilation of $Name failed with exit code $LASTEXITCODE"
+    }
+
+    Write-Host "Linking $wixObj into $msiOut..."
+    light.exe -ext WixFirewallExtension -ext WixUIExtension -ext WixUtilExtension -cultures:en-us -sval -b "$OutputDir" "$wixObj" -out "$msiOut"
+    if ($LASTEXITCODE -ne 0) {
+        throw "WiX linking of $Name failed with exit code $LASTEXITCODE"
+    }
+
+    Write-Host "Successfully created MSI installer: $msiOut"
 }
 
-Write-Host "Linking $wixObj into $msiOut..."
-light.exe -ext WixFirewallExtension -ext WixUIExtension -ext WixUtilExtension -cultures:en-us -sval -b "$OutputDir" "$wixObj" -out "$msiOut"
-if ($LASTEXITCODE -ne 0) {
-    throw "WiX linking failed with exit code $LASTEXITCODE"
-}
-
-Write-Host "Successfully generated MSI installer: $msiOut"
+# The server with everything, and the storage node alone
+Build-Msi "mbl" "mbl-$Version-windows-x86_64.msi"
+Build-Msi "mbl-node" "mbl-node-$Version-windows-x86_64.msi"

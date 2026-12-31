@@ -132,7 +132,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install --yes --no-install-recommends apt-utils
           packaging/apt/build-apt-repo.sh apt-debs _site/apt
-          cp packaging/apt/index.html _site/apt/index.html
+          cp packaging/apt/index.html packaging/apt/node.sh _site/apt/
           du -sh _site/apt
 
       - name: Remove the signing key

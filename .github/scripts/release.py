@@ -128,7 +128,8 @@ def prepare_assets(directory, tag, notes):
     renames = {"dist-windows.zip": f"mbl-{tag}-windows-x86_64.zip",
                "dist-windows.msi": f"mbl-{version}-windows-x86_64.msi",
                "dist-worker-windows.zip": f"mbl-worker-{tag}-windows-x86_64.zip",
-               "dist-node-windows.zip": f"mbl-node-{tag}-windows-x86_64.zip"}
+               "dist-node-windows.zip": f"mbl-node-{tag}-windows-x86_64.zip",
+               "dist-node-windows.msi": f"mbl-node-{tag}-windows-x86_64.msi"}
     expected = set(renames.values())
     for arch, deb_arch in (("x86_64", "amd64"), ("arm64", "arm64")):
         for name in ("mbl", "mbl-worker", "mbl-node"):
