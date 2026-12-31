@@ -137,8 +137,8 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   Findroid, Streamyfin; phase J4 of [the plan](plans/jellyfin-api.md)).
 - Sign-in through a real LDAP directory (3.0; OpenLDAP, lldap, FreeIPA, Authentik, Active
   Directory; tested only against one of its own).
-- Single sign-on with a real provider (Authentik, Authelia, Keycloak, Pocket ID, Google,
-  Microsoft; tested only against a fake).
+- Single sign-on with Authentik, Authelia, Kanidm, Google and Microsoft. (Keycloak and Pocket ID are
+  tested: `cargo test -p mbl-server --test oidc_real -- --ignored --test-threads=1`, needs Docker.)
 - 3.6.2: the Tailscale guide, sign-in and Funnel with a real account; Funnel stopped again.
 - 3.6.2: a storage node on another computer (Windows installer, Pi and Linux packages), and
   converting video there, with a restart of that computer in the middle of a film.

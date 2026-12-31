@@ -8,8 +8,9 @@ password form.
 Single sign-on is added to passwords; it does not replace them. Every account keeps its MBL
 password, and the first administrator should keep theirs as a way back in.
 
-> **How far this is tried:** MBL's own tests sign in through a small stand-in provider. The steps for each provider
-> below follow its documentation and have not been tried with the real one yet. If something differs, please
+> **How far this is tried:** signing in, linking, new accounts and administrators from a group are tested with real
+> **Keycloak** (26.8) and **Pocket ID** (3.6) servers. The steps for the other providers follow their documentation
+> and have not been tried with the real one yet. If something differs, please
 > [tell us](https://github.com/msorenss/mbl/discussions).
 
 This chapter is long because SSO setups usually fail on small details: an exact redirect
@@ -309,8 +310,9 @@ Written for Keycloak 24 and later.
      Membership**. Set **Token Claim Name** to `groups` and turn **Full group path** off (or
      enter groups as `/mbl-admins` in MBL). Leave **Add to ID token** and **Add to userinfo**
      on.
-   - **Realm roles:** keep the default `roles` scope and set MBL's **Groups claim** to
-     `realm_access.roles`.
+   - **Realm roles:** open **Client scopes → roles → Mappers → realm roles** and turn on **Add
+     to userinfo**; without it Keycloak keeps the roles from MBL. Then set MBL's **Groups
+     claim** to `realm_access.roles`.
 
 The **issuer** is `https://keycloak.example.com/realms/<realm>`. On Keycloak versions before
 17 it is `…/auth/realms/<realm>`.
@@ -330,7 +332,9 @@ Pocket ID signs in with passkeys only, which pairs well with MBL.
 
 1. In Pocket ID open **Administration → OIDC Clients → Add OIDC Client**.
 2. **Name:** `MBL`. **Callback URLs:** the redirect URI from MBL. Leave **Public client**
-   off (MBL keeps a secret). PKCE can be on; MBL always sends it.
+   off (MBL keeps a secret). PKCE can be on; MBL always sends it. If MBL's address begins
+   with `http://`, Pocket ID refuses it unless it runs with
+   `ALLOW_INSECURE_CALLBACK_URLS=true`.
 3. Save and copy the **Client ID** and **Client secret**. The secret is shown only once.
 4. Optional: under **Allowed user groups**, pick the groups that may use MBL.
 
