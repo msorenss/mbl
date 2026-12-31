@@ -20,7 +20,7 @@ _Last changed: 2026-12-31, by Server._
 
 | Session | Owns | Doing now | Branch |
 |---|---|---|---|
-| Server | server, web, releases of this repository; keeps this page | e-mail: setting it up, reset links, clearer errors. Tailscale is ready in `fix/tailscale` | local `fix/email` |
+| Server | server, web, releases of this repository; keeps this page | e-mail: setting it up, reset links, clearer errors; tried with a real account. Next: Tailscale and Funnel for real | `fix/email`, pull request |
 | Android | the apps for phone, TV and Quest (MBL-Android) | the apps' part of 3.6.1: one karaoke button at a time, new texts, `placedMs` | local in MBL-Android |
 | Pi A | trials and parts for the Raspberry Pi with an NPU | nothing in progress | none |
 | Pi B | trials and parts for the second Raspberry Pi | nothing in progress | none |
