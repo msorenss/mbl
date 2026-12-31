@@ -1,6 +1,6 @@
 # Backlog
 
-Refreshed 2026-12-29 for release 3.6.1. This is the one list of open work: what to
+Refreshed 2026-12-31 for release 3.6.2. This is the one list of open work: what to
 build next, what is built but has not met the real thing, and what waits for the user.
 When something is done, remove it and write the details in the AGENTS.md log and the
 CHANGELOG. Finished items from earlier versions of this list are in
@@ -139,7 +139,9 @@ What becomes a plugin is decided in [ADR 0009](adr/0009-what-becomes-a-plugin.md
   Directory; tested only against one of its own).
 - Single sign-on with a real provider (Authentik, Authelia, Keycloak, Pocket ID, Google,
   Microsoft; tested only against a fake).
-- Tailscale Funnel against a real tailnet with the funnel attribute.
+- 3.6.2: the Tailscale guide, sign-in and Funnel with a real account; Funnel stopped again.
+- 3.6.2: a storage node on another computer (Windows installer, Pi and Linux packages), and
+  converting video there, with a restart of that computer in the middle of a film.
 - Friend accounts between two real servers over the internet.
 - Linked servers between two real servers (the Pi and the Windows PC): pause/seek/play
   both ways, revoking the token, "Continue watching" from the other server, casting its

@@ -1578,6 +1578,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "ignore"
 version = "0.4.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2008,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-agent"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "futures-util",
  "mbl-core",
@@ -2022,7 +2032,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-ai"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2042,7 +2052,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-analysis"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "camino",
  "image",
@@ -2059,7 +2069,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-auth"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -2075,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-books"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "flate2",
  "quick-xml",
@@ -2086,8 +2096,9 @@ dependencies = [
 
 [[package]]
 name = "mbl-core"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
+ "dunce",
  "serde",
  "serde_json",
  "sqlx",
@@ -2100,7 +2111,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-db"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "aws-lc-rs",
  "camino",
@@ -2129,7 +2140,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-hailo"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "image",
  "mbl-core",
@@ -2144,7 +2155,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-hwaccel"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "camino",
  "mbl-core",
@@ -2163,7 +2174,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-images"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "blurhash",
  "image",
@@ -2180,7 +2191,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-jobs"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "async-trait",
  "mbl-core",
@@ -2196,7 +2207,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-metadata"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "async-trait",
  "governor",
@@ -2217,7 +2228,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-parser"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "ignore",
  "mbl-core",
@@ -2229,7 +2240,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-platform"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "camino",
  "rustix",
@@ -2240,7 +2251,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-playback"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "mbl-core",
  "mbl-probe",
@@ -2251,7 +2262,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-plugins"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "async-trait",
  "extism",
@@ -2269,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-probe"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "mbl-core",
  "serde",
@@ -2280,7 +2291,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-remote"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "async-trait",
  "mbl-core",
@@ -2297,7 +2308,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-scanner"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "async-trait",
  "camino",
@@ -2322,7 +2333,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-service"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -2334,6 +2345,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "hmac",
+ "if-addrs",
  "image",
  "instant-acme",
  "lettre",
@@ -2379,7 +2391,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-stream"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "axum",
  "mbl-core",
@@ -2389,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "mbl-transcode"
-version = "3.6.1"
+version = "3.6.2"
 dependencies = [
  "camino",
  "getrandom 0.4.3",
