@@ -27,7 +27,7 @@ const STATUS: &str = r#"{
 
 #[tokio::test]
 async fn funnel_is_turned_on_and_off_keeping_other_serve_entries() {
-    let (_, db, _) = TestApp::new_with_services().await;
+    let (_app, db, _) = TestApp::new_with_services().await;
     let mock = Arc::new(MockTailscaleTransport::default());
     *mock.status_response.write().await = Some(STATUS.into());
     let other = json!({
@@ -87,7 +87,7 @@ async fn funnel_is_turned_on_and_off_keeping_other_serve_entries() {
 
 #[tokio::test]
 async fn signing_in_with_tailscale_needs_the_setting_and_the_tailnet() {
-    let (_, db, services) = TestApp::new_with_services().await;
+    let (_app, db, services) = TestApp::new_with_services().await;
     let mock = Arc::new(MockTailscaleTransport::default());
     *mock.whois_response.write().await = Some(
         json!({
@@ -116,7 +116,7 @@ async fn signing_in_with_tailscale_needs_the_setting_and_the_tailnet() {
 
 #[tokio::test]
 async fn tailscale_is_set_up_from_mbl() {
-    let (_, db, _) = TestApp::new_with_services().await;
+    let (_app, db, _) = TestApp::new_with_services().await;
     let mock = Arc::new(MockTailscaleTransport::default());
     let remote = RemoteService::new(
         db,
