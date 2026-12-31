@@ -691,7 +691,7 @@ impl RemoteNodeService {
                 })
                 .collect();
             let budget = PROBE_BATCH.saturating_sub(need_probe.len());
-            // Nodes before 3.7 list a folder they cannot read as empty.
+            // Nodes before 3.6.2 list a folder they cannot read as empty.
             let may_be_unmounted = lib.bare || req.capabilities.is_none();
             let outcome = self
                 .scanner()?

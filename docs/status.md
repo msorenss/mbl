@@ -11,7 +11,7 @@ _Last changed: 2026-12-31, by Server._
 | | |
 |---|---|
 | Latest release | `v3.6.1` (2026-12-30) |
-| Next version | not planned; small fixes gather for 3.6.2 |
+| Next version | `3.6.2`: storage nodes, transcoding on them, linked servers; ready locally, not released |
 | Next free migration | `0077` |
 | Next free ADR, routes, MCP tools | see the folders; no numbers are reserved |
 | Locked | the karaoke and lyrics API as of `v3.6.1`: add fields, do not change or remove any, because the apps are being built on it |

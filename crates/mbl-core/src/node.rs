@@ -14,7 +14,7 @@ pub struct NodeCapabilities {
     pub supports_hardware_transcode: bool,
     pub storage_total_bytes: Option<u64>,
     pub storage_available_bytes: Option<u64>,
-    /// The node program's version (nodes from 3.7).
+    /// The node program's version (nodes from 3.6.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// The transcode worker this node also is, when an administrator turned that on.
@@ -82,7 +82,7 @@ pub struct NodeFileEntry {
     /// The node could not read the file as media; the server does not ask for it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unreadable: bool,
-    /// Names of the subtitle files beside it. Absent from nodes before 3.7.
+    /// Names of the subtitle files beside it. Absent from nodes before 3.6.2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitles: Option<Vec<String>>,
 }

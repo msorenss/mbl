@@ -32471,7 +32471,7 @@
               "string",
               "null"
             ],
-            "description": "The node program's version (nodes from 3.7)."
+            "description": "The node program's version (nodes from 3.6.2)."
           },
           "workerId": {
             "oneOf": [
@@ -32567,7 +32567,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Names of the subtitle files beside it. Absent from nodes before 3.7."
+            "description": "Names of the subtitle files beside it. Absent from nodes before 3.6.2."
           },
           "unreadable": {
             "type": "boolean",

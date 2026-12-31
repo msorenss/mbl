@@ -559,7 +559,7 @@ pub async fn sync_once(
         let mut wanted = response.need_probe.iter().filter_map(|want| {
             let id = want.remote_library_id;
             let file = (*files.get(&(id, &*want.path))?).clone();
-            // Servers before 3.7 ask for unreadable files too.
+            // Servers before 3.6.2 ask for unreadable files too.
             (!file.unreadable).then_some((id, folders.get(&id)?, file))
         });
         let (mut probes, mut batch, mut imported) = (JoinSet::new(), Vec::new(), 0usize);

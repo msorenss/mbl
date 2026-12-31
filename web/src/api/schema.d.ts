@@ -11825,7 +11825,7 @@ export interface components {
             storageTotalBytes?: number | null;
             supportedVideoEncoders: string[];
             supportsHardwareTranscode: boolean;
-            /** @description The node program's version (nodes from 3.7). */
+            /** @description The node program's version (nodes from 3.6.2). */
             version?: string | null;
             workerId?: components["schemas"]["WorkerId"] | null;
         };
@@ -11853,7 +11853,7 @@ export interface components {
             path: string;
             /** Format: int64 */
             size: number;
-            /** @description Names of the subtitle files beside it. Absent from nodes before 3.7. */
+            /** @description Names of the subtitle files beside it. Absent from nodes before 3.6.2. */
             subtitles?: string[] | null;
             /** @description The node could not read the file as media; the server does not ask for it again. */
             unreadable?: boolean;

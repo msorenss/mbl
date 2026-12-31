@@ -16,7 +16,7 @@ const button = (text: string) => {
   return match as HTMLButtonElement;
 };
 const ok = (data: unknown) => ({ data, response: new Response() }) as never;
-const waiting = { name: "attic", version: "3.7.0", address: "http://192.168.1.60:8430" };
+const waiting = { name: "attic", version: "3.6.2", address: "http://192.168.1.60:8430" };
 let found = [waiting];
 
 beforeEach(() => {
@@ -24,7 +24,7 @@ beforeEach(() => {
   found = [waiting];
   vi.spyOn(client, "GET").mockImplementation(((path: string) => {
     if (path === "/api/v1/nodes/waiting") return Promise.resolve(ok(found));
-    if (path === "/api/v1/system/info") return Promise.resolve(ok({ version: "3.7.0" }));
+    if (path === "/api/v1/system/info") return Promise.resolve(ok({ version: "3.6.2" }));
     return Promise.resolve(
       ok({ path: null, parent: null, entries: [{ name: "Films", path: "/mnt/Films" }] }),
     );
@@ -70,7 +70,7 @@ it("offers the installer and finds the node once it runs", async () => {
   found = [];
   await openAdd();
   const link = [...document.querySelectorAll("a")].find((a) => a.href.endsWith(".msi"));
-  expect(link?.href).toContain("/v3.7.0/mbl-node-v3.7.0-windows-x86_64.msi");
+  expect(link?.href).toContain("/v3.6.2/mbl-node-v3.6.2-windows-x86_64.msi");
   found = [waiting];
   await vi.advanceTimersByTimeAsync(5000);
   expect(document.body.textContent).toContain("attic");
