@@ -1,5 +1,6 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../../api/client";
+import { serverReason } from "../../api/errors";
 import type { components } from "../../api/schema";
 import { HefModelPickerDialog, type HefModelSlot } from "../../components/HefModelPickerDialog";
 import { Stack } from "../../components/ui";
@@ -196,10 +197,7 @@ export function Hardware(props: { embedded?: boolean } = {}) {
 
     const { data, error } = await client.PATCH("/api/v1/system/settings", { body });
     if (error || !data) {
-      throw new Error(
-        (error as unknown as { message?: string })?.message ||
-          "Could not save selected .hef model file.",
-      );
+      throw new Error(serverReason(error) || "Could not save selected .hef model file.");
     }
     await loadReport();
     showToast({

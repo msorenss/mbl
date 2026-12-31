@@ -50,7 +50,7 @@ pub(crate) async fn update_email_settings(
 /// Send a test message (admin).
 #[utoipa::path(post, path = "/api/v1/system/email/test", tag = "system", operation_id = "test_email",
     request_body = TestEmailRequest,
-    responses((status = 204), (status = 403), (status = 422), (status = 502, description = "The mail server refused"), (status = 503, description = "Email is not set up")))]
+    responses((status = 204), (status = 403), (status = 422), (status = 503, description = "Email is not set up, or the mail server refused")))]
 pub(crate) async fn test_email(
     State(state): State<AppState>,
     AdminUser(auth): AdminUser,
@@ -132,6 +132,36 @@ pub(crate) async fn admin_set_email(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Where a link in an email leads: the configured public address, this server's own address as
+/// the request gives it, the address an admin chose, or the home network's.
+async fn email_link_base(
+    state: &AppState,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+) -> Result<String, ApiError> {
+    let public = state.info.listen.public_url.trim().trim_end_matches('/');
+    if public.starts_with("http://") || public.starts_with("https://") {
+        return Ok(public.to_owned());
+    }
+    let requested = mbl_service::http_base::request_base_url(headers, extensions, "");
+    let tailnet_name = if requested.as_deref().is_some_and(|r| r.contains(".ts.net")) {
+        let status = state.services.remote.tailscale().get_status().await.ok();
+        status.and_then(|s| s.magic_dns_name)
+    } else {
+        None
+    };
+    let known =
+        state.services.email.link_base(requested.as_deref(), tailnet_name.as_deref()).await?;
+    let port = state.info.listen.port;
+    Ok(match known {
+        Some(base) => base,
+        None => {
+            tracing::info!("no address chosen for links in emails; using the home network's");
+            super::system::reachable_base(format!("http://localhost:{port}"), port).await
+        }
+    })
+}
+
 /// Ask for a password reset link by email. Answers 202 whether or not the account exists.
 #[utoipa::path(post, path = "/api/v1/auth/forgot-password", tag = "auth", operation_id = "forgot_password", security(),
     request_body = ForgotPasswordRequest,
@@ -142,13 +172,7 @@ pub(crate) async fn forgot_password(
     extensions: Extensions,
     Json(req): Json<ForgotPasswordRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let base = mbl_service::http_base::request_base_url(
-        &headers,
-        &extensions,
-        &state.info.listen.public_url,
-    )
-    .unwrap_or_else(|| format!("http://localhost:{}", state.info.listen.port));
-    let base = crate::routes::system::reachable_base(base, state.info.listen.port).await;
+    let base = email_link_base(&state, &headers, &extensions).await?;
     state.services.email.forgot_password(&req.login, &base).await?;
     Ok(StatusCode::ACCEPTED)
 }

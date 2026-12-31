@@ -1,6 +1,7 @@
 import { A, useParams } from "@solidjs/router";
 import { createResource, createSignal, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { Button } from "../components/ui";
 
 /** Public page for a one-time password reset link from an administrator. */
@@ -35,7 +36,7 @@ export default function PasswordReset() {
         body: { password: password() },
       });
       if (!result.response.ok) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(
           message?.replace(/^[a-z_]+:\s*/, "") || "This link is unknown, used or expired.",
         );

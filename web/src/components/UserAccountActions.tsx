@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { Button, Dialog } from "./ui";
 
 type Target = {
@@ -19,8 +20,7 @@ export default function UserAccountActions(props: { user: Target; onChanged: () 
   const [error, setError] = createSignal("");
   const [notice, setNotice] = createSignal("");
 
-  const reason = (value: unknown, fallback: string) =>
-    (value as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
+  const reason = (value: unknown, fallback: string) => serverReason(value) || fallback;
 
   const reset = async () => {
     setBusy(true);

@@ -9427,6 +9427,8 @@ export interface components {
             fromName: string;
             hasPassword: boolean;
             host: string;
+            /** @description The address of MBL that links in emails lead to; empty when none is chosen. */
+            linkBase?: string;
             /** Format: int32 */
             port: number;
             security: components["schemas"]["SmtpSecurity"];
@@ -14888,7 +14890,12 @@ export interface components {
             from?: string;
             fromName?: string;
             host?: string;
-            /** @description New password; leave out to keep the stored one. */
+            /**
+             * @description The address of MBL for links in emails, such as `https://mbl.example.com`; empty for
+             *     none, leave out to keep the stored one.
+             */
+            linkBase?: string | null;
+            /** @description New password; leave out to keep the stored one. A new `host` needs its password again. */
             password?: string | null;
             /**
              * Format: int32
@@ -31753,14 +31760,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The mail server refused */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Email is not set up */
+            /** @description Email is not set up, or the mail server refused */
             503: {
                 headers: {
                     [name: string]: unknown;

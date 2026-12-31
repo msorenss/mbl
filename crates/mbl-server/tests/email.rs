@@ -405,3 +405,146 @@ async fn a_waiting_quick_connect_code_has_a_qr_code() {
         .await;
     assert_eq!(res.status, StatusCode::OK);
 }
+
+/// The address the reset link in a new email leads to, when the request says it came to `host`.
+async fn reset_link(app: &TestApp, admin: &str, inbox: &Inbox, user: &str, host: &str) -> String {
+    let id = app
+        .call(
+            Method::POST,
+            "/api/v1/users",
+            Some(admin),
+            Some(json!({"username": user, "password": "a-long-password"})),
+        )
+        .await
+        .body["id"]
+        .as_i64()
+        .unwrap();
+    let res = app
+        .call(
+            Method::PUT,
+            &format!("/api/v1/users/{id}/email"),
+            Some(admin),
+            Some(json!({"email": format!("{user}@example.se")})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let sent = inbox.lock().unwrap().len();
+    let request = axum::http::Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/forgot-password")
+        .header("host", host)
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(json!({ "login": user }).to_string()))
+        .unwrap();
+    assert_eq!(app.send(request).await.status, StatusCode::ACCEPTED);
+    let message = nth_message(inbox, sent + 1).await;
+    let end = message.find("/reset/").unwrap();
+    message[..end].rsplit(char::is_whitespace).next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn a_reset_link_never_leads_to_an_address_the_asker_made_up() {
+    let (app, db, _) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let inbox = configure_email(&app, &admin).await;
+
+    // Nothing chosen: this server's own address, whatever the request says.
+    for (user, host) in [("a", "evil.example"), ("b", "203.0.113.9"), ("c", "pc.evil.ts.net")] {
+        let link = reset_link(&app, &admin, &inbox, user, host).await;
+        assert!(link.starts_with("http://") && !link.contains(host), "{host}: {link}");
+    }
+
+    // The address an admin chose is used instead, and a page's address is shortened to it.
+    let smtp = app.call(Method::GET, "/api/v1/system/email", Some(&admin), None).await.body;
+    let mut update = smtp.clone();
+    update["linkBase"] = json!("https://mbl.example.se/admin/settings");
+    let res = app.call(Method::PUT, "/api/v1/system/email", Some(&admin), Some(update)).await;
+    assert_eq!(res.body["linkBase"], "https://mbl.example.se", "{}", res.body);
+    let link = reset_link(&app, &admin, &inbox, "d", "evil.example").await;
+    assert_eq!(link, "https://mbl.example.se");
+    // Leaving it out keeps it.
+    let mut update = smtp;
+    update.as_object_mut().unwrap().remove("linkBase");
+    let res = app.call(Method::PUT, "/api/v1/system/email", Some(&admin), Some(update)).await;
+    assert_eq!(res.body["linkBase"], "https://mbl.example.se", "{}", res.body);
+
+    // A name on the server's certificate is its own.
+    mbl_db::repo::settings::SettingsRepo::new(db)
+        .set("tls_hostnames", "home.example.se,10.0.0.5")
+        .await
+        .unwrap();
+    let link = reset_link(&app, &admin, &inbox, "e", "home.example.se").await;
+    assert_eq!(link, "http://home.example.se");
+}
+
+#[tokio::test]
+async fn mail_server_faults_say_what_to_do_and_any_sender_name_works() {
+    let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let inbox = configure_email(&app, &admin).await;
+    let mut smtp = app.call(Method::GET, "/api/v1/system/email", Some(&admin), None).await.body;
+    let save =
+        |body: Value| app.call(Method::PUT, "/api/v1/system/email", Some(&admin), Some(body));
+    let test = || {
+        app.call(
+            Method::POST,
+            "/api/v1/system/email/test",
+            Some(&admin),
+            Some(json!({"to": "kim@example.se"})),
+        )
+    };
+
+    smtp["fromName"] = json!("Film, musik & mer (hemma)");
+    assert_eq!(save(smtp.clone()).await.status, StatusCode::OK);
+    let res = test().await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let message = nth_message(&inbox, 1).await;
+    // "Film, musik & mer (hemma)", as headers carry it.
+    assert!(message.contains("RmlsbSwgbXVzaWsgJiBtZXIgKGhlbW1hKQ=="), "{message}");
+    assert!(message.contains("\nDate: "), "{message}");
+    assert!(message.contains("Message-ID: <") && message.contains("@example.se>"), "{message}");
+
+    // A server that refuses the password.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    smtp["port"] = json!(listener.local_addr().unwrap().port());
+    smtp["username"] = json!("mbl@example.se");
+    smtp["password"] = json!("wrong");
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let (read, mut write) = stream.into_split();
+        let mut lines = BufReader::new(read).lines();
+        write.write_all(b"220 fake\r\n").await.unwrap();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let answer: &[u8] = if line.starts_with("EHLO") {
+                b"250-fake\r\n250 AUTH PLAIN LOGIN\r\n"
+            } else if line.starts_with("AUTH") {
+                b"535 5.7.8 Username and Password not accepted\r\n"
+            } else {
+                b"250 ok\r\n"
+            };
+            write.write_all(answer).await.unwrap();
+        }
+    });
+    assert_eq!(save(smtp.clone()).await.status, StatusCode::OK);
+    let res = test().await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.body);
+    assert!(res.body.to_string().contains("need an app password"), "{}", res.body);
+
+    // Another server never gets the password of this one.
+    let mut other = smtp.clone();
+    other.as_object_mut().unwrap().remove("password");
+    assert_eq!(save(other.clone()).await.body["hasPassword"], true);
+    other["host"] = json!("mail.example.se");
+    assert_eq!(save(other).await.body["hasPassword"], false);
+
+    // Nothing listens there (the server above answered once and is gone).
+    let unused = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    smtp["port"] = json!(unused);
+    assert_eq!(save(smtp).await.status, StatusCode::OK);
+    let res = test().await;
+    assert!(
+        res.body.to_string().contains(&format!("No connection to 127.0.0.1:{unused}")),
+        "{}",
+        res.body
+    );
+}

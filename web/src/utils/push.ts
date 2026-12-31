@@ -1,4 +1,5 @@
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { isWindowsApp } from "./hostApp";
 
 /** Why notices cannot be turned on in this browser, or null when they can. */
@@ -80,7 +81,7 @@ async function save(subscription: PushSubscription): Promise<void> {
     },
   });
   if (!result.response.ok) {
-    const message = (result.error as { message?: string } | undefined)?.message;
+    const message = serverReason(result.error);
     throw new Error(
       message?.replace(/^[a-z_]+:\s*/, "") || "The server did not accept this browser.",
     );

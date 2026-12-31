@@ -1,5 +1,6 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { RATING_SOURCES, ratingName } from "../utils/ratings";
 import { Badge, Button } from "./ui";
 
@@ -77,7 +78,7 @@ export default function RatingsSettings() {
         },
       });
       if (!result.data) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(
           message?.replace(/^[a-z_]+:\s*/, "") || "Could not save the rating settings.",
         );
@@ -98,7 +99,7 @@ export default function RatingsSettings() {
     try {
       const result = await client.POST("/api/v1/system/ratings/test");
       if (!result.data) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(message?.replace(/^[a-z_]+:\s*/, "") || "MDBList did not accept the key.");
       }
       const limit = result.data.dailyLimit;

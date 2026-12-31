@@ -1,12 +1,12 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import type { components } from "../api/schema";
 import { Badge, Button, Row } from "./ui";
 
 type Mine = components["schemas"]["MyLinkedServer"];
 
-const reason = (value: unknown, fallback: string) =>
-  (value as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
+const reason = (value: unknown, fallback: string) => serverReason(value) || fallback;
 
 /**
  * Account: your own token on each linked server, so Home shows what you started there. Hidden

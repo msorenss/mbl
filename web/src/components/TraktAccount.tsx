@@ -1,12 +1,12 @@
 import { createResource, createSignal, onCleanup, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import type { components } from "../api/schema";
 import { Badge, Button, Row } from "./ui";
 
 type Status = components["schemas"]["TraktStatus"];
 
-const reason = (value: unknown, fallback: string) =>
-  (value as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
+const reason = (value: unknown, fallback: string) => serverReason(value) || fallback;
 
 /** Account: connect your Trakt account so your own ratings sync both ways. */
 export default function TraktAccount() {

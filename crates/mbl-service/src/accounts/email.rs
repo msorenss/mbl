@@ -27,6 +27,7 @@ const KEY_USER: &str = "smtp_username";
 const KEY_PASSWORD: &str = "smtp_password";
 const KEY_FROM: &str = "smtp_from";
 const KEY_FROM_NAME: &str = "smtp_from_name";
+const KEY_LINK_BASE: &str = "email_link_base";
 
 /// How long an emailed code works.
 const CODE_MINUTES: i64 = 10;
@@ -82,6 +83,9 @@ pub struct EmailSettings {
     /// The sender address (`From`).
     pub from: String,
     pub from_name: String,
+    /// The address of MBL that links in emails lead to; empty when none is chosen.
+    #[serde(default)]
+    pub link_base: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
@@ -96,13 +100,17 @@ pub struct UpdateEmailSettings {
     pub security: SmtpSecurity,
     #[serde(default)]
     pub username: String,
-    /// New password; leave out to keep the stored one.
+    /// New password; leave out to keep the stored one. A new `host` needs its password again.
     #[serde(default)]
     pub password: Option<String>,
     #[serde(default)]
     pub from: String,
     #[serde(default)]
     pub from_name: String,
+    /// The address of MBL for links in emails, such as `https://mbl.example.com`; empty for
+    /// none, leave out to keep the stored one.
+    #[serde(default)]
+    pub link_base: Option<String>,
     /// Remove every SMTP setting (email stops).
     #[serde(default)]
     pub clear: bool,
@@ -178,6 +186,46 @@ pub fn clean_email(raw: &str) -> Result<String> {
     Ok(email.to_owned())
 }
 
+/// `scheme://host[:port]` of an address someone typed or pasted, without the page.
+fn clean_link_base(raw: &str) -> Result<String> {
+    let invalid =
+        || Error::Validation("Enter MBL's address, such as https://mbl.example.com".into());
+    let url = reqwest::Url::parse(raw.trim()).map_err(|_| invalid())?;
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() {
+        return Err(invalid());
+    }
+    url.host_str().ok_or_else(invalid)?;
+    Ok(url.origin().ascii_serialization())
+}
+
+/// The lower-case host of a base URL, without the brackets of IPv6.
+fn host_of(base: &str) -> Option<String> {
+    let host = reqwest::Url::parse(base).ok()?.host_str()?.to_ascii_lowercase();
+    Some(host.trim_start_matches('[').trim_end_matches(']').to_owned())
+}
+
+/// What went wrong with the mail server, and what to do about it.
+fn explain(error: &lettre::transport::smtp::Error, settings: &EmailSettings) -> Error {
+    let code = error.status().map(|c| c.to_string());
+    let text = match code.as_deref() {
+        Some("530" | "534" | "535") => format!(
+            "The mail server did not accept the username or password. Gmail, iCloud and Yahoo \
+             need an app password. ({error})"
+        ),
+        Some(_) => format!("The mail server refused the message: {error}"),
+        None if error.is_tls() => format!(
+            "No secure connection to the mail server. Try the other choice under Security. \
+             ({error})"
+        ),
+        None if error.is_client() => format!("The mail server refused the message: {error}"),
+        None => format!(
+            "No connection to {}:{}. Check the server name, the port and the security. ({error})",
+            settings.host, settings.port
+        ),
+    };
+    Error::External(text)
+}
+
 fn code_hash(code: &str) -> Vec<u8> {
     Sha256::digest(code.trim().as_bytes()).to_vec()
 }
@@ -239,6 +287,7 @@ impl EmailService {
                 has_password: password.is_some(),
                 from,
                 from_name: self.stored(KEY_FROM_NAME).await?.unwrap_or_default(),
+                link_base: self.stored(KEY_LINK_BASE).await?.unwrap_or_default(),
             },
             password,
         ))
@@ -257,9 +306,16 @@ impl EmailService {
         actor.require_admin()?;
         let repo = self.settings();
         if update.clear {
-            for key in
-                [KEY_HOST, KEY_PORT, KEY_SECURITY, KEY_USER, KEY_PASSWORD, KEY_FROM, KEY_FROM_NAME]
-            {
+            for key in [
+                KEY_HOST,
+                KEY_PORT,
+                KEY_SECURITY,
+                KEY_USER,
+                KEY_PASSWORD,
+                KEY_FROM,
+                KEY_FROM_NAME,
+                KEY_LINK_BASE,
+            ] {
                 repo.delete(key).await?;
             }
             return self.get_settings(actor).await;
@@ -281,7 +337,16 @@ impl EmailService {
                 "The sender name is too long or has odd characters".into(),
             ));
         }
+        let link_base = match update.link_base.as_deref().map(str::trim) {
+            Some("") => Some(String::new()),
+            Some(raw) => Some(clean_link_base(raw)?),
+            None => None,
+        };
         let port = update.port.filter(|p| *p > 0).unwrap_or_else(|| default_port(update.security));
+        // The stored password belongs to the server it was entered for.
+        if self.stored(KEY_HOST).await?.is_some_and(|old| !old.eq_ignore_ascii_case(host)) {
+            repo.delete(KEY_PASSWORD).await?;
+        }
         repo.set(KEY_HOST, host).await?;
         repo.set(KEY_PORT, &port.to_string()).await?;
         repo.set(KEY_SECURITY, update.security.as_str()).await?;
@@ -294,7 +359,46 @@ impl EmailService {
         }
         repo.set(KEY_FROM, &from).await?;
         repo.set(KEY_FROM_NAME, from_name).await?;
+        if let Some(link_base) = link_base {
+            repo.set(KEY_LINK_BASE, &link_base).await?;
+        }
         self.get_settings(actor).await
+    }
+
+    /// The address for a link in an email, or `None` when no trustworthy one is known.
+    ///
+    /// `requested` comes from the request, and whoever asks for a reset link chooses what it
+    /// says: a foreign address there would send the account's owner, and the link's secret, to
+    /// someone else. It is used only when it is this server's own address or name.
+    pub async fn link_base(
+        &self,
+        requested: Option<&str>,
+        tailnet_name: Option<&str>,
+    ) -> Result<Option<String>> {
+        let chosen = self.stored(KEY_LINK_BASE).await?;
+        if let Some((base, host)) = requested.and_then(|base| Some((base, host_of(base)?))) {
+            let known = match host.parse::<std::net::IpAddr>() {
+                Ok(ip) => {
+                    !ip.is_loopback()
+                        && if_addrs::get_if_addrs()
+                            .is_ok_and(|all| all.iter().any(|iface| iface.ip() == ip))
+                }
+                Err(_) => {
+                    chosen.as_deref().and_then(host_of).is_some_and(|name| name == host)
+                        || tailnet_name.is_some_and(|name| name.eq_ignore_ascii_case(&host))
+                        || self
+                            .stored("tls_hostnames")
+                            .await?
+                            .unwrap_or_default()
+                            .split(',')
+                            .any(|name| name.trim().eq_ignore_ascii_case(&host))
+                }
+            };
+            if known {
+                return Ok(Some(base.to_owned()));
+            }
+        }
+        Ok(chosen)
     }
 
     /// Whether email can be sent.
@@ -328,21 +432,25 @@ impl EmailService {
         } else {
             settings.from_name.clone()
         };
-        let from: Mailbox = format!("{from_name} <{}>", settings.from)
+        let address = settings
+            .from
             .parse()
             .map_err(|e| Error::Validation(format!("The sender address is not valid: {e}")))?;
+        let from = Mailbox::new(Some(from_name), address);
+        // Without an id of its own, a message is more likely to be taken for spam.
+        let domain = settings.from.rsplit_once('@').map_or("localhost", |(_, domain)| domain);
+        let id = format!("<{}@{domain}>", mbl_auth::new_token()?.value);
         let to_box: Mailbox =
             to.parse().map_err(|e| Error::Validation(format!("Not a valid address: {e}")))?;
         let message = Message::builder()
             .from(from)
             .to(to_box)
             .subject(subject)
+            .message_id(Some(id))
             .header(ContentType::TEXT_PLAIN)
             .body(body.to_owned())
             .map_err(|e| Error::Validation(format!("Could not build the message: {e}")))?;
-        let refused = |e: lettre::transport::smtp::Error| {
-            Error::External(format!("The mail server refused the message: {e}"))
-        };
+        let refused = |e: lettre::transport::smtp::Error| explain(&e, &settings);
         let builder = match settings.security {
             SmtpSecurity::Tls => {
                 AsyncSmtpTransport::<Tokio1Executor>::relay(&settings.host).map_err(refused)?
@@ -646,6 +754,19 @@ mod tests {
             "a@.se",
         ] {
             assert!(clean_email(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn link_addresses_keep_only_the_server() {
+        let clean = |raw: &str| clean_link_base(raw).ok();
+        assert_eq!(
+            clean(" https://MBL.example.com:8443/admin/settings?x=1 ").as_deref(),
+            Some("https://mbl.example.com:8443")
+        );
+        assert_eq!(clean("http://192.168.1.5:8420/").as_deref(), Some("http://192.168.1.5:8420"));
+        for bad in ["mbl.example.com", "javascript:alert(1)", "https://a@evil.example", "ftp://x"] {
+            assert_eq!(clean(bad), None, "{bad}");
         }
     }
 

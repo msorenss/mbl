@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { Button } from "./ui";
 
 /** Change your own password; the server signs out your other devices. */
@@ -25,7 +26,7 @@ export default function ChangePasswordForm(props: { onDone?: () => void; current
         body: { currentPassword: current(), newPassword: next() },
       });
       if (!result.response.ok) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(message?.replace(/^[a-z_]+:\s*/, "") || "Could not change the password.");
       }
       setCurrent("");

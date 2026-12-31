@@ -1,5 +1,6 @@
 import { createSignal, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { Badge, Button } from "./ui";
 
 /** Server settings: OpenSubtitles API key and an optional account for more downloads per day. */
@@ -60,7 +61,7 @@ export default function OpenSubtitlesSettings() {
     try {
       const result = await client.POST("/api/v1/system/opensubtitles/test");
       if (!result.response.ok) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(message?.replace(/^[a-z_]+:\s*/, "") || "OpenSubtitles did not accept it.");
       }
       setNotice("OpenSubtitles accepted the settings.");

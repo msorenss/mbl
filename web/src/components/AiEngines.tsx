@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import type { components } from "../api/schema";
 import MadeKaraokeFiles from "./MadeKaraokeFiles";
 import SeparatedVideos from "./SeparatedVideos";
@@ -31,7 +32,7 @@ function size(bytes?: number | null): string {
 }
 
 function reason(error: unknown, fallback: string): string {
-  const text = (error as { message?: string } | undefined)?.message;
+  const text = serverReason(error);
   return typeof text === "string" && text ? text.replace(/^[a-z_]+:\s*/, "") : fallback;
 }
 

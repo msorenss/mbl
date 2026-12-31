@@ -1,12 +1,12 @@
 import { createResource, createSignal, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import type { components } from "../api/schema";
 import { Badge, Button, Row } from "./ui";
 
 type Status = components["schemas"]["MdbListAccountStatus"];
 
-const reason = (value: unknown, fallback: string) =>
-  (value as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
+const reason = (value: unknown, fallback: string) => serverReason(value) || fallback;
 
 /** Account: send your ratings and watch history to your own MDBList account. */
 export default function MdbListAccount() {
