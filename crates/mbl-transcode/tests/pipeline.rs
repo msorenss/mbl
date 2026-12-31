@@ -757,6 +757,7 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
     let qsv_args = args_to_strings(&qsv, &caps);
     assert!(qsv_args.windows(2).any(|w| w == ["-hwaccel", "qsv"]));
     assert!(qsv_args.windows(2).any(|w| w == ["-c:v", "h264_qsv"]));
+    assert!(qsv_args.windows(2).any(|w| w == ["-forced_idr", "1"]));
     assert!(qsv_args.windows(2).any(|w| w == ["-low_power", "1"]));
     assert!(
         qsv_args
@@ -783,6 +784,8 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
     let nvenc_args = args_to_strings(&nvenc, &caps);
     assert!(nvenc_args.windows(2).any(|w| w == ["-hwaccel", "cuda"]));
     assert!(nvenc_args.windows(2).any(|w| w == ["-c:v", "av1_nvenc"]));
+    // Segments are only cut at forced keyframes that are IDR frames.
+    assert!(nvenc_args.windows(2).any(|w| w == ["-forced-idr", "1"]));
     assert!(nvenc_args.iter().any(|a| a.contains("yadif_cuda")
         && a.contains("tonemap_cuda")
         && a.contains("scale_cuda")));
@@ -870,6 +873,7 @@ fn hardware_backends_tonemap_and_abr_ladder_args() {
     let amf_args = args_to_strings(&amf, &caps);
     assert!(amf_args.windows(2).any(|w| w == ["-hwaccel", "d3d11va"]));
     assert!(amf_args.windows(2).any(|w| w == ["-c:v", "h264_amf"]));
+    assert!(amf_args.windows(2).any(|w| w == ["-forced_idr", "1"]));
 
     // M4.13: Multi-rendition GPU ABR ladder with split=3
     let abr = Pipeline {

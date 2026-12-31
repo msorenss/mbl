@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::NodeId;
+use crate::{LibraryKind, NodeId, WorkerId};
 
 /// Node capabilities reported during pairing and health checks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
@@ -14,6 +14,12 @@ pub struct NodeCapabilities {
     pub supports_hardware_transcode: bool,
     pub storage_total_bytes: Option<u64>,
     pub storage_available_bytes: Option<u64>,
+    /// The node program's version (nodes from 3.6.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// The transcode worker this node also is, when an administrator turned that on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_id: Option<WorkerId>,
 }
 
 /// Remote library node pairing request.
@@ -25,6 +31,10 @@ pub struct NodePairRequest {
     pub base_url: String,
     pub capabilities: NodeCapabilities,
     pub client_cert_fingerprint: Option<String>,
+    /// The token from an earlier pairing with this server: the node keeps its number, and with it
+    /// its libraries and what was watched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_token: Option<String>,
 }
 
 /// Remote library node pairing response.
@@ -53,6 +63,12 @@ pub struct NodeLibrary {
     /// MBL library; when absent only the summary is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<NodeFileEntry>>,
+    /// The folder cannot be read now (a drive that is not connected). Its files are kept.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unavailable: bool,
+    /// Nothing at all is in the folder, as in a mount point without its disk.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bare: bool,
 }
 
 /// One media file on a node, by path relative to its library root (`/` separated).
@@ -63,6 +79,12 @@ pub struct NodeFileEntry {
     pub size: i64,
     /// Modification time in Unix milliseconds.
     pub mtime: i64,
+    /// The node could not read the file as media; the server does not ask for it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unreadable: bool,
+    /// Names of the subtitle files beside it. Absent from nodes before 3.6.2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitles: Option<Vec<String>>,
 }
 
 /// A file the server wants probe data for.
@@ -83,6 +105,9 @@ pub struct NodeProbedFile {
     pub mtime: i64,
     #[schema(value_type = Object)]
     pub probe: serde_json::Value,
+    /// Names of the subtitle files beside it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtitles: Vec<String>,
 }
 
 /// Probe upload for files the server asked for.
@@ -98,6 +123,58 @@ pub struct NodeProbeUpload {
 pub struct NodeProbeUploadResponse {
     pub imported: u32,
     pub failed: u32,
+}
+
+/// A storage node on the local network that waits to be added to a server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundNode {
+    pub name: String,
+    pub version: String,
+    /// Where the server reaches it. Filled in by the server; a node only tells its port.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub address: String,
+    #[serde(default, skip_serializing)]
+    #[schema(ignore)]
+    pub port: u16,
+}
+
+/// The question a server sends out to find [`FoundNode`]s (UDP, to [`NODE_PORT`]).
+pub const NODE_QUESTION: &[u8] = b"MBL: which storage nodes are waiting?";
+/// The port a storage node uses unless told otherwise.
+pub const NODE_PORT: u16 = 8430;
+
+/// What a server sends to a waiting node to add it. The node then pairs with the code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeInvitation {
+    pub pairing_code: String,
+    /// The server's HTTP port, on the address the invitation comes from.
+    pub server_port: u16,
+}
+
+/// What an administrator does on a node from MBL. Signed by the server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "camelCase")]
+pub enum NodeCommand {
+    /// The folders in `path`, or the drives.
+    Browse {
+        path: Option<String>,
+    },
+    Share {
+        name: String,
+        kind: LibraryKind,
+        path: String,
+    },
+    Unshare {
+        id: i64,
+    },
+    /// Convert video for the server, as the worker this code pairs. `None`: stop.
+    #[serde(rename_all = "camelCase")]
+    Transcode {
+        pairing_code: Option<String>,
+    },
 }
 
 /// Scheme of part paths that live on a storage node: `mblnode://<nodeId>/<remoteLibraryId>/<path>`.
@@ -127,6 +204,9 @@ pub fn parse_node_path(path: &str) -> Option<(NodeId, i64, &str)> {
 #[serde(rename_all = "camelCase")]
 pub struct NodeCatalogSyncRequest {
     pub libraries: Vec<NodeLibrary>,
+    /// The node's version and disk space as they are now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<NodeCapabilities>,
 }
 
 /// Catalog sync response returned by central server.

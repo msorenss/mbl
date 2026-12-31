@@ -3,6 +3,7 @@
 pub mod actor;
 pub mod error;
 pub mod events;
+pub mod folders;
 pub mod ids;
 pub mod kinds;
 pub mod livetv;

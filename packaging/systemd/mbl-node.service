@@ -6,11 +6,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Pair once:  sudo -u mbl mbl-node --config /var/lib/mbl-node/node.json pair --server ... --code ... --base-url ...
-# Share:      sudo -u mbl mbl-node --config /var/lib/mbl-node/node.json library add --name Movies --kind movie --path /srv/movies
+# Add it and choose its folders in MBL: Administration, Hardware & transcoding, Workers & nodes.
 User=mbl
 Group=mbl
 StateDirectory=mbl-node
+StateDirectoryMode=0750
 ExecStart=/usr/bin/mbl-node --config /var/lib/mbl-node/node.json run
 Restart=on-failure
 RestartSec=10s
@@ -18,6 +18,10 @@ RestartSec=10s
 # The node only reads media; it writes nothing but its own state.
 ProtectSystem=strict
 ProtectHome=read-only
+# People keep films in their home folder and on USB drives, which only they may open.
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh -/root
 NoNewPrivileges=true
 PrivateTmp=true
 

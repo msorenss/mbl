@@ -1,20 +1,22 @@
 //! Remote Library Node API endpoints (M8.10, M8.11): pairing, status, catalog delta sync,
 //! and LAN direct play handover.
 
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, State};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use mbl_core::folders::DirListing;
 use mbl_core::{
-    Error, ItemId, NodeCatalogSyncRequest, NodeCatalogSyncResponse, NodeHandoverResponse, NodeId,
-    NodePairRequest, NodePairResponse, NodeProbeUpload, NodeProbeUploadResponse,
+    Error, FoundNode, ItemId, LibraryKind, NodeCatalogSyncRequest, NodeCatalogSyncResponse,
+    NodeHandoverResponse, NodeId, NodePairRequest, NodePairResponse, NodeProbeUpload,
+    NodeProbeUploadResponse,
 };
 use mbl_db::repo::nodes::{RemoteNodeLibraryRow, RemoteNodeRow};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::error::ApiError;
-use crate::extract::{AuthUser, ClientNetwork};
+use crate::extract::{AdminUser, AuthUser, ClientNetwork};
 use crate::state::AppState;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -22,6 +24,32 @@ use crate::state::AppState;
 pub struct NodePairingCodeResponse {
     pub code: String,
     pub expires_in_secs: u32,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AddWaitingNode {
+    /// `192.168.1.60`, or with another port than 8430: `192.168.1.60:8500`.
+    pub address: String,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareNodeFolder {
+    pub name: String,
+    pub kind: LibraryKind,
+    /// The folder on the node's computer.
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct NodeTranscoding {
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BrowseNodeQuery {
+    path: Option<String>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -38,7 +66,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/nodes/{id}/catalog/probes",
             post(upload_probes).layer(DefaultBodyLimit::max(32 * 1024 * 1024)),
         )
-        .route("/api/v1/nodes/{id}/libraries", get(list_libraries))
+        .route("/api/v1/nodes/{id}/libraries", get(list_libraries).post(share_folder))
+        .route("/api/v1/nodes/{id}/libraries/{folderId}", delete(unshare_folder))
+        .route("/api/v1/nodes/{id}/browse", get(browse_node))
+        .route("/api/v1/nodes/{id}/transcoding", put(set_transcoding))
+        .route("/api/v1/nodes/waiting", get(find_waiting).post(add_waiting))
         .route("/api/v1/nodes/{id}/stream/handover/{itemId}", get(smart_handover))
 }
 
@@ -172,6 +204,7 @@ async fn sync_catalog(
 #[utoipa::path(
     get,
     path = "/api/v1/nodes/{id}/libraries",
+    operation_id = "list_node_libraries",
     params(("id" = i64, Path)),
     responses(
         (status = 200, description = "List synced libraries for node", body = Vec<RemoteNodeLibraryRow>),
@@ -242,4 +275,123 @@ async fn smart_handover(
     let resolved = state.services.stream.node_part(&auth.actor, item_id, id).await?;
     let path = resolved.path.to_string_lossy().into_owned();
     Ok(Json(state.services.nodes.handover(&path, net.is_lan()).await?))
+}
+
+/// Storage nodes on the local network that wait to be added (takes about two seconds).
+#[utoipa::path(
+    get,
+    path = "/api/v1/nodes/waiting",
+    operation_id = "find_waiting_nodes",
+    responses((status = 200, body = Vec<FoundNode>), (status = 403)),
+    security(("bearer_auth" = []))
+)]
+async fn find_waiting(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<FoundNode>>, ApiError> {
+    Ok(Json(state.services.nodes.find_waiting(&auth.actor).await?))
+}
+
+/// Adds a storage node that waits, by its address. No code is needed.
+#[utoipa::path(
+    post,
+    path = "/api/v1/nodes/waiting",
+    operation_id = "add_waiting_node",
+    request_body = AddWaitingNode,
+    responses(
+        (status = 200, body = RemoteNodeRow),
+        (status = 403),
+        (status = 422, description = "The node belongs to a server or no longer waits"),
+        (status = 503, description = "The node does not answer"),
+    ),
+    security(("bearer_auth" = []))
+)]
+async fn add_waiting(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    Json(req): Json<AddWaitingNode>,
+) -> Result<Json<RemoteNodeRow>, ApiError> {
+    let port = state.info.listen.port;
+    Ok(Json(state.services.nodes.add_waiting(&auth.actor, &req.address, port).await?))
+}
+
+/// The folders on a storage node, to choose one to share.
+#[utoipa::path(
+    get,
+    path = "/api/v1/nodes/{id}/browse",
+    operation_id = "browse_node_folders",
+    params(("id" = i64, Path), ("path" = Option<String>, Query)),
+    responses((status = 200, body = DirListing), (status = 403), (status = 503)),
+    security(("bearer_auth" = []))
+)]
+async fn browse_node(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<NodeId>,
+    Query(q): Query<BrowseNodeQuery>,
+) -> Result<Json<DirListing>, ApiError> {
+    Ok(Json(state.services.nodes.browse(&auth.actor, id, q.path).await?))
+}
+
+/// Shares a folder on a storage node. Its library appears within a minute.
+#[utoipa::path(
+    post,
+    path = "/api/v1/nodes/{id}/libraries",
+    operation_id = "share_node_folder",
+    params(("id" = i64, Path)),
+    request_body = ShareNodeFolder,
+    responses((status = 204), (status = 403), (status = 422), (status = 503)),
+    security(("bearer_auth" = []))
+)]
+async fn share_folder(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<NodeId>,
+    Json(req): Json<ShareNodeFolder>,
+) -> Result<StatusCode, ApiError> {
+    state.services.nodes.share_folder(&auth.actor, id, req.name, req.kind, req.path).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Stops sharing a folder on a storage node and deletes its library. No files are deleted.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/nodes/{id}/libraries/{folderId}",
+    operation_id = "unshare_node_folder",
+    params(("id" = i64, Path), ("folderId" = i64, Path)),
+    responses((status = 204), (status = 403), (status = 422), (status = 503)),
+    security(("bearer_auth" = []))
+)]
+async fn unshare_folder(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    AxumPath((id, folder)): AxumPath<(NodeId, i64)>,
+) -> Result<StatusCode, ApiError> {
+    state.services.nodes.unshare_folder(&auth.actor, id, folder).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lets a storage node's computer convert video for this server too, or stops that. Turning it
+/// on tests the computer's encoders first, which can take a minute.
+#[utoipa::path(
+    put,
+    path = "/api/v1/nodes/{id}/transcoding",
+    operation_id = "set_node_transcoding",
+    params(("id" = i64, Path)),
+    request_body = NodeTranscoding,
+    responses((status = 204), (status = 403), (status = 422), (status = 503)),
+    security(("bearer_auth" = []))
+)]
+async fn set_transcoding(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<NodeId>,
+    Json(req): Json<NodeTranscoding>,
+) -> Result<StatusCode, ApiError> {
+    if let Some(earlier) =
+        state.services.nodes.set_transcoding(&auth.actor, id, req.enabled).await?
+    {
+        state.services.workers.delete_worker(&auth.actor, earlier).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

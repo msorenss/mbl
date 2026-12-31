@@ -1,19 +1,24 @@
 [Unit]
 Description=MBL Distributed Transcode Worker
-After=network.target
+Documentation=https://github.com/msorenss/mbl/blob/main/docs/book/src/distributed-workers.md
+After=network-online.target
+Wants=network-online.target
+# Pair it first: sudo mbl-worker pair --config /var/lib/mbl-worker/worker.json --server … --code …
+ConditionPathExists=/var/lib/mbl-worker/worker.json
 
 [Service]
 Type=simple
 User=mbl
 Group=mbl
-ExecStart=/usr/bin/mbl-worker run
+StateDirectory=mbl-worker
+StateDirectoryMode=0750
+ExecStart=/usr/bin/mbl-worker run --config /var/lib/mbl-worker/worker.json
 Restart=on-failure
 RestartSec=5s
 
 # Security hardening
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/var/lib/mbl-worker /tmp
 NoNewPrivileges=true
 PrivateTmp=true
 

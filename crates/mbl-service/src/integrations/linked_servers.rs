@@ -308,8 +308,19 @@ impl LinkedServerService {
         if links.iter().any(|l| l.url == url) {
             return Err(Error::Conflict("that server is already linked".into()));
         }
-        let link = StoredLink { id: new_id(), name, url, token, shared: req.shared };
-        self.call(&link, "list_players", json!({})).await.map_err(|e| {
+        let mut link = StoredLink { id: new_id(), name, url, token, shared: req.shared };
+        let mut answer = self.call(&link, "list_players", json!({})).await;
+        // The address of a page in its web app was pasted: the server itself is at the root.
+        if let (Err(_), Some(root)) = (&answer, root_of(&link.url))
+            && !links.iter().any(|l| l.url == root)
+        {
+            let page = std::mem::replace(&mut link.url, root);
+            answer = self.call(&link, "list_players", json!({})).await;
+            if answer.is_err() {
+                link.url = page;
+            }
+        }
+        answer.map_err(|e| {
             Error::Validation(format!("{} did not accept the link: {}", link.url, plain(&e)))
         })?;
         links.push(link.clone());
@@ -326,7 +337,22 @@ impl LinkedServerService {
         if links.len() == before {
             return Err(Error::NotFound);
         }
-        self.save(&links).await
+        self.save(&links).await?;
+        // Nobody's own token for it is kept either.
+        let mut tokens = self.user_tokens().await?;
+        for mine in tokens.values_mut() {
+            mine.remove(id);
+        }
+        self.save_user_tokens(tokens).await
+    }
+
+    async fn save_user_tokens(
+        &self,
+        mut tokens: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    ) -> Result<()> {
+        tokens.retain(|_, m| !m.is_empty());
+        let raw = serde_json::to_string(&tokens).map_err(Error::internal)?;
+        SettingsRepo::new(self.db.clone()).set(USER_TOKENS, &raw).await
     }
 
     async fn user_tokens(
@@ -382,9 +408,7 @@ impl LinkedServerService {
                 mine.remove(&link.id);
             }
         }
-        tokens.retain(|_, m| !m.is_empty());
-        let raw = serde_json::to_string(&tokens).map_err(Error::internal)?;
-        SettingsRepo::new(self.db.clone()).set(USER_TOKENS, &raw).await
+        self.save_user_tokens(tokens).await
     }
 
     /// "Continue watching" on each linked server, with the account's own token there; an
@@ -741,7 +765,10 @@ fn parse_player(v: &Value) -> Option<LinkedPlayer> {
 
 /// `http(s)://host[:port]` without a path or a trailing slash.
 fn normalize_url(raw: &str) -> Result<String> {
-    let url = reqwest::Url::parse(raw.trim())
+    // People type `192.168.1.20:8420`.
+    let raw = raw.trim();
+    let raw = if raw.contains("://") { raw.to_owned() } else { format!("http://{raw}") };
+    let url = reqwest::Url::parse(&raw)
         .map_err(|_| Error::Validation("enter the address like http://192.168.1.20:8420".into()))?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return Err(Error::Validation("the address must start with http:// or https://".into()));
@@ -755,6 +782,12 @@ fn normalize_url(raw: &str) -> Result<String> {
         origin.push_str(path);
     }
     Ok(origin)
+}
+
+/// The address without its path, when it has one.
+fn root_of(url: &str) -> Option<String> {
+    let root = reqwest::Url::parse(url).ok()?.origin().ascii_serialization();
+    (root != url).then_some(root)
 }
 
 fn new_id() -> String {
@@ -781,6 +814,9 @@ mod tests {
         assert_eq!(normalize_url("http://192.168.1.20:8420/").unwrap(), "http://192.168.1.20:8420");
         assert_eq!(normalize_url("https://mbl.example/mcp").unwrap(), "https://mbl.example");
         assert_eq!(normalize_url(" https://h.example:8443 ").unwrap(), "https://h.example:8443");
+        assert_eq!(normalize_url("192.168.1.20:8420").unwrap(), "http://192.168.1.20:8420");
+        assert_eq!(root_of("http://h:8420/admin").as_deref(), Some("http://h:8420"));
+        assert_eq!(root_of("http://h:8420"), None);
         assert!(normalize_url("ftp://h").is_err());
         assert!(normalize_url("http://user:pw@h").is_err());
         assert!(normalize_url("not a url").is_err());

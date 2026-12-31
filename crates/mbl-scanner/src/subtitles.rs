@@ -5,21 +5,7 @@ use std::path::Path;
 use mbl_core::StreamKind;
 use mbl_probe::StreamInfo;
 
-/// Recognized external subtitle file extensions and their normalized codec names.
-pub const SUBTITLE_EXTS: &[(&str, &str)] =
-    &[("srt", "srt"), ("ass", "ass"), ("ssa", "ass"), ("vtt", "vtt"), ("sub", "subrip")];
-
-/// Parsed metadata from a sidecar subtitle filename suffix (e.g. `.en.forced.srt` or `.eng.sdh.srt`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SidecarMeta {
-    pub codec: String,
-    pub language: Option<String>,
-    pub forced: bool,
-    pub default: bool,
-    pub sdh: bool,
-    /// MBL generated it from the speech (`.whisper.`).
-    pub generated: bool,
-}
+pub use mbl_parser::sidecar::{SUBTITLE_EXTS, SidecarMeta, parse_sidecar_filename};
 
 /// Discover external sidecar subtitle files sitting alongside `media_path` and build
 /// [`StreamInfo`] descriptors numbered starting from `next_stream_index`.
@@ -34,23 +20,23 @@ pub fn discover_sidecars(media_path: &Path, next_stream_index: u32) -> Vec<Strea
         return Vec::new();
     };
 
-    let mut matches: Vec<(String, SidecarMeta)> = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !entry.file_type().is_ok_and(|ft| ft.is_file()) {
-            continue;
-        }
-        let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        let Some(path_str) = path.to_str() else {
-            continue;
-        };
-        if let Some(meta) = parse_sidecar_filename(media_stem, file_name) {
-            matches.push((path_str.to_owned(), meta));
-        }
-    }
+    let names = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|ft| ft.is_file()))
+        .filter_map(|e| Some((e.file_name().to_str()?.to_owned(), e.path().to_str()?.to_owned())));
+    sidecar_streams(media_stem, names, next_stream_index)
+}
 
+/// [`StreamInfo`] for the files (name, path) that are subtitles of `media_stem`, in path order.
+pub fn sidecar_streams(
+    media_stem: &str,
+    files: impl IntoIterator<Item = (String, String)>,
+    next_stream_index: u32,
+) -> Vec<StreamInfo> {
+    let mut matches: Vec<(String, SidecarMeta)> = files
+        .into_iter()
+        .filter_map(|(name, path)| Some((path, parse_sidecar_filename(media_stem, &name)?)))
+        .collect();
     matches.sort_by(|a, b| a.0.cmp(&b.0));
 
     matches
@@ -86,64 +72,6 @@ pub fn discover_sidecars(media_path: &Path, next_stream_index: u32) -> Vec<Strea
             sample_rate: None,
         })
         .collect()
-}
-
-/// Parse `candidate_filename` against `media_stem`.
-///
-/// Examples for `media_stem = "Movie"`:
-/// - `Movie.en.srt` -> `language: Some("en"), forced: false, sdh: false, codec: "srt"`
-/// - `Movie.en.forced.srt` -> `language: Some("en"), forced: true, sdh: false, codec: "srt"`
-/// - `Movie.eng.sdh.srt` -> `language: Some("eng"), forced: false, sdh: true, codec: "srt"`
-pub fn parse_sidecar_filename(media_stem: &str, candidate_filename: &str) -> Option<SidecarMeta> {
-    let (cand_stem, ext) = candidate_filename.rsplit_once('.')?;
-    let codec = SUBTITLE_EXTS
-        .iter()
-        .find(|(e, _)| e.eq_ignore_ascii_case(ext))
-        .map(|(_, c)| (*c).to_owned())?;
-
-    if cand_stem.len() < media_stem.len() {
-        return None;
-    }
-    let (prefix, rest) = cand_stem.split_at(media_stem.len());
-    if !prefix.eq_ignore_ascii_case(media_stem) {
-        return None;
-    }
-
-    if rest.is_empty() {
-        return Some(SidecarMeta { codec, ..Default::default() });
-    }
-    let suffix = rest.strip_prefix('.')?;
-
-    let mut meta = SidecarMeta { codec, ..Default::default() };
-    for raw_token in suffix.split('.').filter(|t| !t.is_empty()) {
-        let lower = raw_token.to_ascii_lowercase();
-        match lower.as_str() {
-            "forced" | "force" => meta.forced = true,
-            "default" => meta.default = true,
-            "sdh" | "cc" | "hi" => meta.sdh = true,
-            // Written by MBL's subtitle generation (`Movie.en.whisper.srt`).
-            "whisper" => meta.generated = true,
-            _ if is_language_token(&lower) && meta.language.is_none() => {
-                meta.language = Some(lower);
-            }
-            _ => {}
-        }
-    }
-
-    Some(meta)
-}
-
-fn is_language_token(tok: &str) -> bool {
-    if (2..=3).contains(&tok.len()) && tok.chars().all(|c| c.is_ascii_alphabetic()) {
-        return true;
-    }
-    if let Some((lang, region)) = tok.split_once('-') {
-        return (2..=3).contains(&lang.len())
-            && lang.chars().all(|c| c.is_ascii_alphabetic())
-            && (2..=4).contains(&region.len())
-            && region.chars().all(|c| c.is_ascii_alphanumeric());
-    }
-    false
 }
 
 #[cfg(test)]

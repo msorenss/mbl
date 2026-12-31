@@ -56,6 +56,30 @@ pub struct RemoteFile {
     pub rel: String,
     pub size: i64,
     pub mtime: i64,
+    /// The node cannot read it as media: keep what is known, but do not ask for it.
+    pub unreadable: bool,
+    /// Names of the subtitle files beside it; `None` from nodes that do not tell.
+    pub subtitles: Option<Vec<String>>,
+}
+
+impl RemoteFile {
+    /// Its subtitle files as (name, path), below `prefix`.
+    fn sidecars(&self, prefix: &str) -> Vec<(String, String)> {
+        let folder = self.rel.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let slash = if folder.is_empty() { "" } else { "/" };
+        self.subtitles
+            .iter()
+            .flatten()
+            .filter(|n| !n.contains(['/', '\\', '\0']))
+            .filter(|n| subtitles::parse_sidecar_filename(self.stem(), n).is_some())
+            .map(|n| (n.clone(), format!("{prefix}{folder}{slash}{n}")))
+            .collect()
+    }
+
+    fn stem(&self) -> &str {
+        let name = self.rel.rsplit('/').next().unwrap_or_default();
+        name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+    }
 }
 
 /// Outcome of comparing a node listing with the catalog.
@@ -67,6 +91,8 @@ pub struct RemoteReconcile {
     pub deferred: usize,
     pub unchanged: usize,
     pub missing: usize,
+    /// The listing is empty although files are known: nothing was marked missing.
+    pub looks_unmounted: bool,
 }
 
 #[derive(Clone)]
@@ -438,13 +464,15 @@ impl Scanner {
 
     /// Compare a storage node's listing for `root` with the known parts: unchanged files are kept,
     /// vanished ones marked missing, and up to `limit` new or changed relative paths returned for
-    /// probing on the node.
+    /// probing on the node. With `may_be_unmounted` an empty listing where files are known changes
+    /// nothing: it looks like a drive that is not connected.
     pub async fn reconcile_remote(
         &self,
         library_id: LibraryId,
         root: &str,
         files: &[RemoteFile],
         limit: usize,
+        may_be_unmounted: bool,
     ) -> Result<RemoteReconcile> {
         let prefix = format!("{root}/");
         let known: HashMap<String, PartFile> = media::parts_for_library(&self.db, library_id)
@@ -454,17 +482,36 @@ impl Scanner {
             .map(|p| (p.path.clone(), p))
             .collect();
         let mut out = RemoteReconcile::default();
+        if may_be_unmounted && files.is_empty() && known.values().any(|p| p.missing_since.is_none())
+        {
+            out.looks_unmounted = true;
+            return Ok(out);
+        }
+        let subtitles = media::node_subtitles(&self.db, library_id).await?;
+        let none = HashSet::new();
         let mut seen = HashSet::new();
         let mut reappeared = Vec::new();
         for file in files {
             let path = format!("{prefix}{}", file.rel);
             match known.get(&path) {
-                Some(part) if part.size == file.size && part.mtime == file.mtime => {
+                Some(part)
+                    if file.unreadable
+                        || part.size == file.size
+                            && part.mtime == file.mtime
+                            && (file.subtitles.is_none()
+                                || file
+                                    .sidecars(&prefix)
+                                    .into_iter()
+                                    .map(|(_, path)| path)
+                                    .collect::<HashSet<_>>()
+                                    == *subtitles.get(&part.id).unwrap_or(&none)) =>
+                {
                     out.unchanged += 1;
                     if part.missing_since.is_some() {
                         reappeared.push(part.id);
                     }
                 }
+                None if file.unreadable => {}
                 _ if out.need.len() < limit => out.need.push(file.rel.clone()),
                 _ => out.deferred += 1,
             }
@@ -488,6 +535,25 @@ impl Scanner {
         Ok(out)
     }
 
+    /// Marks everything below `root` missing: the node does not share that folder any more.
+    pub async fn forget_remote(&self, library_id: LibraryId, root: &str) -> Result<usize> {
+        let prefix = format!("{root}/");
+        let now = now_ms();
+        let mut missing = 0;
+        let mut tx = self.db.write.begin().await?;
+        for part in media::parts_for_library(&self.db, library_id).await? {
+            if part.path.starts_with(&prefix) && part.missing_since.is_none() {
+                media::set_missing(&mut tx, part.id, now).await?;
+                missing += 1;
+            }
+        }
+        tx.commit().await?;
+        if missing > 0 {
+            self.events.publish(Event::LibraryUpdated { library_id });
+        }
+        Ok(missing)
+    }
+
     /// Import node files probed on the node (`root` is the library's node root).
     pub async fn import_remote(
         &self,
@@ -508,8 +574,16 @@ impl Scanner {
         let mut stats = ScanStats::default();
         let mut new_top_items = Vec::new();
         let mut tx = self.db.write.begin().await?;
-        for (file, info) in files {
+        for (file, mut info) in files {
             let path = format!("{prefix}{}", file.rel);
+            // Only the names the node lists count, never paths it made up itself.
+            info.streams.retain(|s| s.external_path.is_none());
+            let next = info.streams.iter().map(|s| s.index + 1).max().unwrap_or(0);
+            info.streams.extend(subtitles::sidecar_streams(
+                file.stem(),
+                file.sidecars(&prefix),
+                next,
+            ));
             let probed = Probed {
                 existing: known.get(&path).copied(),
                 file: FoundFile { path, root: root.to_owned(), size: file.size, mtime: file.mtime },

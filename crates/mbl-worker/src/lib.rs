@@ -14,8 +14,9 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use camino::Utf8PathBuf;
 use mbl_core::{
-    WorkerEncoder, WorkerHeartbeat, WorkerId, WorkerJob, WorkerJobOutcome, WorkerJobReport,
-    WorkerMessage, WorkerPollRequest, WorkerPollResponse, WorkerStatus,
+    WorkerCapabilities, WorkerEncoder, WorkerHeartbeat, WorkerId, WorkerJob, WorkerJobOutcome,
+    WorkerJobReport, WorkerMessage, WorkerPairRequest, WorkerPairResponse, WorkerPollRequest,
+    WorkerPollResponse, WorkerStatus,
 };
 use mbl_transcode::{Backend, FfmpegCaps, Pipeline, SubtitleOp, VideoOp, build_args};
 use serde::{Deserialize, Serialize};
@@ -41,6 +42,29 @@ pub struct DaemonOptions {
     pub max_jobs: u32,
     pub pause_while_gaming: bool,
     pub work_dir: PathBuf,
+    /// The FFmpeg has `tonemap_cuda`. Gyan's essentials build has not; NVENC then tone maps
+    /// with zscale.
+    pub cuda_tonemap: bool,
+}
+
+impl DaemonOptions {
+    /// Tests the computer (some seconds) and takes what suits it.
+    pub async fn detect(ffmpeg: PathBuf) -> Result<Self> {
+        info!(ffmpeg = %ffmpeg.display(), "testing video encoders");
+        tokio::task::spawn_blocking(move || {
+            let encoders = detect_encoders(&ffmpeg);
+            Self {
+                max_jobs: default_max_jobs(&encoders),
+                encoders,
+                cuda_tonemap: mbl_hwaccel::ffmpeg::probe_ffmpeg(&ffmpeg).supports_tonemap_cuda,
+                ffmpeg,
+                pause_while_gaming: true,
+                work_dir: std::env::temp_dir().join("mbl-worker"),
+            }
+        })
+        .await
+        .context("the encoder test stopped")
+    }
 }
 
 /// Default config location: `%ProgramData%\MBL\worker.json` on Windows, `worker.json` elsewhere.
@@ -50,6 +74,125 @@ pub fn default_config_path() -> PathBuf {
         return PathBuf::from(dir).join("MBL").join("worker.json");
     }
     PathBuf::from("worker.json")
+}
+
+impl WorkerConfigFile {
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path).with_context(|| {
+            format!("cannot read {}; run `mbl-worker pair` first", path.display())
+        })?;
+        serde_json::from_str(&text).with_context(|| format!("{} is not valid", path.display()))
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+        }
+        // The file holds the worker's token.
+        mbl_platform::secret_file::write(path, serde_json::to_string_pretty(self)?.as_bytes())
+            .with_context(|| format!("cannot write {}", path.display()))
+    }
+}
+
+/// The server does not know this worker (any more).
+#[derive(Debug)]
+pub struct Rejected;
+
+impl std::fmt::Display for Rejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the server rejected this worker; pair it again")
+    }
+}
+
+impl std::error::Error for Rejected {}
+
+/// Prefer an FFmpeg shipped next to the worker (Windows packages bundle one), then PATH.
+pub fn find_ffmpeg(explicit: Option<PathBuf>) -> PathBuf {
+    if let Some(path) = explicit {
+        return path;
+    }
+    let name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(name)))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from(name))
+}
+
+/// Tests this computer's encoders and pairs it with a server.
+pub async fn pair(
+    server: String,
+    code: String,
+    name: Option<String>,
+    mac: Option<String>,
+    ffmpeg: &Path,
+) -> Result<WorkerConfigFile> {
+    let hostname = mbl_platform::host_name().unwrap_or_else(|| "worker-host".into());
+    let worker_name = name.unwrap_or_else(|| hostname.clone());
+
+    info!("testing video encoders (this can take a minute)");
+    let ffmpeg_owned = ffmpeg.to_path_buf();
+    let encoders = tokio::task::spawn_blocking(move || detect_encoders(&ffmpeg_owned)).await?;
+    if encoders.is_empty() {
+        bail!("no working video encoder found with {}", ffmpeg.display());
+    }
+    let fp = mbl_hwaccel::fingerprint::detect_fingerprint();
+    let gpu_device_name = fp
+        .nvidia_gpus
+        .first()
+        .map(|g| g.name.clone())
+        .or_else(|| fp.drm_devices.first().and_then(|d| d.render_node.clone()))
+        .unwrap_or_else(|| "CPU".into());
+    let gpu_vendor = if !fp.nvidia_gpus.is_empty() {
+        "Nvidia"
+    } else if encoders.iter().any(|e| e.backend == "qsv") {
+        "Intel"
+    } else if encoders.iter().any(|e| e.backend == "d3d11Amf") {
+        "Amd"
+    } else if encoders.iter().any(|e| e.backend == "vaapi") {
+        "Vaapi"
+    } else {
+        "Cpu"
+    };
+    let capabilities = WorkerCapabilities {
+        gpu_vendor: gpu_vendor.into(),
+        gpu_device_name,
+        supported_video_decoders: Vec::new(),
+        supported_video_encoders: encoders
+            .iter()
+            .map(|e| format!("{}/{}", e.backend, e.codec))
+            .collect(),
+        supports_hardware_tonemap: false,
+        max_concurrent_sessions: default_max_jobs(&encoders),
+    };
+    let req = WorkerPairRequest {
+        pairing_code: code,
+        name: worker_name.clone(),
+        hostname: Some(hostname),
+        mac_address: mac,
+        capabilities,
+        client_cert_fingerprint: None,
+    };
+    let server = server.trim_end_matches('/').to_owned();
+    let resp = reqwest::Client::new()
+        .post(format!("{server}/api/v1/workers/pair"))
+        .timeout(Duration::from_secs(20))
+        .json(&req)
+        .send()
+        .await
+        .context("cannot connect to the MBL server")?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        bail!("server rejected pairing ({status}): {body}");
+    }
+    let paired: WorkerPairResponse = resp.json().await.context("invalid pairing response")?;
+    Ok(WorkerConfigFile {
+        server_url: server,
+        worker_id: paired.worker_id,
+        auth_token: paired.auth_token,
+        name: worker_name,
+    })
 }
 
 /// Run FFmpeg encode self-tests and return the encoders that actually work on this machine.
@@ -191,7 +334,7 @@ pub async fn run_daemon(
                 }
             },
             Ok(res) if res.status() == reqwest::StatusCode::UNAUTHORIZED => {
-                bail!("the server rejected this worker; pair it again");
+                return Err(Rejected.into());
             }
             Ok(res) => {
                 warn!(status = %res.status(), "poll rejected; retrying");
@@ -356,10 +499,7 @@ async fn run_job(
     for rendition in &job.renditions {
         std::fs::create_dir_all(dir.path().join(rendition))?;
     }
-    // Gyan's essentials FFmpeg has no `tonemap_cuda`; NVENC then tone maps with zscale.
-    static CUDA_TONEMAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let cuda_tonemap = *CUDA_TONEMAP
-        .get_or_init(|| mbl_hwaccel::ffmpeg::probe_ffmpeg(&opts.ffmpeg).supports_tonemap_cuda);
+    let cuda_tonemap = opts.cuda_tonemap;
     let args = build_args(&pipeline, &FfmpegCaps { cuda_tonemap, ..FfmpegCaps::default() })?;
     info!(
         job_id = job.job_id,

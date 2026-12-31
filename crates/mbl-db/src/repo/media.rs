@@ -423,6 +423,28 @@ pub async fn move_part(
     Ok(())
 }
 
+/// Subtitle files on a storage node that belong to a library's parts.
+pub async fn node_subtitles(
+    db: &Db,
+    library_id: LibraryId,
+) -> Result<std::collections::HashMap<PartId, std::collections::HashSet<String>>> {
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT s.part_id, s.external_path FROM streams s
+         JOIN media_parts p ON p.id = s.part_id
+         JOIN media_versions v ON v.id = p.version_id
+         JOIN media_items i ON i.id = v.item_id
+         WHERE i.library_id = ? AND s.external_path LIKE 'mblnode://%'",
+    )
+    .bind(library_id.0)
+    .fetch_all(&db.read)
+    .await?;
+    let mut out: std::collections::HashMap<_, std::collections::HashSet<_>> = Default::default();
+    for (part, path) in rows {
+        out.entry(PartId(part)).or_default().insert(path);
+    }
+    Ok(out)
+}
+
 /// The track index of an external subtitle file already added to a part.
 pub async fn external_subtitle_index(db: &Db, part_id: PartId, path: &str) -> Result<Option<u32>> {
     let idx: Option<i64> = sqlx::query_scalar(

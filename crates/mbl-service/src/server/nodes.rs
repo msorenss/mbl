@@ -1,24 +1,40 @@
 //! Remote Library Node service (M8.10, M8.11).
 //! Handles pairing codes, node registration, delta catalog sync, and smart handover.
 
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
 use mbl_db::repo::nodes;
-use std::sync::Arc;
 
 use mbl_auth::hash_token;
+use mbl_core::folders::DirListing;
 use mbl_core::{
-    Actor, Error, LibraryKind, NodeCatalogSyncRequest, NodeCatalogSyncResponse, NodeFileRef,
-    NodeHandoverResponse, NodeId, NodePairRequest, NodePairResponse, NodeProbeUpload,
-    NodeProbeUploadResponse, Result, node_library_root, parse_node_path, time::now_ms,
+    Actor, Error, FoundNode, LibraryKind, NODE_PORT, NODE_QUESTION, NodeCatalogSyncRequest,
+    NodeCatalogSyncResponse, NodeCommand, NodeFileRef, NodeHandoverResponse, NodeId,
+    NodeInvitation, NodePairRequest, NodePairResponse, NodeProbeUpload, NodeProbeUploadResponse,
+    Result, WorkerId, node_library_root, parse_node_path, time::now_ms,
 };
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
 use mbl_db::repo::nodes::{RemoteNodeLibraryRow, RemoteNodeRow};
 use mbl_scanner::{RemoteFile, Scanner};
 
-/// Files the server asks a node to probe per sync round.
-const PROBE_BATCH: usize = 200;
+/// Files the server asks a node to probe per sync round. Each round lists every folder again.
+const PROBE_BATCH: usize = 1000;
 /// Probed files accepted per upload.
 pub const MAX_PROBE_UPLOAD: usize = 100;
+/// How long the server waits for a node to answer at all.
+const ANSWER_TIME: Duration = Duration::from_secs(5);
+/// A node that has not reported in for this long is off. Nodes sync every 5 minutes.
+const SILENT_MS: i64 = 15 * 60 * 1000;
+/// How long waiting nodes have to answer a search.
+const SEARCH_TIME: Duration = Duration::from_millis(1500);
+/// Subtitle files and covers fetched from a node.
+const MAX_SMALL_FILE: u64 = 20 * 1024 * 1024;
+/// A music file or photo fetched from a node for the picture in it.
+const MAX_PICTURE_SOURCE: u64 = 300 * 1024 * 1024;
 /// Files per node library listing.
 pub const MAX_LIBRARY_FILES: usize = 250_000;
 
@@ -58,6 +74,162 @@ pub async fn signed_node_file_url(db: &Db, node_path: &str, ttl_secs: i64) -> Re
     Ok(url.into())
 }
 
+/// The client for everything read from nodes. Redirects are not followed: a signed address is
+/// meant for the node alone.
+fn node_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(ANSWER_TIME)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap_or_default()
+    })
+}
+
+async fn node_name(db: &Db, node_path: &str) -> String {
+    match parse_node_path(node_path) {
+        Some((id, ..)) => {
+            nodes::get_node(db, id).await.ok().flatten().map(|n| n.name).unwrap_or_default()
+        }
+        None => String::new(),
+    }
+}
+
+/// Asks the node for a file and tells in words why that failed. The address is left out of
+/// errors and logs: its signature opens the file.
+async fn request_node_file(
+    db: &Db,
+    node_path: &str,
+    range: Option<&str>,
+    head: bool,
+) -> Result<reqwest::Response> {
+    let url = signed_node_file_url(db, node_path, 3600).await?;
+    let mut request = if head { node_client().head(&url) } else { node_client().get(&url) };
+    if let Some(range) = range {
+        request = request.header(reqwest::header::RANGE, range);
+    }
+    let answer = match request.send().await {
+        Ok(answer) => answer,
+        Err(error) => {
+            let error = error.without_url();
+            let name = node_name(db, node_path).await;
+            tracing::warn!(node = %name, %error, "storage node does not answer");
+            return Err(Error::Unavailable(format!(
+                "The storage node '{name}' does not answer. Check that the computer is on and that mbl-node is running."
+            )));
+        }
+    };
+    let status = answer.status();
+    if status.is_success() || status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+        return Ok(answer);
+    }
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err(Error::NotFound);
+    }
+    let name = node_name(db, node_path).await;
+    tracing::warn!(node = %name, %status, "storage node refused a file");
+    Err(Error::Unavailable(if status == reqwest::StatusCode::FORBIDDEN {
+        format!(
+            "The storage node '{name}' refused the file. Check that its clock is right, or pair it again."
+        )
+    } else {
+        format!("The storage node '{name}' answered {status}.")
+    }))
+}
+
+/// Whether the node can give the file now, before a player or FFmpeg starts on it.
+pub async fn check_node_file(db: &Db, node_path: &str) -> Result<()> {
+    match tokio::time::timeout(
+        ANSWER_TIME * 2,
+        request_node_file(db, node_path, Some("bytes=0-0"), true),
+    )
+    .await
+    {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(Error::NotFound)) => {
+            Err(Error::Unavailable("The file is no longer on the storage node.".into()))
+        }
+        Ok(Err(error)) => Err(error),
+        Err(_) => Err(Error::Unavailable(format!(
+            "The storage node '{}' does not answer. Check that the computer is on and that mbl-node is running.",
+            node_name(db, node_path).await
+        ))),
+    }
+}
+
+/// Copies a node file to `to`, which appears only when the copy is whole.
+async fn copy_node_file(db: &Db, node_path: &str, to: &Path, most: u64) -> Result<()> {
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+    static COPY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let answer = request_node_file(db, node_path, None, false).await?;
+    if answer.content_length().is_some_and(|n| n > most) {
+        return Err(Error::Validation("the file on the storage node is too large".into()));
+    }
+    let number = COPY.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let part = to.with_extension(format!("{number}.tmp"));
+    if let Some(folder) = to.parent() {
+        tokio::fs::create_dir_all(folder).await?;
+    }
+    let copy = async {
+        let mut file = tokio::fs::File::create(&part).await?;
+        let (mut stream, mut size) = (answer.bytes_stream(), 0u64);
+        while let Some(bytes) = stream.next().await {
+            let bytes = bytes.map_err(|e| Error::Unavailable(e.without_url().to_string()))?;
+            size += bytes.len() as u64;
+            if size > most {
+                return Err(Error::Validation("the file on the storage node is too large".into()));
+            }
+            file.write_all(&bytes).await?;
+        }
+        file.flush().await?;
+        drop(file);
+        tokio::fs::rename(&part, to).await.map_err(Error::from)
+    };
+    let done = tokio::time::timeout(Duration::from_secs(120), copy)
+        .await
+        .unwrap_or_else(|_| Err(Error::Unavailable("the storage node is too slow".into())));
+    if done.is_err() {
+        let _ = tokio::fs::remove_file(&part).await;
+    }
+    done
+}
+
+/// A subtitle file on a node, as a file in `folder`. A copy younger than an hour is used as it
+/// is, an older one only when the node does not answer.
+pub async fn local_subtitle(
+    db: &Db,
+    node_path: &str,
+    folder: &Path,
+    name: &str,
+) -> Result<PathBuf> {
+    let extension = node_path.rsplit('.').next().filter(|e| e.len() <= 4).unwrap_or("srt");
+    let to = folder.join(format!("{name}.{extension}"));
+    let age = tokio::fs::metadata(&to)
+        .await
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .map(|t| t.elapsed().unwrap_or_default());
+    if age.is_some_and(|age| age < Duration::from_secs(3600)) {
+        return Ok(to);
+    }
+    match copy_node_file(db, node_path, &to, MAX_SMALL_FILE).await {
+        Err(Error::Unavailable(_)) if age.is_some() => Ok(to),
+        Err(error) => Err(error),
+        Ok(()) => Ok(to),
+    }
+}
+
+/// A copy of a node's music file or photo, to read a picture from. Gone when dropped.
+pub async fn picture_source(db: &Db, node_path: &str) -> Result<(tempfile::TempDir, PathBuf)> {
+    let folder = tempfile::tempdir()?;
+    let extension = node_path.rsplit('.').next().filter(|e| e.len() <= 5).unwrap_or("bin");
+    let to = folder.path().join(format!("source.{extension}"));
+    copy_node_file(db, node_path, &to, MAX_PICTURE_SOURCE).await?;
+    Ok((folder, to))
+}
+
 /// Relay a node file to the client (Range, HEAD), so remote and LAN clients use one URL.
 pub async fn relay_node_file(
     db: &Db,
@@ -66,32 +238,10 @@ pub async fn relay_node_file(
     head: bool,
 ) -> Result<axum::response::Response> {
     use axum::http::{HeaderValue, header};
-    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    let client = CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .unwrap_or_default()
-    });
-    let url = signed_node_file_url(db, node_path, 300).await?;
-    let mut request = if head { client.head(&url) } else { client.get(&url) };
-    if let Some(range) = range {
-        request = request.header(header::RANGE, range);
-    }
-    let upstream = request
-        .send()
-        .await
-        .map_err(|e| Error::Unavailable(format!("storage node is unreachable: {e}")))?;
-    let status = upstream.status();
-    if status == reqwest::StatusCode::NOT_FOUND {
-        return Err(Error::NotFound);
-    }
-    if !(status.is_success() || status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE) {
-        return Err(Error::Unavailable(format!("storage node answered {status}")));
-    }
-    let mut response = axum::response::Response::builder()
-        .status(axum::http::StatusCode::from_u16(status.as_u16()).map_err(Error::internal)?);
+    let upstream = request_node_file(db, node_path, range, head).await?;
+    let mut response = axum::response::Response::builder().status(
+        axum::http::StatusCode::from_u16(upstream.status().as_u16()).map_err(Error::internal)?,
+    );
     for name in [
         header::CONTENT_TYPE,
         header::CONTENT_LENGTH,
@@ -114,6 +264,127 @@ pub async fn relay_node_file(
         axum::body::Body::from_stream(upstream.bytes_stream())
     };
     response.body(body).map_err(Error::internal)
+}
+
+/// Fills in the node's status as it is now: `online`, `unreachable` when it reports in but the
+/// server cannot open its address (a firewall, a wrong address), else `offline`.
+async fn with_status(mut node: RemoteNodeRow) -> RemoteNodeRow {
+    let health = format!("{}/health", node.base_url);
+    let answers = tokio::time::timeout(ANSWER_TIME, node_client().get(health).send())
+        .await
+        .is_ok_and(|answer| answer.is_ok_and(|a| a.status().is_success()));
+    let reported = node.last_seen_at.is_some_and(|at| now_ms() - at < SILENT_MS);
+    node.status = match (answers, reported) {
+        (true, _) => "online",
+        (false, true) => "unreachable",
+        (false, false) => "offline",
+    }
+    .into();
+    node
+}
+
+/// This computer's address and the broadcast address on each local network it is on.
+pub(crate) fn local_networks() -> Vec<(Ipv4Addr, Ipv4Addr)> {
+    let mut places = Vec::new();
+    for interface in if_addrs::get_if_addrs().unwrap_or_default() {
+        if let if_addrs::IfAddr::V4(v4) = interface.addr
+            && let Some(broadcast) = v4.broadcast
+            && mbl_remote::classify_ip(v4.ip.into()).is_lan()
+            && !v4.ip.is_loopback()
+            && !mbl_remote::network::is_virtual_interface(&interface.name)
+        {
+            places.push((v4.ip, broadcast));
+        }
+    }
+    places
+}
+
+/// Asks every network this computer is on for nodes that wait to be added.
+async fn search() -> Vec<FoundNode> {
+    let mut places = local_networks();
+    // This computer too: a node can be on the same one as the server.
+    places.push((Ipv4Addr::LOCALHOST, Ipv4Addr::LOCALHOST));
+    let ask = |(own, everyone): (Ipv4Addr, Ipv4Addr)| async move {
+        let mut found = Vec::new();
+        let Ok(socket) = tokio::net::UdpSocket::bind((own, 0)).await else { return found };
+        let _ = socket.set_broadcast(true);
+        let _ = socket.send_to(NODE_QUESTION, (everyone, NODE_PORT)).await;
+        let listen = async {
+            let mut answer = [0u8; 1024];
+            // At most this many: anyone on the network can answer.
+            while found.len() < 50 {
+                let Ok((size, from)) = socket.recv_from(&mut answer).await else {
+                    // Windows tells here that nobody listens on the port.
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                };
+                if let Some(node) =
+                    answer.get(..size).and_then(|a| serde_json::from_slice::<FoundNode>(a).ok())
+                {
+                    found.push(FoundNode {
+                        name: node.name.chars().filter(|c| !c.is_control()).take(60).collect(),
+                        version: node.version.chars().take(20).collect(),
+                        address: format!("http://{}", SocketAddr::new(from.ip(), node.port)),
+                        port: node.port,
+                    });
+                }
+            }
+        };
+        let _ = tokio::time::timeout(SEARCH_TIME, listen).await;
+        found
+    };
+    let mut found: Vec<FoundNode> =
+        futures_util::future::join_all(places.into_iter().map(ask)).await.concat();
+    // The computer's own node answers on every address; the one on the network is the better one.
+    if found.iter().any(|n| !n.address.starts_with("http://127.")) {
+        let own: Vec<String> = found
+            .iter()
+            .filter(|n| !n.address.starts_with("http://127."))
+            .map(|n| n.name.clone())
+            .collect();
+        found.retain(|n| !n.address.starts_with("http://127.") || !own.contains(&n.name));
+    }
+    found.sort_by(|a, b| (&a.name, &a.address).cmp(&(&b.name, &b.address)));
+    found.dedup_by(|a, b| a.address == b.address);
+    found
+}
+
+/// A node's address as an administrator types it, with the usual port when none is given.
+fn node_address(text: &str) -> Result<String> {
+    let text = text.trim().trim_end_matches('/');
+    let wrong = || Error::Validation(format!("{text} is not an address"));
+    let text = if text.contains("://") { text.to_owned() } else { format!("http://{text}") };
+    let mut url = reqwest::Url::parse(&text).map_err(|_| wrong())?;
+    if url.scheme() != "http" || url.host_str().is_none() {
+        return Err(wrong());
+    }
+    if url.port().is_none() {
+        url.set_port(Some(NODE_PORT)).map_err(|()| wrong())?;
+    }
+    Ok(url.origin().ascii_serialization())
+}
+
+/// What a node says when it does not do as it is told.
+async fn node_answer(answer: reqwest::Result<reqwest::Response>) -> Result<serde_json::Value> {
+    let answer = answer.map_err(|error| {
+        tracing::warn!(error = %error.without_url(), "storage node does not answer");
+        Error::Unavailable(
+            "The storage node does not answer. Check that the computer is on, that MBL's storage node is running there, and that its firewall allows port 8430.".into(),
+        )
+    })?;
+    let status = answer.status();
+    if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::METHOD_NOT_ALLOWED
+    {
+        return Err(Error::Validation(
+            "The storage node there is too old for this. Update it, or use mbl-node on it.".into(),
+        ));
+    }
+    let body: serde_json::Value = answer.json().await.unwrap_or_default();
+    if status.is_success() {
+        return Ok(body);
+    }
+    let why = body["error"].as_str().unwrap_or("The storage node refused.");
+    Err(Error::Validation(why.trim_start_matches("validation: ").to_owned()))
 }
 
 fn valid_rel_path(rel: &str) -> bool {
@@ -151,8 +422,130 @@ impl RemoteNodeService {
         Ok(code)
     }
 
+    /// Storage nodes on the local network that wait to be added.
+    pub async fn find_waiting(&self, actor: &Actor) -> Result<Vec<FoundNode>> {
+        actor.require_admin()?;
+        Ok(search().await)
+    }
+
+    /// Invites a waiting node, which then pairs with this server on `server_port`.
+    pub async fn add_waiting(
+        &self,
+        actor: &Actor,
+        address: &str,
+        server_port: u16,
+    ) -> Result<RemoteNodeRow> {
+        actor.require_admin()?;
+        let address = node_address(address)?;
+        let invitation =
+            NodeInvitation { pairing_code: self.generate_pairing_code(actor).await?, server_port };
+        let answer = node_client()
+            .post(format!("{address}/pair"))
+            .timeout(Duration::from_secs(30))
+            .json(&invitation)
+            .send()
+            .await;
+        let answer = node_answer(answer).await?;
+        let id = answer["nodeId"].as_i64().ok_or(Error::NotFound)?;
+        self.get_node(actor, NodeId(id)).await
+    }
+
+    /// Lets the node's computer convert video for this server too, or stops that. Returns the
+    /// worker it was before.
+    pub async fn set_transcoding(
+        &self,
+        actor: &Actor,
+        id: NodeId,
+        enabled: bool,
+    ) -> Result<Option<WorkerId>> {
+        actor.require_admin()?;
+        let node = nodes::get_node(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let pairing_code = if enabled {
+            let code = crate::workers::new_pairing_code("W")?;
+            let expires_at = now_ms() + 15 * 60 * 1000;
+            mbl_db::repo::workers::create_worker_pairing_code(
+                &self.db,
+                &code,
+                actor.user_id,
+                expires_at,
+            )
+            .await?;
+            Some(code)
+        } else {
+            None
+        };
+        let answer = self.command(actor, id, &NodeCommand::Transcode { pairing_code }).await?;
+        let worker = answer["workerId"].as_i64().map(WorkerId);
+        nodes::set_node_worker(&self.db, id, worker).await?;
+        Ok(node.capabilities.worker_id)
+    }
+
+    async fn command(
+        &self,
+        actor: &Actor,
+        id: NodeId,
+        command: &NodeCommand,
+    ) -> Result<serde_json::Value> {
+        actor.require_admin()?;
+        let node = nodes::get_node(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let secret = nodes::node_stream_secret(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let body = serde_json::to_vec(command).map_err(Error::internal)?;
+        let expires = now_ms() + 60_000;
+        let signature = mbl_auth::sign_node_command(secret.as_bytes(), &body, expires);
+        let answer = node_client()
+            .post(format!("{}/command", node.base_url))
+            // Turning on transcoding tests the graphics card first.
+            .timeout(Duration::from_secs(match command {
+                NodeCommand::Transcode { pairing_code: Some(_) } => 120,
+                _ => 15,
+            }))
+            .header("x-mbl-expires", expires)
+            .header("x-mbl-signature", signature)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .await;
+        node_answer(answer).await
+    }
+
+    /// The folders in `path` on the node, or its drives.
+    pub async fn browse(
+        &self,
+        actor: &Actor,
+        id: NodeId,
+        path: Option<String>,
+    ) -> Result<DirListing> {
+        let answer = self.command(actor, id, &NodeCommand::Browse { path }).await?;
+        serde_json::from_value(answer).map_err(Error::internal)
+    }
+
+    /// Shares a folder on the node. Its library appears when the node has synced.
+    pub async fn share_folder(
+        &self,
+        actor: &Actor,
+        id: NodeId,
+        name: String,
+        kind: LibraryKind,
+        path: String,
+    ) -> Result<()> {
+        self.command(actor, id, &NodeCommand::Share { name, kind, path }).await.map(drop)
+    }
+
+    /// Stops sharing a folder on the node and deletes its library.
+    pub async fn unshare_folder(&self, actor: &Actor, id: NodeId, folder: i64) -> Result<()> {
+        self.command(actor, id, &NodeCommand::Unshare { id: folder }).await?;
+        nodes::delete_node_library(&self.db, id, folder).await
+    }
+
     /// Pair a new remote library node using a valid pairing code.
     pub async fn pair_node(&self, req: NodePairRequest) -> Result<NodePairResponse> {
+        // Before the code is used up: a mistyped address should not cost a new code.
+        let base_url = req.base_url.trim().trim_end_matches('/');
+        let parsed = reqwest::Url::parse(base_url)
+            .map_err(|_| Error::Validation("baseUrl must be an http(s) URL".into()))?;
+        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+            return Err(Error::Validation("baseUrl must be an http(s) URL".into()));
+        }
         let maybe_user = nodes::consume_node_pairing_code(
             &self.db,
             &crate::workers::normalize_pairing_code(&req.pairing_code),
@@ -168,26 +561,41 @@ impl RemoteNodeService {
         let hex_token: String = token_bytes.iter().map(|b| format!("{b:02x}")).collect();
         let auth_token = format!("mbl_nod_{hex_token}");
         let token_hash = hash_token(&auth_token);
-        let base_url = req.base_url.trim().trim_end_matches('/');
-        let parsed = reqwest::Url::parse(base_url)
-            .map_err(|_| Error::Validation("baseUrl must be an http(s) URL".into()))?;
-        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-            return Err(Error::Validation("baseUrl must be an http(s) URL".into()));
-        }
         let mut secret_bytes = [0u8; 32];
         getrandom::fill(&mut secret_bytes)
             .map_err(|e| Error::Internal(format!("failed to generate node secret: {e}").into()))?;
         let stream_secret: String = secret_bytes.iter().map(|b| format!("{b:02x}")).collect();
 
-        let node_id = nodes::register_node(
-            &self.db,
-            &req.name,
-            base_url,
-            &token_hash,
-            &req.capabilities,
-            &stream_secret,
-        )
-        .await?;
+        // Paired before with this server: the same node, so its libraries stay as they are.
+        let known = match &req.previous_token {
+            Some(token) => nodes::get_node_by_token_hash(&self.db, &hash_token(token)).await?,
+            None => None,
+        };
+        let node_id = match known {
+            Some(node) => {
+                nodes::renew_node(
+                    &self.db,
+                    node.id,
+                    &req.name,
+                    base_url,
+                    &token_hash,
+                    &stream_secret,
+                )
+                .await?;
+                node.id
+            }
+            None => {
+                nodes::register_node(
+                    &self.db,
+                    &req.name,
+                    base_url,
+                    &token_hash,
+                    &req.capabilities,
+                    &stream_secret,
+                )
+                .await?
+            }
+        };
 
         Ok(NodePairResponse {
             node_id,
@@ -209,17 +617,23 @@ impl RemoteNodeService {
 
     pub async fn list_nodes(&self, actor: &Actor) -> Result<Vec<RemoteNodeRow>> {
         actor.require_admin()?;
-        nodes::list_nodes(&self.db).await
+        let nodes = nodes::list_nodes(&self.db).await?;
+        Ok(futures_util::future::join_all(nodes.into_iter().map(with_status)).await)
     }
 
     pub async fn get_node(&self, actor: &Actor, id: NodeId) -> Result<RemoteNodeRow> {
         actor.require_admin()?;
-        let node = nodes::get_node(&self.db, id).await?;
-        node.ok_or(Error::NotFound)
+        let node = nodes::get_node(&self.db, id).await?.ok_or(Error::NotFound)?;
+        Ok(with_status(node).await)
     }
 
     pub async fn delete_node(&self, actor: &Actor, id: NodeId) -> Result<bool> {
         actor.require_admin()?;
+        if let Some(node) = nodes::get_node(&self.db, id).await?
+            && let Some(worker) = node.capabilities.worker_id
+        {
+            mbl_db::repo::workers::delete_worker(&self.db, worker).await?;
+        }
         nodes::delete_node(&self.db, id).await
     }
 
@@ -233,6 +647,9 @@ impl RemoteNodeService {
         let (synced_libraries, total_items) =
             nodes::sync_node_libraries(&self.db, node_id, &req.libraries).await?;
         nodes::update_node_heartbeat(&self.db, node_id, "online", now_ms()).await?;
+        if let Some(capabilities) = &req.capabilities {
+            nodes::set_node_capabilities(&self.db, node_id, capabilities).await?;
+        }
 
         let mut need_probe = Vec::new();
         for lib in &req.libraries {
@@ -265,11 +682,28 @@ impl RemoteNodeService {
             let listing: Vec<RemoteFile> = files
                 .iter()
                 .filter(|f| valid_rel_path(&f.path))
-                .map(|f| RemoteFile { rel: f.path.clone(), size: f.size, mtime: f.mtime })
+                .map(|f| RemoteFile {
+                    rel: f.path.clone(),
+                    size: f.size,
+                    mtime: f.mtime,
+                    unreadable: f.unreadable,
+                    subtitles: f.subtitles.clone(),
+                })
                 .collect();
             let budget = PROBE_BATCH.saturating_sub(need_probe.len());
-            let outcome =
-                self.scanner()?.reconcile_remote(library_id, &root, &listing, budget).await?;
+            // Nodes before 3.6.2 list a folder they cannot read as empty.
+            let may_be_unmounted = lib.bare || req.capabilities.is_none();
+            let outcome = self
+                .scanner()?
+                .reconcile_remote(library_id, &root, &listing, budget, may_be_unmounted)
+                .await?;
+            if outcome.looks_unmounted {
+                tracing::warn!(
+                    node = %node.name,
+                    library_id = library_id.0,
+                    "the node's folder is empty; keeping its titles"
+                );
+            }
             need_probe.extend(
                 outcome
                     .need
@@ -279,13 +713,16 @@ impl RemoteNodeService {
         }
 
         // A folder the node no longer shares: its files are gone from this server's view.
-        if req.libraries.iter().any(|l| l.files.is_some()) {
+        // A node that shares nothing any more sends an empty list; only old summaries lack files.
+        if req.libraries.is_empty()
+            || req.libraries.iter().any(|l| l.files.is_some() || l.unavailable)
+        {
             for (remote_library_id, library_id) in
                 nodes::linked_libraries(&self.db, node_id).await?
             {
                 if !req.libraries.iter().any(|l| l.remote_library_id == remote_library_id) {
                     let root = node_library_root(node_id, remote_library_id);
-                    self.scanner()?.reconcile_remote(library_id, &root, &[], 0).await?;
+                    self.scanner()?.forget_remote(library_id, &root).await?;
                 }
             }
         }
@@ -312,7 +749,13 @@ impl RemoteNodeService {
             match info {
                 Ok(info) if valid_rel_path(&file.path) => {
                     by_library.entry(file.remote_library_id).or_default().push((
-                        RemoteFile { rel: file.path, size: file.size, mtime: file.mtime },
+                        RemoteFile {
+                            rel: file.path,
+                            size: file.size,
+                            mtime: file.mtime,
+                            unreadable: false,
+                            subtitles: Some(file.subtitles),
+                        },
                         info,
                     ))
                 }

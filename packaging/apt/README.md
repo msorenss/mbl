@@ -12,6 +12,7 @@ https://msorenss.github.io/mbl/apt   suite "stable", component "main"
   the signatures with `gpgv` against the published key.
 - `mbl.list` is the sources line (also used by the pi-gen image).
 - `index.html` is the repository's landing page with the install commands.
+- `node.sh` adds the repository and installs only `mbl-node`; MBL's web app shows the command.
 - `.github/workflows/pages.yml` builds it after every successful Release workflow (and on
   changes here or a manual run) from the `.deb` files of the 3 newest releases, together with
   the Cast receiver, and deploys the whole Pages site. Without the `APT_SIGNING_KEY` secret the

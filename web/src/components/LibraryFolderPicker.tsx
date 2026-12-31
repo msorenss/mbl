@@ -10,12 +10,16 @@ type DirListing = components["schemas"]["DirListing"];
 type Props = {
   paths: string[];
   disabled?: boolean;
+  /** Browse the folders of this storage node instead of the server's own. */
+  nodeId?: number;
   onAdd: (path: string) => void;
   onRemove: (path: string) => void;
 };
 
 export function LibraryFolderPicker(props: Props) {
   const { t } = useI18n();
+  /** On a storage node one folder is chosen, and nothing is on the server. */
+  const onNode = () => props.nodeId !== undefined;
   const [listing, setListing] = createSignal<DirListing>();
   const [path, setPath] = createSignal("");
   const [loading, setLoading] = createSignal(false);
@@ -40,10 +44,14 @@ export function LibraryFolderPicker(props: Props) {
     setLoading(true);
     setError("");
     try {
-      const result = await client.GET("/api/v1/system/browse", {
-        params: { query: { path: target || undefined } },
-        signal: abort.signal,
-      });
+      const query = { path: target || undefined };
+      const result =
+        props.nodeId === undefined
+          ? await client.GET("/api/v1/system/browse", { params: { query }, signal: abort.signal })
+          : await client.GET("/api/v1/nodes/{id}/browse", {
+              params: { path: { id: props.nodeId }, query },
+              signal: abort.signal,
+            });
       if (current !== version) return;
       if (timedOut) throw new Error(t("folderTimeout"));
       if (result.error || !result.data)
@@ -69,7 +77,9 @@ export function LibraryFolderPicker(props: Props) {
 
   return (
     <fieldset disabled={props.disabled} style={{ border: "none", padding: "0", margin: "0" }}>
-      <legend style={{ "font-weight": "600", "margin-bottom": "8px" }}>{t("folderRoots")}</legend>
+      <legend style={{ "font-weight": "600", "margin-bottom": "8px" }}>
+        {t(onNode() ? "Folder" : "folderRoots")}
+      </legend>
       <Show when={props.paths.length > 0}>
         <ul style={{ padding: "0", "list-style": "none" }}>
           <For each={props.paths}>
@@ -102,12 +112,12 @@ export function LibraryFolderPicker(props: Props) {
           {t("folderRootWarning")}
         </p>
       </Show>
-      <label for="library-folder-path">{t("folderPath")}</label>
+      <label for="library-folder-path">{t(onNode() ? "Folder path" : "folderPath")}</label>
       <div style={{ display: "flex", gap: "8px", "margin-top": "6px", "margin-bottom": "8px" }}>
         <input
           id="library-folder-path"
           value={path()}
-          placeholder="/media/series"
+          placeholder={onNode() ? "" : "/media/series"}
           autocomplete="off"
           spellcheck={false}
           onInput={(event) => {
@@ -145,7 +155,9 @@ export function LibraryFolderPicker(props: Props) {
         <div role="alert" style={{ "overflow-wrap": "anywhere", "margin-bottom": "10px" }}>
           <strong>{t("folderRequestFailed")}</strong>
           <p>{error()}</p>
-          <p>{t("folderAccessHelp")}</p>
+          <Show when={!onNode()}>
+            <p>{t("folderAccessHelp")}</p>
+          </Show>
         </div>
       </Show>
       <div
@@ -165,7 +177,7 @@ export function LibraryFolderPicker(props: Props) {
           }}
         >
           <span style={{ "overflow-wrap": "anywhere", "min-width": "0" }}>
-            {t("folderCurrent")}: {listing()?.path || t("folderServerRoots")}
+            {t("folderCurrent")}: {listing()?.path || t(onNode() ? "Drives" : "folderServerRoots")}
           </span>
           <Button
             type="button"
@@ -183,7 +195,7 @@ export function LibraryFolderPicker(props: Props) {
                 props.onAdd(current);
             }}
           >
-            {t("folderAddCurrent")}
+            {t(onNode() ? "Select" : "folderAddCurrent")}
           </Button>
         </div>
         <Show when={loading()}>
@@ -219,10 +231,10 @@ export function LibraryFolderPicker(props: Props) {
                   variant="secondary"
                   size="sm"
                   disabled={loading() || !!error() || props.paths.includes(entry.path)}
-                  aria-label={`${t("folderAdd")}: ${entry.path}`}
+                  aria-label={`${t(onNode() ? "Select" : "folderAdd")}: ${entry.path}`}
                   onClick={() => props.onAdd(entry.path)}
                 >
-                  + {t("folderAdd")}
+                  {onNode() ? t("Select") : `+ ${t("folderAdd")}`}
                 </Button>
               </Row>
             )}

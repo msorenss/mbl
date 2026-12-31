@@ -156,6 +156,31 @@ impl StreamService {
         }
     }
 
+    /// A subtitle file as a local file: itself, or a copy when it is on a storage node.
+    pub async fn local_subtitle(
+        &self,
+        path: PathBuf,
+        part: PartId,
+        stream_index: u32,
+    ) -> Result<PathBuf> {
+        match path.to_str() {
+            Some(raw) if is_node_path(raw) => {
+                let folder = self.subtitle_cache_dir().join("subtitles");
+                let name = format!("{}_{stream_index}.node", part.0);
+                crate::nodes::local_subtitle(&self.db, raw, &folder, &name).await
+            }
+            _ => Ok(path),
+        }
+    }
+
+    /// Fails with a clear message when the part is on a storage node that does not give it.
+    pub async fn check_node_part(&self, path: &Path) -> Result<()> {
+        match path.to_str() {
+            Some(raw) if is_node_path(raw) => crate::nodes::check_node_file(&self.db, raw).await,
+            _ => Ok(()),
+        }
+    }
+
     /// Serve a resolved part with Range support: from disk, or relayed from its storage node.
     pub async fn serve_part(
         &self,
@@ -215,6 +240,7 @@ impl StreamService {
         let source = match external_path {
             Some(ext) => {
                 let path = verify_under_library_roots(&ext, &lib.paths)?;
+                let path = self.local_subtitle(path, part_id, stream_index).await?;
                 SubtitleSource::External { path, codec }
             }
             None => {

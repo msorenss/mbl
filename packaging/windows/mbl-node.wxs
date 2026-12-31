@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MBL Storage Node: one program that runs as a Windows service, FFmpeg and a firewall rule -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:fire="http://schemas.microsoft.com/wix/FirewallExtension"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Product Id="*"
+           Name="MBL Storage Node"
+           Language="1033"
+           Version="$(var.Version)"
+           Manufacturer="MBL Contributors"
+           UpgradeCode="6f0d3a52-1c84-4e7b-9b36-d2a85c17e4f0">
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             InstallPrivileges="elevated"
+             Description="MBL Storage Node $(var.Version) Installer" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="MblIcon" SourceFile="packaging\windows\mbl.ico" />
+    <Property Id="ARPPRODUCTICON" Value="MblIcon" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+              Value="The storage node is running. In MBL, open Administration, Hardware &amp; transcoding, Workers &amp; nodes, and choose Add computer. Do it within an hour, or restart this computer first." />
+    <WixVariable Id="WixUILicenseRtf" Value="packaging\windows\License.rtf" />
+    <UIRef Id="WixUI_InstallDir" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+
+    <Feature Id="Node" Title="MBL Storage Node" Level="1">
+      <ComponentRef Id="MblNodeService" />
+      <ComponentRef Id="MblNodeFfprobe" />
+    </Feature>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="MBL Storage Node" />
+      </Directory>
+    </Directory>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="MblNodeService" Guid="0b9c7e14-5a2f-4d68-8e31-f7c4a960d2b5" Win64="yes">
+        <File Id="mbl_node_exe" Source="mbl-node.exe" KeyPath="yes" />
+        <ServiceInstall Id="MblNodeServiceInstall"
+                        Name="MblNode"
+                        DisplayName="MBL Storage Node"
+                        Description="Shares media folders with an MBL server and converts video for it."
+                        Type="ownProcess"
+                        Start="auto"
+                        ErrorControl="normal"
+                        Arguments="run --service">
+          <util:ServiceConfig FirstFailureActionType="restart"
+                              SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="30"
+                              ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="MblNodeServiceControl"
+                        Name="MblNode"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+        <fire:FirewallException Id="MblNodeTcp"
+                                Name="MBL Storage Node"
+                                Port="8430"
+                                Protocol="tcp"
+                                Scope="any"
+                                IgnoreFailure="yes" />
+        <!-- So that MBL finds the node on the local network -->
+        <fire:FirewallException Id="MblNodeUdp"
+                                Name="MBL Storage Node (discovery)"
+                                Port="8430"
+                                Protocol="udp"
+                                Scope="localSubnet"
+                                IgnoreFailure="yes" />
+      </Component>
+      <Component Id="MblNodeFfprobe" Guid="c3e81f60-27d9-4b05-a4c2-8d5b0e6f9317" Win64="yes">
+        <File Id="ffprobe_exe" Source="ffprobe.exe" KeyPath="yes" />
+        <File Id="ffmpeg_exe" Source="ffmpeg.exe" />
+        <File Id="ffmpeg_license" Source="FFMPEG-LICENSE.txt" />
+        <File Id="ffmpeg_notice" Source="FFMPEG-NOTICE.txt" />
+        <File Id="readme" Source="README-node.txt" />
+      </Component>
+    </DirectoryRef>
+  </Product>
+</Wix>

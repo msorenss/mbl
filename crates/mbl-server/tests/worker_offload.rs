@@ -74,6 +74,7 @@ async fn worker_encodes_session_and_server_takes_over_when_it_leaves() {
         max_jobs: 1,
         pause_while_gaming: false,
         work_dir: work.path().to_path_buf(),
+        cuda_tonemap: false,
     };
     let stop = CancellationToken::new();
     let daemon = tokio::spawn(mbl_worker::run_daemon(config, opts, stop.clone()));

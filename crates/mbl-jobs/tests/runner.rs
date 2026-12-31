@@ -30,7 +30,8 @@ fn config() -> RunnerConfig {
 }
 
 async fn wait_for_status(queue: &JobQueue, id: JobId, status: &str) -> mbl_jobs::Job {
-    for _ in 0..200 {
+    // Ends as soon as it is there; a busy computer can need much longer than usual.
+    for _ in 0..1500 {
         let job = queue.get(id).await.unwrap().unwrap();
         if job.status == status {
             return job;

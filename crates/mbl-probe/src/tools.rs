@@ -31,6 +31,12 @@ impl FfTools {
         })
     }
 
+    /// Only FFprobe, for a program that reads files but never converts them.
+    pub async fn locate_ffprobe(ffprobe: &str) -> Result<Self> {
+        let ffprobe = find_binary("ffprobe", ffprobe).await?;
+        Ok(Self { ffmpeg: PathBuf::from("ffmpeg"), ffprobe })
+    }
+
     /// First line of `ffmpeg -version`.
     pub async fn version(&self) -> Result<String> {
         let out = Command::new(&self.ffmpeg).arg("-version").output().await?;

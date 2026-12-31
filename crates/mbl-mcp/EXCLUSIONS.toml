@@ -208,6 +208,22 @@ path = "/api/v1/nodes/{id}/catalog/probes"
 reason = "Storage node daemon upload of FFprobe results for its files."
 
 [[exclusions]]
+path = "/api/v1/nodes/waiting"
+reason = "Adding a storage node found on the local network; the administrator confirms the computer by eye in the web app."
+
+[[exclusions]]
+path = "/api/v1/nodes/{id}/browse"
+reason = "Folder browser on another computer; kept out of reach of assistants."
+
+[[exclusions]]
+path = "/api/v1/nodes/{id}/transcoding"
+reason = "Putting another computer to work is left to the administrator in the web app."
+
+[[exclusions]]
+path = "/api/v1/nodes/{id}/libraries/{folderId}"
+reason = "Choosing which folders another computer shares is left to the administrator in the web app."
+
+[[exclusions]]
 path = "/api/v1/nodes/{id}/stream/handover/{itemId}"
 reason = "Player direct LAN streaming handover evaluation."
 

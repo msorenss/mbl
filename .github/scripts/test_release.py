@@ -57,10 +57,10 @@ class ReleaseGuards(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     release.verify_uploaded(root, assets)
 
-    def test_asset_manifest_and_checksums_cover_all_sixteen_packages(self):
+    def test_asset_manifest_and_checksums_cover_all_seventeen_packages(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for name in ("dist-windows.zip", "dist-windows.msi", "dist-worker-windows.zip", "dist-node-windows.zip"):
+            for name in ("dist-windows.zip", "dist-windows.msi", "dist-worker-windows.zip", "dist-node-windows.zip", "dist-node-windows.msi"):
                 (root / name).write_bytes(name.encode())
             for arch, deb_arch in (("x86_64", "amd64"), ("arm64", "arm64")):
                 for name in ("mbl", "mbl-worker", "mbl-node"):
@@ -71,7 +71,7 @@ class ReleaseGuards(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     release.prepare_assets(root, "v1.1.0", notes)
                 sums = (root / "SHA256SUMS").read_text().splitlines()
-                self.assertEqual(len(sums), 16)
+                self.assertEqual(len(sums), 17)
                 for line in sums:
                     digest, name = line.split("  ", 1)
                     self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), digest)

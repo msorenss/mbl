@@ -1,0 +1,33 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        # The storage node runs as the same account as MBL's other programs.
+        if ! getent passwd mbl >/dev/null; then
+            useradd --system --user-group --shell /usr/sbin/nologin --home-dir /var/lib/mbl --no-create-home mbl
+        fi
+        # The graphics card, when the node also converts video.
+        for group in video render; do
+            if getent group "$group" >/dev/null; then
+                usermod -aG "$group" mbl || true
+            fi
+        done
+        mkdir -p /var/lib/mbl-node
+        chown -R mbl:mbl /var/lib/mbl-node
+        chmod 750 /var/lib/mbl-node
+
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+            systemctl enable mbl-node.service || true
+            systemctl restart mbl-node.service || true
+        fi
+        # A new node waits to be added; one that is updated goes on as before.
+        if [ -z "$2" ]; then
+            echo "The MBL storage node is running. In MBL, open Administration,"
+            echo "Hardware & transcoding, Workers & nodes, and choose Add computer."
+        fi
+        ;;
+esac
+
+exit 0

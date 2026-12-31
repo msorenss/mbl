@@ -1,6 +1,8 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import client from "../../api/client";
+import { apiErrorMessage } from "../../api/errors";
 import type { components } from "../../api/schema";
+import { AddNodeDialog, AddNodeFolderDialog } from "../../components/StorageNodeDialogs";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -11,6 +13,7 @@ import { useI18n } from "../../i18n";
 
 type WorkerRow = components["schemas"]["WorkerRow"];
 type RemoteNodeRow = components["schemas"]["RemoteNodeRow"];
+type NodeLibraryRow = components["schemas"]["RemoteNodeLibraryRow"];
 
 export function Workers(props: { embedded?: boolean } = {}) {
   const { showToast } = useToast();
@@ -18,6 +21,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
 
   const [workers, setWorkers] = createSignal<WorkerRow[]>([]);
   const [nodes, setNodes] = createSignal<RemoteNodeRow[]>([]);
+  const [folders, setFolders] = createSignal<Record<number, NodeLibraryRow[]>>({});
   const [loading, setLoading] = createSignal(true);
 
   // Pairing code dialog state
@@ -25,6 +29,9 @@ export function Workers(props: { embedded?: boolean } = {}) {
   const [workerPairingCode, setWorkerPairingCode] = createSignal<string | null>(null);
 
   const [pairingNodeModal, setPairingNodeModal] = createSignal(false);
+  const [addingNode, setAddingNode] = createSignal(false);
+  const [folderNode, setFolderNode] = createSignal<RemoteNodeRow>();
+  const [changing, setChanging] = createSignal<number>();
   const [nodePairingCode, setNodePairingCode] = createSignal<string | null>(null);
 
   const loadAll = async () => {
@@ -40,6 +47,15 @@ export function Workers(props: { embedded?: boolean } = {}) {
       }
       if (Array.isArray(nodesRes.data)) {
         setNodes(nodesRes.data as RemoteNodeRow[]);
+        const lists = await Promise.all(
+          nodesRes.data.map(async (n) => {
+            const { data } = await client.GET("/api/v1/nodes/{id}/libraries", {
+              params: { path: { id: n.id } },
+            });
+            return [n.id, data ?? []] as const;
+          }),
+        );
+        setFolders(Object.fromEntries(lists));
       }
     } catch {
       showToast({
@@ -156,9 +172,56 @@ export function Workers(props: { embedded?: boolean } = {}) {
     }
   };
 
+  /** A worker that was removed in the list above counts as off, whatever the node last said. */
+  const converts = (node: RemoteNodeRow) =>
+    workers().some((worker) => worker.id === node.capabilities.workerId);
+
+  const setTranscoding = async (node: RemoteNodeRow) => {
+    const enabled = !converts(node);
+    const failed = t("Could not change video conversion");
+    setChanging(node.id);
+    try {
+      const { error } = await client.PUT("/api/v1/nodes/{id}/transcoding", {
+        params: { path: { id: node.id } },
+        body: { enabled },
+      });
+      if (error) throw new Error(apiErrorMessage(error, failed));
+      if (enabled) {
+        showToast({
+          title: node.name,
+          message: "This computer now converts video for the server when it is on.",
+          type: "success",
+        });
+      }
+      await loadAll();
+    } catch (cause) {
+      showToast({ title: "Error", message: apiErrorMessage(cause, failed), type: "error" });
+    } finally {
+      setChanging(undefined);
+    }
+  };
+
+  const removeFolder = async (node: number, folder: NodeLibraryRow) => {
+    const question = t(
+      "Remove this folder and its library from MBL? No files are deleted, but MBL forgets what was watched there.",
+    );
+    if (!confirm(`${folder.name}: ${question}`)) return;
+    const failed = t("Could not remove the folder");
+    try {
+      const { error } = await client.DELETE("/api/v1/nodes/{id}/libraries/{folderId}", {
+        params: { path: { id: node, folderId: folder.remoteLibraryId } },
+      });
+      if (error) throw new Error(apiErrorMessage(error, failed));
+      setTimeout(() => void loadAll(), 2000);
+    } catch (cause) {
+      showToast({ title: "Error", message: apiErrorMessage(cause, failed), type: "error" });
+    }
+  };
+
   const formatBytes = (bytes?: number | null) => {
     if (!bytes) return "Unknown";
     const tb = bytes / 1_000_000_000_000;
+    if (tb < 1) return `${Math.round(tb * 1000)} GB`;
     return `${tb.toFixed(1)} TB`;
   };
 
@@ -172,6 +235,10 @@ export function Workers(props: { embedded?: boolean } = {}) {
         return <StatusPill tone="warn">{t("Paused for gaming")}</StatusPill>;
       case "online":
         return <StatusPill tone="ok">{t("Online")}</StatusPill>;
+      case "unreachable":
+        return <StatusPill tone="warn">{t("Unreachable")}</StatusPill>;
+      case "offline":
+        return <StatusPill>{t("Offline")}</StatusPill>;
       default:
         return <StatusPill>{status || t("Offline")}</StatusPill>;
     }
@@ -186,11 +253,11 @@ export function Workers(props: { embedded?: boolean } = {}) {
 
   const pairButtons = (
     <>
-      <Button variant="secondary" onClick={handleGenerateWorkerCode}>
-        {t("Pair transcode worker")}
+      <Button variant="primary" onClick={() => setAddingNode(true)}>
+        {t("Add computer")}
       </Button>
-      <Button variant="secondary" onClick={handleGenerateNodeCode}>
-        {t("Pair storage node")}
+      <Button variant="ghost" onClick={handleGenerateWorkerCode}>
+        {t("Pair transcode worker")}
       </Button>
     </>
   );
@@ -219,7 +286,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
               text={
                 loading()
                   ? undefined
-                  : "Install mbl-worker on a PC with a graphics card and pair it with a code."
+                  : "Add a computer with a graphics card or a fast processor, and let it convert video."
               }
             />
           }
@@ -241,20 +308,18 @@ export function Workers(props: { embedded?: boolean } = {}) {
                       `${w.capabilities.gpuDeviceName} (${w.capabilities.gpuVendor})`,
                     )}
                     {fact("Max sessions", w.maxSessions)}
-                    {fact("MAC address", w.macAddress || t("Not registered"))}
+                    <Show when={w.macAddress}>{(mac) => fact("MAC address", mac())}</Show>
                     {fact(
                       "Encoders",
                       w.capabilities.supportedVideoEncoders.join(", ") || t("None"),
                     )}
                   </dl>
                   <div class="mbl-card-foot">
-                    <Button
-                      variant="secondary"
-                      onClick={() => handleWakeWorker(w.id)}
-                      disabled={!w.macAddress}
-                    >
-                      {t("Wake")}
-                    </Button>
+                    <Show when={w.macAddress}>
+                      <Button variant="secondary" onClick={() => handleWakeWorker(w.id)}>
+                        {t("Wake")}
+                      </Button>
+                    </Show>
                     <Button variant="danger" onClick={() => handleRevokeWorker(w.id)}>
                       {t("Remove")}
                     </Button>
@@ -303,12 +368,58 @@ export function Workers(props: { embedded?: boolean } = {}) {
                         `${formatBytes(n.capabilities.storageAvailableBytes)} free of ${formatBytes(n.capabilities.storageTotalBytes)}`,
                       ),
                     )}
-                    {fact(
-                      "Hardware transcoding",
-                      n.capabilities.supportsHardwareTranscode ? t("Yes") : t("No"),
-                    )}
+                    <Show when={n.capabilities.version}>
+                      {(version) => fact("Version", version())}
+                    </Show>
+                    <Show when={n.status !== "online" && n.lastSeenAt}>
+                      {(at) => fact("Last seen", new Date(at()).toLocaleString())}
+                    </Show>
+                    <Show when={folders()[n.id]?.length}>
+                      {fact(
+                        "Folders",
+                        <For each={folders()[n.id]}>
+                          {(folder) => (
+                            <div>
+                              {folder.name} ({folder.itemCount})
+                              <Show when={folder.unavailable}> · {t("Not connected")}</Show>{" "}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`${t("Remove")}: ${folder.name}`}
+                                onClick={() => void removeFolder(n.id, folder)}
+                              >
+                                ✕
+                              </Button>
+                            </div>
+                          )}
+                        </For>,
+                      )}
+                    </Show>
                   </dl>
+                  <Show when={n.status === "unreachable"}>
+                    <p class="mbl-help">
+                      {t(
+                        "The node reports in, but the server cannot open its address. If the computer is on, allow the port in its firewall.",
+                      )}
+                    </p>
+                  </Show>
                   <div class="mbl-card-foot">
+                    <Button
+                      variant="secondary"
+                      disabled={n.status !== "online"}
+                      onClick={() => setFolderNode(n)}
+                    >
+                      {t("Add folder")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={n.status !== "online" || changing() !== undefined}
+                      onClick={() => void setTranscoding(n)}
+                    >
+                      {changing() === n.id
+                        ? t("Testing the computer…")
+                        : t(converts(n) ? "Stop converting video" : "Let it convert video")}
+                    </Button>
                     <Button variant="danger" onClick={() => handleRevokeNode(n.id)}>
                       {t("Remove")}
                     </Button>
@@ -342,6 +453,33 @@ export function Workers(props: { embedded?: boolean } = {}) {
         </div>
       </Dialog>
 
+      <AddNodeDialog
+        open={addingNode()}
+        onClose={() => setAddingNode(false)}
+        onAdded={(node) => {
+          setAddingNode(false);
+          setFolderNode(node);
+          void loadAll();
+        }}
+        onUseCode={() => {
+          setAddingNode(false);
+          void handleGenerateNodeCode();
+        }}
+      />
+      <AddNodeFolderDialog
+        node={folderNode()}
+        onClose={() => setFolderNode(undefined)}
+        onAdded={() => {
+          setFolderNode(undefined);
+          showToast({
+            title: "Folder added",
+            message: "The library appears in a moment and fills up while the files are read.",
+            type: "success",
+          });
+          setTimeout(() => void loadAll(), 2000);
+        }}
+      />
+
       <Dialog
         open={pairingNodeModal()}
         onOpenChange={(open) => {
@@ -354,8 +492,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
         <div class="mbl-fields">
           <code class="mbl-code mbl-code-big">{nodePairingCode()}</code>
           <code class="mbl-code">
-            mbl-node pair --server {window.location.origin} --code {nodePairingCode()} --base-url
-            &lt;NODE_URL&gt;
+            mbl-node pair --server {window.location.origin} --code {nodePairingCode()}
           </code>
           <p class="mbl-help">{t("Then share folders on the node and start it:")}</p>
           <code class="mbl-code">
