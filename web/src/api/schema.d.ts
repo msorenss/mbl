@@ -4376,7 +4376,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Stops sharing a folder on a storage node. Its titles are marked missing. */
+        /** Stops sharing a folder on a storage node and deletes its library. No files are deleted. */
         delete: operations["unshare_node_folder"];
         options?: never;
         head?: never;

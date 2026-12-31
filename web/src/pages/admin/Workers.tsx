@@ -172,7 +172,9 @@ export function Workers(props: { embedded?: boolean } = {}) {
   };
 
   const removeFolder = async (node: number, folder: NodeLibraryRow) => {
-    const question = t("Stop sharing this folder? No files are deleted.");
+    const question = t(
+      "Remove this folder and its library from MBL? No files are deleted, but MBL forgets what was watched there.",
+    );
     if (!confirm(`${folder.name}: ${question}`)) return;
     const failed = t("Could not remove the folder");
     try {

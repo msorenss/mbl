@@ -347,7 +347,7 @@ async fn share_folder(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Stops sharing a folder on a storage node. Its titles are marked missing.
+/// Stops sharing a folder on a storage node and deletes its library. No files are deleted.
 #[utoipa::path(
     delete,
     path = "/api/v1/nodes/{id}/libraries/{folderId}",

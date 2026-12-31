@@ -63,8 +63,8 @@ also after a restart.
    node**. The computer is in the list; press **Add**.
 2. Choose a folder on it, a name and what it holds. The library appears within a minute and fills
    up while the node reads its files.
-3. More folders: **Add folder** on the node's card. ✕ after a folder stops sharing it; no files are
-   deleted.
+3. More folders: **Add folder** on the node's card. ✕ after a folder removes it and its
+   library from MBL; no files are deleted.
 
 The node waits to be added for an hour after it was installed or started, and only for a server on
 its own network. After that, restart the computer (or the service *MBL Storage Node*, on Linux

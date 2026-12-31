@@ -76,6 +76,14 @@ it("offers the installer and finds the node once it runs", async () => {
   expect(document.body.textContent).toContain("attic");
 });
 
+it("keeps the button while it goes on searching", async () => {
+  await openAdd();
+  const before = button("Add");
+  found = [{ ...waiting }];
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(button("Add")).toBe(before);
+});
+
 it("says why a node could not be added", async () => {
   vi.spyOn(client, "POST").mockResolvedValue({
     error: { error: { code: "validation", message: "This node belongs to a server already" } },

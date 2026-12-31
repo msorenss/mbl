@@ -376,8 +376,8 @@ async fn node_answer(answer: reqwest::Result<reqwest::Response>) -> Result<serde
     if status.is_success() {
         return Ok(body);
     }
-    let why = body["error"].as_str().unwrap_or("The storage node refused.").to_owned();
-    Err(Error::Validation(why))
+    let why = body["error"].as_str().unwrap_or("The storage node refused.");
+    Err(Error::Validation(why.trim_start_matches("validation: ").to_owned()))
 }
 
 fn valid_rel_path(rel: &str) -> bool {
@@ -490,9 +490,10 @@ impl RemoteNodeService {
         self.command(actor, id, &NodeCommand::Share { name, kind, path }).await.map(drop)
     }
 
-    /// Stops sharing a folder on the node. Its titles are marked missing.
+    /// Stops sharing a folder on the node and deletes its library.
     pub async fn unshare_folder(&self, actor: &Actor, id: NodeId, folder: i64) -> Result<()> {
-        self.command(actor, id, &NodeCommand::Unshare { id: folder }).await.map(drop)
+        self.command(actor, id, &NodeCommand::Unshare { id: folder }).await?;
+        nodes::delete_node_library(&self.db, id, folder).await
     }
 
     /// Pair a new remote library node using a valid pairing code.

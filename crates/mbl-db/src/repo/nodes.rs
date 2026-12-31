@@ -219,6 +219,21 @@ pub async fn delete_node(db: &Db, id: NodeId) -> Result<bool> {
     Ok(res.rows_affected() > 0)
 }
 
+/// Deletes the library of one folder on a node, which an administrator stopped sharing.
+pub async fn delete_node_library(db: &Db, node_id: NodeId, remote_library_id: i64) -> Result<()> {
+    let mut tx = db.write.begin().await?;
+    for sql in [
+        "DELETE FROM libraries WHERE id IN
+           (SELECT library_id FROM remote_node_library_links
+            WHERE node_id = ? AND remote_library_id = ?)",
+        "DELETE FROM remote_node_libraries WHERE node_id = ? AND remote_library_id = ?",
+    ] {
+        sqlx::query(sql).bind(node_id.0).bind(remote_library_id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Key for signing file URLs on this node (`None` for nodes paired before 1.3.9).
 pub async fn node_stream_secret(db: &Db, id: NodeId) -> Result<Option<String>> {
     let secret: Option<Option<String>> =

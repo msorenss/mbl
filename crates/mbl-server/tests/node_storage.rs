@@ -288,7 +288,9 @@ async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
     assert!(count("SELECT COUNT(*) FROM media_parts WHERE missing_since IS NULL").await);
     let gone = app.call(Method::DELETE, &format!("{shares}/1"), Some(&admin), None).await;
     assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
-    assert!(count("SELECT COUNT(*) FROM media_parts WHERE missing_since IS NOT NULL").await);
+    let left: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM libraries").fetch_one(&db.read).await.unwrap();
+    assert_eq!(left, 0);
 
     // A command nobody signed is refused.
     let forged = http.post(format!("{page}command")).body(r#"{"do":"browse"}"#);

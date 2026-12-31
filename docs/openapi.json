@@ -11632,7 +11632,7 @@
         "tags": [
           "nodes"
         ],
-        "summary": "Stops sharing a folder on a storage node. Its titles are marked missing.",
+        "summary": "Stops sharing a folder on a storage node and deletes its library. No files are deleted.",
         "operationId": "unshare_node_folder",
         "parameters": [
           {

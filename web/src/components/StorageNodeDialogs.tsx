@@ -53,7 +53,8 @@ export function AddNodeDialog(props: {
     setSearching(true);
     try {
       const { data } = await client.GET("/api/v1/nodes/waiting");
-      if (data) setFound(data);
+      // The same nodes again: keep the buttons, or a press between two searches is lost.
+      if (data && JSON.stringify(data) !== JSON.stringify(found())) setFound(data);
     } finally {
       setSearching(false);
     }
@@ -147,8 +148,11 @@ export function AddNodeDialog(props: {
             <strong>Windows</strong>
           </p>
           <p class="mbl-help">
-            {t("Download the installer there and open it. It needs no settings.")}{" "}
+            {t("Download the installer there and open it. It needs no settings.")}
+          </p>
+          <p>
             <a
+              class="mbl-button-link"
               href={
                 version()
                   ? `${RELEASES}/download/v${version()}/mbl-node-v${version()}-windows-x86_64.msi`
