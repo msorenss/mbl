@@ -143,6 +143,14 @@ pub fn is_local_system() -> bool {
     })
 }
 
+/// Lets only this account, LocalSystem and administrators use a file.
+pub(crate) fn only_this_account(path: &Path) -> Result<()> {
+    let buffer = own_token(TOKEN_QUERY).and_then(|t| token_information(&t, TokenUser))?;
+    // SAFETY: Windows filled the buffer with a TOKEN_USER, whose SID lies in the buffer.
+    let user = sid_text(unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid })?;
+    set_access(path, &format!("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;{user})"), true)
+}
+
 /// A program's own name in access lists. S-1-9 is for names that programs make up themselves;
 /// the rest is the folder's name, four letters to a number.
 fn sid_of(program: &str) -> Result<String> {

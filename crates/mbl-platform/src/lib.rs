@@ -7,6 +7,7 @@ pub mod limited;
 pub mod netfs;
 #[cfg(windows)]
 pub mod private_data;
+pub mod secret_file;
 pub mod system;
 pub mod thermal;
 

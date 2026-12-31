@@ -10,6 +10,8 @@ type DirListing = components["schemas"]["DirListing"];
 type Props = {
   paths: string[];
   disabled?: boolean;
+  /** Browse the folders of this storage node instead of the server's own. */
+  nodeId?: number;
   onAdd: (path: string) => void;
   onRemove: (path: string) => void;
 };
@@ -40,10 +42,14 @@ export function LibraryFolderPicker(props: Props) {
     setLoading(true);
     setError("");
     try {
-      const result = await client.GET("/api/v1/system/browse", {
-        params: { query: { path: target || undefined } },
-        signal: abort.signal,
-      });
+      const query = { path: target || undefined };
+      const result =
+        props.nodeId === undefined
+          ? await client.GET("/api/v1/system/browse", { params: { query }, signal: abort.signal })
+          : await client.GET("/api/v1/nodes/{id}/browse", {
+              params: { path: { id: props.nodeId }, query },
+              signal: abort.signal,
+            });
       if (current !== version) return;
       if (timedOut) throw new Error(t("folderTimeout"));
       if (result.error || !result.data)

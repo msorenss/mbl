@@ -4,6 +4,7 @@
 //! a library root; only the last few components are looked at.
 
 /// Filesystem walking (the only I/O here), shared by the scanner and storage nodes.
+pub mod sidecar;
 pub mod walk;
 
 mod common;

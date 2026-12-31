@@ -11301,6 +11301,75 @@
         ]
       }
     },
+    "/api/v1/nodes/waiting": {
+      "get": {
+        "tags": [
+          "nodes"
+        ],
+        "summary": "Storage nodes on the local network that wait to be added (takes about two seconds).",
+        "operationId": "find_waiting_nodes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FoundNode"
+                  }
+                }
+              }
+            }
+          },
+          "403": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "nodes"
+        ],
+        "summary": "Adds a storage node that waits, by its address. No code is needed.",
+        "operationId": "add_waiting_node",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddWaitingNode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteNodeRow"
+                }
+              }
+            }
+          },
+          "403": {},
+          "422": {
+            "description": "The node belongs to a server or no longer waits"
+          },
+          "503": {
+            "description": "The node does not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/nodes/{id}": {
       "get": {
         "tags": [
@@ -11376,6 +11445,52 @@
         ]
       }
     },
+    "/api/v1/nodes/{id}/browse": {
+      "get": {
+        "tags": [
+          "nodes"
+        ],
+        "summary": "The folders on a storage node, to choose one to share.",
+        "operationId": "browse_node_folders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirListing"
+                }
+              }
+            }
+          },
+          "403": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/nodes/{id}/catalog/probes": {
       "post": {
         "tags": [
@@ -11433,7 +11548,7 @@
         "tags": [
           "nodes"
         ],
-        "operationId": "list_libraries",
+        "operationId": "list_node_libraries",
         "parameters": [
           {
             "name": "id",
@@ -11465,6 +11580,85 @@
           "404": {
             "description": "Node not found"
           }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "nodes"
+        ],
+        "summary": "Shares a folder on a storage node. Its library appears within a minute.",
+        "operationId": "share_node_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareNodeFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/nodes/{id}/libraries/{folderId}": {
+      "delete": {
+        "tags": [
+          "nodes"
+        ],
+        "summary": "Stops sharing a folder on a storage node. Its titles are marked missing.",
+        "operationId": "unshare_node_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {},
+          "422": {},
+          "503": {}
         },
         "security": [
           {
@@ -21363,6 +21557,18 @@
           }
         }
       },
+      "AddWaitingNode": {
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "`192.168.1.60`, or with another port than 8430: `192.168.1.60:8500`."
+          }
+        }
+      },
       "AdminPasswordReset": {
         "type": "object",
         "properties": {
@@ -25621,6 +25827,27 @@
           "login": {
             "type": "string",
             "description": "The username or the account's email address."
+          }
+        }
+      },
+      "FoundNode": {
+        "type": "object",
+        "description": "A storage node on the local network that waits to be added to a server.",
+        "required": [
+          "name",
+          "version",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Where the server reaches it. Filled in by the server; a node only tells its port."
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -32197,6 +32424,13 @@
           },
           "supportsHardwareTranscode": {
             "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The node program's version (nodes from 3.7)."
           }
         }
       },
@@ -32207,6 +32441,17 @@
           "libraries"
         ],
         "properties": {
+          "capabilities": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NodeCapabilities",
+                "description": "The node's version and disk space as they are now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "libraries": {
             "type": "array",
             "items": {
@@ -32261,6 +32506,20 @@
           "size": {
             "type": "integer",
             "format": "int64"
+          },
+          "subtitles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the subtitle files beside it. Absent from nodes before 3.7."
+          },
+          "unreadable": {
+            "type": "boolean",
+            "description": "The node could not read the file as media; the server does not ask for it again."
           }
         }
       },
@@ -32317,6 +32576,10 @@
           "itemCount"
         ],
         "properties": {
+          "bare": {
+            "type": "boolean",
+            "description": "Nothing at all is in the folder, as in a mount point without its disk."
+          },
           "files": {
             "type": [
               "array",
@@ -32341,6 +32604,10 @@
           "remoteLibraryId": {
             "type": "integer",
             "format": "int64"
+          },
+          "unavailable": {
+            "type": "boolean",
+            "description": "The folder cannot be read now (a drive that is not connected). Its files are kept."
           }
         }
       },
@@ -32371,6 +32638,13 @@
           },
           "pairingCode": {
             "type": "string"
+          },
+          "previousToken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The token from an earlier pairing with this server: the node keeps its number, and with it\nits libraries and what was watched."
           }
         }
       },
@@ -32485,6 +32759,13 @@
           "size": {
             "type": "integer",
             "format": "int64"
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the subtitle files beside it."
           }
         }
       },
@@ -36643,6 +36924,7 @@
           "name",
           "kind",
           "itemCount",
+          "unavailable",
           "createdAt",
           "updatedAt"
         ],
@@ -36671,6 +36953,10 @@
           "remoteLibraryId": {
             "type": "integer",
             "format": "int64"
+          },
+          "unavailable": {
+            "type": "boolean",
+            "description": "The node cannot read the folder now; its titles are kept."
           },
           "updatedAt": {
             "type": "integer",
@@ -37771,6 +38057,26 @@
         "properties": {
           "needsSetup": {
             "type": "boolean"
+          }
+        }
+      },
+      "ShareNodeFolder": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "path"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LibraryKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder on the node's computer."
           }
         }
       },

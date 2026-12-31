@@ -4282,6 +4282,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Storage nodes on the local network that wait to be added (takes about two seconds). */
+        get: operations["find_waiting_nodes"];
+        put?: never;
+        /** Adds a storage node that waits, by its address. No code is needed. */
+        post: operations["add_waiting_node"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{id}": {
         parameters: {
             query?: never;
@@ -4293,6 +4311,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["delete_node"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{id}/browse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The folders on a storage node, to choose one to share. */
+        get: operations["browse_node_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4321,10 +4356,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_libraries"];
+        get: operations["list_node_libraries"];
+        put?: never;
+        /** Shares a folder on a storage node. Its library appears within a minute. */
+        post: operations["share_node_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{id}/libraries/{folderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Stops sharing a folder on a storage node. Its titles are marked missing. */
+        delete: operations["unshare_node_folder"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8242,6 +8295,10 @@ export interface components {
             token: string;
             url: string;
         };
+        AddWaitingNode: {
+            /** @description `192.168.1.60`, or with another port than 8430: `192.168.1.60:8500`. */
+            address: string;
+        };
         AdminPasswordReset: {
             /**
              * @description A temporary password the user must change at the next sign-in. Leave it out to get a
@@ -9575,6 +9632,13 @@ export interface components {
         ForgotPasswordRequest: {
             /** @description The username or the account's email address. */
             login: string;
+        };
+        /** @description A storage node on the local network that waits to be added to a server. */
+        FoundNode: {
+            /** @description Where the server reaches it. Filled in by the server; a node only tells its port. */
+            address: string;
+            name: string;
+            version: string;
         };
         /** @description A friend from another server, as administrators here see them. */
         Friend: {
@@ -11741,9 +11805,12 @@ export interface components {
             storageTotalBytes?: number | null;
             supportedVideoEncoders: string[];
             supportsHardwareTranscode: boolean;
+            /** @description The node program's version (nodes from 3.7). */
+            version?: string | null;
         };
         /** @description Delta catalog synchronization request from a storage node. */
         NodeCatalogSyncRequest: {
+            capabilities?: components["schemas"]["NodeCapabilities"] | null;
             libraries: components["schemas"]["NodeLibrary"][];
         };
         /** @description Catalog sync response returned by central server. */
@@ -11765,6 +11832,10 @@ export interface components {
             path: string;
             /** Format: int64 */
             size: number;
+            /** @description Names of the subtitle files beside it. Absent from nodes before 3.7. */
+            subtitles?: string[] | null;
+            /** @description The node could not read the file as media; the server does not ask for it again. */
+            unreadable?: boolean;
         };
         /** @description A file the server wants probe data for. */
         NodeFileRef: {
@@ -11782,6 +11853,8 @@ export interface components {
         NodeId: number;
         /** @description Single library summary exported by a storage node. */
         NodeLibrary: {
+            /** @description Nothing at all is in the folder, as in a mount point without its disk. */
+            bare?: boolean;
             /**
              * @description Complete file listing of the library. When present the server mirrors it as a regular
              *     MBL library; when absent only the summary is stored.
@@ -11794,6 +11867,8 @@ export interface components {
             name: string;
             /** Format: int64 */
             remoteLibraryId: number;
+            /** @description The folder cannot be read now (a drive that is not connected). Its files are kept. */
+            unavailable?: boolean;
         };
         /** @description Remote library node pairing request. */
         NodePairRequest: {
@@ -11802,6 +11877,11 @@ export interface components {
             clientCertFingerprint?: string | null;
             name: string;
             pairingCode: string;
+            /**
+             * @description The token from an earlier pairing with this server: the node keeps its number, and with it
+             *     its libraries and what was watched.
+             */
+            previousToken?: string | null;
         };
         /** @description Remote library node pairing response. */
         NodePairResponse: {
@@ -11838,6 +11918,8 @@ export interface components {
             remoteLibraryId: number;
             /** Format: int64 */
             size: number;
+            /** @description Names of the subtitle files beside it. */
+            subtitles?: string[];
         };
         /** @enum {string} */
         NoteKind: "normal" | "golden" | "freestyle" | "rap" | "rapGolden";
@@ -13114,6 +13196,8 @@ export interface components {
             nodeId: components["schemas"]["NodeId"];
             /** Format: int64 */
             remoteLibraryId: number;
+            /** @description The node cannot read the folder now; its titles are kept. */
+            unavailable: boolean;
             /** Format: int64 */
             updatedAt: number;
         };
@@ -13452,6 +13536,12 @@ export interface components {
         };
         SetupStatus: {
             needsSetup: boolean;
+        };
+        ShareNodeFolder: {
+            kind: components["schemas"]["LibraryKind"];
+            name: string;
+            /** @description The folder on the node's computer. */
+            path: string;
         };
         /** @description Missing episodes of one show. */
         ShowMissing: {
@@ -25728,6 +25818,74 @@ export interface operations {
             };
         };
     };
+    find_waiting_nodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundNode"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_waiting_node: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWaitingNode"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteNodeRow"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The node belongs to a server or no longer waits */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The node does not answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_node: {
         parameters: {
             query?: never;
@@ -25798,6 +25956,41 @@ export interface operations {
             };
         };
     };
+    browse_node_folders: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirListing"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     upload_probes: {
         parameters: {
             query?: never;
@@ -25838,7 +26031,7 @@ export interface operations {
             };
         };
     };
-    list_libraries: {
+    list_node_libraries: {
         parameters: {
             query?: never;
             header?: never;
@@ -25867,6 +26060,85 @@ export interface operations {
             };
             /** @description Node not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_node_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareNodeFolder"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unshare_node_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                folderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

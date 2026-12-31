@@ -588,6 +588,7 @@ impl PlaybackService {
         let subtitles = build_subtitle_tracks(&media_info, &profile, part.id, &stream_token);
         let markers = self.load_markers(part.item_id, part.id, &media_info).await;
 
+        self.stream.check_node_part(&verified_path).await?;
         let _starting = PlaybackStarting::new(self.starting.clone());
         let generated_playlist =
             req.wait_for_ready && profile.is_cast() && matches!(decision.video, StreamAction::Copy);
@@ -1314,7 +1315,19 @@ impl PlaybackService {
         let source_stereo = video_stream.map(|v| v.layout(&verified_path.to_string_lossy()).0);
         let (video_op, output_stereo) = fit_stereo(video_op, source_stereo, video_stream, profile);
         let audio_op = audio_op_for(decision, audio_stream, profile, audio_offset_ms);
-        let subtitle_op = subtitle_op_for(decision, ctx.subtitle_index, media_info, library_roots)?;
+        let subtitle_op = match (
+            subtitle_op_for(decision, ctx.subtitle_index, media_info, library_roots)?,
+            ctx.subtitle_index,
+        ) {
+            (SubtitleOp::BurnTextFile { path }, Some(index)) => {
+                let path = self.stream.local_subtitle(path.into(), part_id, index).await?;
+                SubtitleOp::BurnTextFile {
+                    path: Utf8PathBuf::from_path_buf(path)
+                        .map_err(|_| Error::Validation("subtitle path is not UTF-8".into()))?,
+                }
+            }
+            (op, _) => op,
+        };
 
         let max_bitrate = top_bitrate(decision, media_info);
         let width = match (&video_op, &decision.video) {

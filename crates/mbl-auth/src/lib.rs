@@ -209,6 +209,32 @@ pub fn verify_node_file(
     constant_time_eq(&provided, &hmac_sha256(secret, message.as_bytes()))
 }
 
+fn node_command_mac(secret: &[u8], body: &[u8], expires_at_ms: i64) -> [u8; 32] {
+    let mut message = format!("c1:{expires_at_ms}:").into_bytes();
+    message.extend_from_slice(body);
+    hmac_sha256(secret, &message)
+}
+
+/// Signature for a command to a storage node (`NodeCommand` as JSON).
+pub fn sign_node_command(secret: &[u8], body: &[u8], expires_at_ms: i64) -> String {
+    URL_SAFE_NO_PAD.encode(node_command_mac(secret, body, expires_at_ms))
+}
+
+/// Check a command's signature and expiry.
+pub fn verify_node_command(
+    secret: &[u8],
+    body: &[u8],
+    expires_at_ms: i64,
+    signature: &str,
+    now_ms: i64,
+) -> bool {
+    !secret.is_empty()
+        && now_ms <= expires_at_ms
+        && URL_SAFE_NO_PAD.decode(signature).is_ok_and(|given| {
+            constant_time_eq(&given, &node_command_mac(secret, body, expires_at_ms))
+        })
+}
+
 /// Sign worker claims with `secret` using HMAC-SHA256 (`<payload_b64>.<sig_b64>`).
 pub fn sign_worker_source_token(secret: &[u8; 32], claims: WorkerSourceTokenClaims) -> String {
     let payload =
@@ -347,6 +373,17 @@ mod tests {
         assert!(!verify_node_file(b"secret", 2, "Movies/b.mkv", 1_000, &sig, 999));
         assert!(!verify_node_file(b"other", 2, "Movies/a.mkv", 1_000, &sig, 999));
         assert!(!verify_node_file(b"", 2, "Movies/a.mkv", 1_000, &sig, 999));
+    }
+
+    #[test]
+    fn node_commands_are_bound_to_their_words_and_time() {
+        let sig = sign_node_command(b"key", b"{}", 100);
+        assert!(verify_node_command(b"key", b"{}", 100, &sig, 100));
+        assert!(!verify_node_command(b"key", b"{}", 100, &sig, 101));
+        assert!(!verify_node_command(b"key", b"{ }", 100, &sig, 1));
+        assert!(!verify_node_command(b"key", b"{}", 200, &sig, 1));
+        assert!(!verify_node_command(b"other", b"{}", 100, &sig, 1));
+        assert!(!verify_node_command(b"", b"{}", 100, &sig, 1));
     }
 
     #[test]

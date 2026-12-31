@@ -106,7 +106,14 @@ impl ImageService {
 
     async fn ingest(&self, art: &Artwork) -> Result<String> {
         let url = art.source_url.as_deref().ok_or(Error::NotFound)?;
-        let ing = self.store.ingest(url).await?;
+        let ing = match url.strip_prefix("embedded:").filter(|p| crate::stream::is_node_path(p)) {
+            // The picture inside a music file on a storage node.
+            Some(path) => {
+                let (_folder, copy) = crate::nodes::picture_source(&self.db, path).await?;
+                self.store.ingest(&mbl_images::embedded_source(&copy.to_string_lossy())).await?
+            }
+            None => self.store.ingest(url).await?,
+        };
         let palette = serde_json::to_string(&ing.palette).map_err(Error::internal)?;
         artwork::set_local(
             &self.db,

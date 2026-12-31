@@ -1,13 +1,14 @@
 //! MBL storage node CLI: `pair`, `library add|list|remove`, `run`.
 #![allow(clippy::print_stdout)] // A command-line tool reports to the terminal.
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use mbl_core::{LibraryKind, NodeCapabilities, NodePairRequest, NodePairResponse};
-use mbl_node::{NodeConfigFile, default_config_path};
+use mbl_core::{LibraryKind, NODE_PORT};
+use mbl_node::{NodeConfigFile, default_config_path, pair};
 use tokio_util::sync::CancellationToken;
 use tracing::info;
 
@@ -32,12 +33,13 @@ enum Commands {
         /// Base URL of the MBL server, e.g. http://192.168.1.50:8420
         #[arg(long)]
         server: String,
-        /// One-time pairing code from Administration -> Distributed Nodes
+        /// One-time pairing code from Administration -> Hardware & transcoding -> Workers & nodes
         #[arg(long)]
         code: String,
-        /// Address the server uses to reach this node, e.g. http://192.168.1.60:8430
+        /// Address the server uses to reach this node, e.g. http://192.168.1.60:8430 (default:
+        /// this computer's address on the server's network, port 8430)
         #[arg(long)]
-        base_url: String,
+        base_url: Option<String>,
         /// Friendly name (defaults to the host name)
         #[arg(long)]
         name: Option<String>,
@@ -50,7 +52,7 @@ enum Commands {
         #[command(subcommand)]
         command: LibraryCommand,
     },
-    /// Serve files and keep the server's catalog in sync
+    /// Serve files and keep the server's catalog in sync. Without a pairing: wait to be added in MBL
     Run {
         /// FFprobe binary (default: next to this program, then PATH)
         #[arg(long)]
@@ -58,6 +60,12 @@ enum Commands {
         /// Minutes between catalog syncs
         #[arg(long, default_value_t = 5)]
         sync_minutes: u64,
+        /// Where to wait to be added from MBL, before the node is paired
+        #[arg(long, default_value_t = SocketAddr::from(([0, 0, 0, 0], NODE_PORT)))]
+        listen: SocketAddr,
+        /// Started by Windows as a service; writes a log beside the configuration
+        #[arg(long, hide = true)]
+        service: bool,
     },
 }
 
@@ -68,7 +76,7 @@ enum LibraryCommand {
         /// Library name shown in MBL
         #[arg(long)]
         name: String,
-        /// movie, show, music, photo or homevideo
+        /// movie, show, music, audiobook, photo or homevideo
         #[arg(long)]
         kind: String,
         /// Folder to share
@@ -77,38 +85,107 @@ enum LibraryCommand {
     },
     /// List shared folders
     List,
-    /// Stop sharing a folder (the server removes its items at the next sync)
+    /// Stop sharing a folder (the server marks its items missing at the next sync)
     Remove {
         #[arg(long)]
         id: i64,
     },
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    tracing_subscriber::fmt::init();
+fn main() -> Result<()> {
     let cli = Cli::parse();
-    let config_path = cli.config.unwrap_or_else(default_config_path);
+    let config_path = cli.config.clone().unwrap_or_else(default_config_path);
+    #[cfg(windows)]
+    if let Commands::Run { ffprobe, sync_minutes, listen, service: true } = cli.command {
+        log_to_file(&config_path);
+        return mbl_node::service::run(move |stop| {
+            tokio::runtime::Runtime::new()?.block_on(run(
+                &config_path,
+                ffprobe.as_deref(),
+                sync_minutes,
+                listen,
+                stop,
+            ))
+        });
+    }
+    tracing_subscriber::fmt().with_env_filter(log_level()).init();
+    tokio::runtime::Runtime::new()?.block_on(obey(cli, config_path))
+}
+
+fn log_level() -> tracing_subscriber::EnvFilter {
+    tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into())
+}
+
+/// A service has no window: the log is in `node.log`, with the time before in `node.old.log`.
+#[cfg(windows)]
+fn log_to_file(config_path: &std::path::Path) {
+    if let Some(folder) = config_path.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let log = config_path.with_extension("log");
+    let _ = std::fs::rename(&log, config_path.with_extension("old.log"));
+    if let Ok(file) = std::fs::File::create(&log) {
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(log_level())
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(file))
+            .try_init();
+    }
+}
+
+async fn run(
+    config_path: &std::path::Path,
+    ffprobe: Option<&str>,
+    sync_minutes: u64,
+    listen: SocketAddr,
+    stop: CancellationToken,
+) -> Result<()> {
+    let tools = mbl_probe::FfTools::locate_ffprobe(ffprobe.unwrap_or(""))
+        .await
+        .context("FFprobe not found; install FFmpeg or pass --ffprobe")?;
+    let every = Duration::from_secs(sync_minutes.max(1) * 60);
+    mbl_node::run(config_path, tools, every, listen, stop).await
+}
+
+async fn obey(cli: Cli, config_path: PathBuf) -> Result<()> {
     match cli.command {
         Commands::Pair { server, code, base_url, name, listen } => {
-            pair(&config_path, server, code, base_url, name, listen).await
+            let config =
+                pair(&config_path, &server, code, base_url.as_deref(), name, listen).await?;
+            println!(
+                "Paired as node {}, reached at {}. Configuration: {}\nShare folders in MBL, or with `mbl-node library add --name Movies --kind movie --path <folder>`, then start `mbl-node run`.",
+                config.node_id.0,
+                config.base_url,
+                config_path.display()
+            );
+            Ok(())
         }
         Commands::Library { command } => library(&config_path, command),
-        Commands::Run { ffprobe, sync_minutes } => {
-            let config = NodeConfigFile::load(&config_path)?;
-            let tools = mbl_probe::FfTools::locate("", ffprobe.as_deref().unwrap_or(""))
-                .await
-                .context("FFmpeg/FFprobe not found; install FFmpeg or pass --ffprobe")?;
+        Commands::Run { ffprobe, sync_minutes, listen, .. } => {
             let stop = CancellationToken::new();
             let on_signal = stop.clone();
             tokio::spawn(async move {
-                let _ = tokio::signal::ctrl_c().await;
+                told_to_stop().await;
                 info!("shutting down");
                 on_signal.cancel();
             });
-            mbl_node::run(config, tools, Duration::from_secs(sync_minutes.max(1) * 60), stop).await
+            run(&config_path, ffprobe.as_deref(), sync_minutes, listen, stop).await
         }
     }
+}
+
+/// Ctrl+C, or what systemd and other service managers send.
+async fn told_to_stop() {
+    #[cfg(unix)]
+    if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 fn library(config_path: &std::path::Path, command: LibraryCommand) -> Result<()> {
@@ -117,10 +194,10 @@ fn library(config_path: &std::path::Path, command: LibraryCommand) -> Result<()>
         LibraryCommand::Add { name, kind, path } => {
             let kind: LibraryKind =
                 serde_json::from_value(serde_json::Value::String(kind.to_ascii_lowercase()))
-                    .context("kind must be movie, show, music, photo or homevideo")?;
+                    .context("kind must be movie, show, music, audiobook, photo or homevideo")?;
             let id = config.add_library(&name, kind, &path)?;
             config.save(config_path)?;
-            println!("Added library {id}: {name}. Restart `mbl-node run` to share it.");
+            println!("Added library {id}: {name}. A running node shares it in a few seconds.");
         }
         LibraryCommand::List => {
             if config.libraries.is_empty() {
@@ -131,72 +208,12 @@ fn library(config_path: &std::path::Path, command: LibraryCommand) -> Result<()>
             }
         }
         LibraryCommand::Remove { id } => {
-            let before = config.libraries.len();
-            config.libraries.retain(|l| l.id != id);
-            if config.libraries.len() == before {
+            if !config.remove_library(id) {
                 bail!("no library with id {id}");
             }
             config.save(config_path)?;
-            println!("Removed library {id}. Restart `mbl-node run`.");
+            println!("Removed library {id}. A running node stops sharing it in a few seconds.");
         }
     }
-    Ok(())
-}
-
-async fn pair(
-    config_path: &std::path::Path,
-    server: String,
-    code: String,
-    base_url: String,
-    name: Option<String>,
-    listen: Option<String>,
-) -> Result<()> {
-    let hostname = std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "storage-node".into());
-    let name = name.unwrap_or_else(|| format!("Node-{hostname}"));
-    let base_url = base_url.trim().trim_end_matches('/').to_owned();
-    reqwest::Url::parse(&base_url)
-        .context("--base-url must be a URL like http://192.168.1.60:8430")?;
-    let server = server.trim().trim_end_matches('/').to_owned();
-    let request = NodePairRequest {
-        pairing_code: code,
-        name: name.clone(),
-        base_url: base_url.clone(),
-        capabilities: NodeCapabilities::default(),
-        client_cert_fingerprint: None,
-    };
-    let res = reqwest::Client::new()
-        .post(format!("{server}/api/v1/nodes/pair"))
-        .json(&request)
-        .send()
-        .await
-        .context("cannot connect to the MBL server")?;
-    if !res.status().is_success() {
-        let status = res.status();
-        bail!("server rejected pairing ({status}): {}", res.text().await.unwrap_or_default());
-    }
-    let paired: NodePairResponse = res.json().await.context("invalid pairing response")?;
-    let Some(stream_secret) = paired.stream_secret else {
-        bail!("the server is too old for storage nodes (needs MBL 1.3.9 or later)");
-    };
-    // Keep folders from an earlier pairing of this node.
-    let libraries = NodeConfigFile::load(config_path).map(|c| c.libraries).unwrap_or_default();
-    let config = NodeConfigFile {
-        server_url: server,
-        node_id: paired.node_id,
-        auth_token: paired.auth_token,
-        name,
-        base_url,
-        stream_secret: Some(stream_secret),
-        listen,
-        libraries,
-    };
-    config.save(config_path)?;
-    println!(
-        "Paired as node {}. Configuration: {}\nShare a folder with `mbl-node library add --name Movies --kind movie --path <folder>`, then start `mbl-node run`.",
-        paired.node_id.0,
-        config_path.display()
-    );
     Ok(())
 }

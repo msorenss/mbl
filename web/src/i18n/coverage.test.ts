@@ -85,6 +85,7 @@ const KEEP_ENGLISH = new Set([
   "Prime Video",
   "Radarr",
   "Rakuten Viki",
+  "Raspberry Pi, Debian, Ubuntu",
   "Sonarr",
   "Reddit",
   "Rotten Tomatoes",

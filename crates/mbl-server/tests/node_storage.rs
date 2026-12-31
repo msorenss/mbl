@@ -8,7 +8,8 @@ use std::net::SocketAddr;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use common::TestApp;
-use mbl_core::{LibraryKind, NodeId};
+use mbl_core::{Actor, LibraryKind, NodeId, UserId};
+use mbl_node::Unreadable;
 use serde_json::json;
 
 async fn make_clip(path: &std::path::Path) {
@@ -22,6 +23,342 @@ async fn make_clip(path: &std::path::Path) {
         .await
         .unwrap();
     assert!(status.success());
+}
+
+/// A server on a real port, a paired node with its file server running, and the admin's token.
+struct Pair {
+    app: TestApp,
+    db: mbl_db::Db,
+    _services: mbl_service::Services,
+    admin: String,
+    config: mbl_node::NodeConfigFile,
+    files: tokio::task::JoinHandle<()>,
+    unreadable: Unreadable,
+}
+
+impl Pair {
+    async fn new(share: impl FnOnce(&mut mbl_node::NodeConfigFile)) -> Self {
+        let (app, db, services) = TestApp::new_with_services().await;
+        let admin = app.setup_admin().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let node = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let server_url = format!("http://{}", server.local_addr().unwrap());
+        let service = app.router.clone().into_make_service_with_connect_info::<SocketAddr>();
+        tokio::spawn(async move { axum::serve(server, service).await });
+        let paired = pair(&app, &admin, &node, None).await;
+        let mut config = mbl_node::NodeConfigFile {
+            server_url,
+            node_id: NodeId(paired["nodeId"].as_i64().unwrap()),
+            auth_token: paired["authToken"].as_str().unwrap().to_owned(),
+            name: "test node".into(),
+            base_url: node,
+            stream_secret: paired["streamSecret"].as_str().map(str::to_owned),
+            listen: None,
+            libraries: Vec::new(),
+            last_library_id: 0,
+        };
+        share(&mut config);
+        let router = mbl_node::file_router(&config).unwrap();
+        let files = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let unreadable = Unreadable::default();
+        Self { app, db, _services: services, admin, config, files, unreadable }
+    }
+
+    async fn sync(&mut self) -> usize {
+        let tools = mbl_probe::FfTools::locate_ffprobe("").await.unwrap();
+        mbl_node::sync_once(&self.config, &tools, &reqwest::Client::new(), &mut self.unreadable)
+            .await
+            .unwrap()
+    }
+
+    async fn count(&self, sql: &'static str) -> i64 {
+        sqlx::query_scalar(sql).fetch_one(&self.db.read).await.unwrap()
+    }
+
+    async fn missing(&self) -> i64 {
+        self.count("SELECT COUNT(*) FROM media_parts WHERE missing_since IS NOT NULL").await
+    }
+
+    async fn node(&self) -> serde_json::Value {
+        self.app.call(Method::GET, "/api/v1/nodes", Some(&self.admin), None).await.body[0].clone()
+    }
+}
+
+async fn pair(
+    app: &TestApp,
+    admin: &str,
+    base_url: &str,
+    previous: Option<&str>,
+) -> serde_json::Value {
+    let code = app.call(Method::POST, "/api/v1/nodes/pairing-code", Some(admin), None).await;
+    let mut request = json!({
+        "pairingCode": code.body["code"],
+        "name": "test node",
+        "baseUrl": "ftp://10.0.0.2",
+        "previousToken": previous,
+        "capabilities": {"supportedVideoEncoders": [], "supportsHardwareTranscode": false}
+    });
+    // A wrong address does not use up the code.
+    let wrong = app.call(Method::POST, "/api/v1/nodes/pair", None, Some(request.clone())).await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", wrong.body);
+    request["baseUrl"] = base_url.into();
+    let paired = app.call(Method::POST, "/api/v1/nodes/pair", None, Some(request)).await;
+    assert_eq!(paired.status, StatusCode::OK, "{}", paired.body);
+    paired.body
+}
+
+#[tokio::test]
+async fn a_drive_that_is_not_connected_loses_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let share = dir.path().join("share");
+    make_clip(&share.join("Heat (1995)/Heat (1995).mp4")).await;
+    make_clip(&share.join("Up (2009)/Up (2009).mp4")).await;
+    std::fs::write(share.join("broken.mp4"), b"not a film").unwrap();
+    let mut pair = Pair::new(|c| {
+        c.add_library("Movies", LibraryKind::Movie, &share).unwrap();
+    })
+    .await;
+    assert_eq!(pair.sync().await, 2);
+    assert_eq!(pair.sync().await, 0);
+    let node = pair.node().await;
+    assert_eq!(node["status"], "online", "{node}");
+    assert!(node["capabilities"]["storageTotalBytes"].as_u64().unwrap() > 0, "{node}");
+    assert_eq!(node["capabilities"]["version"], env!("CARGO_PKG_VERSION"));
+
+    // Gone, then there but empty (a mount point without its disk): both keep the films.
+    let away = dir.path().join("away");
+    std::fs::rename(&share, &away).unwrap();
+    pair.sync().await;
+    assert_eq!(pair.missing().await, 0);
+    let libraries = format!("/api/v1/nodes/{}/libraries", pair.config.node_id.0);
+    let told = pair.app.call(Method::GET, &libraries, Some(&pair.admin), None).await.body;
+    assert_eq!(told[0]["unavailable"], true, "{told}");
+    assert_eq!(told[0]["itemCount"], 3, "{told}");
+    std::fs::create_dir(&share).unwrap();
+    pair.sync().await;
+    assert_eq!(pair.missing().await, 0);
+
+    // One film really removed is marked missing.
+    std::fs::remove_dir(&share).unwrap();
+    std::fs::rename(&away, &share).unwrap();
+    std::fs::remove_dir_all(share.join("Up (2009)")).unwrap();
+    pair.sync().await;
+    assert_eq!(pair.missing().await, 1);
+
+    // Nothing shared any more, also when it was the last folder.
+    assert!(pair.config.remove_library(1));
+    pair.sync().await;
+    assert_eq!(pair.missing().await, 2);
+
+    // A new folder does not end up in the old library.
+    pair.config.add_library("Clips", LibraryKind::HomeVideo, &share).unwrap();
+    pair.sync().await;
+    assert_eq!(pair.count("SELECT COUNT(*) FROM libraries").await, 2);
+}
+
+#[tokio::test]
+async fn a_node_paired_again_keeps_its_libraries_and_one_that_is_off_says_so() {
+    let share = tempfile::tempdir().unwrap();
+    make_clip(&share.path().join("Heat (1995)/Heat (1995).mp4")).await;
+    let mut node = Pair::new(|c| {
+        c.add_library("Movies", LibraryKind::Movie, share.path()).unwrap();
+    })
+    .await;
+    assert_eq!(node.sync().await, 1);
+    let old = node.config.auth_token.clone();
+    let again = pair(&node.app, &node.admin, &node.config.base_url, Some(&old)).await;
+    assert_eq!(again["nodeId"], node.config.node_id.0);
+    assert_ne!(again["authToken"], old.as_str());
+    node.config.auth_token = again["authToken"].as_str().unwrap().to_owned();
+    assert_eq!(node.sync().await, 0);
+    assert_eq!(node.count("SELECT COUNT(*) FROM libraries").await, 1);
+
+    // The file server still has the old key: refused, and the message says what to do.
+    let item = node.count("SELECT item_id FROM media_versions").await;
+    let part = node.count("SELECT id FROM media_parts").await;
+    let play = json!({"itemId": item, "waitForReady": true, "maxBitrate": 300000});
+    let direct = format!("/api/v1/stream/direct/{part}");
+    for (words, status) in [("pair it again", "online"), ("does not answer", "unreachable")] {
+        let play =
+            node.app.call(Method::POST, "/api/v1/playback", Some(&node.admin), Some(play.clone()));
+        let play = play.await;
+        let file = node.app.call(Method::GET, &direct, Some(&node.admin), None).await;
+        for answer in [play, file] {
+            assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE, "{}", answer.body);
+            let text = answer.body.to_string();
+            assert!(text.contains(words) && text.contains("test node"), "{text}");
+            assert!(!text.contains("sig=") && !text.contains("127.0.0.1"), "{text}");
+        }
+        assert_eq!(node.node().await["status"], status);
+        node.files.abort();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    sqlx::query("UPDATE remote_nodes SET last_seen_at = 1").execute(&node.db.write).await.unwrap();
+    assert_eq!(node.node().await["status"], "offline");
+}
+
+/// Install, start, press Add in MBL, choose a folder: no terminal.
+#[tokio::test]
+async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
+    let (app, db, services) = TestApp::new_with_services().await;
+    let admin = app.setup_admin().await;
+    let actor = Actor::admin(UserId(1));
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let server_port = server.local_addr().unwrap().port();
+    let service = app.router.clone().into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(server, service).await });
+
+    let dir = tempfile::tempdir().unwrap();
+    let films = dir.path().join("films");
+    make_clip(&films.join("Heat (1995)/Heat (1995).mp4")).await;
+    let config = dir.path().join("node.json");
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let stop = tokio_util::sync::CancellationToken::new();
+    let node = tokio::spawn({
+        let (config, stop) = (config.clone(), stop.clone());
+        async move {
+            let tools = mbl_probe::FfTools::locate_ffprobe("").await.unwrap();
+            let often = std::time::Duration::from_secs(1);
+            mbl_node::run(&config, tools, often, free, stop).await
+        }
+    });
+    let http = reqwest::Client::new();
+    let page = format!("http://{free}/");
+    for _ in 0..50 {
+        if http.get(&page).send().await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(http.get(&page).send().await.unwrap().text().await.unwrap().contains("ready"));
+
+    // It answers a server that searches, and refuses a web page that got a name to point at it.
+    let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    udp.send_to(mbl_core::NODE_QUESTION, free).await.unwrap();
+    let mut answer = [0u8; 512];
+    let wait = std::time::Duration::from_secs(5);
+    let (size, _) = tokio::time::timeout(wait, udp.recv_from(&mut answer)).await.unwrap().unwrap();
+    let found: mbl_core::FoundNode = serde_json::from_slice(&answer[..size]).unwrap();
+    assert_eq!(found.port, free.port());
+    let invitation = json!({"pairingCode": "N-AAAA-AAAA", "serverPort": server_port});
+    let invite = |host: &'static str| {
+        http.post(format!("{page}pair")).header("host", host).json(&invitation).send()
+    };
+    assert_eq!(invite("evil.example:8430").await.unwrap().status(), 403);
+    // A code the server does not know: the node goes on waiting.
+    assert_eq!(invite("127.0.0.1:1").await.unwrap().status(), 502);
+
+    let nodes = &services.nodes;
+    let added = nodes.add_waiting(&actor, &free.to_string(), server_port).await.unwrap();
+    assert_eq!(added.base_url, format!("http://{free}"));
+    assert_eq!(added.status, "online");
+    let twice = nodes.add_waiting(&actor, &free.to_string(), server_port).await.unwrap_err();
+    assert!(twice.to_string().contains("belongs to a server"), "{twice}");
+
+    // Folders, through the web app's routes.
+    let base = format!("/api/v1/nodes/{}", added.id.0);
+    let drives = app.call(Method::GET, &format!("{base}/browse"), Some(&admin), None).await;
+    assert!(!drives.body["entries"].as_array().unwrap().is_empty(), "{}", drives.body);
+    let listing = nodes
+        .browse(&actor, added.id, Some(dir.path().to_str().unwrap().to_owned()))
+        .await
+        .unwrap();
+    assert_eq!(listing.entries.len(), 1, "{listing:?}");
+    let share = json!({"name": "Films", "kind": "movie", "path": listing.entries[0].path});
+    let shares = format!("{base}/libraries");
+    let shared = app.call(Method::POST, &shares, Some(&admin), Some(share.clone())).await;
+    assert_eq!(shared.status, StatusCode::NO_CONTENT, "{}", shared.body);
+    let again = app.call(Method::POST, &shares, Some(&admin), Some(share)).await;
+    assert_eq!(again.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(again.body.to_string().contains("overlaps"), "{}", again.body);
+    let count = |sql: &'static str| {
+        let db = db.clone();
+        async move {
+            for _ in 0..100 {
+                let n: i64 = sqlx::query_scalar(sql).fetch_one(&db.read).await.unwrap();
+                if n == 1 {
+                    return true;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            }
+            false
+        }
+    };
+    assert!(count("SELECT COUNT(*) FROM media_parts WHERE missing_since IS NULL").await);
+    let gone = app.call(Method::DELETE, &format!("{shares}/1"), Some(&admin), None).await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+    assert!(count("SELECT COUNT(*) FROM media_parts WHERE missing_since IS NOT NULL").await);
+
+    // A command nobody signed is refused.
+    let forged = http.post(format!("{page}command")).body(r#"{"do":"browse"}"#);
+    assert_eq!(forged.send().await.unwrap().status(), 403);
+
+    // Removed in MBL: it waits again, and can be added again.
+    nodes.delete_node(&actor, added.id).await.unwrap();
+    let mut back = nodes.add_waiting(&actor, &free.to_string(), server_port).await;
+    for _ in 0..50 {
+        if back.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        back = nodes.add_waiting(&actor, &free.to_string(), server_port).await;
+    }
+    back.unwrap();
+    stop.cancel();
+    tokio::time::timeout(wait * 2, node).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn subtitles_beside_a_film_and_covers_inside_music_come_along() {
+    let share = tempfile::tempdir().unwrap();
+    let film = share.path().join("films/Heat (1995)/Heat (1995).mp4");
+    make_clip(&film).await;
+    let words = b"1\n00:00:01,000 --> 00:00:02,000\nHello from the node\n";
+    std::fs::write(film.with_extension("en.srt"), words).unwrap();
+    let song = share.path().join("music/Band/Album/01 Song.mp3");
+    std::fs::create_dir_all(song.parent().unwrap()).unwrap();
+    let made = tokio::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2"])
+        .args(["-f", "lavfi", "-i", "color=red:s=64x64", "-map", "0", "-map", "1"])
+        .args(["-frames:v", "1", "-c:v", "mjpeg", "-disposition:v", "attached_pic"])
+        .args(["-metadata", "title=Song", "-metadata", "artist=Band", "-metadata", "album=Album"])
+        .arg(&song)
+        .status()
+        .await
+        .unwrap();
+    assert!(made.success());
+    let mut pair = Pair::new(|c| {
+        c.add_library("Films", LibraryKind::Movie, &share.path().join("films")).unwrap();
+        c.add_library("Music", LibraryKind::Music, &share.path().join("music")).unwrap();
+    })
+    .await;
+    assert_eq!(pair.sync().await, 2);
+    assert_eq!(pair.sync().await, 0);
+
+    let sql = "SELECT part_id, idx FROM streams WHERE external_path LIKE 'mblnode://%.en.srt'";
+    let (part, index): (i64, i64) = sqlx::query_as(sql).fetch_one(&pair.db.read).await.unwrap();
+    let request = Request::builder()
+        .uri(format!("/api/v1/stream/subtitles/{part}/{index}.vtt"))
+        .header(header::AUTHORIZATION, format!("Bearer {}", pair.admin))
+        .body(Body::empty())
+        .unwrap();
+    let answer = pair.app.send(request).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert!(answer.body.to_string().contains("Hello from the node"), "{}", answer.body);
+
+    let art = pair.count("SELECT id FROM artwork WHERE source_url LIKE 'embedded:mblnode:%'").await;
+    let image = pair
+        .app
+        .call(Method::GET, &format!("/api/v1/images/{art}?w=160"), Some(&pair.admin), None)
+        .await;
+    assert_eq!(image.status, StatusCode::OK, "{}", image.body);
+
+    // Another subtitle file is noticed although the film is the same.
+    std::fs::write(film.with_extension("sv.srt"), words).unwrap();
+    assert_eq!(pair.sync().await, 1);
+    let subtitles = "SELECT COUNT(*) FROM streams WHERE external_path IS NOT NULL";
+    assert_eq!(pair.count(subtitles).await, 2);
 }
 
 #[tokio::test]
@@ -66,6 +403,7 @@ async fn node_folder_becomes_a_playable_library() {
         stream_secret: paired.body["streamSecret"].as_str().map(str::to_owned),
         listen: None,
         libraries: Vec::new(),
+        last_library_id: 0,
     };
     assert!(config.stream_secret.is_some());
     config.add_library("Movies", LibraryKind::Movie, share.path()).unwrap();
@@ -74,9 +412,15 @@ async fn node_folder_becomes_a_playable_library() {
 
     let tools = mbl_probe::FfTools::locate("", "").await.unwrap();
     let client = reqwest::Client::new();
-    assert_eq!(mbl_node::sync_once(&config, &tools, &client).await.unwrap(), 1);
+    assert_eq!(
+        mbl_node::sync_once(&config, &tools, &client, &mut Unreadable::default()).await.unwrap(),
+        1
+    );
     // A second sync finds nothing new.
-    assert_eq!(mbl_node::sync_once(&config, &tools, &client).await.unwrap(), 0);
+    assert_eq!(
+        mbl_node::sync_once(&config, &tools, &client, &mut Unreadable::default()).await.unwrap(),
+        0
+    );
 
     let libraries = app.call(Method::GET, "/api/v1/libraries", Some(&admin), None).await;
     let library = libraries
@@ -158,7 +502,7 @@ async fn node_folder_becomes_a_playable_library() {
 
     // Removing the file marks it missing at the next sync.
     std::fs::remove_file(&clip).unwrap();
-    mbl_node::sync_once(&config, &tools, &client).await.unwrap();
+    mbl_node::sync_once(&config, &tools, &client, &mut Unreadable::default()).await.unwrap();
     let missing: Option<i64> =
         sqlx::query_scalar("SELECT missing_since FROM media_parts WHERE id = ?")
             .bind(part_id)
@@ -174,5 +518,7 @@ async fn node_folder_becomes_a_playable_library() {
     assert_eq!(revoke.status, StatusCode::NO_CONTENT);
     let libraries = app.call(Method::GET, "/api/v1/libraries", Some(&admin), None).await;
     assert!(!libraries.body.to_string().contains("test node"));
-    assert!(mbl_node::sync_once(&config, &tools, &client).await.is_err());
+    assert!(
+        mbl_node::sync_once(&config, &tools, &client, &mut Unreadable::default()).await.is_err()
+    );
 }

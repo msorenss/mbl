@@ -4,7 +4,7 @@ Several sessions work on MBL at the same time, on different machines. This page 
 
 This repository is public. Write only the state of the work here: no names of people, places or networks, no addresses, and nothing about anyone's library or cameras.
 
-_Last changed: 2026-12-30, by Server._
+_Last changed: 2026-12-31, by Server._
 
 ## State
 
@@ -12,7 +12,7 @@ _Last changed: 2026-12-30, by Server._
 |---|---|
 | Latest release | `v3.6.1` (2026-12-30) |
 | Next version | not planned; small fixes gather for 3.6.2 |
-| Next free migration | `0076` |
+| Next free migration | `0077` |
 | Next free ADR, routes, MCP tools | see the folders; no numbers are reserved |
 | Locked | the karaoke and lyrics API as of `v3.6.1`: add fields, do not change or remove any, because the apps are being built on it |
 
@@ -20,7 +20,7 @@ _Last changed: 2026-12-30, by Server._
 
 | Session | Owns | Doing now | Branch |
 |---|---|---|---|
-| Server | server, web, releases of this repository; keeps this page | nothing in progress | none |
+| Server | server, web, releases of this repository; keeps this page | storage nodes and their libraries: tests, fixes, improvements (migration 0076) | local `feat/storage-nodes` |
 | Android | the apps for phone, TV and Quest (MBL-Android) | the apps' part of 3.6.1: one karaoke button at a time, new texts, `placedMs` | local in MBL-Android |
 | Pi A | trials and parts for the Raspberry Pi with an NPU | nothing in progress | none |
 | Pi B | trials and parts for the second Raspberry Pi | nothing in progress | none |

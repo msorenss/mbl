@@ -2477,9 +2477,11 @@ dependencies = [
 name = "mbl-core"
 version = "3.6.1"
 dependencies = [
+ "dunce",
  "serde",
  "serde_json",
  "sqlx",
+ "tempfile",
  "thiserror 2.0.21",
  "time",
  "tokio",
@@ -2650,6 +2652,7 @@ dependencies = [
  "mbl-auth",
  "mbl-core",
  "mbl-parser",
+ "mbl-platform",
  "mbl-probe",
  "mbl-stream",
  "reqwest",
@@ -2660,6 +2663,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2862,6 +2866,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "hmac",
+ "if-addrs",
  "image",
  "instant-acme",
  "lettre",

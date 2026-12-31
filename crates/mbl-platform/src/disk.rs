@@ -17,30 +17,40 @@ pub fn available_bytes(path: &Path) -> io::Result<u64> {
     platform_available(ancestor)
 }
 
-#[cfg(unix)]
+/// (Free bytes for this account, all bytes) of the disk that holds the folder `path`.
+pub fn space(path: &Path) -> io::Result<(u64, u64)> {
+    platform_space(path)
+}
+
 fn platform_available(path: &Path) -> io::Result<u64> {
+    platform_space(path).map(|(available, _)| available)
+}
+
+#[cfg(unix)]
+fn platform_space(path: &Path) -> io::Result<(u64, u64)> {
     let stat = rustix::fs::statvfs(path)?;
-    Ok(stat.f_bavail.saturating_mul(if stat.f_frsize == 0 { stat.f_bsize } else { stat.f_frsize }))
+    let block = if stat.f_frsize == 0 { stat.f_bsize } else { stat.f_frsize };
+    Ok((stat.f_bavail.saturating_mul(block), stat.f_blocks.saturating_mul(block)))
 }
 #[cfg(windows)]
 #[allow(unsafe_code)]
-fn platform_available(path: &Path) -> io::Result<u64> {
+fn platform_space(path: &Path) -> io::Result<(u64, u64)> {
     use std::os::windows::ffi::OsStrExt;
     let path: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-    let mut available = 0;
-    // SAFETY: the path is NUL-terminated; the live output buffer is writable.
+    let (mut available, mut total) = (0, 0);
+    // SAFETY: the path is NUL-terminated; the live output buffers are writable.
     let ok = unsafe {
         windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
             path.as_ptr(),
             &mut available,
-            std::ptr::null_mut(),
+            &mut total,
             std::ptr::null_mut(),
         )
     };
-    if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(available) }
+    if ok == 0 { Err(io::Error::last_os_error()) } else { Ok((available, total)) }
 }
 #[cfg(not(any(unix, windows)))]
-fn platform_available(_: &Path) -> io::Result<u64> {
+fn platform_space(_: &Path) -> io::Result<(u64, u64)> {
     Err(io::Error::new(io::ErrorKind::Unsupported, "Filesystem space checks are unavailable"))
 }
 

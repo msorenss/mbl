@@ -27,6 +27,8 @@ pub struct RemoteNodeLibraryRow {
     pub name: String,
     pub kind: String,
     pub item_count: i64,
+    /// The node cannot read the folder now; its titles are kept.
+    pub unavailable: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -106,6 +108,39 @@ pub async fn register_node(
     .await?;
 
     Ok(NodeId(res.last_insert_rowid()))
+}
+
+/// Gives a node a new token, key, name and address after it was paired again.
+pub async fn renew_node(
+    db: &Db,
+    id: NodeId,
+    name: &str,
+    base_url: &str,
+    token_hash: &[u8],
+    stream_secret: &str,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE remote_nodes SET name = ?, base_url = ?, auth_token_hash = ?, stream_secret = ?,
+             status = 'online', last_seen_at = ? WHERE id = ?",
+    )
+    .bind(name)
+    .bind(base_url)
+    .bind(token_hash)
+    .bind(db.shared.secrets.seal(STREAM_SECRET, stream_secret)?)
+    .bind(now_ms())
+    .bind(id.0)
+    .execute(&db.write)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_node_capabilities(db: &Db, id: NodeId, caps: &NodeCapabilities) -> Result<()> {
+    sqlx::query("UPDATE remote_nodes SET capabilities = ? WHERE id = ?")
+        .bind(serde_json::to_string(caps).map_err(mbl_core::Error::internal)?)
+        .bind(id.0)
+        .execute(&db.write)
+        .await?;
+    Ok(())
 }
 
 fn parse_node_row(row: sqlx::sqlite::SqliteRow) -> Result<RemoteNodeRow> {
@@ -260,31 +295,48 @@ pub async fn sync_node_libraries(
 ) -> Result<(u32, i64)> {
     let now = now_ms();
     let mut total_items = 0i64;
+    let mut tx = db.write.begin().await?;
+    let before: std::collections::HashMap<i64, i64> = sqlx::query_as(
+        "SELECT remote_library_id, item_count FROM remote_node_libraries WHERE node_id = ?",
+    )
+    .bind(node_id.0)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
 
-    // Delete existing remote libraries for this node and replace with the new snapshot
+    // Replaced as a whole with the new snapshot.
     sqlx::query("DELETE FROM remote_node_libraries WHERE node_id = ?")
         .bind(node_id.0)
-        .execute(&db.write)
+        .execute(&mut *tx)
         .await?;
 
     for lib in libraries {
-        total_items += lib.item_count;
+        // A folder that cannot be read keeps the number of files it had.
+        let count = match before.get(&lib.remote_library_id) {
+            Some(count) if lib.unavailable => *count,
+            _ => lib.item_count,
+        };
+        total_items += count;
         sqlx::query(
             r#"INSERT INTO remote_node_libraries (
-                   node_id, remote_library_id, name, kind, item_count, created_at, updated_at
+                   node_id, remote_library_id, name, kind, item_count, unavailable, created_at,
+                   updated_at
                )
-               VALUES (?, ?, ?, ?, ?, ?, ?)"#,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)"#,
         )
         .bind(node_id.0)
         .bind(lib.remote_library_id)
         .bind(&lib.name)
         .bind(&lib.kind)
-        .bind(lib.item_count)
+        .bind(count)
+        .bind(lib.unavailable)
         .bind(now)
         .bind(now)
-        .execute(&db.write)
+        .execute(&mut *tx)
         .await?;
     }
+    tx.commit().await?;
 
     Ok((libraries.len() as u32, total_items))
 }
@@ -297,6 +349,7 @@ fn parse_node_lib_row(row: sqlx::sqlite::SqliteRow) -> Result<RemoteNodeLibraryR
         name: row.try_get("name")?,
         kind: row.try_get("kind")?,
         item_count: row.try_get("item_count")?,
+        unavailable: row.try_get("unavailable")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
