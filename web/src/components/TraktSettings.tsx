@@ -1,5 +1,6 @@
 import { createSignal, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { Badge, Button } from "./ui";
 
 /** Server settings: the Trakt app MBL uses so people can sync their own ratings. */
@@ -32,7 +33,7 @@ export default function TraktSettings() {
           : { clientId: clientId().trim(), clientSecret: secret().trim() || undefined },
       });
       if (!result.data) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(message?.replace(/^[a-z_]+:\s*/, "") || "Could not save the Trakt app.");
       }
       apply(result.data);

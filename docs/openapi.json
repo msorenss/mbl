@@ -17471,11 +17471,8 @@
           "204": {},
           "403": {},
           "422": {},
-          "502": {
-            "description": "The mail server refused"
-          },
           "503": {
-            "description": "Email is not set up"
+            "description": "Email is not set up, or the mail server refused"
           }
         }
       }
@@ -25170,6 +25167,10 @@
           },
           "host": {
             "type": "string"
+          },
+          "linkBase": {
+            "type": "string",
+            "description": "The address of MBL that links in emails lead to; empty when none is chosen."
           },
           "port": {
             "type": "integer",
@@ -42275,12 +42276,19 @@
           "host": {
             "type": "string"
           },
+          "linkBase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of MBL for links in emails, such as `https://mbl.example.com`; empty for\nnone, leave out to keep the stored one."
+          },
           "password": {
             "type": [
               "string",
               "null"
             ],
-            "description": "New password; leave out to keep the stored one."
+            "description": "New password; leave out to keep the stored one. A new `host` needs its password again."
           },
           "port": {
             "type": [

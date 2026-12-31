@@ -1,5 +1,6 @@
 import { createSignal, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { Badge, Button, Row } from "./ui";
 
 interface MyEmail {
@@ -9,8 +10,7 @@ interface MyEmail {
   available: boolean;
 }
 
-const errorText = (error: unknown, fallback: string) =>
-  (error as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
+const errorText = (error: unknown, fallback: string) => serverReason(error) || fallback;
 
 /** Account page: your email address (for password resets) and sign-in codes by email. */
 export default function EmailAccount() {

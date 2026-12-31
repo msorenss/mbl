@@ -1,14 +1,14 @@
 import { createSignal, For, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason as reasonOf } from "../api/errors";
 import type { components } from "../api/schema";
 import { Button } from "./ui";
 
 type ShowMissing = components["schemas"]["ShowMissing"];
 
-/** The server's reason without its prefix ("validation: …"). */
+/** The server's reason, or what to say without one. */
 export function serverReason(error: unknown, fallback: string): string {
-  const text = (error as { message?: string } | undefined)?.message;
-  return typeof text === "string" && text ? text.replace(/^[a-z_]+:\s*/, "") : fallback;
+  return reasonOf(error) ?? fallback;
 }
 
 /** Ask for a title through the request page (Sonarr/Radarr when connected). */

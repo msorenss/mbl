@@ -84,15 +84,18 @@ MBL can keep running meanwhile. Set two-factor sign-in up again under **Account*
 
 ### By email
 
-When an administrator has set up email (**Server settings → Email**: SMTP
-server, STARTTLS/TLS/none, port, username, password and sender; **Send test**
-checks it), **Forgot password?** on the login page takes a username or a
+An administrator sets up email under **Server settings → Email**. For Gmail,
+iCloud and Yahoo it takes the address and an app password, which you make in
+your account there. Choose **Another mail server** for anything else (SMTP
+server, STARTTLS/TLS/none, port, username and password). **Send test** checks
+it. **MBL's address in the emails** is where links in them lead: choose one that
+works for the people who get them, also away from home.
+
+Then **Forgot password?** on the login page takes a username or a
 confirmed email address and emails a one-time link (valid an hour) to choose a
 new password. The page answers the same whether or not such an account exists,
 and sends at most one link per account every two minutes. Accounts without a
-confirmed address still need an administrator. Most providers want an app
-password for SMTP rather than the account password; the SMTP password is never
-shown again after saving.
+confirmed address still need an administrator. The mail server's password is never shown again after saving.
 
 Administrators change their own password under **Account**.
 

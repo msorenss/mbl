@@ -1,6 +1,7 @@
 import { A } from "@solidjs/router";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import client from "../../api/client";
+import { serverReason } from "../../api/errors";
 import ArrSettings from "../../components/ArrSettings";
 import CameraSettings from "../../components/CameraSettings";
 import EmailSettings from "../../components/EmailSettings";
@@ -183,8 +184,7 @@ export default function Settings() {
           type: "success",
         });
       } else {
-        const errorMsg =
-          (res.error as unknown as { message?: string })?.message || "TMDB connection test failed.";
+        const errorMsg = serverReason(res.error) || "TMDB connection test failed.";
         setTestResult({ success: false, message: errorMsg });
         showToast({
           title: "Connection failed",

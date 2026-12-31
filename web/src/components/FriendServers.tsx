@@ -1,12 +1,12 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import type { components } from "../api/schema";
 import { Button } from "./ui";
 
 type FriendServer = components["schemas"]["FriendServer"];
 
-const reason = (value: unknown, fallback: string) =>
-  (value as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
+const reason = (value: unknown, fallback: string) => serverReason(value) || fallback;
 
 /** Account: friends' MBL servers you joined with a friend link, opened signed in from here. */
 export default function FriendServers() {

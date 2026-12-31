@@ -10,14 +10,17 @@ All notable changes to this project are documented here. The format is based on 
 - **Subtitle files and music covers from storage nodes:** subtitle files next to a film on a node (`Movie.en.srt`) and covers inside its music files come along.
 - **The storage node's card** shows its folders and how many files they have, its free space and version, when it was last seen, and whether the server can reach it now. **Unreachable** means that it reports in but the server cannot open its address, often because of a firewall.
 - **Easier to set up a storage node:** `mbl-node pair` finds the computer's address by itself, addresses can be typed without `http://`, and a running node notices added and removed folders within a few seconds. It only needs FFprobe, not all of FFmpeg. Audiobooks can be shared too.
-
 - **Set up Tailscale from MBL:** *Network & remote access* leads through it: install, connect the server with a code for the phone, and the address to open away from home.
+- **Email for Gmail, iCloud and Yahoo** takes only the address and an app password. A mail server that says no is explained: what to check, not only its own words.
 - **Continue with Tailscale:** the login page has a button for people on the tailnet when **Enable Tailscale identity sign-in** is on. Before, the setting had no button.
 
 ### Security
+- **Forgot password by email:** the link in the email could lead to an address made up by whoever asked for it. It now leads only to the server's own address or the one chosen under **Server settings → Email**. Servers without email set up, or with `public_url` in the configuration file, were not affected. Until an address is chosen there, links can lead to the server's home-network address: save the email settings once.
 - **Sign-in with Tailscale** (off unless turned on) believed the headers that name the user when they came from the same machine. Behind another proxy there, such as Caddy or nginx, someone on the internet could write them and sign in as anyone. MBL asks Tailscale who has the address now. Machines with a tag no longer share one account.
 
 ### Fixed
+- **Pages outside the sign-in** (sign-in, invitations, a new password, first setup, guests) follow the chosen language in full; many texts there were English.
+- **What the server says went wrong** is shown on many pages that had only a general text, such as *Could not save*: passwords, email, Trakt, ratings, subtitles, friends' servers, Funnel and more.
 - **Tailscale on Windows:** MBL looked for Tailscale under the wrong name and always said that it was not running, so its address, certificate and Funnel could not be used.
 - **Links and QR codes through Tailscale Funnel or Serve** began with `http://`, which does not work there.
 - **Turning on Tailscale Funnel** when the tailnet does not allow it says what is missing, instead of showing *On* for an address that does not work.

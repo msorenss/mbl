@@ -21,7 +21,8 @@ import {
   useTheme,
 } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
-import { localizeDomSubtree, SUPPORTED_LOCALES, useI18n } from "../i18n";
+import { SUPPORTED_LOCALES, useI18n } from "../i18n";
+import { usePageTranslation } from "../i18n/usePageTranslation";
 import { useCameraAccess } from "../utils/cameras";
 import { arrangeNav } from "../utils/navLayout";
 import {
@@ -171,42 +172,9 @@ export function Layout(props: { children?: JSX.Element }) {
     };
     window.addEventListener("keydown", handleTvKeys);
     onCleanup(() => window.removeEventListener("keydown", handleTvKeys));
-
-    let domObserver: MutationObserver | undefined;
-    if (typeof MutationObserver !== "undefined") {
-      let scheduled = false;
-      let isLocalizing = false;
-      domObserver = new MutationObserver(() => {
-        if (isLocalizing || scheduled) return;
-        scheduled = true;
-        queueMicrotask(() => {
-          scheduled = false;
-          isLocalizing = true;
-          try {
-            localizeDomSubtree(document.body, locale());
-          } finally {
-            isLocalizing = false;
-          }
-        });
-      });
-      domObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["placeholder", "title", "aria-label"],
-      });
-      onCleanup(() => domObserver?.disconnect());
-    }
   });
 
-  createEffect(() => {
-    const curLoc = locale();
-    void location.pathname;
-    if (typeof document !== "undefined" && document.body) {
-      queueMicrotask(() => localizeDomSubtree(document.body, curLoc));
-    }
-  });
+  usePageTranslation(() => location.pathname);
 
   // Progressive enhancement: Same-document View Transitions API on route navigation
   const docWithVt = (typeof document !== "undefined" ? document : undefined) as

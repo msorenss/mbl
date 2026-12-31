@@ -1,4 +1,5 @@
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { castManager } from "./cast";
 
 const PROGRESS_EVERY_MS = 10000;
@@ -24,7 +25,7 @@ export async function castFromLinkedServer(
         body: { itemId, profile: selection.profile, startMs },
       });
       if (!res.data) {
-        const message = (res.error as { message?: string } | undefined)?.message;
+        const message = serverReason(res.error);
         throw new Error(
           message?.replace(/^[a-z_]+:\s*/, "") || "The linked server sent no stream.",
         );

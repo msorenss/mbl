@@ -1847,6 +1847,11 @@ dialog[open],
   line-height: 1.5;
 }
 
+.mbl-help a {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
 .mbl-check {
   display: flex;
   align-items: flex-start;

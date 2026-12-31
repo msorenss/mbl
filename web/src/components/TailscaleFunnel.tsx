@@ -1,12 +1,12 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import type { components } from "../api/schema";
 import { Button, StatusPill } from "./ui";
 
 type Funnel = components["schemas"]["FunnelStatus"];
 
-const reason = (value: unknown, fallback: string) =>
-  (value as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
+const reason = (value: unknown, fallback: string) => serverReason(value) || fallback;
 
 /** Network page: reach MBL from the internet through Tailscale Funnel, without a port forward. */
 export default function TailscaleFunnel(props: { step?: string }) {

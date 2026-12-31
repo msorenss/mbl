@@ -1,5 +1,5 @@
 import { Navigate, Route, Router, type RouteSectionProps } from "@solidjs/router";
-import { type JSX, lazy, Show } from "solid-js";
+import { type Component, type JSX, lazy, Show } from "solid-js";
 import { AuthGuard } from "./components/AuthGuard";
 import { Layout } from "./components/Layout";
 import { StartGate } from "./components/StartGate";
@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { PlayerProvider } from "./context/PlayerContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
+import { usePageTranslation } from "./i18n/usePageTranslation";
 
 // Code-split pages for performance budget (M3.11)
 const Home = lazy(() => import("./pages/Home"));
@@ -65,12 +66,22 @@ const TvCameras = lazy(() => import("./tv/TvCameras"));
 const TvWebTv = lazy(() => import("./tv/TvWebTv"));
 const TvSettings = lazy(() => import("./tv/TvSettings"));
 
+/** A page outside the ordinary layout, in the chosen language like those inside it. */
+function translated(Page: Component): Component {
+  return () => {
+    usePageTranslation();
+    return <Page />;
+  };
+}
+
+const TranslatedMustChange = translated(MustChangePassword);
+
 /** After an administrator set a temporary password, ask for a new one before anything else. */
 function MustChangeGate(props: { children: JSX.Element }) {
   const { user } = useAuth();
   return (
     <Show when={user()?.mustChangePassword} fallback={props.children}>
-      <MustChangePassword />
+      <TranslatedMustChange />
     </Show>
   );
 }
@@ -82,15 +93,15 @@ export function App() {
         <AuthProvider>
           <PlayerProvider>
             <Router>
-              <Route path="/invite/:code" component={Invite} />
-              <Route path="/reset/:code" component={PasswordReset} />
-              <Route path="/movie-night/:code" component={MovieNightGuest} />
-              <Route path="/sing/:code?" component={KaraokeSing} />
-              <Route path="/friends/join" component={FriendJoin} />
-              <Route path="/friend-sign-in" component={FriendSignIn} />
-              <Route path="/sso" component={SsoDone} />
-              <Route path="/login" component={Login} />
-              <Route path="/setup" component={Setup} />
+              <Route path="/invite/:code" component={translated(Invite)} />
+              <Route path="/reset/:code" component={translated(PasswordReset)} />
+              <Route path="/movie-night/:code" component={translated(MovieNightGuest)} />
+              <Route path="/sing/:code?" component={translated(KaraokeSing)} />
+              <Route path="/friends/join" component={translated(FriendJoin)} />
+              <Route path="/friend-sign-in" component={translated(FriendSignIn)} />
+              <Route path="/sso" component={translated(SsoDone)} />
+              <Route path="/login" component={translated(Login)} />
+              <Route path="/setup" component={translated(Setup)} />
               <Route
                 path="/tv"
                 component={(props: RouteSectionProps) => (

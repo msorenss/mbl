@@ -1,5 +1,6 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { currentSubscription, disablePush, enablePush, pushProblem } from "../utils/push";
 import { Badge, Button, Row } from "./ui";
 
@@ -54,7 +55,7 @@ export default function PushNotices() {
     run(async () => {
       const result = await client.POST("/api/v1/push/test");
       if (!result.data) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(message?.replace(/^[a-z_]+:\s*/, "") || "No notice was sent.");
       }
       return result.data.failed

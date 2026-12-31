@@ -1,5 +1,6 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import client from "../api/client";
+import { serverReason } from "../api/errors";
 import { Button } from "./ui";
 
 interface Server {
@@ -62,7 +63,7 @@ export default function ServerSwitcher() {
         body: { savedServers: next },
       });
       if (!result.data) {
-        const message = (result.error as { message?: string } | undefined)?.message;
+        const message = serverReason(result.error);
         throw new Error(message?.replace(/^[a-z_]+:\s*/, "") || "Could not save the servers.");
       }
       setSaved(result.data.savedServers ?? []);
