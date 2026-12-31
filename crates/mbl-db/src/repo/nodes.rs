@@ -1,5 +1,7 @@
 //! Storage nodes: pairing, heartbeats and the libraries they share (`remote_node*`).
-use mbl_core::{LibraryId, NodeCapabilities, NodeId, NodeLibrary, Result, UserId, time::now_ms};
+use mbl_core::{
+    LibraryId, NodeCapabilities, NodeId, NodeLibrary, Result, UserId, WorkerId, time::now_ms,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use utoipa::ToSchema;
@@ -134,12 +136,30 @@ pub async fn renew_node(
     Ok(())
 }
 
+/// What the node reports about itself. Which worker it is stays: only the server knows that for
+/// certain, and a report can be from before it changed.
 pub async fn set_node_capabilities(db: &Db, id: NodeId, caps: &NodeCapabilities) -> Result<()> {
-    sqlx::query("UPDATE remote_nodes SET capabilities = ? WHERE id = ?")
-        .bind(serde_json::to_string(caps).map_err(mbl_core::Error::internal)?)
-        .bind(id.0)
-        .execute(&db.write)
-        .await?;
+    sqlx::query(
+        "UPDATE remote_nodes SET capabilities = json_patch(?,
+             json_object('workerId', json_extract(capabilities, '$.workerId'))) WHERE id = ?",
+    )
+    .bind(serde_json::to_string(caps).map_err(mbl_core::Error::internal)?)
+    .bind(id.0)
+    .execute(&db.write)
+    .await?;
+    Ok(())
+}
+
+/// The transcode worker that a node also is.
+pub async fn set_node_worker(db: &Db, id: NodeId, worker: Option<WorkerId>) -> Result<()> {
+    sqlx::query(
+        "UPDATE remote_nodes SET capabilities =
+             json_patch(capabilities, json_object('workerId', ?)) WHERE id = ?",
+    )
+    .bind(worker.map(|w| w.0))
+    .bind(id.0)
+    .execute(&db.write)
+    .await?;
     Ok(())
 }
 

@@ -532,11 +532,10 @@ pub async fn sync_once(
         node_id: config.node_id,
     };
     let libraries = config.libraries.clone();
-    let worker_id = config.transcoding.as_ref().map(|t| t.worker_id);
     let (mut request, folders) = tokio::task::spawn_blocking(move || {
         let request = NodeCatalogSyncRequest {
             libraries: libraries.iter().map(describe).collect(),
-            capabilities: Some(NodeCapabilities { worker_id, ..capabilities(&libraries) }),
+            capabilities: Some(capabilities(&libraries)),
         };
         let folders: HashMap<i64, PathBuf> =
             libraries.into_iter().map(|l| (l.id, l.path)).collect();
@@ -688,9 +687,9 @@ pub async fn run(
         .read_timeout(Duration::from_secs(300))
         .build()?;
     let mut unreadable = Unreadable::default();
-    let mut helper = helper::Helper::new(config_path, &tools);
+    // By itself: reading a large folder for the first time can take hours.
+    let helper = tokio::spawn(helper::Helper::new(config_path, &tools).run(stop.clone()));
     'run: loop {
-        helper.follow(config.as_ref()).await;
         if let Some(config) = &config {
             let synced = tokio::select! {
                 () = stop.cancelled() => break,
@@ -739,7 +738,7 @@ pub async fn run(
         }
     }
     answers.abort();
-    helper.follow(None).await;
+    let _ = helper.await;
     if tokio::time::timeout(LAST_STREAMS, &mut server).await.is_err() {
         server.abort();
     }

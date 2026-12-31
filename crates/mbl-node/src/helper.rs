@@ -32,9 +32,28 @@ impl Helper {
         Self { config_path: config_path.to_owned(), ffmpeg: ffmpeg(tools), running: None }
     }
 
-    /// Starts, stops or changes the worker to what the configuration says now.
-    pub async fn follow(&mut self, config: Option<&NodeConfigFile>) {
-        let wanted = config.and_then(|c| c.transcoding.as_ref());
+    /// Follows the configuration until `stop`.
+    pub async fn run(mut self, stop: CancellationToken) {
+        let mut seen = None;
+        while !stop.is_cancelled() {
+            let now = crate::changed(&self.config_path);
+            if now != seen {
+                // One that cannot be read just now is read again.
+                if let Ok(config) = NodeConfigFile::load(&self.config_path) {
+                    seen = now;
+                    self.follow(config.transcoding.as_ref()).await;
+                }
+            }
+            tokio::select! {
+                () = stop.cancelled() => {}
+                () = tokio::time::sleep(crate::LOOK) => {}
+            }
+        }
+        self.follow(None).await;
+    }
+
+    /// Starts, stops or changes the worker.
+    async fn follow(&mut self, wanted: Option<&WorkerConfigFile>) {
         if self.running.as_ref().map(|(token, ..)| token) == wanted.map(|w| &w.auth_token) {
             return;
         }

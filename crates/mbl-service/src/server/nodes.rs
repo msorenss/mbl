@@ -475,11 +475,9 @@ impl RemoteNodeService {
             None
         };
         let answer = self.command(actor, id, &NodeCommand::Transcode { pairing_code }).await?;
-        let mut capabilities = node.capabilities;
-        let earlier = capabilities.worker_id;
-        capabilities.worker_id = answer["workerId"].as_i64().map(WorkerId);
-        nodes::set_node_capabilities(&self.db, id, &capabilities).await?;
-        Ok(earlier)
+        let worker = answer["workerId"].as_i64().map(WorkerId);
+        nodes::set_node_worker(&self.db, id, worker).await?;
+        Ok(node.capabilities.worker_id)
     }
 
     async fn command(

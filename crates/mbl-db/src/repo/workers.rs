@@ -194,6 +194,14 @@ pub async fn update_worker_path_mappings(
 
 pub async fn delete_worker(db: &Db, id: WorkerId) -> Result<bool> {
     let res = sqlx::query("DELETE FROM workers WHERE id = ?").bind(id.0).execute(&db.write).await?;
+    // The number can be given to another worker later.
+    sqlx::query(
+        "UPDATE remote_nodes SET capabilities = json_remove(capabilities, '$.workerId')
+         WHERE json_extract(capabilities, '$.workerId') = ?",
+    )
+    .bind(id.0)
+    .execute(&db.write)
+    .await?;
 
     Ok(res.rows_affected() > 0)
 }

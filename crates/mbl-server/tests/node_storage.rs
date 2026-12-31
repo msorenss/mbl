@@ -303,6 +303,11 @@ async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
     let worker = services.workers.list_workers(&actor).await.unwrap().remove(0);
     let named = nodes.get_node(&actor, added.id).await.unwrap().capabilities.worker_id;
     assert_eq!(named, Some(worker.id));
+    // A sync that began before it was turned on does not undo that.
+    let report = mbl_node::capabilities(&[]);
+    mbl_db::repo::nodes::set_node_capabilities(&db, added.id, &report).await.unwrap();
+    let named = nodes.get_node(&actor, added.id).await.unwrap().capabilities.worker_id;
+    assert_eq!(named, Some(worker.id));
     // Turned on again: a new worker instead of the old one, not two.
     assert_eq!(turn(true).await.status, StatusCode::NO_CONTENT);
     assert_eq!(services.workers.list_workers(&actor).await.unwrap().len(), 1);
@@ -311,6 +316,8 @@ async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
     // Removed as a worker in MBL: the computer notices and forgets it, and stays a node.
     let id = services.workers.list_workers(&actor).await.unwrap()[0].id;
     services.workers.delete_worker(&actor, id).await.unwrap();
+    let named = nodes.get_node(&actor, added.id).await.unwrap().capabilities.worker_id;
+    assert_eq!(named, None);
     for _ in 0..300 {
         if saved().transcoding.is_none() {
             break;
