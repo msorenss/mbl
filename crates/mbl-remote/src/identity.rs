@@ -1,12 +1,9 @@
-//! Tailscale identity login and strict trust enforcement (M6.7, PLAN §13.4).
+//! Sign-in with a Tailscale identity (M6.7, PLAN §13.4).
 //!
-//! Strict Trust Rules:
-//! 1. `Tailscale-User-*` headers (e.g. `Tailscale-User-Login`, `Tailscale-User-Name`) forwarded
-//!    by `tailscale serve` are trusted **ONLY** when the request arrives directly from loopback (`127.0.0.1` or `::1`).
-//! 2. Any incoming request from a non-loopback source containing `Tailscale-User-*` headers has them
-//!    explicitly rejected and stripped to prevent header spoofing attacks from the LAN or WAN.
-//! 3. For direct peer connections originating from Tailscale IPs (`100.64.0.0/10` or `fd7a:115c:a1e0::/48`),
-//!    identity is resolved via LocalAPI `whois`.
+//! The local `tailscaled` is asked who has the address a request comes from (`whois`). The
+//! `Tailscale-User-*` headers that `tailscale serve` adds are never read: another proxy on the
+//! same machine passes them on from whoever wrote them, and `whois` gives the same answer from
+//! the address that Serve puts in `X-Forwarded-For`.
 
 use mbl_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -23,49 +20,23 @@ pub struct TailscaleAuthIdentity {
     pub node_name: Option<String>,
 }
 
-/// Strict evaluation of proxy headers vs direct peer socket.
-pub fn evaluate_tailscale_serve_headers(
-    peer_ip: IpAddr,
-    header_login: Option<&str>,
-    header_name: Option<&str>,
-) -> Result<Option<TailscaleAuthIdentity>> {
-    let Some(login) = header_login else {
-        return Ok(None);
-    };
-
-    let login = login.trim();
-    if login.is_empty() {
-        return Ok(None);
-    }
-
-    // STRICT RULE: Only trust Tailscale proxy headers from loopback.
-    if !peer_ip.is_loopback() {
-        tracing::warn!(
-            peer_ip = %peer_ip,
-            spoofed_login = %login,
-            "security alert: rejected forged Tailscale-User-* header from non-loopback address"
-        );
-        return Err(Error::Forbidden);
-    }
-
-    let display_name = header_name.unwrap_or(login).trim().to_string();
-
-    Ok(Some(TailscaleAuthIdentity { login_name: login.to_string(), display_name, node_name: None }))
-}
-
-/// Resolve identity from direct connection on tailnet using LocalAPI whois.
+/// The person at a tailnet address. `None` for other addresses and for machines with a tag,
+/// which belong to nobody: they would all share one account.
 pub async fn resolve_tailnet_peer_identity(
     client: &TailscaleClient,
     peer_ip: IpAddr,
 ) -> Result<Option<TailscaleAuthIdentity>> {
-    let class = classify_ip(peer_ip);
-    if class != NetworkClass::Tailnet {
+    if classify_ip(peer_ip) != NetworkClass::Tailnet {
         return Ok(None);
     }
-
-    let peer_str = peer_ip.to_string();
-    let whois = client.whois(&peer_str).await?;
-
+    let whois = match client.whois(&peer_ip.to_string()).await {
+        Ok(whois) => whois,
+        Err(Error::NotFound) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if whois.is_tagged {
+        return Ok(None);
+    }
     Ok(Some(TailscaleAuthIdentity {
         login_name: whois.login_name,
         display_name: whois.display_name,
@@ -79,75 +50,36 @@ mod tests {
     use crate::tailscale::MockTailscaleTransport;
     use std::sync::Arc;
 
-    #[test]
-    fn test_reject_spoofed_tailscale_headers_from_lan_or_wan() {
-        let lan_ip: IpAddr = "192.168.1.50".parse().unwrap();
-        let wan_ip: IpAddr = "8.8.8.8".parse().unwrap();
-        let loopback_ip: IpAddr = "127.0.0.1".parse().unwrap();
-        let loopback_v6: IpAddr = "::1".parse().unwrap();
-
-        // Attempt from LAN -> Forbidden
-        let res_lan =
-            evaluate_tailscale_serve_headers(lan_ip, Some("attacker@tailnet"), Some("Fake Name"));
-        assert!(matches!(res_lan, Err(Error::Forbidden)));
-
-        // Attempt from WAN -> Forbidden
-        let res_wan = evaluate_tailscale_serve_headers(wan_ip, Some("attacker@tailnet"), None);
-        assert!(matches!(res_wan, Err(Error::Forbidden)));
-
-        // Valid from loopback -> Ok
-        let res_loop =
-            evaluate_tailscale_serve_headers(loopback_ip, Some("alice@tailnet"), Some("Alice"));
-        assert_eq!(
-            res_loop.unwrap(),
-            Some(TailscaleAuthIdentity {
-                login_name: "alice@tailnet".into(),
-                display_name: "Alice".into(),
-                node_name: None,
-            })
-        );
-
-        let res_loop_v6 = evaluate_tailscale_serve_headers(loopback_v6, Some("bob@tailnet"), None);
-        assert_eq!(
-            res_loop_v6.unwrap(),
-            Some(TailscaleAuthIdentity {
-                login_name: "bob@tailnet".into(),
-                display_name: "bob@tailnet".into(),
-                node_name: None,
-            })
-        );
-    }
-
     #[tokio::test]
-    async fn test_resolve_tailnet_peer_identity_whois() {
+    async fn a_person_is_known_by_their_address_and_a_tagged_machine_is_nobody() {
         let mock = Arc::new(MockTailscaleTransport::default());
-        let whois_json = r#"{
-            "UserProfile": {
-                "LoginName": "charlie@tailnet.ts.net",
-                "DisplayName": "Charlie C"
-            },
+        let whois = r#"{
+            "UserProfile": { "LoginName": "charlie@example.com", "DisplayName": "Charlie C" },
             "Node": {
+                "Name": "charlie-laptop.tail1.ts.net.",
                 "ComputedName": "charlie-laptop",
-                "TailscaleIPs": ["100.64.0.10"]
+                "Addresses": ["100.64.0.10/32"]
             }
         }"#;
-        *mock.whois_response.write().await = Some(whois_json.to_string());
-        let client = TailscaleClient::new(mock);
-
-        let tailnet_ip: IpAddr = "100.64.0.10".parse().unwrap();
-        let identity = resolve_tailnet_peer_identity(&client, tailnet_ip).await.unwrap();
+        *mock.whois_response.write().await = Some(whois.into());
+        let client = TailscaleClient::new(mock.clone());
+        let tailnet: IpAddr = "100.64.0.10".parse().unwrap();
         assert_eq!(
-            identity,
+            resolve_tailnet_peer_identity(&client, tailnet).await.unwrap(),
             Some(TailscaleAuthIdentity {
-                login_name: "charlie@tailnet.ts.net".into(),
+                login_name: "charlie@example.com".into(),
                 display_name: "Charlie C".into(),
                 node_name: Some("charlie-laptop".into()),
             })
         );
+        let lan: IpAddr = "192.168.1.10".parse().unwrap();
+        assert_eq!(resolve_tailnet_peer_identity(&client, lan).await.unwrap(), None);
 
-        // Non-tailnet IP returns None without calling whois
-        let lan_ip: IpAddr = "192.168.1.10".parse().unwrap();
-        let no_identity = resolve_tailnet_peer_identity(&client, lan_ip).await.unwrap();
-        assert_eq!(no_identity, None);
+        let tagged = r#"{
+            "UserProfile": { "LoginName": "tagged-devices", "DisplayName": "Tagged Devices" },
+            "Node": { "Name": "nas.tail1.ts.net.", "Tags": ["tag:server"] }
+        }"#;
+        *mock.whois_response.write().await = Some(tagged.into());
+        assert_eq!(resolve_tailnet_peer_identity(&client, tailnet).await.unwrap(), None);
     }
 }

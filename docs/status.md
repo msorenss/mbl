@@ -11,7 +11,7 @@ _Last changed: 2026-12-31, by Server._
 | | |
 |---|---|
 | Latest release | `v3.6.1` (2026-12-30) |
-| Next version | `3.6.2`: storage nodes, transcoding on them, linked servers; ready locally, not released |
+| Next version | `3.6.2`: storage nodes, transcoding on them and linked servers are on `main`; Tailscale is being tested; not released |
 | Next free migration | `0077` |
 | Next free ADR, routes, MCP tools | see the folders; no numbers are reserved |
 | Locked | the karaoke and lyrics API as of `v3.6.1`: add fields, do not change or remove any, because the apps are being built on it |
@@ -20,7 +20,7 @@ _Last changed: 2026-12-31, by Server._
 
 | Session | Owns | Doing now | Branch |
 |---|---|---|---|
-| Server | server, web, releases of this repository; keeps this page | storage nodes, their libraries, and transcoding on them: tests, fixes, installers (migration 0076). Next: tailnet, Funnel, e-mail | local `feat/storage-nodes` |
+| Server | server, web, releases of this repository; keeps this page | Tailscale: setting it up from MBL, sign-in through it, Funnel. Next: e-mail | local `fix/tailscale` |
 | Android | the apps for phone, TV and Quest (MBL-Android) | the apps' part of 3.6.1: one karaoke button at a time, new texts, `placedMs` | local in MBL-Android |
 | Pi A | trials and parts for the Raspberry Pi with an NPU | nothing in progress | none |
 | Pi B | trials and parts for the second Raspberry Pi | nothing in progress | none |
@@ -38,7 +38,7 @@ _Last changed: 2026-12-31, by Server._
 
 Quick checks first, so that a small fault does not cost a second full run:
 
-1. `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo xtask openapi-check`, `tokens --check`, `plugin-schema`, `mcp-parity`; in `web/`: `npx tsc -b`, `npx biome check .`.
+1. `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo xtask openapi-check`, `tokens --check`, `plugin-schema`, `mcp-parity`; in `web/`: `npx tsc -b`, `npx biome check .`, `node scripts/design-export.mjs --check` (new texts change `design/`).
 2. Then the full test suite and the web tests.
 
 ## Before a merge that is to be released, and before a tag

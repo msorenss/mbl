@@ -3,6 +3,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { ForgotPassword } from "../components/ForgotPassword";
 import { QuickConnectSignIn } from "../components/QuickConnectSignIn";
 import SsoButtons from "../components/SsoButtons";
+import TailscaleSignIn from "../components/TailscaleSignIn";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../i18n";
@@ -347,6 +348,7 @@ export function Login() {
           </button>
         </form>
         <Show when={!forgot() && !otherDevice()}>
+          <TailscaleSignIn />
           <SsoButtons next={next()} />
         </Show>
       </div>

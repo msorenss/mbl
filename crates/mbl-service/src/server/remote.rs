@@ -65,6 +65,52 @@ pub struct SetFunnelRequest {
     pub enabled: bool,
 }
 
+/// How far Tailscale is set up on this machine, and what is left to do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TailscaleSetup {
+    pub step: TailscaleStep,
+    /// `windows`, `linux` or another system's name: how Tailscale is installed.
+    pub system: String,
+    /// Where to approve this machine, as an address and for a QR code.
+    pub auth_url: Option<String>,
+    /// MBL's address for devices on the tailnet.
+    pub address: Option<String>,
+    /// The tailnet gives out HTTPS certificates.
+    pub https_allowed: bool,
+    /// Windows only: Tailscale stops when nobody is signed in there.
+    pub stops_at_sign_out: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum TailscaleStep {
+    /// Tailscale is not on this machine.
+    Install,
+    /// It is, but does not answer.
+    NotAnswering,
+    SignIn,
+    /// An administrator of the tailnet has to approve this machine.
+    Approve,
+    /// Turned off on this machine.
+    Stopped,
+    Starting,
+    Running,
+}
+
+/// Whether Tailscale's program is where its installers put it.
+fn tailscale_installed() -> bool {
+    if cfg!(windows) {
+        std::env::var_os("ProgramFiles").is_some_and(|dir| {
+            std::path::Path::new(&dir).join("Tailscale").join("tailscaled.exe").exists()
+        })
+    } else {
+        ["/usr/sbin/tailscaled", "/usr/local/bin/tailscaled", "/usr/bin/tailscaled"]
+            .iter()
+            .any(|path| std::path::Path::new(path).exists())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct RemoteService {
     db: Db,
@@ -418,6 +464,67 @@ impl RemoteService {
         self.get_status(actor).await
     }
 
+    /// How far Tailscale is set up here. `port` is where MBL listens.
+    pub async fn tailscale_setup(&self, actor: &Actor, port: u16) -> Result<TailscaleSetup> {
+        actor.require_admin()?;
+        let mut setup = TailscaleSetup {
+            step: TailscaleStep::Install,
+            system: std::env::consts::OS.into(),
+            auth_url: None,
+            address: None,
+            https_allowed: false,
+            stops_at_sign_out: false,
+        };
+        let daemon = match self.tailscale.daemon().await {
+            Ok(daemon) => daemon,
+            Err(error) => {
+                if tailscale_installed() {
+                    tracing::debug!(%error, "Tailscale does not answer");
+                    setup.step = TailscaleStep::NotAnswering;
+                }
+                return Ok(setup);
+            }
+        };
+        setup.step = match daemon.state.as_str() {
+            "Running" => TailscaleStep::Running,
+            "Starting" => TailscaleStep::Starting,
+            "Stopped" => TailscaleStep::Stopped,
+            "NeedsMachineAuth" => TailscaleStep::Approve,
+            _ => TailscaleStep::SignIn,
+        };
+        if setup.step == TailscaleStep::SignIn {
+            setup.auth_url = daemon.auth_url;
+        }
+        if setup.step == TailscaleStep::Running {
+            setup.address = daemon.name.map(|name| format!("http://{name}:{port}"));
+            setup.https_allowed = daemon.https;
+            setup.stops_at_sign_out = cfg!(windows) && !daemon.unattended;
+        }
+        Ok(setup)
+    }
+
+    /// Starts Tailscale on this machine and, when it is in no tailnet, gets the address where
+    /// someone signs it in. MBL never sees the Tailscale account.
+    pub async fn start_tailscale(&self, actor: &Actor, port: u16) -> Result<TailscaleSetup> {
+        actor.require_admin()?;
+        self.tailscale
+            .start(cfg!(windows))
+            .await
+            .map_err(|e| mbl_core::Error::Unavailable(funnel_problem(&e.to_string())))?;
+        tracing::info!("asked Tailscale to start on this machine");
+        // The address comes from Tailscale's servers.
+        for _ in 0..40 {
+            let setup = self.tailscale_setup(actor, port).await?;
+            let waiting = setup.step == TailscaleStep::Starting
+                || (setup.step == TailscaleStep::SignIn && setup.auth_url.is_none());
+            if !waiting {
+                return Ok(setup);
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        self.tailscale_setup(actor, port).await
+    }
+
     /// Whether Tailscale Funnel sends internet traffic to MBL (listening on `port`).
     pub async fn funnel_status(&self, actor: &Actor, port: u16) -> Result<FunnelStatus> {
         actor.require_admin()?;
@@ -445,8 +552,7 @@ impl RemoteService {
         status.tailscale_running = true;
         let caps = self.tailscale.self_capabilities().await.unwrap_or_default();
         status.https_allowed = caps.iter().any(|c| c == mbl_remote::funnel::CAP_HTTPS);
-        status.funnel_allowed =
-            caps.iter().any(|c| c == mbl_remote::funnel::CAP_FUNNEL || c == "funnel");
+        status.funnel_allowed = caps.iter().any(|c| c == mbl_remote::funnel::CAP_FUNNEL);
         let target = mbl_remote::funnel::proxy_target(port);
         match self.tailscale.serve_config().await {
             Ok((config, _)) => {
@@ -457,7 +563,8 @@ impl RemoteService {
             }
             Err(error) => status.problem = Some(funnel_problem(&error.to_string())),
         }
-        if status.problem.is_none() && !status.enabled {
+        // Also while it is on: without them the address stops working.
+        if status.problem.is_none() {
             if !status.https_allowed {
                 status.problem = Some("HTTPS certificates are off for this tailnet. Turn them on in the Tailscale admin console under DNS → HTTPS certificates.".into());
             } else if !status.funnel_allowed {
@@ -482,6 +589,13 @@ impl RemoteService {
             ts.magic_dns_name.filter(|_| ts.backend_state == "Running").ok_or_else(|| {
                 mbl_core::Error::Unavailable("Tailscale is not signed in on this machine.".into())
             })?;
+        if enabled {
+            // Tailscale saves the setting anyway, and then the address does not work.
+            let now = self.funnel_status(actor, port).await?;
+            if let Some(problem) = now.problem {
+                return Err(mbl_core::Error::Unavailable(problem));
+            }
+        }
         let target = mbl_remote::funnel::proxy_target(port);
         let (config, etag) = self
             .tailscale
@@ -501,6 +615,22 @@ impl RemoteService {
             tracing::info!(enabled, "Tailscale Funnel for MBL changed");
         }
         self.funnel_status(actor, port).await
+    }
+
+    /// The person on the tailnet a request comes from, when sign-in with Tailscale is on.
+    /// `network` is the request's class: Funnel and unknown proxies are the internet.
+    pub async fn tailnet_identity(
+        &self,
+        network: mbl_remote::NetworkClass,
+        client: IpAddr,
+    ) -> Result<Option<mbl_remote::TailscaleAuthIdentity>> {
+        let on = get_remote_setting(&self.db, "tailscale_auth_enabled")
+            .await?
+            .is_some_and(|s| s == "true" || s == "1");
+        if !on || !network.is_tailnet() {
+            return Ok(None);
+        }
+        mbl_remote::resolve_tailnet_peer_identity(&self.tailscale, client).await
     }
 
     /// Fetch active bandwidth allocation statistics.

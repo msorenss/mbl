@@ -600,20 +600,27 @@ async fn m6_4_and_12_admin_lan_only_guard() {
 }
 
 #[tokio::test]
-async fn m6_7_tailscale_spoofing_guard() {
+async fn m6_7_tailscale_headers_are_never_an_identity() {
     let app = TestApp::new().await;
+    let admin = app.setup_admin().await;
+    let on = json!({ "tailscaleAuthEnabled": true });
+    let res = app.call(Method::PUT, "/api/v1/system/remote-policy", Some(&admin), Some(on)).await;
+    assert_eq!(res.status, StatusCode::OK);
 
-    // A caller from a non-loopback IP (e.g. 192.168.1.100) supplying Tailscale-User-Login headers
-    // must be rejected with 403 Forbidden to prevent identity spoofing
-    let req = axum::http::Request::builder()
-        .method(Method::POST)
-        .uri("/api/v1/auth/tailscale")
-        .header("x-forwarded-for", "192.168.1.100")
-        .header("tailscale-user-login", "victim@example.com")
-        .body(axum::body::Body::empty())
-        .unwrap();
-    let res = app.send(req).await;
-    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    // From this machine (where any local proxy connects from), the home network and the internet.
+    for from in [None, Some("192.168.1.100"), Some("198.51.100.25")] {
+        let mut req = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/auth/tailscale")
+            .header("tailscale-user-login", "admin");
+        if let Some(from) = from {
+            req = req.header("x-forwarded-for", from);
+        }
+        let res = app.send(req.body(axum::body::Body::empty()).unwrap()).await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN, "{from:?}");
+    }
+    let res = app.call(Method::GET, "/api/v1/auth/tailscale", None, None).await;
+    assert_eq!(res.body, json!({ "name": null }));
 }
 
 #[tokio::test]

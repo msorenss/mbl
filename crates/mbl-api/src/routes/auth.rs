@@ -1,6 +1,4 @@
-use std::net::SocketAddr;
-
-use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::header::{HeaderMap, SET_COOKIE};
 use axum::http::{Extensions, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -15,7 +13,7 @@ use mbl_service::{
 
 use crate::dto::{LoginRequest, LoginResponse, SessionDto, UserDto};
 use crate::extract::{
-    AuthUser, ClientNetwork, SESSION_COOKIE, SecureCookies, client_ip, device_info,
+    AuthUser, ClientNetwork, RemoteClientIp, SESSION_COOKIE, SecureCookies, client_ip, device_info,
 };
 use crate::{ApiError, AppState};
 
@@ -39,7 +37,7 @@ pub fn router() -> Router<AppState> {
             get(password_reset_info).post(redeem_password_reset),
         )
         .route("/api/v1/auth/register-invite", post(register_invite))
-        .route("/api/v1/auth/tailscale", post(login_tailscale))
+        .route("/api/v1/auth/tailscale", get(tailscale_sign_in).post(login_tailscale))
         .route("/api/v1/auth/switch-profile", post(switch_profile))
 }
 
@@ -327,36 +325,47 @@ pub(crate) async fn register_invite(
     Ok(login_response(StatusCode::CREATED, result, secure))
 }
 
-/// Log in via Tailscale identity (opt-in, LAN/Tailnet/loopback only).
+/// Who the caller is on the tailnet, when they can sign in that way.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TailscaleSignIn {
+    /// Their name in Tailscale; `null` when this caller cannot sign in with Tailscale.
+    pub name: Option<String>,
+}
+
+/// Whether the caller can sign in with their Tailscale identity.
+#[utoipa::path(get, path = "/api/v1/auth/tailscale", tag = "auth",
+    operation_id = "tailscale_sign_in", security(),
+    responses((status = 200, body = TailscaleSignIn)))]
+pub(crate) async fn tailscale_sign_in(
+    State(state): State<AppState>,
+    ClientNetwork(network): ClientNetwork,
+    client: RemoteClientIp,
+) -> Json<TailscaleSignIn> {
+    let identity = match client.0.parse() {
+        Ok(ip) => state.services.remote.tailnet_identity(network, ip).await.unwrap_or_default(),
+        Err(_) => None,
+    };
+    Json(TailscaleSignIn { name: identity.map(|i| i.display_name) })
+}
+
+/// Log in via Tailscale identity (opt-in; only from the tailnet).
 #[utoipa::path(post, path = "/api/v1/auth/tailscale", tag = "auth", security(),
-    responses((status = 200, body = LoginResponse), (status = 401), (status = 403)))]
+    responses((status = 200, body = LoginResponse), (status = 403), (status = 503)))]
 pub(crate) async fn login_tailscale(
     State(state): State<AppState>,
-    extensions: Extensions,
+    ClientNetwork(network): ClientNetwork,
+    client: RemoteClientIp,
     SecureCookies(secure): SecureCookies,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let peer_addr = extensions.get::<ConnectInfo<SocketAddr>>().map(|ci| ci.0);
-    let peer_ip =
-        peer_addr.map(|a| a.ip()).unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
-
-    // A Funnel request comes from the internet, never from a tailnet member.
-    if headers.contains_key("tailscale-funnel-request") {
-        return Err(mbl_core::Error::Unauthorized.into());
-    }
-    let header_login = headers.get("tailscale-user-login").and_then(|v| v.to_str().ok());
-    let header_name = headers.get("tailscale-user-name").and_then(|v| v.to_str().ok());
-
-    let identity = if let Some(login) = header_login {
-        // Strict loopback trust enforcement
-        mbl_remote::evaluate_tailscale_serve_headers(peer_ip, Some(login), header_name)?
-            .ok_or(mbl_core::Error::Unauthorized)?
-    } else {
-        // Direct peer connection over tailnet
-        mbl_remote::resolve_tailnet_peer_identity(state.services.remote.tailscale(), peer_ip)
-            .await?
-            .ok_or(mbl_core::Error::Unauthorized)?
-    };
+    let ip = client.0.parse().map_err(|_| mbl_core::Error::Forbidden)?;
+    let identity = state
+        .services
+        .remote
+        .tailnet_identity(network, ip)
+        .await?
+        .ok_or(mbl_core::Error::Forbidden)?;
 
     let device = device_info(&headers, None, None);
     let result = state.services.auth.login_tailscale(identity, &device).await?;

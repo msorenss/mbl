@@ -500,9 +500,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Whether the caller can sign in with their Tailscale identity. */
+        get: operations["tailscale_sign_in"];
         put?: never;
-        /** Log in via Tailscale identity (opt-in, LAN/Tailnet/loopback only). */
+        /** Log in via Tailscale identity (opt-in; only from the tailnet). */
         post: operations["login_tailscale"];
         delete?: never;
         options?: never;
@@ -7096,6 +7097,27 @@ export interface paths {
         /** Save or remove the Spotify app's client ID (administrators). A change disconnects everyone. */
         put: operations["update_spotify_settings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/tailscale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far Tailscale is set up on the server's machine (admin only). */
+        get: operations["get_tailscale_setup"];
+        put?: never;
+        /**
+         * Starts Tailscale on the server's machine; answers with the address to sign it in, if needed
+         *     (admin only).
+         */
+        post: operations["start_tailscale"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14411,6 +14433,25 @@ export interface components {
             relay?: string | null;
             tailnetIps: string[];
         };
+        /** @description How far Tailscale is set up on this machine, and what is left to do. */
+        TailscaleSetup: {
+            /** @description MBL's address for devices on the tailnet. */
+            address?: string | null;
+            /** @description Where to approve this machine, as an address and for a QR code. */
+            authUrl?: string | null;
+            /** @description The tailnet gives out HTTPS certificates. */
+            httpsAllowed: boolean;
+            step: components["schemas"]["TailscaleStep"];
+            /** @description Windows only: Tailscale stops when nobody is signed in there. */
+            stopsAtSignOut: boolean;
+            /** @description `windows`, `linux` or another system's name: how Tailscale is installed. */
+            system: string;
+        };
+        /** @description Who the caller is on the tailnet, when they can sign in that way. */
+        TailscaleSignIn: {
+            /** @description Their name in Tailscale; `null` when this caller cannot sign in with Tailscale. */
+            name?: string | null;
+        };
         /** @description Current status of the Tailscale node on the host. */
         TailscaleStatus: {
             backendState: string;
@@ -14418,10 +14459,14 @@ export interface components {
             peers: components["schemas"]["TailscalePeer"][];
             tailnetIps: string[];
         };
+        /** @enum {string} */
+        TailscaleStep: "install" | "notAnswering" | "signIn" | "approve" | "stopped" | "starting" | "running";
         /** @description Resolved identity of a tailnet caller from LocalAPI `whois`. */
         TailscaleWhois: {
             caps: string[];
             displayName: string;
+            /** @description A machine with a tag belongs to no person (`tagged-devices`). */
+            isTagged?: boolean;
             loginName: string;
             nodeIps: string[];
             nodeName: string;
@@ -16661,6 +16706,25 @@ export interface operations {
             };
         };
     };
+    tailscale_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailscaleSignIn"];
+                };
+            };
+        };
+    };
     login_tailscale: {
         parameters: {
             query?: never;
@@ -16678,13 +16742,13 @@ export interface operations {
                     "application/json": components["schemas"]["LoginResponse"];
                 };
             };
-            401: {
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            403: {
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32988,6 +33052,62 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_tailscale_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailscaleSetup"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_tailscale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailscaleSetup"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

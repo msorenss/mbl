@@ -77,7 +77,7 @@ flowchart TB
 ### 3.1 Spoofing (Identity & Origin)
 * **Tailscale Identity Spoofing:**
   - *Threat:* Malicious WAN client sets `Tailscale-User-Login` or similar headers to bypass authentication.
-  - *Mitigation:* Strict loopback check. Header-based Tailscale authentication is rejected unless the request comes from a loopback address, where Tailscale Serve connects from, and requests through Tailscale Funnel are always refused. Without the headers the peer address is looked up with Tailscale's LocalAPI.
+  - *Mitigation:* The headers are never read. The client's address must be in the tailnet and is looked up with Tailscale's LocalAPI (`whois`); machines with a tag, requests through Tailscale Funnel and requests through unknown proxies are refused.
 * **X-Forwarded-For IP Spoofing:**
   - *Threat:* Remote attacker spoofing `X-Forwarded-For: 192.168.1.5` to get past `admin_lan_only`.
   - *Mitigation:* The rightmost untrusted IP is used unless the immediate peer IP matches configured `trusted_proxies`.

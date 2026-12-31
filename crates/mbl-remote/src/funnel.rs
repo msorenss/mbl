@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 pub const FUNNEL_PORTS: [u16; 3] = [443, 8443, 10000];
 
 /// Capability names a node needs from its tailnet's policy.
-pub const CAP_FUNNEL: &str = "https://tailscale.com/cap/funnel";
+pub const CAP_FUNNEL: &str = "funnel";
 pub const CAP_HTTPS: &str = "https";
 
 /// Where Funnel sends traffic for MBL.

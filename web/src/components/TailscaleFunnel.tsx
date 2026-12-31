@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import client from "../api/client";
 import type { components } from "../api/schema";
 import { Button, StatusPill } from "./ui";
@@ -9,7 +9,7 @@ const reason = (value: unknown, fallback: string) =>
   (value as { message?: string } | undefined)?.message?.replace(/^[a-z_]+:\s*/, "") || fallback;
 
 /** Network page: reach MBL from the internet through Tailscale Funnel, without a port forward. */
-export default function TailscaleFunnel() {
+export default function TailscaleFunnel(props: { step?: string }) {
   const [status, setStatus] = createSignal<Funnel | null>(null);
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
@@ -18,7 +18,11 @@ export default function TailscaleFunnel() {
     const res = await client.GET("/api/v1/system/funnel").catch(() => undefined);
     setStatus(res?.data ?? null);
   };
-  onMount(load);
+  // What is missing for Funnel changes with how far Tailscale is set up.
+  createEffect(() => {
+    props.step;
+    void load();
+  });
 
   const set = async (enabled: boolean) => {
     if (
@@ -65,6 +69,9 @@ export default function TailscaleFunnel() {
                     Internet address
                   </span>
                   <input readonly value={url()} onFocus={(e) => e.currentTarget.select()} />
+                  <span style={{ "font-size": "var(--font-size-xs)", color: "var(--text-muted)" }}>
+                    A new address can take up to 10 minutes to work everywhere.
+                  </span>
                 </label>
               )}
             </Show>

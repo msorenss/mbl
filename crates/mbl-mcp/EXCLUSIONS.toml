@@ -100,6 +100,10 @@ path = "/api/v1/auth/tailscale"
 reason = "Interactive Tailscale identity authentication flow."
 
 [[exclusions]]
+path = "/api/v1/system/tailscale"
+reason = "Interactive setup: a person signs the server's machine in to their own Tailscale account."
+
+[[exclusions]]
 path = "/api/v1/invites/inspect/{code}"
 reason = "Public pre-registration invite inspection."
 

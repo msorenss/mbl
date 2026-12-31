@@ -4,7 +4,7 @@ use axum::extract::State;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use mbl_remote::ReachabilityReport;
-use mbl_service::remote::{FunnelStatus, SetFunnelRequest};
+use mbl_service::remote::{FunnelStatus, SetFunnelRequest, TailscaleSetup};
 use mbl_service::{BandwidthUsageResponse, RemoteStatusResponse, UpdateRemotePolicyRequest};
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -24,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/system/reachability-test", post(test_reachability))
         .route("/api/v1/system/remote-policy", put(update_policy))
         .route("/api/v1/system/bandwidth", get(get_bandwidth))
+        .route("/api/v1/system/tailscale", get(get_tailscale).post(start_tailscale))
         .route("/api/v1/system/funnel", get(get_funnel).put(set_funnel))
 }
 
@@ -69,6 +70,31 @@ pub(crate) async fn get_bandwidth(
     AdminUser(auth): AdminUser,
 ) -> Result<Json<BandwidthUsageResponse>, ApiError> {
     Ok(Json(state.services.remote.get_bandwidth_usage(&auth.actor).await?))
+}
+
+/// How far Tailscale is set up on the server's machine (admin only).
+#[utoipa::path(get, path = "/api/v1/system/tailscale", tag = "remote",
+    operation_id = "get_tailscale_setup",
+    responses((status = 200, body = TailscaleSetup), (status = 403)))]
+pub(crate) async fn get_tailscale(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<TailscaleSetup>, ApiError> {
+    let port = state.info.listen.port;
+    Ok(Json(state.services.remote.tailscale_setup(&auth.actor, port).await?))
+}
+
+/// Starts Tailscale on the server's machine; answers with the address to sign it in, if needed
+/// (admin only).
+#[utoipa::path(post, path = "/api/v1/system/tailscale", tag = "remote",
+    operation_id = "start_tailscale",
+    responses((status = 200, body = TailscaleSetup), (status = 403), (status = 503)))]
+pub(crate) async fn start_tailscale(
+    State(state): State<AppState>,
+    AdminUser(auth): AdminUser,
+) -> Result<Json<TailscaleSetup>, ApiError> {
+    let port = state.info.listen.port;
+    Ok(Json(state.services.remote.start_tailscale(&auth.actor, port).await?))
 }
 
 /// Whether Tailscale Funnel makes MBL reachable from the internet (admin only).

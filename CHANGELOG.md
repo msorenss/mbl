@@ -11,7 +11,16 @@ All notable changes to this project are documented here. The format is based on 
 - **The storage node's card** shows its folders and how many files they have, its free space and version, when it was last seen, and whether the server can reach it now. **Unreachable** means that it reports in but the server cannot open its address, often because of a firewall.
 - **Easier to set up a storage node:** `mbl-node pair` finds the computer's address by itself, addresses can be typed without `http://`, and a running node notices added and removed folders within a few seconds. It only needs FFprobe, not all of FFmpeg. Audiobooks can be shared too.
 
+- **Set up Tailscale from MBL:** *Network & remote access* leads through it: install, connect the server with a code for the phone, and the address to open away from home.
+- **Continue with Tailscale:** the login page has a button for people on the tailnet when **Enable Tailscale identity sign-in** is on. Before, the setting had no button.
+
+### Security
+- **Sign-in with Tailscale** (off unless turned on) believed the headers that name the user when they came from the same machine. Behind another proxy there, such as Caddy or nginx, someone on the internet could write them and sign in as anyone. MBL asks Tailscale who has the address now. Machines with a tag no longer share one account.
+
 ### Fixed
+- **Tailscale on Windows:** MBL looked for Tailscale under the wrong name and always said that it was not running, so its address, certificate and Funnel could not be used.
+- **Links and QR codes through Tailscale Funnel or Serve** began with `http://`, which does not work there.
+- **Turning on Tailscale Funnel** when the tailnet does not allow it says what is missing, instead of showing *On* for an address that does not work.
 - **Faster start and seeking when video is converted with an NVIDIA card:** each part of the stream became 10 seconds long instead of 2, so playback started late and could jump when seeking. Intel and AMD cards get the same setting.
 - **A transcode worker that is off** was shown as *Idle*. Its card says *Offline* now, and *Transcoding* while it works.
 - **A transcode worker without a graphics card** no longer takes over from a server that has one.
