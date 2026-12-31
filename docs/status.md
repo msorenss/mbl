@@ -10,8 +10,8 @@ _Last changed: 2026-12-31, by Server._
 
 | | |
 |---|---|
-| Latest release | `v3.6.1` (2026-12-30) |
-| Next version | `3.6.2`: storage nodes, transcoding on them, linked servers, Tailscale setup and e-mail are on `main`; not released |
+| Latest release | `v3.6.2` (2026-12-31) |
+| Next version | `3.6.3` if the trials of 3.6.2 find faults; nothing started |
 | Next free migration | `0077` |
 | Next free ADR, routes, MCP tools | see the folders; no numbers are reserved |
 | Locked | the karaoke and lyrics API as of `v3.6.1`: add fields, do not change or remove any, because the apps are being built on it |

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-31
+
 ### Added
 - **Storage nodes without a terminal:** Windows has an installer of its own for the node, which runs it in the background, and Raspberry Pi OS, Debian and Ubuntu need one pasted line. **Add computer** under *Workers & nodes* finds the computer on the network and adds it with one press. Its folders are chosen, added and removed there too. Codes and the commands still work.
 - **Let another computer convert video, without a terminal:** a computer added under *Workers & nodes* has **Let it convert video**. The same program shares its folders and puts its graphics card to work for the server. `mbl-worker` is still there for converting only.
