@@ -12,6 +12,7 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 mod door;
+mod helper;
 #[cfg(windows)]
 pub mod service;
 
@@ -76,6 +77,9 @@ pub struct NodeConfigFile {
     /// the new folder for the old one.
     #[serde(default)]
     pub last_library_id: i64,
+    /// Set when this computer also converts video for the server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcoding: Option<mbl_worker::WorkerConfigFile>,
 }
 
 impl NodeConfigFile {
@@ -181,12 +185,7 @@ pub fn own_address(server: &str, port: u16) -> Result<String> {
 
 /// This computer's name, as people know it.
 pub fn host_name() -> String {
-    let name = std::env::var("COMPUTERNAME")
-        .ok()
-        .or_else(|| std::fs::read_to_string("/proc/sys/kernel/hostname").ok())
-        .unwrap_or_default();
-    let name = name.trim();
-    if name.is_empty() { "Storage node".into() } else { name.to_owned() }
+    mbl_platform::host_name().unwrap_or_else(|| "Storage node".into())
 }
 
 /// Pairs with a server and writes the configuration. Folders are kept from an earlier pairing,
@@ -238,6 +237,8 @@ pub async fn pair(
     let Some(stream_secret) = paired.stream_secret else {
         bail!("the server is too old for storage nodes (needs MBL 1.3.9 or later)");
     };
+    let transcoding =
+        earlier.as_ref().filter(|c| c.server_url == server).and_then(|c| c.transcoding.clone());
     let (libraries, last_library_id) =
         earlier.map(|c| (c.libraries, c.last_library_id)).unwrap_or_default();
     let config = NodeConfigFile {
@@ -250,6 +251,7 @@ pub async fn pair(
         listen,
         libraries,
         last_library_id,
+        transcoding,
     };
     config.save(config_path)?;
     Ok(config)
@@ -530,10 +532,11 @@ pub async fn sync_once(
         node_id: config.node_id,
     };
     let libraries = config.libraries.clone();
+    let worker_id = config.transcoding.as_ref().map(|t| t.worker_id);
     let (mut request, folders) = tokio::task::spawn_blocking(move || {
         let request = NodeCatalogSyncRequest {
             libraries: libraries.iter().map(describe).collect(),
-            capabilities: Some(capabilities(&libraries)),
+            capabilities: Some(NodeCapabilities { worker_id, ..capabilities(&libraries) }),
         };
         let folders: HashMap<i64, PathBuf> =
             libraries.into_iter().map(|l| (l.id, l.path)).collect();
@@ -660,7 +663,12 @@ pub async fn run(
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot listen on {addr}"))?;
-    let door = door::Door::new(config_path, listener.local_addr()?, shared.clone());
+    let door = door::Door::new(
+        config_path,
+        listener.local_addr()?,
+        shared.clone(),
+        helper::ffmpeg(&tools),
+    );
     match &config {
         Some(config) => {
             info!(%addr, base_url = %config.base_url, folders = config.libraries.len(), "MBL storage node serving files");
@@ -680,7 +688,9 @@ pub async fn run(
         .read_timeout(Duration::from_secs(300))
         .build()?;
     let mut unreadable = Unreadable::default();
+    let mut helper = helper::Helper::new(config_path, &tools);
     'run: loop {
+        helper.follow(config.as_ref()).await;
         if let Some(config) = &config {
             let synced = tokio::select! {
                 () = stop.cancelled() => break,
@@ -729,6 +739,7 @@ pub async fn run(
         }
     }
     answers.abort();
+    helper.follow(None).await;
     if tokio::time::timeout(LAST_STREAMS, &mut server).await.is_err() {
         server.abort();
     }
@@ -793,6 +804,7 @@ mod tests {
             listen: None,
             libraries: Vec::new(),
             last_library_id: 0,
+            transcoding: None,
         };
         assert_eq!(
             config.add_library("Movies", LibraryKind::Movie, &dir.path().join("Movies")).unwrap(),

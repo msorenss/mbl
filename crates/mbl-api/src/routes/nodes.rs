@@ -3,7 +3,7 @@
 
 use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use mbl_core::folders::DirListing;
 use mbl_core::{
@@ -42,6 +42,11 @@ pub struct ShareNodeFolder {
     pub path: String,
 }
 
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct NodeTranscoding {
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct BrowseNodeQuery {
     path: Option<String>,
@@ -64,6 +69,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/nodes/{id}/libraries", get(list_libraries).post(share_folder))
         .route("/api/v1/nodes/{id}/libraries/{folderId}", delete(unshare_folder))
         .route("/api/v1/nodes/{id}/browse", get(browse_node))
+        .route("/api/v1/nodes/{id}/transcoding", put(set_transcoding))
         .route("/api/v1/nodes/waiting", get(find_waiting).post(add_waiting))
         .route("/api/v1/nodes/{id}/stream/handover/{itemId}", get(smart_handover))
 }
@@ -362,5 +368,30 @@ async fn unshare_folder(
     AxumPath((id, folder)): AxumPath<(NodeId, i64)>,
 ) -> Result<StatusCode, ApiError> {
     state.services.nodes.unshare_folder(&auth.actor, id, folder).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lets a storage node's computer convert video for this server too, or stops that. Turning it
+/// on tests the computer's encoders first, which can take a minute.
+#[utoipa::path(
+    put,
+    path = "/api/v1/nodes/{id}/transcoding",
+    operation_id = "set_node_transcoding",
+    params(("id" = i64, Path)),
+    request_body = NodeTranscoding,
+    responses((status = 204), (status = 403), (status = 422), (status = 503)),
+    security(("bearer_auth" = []))
+)]
+async fn set_transcoding(
+    AdminUser(auth): AdminUser,
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<NodeId>,
+    Json(req): Json<NodeTranscoding>,
+) -> Result<StatusCode, ApiError> {
+    if let Some(earlier) =
+        state.services.nodes.set_transcoding(&auth.actor, id, req.enabled).await?
+    {
+        state.services.workers.delete_worker(&auth.actor, earlier).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }

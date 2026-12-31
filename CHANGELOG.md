@@ -5,12 +5,19 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
-- **Storage nodes without a terminal:** Windows has an installer of its own for the node, which runs it in the background, and Raspberry Pi OS, Debian and Ubuntu need one pasted line. **Add storage node** under *Workers & nodes* finds the computer on the network and adds it with one press. Its folders are chosen, added and removed there too. Codes and the commands still work.
+- **Storage nodes without a terminal:** Windows has an installer of its own for the node, which runs it in the background, and Raspberry Pi OS, Debian and Ubuntu need one pasted line. **Add computer** under *Workers & nodes* finds the computer on the network and adds it with one press. Its folders are chosen, added and removed there too. Codes and the commands still work.
+- **Let another computer convert video, without a terminal:** a computer added under *Workers & nodes* has **Let it convert video**. The same program shares its folders and puts its graphics card to work for the server. `mbl-worker` is still there for converting only.
 - **Subtitle files and music covers from storage nodes:** subtitle files next to a film on a node (`Movie.en.srt`) and covers inside its music files come along.
 - **The storage node's card** shows its folders and how many files they have, its free space and version, when it was last seen, and whether the server can reach it now. **Unreachable** means that it reports in but the server cannot open its address, often because of a firewall.
 - **Easier to set up a storage node:** `mbl-node pair` finds the computer's address by itself, addresses can be typed without `http://`, and a running node notices added and removed folders within a few seconds. It only needs FFprobe, not all of FFmpeg. Audiobooks can be shared too.
 
 ### Fixed
+- **Faster start and seeking when video is converted with an NVIDIA card:** each part of the stream became 10 seconds long instead of 2, so playback started late and could jump when seeking. Intel and AMD cards get the same setting.
+- **A transcode worker that is off** was shown as *Idle*. Its card says *Offline* now, and *Transcoding* while it works.
+- **A transcode worker without a graphics card** no longer takes over from a server that has one.
+- **A game that starts on a transcode worker** stops new jobs within seconds; it could take half a minute.
+- **The transcode worker's package for Debian and Raspberry Pi** could not start: it had no account to run as and no place for its settings. The settings, which hold its key, can now only be read by that account and by administrators.
+- **Wake-on-LAN** goes out on every network the server is on.
 - **A drive that is not connected on a storage node:** all its films were marked missing. They stay now, and the node's card says that the folder is not connected.
 - **A folder added to a storage node after another was removed** could end up in the removed folder's library. Folder numbers are never used again now.
 - **Removing the last folder on a storage node** did not reach the server.

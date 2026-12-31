@@ -33,6 +33,7 @@ struct Inner {
     config_path: PathBuf,
     address: SocketAddr,
     shared: FileServer,
+    ffmpeg: PathBuf,
     open_until: Mutex<Option<Instant>>,
     /// One change of the configuration at a time.
     turn: Turn<()>,
@@ -40,11 +41,17 @@ struct Inner {
 }
 
 impl Door {
-    pub fn new(config_path: &Path, address: SocketAddr, shared: FileServer) -> Self {
+    pub fn new(
+        config_path: &Path,
+        address: SocketAddr,
+        shared: FileServer,
+        ffmpeg: PathBuf,
+    ) -> Self {
         Self(Arc::new(Inner {
             config_path: config_path.to_owned(),
             address,
             shared,
+            ffmpeg,
             open_until: Mutex::new(None),
             turn: Turn::new(()),
             changed: Notify::new(),
@@ -62,7 +69,7 @@ impl Door {
             *until = Some(Instant::now() + OPEN);
             info!(
                 port = self.port(),
-                "waiting for an hour to be added: in MBL, open Administration, Hardware & transcoding, Workers & nodes, and choose Add storage node"
+                "waiting for an hour to be added: in MBL, open Administration, Hardware & transcoding, Workers & nodes, and choose Add computer"
             );
         }
     }
@@ -136,7 +143,7 @@ fn refuse(status: StatusCode, why: impl std::fmt::Display) -> Response {
 
 async fn page(State(door): State<Door>) -> Html<String> {
     let text = if door.is_open() {
-        "This computer is ready to share folders with MBL. In MBL, open <b>Administration → Hardware &amp; transcoding → Workers &amp; nodes</b> and choose <b>Add storage node</b>."
+        "This computer is ready to share folders with MBL. In MBL, open <b>Administration → Hardware &amp; transcoding → Workers &amp; nodes</b> and choose <b>Add computer</b>."
     } else if door.0.shared.read().unwrap_or_else(|e| e.into_inner()).is_some() {
         "This computer belongs to an MBL server. Choose its folders in MBL under <b>Administration → Hardware &amp; transcoding → Workers &amp; nodes</b>."
     } else {
@@ -209,6 +216,15 @@ async fn command(State(door): State<Door>, headers: HeaderMap, body: Bytes) -> R
     };
     let _turn = door.0.turn.lock().await;
     let path = door.0.config_path.clone();
+    if let NodeCommand::Transcode { pairing_code } = command {
+        return match transcode(&path, pairing_code, &door.0.ffmpeg).await {
+            Ok(worker_id) => {
+                door.0.changed.notify_one();
+                Json(json!({ "workerId": worker_id })).into_response()
+            }
+            Err(error) => refuse(StatusCode::UNPROCESSABLE_ENTITY, format!("{error:#}")),
+        };
+    }
     let done = tokio::task::spawn_blocking(move || obey(&path, command)).await;
     match done {
         Ok(Ok((answer, changed))) => {
@@ -220,6 +236,28 @@ async fn command(State(door): State<Door>, headers: HeaderMap, body: Bytes) -> R
         Ok(Err(error)) => refuse(StatusCode::UNPROCESSABLE_ENTITY, format!("{error:#}")),
         Err(error) => refuse(StatusCode::INTERNAL_SERVER_ERROR, error),
     }
+}
+
+/// Pairs as a transcode worker too, or stops being one.
+async fn transcode(
+    config_path: &Path,
+    pairing_code: Option<String>,
+    ffmpeg: &Path,
+) -> anyhow::Result<Option<i64>> {
+    let config = NodeConfigFile::load(config_path)?;
+    let worker = match pairing_code {
+        Some(code) => {
+            let (server, name) = (config.server_url.clone(), config.name.clone());
+            Some(mbl_worker::pair(server, code, Some(name), None, ffmpeg).await?)
+        }
+        None => None,
+    };
+    let id = worker.as_ref().map(|w| w.worker_id.0);
+    // Read again: the test of the encoders takes a while.
+    let mut config = NodeConfigFile::load(config_path)?;
+    config.transcoding = worker;
+    config.save(config_path)?;
+    Ok(id)
 }
 
 /// The answer, and whether the configuration was changed.
@@ -236,7 +274,7 @@ fn obey(config_path: &Path, command: NodeCommand) -> anyhow::Result<(serde_json:
             anyhow::ensure!(config.remove_library(id), "the folder is not shared");
             json!({})
         }
-        NodeCommand::Browse { .. } => json!({}),
+        NodeCommand::Browse { .. } | NodeCommand::Transcode { .. } => json!({}),
     };
     config.save(config_path)?;
     Ok((answer, true))

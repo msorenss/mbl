@@ -57,6 +57,7 @@ impl Pair {
             listen: None,
             libraries: Vec::new(),
             last_library_id: 0,
+            transcoding: None,
         };
         share(&mut config);
         let router = mbl_node::file_router(&config).unwrap();
@@ -292,6 +293,36 @@ async fn a_waiting_node_is_added_and_given_folders_from_mbl() {
         sqlx::query_scalar("SELECT COUNT(*) FROM libraries").fetch_one(&db.read).await.unwrap();
     assert_eq!(left, 0);
 
+    // The same computer converts video too, with one press, and stops again.
+    let transcoding = format!("{base}/transcoding");
+    let turn = |enabled: bool| {
+        app.call(Method::PUT, &transcoding, Some(&admin), Some(json!({"enabled": enabled})))
+    };
+    let on = turn(true).await;
+    assert_eq!(on.status, StatusCode::NO_CONTENT, "{}", on.body);
+    let worker = services.workers.list_workers(&actor).await.unwrap().remove(0);
+    let named = nodes.get_node(&actor, added.id).await.unwrap().capabilities.worker_id;
+    assert_eq!(named, Some(worker.id));
+    // Turned on again: a new worker instead of the old one, not two.
+    assert_eq!(turn(true).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(services.workers.list_workers(&actor).await.unwrap().len(), 1);
+    let saved = || mbl_node::NodeConfigFile::load(&config).unwrap();
+    assert!(saved().transcoding.is_some());
+    // Removed as a worker in MBL: the computer notices and forgets it, and stays a node.
+    let id = services.workers.list_workers(&actor).await.unwrap()[0].id;
+    services.workers.delete_worker(&actor, id).await.unwrap();
+    for _ in 0..300 {
+        if saved().transcoding.is_none() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    assert!(saved().transcoding.is_none());
+    assert_eq!(turn(true).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(turn(false).await.status, StatusCode::NO_CONTENT);
+    assert!(services.workers.list_workers(&actor).await.unwrap().is_empty());
+    assert!(saved().transcoding.is_none());
+
     // A command nobody signed is refused.
     let forged = http.post(format!("{page}command")).body(r#"{"do":"browse"}"#);
     assert_eq!(forged.send().await.unwrap().status(), 403);
@@ -406,6 +437,7 @@ async fn node_folder_becomes_a_playable_library() {
         listen: None,
         libraries: Vec::new(),
         last_library_id: 0,
+        transcoding: None,
     };
     assert!(config.stream_secret.is_some());
     config.add_library("Movies", LibraryKind::Movie, share.path()).unwrap();

@@ -4419,6 +4419,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{id}/transcoding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Lets a storage node's computer convert video for this server too, or stops that. Turning it
+         *     on tests the computer's encoders first, which can take a minute.
+         */
+        put: operations["set_node_transcoding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/online/history": {
         parameters: {
             query?: never;
@@ -11807,6 +11827,7 @@ export interface components {
             supportsHardwareTranscode: boolean;
             /** @description The node program's version (nodes from 3.7). */
             version?: string | null;
+            workerId?: components["schemas"]["WorkerId"] | null;
         };
         /** @description Delta catalog synchronization request from a storage node. */
         NodeCatalogSyncRequest: {
@@ -11920,6 +11941,9 @@ export interface components {
             size: number;
             /** @description Names of the subtitle files beside it. */
             subtitles?: string[];
+        };
+        NodeTranscoding: {
+            enabled: boolean;
         };
         /** @enum {string} */
         NoteKind: "normal" | "golden" | "freestyle" | "rap" | "rapGolden";
@@ -26209,6 +26233,47 @@ export interface operations {
             };
             /** @description Node not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_node_transcoding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeTranscoding"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,41 +1,43 @@
 # Distributed Nodes & Transcode Workers
 
-A small server such as a Raspberry Pi 5 can let another computer do the heavy work, and play media that is stored on another computer:
+A small server such as a Raspberry Pi 5 can let another computer do the heavy work, and play media that is stored on another computer. One small program, the **storage node** (`mbl-node`), does both: it shares folders, and it converts video when you turn that on. There is also a program for converting only, [`mbl-worker`](#mbl-worker-converting-only), which is set up in a terminal.
 
-- **`mbl-worker`** converts video on a Windows or Linux computer with a better processor or graphics card.
-- **`mbl-node`** shares media folders that are on another Windows or Linux computer.
+## Let another computer convert video
 
-## Pairing a worker
+1. [Install the program](#install-it) on a computer with a graphics card or a fast processor.
+2. In MBL, open *Administration → Hardware & transcoding → Workers & nodes*, choose **Add computer** and press **Add**. Close the folder dialog if you do not want to share anything from it.
+3. Press **Let it convert video** on the computer's card. MBL tests its graphics card first, which can take a minute. The computer then also stands under *Transcode workers*.
 
-Create a one-time code under **Administration → Hardware & transcoding → Workers & nodes → Pair transcode worker**. The code looks like `W-XXXX-XXXX`, is valid for 15 minutes and works once. Then, on the worker computer:
+**Stop converting video** ends it; the computer's folders stay.
+
+How it works:
+
+1. When playback needs a video encode and a computer with a matching encoder is free, the server hands the job over instead of encoding itself. Playback looks the same to the client. Hardware encoders (NVENC, QSV, VAAPI, AMF) go first. A computer that can only use its processor gets work when the server has no graphics card of its own.
+2. The computer reads the source through a signed, expiring URL and uploads the result as it is produced. This works for films on storage nodes too.
+3. If it fails, is removed or stops answering for 15 seconds, the server continues the stream itself from the next segment.
+4. **Pause while gaming:** with an NVIDIA card, an idle computer whose card is at least 60 % busy shows *Paused for gaming* and gets no new jobs; new streams are encoded on the server. Running jobs continue.
+
+Not handed over: streams where the video is copied, burned-in text subtitles, Live TV and DVR.
+
+## `mbl-worker`: converting only
+
+For a computer that is to be set up in a terminal, or that only reaches the server over HTTPS. Create a one-time code under *Workers & nodes* → **Pair transcode worker**. It looks like `W-XXXX-XXXX`, is valid for 15 minutes and works once. Then, on a computer with the `mbl-worker` package for Debian:
 
 ```bash
-mbl-worker pair --server http://mbl.lan:8420 --code W-7K3M-QX9P --name "Gaming PC"
-mbl-worker run
+sudo mbl-worker pair --config /var/lib/mbl-worker/worker.json --server http://mbl.lan:8420 --code W-7K3M-QX9P
+sudo systemctl restart mbl-worker
 ```
 
-On Windows, do the same in PowerShell in the folder with `mbl-worker.exe` and the bundled `ffmpeg.exe`:
+On Windows, in PowerShell as administrator, in the folder with `mbl-worker.exe` and the bundled `ffmpeg.exe`:
 
 ```powershell
 .\mbl-worker.exe pair --server https://mbl.example.com:8443 --code W-7K3M-QX9P --name "Gaming PC"
 .\mbl-worker.exe run
 ```
 
-1. The server gives the worker a token of its own, which only opens the worker's routes. **Remove** on the same page ends it.
-2. `mbl-worker run` tests its FFmpeg encoders (NVENC, QSV, VAAPI, AMF, software) and keeps a long-poll open to the server, plus a heartbeat every 5 seconds.
-3. When playback needs a video encode and a worker with a matching encoder is free, the server hands the job to the worker instead of encoding locally. The worker reads the source through a signed, expiring URL and uploads the HLS output as it is produced. Playback looks the same to the client.
-4. If the worker fails, is revoked or stops responding for 15 seconds, the server continues the stream locally from the next segment.
+The configuration is stored in `%ProgramData%\MBL\worker.json` unless `--config` says otherwise, and holds the worker's key. `run` accepts `--max-jobs`, `--ffmpeg`, `--work-dir` and `--pause-while-gaming false`.
 
-The pair route allows 5 attempts a minute.
-
-The configuration is stored in `%ProgramData%\MBL\worker.json` (use an elevated prompt for `pair`, or pass `--config`). `run` accepts `--max-jobs`, `--ffmpeg`, `--work-dir` and `--pause-while-gaming false`.
-
-Not offloaded: remux/copy sessions, text subtitle burn-in, Live TV and DVR. The worker must be able to reach the server URL it was paired with.
-
-## Wake-on-LAN & Gaming-Aware Offload
-
-- **Wake-on-LAN (WoL):** If a worker is paired with a MAC address, an admin can send a standard magic packet (`6x 0xFF + 16x MAC`) with **Wake** on the same page or over MCP. The server does not wake workers automatically.
-- **Pause-While-Gaming Guard:** With an NVIDIA GPU (`nvidia-smi`), an idle worker whose GPU is at least 60 % busy reports `paused_gaming` and receives no new jobs; new streams are encoded on the server. Running jobs continue.
+**Wake-on-LAN:** a worker paired with `--mac 00:1A:2B:3C:4D:5E` gets a **Wake** button, which sends a magic packet on the server's networks (also over MCP). The server does not wake computers by itself.
 
 ## Storage Nodes (`mbl-node`)
 
@@ -59,8 +61,8 @@ also after a restart.
 
 ### Add it and choose folders
 
-1. In MBL, open *Administration → Hardware & transcoding → Workers & nodes* and choose **Add storage
-   node**. The computer is in the list; press **Add**.
+1. In MBL, open *Administration → Hardware & transcoding → Workers & nodes* and choose **Add
+   computer**. The computer is in the list; press **Add**.
 2. Choose a folder on it, a name and what it holds. The library appears within a minute and fills
    up while the node reads its files.
 3. More folders: **Add folder** on the node's card. ✕ after a folder removes it and its
@@ -86,7 +88,7 @@ system's secrets, and the log is `journalctl -u mbl-node`.
 
 Everything can also be done by hand, for example when the server is only reachable over HTTPS:
 
-1. **Pair:** create a code under **Add storage node → It does not appear → Use a code in a terminal instead**, then on
+1. **Pair:** create a code under **Add computer → It does not appear → Use a code in a terminal instead**, then on
    the node:
    ```bash
    mbl-node pair --server http://mbl.lan:8420 --code N-4HTD-82WZ
@@ -125,7 +127,6 @@ change `serverUrl` in `node.json` instead. That file holds the node's keys, and 
 made it and administrators can read it.
 
 ### How playback works
-
 
 - **Direct play** and downloads use the server's normal stream URLs; the server relays the bytes
   from the node (with range requests), so WAN and Cast clients need no access to the node.

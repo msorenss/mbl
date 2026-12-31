@@ -1,6 +1,7 @@
 //! Remote Library Node service (M8.10, M8.11).
 //! Handles pairing codes, node registration, delta catalog sync, and smart handover.
 
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -13,7 +14,7 @@ use mbl_core::{
     Actor, Error, FoundNode, LibraryKind, NODE_PORT, NODE_QUESTION, NodeCatalogSyncRequest,
     NodeCatalogSyncResponse, NodeCommand, NodeFileRef, NodeHandoverResponse, NodeId,
     NodeInvitation, NodePairRequest, NodePairResponse, NodeProbeUpload, NodeProbeUploadResponse,
-    Result, node_library_root, parse_node_path, time::now_ms,
+    Result, WorkerId, node_library_root, parse_node_path, time::now_ms,
 };
 use mbl_db::Db;
 use mbl_db::repo::libraries::LibrariesRepo;
@@ -282,11 +283,9 @@ async fn with_status(mut node: RemoteNodeRow) -> RemoteNodeRow {
     node
 }
 
-/// Asks every network this computer is on for nodes that wait to be added.
-async fn search() -> Vec<FoundNode> {
-    use std::net::{Ipv4Addr, SocketAddr};
-    // This computer too: a node can be on the same one as the server.
-    let mut places = vec![(Ipv4Addr::LOCALHOST, Ipv4Addr::LOCALHOST)];
+/// This computer's address and the broadcast address on each local network it is on.
+pub(crate) fn local_networks() -> Vec<(Ipv4Addr, Ipv4Addr)> {
+    let mut places = Vec::new();
     for interface in if_addrs::get_if_addrs().unwrap_or_default() {
         if let if_addrs::IfAddr::V4(v4) = interface.addr
             && let Some(broadcast) = v4.broadcast
@@ -297,6 +296,14 @@ async fn search() -> Vec<FoundNode> {
             places.push((v4.ip, broadcast));
         }
     }
+    places
+}
+
+/// Asks every network this computer is on for nodes that wait to be added.
+async fn search() -> Vec<FoundNode> {
+    let mut places = local_networks();
+    // This computer too: a node can be on the same one as the server.
+    places.push((Ipv4Addr::LOCALHOST, Ipv4Addr::LOCALHOST));
     let ask = |(own, everyone): (Ipv4Addr, Ipv4Addr)| async move {
         let mut found = Vec::new();
         let Ok(socket) = tokio::net::UdpSocket::bind((own, 0)).await else { return found };
@@ -443,6 +450,38 @@ impl RemoteNodeService {
         self.get_node(actor, NodeId(id)).await
     }
 
+    /// Lets the node's computer convert video for this server too, or stops that. Returns the
+    /// worker it was before.
+    pub async fn set_transcoding(
+        &self,
+        actor: &Actor,
+        id: NodeId,
+        enabled: bool,
+    ) -> Result<Option<WorkerId>> {
+        actor.require_admin()?;
+        let node = nodes::get_node(&self.db, id).await?.ok_or(Error::NotFound)?;
+        let pairing_code = if enabled {
+            let code = crate::workers::new_pairing_code("W")?;
+            let expires_at = now_ms() + 15 * 60 * 1000;
+            mbl_db::repo::workers::create_worker_pairing_code(
+                &self.db,
+                &code,
+                actor.user_id,
+                expires_at,
+            )
+            .await?;
+            Some(code)
+        } else {
+            None
+        };
+        let answer = self.command(actor, id, &NodeCommand::Transcode { pairing_code }).await?;
+        let mut capabilities = node.capabilities;
+        let earlier = capabilities.worker_id;
+        capabilities.worker_id = answer["workerId"].as_i64().map(WorkerId);
+        nodes::set_node_capabilities(&self.db, id, &capabilities).await?;
+        Ok(earlier)
+    }
+
     async fn command(
         &self,
         actor: &Actor,
@@ -457,7 +496,11 @@ impl RemoteNodeService {
         let signature = mbl_auth::sign_node_command(secret.as_bytes(), &body, expires);
         let answer = node_client()
             .post(format!("{}/command", node.base_url))
-            .timeout(Duration::from_secs(15))
+            // Turning on transcoding tests the graphics card first.
+            .timeout(Duration::from_secs(match command {
+                NodeCommand::Transcode { pairing_code: Some(_) } => 120,
+                _ => 15,
+            }))
             .header("x-mbl-expires", expires)
             .header("x-mbl-signature", signature)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -588,6 +631,11 @@ impl RemoteNodeService {
 
     pub async fn delete_node(&self, actor: &Actor, id: NodeId) -> Result<bool> {
         actor.require_admin()?;
+        if let Some(node) = nodes::get_node(&self.db, id).await?
+            && let Some(worker) = node.capabilities.worker_id
+        {
+            mbl_db::repo::workers::delete_worker(&self.db, worker).await?;
+        }
         nodes::delete_node(&self.db, id).await
     }
 

@@ -3,7 +3,6 @@
 //! signed media range tokens, segment uploads, and worker selection.
 
 use mbl_db::repo::workers;
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use mbl_auth::{
@@ -182,13 +181,36 @@ impl WorkerService {
 
     pub async fn list_workers(&self, actor: &Actor) -> Result<Vec<WorkerRow>> {
         actor.require_admin()?;
-        workers::list_workers(&self.db).await
+        let mut rows = workers::list_workers(&self.db).await?;
+        for row in &mut rows {
+            self.set_status(row);
+        }
+        Ok(rows)
+    }
+
+    /// What the worker does now. The stored status is from when it last reported.
+    fn set_status(&self, row: &mut WorkerRow) {
+        let live = self
+            .dispatcher
+            .as_ref()
+            .and_then(|d| d.workers().into_iter().find(|w| w.worker_id == row.id));
+        let silent = row.last_heartbeat_at.is_none_or(|at| now_ms() - at > 30_000);
+        row.status = match live {
+            Some(w) if !w.online => "offline",
+            Some(w) if w.active_jobs > 0 => "busy",
+            Some(w) if w.paused => "paused_gaming",
+            Some(_) => "idle",
+            None if silent => "offline",
+            None => return,
+        }
+        .into();
     }
 
     pub async fn get_worker(&self, actor: &Actor, id: WorkerId) -> Result<WorkerRow> {
         actor.require_admin()?;
-        let worker = workers::get_worker(&self.db, id).await?;
-        worker.ok_or(Error::NotFound)
+        let mut worker = workers::get_worker(&self.db, id).await?.ok_or(Error::NotFound)?;
+        self.set_status(&mut worker);
+        Ok(worker)
     }
 
     pub async fn delete_worker(&self, actor: &Actor, id: WorkerId) -> Result<bool> {
@@ -202,7 +224,7 @@ impl WorkerService {
 
     pub async fn record_heartbeat(&self, heartbeat: WorkerHeartbeat) -> Result<()> {
         if let Some(dispatcher) = &self.dispatcher {
-            dispatcher.touch(heartbeat.worker_id);
+            dispatcher.touch(heartbeat.worker_id, heartbeat.status.state == "paused_gaming");
         }
         workers::update_worker_heartbeat(
             &self.db,
@@ -228,15 +250,17 @@ impl WorkerService {
             magic_packet.extend_from_slice(&mac_bytes);
         }
 
-        if let Ok(socket) = tokio::net::UdpSocket::bind("0.0.0.0:0").await {
+        // On every network: with several, 255.255.255.255 only goes out on one of them.
+        let mut sent = false;
+        for (own, everyone) in crate::nodes::local_networks() {
+            let Ok(socket) = tokio::net::UdpSocket::bind((own, 0)).await else { continue };
             let _ = socket.set_broadcast(true);
-            let target = SocketAddr::from(([255, 255, 255, 255], 9));
-            if let Err(e) = socket.send_to(&magic_packet, target).await {
-                tracing::warn!(error = %e, "Failed to broadcast WoL packet over UDP");
+            match socket.send_to(&magic_packet, (everyone, 9)).await {
+                Ok(_) => sent = true,
+                Err(error) => tracing::warn!(%error, "could not send the Wake-on-LAN packet"),
             }
         }
-
-        Ok(())
+        if sent { Ok(()) } else { Err(Error::Unavailable("no network to wake it on".into())) }
     }
 
     /// Sign a source media token granting the worker access to stream source range chunks.

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{LibraryKind, NodeId};
+use crate::{LibraryKind, NodeId, WorkerId};
 
 /// Node capabilities reported during pairing and health checks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
@@ -17,6 +17,9 @@ pub struct NodeCapabilities {
     /// The node program's version (nodes from 3.7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The transcode worker this node also is, when an administrator turned that on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_id: Option<WorkerId>,
 }
 
 /// Remote library node pairing request.
@@ -166,6 +169,11 @@ pub enum NodeCommand {
     },
     Unshare {
         id: i64,
+    },
+    /// Convert video for the server, as the worker this code pairs. `None`: stop.
+    #[serde(rename_all = "camelCase")]
+    Transcode {
+        pairing_code: Option<String>,
     },
 }
 

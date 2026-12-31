@@ -855,6 +855,7 @@ fn push_video_encoder(
                 }
                 VideoCodec::Av1 => push_pair(args, "-c:v", "av1_qsv"),
             }
+            push_pair(args, "-forced_idr", "1");
             push_pair(args, "-low_power", "1");
             push_pair(args, "-b:v", &max_bitrate.to_string());
             push_pair(args, "-maxrate", &max_bitrate.to_string());
@@ -869,6 +870,9 @@ fn push_video_encoder(
                 }
                 VideoCodec::Av1 => push_pair(args, "-c:v", "av1_nvenc"),
             }
+            // Without it the forced keyframes are no places to cut, and every segment
+            // becomes as long as the encoder's own keyframe interval (10 seconds).
+            push_pair(args, "-forced-idr", "1");
             push_pair(args, "-preset", "p4");
             push_pair(args, "-rc", "vbr");
             push_pair(args, "-cq", &caps.crf.to_string());
@@ -894,6 +898,7 @@ fn push_video_encoder(
                 }
                 VideoCodec::Av1 => push_pair(args, "-c:v", "av1_amf"),
             }
+            push_pair(args, "-forced_idr", "1");
             push_pair(args, "-quality", "balanced");
             push_pair(args, "-rc", "vbr_peak");
             push_pair(args, "-b:v", &max_bitrate.to_string());

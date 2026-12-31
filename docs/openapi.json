@@ -11768,6 +11768,47 @@
         ]
       }
     },
+    "/api/v1/nodes/{id}/transcoding": {
+      "put": {
+        "tags": [
+          "nodes"
+        ],
+        "summary": "Lets a storage node's computer convert video for this server too, or stops that. Turning it\non tests the computer's encoders first, which can take a minute.",
+        "operationId": "set_node_transcoding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeTranscoding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {},
+          "422": {},
+          "503": {}
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/online/history": {
       "get": {
         "tags": [
@@ -32431,6 +32472,17 @@
               "null"
             ],
             "description": "The node program's version (nodes from 3.7)."
+          },
+          "workerId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId",
+                "description": "The transcode worker this node also is, when an administrator turned that on."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -32766,6 +32818,17 @@
               "type": "string"
             },
             "description": "Names of the subtitle files beside it."
+          }
+        }
+      },
+      "NodeTranscoding": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },

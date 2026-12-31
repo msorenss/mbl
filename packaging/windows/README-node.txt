@@ -7,7 +7,8 @@ reads the files through this node, so this PC has to be on and reachable while y
 
 The easy way: use the installer mbl-node-...-windows-x86_64.msi instead of this archive. It
 runs the node in the background and opens the firewall. Then open MBL, Administration ->
-Hardware & transcoding -> Workers & nodes, choose "Add storage node", and pick folders there.
+Hardware & transcoding -> Workers & nodes, choose "Add computer", and pick folders there.
+"Let it convert video" on the same page puts this PC's graphics card to work for the server too.
 
 The rest of this text is for running the node by hand. Started without step 1 and 2,
 "mbl-node.exe run" waits for an hour to be added from MBL in the same way.
@@ -24,7 +25,7 @@ Requirements
 1. Pair with the server (elevated PowerShell, so the configuration can be written to
    %ProgramData%\MBL\node.json). Create a code in MBL under
    Administration -> Hardware & transcoding -> Workers & nodes ->
-   Add storage node -> It does not appear -> Use a code, then:
+   Add computer -> It does not appear -> Use a code, then:
        .\mbl-node.exe pair --server http://<MBL-SERVER>:8420 --code N-XXXX-XXXX --name "Gaming PC"
    The server reaches this PC at its address on the same network, port 8430. When it must use
    another one, add --base-url http://<ADDRESS>:<PORT>.

@@ -103,8 +103,8 @@ export function AddNodeDialog(props: {
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
-      title="Add storage node"
-      description="Play films and music that are on another computer. Install a small program there, and it appears here."
+      title="Add computer"
+      description="Play films and music that are on another computer, or let it convert video for this server. Install a small program there, and it appears here."
     >
       <div class="mbl-fields">
         <div aria-live="polite">

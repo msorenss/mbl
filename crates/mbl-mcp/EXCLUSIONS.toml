@@ -216,6 +216,10 @@ path = "/api/v1/nodes/{id}/browse"
 reason = "Folder browser on another computer; kept out of reach of assistants."
 
 [[exclusions]]
+path = "/api/v1/nodes/{id}/transcoding"
+reason = "Putting another computer to work is left to the administrator in the web app."
+
+[[exclusions]]
 path = "/api/v1/nodes/{id}/libraries/{folderId}"
 reason = "Choosing which folders another computer shares is left to the administrator in the web app."
 

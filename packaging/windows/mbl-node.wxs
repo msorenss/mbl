@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- MBL Storage Node: one program that runs as a Windows service, FFprobe and a firewall rule -->
+<!-- MBL Storage Node: one program that runs as a Windows service, FFmpeg and a firewall rule -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:fire="http://schemas.microsoft.com/wix/FirewallExtension"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
@@ -21,7 +21,7 @@
     <Property Id="ARPPRODUCTICON" Value="MblIcon" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-              Value="The storage node is running. In MBL, open Administration, Hardware &amp; transcoding, Workers &amp; nodes, and choose Add storage node. Do it within an hour, or restart this computer first." />
+              Value="The storage node is running. In MBL, open Administration, Hardware &amp; transcoding, Workers &amp; nodes, and choose Add computer. Do it within an hour, or restart this computer first." />
     <WixVariable Id="WixUILicenseRtf" Value="packaging\windows\License.rtf" />
     <UIRef Id="WixUI_InstallDir" />
     <UIRef Id="WixUI_ErrorProgressText" />
@@ -43,7 +43,7 @@
         <ServiceInstall Id="MblNodeServiceInstall"
                         Name="MblNode"
                         DisplayName="MBL Storage Node"
-                        Description="Shares this computer's media folders with an MBL server."
+                        Description="Shares media folders with an MBL server and converts video for it."
                         Type="ownProcess"
                         Start="auto"
                         ErrorControl="normal"
@@ -76,6 +76,7 @@
       </Component>
       <Component Id="MblNodeFfprobe" Guid="c3e81f60-27d9-4b05-a4c2-8d5b0e6f9317" Win64="yes">
         <File Id="ffprobe_exe" Source="ffprobe.exe" KeyPath="yes" />
+        <File Id="ffmpeg_exe" Source="ffmpeg.exe" />
         <File Id="ffmpeg_license" Source="FFMPEG-LICENSE.txt" />
         <File Id="ffmpeg_notice" Source="FFMPEG-NOTICE.txt" />
         <File Id="readme" Source="README-node.txt" />

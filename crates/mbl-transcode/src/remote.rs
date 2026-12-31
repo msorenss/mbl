@@ -145,10 +145,12 @@ impl RemoteDispatcher {
         notify
     }
 
-    /// Mark a worker alive (heartbeat).
-    pub fn touch(&self, worker_id: WorkerId) {
+    /// Mark a worker alive (heartbeat), and whether it takes new work now. A poll says that
+    /// too, but one can stay open for half a minute.
+    pub fn touch(&self, worker_id: WorkerId, paused: bool) {
         if let Some(slot) = self.lock().workers.get_mut(&worker_id) {
             slot.last_seen = Instant::now();
+            slot.paused = paused;
         }
     }
 
@@ -194,6 +196,7 @@ impl RemoteDispatcher {
         inner: &Inner,
         codec: VideoCodec,
         renditions: usize,
+        server_has_gpu: bool,
         now: Instant,
     ) -> Option<(WorkerId, Backend)> {
         let mut best: Option<(WorkerId, Backend, usize)> = None;
@@ -209,13 +212,16 @@ impl RemoteDispatcher {
             if running >= slot.max_jobs as usize {
                 continue;
             }
-            // Prefer hardware encoders; software only for a single rendition.
+            // Prefer hardware encoders; software only for a single rendition, and not when the
+            // server itself has a graphics card.
             let backend = [Backend::Nvenc, Backend::Qsv, Backend::Vaapi, Backend::D3d11Amf]
                 .into_iter()
                 .find(|b| slot.encoders.contains(&(*b, codec)))
                 .or_else(|| {
-                    (renditions <= 1 && slot.encoders.contains(&(Backend::Software, codec)))
-                        .then_some(Backend::Software)
+                    (renditions <= 1
+                        && !server_has_gpu
+                        && slot.encoders.contains(&(Backend::Software, codec)))
+                    .then_some(Backend::Software)
                 });
             let Some(backend) = backend else { continue };
             let better = match best {
@@ -238,7 +244,14 @@ impl RemoteDispatcher {
             return false;
         };
         let inner = self.lock();
-        Self::pick(&inner, codec, pipeline.output.renditions.len().max(1), Instant::now()).is_some()
+        Self::pick(
+            &inner,
+            codec,
+            pipeline.output.renditions.len().max(1),
+            pipeline.backend.is_gpu(),
+            Instant::now(),
+        )
+        .is_some()
     }
 
     /// Hand `pipeline` (already positioned at its start segment) to the best available worker.
@@ -251,7 +264,8 @@ impl RemoteDispatcher {
         };
         let job_id = new_job_id().ok()?;
         let mut inner = self.lock();
-        let (worker_id, backend) = Self::pick(&inner, codec, renditions.len(), Instant::now())?;
+        let (worker_id, backend) =
+            Self::pick(&inner, codec, renditions.len(), pipeline.backend.is_gpu(), Instant::now())?;
         let mut remote = pipeline.clone();
         remote.backend = backend;
         // The worker substitutes its own paths; never reveal server paths.
@@ -554,6 +568,20 @@ mod tests {
         // Worker 2 is now full; the next job goes to the software worker.
         let b = d.start(PartId(8), &pipeline(&dir)).expect("second assigned");
         assert_eq!((b.worker_id, b.backend), (WorkerId(1), Backend::Software));
+    }
+
+    #[test]
+    fn a_worker_without_a_graphics_card_does_not_replace_the_servers() {
+        let d = dispatcher();
+        d.register_poll(WorkerId(1), &poll(&[("software", "h264")], &[]));
+        let mut own_card = pipeline(&Utf8PathBuf::from("/t"));
+        own_card.backend = Backend::Vaapi;
+        assert!(!d.can_accept(&own_card));
+        d.register_poll(WorkerId(2), &poll(&[("nvenc", "h264")], &[]));
+        assert!(d.can_accept(&own_card));
+        // A game starts there while its poll is still open.
+        d.touch(WorkerId(2), true);
+        assert!(!d.can_accept(&own_card));
     }
 
     #[test]

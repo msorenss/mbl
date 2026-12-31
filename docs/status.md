@@ -20,7 +20,7 @@ _Last changed: 2026-12-31, by Server._
 
 | Session | Owns | Doing now | Branch |
 |---|---|---|---|
-| Server | server, web, releases of this repository; keeps this page | storage nodes and their libraries: tests, fixes, improvements (migration 0076) | local `feat/storage-nodes` |
+| Server | server, web, releases of this repository; keeps this page | storage nodes, their libraries, and transcoding on them: tests, fixes, installers (migration 0076). Next: tailnet, Funnel, e-mail | local `feat/storage-nodes` |
 | Android | the apps for phone, TV and Quest (MBL-Android) | the apps' part of 3.6.1: one karaoke button at a time, new texts, `placedMs` | local in MBL-Android |
 | Pi A | trials and parts for the Raspberry Pi with an NPU | nothing in progress | none |
 | Pi B | trials and parts for the second Raspberry Pi | nothing in progress | none |

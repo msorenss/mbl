@@ -31,6 +31,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
   const [pairingNodeModal, setPairingNodeModal] = createSignal(false);
   const [addingNode, setAddingNode] = createSignal(false);
   const [folderNode, setFolderNode] = createSignal<RemoteNodeRow>();
+  const [changing, setChanging] = createSignal<number>();
   const [nodePairingCode, setNodePairingCode] = createSignal<string | null>(null);
 
   const loadAll = async () => {
@@ -171,6 +172,35 @@ export function Workers(props: { embedded?: boolean } = {}) {
     }
   };
 
+  /** A worker that was removed in the list above counts as off, whatever the node last said. */
+  const converts = (node: RemoteNodeRow) =>
+    workers().some((worker) => worker.id === node.capabilities.workerId);
+
+  const setTranscoding = async (node: RemoteNodeRow) => {
+    const enabled = !converts(node);
+    const failed = t("Could not change video conversion");
+    setChanging(node.id);
+    try {
+      const { error } = await client.PUT("/api/v1/nodes/{id}/transcoding", {
+        params: { path: { id: node.id } },
+        body: { enabled },
+      });
+      if (error) throw new Error(apiErrorMessage(error, failed));
+      if (enabled) {
+        showToast({
+          title: node.name,
+          message: "This computer now converts video for the server when it is on.",
+          type: "success",
+        });
+      }
+      await loadAll();
+    } catch (cause) {
+      showToast({ title: "Error", message: apiErrorMessage(cause, failed), type: "error" });
+    } finally {
+      setChanging(undefined);
+    }
+  };
+
   const removeFolder = async (node: number, folder: NodeLibraryRow) => {
     const question = t(
       "Remove this folder and its library from MBL? No files are deleted, but MBL forgets what was watched there.",
@@ -223,11 +253,11 @@ export function Workers(props: { embedded?: boolean } = {}) {
 
   const pairButtons = (
     <>
-      <Button variant="secondary" onClick={handleGenerateWorkerCode}>
-        {t("Pair transcode worker")}
+      <Button variant="primary" onClick={() => setAddingNode(true)}>
+        {t("Add computer")}
       </Button>
-      <Button variant="secondary" onClick={() => setAddingNode(true)}>
-        {t("Add storage node")}
+      <Button variant="ghost" onClick={handleGenerateWorkerCode}>
+        {t("Pair transcode worker")}
       </Button>
     </>
   );
@@ -256,7 +286,7 @@ export function Workers(props: { embedded?: boolean } = {}) {
               text={
                 loading()
                   ? undefined
-                  : "Install mbl-worker on a PC with a graphics card and pair it with a code."
+                  : "Add a computer with a graphics card or a fast processor, and let it convert video."
               }
             />
           }
@@ -278,20 +308,18 @@ export function Workers(props: { embedded?: boolean } = {}) {
                       `${w.capabilities.gpuDeviceName} (${w.capabilities.gpuVendor})`,
                     )}
                     {fact("Max sessions", w.maxSessions)}
-                    {fact("MAC address", w.macAddress || t("Not registered"))}
+                    <Show when={w.macAddress}>{(mac) => fact("MAC address", mac())}</Show>
                     {fact(
                       "Encoders",
                       w.capabilities.supportedVideoEncoders.join(", ") || t("None"),
                     )}
                   </dl>
                   <div class="mbl-card-foot">
-                    <Button
-                      variant="secondary"
-                      onClick={() => handleWakeWorker(w.id)}
-                      disabled={!w.macAddress}
-                    >
-                      {t("Wake")}
-                    </Button>
+                    <Show when={w.macAddress}>
+                      <Button variant="secondary" onClick={() => handleWakeWorker(w.id)}>
+                        {t("Wake")}
+                      </Button>
+                    </Show>
                     <Button variant="danger" onClick={() => handleRevokeWorker(w.id)}>
                       {t("Remove")}
                     </Button>
@@ -382,6 +410,15 @@ export function Workers(props: { embedded?: boolean } = {}) {
                       onClick={() => setFolderNode(n)}
                     >
                       {t("Add folder")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={n.status !== "online" || changing() !== undefined}
+                      onClick={() => void setTranscoding(n)}
+                    >
+                      {changing() === n.id
+                        ? t("Testing the computer…")
+                        : t(converts(n) ? "Stop converting video" : "Let it convert video")}
                     </Button>
                     <Button variant="danger" onClick={() => handleRevokeNode(n.id)}>
                       {t("Remove")}
