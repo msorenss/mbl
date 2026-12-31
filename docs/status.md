@@ -38,7 +38,7 @@ _Last changed: 2026-12-31, by Server._
 
 Quick checks first, so that a small fault does not cost a second full run:
 
-1. `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo xtask openapi-check`, `tokens --check`, `plugin-schema`, `mcp-parity`; in `web/`: `npx tsc -b`, `npx biome check .`.
+1. `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo xtask openapi-check`, `tokens --check`, `plugin-schema`, `mcp-parity`; in `web/`: `npx tsc -b`, `npx biome check .`, `node scripts/design-export.mjs --check` (new texts change `design/`).
 2. Then the full test suite and the web tests.
 
 ## Before a merge that is to be released, and before a tag
