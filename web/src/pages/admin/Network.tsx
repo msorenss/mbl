@@ -1,8 +1,10 @@
+import { createSignal } from "solid-js";
 import CastReceiverSettings from "../../components/CastReceiverSettings";
 import DlnaSettings from "../../components/DlnaSettings";
 import LinkedServersSettings from "../../components/LinkedServersSettings";
 import SettingsSections from "../../components/SettingsSections";
 import TailscaleFunnel from "../../components/TailscaleFunnel";
+import TailscaleSetup from "../../components/TailscaleSetup";
 import TlsSettings from "../../components/TlsSettings";
 import { useI18n } from "../../i18n";
 import RemoteAccess from "./RemoteAccess";
@@ -10,6 +12,7 @@ import RemoteAccess from "./RemoteAccess";
 /** How MBL is reached: from away, over HTTPS, from other MBL servers and from TVs at home. */
 export default function Network() {
   const { t } = useI18n();
+  const [tailscale, setTailscale] = createSignal("");
   return (
     <SettingsSections
       title="Network & remote access"
@@ -24,7 +27,8 @@ export default function Network() {
           content: () => (
             <>
               <RemoteAccess embedded />
-              <TailscaleFunnel />
+              <TailscaleSetup onStep={setTailscale} />
+              <TailscaleFunnel step={tailscale()} />
             </>
           ),
         },

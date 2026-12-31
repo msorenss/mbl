@@ -4,11 +4,23 @@ The easiest way to reach MBL away from home is **Tailscale**, a private network 
 
 ## Tailscale
 
+Set it up under **Administration → Network & remote access → Remote access → Tailscale**:
+
+1. **Install it** on the computer that runs MBL: a download on Windows, one line to paste on Raspberry Pi and Linux. The line also lets MBL change Tailscale's settings.
+2. **Connect:** press **Connect**, scan the code with your phone and approve the server in your Tailscale account. MBL never sees your password.
+3. **Open MBL on your phone:** install Tailscale there, sign in with the same account and open the address that the page shows.
+
+The page notices each step by itself, and says when something is left, such as HTTPS certificates.
+
 When Tailscale runs on the server, MBL talks to it through its local socket (Linux) or named pipe (Windows):
 
 1. **Address:** MBL reads the server's Tailscale address and name, and shows them under **Administration → Network & remote access → Remote access**.
 2. **Certificate:** it can fetch a trusted certificate for that name, see [HTTPS](tls-certificates.md#mode-2-tailscale-https-tsnet).
-3. **Sign-in (off by default):** with **Enable Tailscale identity sign-in**, people on the tailnet can sign in with their Tailscale identity. MBL asks the local Tailscale service who they are, so the identity cannot be made up.
+3. **Sign-in (off by default):** with **Enable Tailscale identity sign-in**, the login page shows **Continue as … with Tailscale** to people on the tailnet, also through `tailscale serve`. MBL asks the local Tailscale service who has their address, so the identity cannot be made up. They get the MBL account whose username is their Tailscale sign-in name (often an email address), or a new ordinary account the first time. That includes people you have shared the machine with. Machines with a tag belong to nobody and cannot sign in this way.
+
+On Windows, Tailscale stops when nobody is signed in to Windows, although MBL keeps running. **Keep Tailscale running** on the page changes that; it is the same as **Run unattended** in the Tailscale icon's **Preferences**.
+
+If `tailscaled` listens on a socket of its own, set the environment variable `MBL_TAILSCALE_SOCKET` to its path for the MBL service.
 
 ## Where a request comes from
 
@@ -71,11 +83,13 @@ entry to the machine's Tailscale Serve configuration (HTTPS port 443, or 8443/10
 taken by something else) that sends `/` to MBL, and removes only that entry when you turn it
 off. The card says what is missing when it cannot:
 
-- **HTTPS certificates** must be on for the tailnet (admin console → DNS).
+- **MagicDNS** and **HTTPS certificates** must be on for the tailnet (admin console → DNS).
 - The tailnet's access controls must give the machine the `funnel` attribute (`nodeAttrs`).
 - On Linux MBL runs as the user `mbl`, which may not change Tailscale's settings until you run
   `sudo tailscale set --operator=mbl` once. On Windows the MBL service runs with the needed
   rights.
+
+A new address can take up to 10 minutes before it works everywhere, and the very first visit is slow while Tailscale gets the certificate.
 
 Requests through Funnel always count as **WAN**, whatever address they seem to come from: admin
 pages stay closed to them, Tailscale sign-in is refused, and the WAN upload limit applies.

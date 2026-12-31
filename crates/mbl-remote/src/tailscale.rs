@@ -16,7 +16,9 @@ use utoipa::ToSchema;
 
 pub const DEFAULT_LINUX_SOCKET: &str = "/var/run/tailscale/tailscaled.sock";
 pub const DEFAULT_WINDOWS_PIPE: &str =
-    r"\\.\pipe\ProtectedPrefix\Administrators\Tailscale\tailscaled-auth";
+    r"\\.\pipe\ProtectedPrefix\Administrators\Tailscale\tailscaled";
+/// Another socket or pipe, for a `tailscaled` that listens somewhere else.
+pub const SOCKET_ENV: &str = "MBL_TAILSCALE_SOCKET";
 
 /// Current status of the Tailscale node on the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -26,6 +28,20 @@ pub struct TailscaleStatus {
     pub magic_dns_name: Option<String>,
     pub tailnet_ips: Vec<String>,
     pub peers: Vec<TailscalePeer>,
+}
+
+/// How far the Tailscale service on this machine has come, for setting it up from MBL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TailscaleDaemon {
+    /// `NoState`, `NeedsLogin`, `NeedsMachineAuth`, `Stopped`, `Starting` or `Running`.
+    pub state: String,
+    /// Where someone signs this machine in, while it waits for that.
+    pub auth_url: Option<String>,
+    pub name: Option<String>,
+    /// The tailnet lets this machine have HTTPS certificates.
+    pub https: bool,
+    /// Runs also when nobody is signed in to Windows ("Run unattended").
+    pub unattended: bool,
 }
 
 /// A peer on the tailnet and whether the connection is direct or relayed.
@@ -49,6 +65,9 @@ pub struct TailscaleWhois {
     pub node_name: String,
     pub node_ips: Vec<String>,
     pub caps: Vec<String>,
+    /// A machine with a tag belongs to no person (`tagged-devices`).
+    #[serde(default)]
+    pub is_tagged: bool,
 }
 
 /// Abstract transport to allow live Unix socket / Named pipe or mock in tests.
@@ -90,6 +109,9 @@ impl TailscaleClient {
 
     /// Construct a client using the host's default platform socket path.
     pub fn from_platform_default() -> Self {
+        if let Some(path) = std::env::var_os(SOCKET_ENV).filter(|p| !p.is_empty()) {
+            return Self::from_socket_path(path);
+        }
         #[cfg(windows)]
         let path = PathBuf::from(DEFAULT_WINDOWS_PIPE);
         #[cfg(not(windows))]
@@ -107,6 +129,41 @@ impl TailscaleClient {
     pub async fn get_status(&self) -> Result<TailscaleStatus> {
         let json_str = self.transport.request("/localapi/v0/status").await?;
         parse_tailscale_status(&json_str)
+    }
+
+    pub async fn daemon(&self) -> Result<TailscaleDaemon> {
+        let v: serde_json::Value =
+            serde_json::from_str(&self.transport.request("/localapi/v0/status").await?)
+                .map_err(Error::internal)?;
+        let (prefs, _) = self.transport.send("GET", "/localapi/v0/prefs", None, None).await?;
+        let prefs: serde_json::Value = serde_json::from_str(&prefs).map_err(Error::internal)?;
+        Ok(TailscaleDaemon {
+            state: text(&v["BackendState"]).unwrap_or_else(|| "NoState".into()),
+            // It goes to a browser.
+            auth_url: text(&v["AuthURL"]).filter(|url| url.starts_with("https://")),
+            name: text(&v["Self"]["DNSName"]).map(|s| s.trim_end_matches('.').to_owned()),
+            https: v["CertDomains"].as_array().is_some_and(|d| !d.is_empty()),
+            unattended: prefs["ForceDaemon"].as_bool() == Some(true),
+        })
+    }
+
+    /// Lets Tailscale run, also without anyone signed in to Windows, and asks for a sign-in
+    /// address when the machine is in no tailnet yet. What it runs with is otherwise kept.
+    pub async fn start(&self, unattended: bool) -> Result<()> {
+        let mut prefs = serde_json::json!({ "WantRunning": true, "WantRunningSet": true });
+        if unattended {
+            prefs["ForceDaemon"] = true.into();
+            prefs["ForceDaemonSet"] = true.into();
+        }
+        let before = self.daemon().await?;
+        self.transport.send("PATCH", "/localapi/v0/prefs", None, Some(&prefs.to_string())).await?;
+        if before.state == "NoState" {
+            self.transport.send("POST", "/localapi/v0/start", None, Some("{}")).await?;
+        }
+        if matches!(before.state.as_str(), "NoState" | "NeedsLogin") {
+            self.transport.send("POST", "/localapi/v0/login-interactive", None, Some("")).await?;
+        }
+        Ok(())
     }
 
     /// Fetch a Let's Encrypt certificate for this node's MagicDNS name (`/localapi/v0/cert`).
@@ -174,8 +231,12 @@ struct LocalSocketTransport {
     path: PathBuf,
 }
 
-/// Upper bound for one LocalAPI exchange. Certificate issuance can take about a minute.
-const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+/// Upper bound for one LocalAPI exchange.
+fn request_timeout(path_and_query: &str) -> std::time::Duration {
+    // Issuing a certificate can take about a minute; everything else is answered at once.
+    let slow = path_and_query.starts_with("/localapi/v0/cert/");
+    std::time::Duration::from_secs(if slow { 120 } else { 10 })
+}
 /// LocalAPI responses are small; refuse to buffer anything unreasonable.
 const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -219,11 +280,13 @@ where
         .await
         .map_err(|e| Error::Unavailable(format!("Tailscale request failed: {e}")))?;
     let mut response = Vec::new();
-    stream
-        .take(MAX_RESPONSE_BYTES)
-        .read_to_end(&mut response)
-        .await
-        .map_err(|e| Error::Unavailable(format!("Tailscale response failed: {e}")))?;
+    match stream.take(MAX_RESPONSE_BYTES).read_to_end(&mut response).await {
+        Ok(_) => {}
+        // How a Windows named pipe says that the other side is done (109 and 233). An answer that
+        // was cut off is found by its length.
+        Err(e) if !response.is_empty() && matches!(e.raw_os_error(), Some(109 | 233)) => {}
+        Err(e) => return Err(Error::Unavailable(format!("Tailscale response failed: {e}"))),
+    }
     let etag = header_value(&response, "etag");
     Ok((parse_http_response(&response)?, etag))
 }
@@ -257,8 +320,15 @@ pub(crate) fn parse_http_response(raw: &[u8]) -> Result<String> {
         })
     });
     let body = &raw[split + 4..];
+    let length = header_value(raw, "content-length").and_then(|v| v.parse::<usize>().ok());
+    if !chunked && length.is_some_and(|length| body.len() < length) {
+        return Err(malformed());
+    }
     let body = if chunked { dechunk_bytes(body).ok_or_else(malformed)? } else { body.to_vec() };
     let body = String::from_utf8(body).map_err(|_| malformed())?;
+    if status == 404 {
+        return Err(Error::NotFound);
+    }
     if !(200..300).contains(&status) {
         let detail: String = body.trim().chars().take(300).collect();
         return Err(Error::Unavailable(format!("Tailscale returned HTTP {status}: {detail}")));
@@ -312,7 +382,7 @@ impl TailscaleTransport for LocalSocketTransport {
                 })?;
                 exchange(stream, method, path_and_query, if_match, body).await
             };
-            tokio::time::timeout(REQUEST_TIMEOUT, exchange)
+            tokio::time::timeout(request_timeout(path_and_query), exchange)
                 .await
                 .map_err(|_| Error::Unavailable("Tailscale did not respond in time".into()))?
         }
@@ -320,16 +390,28 @@ impl TailscaleTransport for LocalSocketTransport {
         #[cfg(windows)]
         {
             use tokio::net::windows::named_pipe::ClientOptions;
+            /// Every instance of the pipe is taken just now.
+            const ERROR_PIPE_BUSY: i32 = 231;
 
-            let stream = ClientOptions::new().open(&self.path).map_err(|e| {
-                Error::Unavailable(format!("failed to connect to Tailscale named pipe: {e}"))
-            })?;
-            tokio::time::timeout(
-                REQUEST_TIMEOUT,
-                exchange(stream, method, path_and_query, if_match, body),
-            )
-            .await
-            .map_err(|_| Error::Unavailable("Tailscale did not respond in time".into()))?
+            let exchange = async {
+                let stream = loop {
+                    match ClientOptions::new().open(&self.path) {
+                        Ok(stream) => break stream,
+                        Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                        Err(e) => {
+                            return Err(Error::Unavailable(format!(
+                                "failed to connect to Tailscale named pipe: {e}"
+                            )));
+                        }
+                    }
+                };
+                exchange(stream, method, path_and_query, if_match, body).await
+            };
+            tokio::time::timeout(request_timeout(path_and_query), exchange)
+                .await
+                .map_err(|_| Error::Unavailable("Tailscale did not respond in time".into()))?
         }
 
         #[cfg(not(any(unix, windows)))]
@@ -342,11 +424,16 @@ impl TailscaleTransport for LocalSocketTransport {
     }
 }
 
+/// Go writes a missing string as `""`.
+fn text(value: &serde_json::Value) -> Option<String> {
+    value.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
 fn parse_tailscale_status(json_str: &str) -> Result<TailscaleStatus> {
     let v: serde_json::Value = serde_json::from_str(json_str).map_err(mbl_core::Error::internal)?;
 
     let backend_state = v["BackendState"].as_str().unwrap_or("Unknown").to_string();
-    let magic_dns_name = v["Self"]["DNSName"].as_str().map(|s| s.trim_end_matches('.').to_string());
+    let magic_dns_name = text(&v["Self"]["DNSName"]).map(|s| s.trim_end_matches('.').to_owned());
     let mut tailnet_ips = Vec::new();
     if let Some(arr) = v["Self"]["TailscaleIPs"].as_array() {
         for ip in arr {
@@ -361,9 +448,10 @@ fn parse_tailscale_status(json_str: &str) -> Result<TailscaleStatus> {
         for (_k, peer_val) in peer_map {
             let host_name = peer_val["HostName"].as_str().unwrap_or("unknown").to_string();
             let os = peer_val["OS"].as_str().unwrap_or("unknown").to_string();
-            let cur_addr = peer_val["CurAddr"].as_str().map(|s| s.to_string());
-            let relay = peer_val["Relay"].as_str().map(|s| s.to_string());
-            let is_direct = cur_addr.is_some() && relay.is_none();
+            // `Relay` is the peer's home relay, also while the connection is direct.
+            let cur_addr = text(&peer_val["CurAddr"]);
+            let relay = text(&peer_val["Relay"]);
+            let is_direct = cur_addr.is_some();
 
             let mut ips = Vec::new();
             if let Some(arr) = peer_val["TailscaleIPs"].as_array() {
@@ -391,26 +479,23 @@ fn parse_tailscale_status(json_str: &str) -> Result<TailscaleStatus> {
 fn parse_tailscale_whois(json_str: &str) -> Result<TailscaleWhois> {
     let v: serde_json::Value = serde_json::from_str(json_str).map_err(mbl_core::Error::internal)?;
 
-    let login_name = v["UserProfile"]["LoginName"]
-        .as_str()
-        .or_else(|| v["UserProfile"]["DisplayName"].as_str())
-        .ok_or_else(|| Error::NotFound)?
-        .to_string();
-    let display_name = v["UserProfile"]["DisplayName"].as_str().unwrap_or(&login_name).to_string();
-    let node_name = v["Node"]["ComputedName"]
-        .as_str()
-        .or_else(|| v["Node"]["HostName"].as_str())
-        .unwrap_or("unknown")
-        .to_string();
+    // Never the display name instead: people choose that themselves.
+    let login_name = text(&v["UserProfile"]["LoginName"]).ok_or(Error::NotFound)?;
+    let display_name = text(&v["UserProfile"]["DisplayName"]).unwrap_or_else(|| login_name.clone());
+    let node_name = text(&v["Node"]["ComputedName"])
+        .or_else(|| text(&v["Node"]["Name"]).map(|n| n.split('.').next().unwrap_or(&n).to_owned()))
+        .unwrap_or_else(|| "unknown".into());
 
-    let mut node_ips = Vec::new();
-    if let Some(arr) = v["Node"]["TailscaleIPs"].as_array() {
-        for ip in arr {
-            if let Some(s) = ip.as_str() {
-                node_ips.push(s.to_string());
-            }
-        }
-    }
+    // Prefixes, `100.64.0.2/32`.
+    let node_ips = v["Node"]["Addresses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str())
+        .map(|a| a.split('/').next().unwrap_or(a).to_owned())
+        .collect();
+    let is_tagged = v["Node"]["Tags"].as_array().is_some_and(|t| !t.is_empty())
+        || login_name == "tagged-devices";
 
     let mut caps = Vec::new();
     if let Some(arr) = v["CapMap"].as_object() {
@@ -419,7 +504,7 @@ fn parse_tailscale_whois(json_str: &str) -> Result<TailscaleWhois> {
         }
     }
 
-    Ok(TailscaleWhois { login_name, display_name, node_name, node_ips, caps })
+    Ok(TailscaleWhois { login_name, display_name, node_name, node_ips, caps, is_tagged })
 }
 
 // -----------------------------------------------------------------------------
@@ -432,6 +517,10 @@ pub struct MockTailscaleTransport {
     pub whois_response: RwLock<Option<String>>,
     /// The Serve configuration `serve-config` answers with (`{}` when unset).
     pub serve_config: RwLock<Option<String>>,
+    /// What `status` answers after someone asked for a sign-in address.
+    pub status_after_login: RwLock<Option<String>>,
+    /// Every other change asked for: method, path and body.
+    pub changes: RwLock<Vec<(String, String, String)>>,
     /// Every Serve configuration posted, with the `If-Match` it carried.
     pub posted_serve_configs: RwLock<Vec<(Option<String>, String)>>,
 }
@@ -471,7 +560,20 @@ impl TailscaleTransport for MockTailscaleTransport {
                 *self.serve_config.write().await = Some(body);
                 Ok((String::new(), None))
             }
+            ("GET", "/localapi/v0/prefs") => Ok((r#"{"ForceDaemon":false}"#.into(), None)),
             ("GET", path) => Ok((self.request(path).await?, None)),
+            ("PATCH", "/localapi/v0/prefs")
+            | ("POST", "/localapi/v0/start" | "/localapi/v0/login-interactive") => {
+                let change =
+                    (method.into(), path_and_query.into(), body.unwrap_or_default().into());
+                self.changes.write().await.push(change);
+                if path_and_query.ends_with("login-interactive")
+                    && let Some(next) = self.status_after_login.write().await.take()
+                {
+                    *self.status_response.write().await = Some(next);
+                }
+                Ok((String::new(), None))
+            }
             _ => Err(Error::NotFound),
         }
     }
@@ -526,13 +628,13 @@ mod tests {
                     "TailscaleIPs": ["100.64.0.2"],
                     "OS": "android",
                     "CurAddr": "192.168.1.150:41641",
-                    "Relay": null
+                    "Relay": "fra"
                 },
                 "peer-2": {
                     "HostName": "phone-remote",
                     "TailscaleIPs": ["100.64.0.3"],
                     "OS": "iOS",
-                    "CurAddr": null,
+                    "CurAddr": "",
                     "Relay": "fra"
                 }
             }
@@ -545,7 +647,7 @@ mod tests {
             },
             "Node": {
                 "ComputedName": "livingroom-tv",
-                "TailscaleIPs": ["100.64.0.2"]
+                "Addresses": ["100.64.0.2/32", "fd7a:115c:a1e0::2/128"]
             },
             "CapMap": {
                 "mbl/admin": []
@@ -565,7 +667,7 @@ mod tests {
 
         let tv = status.peers.iter().find(|p| p.host_name == "livingroom-tv").unwrap();
         assert!(tv.is_direct);
-        assert_eq!(tv.relay, None);
+        assert_eq!(tv.relay.as_deref(), Some("fra"));
 
         let phone = status.peers.iter().find(|p| p.host_name == "phone-remote").unwrap();
         assert!(!phone.is_direct);
@@ -575,6 +677,47 @@ mod tests {
         assert_eq!(whois.login_name, "marcus@example.com");
         assert_eq!(whois.display_name, "Marcus S");
         assert_eq!(whois.node_name, "livingroom-tv");
+        assert_eq!(whois.node_ips, vec!["100.64.0.2", "fd7a:115c:a1e0::2"]);
+        assert!(!whois.is_tagged);
         assert!(whois.caps.contains(&"mbl/admin".into()));
+    }
+
+    /// A daemon that answers one request per connection, as Go's HTTP server does.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn talks_to_a_named_pipe() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::windows::named_pipe::ServerOptions;
+
+        let name = format!(r"\\.\pipe\mbl-tailscale-test-{}", std::process::id());
+        let mut server = ServerOptions::new().first_pipe_instance(true).create(&name).unwrap();
+        let next = name.clone();
+        let daemon = tokio::spawn(async move {
+            let mut seen = Vec::new();
+            for answer in [
+                "HTTP/1.1 200 OK\r\nEtag: \"abc\"\r\nContent-Length: 2\r\n\r\n{}",
+                "HTTP/1.1 412 Precondition Failed\r\nContent-Length: 13\r\n\r\netag mismatch",
+            ] {
+                server.connect().await.unwrap();
+                let mut buf = vec![0; 4096];
+                let n = server.read(&mut buf).await.unwrap();
+                seen.push(String::from_utf8_lossy(&buf[..n]).into_owned());
+                server.write_all(answer.as_bytes()).await.unwrap();
+                server.flush().await.unwrap();
+                // Closes this connection once the next one can be made.
+                server = ServerOptions::new().create(&next).unwrap();
+            }
+            seen
+        });
+        let client = TailscaleClient::from_socket_path(&name);
+        let (config, etag) = client.serve_config().await.unwrap();
+        assert_eq!((config, etag.as_deref()), (serde_json::json!({}), Some("\"abc\"")));
+        let refused = client.set_serve_config(&serde_json::json!({}), etag.as_deref()).await;
+        assert!(refused.unwrap_err().to_string().contains("412"));
+        let seen = daemon.await.unwrap();
+        assert!(seen[0].starts_with("GET /localapi/v0/serve-config HTTP/1.1\r\n"));
+        assert!(seen[1].contains("If-Match: \"abc\"\r\n"));
+        let gone = TailscaleClient::from_socket_path(&name).get_status().await;
+        assert!(gone.unwrap_err().to_string().contains("named pipe"));
     }
 }

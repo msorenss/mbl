@@ -13,9 +13,7 @@ pub mod tls;
 
 pub use bandwidth::{BandwidthManager, NetworkQualityPreset};
 pub use dlna::{BrowseFlag, DidlItem, DidlRes, DlnaRendererProfile};
-pub use identity::{
-    TailscaleAuthIdentity, evaluate_tailscale_serve_headers, resolve_tailnet_peer_identity,
-};
+pub use identity::{TailscaleAuthIdentity, resolve_tailnet_peer_identity};
 pub use mqtt::{
     IncomingPlayerCommand, MqttConfig, PlayerAttributes, PlayerControls, PlayerTopics,
     SensorDiscovery, build_measurement_sensor_discovery, build_player_device_discovery,
@@ -30,5 +28,6 @@ pub use reachability::{
     CheckStatus, ReachabilityCheck, ReachabilityReport, RemoteRecommendation, analyze_reachability,
 };
 pub use tailscale::{
-    TailscaleClient, TailscalePeer, TailscaleStatus, TailscaleTransport, TailscaleWhois,
+    TailscaleClient, TailscaleDaemon, TailscalePeer, TailscaleStatus, TailscaleTransport,
+    TailscaleWhois,
 };

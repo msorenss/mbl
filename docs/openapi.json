@@ -940,11 +940,30 @@
       }
     },
     "/api/v1/auth/tailscale": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Whether the caller can sign in with their Tailscale identity.",
+        "operationId": "tailscale_sign_in",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailscaleSignIn"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
       "post": {
         "tags": [
           "auth"
         ],
-        "summary": "Log in via Tailscale identity (opt-in, LAN/Tailnet/loopback only).",
+        "summary": "Log in via Tailscale identity (opt-in; only from the tailnet).",
         "operationId": "login_tailscale",
         "responses": {
           "200": {
@@ -956,8 +975,8 @@
               }
             }
           },
-          "401": {},
-          "403": {}
+          "403": {},
+          "503": {}
         },
         "security": []
       }
@@ -18664,6 +18683,47 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/system/tailscale": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "How far Tailscale is set up on the server's machine (admin only).",
+        "operationId": "get_tailscale_setup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailscaleSetup"
+                }
+              }
+            }
+          },
+          "403": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Starts Tailscale on the server's machine; answers with the address to sign it in, if needed\n(admin only).",
+        "operationId": "start_tailscale",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailscaleSetup"
+                }
+              }
+            }
+          },
+          "403": {},
+          "503": {}
+        }
       }
     },
     "/api/v1/system/tls": {
@@ -40679,6 +40739,60 @@
           }
         }
       },
+      "TailscaleSetup": {
+        "type": "object",
+        "description": "How far Tailscale is set up on this machine, and what is left to do.",
+        "required": [
+          "step",
+          "system",
+          "httpsAllowed",
+          "stopsAtSignOut"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MBL's address for devices on the tailnet."
+          },
+          "authUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to approve this machine, as an address and for a QR code."
+          },
+          "httpsAllowed": {
+            "type": "boolean",
+            "description": "The tailnet gives out HTTPS certificates."
+          },
+          "step": {
+            "$ref": "#/components/schemas/TailscaleStep"
+          },
+          "stopsAtSignOut": {
+            "type": "boolean",
+            "description": "Windows only: Tailscale stops when nobody is signed in there."
+          },
+          "system": {
+            "type": "string",
+            "description": "`windows`, `linux` or another system's name: how Tailscale is installed."
+          }
+        }
+      },
+      "TailscaleSignIn": {
+        "type": "object",
+        "description": "Who the caller is on the tailnet, when they can sign in that way.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their name in Tailscale; `null` when this caller cannot sign in with Tailscale."
+          }
+        }
+      },
       "TailscaleStatus": {
         "type": "object",
         "description": "Current status of the Tailscale node on the host.",
@@ -40711,6 +40825,18 @@
           }
         }
       },
+      "TailscaleStep": {
+        "type": "string",
+        "enum": [
+          "install",
+          "notAnswering",
+          "signIn",
+          "approve",
+          "stopped",
+          "starting",
+          "running"
+        ]
+      },
       "TailscaleWhois": {
         "type": "object",
         "description": "Resolved identity of a tailnet caller from LocalAPI `whois`.",
@@ -40730,6 +40856,10 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "isTagged": {
+            "type": "boolean",
+            "description": "A machine with a tag belongs to no person (`tagged-devices`)."
           },
           "loginName": {
             "type": "string"

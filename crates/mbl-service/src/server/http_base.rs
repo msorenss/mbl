@@ -1,5 +1,8 @@
 //! The server's own absolute base URL as seen by a client, for OAuth metadata and challenges.
 
+use std::net::SocketAddr;
+
+use axum::extract::ConnectInfo;
 use axum::http::{Extensions, HeaderMap, HeaderValue, Request, header};
 
 /// Marks a request that arrived on the server's own HTTPS listener. The listener adds it as a
@@ -7,11 +10,22 @@ use axum::http::{Extensions, HeaderMap, HeaderValue, Request, header};
 #[derive(Debug, Clone, Copy)]
 pub struct SecureTransport;
 
+/// Whether the client's connection is HTTPS: on MBL's own listener, or at a proxy on this machine
+/// that says so (Tailscale Serve and Funnel, Caddy). Others' `X-Forwarded-Proto` is not believed.
+pub fn is_https(headers: &HeaderMap, extensions: &Extensions) -> bool {
+    let local_proxy =
+        extensions.get::<ConnectInfo<SocketAddr>>().is_some_and(|c| c.0.ip().is_loopback());
+    extensions.get::<SecureTransport>().is_some()
+        || (local_proxy
+            && headers
+                .get("x-forwarded-proto")
+                .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"https")))
+}
+
 /// Absolute base URL (`scheme://host[:port]`, no trailing slash) for links handed to clients.
 ///
 /// A configured public URL wins. Otherwise the request's `Host` header is used with `https` when
-/// the request came in on the built-in HTTPS listener. Client headers such as
-/// `X-Forwarded-Proto` are not trusted. `None` when no usable host is known.
+/// the client's connection [is HTTPS](is_https). `None` when no usable host is known.
 pub fn request_base_url(
     headers: &HeaderMap,
     extensions: &Extensions,
@@ -30,7 +44,7 @@ pub fn request_base_url(
     if !valid {
         return None;
     }
-    let scheme = if extensions.get::<SecureTransport>().is_some() { "https" } else { "http" };
+    let scheme = if is_https(headers, extensions) { "https" } else { "http" };
     Some(format!("{scheme}://{host}"))
 }
 
@@ -89,6 +103,20 @@ mod tests {
         );
         headers.insert(header::HOST, HeaderValue::from_static("evil.com/\"x"));
         assert_eq!(request_base_url(&headers, &ext, ""), None);
+    }
+
+    #[test]
+    fn a_proxy_on_this_machine_can_say_https() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, HeaderValue::from_static("pi.tail1.ts.net"));
+        headers.insert("x-forwarded-proto", HeaderValue::from_static("https"));
+        let from = |ip: &str| {
+            let mut ext = Extensions::new();
+            ext.insert(ConnectInfo(SocketAddr::new(ip.parse().unwrap(), 1)));
+            request_base_url(&headers, &ext, "")
+        };
+        assert_eq!(from("127.0.0.1").as_deref(), Some("https://pi.tail1.ts.net"));
+        assert_eq!(from("192.168.1.9").as_deref(), Some("http://pi.tail1.ts.net"));
     }
 
     #[test]

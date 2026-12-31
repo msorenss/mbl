@@ -136,7 +136,10 @@ impl FromRequestParts<AppState> for SecureCookies {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        Ok(Self(state.secure_cookies || parts.extensions.get::<SecureTransport>().is_some()))
+        Ok(Self(
+            state.secure_cookies
+                || mbl_service::http_base::is_https(&parts.headers, &parts.extensions),
+        ))
     }
 }
 
