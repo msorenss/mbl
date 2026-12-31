@@ -49,12 +49,16 @@ async fn a_server_controls_and_plays_on_a_linked_servers_players() {
         )
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+    assert!(res.body.to_string().contains("token is not valid"), "{}", res.body);
+    // The address of a page there, without http://, as people paste it.
     let res = a
         .call(
             Method::POST,
             "/api/v1/system/linked-servers",
             Some(&a_admin),
-            Some(json!({"name": "Windows", "url": format!("{b_url}/"), "token": token})),
+            Some(
+                json!({"name": "Windows", "url": format!("{addr}/admin/network"), "token": token}),
+            ),
         )
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);

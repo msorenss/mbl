@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format is based on 
 - **A game that starts on a transcode worker** stops new jobs within seconds; it could take half a minute.
 - **The transcode worker's package for Debian and Raspberry Pi** could not start: it had no account to run as and no place for its settings. The settings, which hold its key, can now only be read by that account and by administrators.
 - **Wake-on-LAN** goes out on every network the server is on.
+- **Linking another MBL server:** the address can be typed without `http://`, or copied from any page there. When it does not work, MBL says whether nothing answers, the token is not valid, or it lacks a scope. Removing a link also deletes everybody's own tokens for it.
 - **A drive that is not connected on a storage node:** all its films were marked missing. They stay now, and the node's card says that the folder is not connected.
 - **A folder added to a storage node after another was removed** could end up in the removed folder's library. Folder numbers are never used again now.
 - **Removing the last folder on a storage node** did not reach the server.
