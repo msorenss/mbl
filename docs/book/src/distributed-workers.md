@@ -148,7 +148,9 @@ made it and administrators can read it.
   folder, path and expiry). The node refuses unsigned or altered requests and never serves files
   outside its shared folders, nor other files in them than media and subtitles.
 
-Subtitle files next to a film (`Movie.en.srt`) and covers inside music files come along. Limits: seek
+Subtitle files next to a film (`Movie.en.srt`) and covers inside music files come along. Subtitles
+inside a film are taken out on the node itself (from 3.6.4, with FFmpeg): the first time it reads the
+whole film from its disk, and only the text goes over the network. Limits: seek
 previews (trickplay), intro detection and AI features are not made for node media, pictures and NFO
 files next to node media are not read, books cannot be shared from a node, and a file that is renamed
 on the node is treated as removed and added. Removing a node deletes its libraries.
