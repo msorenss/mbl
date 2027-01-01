@@ -6,7 +6,7 @@ The easiest way to reach MBL away from home is **Tailscale**, a private network 
 
 Set it up under **Administration → Network & remote access → Remote access → Tailscale**:
 
-1. **Install it** on the computer that runs MBL: a download on Windows, one line to paste on Raspberry Pi and Linux. The line also lets MBL change Tailscale's settings.
+1. **Install it** on the computer that runs MBL: a download on Windows, one line to paste on Raspberry Pi and Linux. The line also lets MBL change Tailscale's settings. If Tailscale already runs there in a container, such as Docker, stop that one first (`sudo docker update --restart=no <name> && sudo docker stop <name>`): two cannot run at the same time. The server then gets a new Tailscale address.
 2. **Connect:** press **Connect**, scan the code with your phone and approve the server in your Tailscale account. MBL never sees your password.
 3. **Open MBL on your phone:** install Tailscale there, sign in with the same account and open the address that the page shows.
 

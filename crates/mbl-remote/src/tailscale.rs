@@ -40,6 +40,8 @@ pub struct TailscaleDaemon {
     pub name: Option<String>,
     /// The tailnet lets this machine have HTTPS certificates.
     pub https: bool,
+    /// The tailnet gives its machines names, which the certificates need.
+    pub magic_dns: bool,
     /// Runs also when nobody is signed in to Windows ("Run unattended").
     pub unattended: bool,
 }
@@ -143,6 +145,7 @@ impl TailscaleClient {
             auth_url: text(&v["AuthURL"]).filter(|url| url.starts_with("https://")),
             name: text(&v["Self"]["DNSName"]).map(|s| s.trim_end_matches('.').to_owned()),
             https: v["CertDomains"].as_array().is_some_and(|d| !d.is_empty()),
+            magic_dns: v["CurrentTailnet"]["MagicDNSEnabled"].as_bool() == Some(true),
             unattended: prefs["ForceDaemon"].as_bool() == Some(true),
         })
     }

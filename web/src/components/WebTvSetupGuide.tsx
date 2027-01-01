@@ -111,9 +111,19 @@ const card = {
 export function Command(props: { text: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = createSignal(false);
+  let pre!: HTMLPreElement;
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(props.text);
+      if (navigator.clipboard) await navigator.clipboard.writeText(props.text);
+      else {
+        // Browsers keep the clipboard for HTTPS, and a new server is opened over HTTP.
+        const range = document.createRange();
+        range.selectNodeContents(pre);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        if (!document.execCommand("copy")) return;
+      }
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -123,6 +133,7 @@ export function Command(props: { text: string }) {
   return (
     <div style={{ position: "relative" }}>
       <pre
+        ref={pre}
         style={{
           margin: 0,
           padding: "10px 12px",

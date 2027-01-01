@@ -3,6 +3,7 @@ import client, { getStoredToken } from "../api/client";
 import { apiErrorMessage } from "../api/errors";
 import { useToast } from "../context/ToastContext";
 import LetsEncryptHelp from "./LetsEncryptHelp";
+import TailscaleHttpsHelp from "./TailscaleHttpsHelp";
 import { Button, Row } from "./ui";
 
 type CertTab = "local_ca" | "tailscale" | "letsencrypt";
@@ -455,29 +456,7 @@ export default function TlsSettings() {
             <code>*.ts.net</code> MagicDNS domain directly from the local Tailscale daemon. No root
             CA installation is needed on client devices.
           </p>
-          <details style={{ "margin-bottom": "12px" }}>
-            <summary>Help me set up Tailscale HTTPS</summary>
-            <ol>
-              <li>Install Tailscale on the computer running MBL and sign in.</li>
-              <li>Open the Tailscale DNS settings and enable MagicDNS and HTTPS Certificates.</li>
-              <li>Return here and select Fetch Tailscale Certificate.</li>
-              <li>
-                Enable the HTTPS listener below and open MBL using its full ts.net name and HTTPS
-                port.
-              </li>
-            </ol>
-            <a
-              href="https://login.tailscale.com/admin/dns"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open Tailscale DNS settings
-            </a>
-            <p>
-              Clients must be able to reach the Tailscale address. For a Nest Hub or Chromecast
-              without Tailscale, use a public hostname that the receiver can reach.
-            </p>
-          </details>
+          <TailscaleHttpsHelp />
           <Button
             type="button"
             variant="primary"

@@ -22,6 +22,7 @@ const step = (name: string, more = {}) => ({
   authUrl: null,
   address: null,
   httpsAllowed: false,
+  magicDns: false,
   stopsAtSignOut: false,
   ...more,
 });
@@ -69,12 +70,25 @@ it("offers the right way to install it", async () => {
   const get = vi.spyOn(client, "GET").mockResolvedValue(ok(step("install")));
   show();
   await vi.waitFor(() => expect(text()).toContain("Download Tailscale"));
-  expect(document.querySelector("code")).toBeNull();
+  expect(document.querySelector("pre")).toBeNull();
   dispose?.();
   get.mockResolvedValue(ok(step("install", { system: "linux" })));
   show();
-  await vi.waitFor(() => expect(document.querySelector("code")).not.toBeNull());
-  expect(document.querySelector("code")?.textContent).toContain("--operator=mbl");
+  await vi.waitFor(() => expect(document.querySelector("pre")).not.toBeNull());
+  expect(document.querySelector("pre")?.textContent).toContain("--operator=mbl");
+  dispose?.();
+  // One in a container would keep the new one from starting.
+  get.mockResolvedValue(ok(step("otherRunning", { system: "linux" })));
+  show();
+  await vi.waitFor(() => expect(text()).toContain("Another Tailscale already runs"));
+  expect(document.querySelector("pre")).not.toBeNull();
+});
+
+it("asks only for what the tailnet lacks", async () => {
+  vi.spyOn(client, "GET").mockResolvedValue(ok(step("running", { magicDns: true })));
+  show();
+  await vi.waitFor(() => expect(text()).toContain("MagicDNS is already on"));
+  expect(text()).not.toContain("turn on MagicDNS");
 });
 
 it("says what is left when it runs", async () => {

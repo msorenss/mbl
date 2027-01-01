@@ -78,6 +78,8 @@ pub struct TailscaleSetup {
     pub address: Option<String>,
     /// The tailnet gives out HTTPS certificates.
     pub https_allowed: bool,
+    /// The tailnet has MagicDNS on, which HTTPS certificates need too.
+    pub magic_dns: bool,
     /// Windows only: Tailscale stops when nobody is signed in there.
     pub stops_at_sign_out: bool,
 }
@@ -89,6 +91,9 @@ pub enum TailscaleStep {
     Install,
     /// It is, but does not answer.
     NotAnswering,
+    /// Another Tailscale runs here, such as one in a container, and MBL cannot reach it. A
+    /// second one cannot start beside it.
+    OtherRunning,
     SignIn,
     /// An administrator of the tailnet has to approve this machine.
     Approve,
@@ -109,6 +114,17 @@ fn tailscale_installed() -> bool {
             .iter()
             .any(|path| std::path::Path::new(path).exists())
     }
+}
+
+/// Whether a process of `proc` is a Tailscale outside the system's own service. That one is left
+/// out because it may be between two attempts to start.
+fn other_tailscale_runs(proc: &std::path::Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(proc) else { return false };
+    entries.flatten().any(|entry| {
+        let read = |file: &str| std::fs::read_to_string(entry.path().join(file));
+        read("comm").is_ok_and(|name| name.trim() == "tailscaled")
+            && read("cgroup").is_ok_and(|group| !group.contains("tailscaled.service"))
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -473,12 +489,16 @@ impl RemoteService {
             auth_url: None,
             address: None,
             https_allowed: false,
+            magic_dns: false,
             stops_at_sign_out: false,
         };
         let daemon = match self.tailscale.daemon().await {
             Ok(daemon) => daemon,
             Err(error) => {
-                if tailscale_installed() {
+                if cfg!(target_os = "linux") && other_tailscale_runs(std::path::Path::new("/proc"))
+                {
+                    setup.step = TailscaleStep::OtherRunning;
+                } else if tailscale_installed() {
                     tracing::debug!(%error, "Tailscale does not answer");
                     setup.step = TailscaleStep::NotAnswering;
                 }
@@ -498,6 +518,7 @@ impl RemoteService {
         if setup.step == TailscaleStep::Running {
             setup.address = daemon.name.map(|name| format!("http://{name}:{port}"));
             setup.https_allowed = daemon.https;
+            setup.magic_dns = daemon.magic_dns;
             setup.stops_at_sign_out = cfg!(windows) && !daemon.unattended;
         }
         Ok(setup)
@@ -661,5 +682,26 @@ fn funnel_problem(error: &str) -> String {
         "Tailscale refused Funnel for this machine. Check that the tailnet's access controls give it the funnel attribute.".into()
     } else {
         format!("Tailscale refused: {}", error.chars().take(200).collect::<String>())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::other_tailscale_runs;
+
+    #[test]
+    fn a_tailscale_in_a_container_is_told_from_the_systems_own() {
+        let proc = tempfile::tempdir().unwrap();
+        let process = |pid: &str, name: &str, group: &str| {
+            let dir = proc.path().join(pid);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("comm"), format!("{name}\n")).unwrap();
+            std::fs::write(dir.join("cgroup"), format!("0::/system.slice/{group}\n")).unwrap();
+        };
+        process("10", "mbl", "mbl.service");
+        process("11", "tailscaled", "tailscaled.service");
+        assert!(!other_tailscale_runs(proc.path()));
+        process("12", "tailscaled", "docker-d3159d39.scope");
+        assert!(other_tailscale_runs(proc.path()));
     }
 }
