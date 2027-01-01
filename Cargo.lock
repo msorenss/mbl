@@ -2988,6 +2988,7 @@ name = "mbl-worker"
 version = "3.6.3"
 dependencies = [
  "anyhow",
+ "axum",
  "camino",
  "clap",
  "mbl-core",
